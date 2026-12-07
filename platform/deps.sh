@@ -14,8 +14,8 @@
 
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-crypto=6df4597fa0c3584d5eef4f89cbc647797316853d
-quic=d12ea4b467050a694ac9125ed1c2a88d9d97b041
+crypto=160e3959870a236ec4affc7b8c9d89bd58dbb77e
+quic=c9b2fb8510e67c22743fcd81a4b52f30a032fb96
 fetch() {
     dir=$root/build/deps/$1
     if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$2" ]; then
