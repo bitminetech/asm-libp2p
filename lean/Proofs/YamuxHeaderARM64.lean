@@ -104,4 +104,33 @@ theorem reverse32_low_bytes (word : BitVec 64) :
   unfold rev32_64
   bv_decide
 
+theorem store_reversed16 (memory : Memory) (address word : BitVec 64) :
+    memory.write16 address ((rev16_64 word).truncate 16) =
+      (memory.write8 address (word.extractLsb' 8 8)).write8 (address + 1) (word.extractLsb' 0 8) := by
+  have b0 : ((rev16_64 word).truncate 16).extractLsb' 0 8 = word.extractLsb' 8 8 := by
+    unfold rev16_64
+    bv_decide
+  have b1 : ((rev16_64 word).truncate 16).extractLsb' 8 8 = word.extractLsb' 0 8 := by
+    unfold rev16_64
+    bv_decide
+  simp [Memory.write16, b0, b1]
+
+theorem store_reversed32 (memory : Memory) (address word : BitVec 64) :
+    memory.write32 address ((rev32_64 word).truncate 32) =
+      (((memory.write8 address (word.extractLsb' 24 8)).write8 (address + 1) (word.extractLsb' 16 8)).write8
+        (address + 2) (word.extractLsb' 8 8)).write8 (address + 3) (word.extractLsb' 0 8) := by
+  have b0 : ((rev32_64 word).truncate 32).extractLsb' 0 8 = word.extractLsb' 24 8 := by
+    unfold rev32_64
+    bv_decide
+  have b1 : ((rev32_64 word).truncate 32).extractLsb' 8 8 = word.extractLsb' 16 8 := by
+    unfold rev32_64
+    bv_decide
+  have b2 : ((rev32_64 word).truncate 32).extractLsb' 16 8 = word.extractLsb' 8 8 := by
+    unfold rev32_64
+    bv_decide
+  have b3 : ((rev32_64 word).truncate 32).extractLsb' 24 8 = word.extractLsb' 0 8 := by
+    unfold rev32_64
+    bv_decide
+  simp [Memory.write32, b0, b1, b2, b3]
+
 end Libp2p.YamuxHeader.ARM64
