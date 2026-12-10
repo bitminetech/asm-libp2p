@@ -1,4 +1,4 @@
-import Proofs.MplexHeaderRISCV64Execution
+import Proofs.MplexHeaderRISCV64Frame
 import Proofs.VarintPutRISCV64Concurrency
 
 namespace Libp2p.MplexHeader.RISCV64
@@ -147,5 +147,72 @@ theorem Entry.load_closed {p : Placement} {s t : Machine} {base input out sp lin
   rw [readEq] at moved
   rw [← advanceReg_peers]
   exact moved
+
+theorem Entry.enter_closed {p : Placement} {s : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) :
+    ClosedStep p base input out sp 0 s (advanceReg base 0 s .x2 (privateStack sp)) := by
+  intro writes safe
+  rw [← advanceReg_peers]
+  exact stack_enter (e.ready_peers (Stable.refl p s) e.loaded 0 e.pc safe)
+    (by rw [applyPeerWrites_regs]; exact e.stackPtr)
+
+theorem Entry.call1_closed {p : Placement} {s t : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) (stable : Stable p s t)
+    (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 4)) :
+    ClosedStep p base input out sp 4 t (branchToWriter base 4 t) := by
+  intro writes safe
+  rw [← branchToWriter_peers]
+  refine call_first_writer (e.ready_peers stable image 4 pc safe) ?_ e.writerTarget
+  exact (e.boundary.profile _ ((safe.stable stable).prepare base 4)).compressed
+
+theorem Entry.call2_closed {p : Placement} {s t : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) (stable : Stable p s t)
+    (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 9)) :
+    ClosedStep p base input out sp 9 t (branchToWriter base 9 t) := by
+  intro writes safe
+  rw [← branchToWriter_peers]
+  refine call_second_writer (e.ready_peers stable image 9 pc safe) ?_ e.writerTarget
+  exact (e.boundary.profile _ ((safe.stable stable).prepare base 9)).compressed
+
+theorem Entry.input_closed {p : Placement} {s t : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) (stable : Stable p s t)
+    (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 7))
+    (atInput : t.regs.get? .x10 = some input) :
+    ClosedStep p base input out sp 7 t (advanceReg base 7 t .x10 (input + 8#64)) := by
+  intro writes safe
+  rw [← advanceReg_peers]
+  exact shift_input (e.ready_peers stable image 7 pc safe)
+    (by rw [applyPeerWrites_regs]; exact atInput)
+
+theorem Entry.output_closed {p : Placement} {s t : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) (stable : Stable p s t)
+    (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 8))
+    (atOutput : t.regs.get? .x11 = some out) :
+    ClosedStep p base input out sp 8 t (advanceReg base 8 t .x11 (out + 24#64)) := by
+  intro writes safe
+  rw [← advanceReg_peers]
+  exact shift_output (e.ready_peers stable image 8 pc safe)
+    (by rw [applyPeerWrites_regs]; exact atOutput)
+
+theorem Entry.leave_closed {p : Placement} {s t : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) (stable : Stable p s t)
+    (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 11))
+    (atStack : t.regs.get? .x2 = some (privateStack sp)) :
+    ClosedStep p base input out sp 11 t (advanceReg base 11 t .x2 (privateStack sp + 32#64)) := by
+  intro writes safe
+  rw [← advanceReg_peers]
+  exact stack_leave (e.ready_peers stable image 11 pc safe)
+    (by rw [applyPeerWrites_regs]; exact atStack)
+
+theorem Entry.return_closed {p : Placement} {s t : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) (stable : Stable p s t)
+    (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 12))
+    (atLink : t.regs.get? .x1 = some link) :
+    ClosedStep p base input out sp 12 t (put (put (prepare base 12 t) .nextPC link) .PC link) := by
+  intro writes safe
+  rw [← put_peers, ← put_peers, ← prepare_peers]
+  have profile := e.boundary.profile _ ((safe.stable stable).prepare base 12)
+  exact return_to_caller (e.ready_peers stable image 12 pc safe)
+    (by rw [applyPeerWrites_regs]; exact atLink) e.targetAligned profile.compressed profile.noLandingPads
 
 end Libp2p.MplexHeader.RISCV64

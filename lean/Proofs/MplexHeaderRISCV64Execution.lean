@@ -1,4 +1,4 @@
-import Proofs.MplexHeaderRISCV64Boundary
+import Proofs.MplexHeaderRISCV64Concurrency
 
 namespace Libp2p.MplexHeader.RISCV64
 
@@ -6,400 +6,10 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine address_offset region_contains_offset)
 
-def physicalApart (p : Placement) (left right : Region) : Prop :=
-  ∀ a, left.Contains a → ∀ b, right.Contains b → p.physical a ≠ p.physical b
-
-def inputRegion (input : Address) : Region := ⟨input, 16⟩
-def outputRegion (out : Address) : Region := ⟨out, 48⟩
-def privateStack (sp : Address) : Address := sp + (-32#64)
-def stackRegion (sp : Address) : Region := ⟨privateStack sp, 32⟩
-def wrapperRegion (base : Address) : Region := ⟨base, executableExtent⟩
-def writerRegion (base : Address) : Region := ⟨writer base, VarintPut.RISCV64.executableExtent⟩
-
-structure Entry (p : Placement) (s : Machine) (base input out sp target : Address) : Prop where
-  boundary : Boundary p s base [inputRegion input] (stackRegion sp) (outputRegion out)
-  pc : s.regs.get? .PC = some (sitePC base 0)
-  inputPtr : s.regs.get? .x10 = some input
-  outputPtr : s.regs.get? .x11 = some out
-  stackPtr : s.regs.get? .x2 = some sp
-  link : s.regs.get? .x1 = some target
-  codeValid : (wrapperRegion base).Valid
-  writerValid : (writerRegion base).Valid
-  inputValid : (inputRegion input).Valid
-  outputValid : (outputRegion out).Valid
-  stackValid : (stackRegion sp).Valid
-  loaded : ImageMapped (p.view s) base
-  writerLoaded : VarintPut.RISCV64.ImageMapped (p.view s) (writer base)
-  wrapperAligned : base.toNat % 2 = 0
-  writerAligned : (writer base).toNat % 2 = 0
-  writerTarget : Sail.BitVec.access (writer base) 0 = 0#1
-  inputAligned : input.toNat % 8 = 0
-  outputAligned : out.toNat % 8 = 0
-  stackAligned : sp.toNat % 16 = 0
-  targetAligned : Sail.BitVec.access target 0 = 0#1
-  stackInput : physicalApart p (stackRegion sp) (inputRegion input)
-  stackOutput : physicalApart p (stackRegion sp) (outputRegion out)
-  stackCode : physicalApart p (stackRegion sp) (wrapperRegion base)
-  stackWriter : physicalApart p (stackRegion sp) (writerRegion base)
-  outputCode : physicalApart p (outputRegion out) (wrapperRegion base)
-  inputOutput : physicalApart p (inputRegion input) (outputRegion out)
-  stackUnique : ∀ a b, (stackRegion sp).Contains a → (stackRegion sp).Contains b →
-    p.physical a = p.physical b → a = b
-  firstContinuation : Sail.BitVec.access (sequential base 4) 0 = 0#1
-  secondContinuation : Sail.BitVec.access (sequential base 9) 0 = 0#1
-  firstOutside : ∀ site ∈ VarintPut.RISCV64.sites,
-    writer base + BitVec.ofNat 64 site.offset ≠ sequential base 4
-  secondOutside : ∀ site ∈ VarintPut.RISCV64.sites,
-    writer base + BitVec.ofNat 64 site.offset ≠ sequential base 9
-
-theorem read_link (s : Machine) (target : Address) (link : s.regs.get? .x1 = some target) :
-    (rX_bits (.Regidx 1)).run s = .ok target s := by
-  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x1 target link]
-
-theorem read_input (s : Machine) (input : Address) (pointer : s.regs.get? .x10 = some input) :
-    (rX_bits (.Regidx 10)).run s = .ok input s := by
-  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 input pointer]
-
-theorem read_output (s : Machine) (out : Address) (pointer : s.regs.get? .x11 = some out) :
-    (rX_bits (.Regidx 11)).run s = .ok out s := by
-  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 out pointer]
-
-theorem inside_region {r : Region} (valid : r.Valid) {offset width : Nat}
-    (bound : offset + width ≤ r.size) : Span r (r.base + BitVec.ofNat 64 offset) width := by
-  intro i hi
-  rw [address_offset]
-  exact region_contains_offset r valid _ (by omega)
-
-theorem stack_alignment {sp : Address} (aligned : sp.toNat % 16 = 0) :
-    (privateStack sp).toNat % 16 = 0 := by
-  rw [privateStack, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64)]
-  change (sp.toNat + 18446744073709551584) % 16 = 0
-  omega
-
-theorem aligned_stack_lane {sp : Address} (aligned : sp.toNat % 16 = 0)
-    (offset : Nat) (multiple : offset % 8 = 0) :
-    (privateStack sp + BitVec.ofNat 64 offset).toNat % 8 = 0 := by
-  have inherited := stack_alignment aligned
-  rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), BitVec.toNat_ofNat]
-  rw [Nat.add_mod, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), multiple, Nat.add_zero, Nat.mod_mod]
-  omega
-
-theorem stack_word {sp : Address} (valid : (stackRegion sp).Valid) {offset : Nat}
-    (within : offset + 8 ≤ 32) :
-    Span (stackRegion sp) (privateStack sp + BitVec.ofNat 64 offset) 8 :=
-  inside_region valid within
-
-theorem stackPatch_preserves {p : Placement} {s t : Machine} {base sp addr : Address}
-    {inputs : List Region} {out : Region}
-    (boundary : Boundary p s base inputs (stackRegion sp) out)
-    (loan : Span (stackRegion sp) addr 8) (value query : Address)
-    (separate : ∀ a, (stackRegion sp).Contains a → p.physical a ≠ p.physical query) :
-    (p.view (VarintPut.RISCV64.patchWord t (p.physical addr) value)).byteAt query =
-      (p.view t).byteAt query :=
-  VarintPut.RISCV64.patchWord_view_outside p t (p.physical addr) value query (fun i hi => by
-    rw [← boundary.contiguous addr (.inl loan) i hi]
-    exact separate _ (loan i hi))
-
-theorem Entry.ready {p : Placement} {s t : Machine} {base input out sp target : Address}
-    (e : Entry p s base input out sp target) (stable : Stable p s t)
-    (loaded : ImageMapped (p.view t) base) (i : Fin 13)
-    (pc : t.regs.get? .PC = some (sitePC base i)) : FetchContext (p.view t) t base i :=
-  e.boundary.fetchContext stable e.codeValid loaded e.wrapperAligned i pc
-
-def advanceReg (base : Address) (i : Fin 13) (s : Machine)
-    (reg : Register) (v : RegisterType reg) : Machine :=
-  put (put (prepare base i s) reg v) .PC (sequential base i)
-
-def saveWord (p : Placement) (base : Address) (i : Fin 13) (s : Machine)
-    (addr value : Address) : Machine :=
-  put (VarintPut.RISCV64.patchWord (prepare base i s) (p.physical addr) value)
-    .PC (sequential base i)
-
-theorem advanceReg_pc (base : Address) (i : Fin 13) (s : Machine)
-    (reg : Register) (value : RegisterType reg) :
-    (advanceReg base i s reg value).regs.get? .PC = some (sequential base i) :=
-  read_put _ _ _
-
-theorem advanceReg_value (base : Address) (i : Fin 13) (s : Machine)
-    (reg : Register) (value : RegisterType reg) (notPC : reg ≠ .PC) :
-    (advanceReg base i s reg value).regs.get? reg = some value := by
-  rw [advanceReg, read_put_other _ _ _ _ notPC]
-  exact read_put _ _ _
-
-theorem advanceReg_keep (base : Address) (i : Fin 13) (s : Machine)
-    (reg q : Register) (value : RegisterType reg)
-    (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) (unmodified : q ≠ reg) :
-    (advanceReg base i s reg value).regs.get? q = s.regs.get? q := by
-  rw [advanceReg, read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ unmodified,
-    prepare, read_put_other _ _ _ _ notNext]
-
-theorem saveWord_keep (p : Placement) (base : Address) (i : Fin 13) (s : Machine)
-    (addr value : Address) (reg : Register) (notPC : reg ≠ .PC) (notNext : reg ≠ .nextPC) :
-    (saveWord p base i s addr value).regs.get? reg = s.regs.get? reg := by
-  rw [saveWord, read_put_other _ _ _ _ notPC, VarintPut.RISCV64.patchWord_regs, prepare,
-    read_put_other _ _ _ _ notNext]
-
-theorem saveWord_view {p : Placement} {s t : Machine} {base sp addr : Address}
-    {inputs : List Region} {out : Region} (boundary : Boundary p s base inputs (stackRegion sp) out)
-    (i : Fin 13) (loan : Span (stackRegion sp) addr 8) (value query : Address)
-    (separate : ∀ a, (stackRegion sp).Contains a → p.physical a ≠ p.physical query) :
-    (p.view (saveWord p base i t addr value)).byteAt query = (p.view t).byteAt query :=
-  stackPatch_preserves (t := t) boundary loan value query separate
-
-private theorem wrapper_extent : image.length ≤ executableExtent := by decide +kernel
-private theorem writer_extent : VarintPut.RISCV64.imageBytes.length ≤ VarintPut.RISCV64.executableExtent :=
-  by decide +kernel
-
-theorem Entry.storeImage {p : Placement} {s t : Machine} {base input out sp target addr : Address}
-    (e : Entry p s base input out sp target) (i : Fin 13) (loan : Span (stackRegion sp) addr 8)
-    (value : Address) (loaded : ImageMapped (p.view t) base) :
-    ImageMapped (p.view (saveWord p base i t addr value)) base := by
-  intro j hj
-  rw [saveWord_view e.boundary i loan value (base + BitVec.ofNat 64 j) (fun a inside =>
-    e.stackCode a inside _ (region_contains_offset _ e.codeValid _ (by change j < executableExtent; have := wrapper_extent; omega)))]
-  exact loaded j hj
-
-theorem Entry.storeWriterImage {p : Placement} {s t : Machine} {base input out sp target addr : Address}
-    (e : Entry p s base input out sp target) (i : Fin 13) (loan : Span (stackRegion sp) addr 8)
-    (value : Address) (loaded : VarintPut.RISCV64.ImageMapped (p.view t) (writer base)) :
-    VarintPut.RISCV64.ImageMapped (p.view (saveWord p base i t addr value)) (writer base) := by
-  intro j hj
-  rw [saveWord_view e.boundary i loan value (writer base + BitVec.ofNat 64 j) (fun a inside =>
-    e.stackWriter a inside _ (region_contains_offset _ e.writerValid _ (by change j < VarintPut.RISCV64.executableExtent; have := writer_extent; omega)))]
-  exact loaded j hj
-
-theorem Entry.storeWord {p : Placement} {s t : Machine} {base input out sp target : Address}
-    (e : Entry p s base input out sp target) (i : Fin 13) {offset : Nat}
-    (within : offset + 8 ≤ 32) (value : Address) :
-    mappedBytes (p.view (saveWord p base i t (privateStack sp + BitVec.ofNat 64 offset) value))
-      (privateStack sp + BitVec.ofNat 64 offset) 8 = value :=
-  mapped_saved_word p t _ value (e.boundary.contiguous _ (.inl (stack_word e.stackValid within)))
-
-theorem Entry.storeOtherWord {p : Placement} {s t : Machine} {base input out sp target : Address}
-    (e : Entry p s base input out sp target) (i : Fin 13) {offset other : Nat}
-    (within : offset + 8 ≤ 32) (otherWithin : other + 8 ≤ 32)
-    (disjoint : offset + 8 ≤ other ∨ other + 8 ≤ offset) (value : Address) :
-    mappedBytes (p.view (saveWord p base i t (privateStack sp + BitVec.ofNat 64 offset) value))
-      (privateStack sp + BitVec.ofNat 64 other) 8 =
-      mappedBytes (p.view t) (privateStack sp + BitVec.ofNat 64 other) 8 := by
-  apply mapped_outside_word
-  intro k hk j hj clash
-  let a := privateStack sp + BitVec.ofNat 64 offset
-  let b := privateStack sp + BitVec.ofNat 64 other
-  have loanA : Span (stackRegion sp) a 8 := stack_word e.stackValid within
-  have loanB : Span (stackRegion sp) b 8 := stack_word e.stackValid otherWithin
-  rw [← e.boundary.contiguous a (.inl loanA) j hj] at clash
-  have equal := e.stackUnique _ _ (loanB k hk) (loanA j hj) clash
-  change privateStack sp + BitVec.ofNat 64 other + BitVec.ofNat 64 k =
-    privateStack sp + BitVec.ofNat 64 offset + BitVec.ofNat 64 j at equal
-  rw [address_offset, address_offset] at equal
-  have cancelled := congrArg (fun x => x - privateStack sp) equal
-  simp only [BitVec.add_comm (privateStack sp), BitVec.add_sub_cancel] at cancelled
-  have n := congrArg BitVec.toNat cancelled
-  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : other + k < 2^64),
-    Nat.mod_eq_of_lt (by omega : offset + j < 2^64)] at n
-  omega
-
-def branchToWriter (base : Address) (i : Fin 13) (s : Machine) : Machine :=
-  put (put (put (prepare base i s) .nextPC (writer base)) .x1 (sequential base i)) .PC (writer base)
-
-theorem branchToWriter_keep (base : Address) (i : Fin 13) (s : Machine) (reg : Register)
-    (notPC : reg ≠ .PC) (notNext : reg ≠ .nextPC) (notLink : reg ≠ .x1) :
-    (branchToWriter base i s).regs.get? reg = s.regs.get? reg := by
-  rw [branchToWriter, read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ notLink,
-    read_put_other _ _ _ _ notNext, prepare, read_put_other _ _ _ _ notNext]
-
-theorem branchToWriter_pc (base : Address) (i : Fin 13) (s : Machine) :
-    (branchToWriter base i s).regs.get? .PC = some (writer base) := read_put _ _ _
-
-theorem branchToWriter_link (base : Address) (i : Fin 13) (s : Machine) :
-    (branchToWriter base i s).regs.get? .x1 = some (sequential base i) := by
-  rw [branchToWriter, read_put_other _ _ _ _ (by decide)]
-  exact read_put _ _ _
-
-theorem Stable.branchWithLink {p : Placement} {s t : Machine} (stable : Stable p s t)
-    (base : Address) (i : Fin 13) : Stable p s (branchToWriter base i t) :=
-  ((((stable.prepare base i).put .nextPC _ rfl).put .x1 _ rfl).put .PC _ rfl)
-
-theorem next_site (base : Address) (index : Fin 12) :
-    sequential base ⟨index.val, by omega⟩ = sitePC base ⟨index.val + 1, by omega⟩ := by
-  have steps : (siteAt ⟨index.val, by omega⟩).offset +
-      (siteAt ⟨index.val, by omega⟩).encoding.width = (siteAt ⟨index.val + 1, by omega⟩).offset :=
-    (show ∀ i : Fin 12, (siteAt ⟨i.val, by omega⟩).offset +
-      (siteAt ⟨i.val, by omega⟩).encoding.width = (siteAt ⟨i.val + 1, by omega⟩).offset
-      by decide +kernel) index
-  unfold sequential sitePC
-  rw [address_offset, steps]
-
-structure CallStage (p : Placement) (s t : Machine) (base input out sp : Address) : Prop where
-  stable : Stable p s t
-  image : ImageMapped (p.view t) base
-  writerImage : VarintPut.RISCV64.ImageMapped (p.view t) (writer base)
-  stack : t.regs.get? .x2 = some (privateStack sp)
-  inputPtr : t.regs.get? .x10 = some input
-  outputPtr : t.regs.get? .x11 = some out
-
-theorem CallStage.store {p : Placement} {s t : Machine} {base input out sp link addr : Address}
-    (e : Entry p s base input out sp link) (prior : CallStage p s t base input out sp)
-    (i : Fin 13) (pc : t.regs.get? .PC = some (sitePC base i))
-    (src : regidx) (imm : BitVec 12) (value : Address)
-    (instruction : (siteAt i).scalar = .STORE (imm, src, .Regidx 2, 8))
-    (known : (rX_bits src).run (prepare base i t) = .ok value (prepare base i t))
-    (loan : Span (stackRegion sp) addr 8) (aligned : addr.toNat % 8 = 0)
-    (effective : privateStack sp + imm.signExtend 64 = addr) :
-    fetchedStep base i t (saveWord p base i t addr value) ∧
-      CallStage p s (saveWord p base i t addr value) base input out sp := by
-  have ready := e.ready prior.stable prior.image i pc
-  obtain ⟨retired, stable⟩ := e.boundary.stackStore prior.stable ready src imm value instruction
-    known prior.stack aligned loan effective
-  refine ⟨retired, stable, e.storeImage i loan value prior.image,
-    e.storeWriterImage i loan value prior.writerImage, ?_, ?_, ?_⟩
-  · exact (saveWord_keep p base i t addr value .x2 (by decide) (by decide)).trans prior.stack
-  · exact (saveWord_keep p base i t addr value .x10 (by decide) (by decide)).trans prior.inputPtr
-  · exact (saveWord_keep p base i t addr value .x11 (by decide) (by decide)).trans prior.outputPtr
-
-theorem initial_stage {p : Placement} {s : Machine} {base input out sp link : Address}
-    (e : Entry p s base input out sp link) :
-    let a := advanceReg base 0 s .x2 (privateStack sp)
-    fetchedStep base 0 s a ∧ CallStage p s a base input out sp ∧ a.regs.get? .x1 = some link := by
-  let a := advanceReg base 0 s .x2 (privateStack sp)
-  have stable := Stable.refl p s
-  refine ⟨stack_enter (e.ready stable e.loaded 0 e.pc) e.stackPtr, ?_, ?_⟩
-  · refine ⟨(((stable.prepare base 0).put .x2 _ rfl).put .PC _ rfl), e.loaded, e.writerLoaded,
-      advanceReg_value base 0 s .x2 _ (by decide), ?_, ?_⟩
-    · exact (advanceReg_keep base 0 s .x2 .x10 _ (by decide) (by decide) (by decide)).trans e.inputPtr
-    · exact (advanceReg_keep base 0 s .x2 .x11 _ (by decide) (by decide) (by decide)).trans e.outputPtr
-  · exact (advanceReg_keep base 0 s .x2 .x1 _ (by decide) (by decide) (by decide)).trans e.link
-
-private theorem CallStage.enterFirstWriter {p : Placement} {s t : Machine} {base input out sp link : Address}
-    (e : Entry p s base input out sp link) (prior : CallStage p s t base input out sp)
-    (pc : t.regs.get? .PC = some (sitePC base 4)) :
-    let call := branchToWriter base 4 t
-    fetchedStep base 4 t call ∧ Stable p s call ∧ ImageMapped (p.view call) base ∧
-      call.regs.get? .x2 = some (privateStack sp) ∧
-      VarintPut.RISCV64.Entry p call (writer base) input out (sequential base 4)
-        [inputRegion input] (outputRegion out) := by
-  let call := branchToWriter base 4 t
-  have stableCall := prior.stable.branchWithLink base 4
-  have t4 := call_first_writer (e.ready prior.stable prior.image 4 pc)
-    (e.boundary.profile _ (prior.stable.prepare base 4)).compressed e.writerTarget
-  have inLoan : Span (inputRegion input) input 8 := by
-    simpa only [inputRegion, BitVec.add_zero] using inside_region e.inputValid (offset := 0) (width := 8)
-      (by change 0 + 8 ≤ 16; decide)
-  have outLoan : Span (outputRegion out) out 24 := by
-    simpa only [outputRegion, BitVec.add_zero] using inside_region e.outputValid (offset := 0) (width := 24)
-      (by change 0 + 24 ≤ 48; decide)
-  have inExtent : input.toNat + 8 ≤ 2^64 := by
-    have h := e.inputValid
-    change input.toNat + 16 ≤ 2^64 at h
-    omega
-  have outExtent : out.toNat + 8 ≤ 2^64 := by
-    have h := e.outputValid
-    change out.toNat + 48 ≤ 2^64 at h
-    omega
-  have atIn : call.regs.get? .x10 = some input :=
-    (branchToWriter_keep base 4 t .x10 (by decide) (by decide) (by decide)).trans prior.inputPtr
-  have atOut : call.regs.get? .x11 = some out :=
-    (branchToWriter_keep base 4 t .x11 (by decide) (by decide) (by decide)).trans prior.outputPtr
-  have atSP : call.regs.get? .x2 = some (privateStack sp) :=
-    (branchToWriter_keep base 4 t .x2 (by decide) (by decide) (by decide)).trans prior.stack
-  have wr := e.boundary.writerEntry stableCall e.writerValid prior.writerImage e.writerAligned
-    (branchToWriter_pc base 4 t) atIn atOut (branchToWriter_link base 4 t) atSP
-    e.inputAligned e.outputAligned (stack_alignment e.stackAligned) inExtent outExtent e.firstContinuation
-    ⟨inputRegion input, by simp, inLoan⟩ outLoan
-    (fun i hi j hj => e.inputOutput _ (inLoan i hi) _ (outLoan j hj)) e.firstOutside
-  exact ⟨t4, stableCall, prior.image, atSP, wr⟩
-
-structure Saved (p : Placement) (s : Machine) (input out sp link : Address) : Prop where
-  inputWord : mappedBytes (p.view s) (privateStack sp) 8 = input
-  outputWord : mappedBytes (p.view s) (privateStack sp + 8#64) 8 = out
-  linkWord : mappedBytes (p.view s) (privateStack sp + 24#64) 8 = link
-
-private theorem saved_preamble {p : Placement} {s t : Machine} {base input out sp link : Address}
-    (e : Entry p s base input out sp link) :
-    let b := saveWord p base 1 t (privateStack sp + 24#64) link
-    let c := saveWord p base 2 b (privateStack sp) input
-    let d := saveWord p base 3 c (privateStack sp + 8#64) out
-    Saved p (branchToWriter base 4 d) input out sp link := by
-  let b := saveWord p base 1 t (privateStack sp + 24#64) link
-  let c := saveWord p base 2 b (privateStack sp) input
-  let d := saveWord p base 3 c (privateStack sp + 8#64) out
-  have bLink : mappedBytes (p.view b) (privateStack sp + 24#64) 8 = link :=
-    e.storeWord 1 (offset := 24) (by decide) link
-  have cInput : mappedBytes (p.view c) (privateStack sp) 8 = input := by
-    simpa only [BitVec.add_zero] using e.storeWord (t := b) 2 (offset := 0) (by decide) input
-  have cLink : mappedBytes (p.view c) (privateStack sp + 24#64) 8 = link := by
-    exact ((by simpa only [BitVec.add_zero] using
-      e.storeOtherWord (t := b) 2 (offset := 0) (other := 24) (by decide) (by decide) (by decide) input :
-      mappedBytes (p.view c) (privateStack sp + 24#64) 8 = mappedBytes (p.view b) (privateStack sp + 24#64) 8)).trans bLink
-  refine ⟨?_, e.storeWord 3 (offset := 8) (by decide) out, ?_⟩
-  · have keep : mappedBytes (p.view d) (privateStack sp) 8 = mappedBytes (p.view c) (privateStack sp) 8 := by
-      simpa only [BitVec.add_zero] using e.storeOtherWord (t := c) 3
-        (offset := 8) (other := 0) (by decide) (by decide) (by decide) out
-    exact keep.trans cInput
-  · exact (e.storeOtherWord (t := c) 3 (offset := 8) (other := 24)
-      (by decide) (by decide) (by decide) out).trans cLink
-
-def Outside (p : Placement) (s t : Machine) (loans : List Region) : Prop :=
-  ∀ a, (∀ r ∈ loans, ¬VarintPut.RISCV64.OutputBacking p r a) →
-    t.mem[a.toNat]? = s.mem[a.toNat]?
-
-theorem Outside.same {p : Placement} {s t : Machine} {loans : List Region} (mem : t.mem = s.mem) :
-    Outside p s t loans := by
-  intro a _
-  rw [mem]
-
-theorem Outside.trans {p : Placement} {s t u : Machine} {loans : List Region}
-    (first : Outside p s t loans) (second : Outside p t u loans) : Outside p s u loans :=
-  fun a h => (second a h).trans (first a h)
-
-theorem Outside.ofWriter {p : Placement} {s t : Machine} {loans : List Region} {output : Region}
-    (frame : VarintPut.RISCV64.Frame p output s t) (member : output ∈ loans) : Outside p s t loans :=
-  fun a away => frame.outside a (away output member)
-
-theorem Outside.savedWord {p : Placement} {s t : Machine} {base sp addr : Address}
-    {inputs : List Region} {out : Region} {loans : List Region}
-    (b : Boundary p s base inputs (stackRegion sp) out) (loan : Span (stackRegion sp) addr 8)
-    (member : stackRegion sp ∈ loans) (i : Fin 13) (word : Address) :
-    Outside p t (saveWord p base i t addr word) loans := by
-  have patches := (VarintPut.RISCV64.Frame.refl p (stackRegion sp) (prepare base i t)).patchWord
-    addr word loan (b.contiguous addr (.inl loan)) (fun j hj => b.ordinary _ (.inl (loan j hj)))
-  exact fun a avoid => patches.outside a (avoid _ member)
-
-theorem Outside.word_agree {p : Placement} {s t : Machine} {loans : List Region} {addr : Address}
-    (frame : Outside p s t loans)
-    (apart : ∀ i < 8, ∀ r ∈ loans, ¬VarintPut.RISCV64.OutputBacking p r
-      (p.physical (addr + BitVec.ofNat 64 i))) :
-    mappedBytes (p.view t) addr 8 = mappedBytes (p.view s) addr 8 := by
-  apply mapped_equal
-  intro i hi
-  change (t.mem[(p.physical (addr + BitVec.ofNat 64 i)).toNat]?).getD 0 =
-    (s.mem[(p.physical (addr + BitVec.ofNat 64 i)).toNat]?).getD 0
-  rw [frame _ (apart i hi)]
-
-private theorem preamble_frame {p : Placement} {s t : Machine} {base input out sp link : Address}
-    (e : Entry p s base input out sp link) :
-    let b := saveWord p base 1 t (privateStack sp + 24#64) link
-    let c := saveWord p base 2 b (privateStack sp) input
-    let d := saveWord p base 3 c (privateStack sp + 8#64) out
-    Outside p t (branchToWriter base 4 d) [stackRegion sp] := by
-  let b := saveWord p base 1 t (privateStack sp + 24#64) link
-  let c := saveWord p base 2 b (privateStack sp) input
-  let d := saveWord p base 3 c (privateStack sp + 8#64) out
-  have l1 : Span (stackRegion sp) (privateStack sp + 24#64) 8 := stack_word e.stackValid (offset := 24) (by decide)
-  have l2 : Span (stackRegion sp) (privateStack sp) 8 := by
-    simpa only [BitVec.add_zero] using stack_word e.stackValid (offset := 0) (by decide)
-  have l3 : Span (stackRegion sp) (privateStack sp + 8#64) 8 := stack_word e.stackValid (offset := 8) (by decide)
-  have member : stackRegion sp ∈ [stackRegion sp] := List.mem_cons_self
-  have f1 : Outside p t b [stackRegion sp] := Outside.savedWord e.boundary l1 member 1 link
-  have f2 : Outside p b c [stackRegion sp] := Outside.savedWord e.boundary l2 member 2 input
-  have f3 : Outside p c d [stackRegion sp] := Outside.savedWord e.boundary l3 member 3 out
-  exact f1.trans (f2.trans (f3.trans (Outside.same rfl)))
-
 theorem prologue {p : Placement} {s : Machine} {base input out sp link : Address}
     (e : Entry p s base input out sp link) :
-    ∃ a b c d call, fetchedStep base 0 s a ∧ fetchedStep base 1 a b ∧ fetchedStep base 2 b c ∧
-      fetchedStep base 3 c d ∧ fetchedStep base 4 d call ∧
+    ∃ a b c d call, ClosedStep p base input out sp 0 s a ∧ ClosedStep p base input out sp 1 a b ∧ ClosedStep p base input out sp 2 b c ∧
+      ClosedStep p base input out sp 3 c d ∧ ClosedStep p base input out sp 4 d call ∧
       Stable p s call ∧ ImageMapped (p.view call) base ∧ Saved p call input out sp link ∧
       call.regs.get? .x2 = some (privateStack sp) ∧ Outside p s call [stackRegion sp] ∧
       VarintPut.RISCV64.Entry p call (writer base) input out (sequential base 4)
@@ -409,7 +19,7 @@ theorem prologue {p : Placement} {s : Machine} {base input out sp link : Address
   let c := saveWord p base 2 b (privateStack sp) input
   let d := saveWord p base 3 c (privateStack sp + 8#64) out
   let call := branchToWriter base 4 d
-  obtain ⟨t0, sa, aLink⟩ := initial_stage e
+  obtain ⟨_, sa, aLink⟩ := initial_stage e
   have pa : a.regs.get? .PC = some (sitePC base 1) :=
     (advanceReg_pc base 0 s .x2 _).trans (congrArg some (next_site base 0))
   have savedLink : (prepare base 1 a).regs.get? .x1 = some link :=
@@ -420,24 +30,33 @@ theorem prologue {p : Placement} {s : Machine} {base input out sp link : Address
   have l3 : Span (stackRegion sp) (privateStack sp + 8#64) 8 := stack_word e.stackValid (offset := 8) (by decide)
   have al0 : (privateStack sp).toNat % 8 = 0 := by
     simpa only [BitVec.add_zero] using aligned_stack_lane e.stackAligned 0 (by decide)
-  obtain ⟨t1, sb⟩ := CallStage.store e sa 1 pa (.Regidx 1) 24 link rfl (read_link _ _ savedLink) l1
+  obtain ⟨_, sb⟩ := CallStage.store e sa 1 pa (.Regidx 1) 24 link rfl (read_link _ _ savedLink) l1
     (aligned_stack_lane e.stackAligned 24 (by decide)) rfl
   have pb : b.regs.get? .PC = some (sitePC base 2) :=
     (read_put _ _ _).trans (congrArg some (next_site base 1))
   have savedIn : (prepare base 2 b).regs.get? .x10 = some input :=
     (read_put_other _ _ _ _ (by decide)).trans sb.inputPtr
-  obtain ⟨t2, sc⟩ := CallStage.store e sb 2 pb (.Regidx 10) 0 input rfl
+  obtain ⟨_, sc⟩ := CallStage.store e sb 2 pb (.Regidx 10) 0 input rfl
     (read_input _ _ savedIn) l2 al0 (BitVec.add_zero _)
   have pc : c.regs.get? .PC = some (sitePC base 3) :=
     (read_put _ _ _).trans (congrArg some (next_site base 2))
   have savedOut : (prepare base 3 c).regs.get? .x11 = some out :=
     (read_put_other _ _ _ _ (by decide)).trans sc.outputPtr
-  obtain ⟨t3, sd⟩ := CallStage.store e sc 3 pc (.Regidx 11) 8 out rfl
+  obtain ⟨_, sd⟩ := CallStage.store e sc 3 pc (.Regidx 11) 8 out rfl
     (read_output _ _ savedOut) l3 (aligned_stack_lane e.stackAligned 8 (by decide)) rfl
   have pd : d.regs.get? .PC = some (sitePC base 4) :=
     (read_put _ _ _).trans (congrArg some (next_site base 3))
-  obtain ⟨t4, stableCall, dImage, atSP, wr⟩ := CallStage.enterFirstWriter e sd pd
-  exact ⟨a, b, c, d, call, t0, t1, t2, t3, t4, stableCall, dImage, saved_preamble (t := a) e, atSP,
+  obtain ⟨_, stableCall, dImage, atSP, wr⟩ := CallStage.enterFirstWriter e sd pd
+  have t1 := e.store_closed sa 1 pa (.Regidx 1) 24 link rfl (fun u regEq =>
+    read_link _ _ (by rw [prepare, read_put_other _ _ _ _ (by decide), regEq]; exact aLink))
+    l1 (aligned_stack_lane e.stackAligned 24 (by decide)) rfl
+  have t2 := e.store_closed sb 2 pb (.Regidx 10) 0 input rfl (fun u regEq =>
+    read_input _ _ (by rw [prepare, read_put_other _ _ _ _ (by decide), regEq]; exact sb.inputPtr))
+    l2 al0 (BitVec.add_zero _)
+  have t3 := e.store_closed sc 3 pc (.Regidx 11) 8 out rfl (fun u regEq =>
+    read_output _ _ (by rw [prepare, read_put_other _ _ _ _ (by decide), regEq]; exact sc.outputPtr))
+    l3 (aligned_stack_lane e.stackAligned 8 (by decide)) rfl
+  exact ⟨a, b, c, d, call, e.enter_closed, t1, t2, t3, e.call1_closed sd.stable sd.image pd, stableCall, dImage, saved_preamble (t := a) e, atSP,
     (Outside.same rfl).trans (preamble_frame (t := a) e), wr⟩
 
 theorem Saved.afterWriter {p : Placement} {call returned : Machine}
@@ -495,7 +114,7 @@ private theorem reload_input {p : Placement} {s t : Machine} {base input out sp 
     (e : Entry p s base input out sp link) (stable : Stable p s t) (saved : Saved p t input out sp link)
     (spAt : t.regs.get? .x2 = some (privateStack sp))
     (loaded : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 5)) :
-    fetchedStep base 5 t (advanceReg base 5 t .x10 input) ∧
+    ClosedStep p base input out sp 5 t (advanceReg base 5 t .x10 input) ∧
       Stable p s (advanceReg base 5 t .x10 input) := by
   have loan : Span (stackRegion sp) (privateStack sp) 8 := by
     simpa only [BitVec.add_zero] using stack_word e.stackValid (offset := 0) (by decide)
@@ -503,25 +122,27 @@ private theorem reload_input {p : Placement} {s t : Machine} {base input out sp 
     simpa only [BitVec.add_zero] using aligned_stack_lane e.stackAligned 0 (by decide)
   have h := e.boundary.stackLoad stable (e.ready stable loaded 5 pc) (.Regidx 10) .x10 id 0 rfl rfl
     (by decide) (write_x10 _) spAt aligned loan (BitVec.add_zero _)
-  change fetchedStep base 5 t (advanceReg base 5 t .x10 (mappedBytes (p.view t) (privateStack sp) 8)) ∧
-    Stable p s (advanceReg base 5 t .x10 (mappedBytes (p.view t) (privateStack sp) 8)) at h
   rw [saved.inputWord] at h
-  exact h
+  have closed := e.load_closed stable loaded 5 pc (.Regidx 10) .x10 id 0 rfl rfl
+    (by decide) (fun u => write_x10 (prepare base 5 u)) spAt loan aligned (BitVec.add_zero _)
+  rw [saved.inputWord] at closed
+  exact ⟨closed, h.2⟩
 
 private theorem reload_output {p : Placement} {s t : Machine} {base input out sp link : Address}
     (e : Entry p s base input out sp link) (stable : Stable p s t) (saved : Saved p t input out sp link)
     (spAt : t.regs.get? .x2 = some (privateStack sp))
     (loaded : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 6)) :
-    fetchedStep base 6 t (advanceReg base 6 t .x11 out) ∧
+    ClosedStep p base input out sp 6 t (advanceReg base 6 t .x11 out) ∧
       Stable p s (advanceReg base 6 t .x11 out) := by
   have loan : Span (stackRegion sp) (privateStack sp + 8#64) 8 :=
     stack_word e.stackValid (offset := 8) (by decide)
   have h := e.boundary.stackLoad stable (e.ready stable loaded 6 pc) (.Regidx 11) .x11 id 8 rfl rfl
     (by decide) (write_x11 _) spAt (aligned_stack_lane e.stackAligned 8 (by decide)) loan rfl
-  change fetchedStep base 6 t (advanceReg base 6 t .x11 (mappedBytes (p.view t) (privateStack sp + 8#64) 8)) ∧
-    Stable p s (advanceReg base 6 t .x11 (mappedBytes (p.view t) (privateStack sp + 8#64) 8)) at h
   rw [saved.outputWord] at h
-  exact h
+  have closed := e.load_closed stable loaded 6 pc (.Regidx 11) .x11 id 8 rfl rfl
+    (by decide) (fun u => write_x11 (prepare base 6 u)) spAt loan (aligned_stack_lane e.stackAligned 8 (by decide)) rfl
+  rw [saved.outputWord] at closed
+  exact ⟨closed, h.2⟩
 
 private theorem enterSecondWriter {p : Placement} {s t : Machine} {base input out sp link : Address}
     (e : Entry p s base input out sp link) (stable : Stable p s t)
@@ -567,8 +188,8 @@ theorem second_setup {p : Placement} {s f : Machine} {base input out sp link : A
     (writerImage : VarintPut.RISCV64.ImageMapped (p.view f) (writer base))
     (pc : f.regs.get? .PC = some (sequential base 4))
     (spAt : f.regs.get? .x2 = some (privateStack sp)) :
-    ∃ a b c d call, fetchedStep base 5 f a ∧ fetchedStep base 6 a b ∧ fetchedStep base 7 b c ∧
-      fetchedStep base 8 c d ∧ fetchedStep base 9 d call ∧
+    ∃ a b c d call, ClosedStep p base input out sp 5 f a ∧ ClosedStep p base input out sp 6 a b ∧ ClosedStep p base input out sp 7 b c ∧
+      ClosedStep p base input out sp 8 c d ∧ ClosedStep p base input out sp 9 d call ∧
       Stable p s call ∧ call.mem = f.mem ∧ call.regs.get? .x2 = some (privateStack sp) ∧
       VarintPut.RISCV64.Entry p call (writer base) (input + 8#64) (out + 24#64) (sequential base 9)
         [inputRegion input] (outputRegion out) := by
@@ -589,14 +210,14 @@ theorem second_setup {p : Placement} {s f : Machine} {base input out sp link : A
   have bx10 : b.regs.get? .x10 = some input :=
     (advanceReg_keep base 6 a .x11 .x10 out (by decide) (by decide) (by decide)).trans
       (advanceReg_value base 5 f .x10 input (by decide))
-  have t7 := shift_input (e.ready sb image 7 pb) bx10
+  have t7 := e.input_closed sb image pb bx10
   have sc : Stable p s c := (((sb.prepare base 7).put .x10 _ rfl).put .PC _ rfl)
   have pC : c.regs.get? .PC = some (sitePC base 8) :=
     (advanceReg_pc base 7 b .x10 _).trans (congrArg some (next_site base 7))
   have cx11 : c.regs.get? .x11 = some out :=
     (advanceReg_keep base 7 b .x10 .x11 _ (by decide) (by decide) (by decide)).trans
       (advanceReg_value base 6 a .x11 out (by decide))
-  have t8 := shift_output (e.ready sc image 8 pC) cx11
+  have t8 := e.output_closed sc image pC cx11
   have sd : Stable p s d := (((sc.prepare base 8).put .x11 _ rfl).put .PC _ rfl)
   have pd : d.regs.get? .PC = some (sitePC base 9) :=
     (advanceReg_pc base 8 c .x11 _).trans (congrArg some (next_site base 8))
@@ -608,30 +229,31 @@ theorem second_setup {p : Placement} {s f : Machine} {base input out sp link : A
     (advanceReg_keep base 8 c .x11 .x2 _ (by decide) (by decide) (by decide)).trans
       ((advanceReg_keep base 7 b .x10 .x2 _ (by decide) (by decide) (by decide)).trans
         ((advanceReg_keep base 6 a .x11 .x2 _ (by decide) (by decide) (by decide)).trans asp))
-  obtain ⟨t9, stableCall, callSP, wr⟩ := enterSecondWriter e sd image writerImage pd dx10 dx11 dsp
-  exact ⟨a, b, c, d, call, t5, t6, t7, t8, t9, stableCall, rfl, callSP, wr⟩
+  obtain ⟨_, stableCall, callSP, wr⟩ := enterSecondWriter e sd image writerImage pd dx10 dx11 dsp
+  exact ⟨a, b, c, d, call, t5, t6, t7, t8, e.call2_closed sd image pd, stableCall, rfl, callSP, wr⟩
 
 private theorem reload_link {p : Placement} {s t : Machine} {base input out sp link : Address}
     (e : Entry p s base input out sp link) (stable : Stable p s t) (saved : Saved p t input out sp link)
     (spAt : t.regs.get? .x2 = some (privateStack sp))
     (image : ImageMapped (p.view t) base) (pc : t.regs.get? .PC = some (sitePC base 10)) :
-    fetchedStep base 10 t (advanceReg base 10 t .x1 link) ∧
+    ClosedStep p base input out sp 10 t (advanceReg base 10 t .x1 link) ∧
       Stable p s (advanceReg base 10 t .x1 link) := by
   have loan : Span (stackRegion sp) (privateStack sp + 24#64) 8 :=
     stack_word e.stackValid (offset := 24) (by decide)
   have h := e.boundary.stackLoad stable (e.ready stable image 10 pc) (.Regidx 1) .x1 id 24 rfl rfl
     (by decide) (write_x1 _) spAt (aligned_stack_lane e.stackAligned 24 (by decide)) loan rfl
-  change fetchedStep base 10 t (advanceReg base 10 t .x1 (mappedBytes (p.view t) (privateStack sp + 24#64) 8)) ∧
-    Stable p s (advanceReg base 10 t .x1 (mappedBytes (p.view t) (privateStack sp + 24#64) 8)) at h
   rw [saved.linkWord] at h
-  exact h
+  have closed := e.load_closed stable image 10 pc (.Regidx 1) .x1 id 24 rfl rfl
+    (by decide) (fun u => write_x1 (prepare base 10 u)) spAt loan (aligned_stack_lane e.stackAligned 24 (by decide)) rfl
+  rw [saved.linkWord] at closed
+  exact ⟨closed, h.2⟩
 
 theorem epilogue {p : Placement} {s f : Machine} {base input out sp link : Address}
     (e : Entry p s base input out sp link) (stable : Stable p s f) (saved : Saved p f input out sp link)
     (image : ImageMapped (p.view f) base)
     (pc : f.regs.get? .PC = some (sequential base 9))
     (spAt : f.regs.get? .x2 = some (privateStack sp)) (zero : f.regs.get? .x10 = some 0#64) :
-    ∃ a b final, fetchedStep base 10 f a ∧ fetchedStep base 11 a b ∧ fetchedStep base 12 b final ∧
+    ∃ a b final, ClosedStep p base input out sp 10 f a ∧ ClosedStep p base input out sp 11 a b ∧ ClosedStep p base input out sp 12 b final ∧
       Stable p s final ∧ final.mem = f.mem ∧ final.regs.get? .PC = some link ∧
       final.regs.get? .x1 = some link ∧ final.regs.get? .x2 = some sp ∧ final.regs.get? .x10 = some 0#64 := by
   let a := advanceReg base 10 f .x1 link
@@ -642,15 +264,14 @@ theorem epilogue {p : Placement} {s f : Machine} {base input out sp link : Addre
     (advanceReg_pc base 10 f .x1 link).trans (congrArg some (next_site base 10))
   have asp : a.regs.get? .x2 = some (privateStack sp) :=
     (advanceReg_keep base 10 f .x1 .x2 link (by decide) (by decide) (by decide)).trans spAt
-  have t11 := stack_leave (e.ready sa image 11 pa) asp
+  have t11 := e.leave_closed sa image pa asp
   have sb : Stable p s b := (((sa.prepare base 11).put .x2 _ rfl).put .PC _ rfl)
   have pb : b.regs.get? .PC = some (sitePC base 12) :=
     (advanceReg_pc base 11 a .x2 _).trans (congrArg some (next_site base 11))
   have blr : b.regs.get? .x1 = some link :=
     (advanceReg_keep base 11 a .x2 .x1 _ (by decide) (by decide) (by decide)).trans
       (advanceReg_value base 10 f .x1 link (by decide))
-  have profile := e.boundary.profile _ (sb.prepare base 12)
-  have t12 := return_to_caller (e.ready sb image 12 pb) blr e.targetAligned profile.compressed profile.noLandingPads
+  have t12 := e.return_closed sb image pb blr
   have done : Stable p s final := (((sb.prepare base 12).put .nextPC _ rfl).put .PC _ rfl)
   have preserved (r : Register) (npc : r ≠ .PC) (nnext : r ≠ .nextPC) :
       final.regs.get? r = b.regs.get? r := by
@@ -814,13 +435,13 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
   have code2 := e.wrapper_afterWriter (by rw [agree2]; exact code1) frame2
   obtain ⟨k, l, final, t10, t11, t12, fixed, memFinal, ret, ra, stack, zero⟩ :=
     epilogue e fixed2 remain2 code2 pc2 atR2 zero2
-  let finishing := Invocation.localStep (p := p) t10 (Invocation.localStep t11 (Invocation.localStep t12 (.done _)))
+  let finishing := Invocation.localStep (p := p) (t10 [] (by simp [SafeWrites])) (Invocation.localStep (t11 [] (by simp [SafeWrites])) (Invocation.localStep (t12 [] (by simp [SafeWrites])) (.done _)))
   let write2 := Invocation.writerStep run2 finishing
-  let middle := Invocation.localStep t5 (Invocation.localStep t6
-    (Invocation.localStep t7 (Invocation.localStep t8 (Invocation.localStep t9 write2))))
+  let middle := Invocation.localStep (t5 [] (by simp [SafeWrites])) (Invocation.localStep (t6 [] (by simp [SafeWrites]))
+    (Invocation.localStep (t7 [] (by simp [SafeWrites])) (Invocation.localStep (t8 [] (by simp [SafeWrites])) (Invocation.localStep (t9 [] (by simp [SafeWrites])) write2))))
   let write1 := Invocation.writerStep run1 middle
-  let start := Invocation.localStep t0 (Invocation.localStep t1
-    (Invocation.localStep t2 (Invocation.localStep t3 (Invocation.localStep t4 write1))))
+  let start := Invocation.localStep (t0 [] (by simp [SafeWrites])) (Invocation.localStep (t1 [] (by simp [SafeWrites]))
+    (Invocation.localStep (t2 [] (by simp [SafeWrites])) (Invocation.localStep (t3 [] (by simp [SafeWrites])) (Invocation.localStep (t4 [] (by simp [SafeWrites])) write1))))
   have frameCall1 := proFrame.addLoan (outputRegion out)
   have frameCall2 := frameCall1.trans
     ((Outside.ofWriter frame1 (List.mem_cons_of_mem _ List.mem_cons_self)).trans (Outside.same mem2))
