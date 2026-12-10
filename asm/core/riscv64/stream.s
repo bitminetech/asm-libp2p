@@ -1013,7 +1013,7 @@ END_FUNCTION libp2p_observed
  * s7 protocol, s8 protocols left. Key at sp + FL, observed at sp + FL + 48.
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   0, 80
+    ENTER   16, 80
     mv      s1, a0
     addi    a0, sp, FL
     ld      a1, ST_KEY_TYPE(s9)
@@ -1069,7 +1069,11 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_pb_size
     add     s2, s2, a0
 4:  mv      a0, s2
+    sd      a0, 192(sp)
+    addi    a0, sp, 192
+    addi    a1, sp, 200
     call    libp2p_varint_len
+    ld      a0, 200(sp)
     add     a0, a0, s2
     call    libp2p_gs_alloc
     beqz    a0, 9f
@@ -1130,5 +1134,5 @@ LOCAL_FUNCTION libp2p_identify
 9:  ld      t0, S_FLAGS(s1)                 # then FIN
     ori     t0, t0, SF_FIN
     sd      t0, S_FLAGS(s1)
-    LEAVE   0, 80
+    LEAVE   16, 80
 END_FUNCTION libp2p_identify

@@ -860,7 +860,7 @@ END_FUNCTION libp2p_pb_head
  * 10) of inner size bytes.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -869,7 +869,11 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     x1, x21
     bl      libp2p_pb_size                      /* the RPC */
     mov     x23, x0
+    str     x0, [sp, #96]
+    add     x0, sp, #96
+    add     x1, sp, #104
     bl      libp2p_varint_len
+    ldr     x0, [sp, #104]
     add     x0, x0, x23
     bl      libp2p_gs_alloc
     cbz     x0, 9f
@@ -880,7 +884,7 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     x2, x21
     bl      libp2p_pb_head
     mov     x1, x24
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_rpc
 
 /*
@@ -1111,7 +1115,7 @@ END_FUNCTION libp2p_gs_send_graft
 
 /* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     mov     x23, x2
@@ -1120,7 +1124,11 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     bl      libp2p_pb_size
     mov     x21, x0
     mov     x0, x23
+    str     x0, [sp, #96]
+    add     x0, sp, #96
+    add     x1, sp, #104
     bl      libp2p_varint_len
+    ldr     x0, [sp, #104]
     add     x21, x21, x0
     add     x21, x21, #1                    /* ControlPrune */
     mov     x0, #4
@@ -1145,7 +1153,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     x0, x19
     mov     x1, x22
     bl      libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_send_prune
 
 /*
