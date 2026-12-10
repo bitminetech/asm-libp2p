@@ -165,7 +165,9 @@ theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base outputAddr
     (outReg : s.regs.get? .x11 = some outputAddr) (linkReg : s.regs.get? .x1 = some target)
     (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
     (inside : Span output outputAddr 8) :
-    ∃ u trace, Replay base t trace u ∧ trace.length ≤ 4 * fuel ∧ Frame p output s u ∧
+    ∃ u trace, Replay base t trace u ∧
+      trace = (List.replicate (lengthAux value.toNat fuel - 1) (iterationTrace base)).flatten ++ finishTrace base outputAddr ∧
+      trace.length ≤ 4 * fuel ∧ Frame p output s u ∧
       u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
       u.mem = (Libp2p.VarintLength.RISCV64.patchWord t (p.physical outputAddr)
         (count + BitVec.ofNat 64 (lengthAux value.toNat fuel - 1))).mem := by
@@ -175,7 +177,8 @@ theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base outputAddr
     by_cases done : value.toNat < 128
     · obtain ⟨u, trace, replay, traceEq, size, result, status, ret, memory⟩ :=
         frame.finish boundary valid loaded even value count pc v c threshold outReg linkReg alignedOut alignedLink inside done
-      refine ⟨u, trace, replay, by omega, result, status, ret, ?_⟩
+      refine ⟨u, trace, replay, ?_, by omega, result, status, ret, ?_⟩
+      · simpa [lengthAux, done] using traceEq
       simpa [lengthAux, done] using memory
     · have more : 128 ≤ value.toNat := by omega
       obtain ⟨next, firstTrace, first, firstEq, firstSize, nextFrame, nextV, nextC, nextThreshold, nextPC, nextMem⟩ :=
@@ -190,9 +193,14 @@ theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base outputAddr
         rw [reduced]
         apply (Nat.div_lt_iff_lt_mul (by decide : 0 < 128)).2
         simpa [Nat.pow_succ, Nat.mul_comm] using bound
-      obtain ⟨u, tailTrace, tail, tailSize, finalFrame, status, ret, memory⟩ :=
+      obtain ⟨u, tailTrace, tail, tailEq, tailSize, finalFrame, status, ret, memory⟩ :=
         ih nextFrame (value >>> 7) (count + 1#64) positiveFuel smaller nextPC nextV nextC nextThreshold
-      refine ⟨u, firstTrace ++ tailTrace, first.trans tail, by simp [firstSize]; omega, finalFrame, status, ret, ?_⟩
+      refine ⟨u, firstTrace ++ tailTrace, first.trans tail, ?_, by simp [firstSize]; omega, finalFrame, status, ret, ?_⟩
+      · rw [firstEq, tailEq, reduced]
+        have pos := lengthAux_pos fuel (value.toNat / 128) positiveFuel
+        cases h : lengthAux (value.toNat / 128) fuel with
+        | zero => simp [h] at pos
+        | succ n => simp [lengthAux, done, h, List.replicate_succ, List.append_assoc]
       rw [memory]
       have pos := lengthAux_pos fuel (value.toNat / 128) positiveFuel
       have arith : 1 + lengthAux (value.toNat / 128) fuel - 1 =
@@ -225,7 +233,7 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
     omega
   obtain ⟨t, headTrace, entryRun, headEq, headSize, frame, v, c, threshold, loopPC, mem⟩ :=
     enter boundary valid loaded even pc inputReg alignedInput loan
-  obtain ⟨u, tail, body, tailSize, finalFrame, status, ret, result⟩ :=
+  obtain ⟨u, tail, body, tailEq, tailSize, finalFrame, status, ret, result⟩ :=
     frame.loop 10 boundary valid loaded even value 1#64 (by decide) bound loopPC v c threshold
       outReg linkReg alignedOut alignedLink inside
   refine ⟨u, headTrace ++ tail, entryRun.trans body, by simp [headSize]; omega, finalFrame, status, ret, ?_⟩
