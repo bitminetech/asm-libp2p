@@ -826,4 +826,36 @@ theorem actual_observed_reference (base : BitVec 64) (s : State)
   exact ⟨steps, bound, run, decoded_execution_reference base s readable writeFirst writeSecond
     bytesWritable lengthWritable⟩
 
+theorem actual_scheduled_reference (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x1 + 8 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    let value := UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0
+    let t := executeLoop base 9 (enter base s)
+    ∃ steps, steps.length ≤ 65 ∧ Retires (program base) steps s t ∧
+      t.mem = (cleared.writeBytes (s.readReg64 .x1 + 8) bytes).write64
+        (s.readReg64 .x1) (BitVec.ofNat 64 bytes.length) ∧
+      (∀ slots : List (List (BitVec 64 × BitVec 8)),
+        slots.length = steps.length + 1 →
+        (∀ w ∈ slots.flatten, ∀ event ∈ steps, ∀ j : Fin 4,
+          event.1 + BitVec.ofNat 64 j.val ≠ w.1) →
+        (∀ w ∈ slots.flatten, ∀ event ∈ steps, ∀ p n, event.2 = some (p, n) →
+          ∀ i, i < n → p + BitVec.ofNat 64 i ≠ w.1) →
+        Interleaves (program base) steps s (applyStateWrites t slots.flatten)) ∧
+      t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  obtain ⟨steps, bound, run, memory, status, pc, stack, running'⟩ :=
+    actual_observed_reference base s loaded running entry readable writeFirst writeSecond
+      bytesWritable lengthWritable apart
+  refine ⟨steps, bound, run, memory, ?_, status, pc, stack, running'⟩
+  intro slots size code data
+  exact retires_schedule run slots size code data
+
 end Libp2p.VarintPut.ARM64
