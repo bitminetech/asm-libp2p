@@ -41,3 +41,16 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.Frame.store_continued
 #print axioms Libp2p.VarintPut.RISCV64.Frame.store_terminal
 #print axioms Libp2p.VarintPut.RISCV64.Frame.store_length
+#print axioms Libp2p.VarintPut.RISCV64.Frame.load_input
+#print axioms Libp2p.VarintPut.RISCV64.Frame.threshold
+#print axioms Libp2p.VarintPut.RISCV64.Frame.zero
+#print axioms Libp2p.VarintPut.RISCV64.Frame.cursor
+#print axioms Libp2p.VarintPut.RISCV64.Frame.continue_byte
+#print axioms Libp2p.VarintPut.RISCV64.Frame.shift
+#print axioms Libp2p.VarintPut.RISCV64.Frame.increment_continued
+#print axioms Libp2p.VarintPut.RISCV64.Frame.increment_terminal
+#print axioms Libp2p.VarintPut.RISCV64.Frame.subtract
+#print axioms Libp2p.VarintPut.RISCV64.Frame.subtract_prefix
+#print axioms Libp2p.VarintPut.RISCV64.Frame.branch
+#print axioms Libp2p.VarintPut.RISCV64.Frame.loop_jump
+#print axioms Libp2p.VarintPut.RISCV64.Frame.return_

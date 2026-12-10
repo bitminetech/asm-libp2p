@@ -398,4 +398,132 @@ theorem Frame.subtract_prefix {p : Placement} {s t : Machine} {base : Address}
   apply frame.register_step boundary valid loaded even 14 pc .x13 (distance - 8#64) (by decide) rfl
   exact execute_subtract_prefix _ distance known
 
+/-- Fetch and retire the input load from the live mapped input buffer. -/
+theorem Frame.load_input {p : Placement} {s t : Machine} {base input : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 0))
+    (pointer : (Libp2p.VarintPut.RISCV64.prepared base 0 t).regs.get? .x10 = some input)
+    (inside : ∃ r ∈ inputs, Span r input 8) (aligned : input.toNat % 8 = 0) :
+    let value := mappedBytes (p.view (Libp2p.VarintPut.RISCV64.prepared base 0 t)) input 8
+    Replay base t [siteAt 0] (writeAdvanced base 0 t .x12 value) ∧
+      Frame p output s (writeAdvanced base 0 t .x12 value) := by
+  let state := Libp2p.VarintPut.RISCV64.prepared base 0 t
+  have stable := (frame.prepared base 0).stable
+  obtain ⟨status, mode, atStatus, mp, user, translateMode⟩ := boundary.dataProfile state stable
+  have ram := (boundary.read state stable input inside aligned).ordinary
+  have unmasked := boundary.readUnmasked state stable input inside
+  have handler := execute_load_from_RAM status mode atStatus mp user translateMode ram aligned pointer unmasked
+  exact frame.register_step boundary valid loaded even 0 pc .x12 _ (by decide) rfl handler
+
+/-- Fetch and retire either direction of the unsigned threshold branch. -/
+theorem Frame.branch {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (value : Address)
+    (atValue : (Libp2p.VarintPut.RISCV64.prepared base 5 t).regs.get? .x12 = some value)
+    (atThreshold : (Libp2p.VarintPut.RISCV64.prepared base 5 t).regs.get? .x14 = some 128#64) :
+    let mid := Libp2p.VarintPut.RISCV64.prepared base 5 t
+    let target := if value.toNat < 128 then sitePC base 11 else sequentialTarget base 5
+    let updated := if value.toNat < 128 then Libp2p.VarintPut.RISCV64.put mid .nextPC target else mid
+    Replay base t [siteAt 5] (Libp2p.VarintPut.RISCV64.put updated .PC target) ∧
+      Frame p output s (Libp2p.VarintPut.RISCV64.put updated .PC target) := by
+  dsimp only
+  let mid := Libp2p.VarintPut.RISCV64.prepared base 5 t
+  have stable := (frame.prepared base 5).stable
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compMid, _⟩ := boundary.profile mid stable
+  obtain ⟨word, lo, hi⟩ := frame.site_grants boundary valid 5
+  have atPC : mid.regs.get? .PC = some (sitePC base 5) := by
+    change (Discv5.RISCV64.LinuxRAM.put t .nextPC _).regs.get? .PC = _
+    rw [read_put_other _ _ _ _ (by decide)]
+    exact pc
+  have aligned : Sail.BitVec.access (sitePC base 5 + 18#64) 0 = 0#1 := by
+    have h := aligned_offset base even 36 (by decide)
+    simpa [sitePC, siteAt, sites, BitVec.add_assoc] using h
+  have effect := execute_branch mid (sitePC base 5) value atPC atValue atThreshold aligned compMid
+  let target := if value.toNat < 128 then sitePC base 11 else sequentialTarget base 5
+  let updated := if value.toNat < 128 then Libp2p.VarintPut.RISCV64.put mid .nextPC target else mid
+  have next : updated.regs.get? .nextPC = some target := by
+    by_cases test : value.toNat < 128
+    · simp only [updated, target, test, if_true]
+      exact read_put mid .nextPC _
+    · simp only [updated, target, test, if_false]
+      exact read_put t .nextPC _
+  have handler : (executeScalar (Libp2p.VarintPut.RISCV64.lower (siteAt 5).instr)).run mid =
+      .ok (.Retire_Success ()) updated := by
+    by_cases test : value.toNat < 128 <;>
+      simpa [updated, target, test, sitePC, siteAt, sites, BitVec.add_assoc] using effect
+  have member : siteAt 5 ∈ sites := List.getElem_mem (by decide)
+  have replay := fetched_step (frame.image_preserved boundary loaded) even comp landing member pc word lo hi handler target next
+  have framed : Frame p output s updated := by
+    by_cases test : value.toNat < 128
+    · simp only [updated, target, test, if_true]
+      exact (frame.prepared base 5).put .nextPC _ rfl
+    · simpa only [updated, test, if_false] using frame.prepared base 5
+  exact ⟨replay, framed.put .PC _ rfl⟩
+
+/-- Fetch and retire the return to an aligned caller link. -/
+theorem Frame.return_ {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (target : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 17)) (link : t.regs.get? .x1 = some target)
+    (aligned : Sail.BitVec.access target 0 = 0#1) :
+    Replay base t [siteAt 17]
+      (Libp2p.VarintPut.RISCV64.put
+        (Libp2p.VarintPut.RISCV64.put (Libp2p.VarintPut.RISCV64.prepared base 17 t) .nextPC target) .PC target) ∧
+    Frame p output s
+      (Libp2p.VarintPut.RISCV64.put
+        (Libp2p.VarintPut.RISCV64.put (Libp2p.VarintPut.RISCV64.prepared base 17 t) .nextPC target) .PC target) := by
+  let q := Libp2p.VarintPut.RISCV64.prepared base 17 t
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compQ, landingQ⟩ := boundary.profile q (frame.prepared base 17).stable
+  obtain ⟨word, lo, hi⟩ := frame.site_grants boundary valid 17
+  have linkQ : q.regs.get? .x1 = some target := by
+    change (Discv5.RISCV64.LinuxRAM.put t .nextPC _).regs.get? .x1 = _
+    rw [read_put_other _ _ _ _ (by decide)]
+    exact link
+  have nextQ : q.regs.get? .nextPC = some (sequentialTarget base 17) := read_put t .nextPC _
+  have handler := execute_return q target (sequentialTarget base 17) linkQ nextQ aligned compQ landingQ
+  have member : siteAt 17 ∈ sites := List.getElem_mem (by decide)
+  have next := read_put q .nextPC target
+  have replay := fetched_step (frame.image_preserved boundary loaded) even comp landing member pc word lo hi handler target next
+  exact ⟨replay, ((frame.prepared base 17).put .nextPC _ rfl).put .PC _ rfl⟩
+
+/-- Fetch and retire the compressed backward jump to the threshold. -/
+theorem Frame.loop_jump {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 10)) :
+    Replay base t [siteAt 10]
+      (Libp2p.VarintPut.RISCV64.put
+        (Libp2p.VarintPut.RISCV64.put (Libp2p.VarintPut.RISCV64.prepared base 10 t) .nextPC (sitePC base 5)) .PC (sitePC base 5)) ∧
+    Frame p output s
+      (Libp2p.VarintPut.RISCV64.put
+        (Libp2p.VarintPut.RISCV64.put (Libp2p.VarintPut.RISCV64.prepared base 10 t) .nextPC (sitePC base 5)) .PC (sitePC base 5)) := by
+  let q := Libp2p.VarintPut.RISCV64.prepared base 10 t
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compQ, _⟩ := boundary.profile q (frame.prepared base 10).stable
+  obtain ⟨word, lo, hi⟩ := frame.site_grants boundary valid 10
+  have pcQ : q.regs.get? .PC = some (sitePC base 10) := by
+    change (Discv5.RISCV64.LinuxRAM.put t .nextPC _).regs.get? .PC = _
+    rw [read_put_other _ _ _ _ (by decide)]
+    exact pc
+  have nextQ : q.regs.get? .nextPC = some (sequentialTarget base 10) := read_put t .nextPC _
+  have aligned : Sail.BitVec.access (sitePC base 5) 0 = 0#1 := by
+    simpa [sitePC, siteAt, sites] using aligned_offset base even 18 (by decide)
+  have destination : sitePC base 10 + sign_extend (m := 64) (-16 : BitVec 21) = sitePC base 5 := by
+    change base + 34#64 + (-16#64) = base + 18#64
+    simp [BitVec.add_assoc]
+  have handler := execute_relative_jump q (sitePC base 10) (sequentialTarget base 10)
+    (sitePC base 5) (-16) pcQ nextQ destination aligned compQ
+  have member : siteAt 10 ∈ sites := List.getElem_mem (by decide)
+  have next := read_put q .nextPC (sitePC base 5)
+  have replay := fetched_step (frame.image_preserved boundary loaded) even comp landing member pc word lo hi handler (sitePC base 5) next
+  exact ⟨replay, ((frame.prepared base 10).put .nextPC _ rfl).put .PC _ rfl⟩
+
 end Libp2p.VarintPut.RISCV64
