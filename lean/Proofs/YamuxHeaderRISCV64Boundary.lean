@@ -151,4 +151,27 @@ theorem Frame.prepared_write_grant {p : Placement} {s t : Machine} {base : Addre
     OrdinaryByteWrite (Libp2p.YamuxHeader.RISCV64.prepared base index t) a (p.physical a) :=
   boundary.write _ (frame.prepared base index).stable a inside
 
+/-- First output store is fetched and executed from the entry boundary; its
+    resulting frame continues to protect executable and mapping metadata. -/
+theorem Frame.store_zero {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 4))
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 4 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 0#64)) :
+    Replay base t [siteAt 4]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 4 t)
+        (p.physical (out + 0#64)) 0#8) .PC (sequentialTarget base 4)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 4 t)
+        (p.physical (out + 0#64)) 0#8) .PC (sequentialTarget base 4)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 4
+  have ram := frame.prepared_write_grant boundary 4 (out + 0#64) inside
+  refine ⟨store_from_RAM_4 (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher ram pointer, ?_⟩
+  exact ((frame.prepared base 4).patch (out + 0#64) 0#8 inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
 end Libp2p.YamuxHeader.RISCV64
