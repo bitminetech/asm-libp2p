@@ -181,4 +181,22 @@ theorem writeAdvanced_patch_commute (base : Address) (site : Fin 10) (s : Machin
       patchByte (writeAdvanced base site s r v) peer byte := by
   simp only [writeAdvanced, prepared_patch_commute, put_patch_commute]
 
+/-- The fetched initialization instruction commutes with a disjoint ordinary peer byte. -/
+theorem initialize_peer {p : Placement} {s : Machine} {base peer : Address} {byte : BitVec 8}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (ordinary : p.ordinary peer) (separate : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 1)) :
+    Replay base (patchByte s peer byte) [observe base (siteAt 1) s]
+      (patchByte (writeAdvanced base 1 s .x6 1#64) peer byte) := by
+  have stable : Stable p s (patchByte s peer byte) :=
+    ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.insert ordinary byte⟩
+  have image : ImageMapped (p.view (patchByte s peer byte)) base := by
+    intro i hi
+    rw [view_patch_peer p s peer _ byte (separate i hi)]
+    exact loaded i hi
+  have result := (Frame.refl p output (patchByte s peer byte)).initialize (boundary.rebase stable)
+    valid image even (by simpa [patchByte] using pc)
+  simpa only [writeAdvanced_patch_commute] using result.1
+
 end Libp2p.VarintLength.RISCV64
