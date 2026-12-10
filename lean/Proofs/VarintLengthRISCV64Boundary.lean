@@ -177,4 +177,85 @@ theorem Frame.prepared_write_grant {p : Placement} {s t : Machine} {base : Addre
     OrdinaryWordWrite (Libp2p.VarintLength.RISCV64.prepared base index t) a (p.physical a) :=
   boundary.write _ (frame.prepared base index).stable a inside aligned
 
+/-- Fetched input load from the stable ordinary-RAM boundary. -/
+theorem Frame.load {p : Placement} {s t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 0)) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8)
+    (pointer : (Libp2p.VarintLength.RISCV64.prepared base 0 t).regs.get? .x10 = some address) :
+    Replay base t [observe base (siteAt 0) t] (writeAdvanced base 0 t .x5 (mappedBytes (p.view t) address 8)) ∧
+    Frame p output s (writeAdvanced base 0 t .x5 (mappedBytes (p.view t) address 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 0
+  have stable := (frame.prepared base 0).stable
+  obtain ⟨status, mode, atStatus, mp, user, translateMode⟩ := boundary.dataProfile _ stable
+  have read := (boundary.read _ stable address loan aligned).ordinary
+  change OrdinaryRead (p.view t) (Libp2p.VarintLength.RISCV64.prepared base 0 t) address 8 (.Load .Data) at read
+  have unmasked := boundary.readUnmasked _ stable address loan
+  exact ⟨load_from_RAM (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc word lower higher
+    status mode atStatus mp user translateMode read aligned pointer unmasked,
+    ((frame.prepared base 0).put .x5 _ rfl).put .PC _ rfl⟩
+
+theorem Frame.initialize {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 1)) :
+    Replay base t [observe base (siteAt 1) t] (writeAdvanced base 1 t .x6 1#64) ∧
+    Frame p output s (writeAdvanced base 1 t .x6 1#64) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 1
+  exact ⟨initialize_fetched (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc word lower higher,
+    ((frame.prepared base 1).put .x6 _ rfl).put .PC _ rfl⟩
+
+theorem Frame.threshold {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 2)) :
+    Replay base t [observe base (siteAt 2) t] (writeAdvanced base 2 t .x7 128#64) ∧
+    Frame p output s (writeAdvanced base 2 t .x7 128#64) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 2
+  exact ⟨threshold_fetched (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc word lower higher,
+    ((frame.prepared base 2).put .x7 _ rfl).put .PC _ rfl⟩
+
+theorem Frame.shift {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 4)) (known : t.regs.get? .x5 = some value) :
+    Replay base t [observe base (siteAt 4) t] (writeAdvanced base 4 t .x5 (value >>> 7)) ∧
+    Frame p output s (writeAdvanced base 4 t .x5 (value >>> 7)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 4
+  exact ⟨shift_fetched value (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc known word lower higher,
+    ((frame.prepared base 4).put .x5 _ rfl).put .PC _ rfl⟩
+
+theorem Frame.increment {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (known : t.regs.get? .x6 = some value) :
+    Replay base t [observe base (siteAt 5) t] (writeAdvanced base 5 t .x6 (value + 1#64)) ∧
+    Frame p output s (writeAdvanced base 5 t .x6 (value + 1#64)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 5
+  exact ⟨increment_fetched value (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc known word lower higher,
+    ((frame.prepared base 5).put .x6 _ rfl).put .PC _ rfl⟩
+
+theorem Frame.zero {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 8)) :
+    Replay base t [observe base (siteAt 8) t] (writeAdvanced base 8 t .x10 0#64) ∧
+    Frame p output s (writeAdvanced base 8 t .x10 0#64) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 8
+  exact ⟨zero_fetched (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc word lower higher,
+    ((frame.prepared base 8).put .x10 _ rfl).put .PC _ rfl⟩
+
 end Libp2p.VarintLength.RISCV64
