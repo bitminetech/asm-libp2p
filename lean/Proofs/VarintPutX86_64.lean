@@ -170,4 +170,61 @@ theorem prepared_low_byte (v : BitVec 64) :
       Value.trunc .b (v ||| 128#64) := by
   simp [Value.trunc, Size.mask, BitVec.and_or_distrib_right, BitVec.and_assoc]
 
+/-- The eight-instruction continuing loop, from compare to the backward jump. -/
+def iteration (s : Cpu) : Cpu :=
+  [⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩, ⟨.jcc .b 18, 2⟩,
+   ⟨.mov .d (.reg .rax) (.reg .rdx), 2⟩, ⟨.bin .or .d (.reg .rax) (.imm 128), 5⟩,
+   ⟨.mov .b (.mem {base := some .rcx}) (.reg .rax), 2⟩, ⟨.un .inc .q (.reg .rcx), 3⟩,
+   ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩, ⟨.jmp (.rel (-27)), 2⟩].foldl
+     (fun state instruction => step instruction state) s
+
+theorem iteration_effect (s : Cpu) (running : s.ms = none)
+    (continued : 128 ≤ s.regs.rdx.toNat)
+    (loopTarget : canonical s.rip = true)
+    (exitTarget : canonical (s.rip + 27#64) = true) :
+    let t := iteration s
+    t.regs = { s.regs with rax := Value.trunc .d (Value.trunc .d s.regs.rdx ||| 128#64), rcx := s.regs.rcx + 1, rdx := s.regs.rdx >>> 7 } ∧
+    t.rip = s.rip ∧ t.mem = s.mem.writeSize .b s.regs.rcx (Value.trunc .b (s.regs.rdx ||| 128#64)) ∧
+    t.ms = none := by
+  unfold iteration
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have branchTarget : canonical (a.rip + 20#64) = true := by
+    simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 branchTarget
+  have flagFalse : a.flags.cf = false := by simp [compared.2.2.2.2, show ¬ s.regs.rdx.toNat < 128 by omega]
+  simp only [flagFalse, Bool.false_eq_true, if_false] at branch
+  let b := step ⟨.jcc .b 18, 2⟩ a
+  change b.rip = a.rip + 2#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have prepared := prepare_continued_effect b branch.2.2.2
+  let c := step ⟨.bin .or .d (.reg .rax) (.imm 128), 5⟩
+    (step ⟨.mov .d (.reg .rax) (.reg .rdx), 2⟩ b)
+  change c.regs = { b.regs with rax := Value.trunc .d (Value.trunc .d b.regs.rdx ||| 128#64) } ∧
+    c.rip = b.rip + 7#64 ∧ c.mem = b.mem ∧ c.ms = none at prepared
+  have stored := byte_store_effect c prepared.2.2.2 .rax
+  let d := step ⟨.mov .b (.mem {base := some .rcx}) (.reg .rax), 2⟩ c
+  change d.mem = c.mem.writeSize .b c.regs.rcx (c.getReg .b .rax) ∧
+    d.rip = c.rip + 2#64 ∧ d.regs = c.regs ∧ d.ms = none at stored
+  have incremented := increment_effect d stored.2.2.2
+  let e := step ⟨.un .inc .q (.reg .rcx), 3⟩ d
+  change e.regs = { d.regs with rcx := d.regs.rcx + 1 } ∧ e.rip = d.rip + 3#64 ∧
+    e.mem = d.mem ∧ e.ms = none at incremented
+  have shifted := shift_effect e incremented.2.2.2
+  let f := step ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩ e
+  change f.regs = { e.regs with rdx := e.regs.rdx >>> 7 } ∧ f.rip = e.rip + 4#64 ∧
+    f.mem = e.mem ∧ f.ms = none at shifted
+  have back : f.rip + 18446744073709551591#64 = s.rip := by
+    rw [shifted.2.1, incremented.2.1, stored.2.1, prepared.2.1, branch.1, compared.2.1]
+    simp [BitVec.add_assoc]
+  have validBack : canonical (f.rip + 18446744073709551591#64) = true := by simpa [back] using loopTarget
+  have jumped := jump_effect f shifted.2.2.2 validBack
+  change (step ⟨.jmp (.rel (-27)), 2⟩ f).regs = _ ∧ _
+  rw [jumped.2.1, shifted.1, incremented.1, stored.2.2.1, prepared.1, branch.2.1, compared.1,
+      jumped.1, back, jumped.2.2.1, shifted.2.2.1, incremented.2.2.1, stored.1,
+      prepared.2.2.1, branch.2.2.1, compared.2.2.1, jumped.2.2.2]
+  simp [Cpu.getReg, Regs.get, prepared.1, branch.2.1, compared.1, prepared_low_byte]
+
 end Libp2p.VarintPut.X86_64
