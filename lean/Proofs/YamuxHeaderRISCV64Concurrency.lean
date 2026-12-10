@@ -165,4 +165,72 @@ theorem shift_20_peer {p : Placement} {s : Machine} {base peer : Address} {byte 
     valid image even value (by simpa [patchByte] using pc) (by simpa [patchByte] using known)
   simpa only [writeAdvanced_patch_commute] using result.1
 
+theorem load_0_peer {p : Placement} {s : Machine} {base peer address : Address} {byte : BitVec 8}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (ordinary : p.ordinary peer) (separate : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 0 s).regs.get? .x10 = some address)
+    (inputApart : ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer)
+    (pc : s.regs.get? .PC = some (sitePC base 0)) :
+    Replay base (patchByte s peer byte) [siteAt 0]
+      (patchByte (writeAdvanced base 0 s .x5 (mappedBytes (p.view s) address 8)) peer byte) := by
+  have stable := peer_stable p s peer byte ordinary
+  have image := image_peer p s base peer byte loaded separate
+  have result := (Frame.refl p output (patchByte s peer byte)).load_0 (boundary.rebase stable)
+    valid image even (by simpa [patchByte] using pc) aligned loan
+    (by simpa [prepared_patch_commute, patchByte] using pointer)
+  simpa only [mappedBytes_patch_peer p s peer address byte 8 inputApart, writeAdvanced_patch_commute] using result.1
+
+theorem load_1_peer {p : Placement} {s : Machine} {base peer address : Address} {byte : BitVec 8}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (ordinary : p.ordinary peer) (separate : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 1 s).regs.get? .x11 = some address)
+    (inputApart : ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer)
+    (pc : s.regs.get? .PC = some (sitePC base 1)) :
+    Replay base (patchByte s peer byte) [siteAt 1]
+      (patchByte (writeAdvanced base 1 s .x6 (mappedBytes (p.view s) address 8)) peer byte) := by
+  have stable := peer_stable p s peer byte ordinary
+  have image := image_peer p s base peer byte loaded separate
+  have result := (Frame.refl p output (patchByte s peer byte)).load_1 (boundary.rebase stable)
+    valid image even (by simpa [patchByte] using pc) aligned loan
+    (by simpa [prepared_patch_commute, patchByte] using pointer)
+  simpa only [mappedBytes_patch_peer p s peer address byte 8 inputApart, writeAdvanced_patch_commute] using result.1
+
+theorem load_2_peer {p : Placement} {s : Machine} {base peer address : Address} {byte : BitVec 8}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (ordinary : p.ordinary peer) (separate : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 2 s).regs.get? .x12 = some address)
+    (inputApart : ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer)
+    (pc : s.regs.get? .PC = some (sitePC base 2)) :
+    Replay base (patchByte s peer byte) [siteAt 2]
+      (patchByte (writeAdvanced base 2 s .x7 (mappedBytes (p.view s) address 8)) peer byte) := by
+  have stable := peer_stable p s peer byte ordinary
+  have image := image_peer p s base peer byte loaded separate
+  have result := (Frame.refl p output (patchByte s peer byte)).load_2 (boundary.rebase stable)
+    valid image even (by simpa [patchByte] using pc) aligned loan
+    (by simpa [prepared_patch_commute, patchByte] using pointer)
+  simpa only [mappedBytes_patch_peer p s peer address byte 8 inputApart, writeAdvanced_patch_commute] using result.1
+
+theorem load_3_peer {p : Placement} {s : Machine} {base peer address : Address} {byte : BitVec 8}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (ordinary : p.ordinary peer) (separate : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 3 s).regs.get? .x13 = some address)
+    (inputApart : ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer)
+    (pc : s.regs.get? .PC = some (sitePC base 3)) :
+    Replay base (patchByte s peer byte) [siteAt 3]
+      (patchByte (writeAdvanced base 3 s .x28 (mappedBytes (p.view s) address 8)) peer byte) := by
+  have stable := peer_stable p s peer byte ordinary
+  have image := image_peer p s base peer byte loaded separate
+  have result := (Frame.refl p output (patchByte s peer byte)).load_3 (boundary.rebase stable)
+    valid image even (by simpa [patchByte] using pc) aligned loan
+    (by simpa [prepared_patch_commute, patchByte] using pointer)
+  simpa only [mappedBytes_patch_peer p s peer address byte 8 inputApart, writeAdvanced_patch_commute] using result.1
+
 end Libp2p.YamuxHeader.RISCV64
