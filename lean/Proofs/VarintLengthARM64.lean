@@ -36,13 +36,15 @@ theorem step_instruction {base : BitVec 64} {s : State}
 
 theorem observed_instruction {base : BitVec 64} {s : State}
     (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
-    (i : Fin 10) (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    (i : Fin 10) (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val))
+    (grant : accessGranted s (instructions[i.val]'(by exact i.isLt))) :
     ObservedStep (program base) s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s)
       (observe s (instructions[i.val]'(by exact i.isLt))) := by
   apply ObservedStep.exec running
   · rw [pc]
     exact fetch_instruction loaded i
   · exact List.getElem_mem (by exact i.isLt)
+  · exact grant
 
 theorem Retires.trans {p : Program} {a b c : State} {x y : List Access}
     (first : Retires p x a b) (second : Retires p y b c) : Retires p (x ++ y) a c := by
@@ -56,7 +58,7 @@ theorem Retires.toSteps {p : Program} {a b : State} {trace : List Access}
   | done => exact .refl _
   | next one rest ih =>
     cases one with
-    | exec running fetched leaf => exact .step (.exec running fetched) ih
+    | exec running fetched leaf grant => exact .step (.exec running fetched) ih
 
 theorem load_effect (base : BitVec 64) (s : State)
     (grant : s.mem.canRead (s.readReg64 .x0) 8 = true) :
@@ -199,14 +201,14 @@ theorem entry_trace {base : BitVec 64} {s : State}
     Retires (program base) [(base, some (s.readReg64 .x0)), (base + 4, none)] s afterInit := by
   dsimp only
   let afterLoad := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
-  have first := observed_instruction loaded running 0 (by simpa using pc)
+  have first := observed_instruction loaded running 0 (by simpa using pc) (by simpa [accessGranted, instructions, evalAddrMode] using readable)
   have effect : afterLoad = (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC :=
     load_effect base s readable
   have loadedNext : ImageLoaded base afterLoad.mem := by simpa [effect, State.advancePC, State.writeReg64] using loaded
   have runningNext : afterLoad.status = .Running := by simpa [effect, State.advancePC, State.writeReg64] using running
   have pcNext : afterLoad.pc = base + BitVec.ofNat 64 (4 * (1 : Fin 10).val) := by
     simp [effect, State.advancePC, State.writeReg64, pc]
-  have second := observed_instruction loadedNext runningNext 1 pcNext
+  have second := observed_instruction loadedNext runningNext 1 pcNext (by trivial)
   have result := Retires.next first (Retires.next second (Retires.done _))
   change Retires (program base)
     [observe s (instructions[0]'(by decide)), observe afterLoad (instructions[1]'(by decide))] s
@@ -315,15 +317,15 @@ theorem iteration_trace {base : BitVec 64} {s : State}
     · simp [ea, State.advancePC, State.setPState]
   have ec : c = (b.writeReg64 .x2 (b.readReg64 .x2 >>> 7)).advancePC := shift_effect base b
   have ed : d = (c.writeReg64 .x3 (c.readReg64 .x3 + 1)).advancePC := increment_effect base c
-  have one := observed_instruction loaded running 2 (by simpa using pc)
+  have one := observed_instruction loaded running 2 (by simpa using pc) (by trivial)
   have two := observed_instruction (base := base) (s := a) (by simpa [ea, State.advancePC, State.setPState] using loaded)
-    (by simpa [ea, State.advancePC, State.setPState] using running) 3 (by simp [ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [ea, State.advancePC, State.setPState] using running) 3 (by simp [ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have three := observed_instruction (base := base) (s := b) (by simpa [eb, ea, State.advancePC, State.setPState] using loaded)
-    (by simpa [eb, ea, State.advancePC, State.setPState] using running) 4 (by simp [eb, ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [eb, ea, State.advancePC, State.setPState] using running) 4 (by simp [eb, ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have four := observed_instruction (base := base) (s := c) (by simpa [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using loaded)
-    (by simpa [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using running) 5 (by simp [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using running) 5 (by simp [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have five := observed_instruction (base := base) (s := d) (by simpa [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using loaded)
-    (by simpa [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using running) 6 (by simp [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using running) 6 (by simp [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have result := Retires.next one (Retires.next two (Retires.next three (Retires.next four (Retires.next five (Retires.done _)))))
   change Retires (program base)
     [observe s (instructions[2]'(by decide)), observe a (instructions[3]'(by decide)), observe b (instructions[4]'(by decide)), observe c (instructions[5]'(by decide)), observe d (instructions[6]'(by decide))] s (iteration base s) at result
@@ -454,15 +456,15 @@ theorem finish_trace {base : BitVec 64} {s : State}
     simpa [eb, ea, State.setPC, State.advancePC, State.setPState, State.readReg64] using disjoint
   have imageC : ImageLoaded base c.mem := by
     simpa [ec, State.advancePC, State.setMem] using image_after_write64 (b.readReg64 .x3) imageB disjointB
-  have one := observed_instruction loaded running 2 (by simpa using pc)
+  have one := observed_instruction loaded running 2 (by simpa using pc) (by trivial)
   have two := observed_instruction (base := base) (s := a) (by simpa [ea, State.advancePC, State.setPState] using loaded)
-    (by simpa [ea, State.advancePC, State.setPState] using running) 3 (by simp [ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [ea, State.advancePC, State.setPState] using running) 3 (by simp [ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have three := observed_instruction (base := base) (s := b) imageB
-    (by simpa [eb, ea, State.setPC, State.advancePC, State.setPState] using running) 7 (by simp [eb, ea, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [eb, ea, State.setPC, State.advancePC, State.setPState] using running) 7 (by simp [eb, ea, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl) (by change b.mem.canWrite (b.readReg64 .x1 + 0) 8 = true; simpa using writeB)
   have four := observed_instruction (base := base) (s := c) imageC
-    (by simpa [ec, eb, ea, State.setMem, State.setPC, State.advancePC, State.setPState] using running) 8 (by simp [ec, eb, ea, State.setMem, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [ec, eb, ea, State.setMem, State.setPC, State.advancePC, State.setPState] using running) 8 (by simp [ec, eb, ea, State.setMem, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have five := observed_instruction (base := base) (s := d) (by simpa [ed, State.advancePC, State.writeReg64] using imageC)
-    (by simpa [ed, ec, eb, ea, State.writeReg64, State.setMem, State.setPC, State.advancePC, State.setPState] using running) 9 (by simp [ed, ec, eb, ea, State.writeReg64, State.setMem, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+    (by simpa [ed, ec, eb, ea, State.writeReg64, State.setMem, State.setPC, State.advancePC, State.setPState] using running) 9 (by simp [ed, ec, eb, ea, State.writeReg64, State.setMem, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl) (by trivial)
   have result := Retires.next one (Retires.next two (Retires.next three (Retires.next four (Retires.next five (Retires.done _)))))
   change Retires (program base)
     [observe s (instructions[2]'(by decide)), observe a (instructions[3]'(by decide)), observe b (instructions[7]'(by decide)), observe c (instructions[8]'(by decide)), observe d (instructions[9]'(by decide))] s (finish base s) at result

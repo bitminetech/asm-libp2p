@@ -48,9 +48,15 @@ def observe (s : State) (i : Instr) : Access :=
     | .str _ _ mode => some (evalAddrMode s mode).1
     | _ => none)
 
+def accessGranted (s : State) (inst : Instr) : Prop :=
+  match inst with
+  | .ldr _ _ _ _ mode => s.mem.canRead (evalAddrMode s mode).1 8 = true
+  | .str _ _ mode => s.mem.canWrite (evalAddrMode s mode).1 8 = true
+  | _ => True
+
 inductive ObservedStep (p : Program) : State → State → Access → Prop
   | exec {s : State} {i : Instr} (running : s.status = .Running)
-      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions) :
+      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions) (grant : accessGranted s i) :
       ObservedStep p s (p.evalInst i s) (observe s i)
 
 inductive Retires (p : Program) : List Access → State → State → Prop

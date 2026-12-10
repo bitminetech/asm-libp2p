@@ -131,12 +131,6 @@ theorem fetch_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8
   simp only [Program.fetchMem, Memory.canExec, write8_allPerm, Memory.read32, Memory.read8,
     h0, h1, h2, h3]
 
-def accessGranted (s : State) (inst : Instr) : Prop :=
-  match inst with
-  | .ldr _ _ _ _ mode => s.mem.canRead (evalAddrMode s mode).1 8 = true
-  | .str _ _ mode => s.mem.canWrite (evalAddrMode s mode).1 8 = true
-  | _ => True
-
 theorem patch_setPC (s : State) (a pc : BitVec 64) (b : BitVec 8) :
     (patchState s a b).setPC pc = patchState (s.setPC pc) a b := rfl
 
