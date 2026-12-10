@@ -115,4 +115,20 @@ theorem indexed_invocation_refines {base : BitVec 64} {s : Cpu}
   rw [executeCall_runP running pc]
   exact invocation_refines s running target
 
+theorem indexed_invocation_refines_disjoint {base : BitVec 64} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base)
+    (apart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    let t := runP (program base) 14 s
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = writeBytes s.mem s.regs.r8
+      ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec) := by
+  rw [executeCall_runP running pc]
+  exact invocation_refines_disjoint s running apart target
+
 end Libp2p.YamuxHeader.X86_64
