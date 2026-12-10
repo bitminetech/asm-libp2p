@@ -840,17 +840,12 @@ LOCAL_FUNCTION libp2p_gs_push
 9:  LEAVE   0
 END_FUNCTION libp2p_gs_push
 
-/* libp2p_pb_head(dst, field, n) -> dst after the key of a type 2 field and the length n. */
-LOCAL_FUNCTION libp2p_pb_head
-    ENTER   48
-    mov     x19, x2
+/* Prepare the type-2 key and append the two counted prefixes. */
+.macro PB_HEAD_CALL off
     lsl     x1, x1, #3
-    orr     x1, x1, #2
-    VARINT_PUT 96
-    mov     x1, x19
-    VARINT_PUT 96
-    LEAVE   48
-END_FUNCTION libp2p_pb_head
+    add     x1, x1, #2
+    PB_PAIR_CALL \off, libp2p_pb_head
+.endm
 
 /*
  * libp2p_gs_rpc(peer, inner, inner size, field) -> the place for inner size
@@ -860,7 +855,7 @@ END_FUNCTION libp2p_pb_head
  * 10) of inner size bytes.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   64
+    ENTER   96
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -882,9 +877,9 @@ LOCAL_FUNCTION libp2p_gs_rpc
     VARINT_PUT 112
     mov     x1, x22
     mov     x2, x21
-    bl      libp2p_pb_head
+    PB_HEAD_CALL 112
     mov     x1, x24
-9:  LEAVE   64
+9:  LEAVE   96
 END_FUNCTION libp2p_gs_rpc
 
 /*
@@ -1084,7 +1079,7 @@ END_FUNCTION libp2p_gs_send_msg
 
 /* libp2p_gs_send_graft(peer, topic): control with one GRAFT. */
 LOCAL_FUNCTION libp2p_gs_send_graft
-    ENTER   0
+    ENTER   80
     mov     x19, x0
     mov     x20, x1
     mov     x0, #1
@@ -1102,7 +1097,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     x22, x1
     mov     x1, #3
     mov     x2, x21
-    bl      libp2p_pb_head
+    PB_HEAD_CALL 96
     mov     x1, #1
     add     x2, x20, #T_NAME
     ldr     x3, [x20, #T_LEN]
@@ -1110,7 +1105,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     x0, x19
     mov     x1, x22
     bl      libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   80
 END_FUNCTION libp2p_gs_send_graft
 
 /* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
@@ -1142,7 +1137,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     x22, x1
     mov     x1, #4
     mov     x2, x21
-    bl      libp2p_pb_head
+    PB_HEAD_CALL 112
     mov     x1, #1
     add     x2, x20, #T_NAME
     ldr     x3, [x20, #T_LEN]
@@ -1165,7 +1160,7 @@ END_FUNCTION libp2p_gs_send_prune
  * x19 peer, x20 topic, x21 list, x22 count, x23 kind, x24 inner size.
  */
 LOCAL_FUNCTION libp2p_gs_send_ids
-    ENTER   0
+    ENTER   80
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -1202,7 +1197,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mov     x26, x1
     mov     x1, x23
     mov     x2, x24
-    bl      libp2p_pb_head
+    PB_HEAD_CALL 96
     cmp     x23, #1
     b.ne    4f
     mov     x1, #1
@@ -1225,7 +1220,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
 6:  mov     x0, x19
     mov     x1, x26
     bl      libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   80
 END_FUNCTION libp2p_gs_send_ids
 
 /*

@@ -877,18 +877,12 @@ LOCAL_FUNCTION libp2p_gs_push
 9:  LEAVE   0
 END_FUNCTION libp2p_gs_push
 
-/* libp2p_pb_head(dst, field, n) -> dst after the key of a type 2 field and the length n. */
-LOCAL_FUNCTION libp2p_pb_head
-    ENTER   48
-    mov     %rdx, %rbx
+/* Prepare the type-2 key and append the two counted prefixes. */
+.macro PB_HEAD_CALL off
     shl     $3, %rsi
-    or      $2, %rsi
-    VARINT_PUT 32
-    mov     %rax, %rdi
-    mov     %rbx, %rsi
-    VARINT_PUT 32
-    LEAVE   48
-END_FUNCTION libp2p_pb_head
+    add     $2, %rsi
+    PB_PAIR_CALL \off, libp2p_pb_head
+.endm
 
 /*
  * libp2p_gs_rpc(peer, inner, inner size, field) -> rax the place for inner size
@@ -899,7 +893,7 @@ END_FUNCTION libp2p_pb_head
  * rbx peer, r12 inner size, r13 field, X23 the RPC size, X24 the chunk.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   64
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rdx, %r12
     mov     %rcx, %r13
@@ -925,9 +919,9 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     %rax, %rdi
     mov     %r13, %rsi
     mov     %r12, %rdx
-    call    libp2p_pb_head
+    PB_HEAD_CALL 48
     mov     X24(%rsp), %rdx
-9:  LEAVE   64
+9:  LEAVE   96
 END_FUNCTION libp2p_gs_rpc
 
 /*
@@ -1138,7 +1132,7 @@ END_FUNCTION libp2p_gs_send_msg
 
 /* libp2p_gs_send_graft(peer, topic): control with one GRAFT. rbx peer, rbp topic, r12 the ControlGraft size, r13 chunk. */
 LOCAL_FUNCTION libp2p_gs_send_graft
-    ENTER   0
+    ENTER   80
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     $1, %edi
@@ -1158,7 +1152,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     %rax, %rdi
     mov     $3, %esi
     mov     %r12, %rdx
-    call    libp2p_pb_head
+    PB_HEAD_CALL 32
     mov     %rax, %rdi
     mov     $1, %esi
     lea     T_NAME(%rbp), %rdx
@@ -1167,7 +1161,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     %rbx, %rdi
     mov     %r13, %rsi
     call    libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   80
 END_FUNCTION libp2p_gs_send_graft
 
 /*
@@ -1205,7 +1199,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     %rax, %rdi
     mov     $4, %esi
     mov     %r12, %rdx
-    call    libp2p_pb_head
+    PB_HEAD_CALL 48
     mov     %rax, %rdi
     mov     $1, %esi
     lea     T_NAME(%rbp), %rdx
@@ -1231,7 +1225,7 @@ END_FUNCTION libp2p_gs_send_prune
  * X25 i, X26 chunk; 32(%rsp) the position.
  */
 LOCAL_FUNCTION libp2p_gs_send_ids
-    ENTER   16
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -1271,7 +1265,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mov     %rax, %rdi
     mov     X23(%rsp), %rsi
     mov     X24(%rsp), %rdx
-    call    libp2p_pb_head
+    PB_HEAD_CALL 48
     mov     %rax, 32(%rsp)
     cmpq    $1, X23(%rsp)
     jne     4f
@@ -1300,7 +1294,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
 6:  mov     %rbx, %rdi
     mov     X26(%rsp), %rsi
     call    libp2p_gs_push
-9:  LEAVE   16
+9:  LEAVE   96
 END_FUNCTION libp2p_gs_send_ids
 
 /*

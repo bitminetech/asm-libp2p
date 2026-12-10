@@ -169,14 +169,17 @@ LOCAL_FUNCTION libp2p_pb_bytes
     LEAVE   48
 END_FUNCTION libp2p_pb_bytes
 
+/* Declare this sibling before the owning function so COFF names the
+ * typed Mplex owner when unwinding the shared entry. */
+.set libp2p_pb_head, libp2p_pb_varint
+
 /* Append only the used byte prefixes of the two fixed-size records. */
-.macro PB_VARINT_CALL off
-    lsl     x1, x1, #3
+.macro PB_PAIR_CALL off, callee
     stp     x1, x2, [sp, #(\off)]
     str     x0, [sp, #(\off + 64)]
     add     x0, sp, #(\off)
     add     x1, sp, #(\off + 16)
-    bl      libp2p_pb_varint
+    bl      \callee
     ldr     x0, [sp, #(\off + 64)]
     ldr     x1, [sp, #(\off + 16)]
     add     x3, sp, #(\off + 24)
@@ -190,6 +193,11 @@ END_FUNCTION libp2p_pb_bytes
     strb    w2, [x0], #1
     subs    x1, x1, #1
     b.ne    92b
+.endm
+
+.macro PB_VARINT_CALL off
+    lsl     x1, x1, #3
+    PB_PAIR_CALL \off, libp2p_pb_varint
 .endm
 
 /* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */

@@ -846,17 +846,12 @@ LOCAL_FUNCTION libp2p_gs_push
 9:  LEAVE   0
 END_FUNCTION libp2p_gs_push
 
-/* libp2p_pb_head(dst, field, n) -> dst after the key of a type 2 field and the length n. */
-LOCAL_FUNCTION libp2p_pb_head
-    ENTER   48
-    mv      s1, a2
+/* Prepare the type-2 key and append the two counted prefixes. */
+.macro PB_HEAD_CALL off
     slli    a1, a1, 3
-    ori     a1, a1, 2
-    VARINT_PUT 112
-    mv      a1, s1
-    VARINT_PUT 112
-    LEAVE   48
-END_FUNCTION libp2p_pb_head
+    addi    a1, a1, 2
+    PB_PAIR_CALL \off, libp2p_pb_head
+.endm
 
 /*
  * libp2p_gs_rpc(peer, inner, inner size, field) -> the place for inner size
@@ -866,7 +861,7 @@ END_FUNCTION libp2p_pb_head
  * 10) of inner size bytes.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   64
+    ENTER   96
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -888,9 +883,9 @@ LOCAL_FUNCTION libp2p_gs_rpc
     VARINT_PUT 128
     mv      a1, s4
     mv      a2, s3
-    call    libp2p_pb_head
+    PB_HEAD_CALL 128
     mv      a1, s6
-9:  LEAVE   64
+9:  LEAVE   96
 END_FUNCTION libp2p_gs_rpc
 
 /*
@@ -1096,7 +1091,7 @@ END_FUNCTION libp2p_gs_send_msg
 
 /* libp2p_gs_send_graft(peer, topic): control with one GRAFT. */
 LOCAL_FUNCTION libp2p_gs_send_graft
-    ENTER   0
+    ENTER   80
     mv      s1, a0
     mv      s2, a1
     li      a0, 1
@@ -1114,7 +1109,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mv      s4, a1
     li      a1, 3
     mv      a2, s3
-    call    libp2p_pb_head
+    PB_HEAD_CALL 112
     li      a1, 1
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
@@ -1122,7 +1117,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mv      a0, s1
     mv      a1, s4
     call    libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   80
 END_FUNCTION libp2p_gs_send_graft
 
 /* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
@@ -1154,7 +1149,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mv      s4, a1
     li      a1, 4
     mv      a2, s3
-    call    libp2p_pb_head
+    PB_HEAD_CALL 128
     li      a1, 1
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
@@ -1178,7 +1173,7 @@ END_FUNCTION libp2p_gs_send_prune
  * s8 chunk.
  */
 LOCAL_FUNCTION libp2p_gs_send_ids
-    ENTER   0
+    ENTER   80
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -1215,7 +1210,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mv      s8, a1
     mv      a1, s5
     mv      a2, s6
-    call    libp2p_pb_head
+    PB_HEAD_CALL 112
     li      t0, 1
     bne     s5, t0, 4f
     li      a1, 1
@@ -1238,7 +1233,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
 6:  mv      a0, s1
     mv      a1, s8
     call    libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   80
 END_FUNCTION libp2p_gs_send_ids
 
 /*

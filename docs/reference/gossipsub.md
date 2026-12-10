@@ -1401,40 +1401,55 @@ libp2p_gs_push(peer, chunk) -> 1 or 0
 
 ## Function `libp2p_pb_head`
 
-Writes the key and length of a protobuf field of wire type 2.
+Writes the canonical key and length for a protobuf field of wire type 2.
 
 ### Signature
 
 ```
-libp2p_pb_head(dst, field, n) -> dst after the head
+libp2p_pb_head(input, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | the head bytes |
-| `field` | input | u64 |
-| `n` | input | u64 |
+| `input` | input | 16 bytes, aligned to 8 bytes. Little-endian u64 key at offset 0 and little-endian u64 payload length at offset 8 |
+| `output` | output | 48 bytes, aligned to 8 bytes. Key record at offset 0 and length record at offset 24 |
+
+Each output record holds a little-endian u64 byte count followed by 16 bytes containing the canonical varint and zero padding.
+
+### Returns
+
+- `0` after both records are written.
+
+### Caller must
+
+- Supply the complete buffers in disjoint accessible regions, disjoint from the callee's stack and code.
+- Compute the key as `(field << 3) + 2` in a u64. Copy only each record's counted bytes to the wire before the payload.
 
 ### Function does
 
-- Writes the key (field << 3 | 2), then the varint length.
+- Writes the key and length varints and preserves the input.
+- Uses the paired writer entry shared with `libp2p_mplex_header` and `libp2p_pb_varint`.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- Writes only the 48-byte result and private stack. Makes no OS call.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Each varint uses at most 10 bytes.
+- At most 32 private stack bytes, including a nested return address on x86-64. The incoming return address is read on x86-64.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_pb_head`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the head, not a status.
-- Argument order: `dst`, `field`, `n`.
+- Convention: The core ABI passes the input pointer first and the output pointer second and returns an unsigned 8-byte status.
+
+### Reference
+
+- [Pinned EthLib protobuf reference and adapter](../../lean/Reference/PBHead.lean)
+- [Assembly model and receipt checks](../models/pb-head.md)
 
 ## Function `libp2p_gs_rpc`
 
@@ -1466,7 +1481,7 @@ libp2p_gs_rpc(peer, inner, size, field) -> place, chunk
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 
@@ -1653,7 +1668,7 @@ libp2p_gs_send_graft(peer, topic)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
@@ -1730,7 +1745,7 @@ libp2p_gs_send_ids(peer, topic, list, count, kind)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
