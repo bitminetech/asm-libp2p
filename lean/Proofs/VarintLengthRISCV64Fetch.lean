@@ -267,6 +267,82 @@ theorem store_fetched {mapping : LinuxMapping} {s written : Machine} {base : Add
   · simpa [prepared, read_put_other] using known
   · exact write
 
+/-- The fetched comparison branches according to the public input value. -/
+theorem branch_fetched {mapping : LinuxMapping} {s : Machine} {base : Address} (value : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (preparedProfile : DecodeProfile (prepared base 3 s))
+    (atPC : s.regs.get? .PC = some (sitePC base 3))
+    (known : s.regs.get? .x5 = some value) (threshold : s.regs.get? .x7 = some 128#64)
+    (aligned : Sail.BitVec.access (sitePC base 3 + 12#64) 0 = 0#1)
+    (word : OrdinaryRead mapping s (sitePC base 3) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 3) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 3 + 2#64) 2 (.InstructionFetch ())) :
+    let target := if value.toNat < 128 then sitePC base 3 + 12#64 else sequentialTarget base 3
+    let q := prepared base 3 s
+    let written := if value.toNat < 128 then put q .nextPC target else q
+    Replay base s [observe base (siteAt 3) s] (put written .PC target) := by
+  let q := prepared base 3 s
+  have pcQ : q.regs.get? .PC = some (sitePC base 3) := by
+    simpa [q, prepared, read_put_other] using atPC
+  have valueQ : q.regs.get? .x5 = some value := by
+    simpa [q, prepared, read_put_other] using known
+  have thresholdQ : q.regs.get? .x7 = some 128#64 := by
+    simpa [q, prepared, read_put_other] using threshold
+  have handler := execute_branch q (sitePC base 3) value pcQ valueQ thresholdQ aligned preparedProfile
+  have member : siteAt 3 ∈ sites := List.getElem_mem (show (3 : Fin 10).val < sites.length from (3 : Fin 10).isLt)
+  by_cases done : value.toNat < 128
+  · simp only [done, if_true]
+    have next : (put q .nextPC (sitePC base 3 + 12#64)).regs.get? .nextPC = some (sitePC base 3 + 12#64) := read_put q .nextPC _
+    apply fetched_step image even profile member atPC word lower higher ?_ _ next
+    simpa [q, done] using handler
+  · simp only [done, if_false]
+    have next : q.regs.get? .nextPC = some (sequentialTarget base 3) := read_put s .nextPC _
+    apply fetched_step image even profile member atPC word lower higher ?_ _ next
+    simpa [q, done] using handler
+
+/-- The fetched compressed back edge returns to the comparison. -/
+theorem back_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (preparedProfile : DecodeProfile (prepared base 6 s))
+    (atPC : s.regs.get? .PC = some (sitePC base 6))
+    (aligned : Sail.BitVec.access (sitePC base 6 - 10#64) 0 = 0#1)
+    (word : OrdinaryRead mapping s (sitePC base 6) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 6) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 6 + 2#64) 2 (.InstructionFetch ())) :
+    let target := sitePC base 6 - 10#64
+    let written := put (prepared base 6 s) .nextPC target
+    Replay base s [observe base (siteAt 6) s] (put written .PC target) := by
+  let q := prepared base 6 s
+  have pcQ : q.regs.get? .PC = some (sitePC base 6) := by
+    simpa [q, prepared, read_put_other] using atPC
+  have nextQ : q.regs.get? .nextPC = some (sequentialTarget base 6) := read_put s .nextPC _
+  have handler := execute_back q (sitePC base 6) (sequentialTarget base 6) pcQ nextQ aligned preparedProfile
+  have member : siteAt 6 ∈ sites := List.getElem_mem (show (6 : Fin 10).val < sites.length from (6 : Fin 10).isLt)
+  have next := read_put q .nextPC (sitePC base 6 - 10#64)
+  apply fetched_step image even profile member atPC word lower higher ?_ _ next
+  exact handler
+
+/-- The fetched compressed return transfers to the aligned link register. -/
+theorem return_fetched {mapping : LinuxMapping} {s : Machine} {base : Address} (target : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (preparedProfile : DecodeProfile (prepared base 9 s))
+    (atPC : s.regs.get? .PC = some (sitePC base 9)) (link : s.regs.get? .x1 = some target)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (word : OrdinaryRead mapping s (sitePC base 9) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 9) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 9 + 2#64) 2 (.InstructionFetch ())) :
+    let written := put (prepared base 9 s) .nextPC target
+    Replay base s [observe base (siteAt 9) s] (put written .PC target) := by
+  let q := prepared base 9 s
+  have linkQ : q.regs.get? .x1 = some target := by
+    simpa [q, prepared, read_put_other] using link
+  have nextQ : q.regs.get? .nextPC = some (sequentialTarget base 9) := read_put s .nextPC _
+  have handler := execute_return q target (sequentialTarget base 9) linkQ nextQ aligned preparedProfile
+  have member : siteAt 9 ∈ sites := List.getElem_mem (show (9 : Fin 10).val < sites.length from (9 : Fin 10).isLt)
+  have next := read_put q .nextPC target
+  apply fetched_step image even profile member atPC word lower higher ?_ _ next
+  exact handler
+
 theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Observation}
     (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
   induction first with
