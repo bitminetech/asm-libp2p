@@ -577,4 +577,96 @@ theorem iteration_image (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
   subst j
   simpa using apart i hi
 
+set_option maxHeartbeats 1000000 in
+/-- The continuing loop is a sequence of eight fetched model steps. -/
+theorem iteration_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (atLoop : s.rip = base + 23#64)
+    (continued : 128 ≤ s.regs.rdx.toNat)
+    (loopTarget : canonical s.rip = true) (exitTarget : canonical (s.rip + 27#64) = true)
+    (apart : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx) :
+    Runs base 8 s (iteration s) := by
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have branchTarget : canonical (a.rip + 20#64) = true := by
+    simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 branchTarget
+  have flagFalse : a.flags.cf = false := by simp [compared.2.2.2.2, show ¬ s.regs.rdx.toNat < 128 by omega]
+  simp only [flagFalse, Bool.false_eq_true, if_false] at branch
+  let b := step ⟨.jcc .b 18, 2⟩ a
+  change b.rip = a.rip + 2#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have prepared := prepare_continued_effect b branch.2.2.2
+  let c := step ⟨.bin .or .d (.reg .rax) (.imm 128), 5⟩
+    (step ⟨.mov .d (.reg .rax) (.reg .rdx), 2⟩ b)
+  change c.regs = { b.regs with rax := Value.trunc .d (Value.trunc .d b.regs.rdx ||| 128#64) } ∧
+    c.rip = b.rip + 7#64 ∧ c.mem = b.mem ∧ c.ms = none at prepared
+  have stored := byte_store_effect c prepared.2.2.2 .rax
+  let d := step ⟨.mov .b (.mem {base := some .rcx}) (.reg .rax), 2⟩ c
+  change d.mem = c.mem.writeSize .b c.regs.rcx (c.getReg .b .rax) ∧
+    d.rip = c.rip + 2#64 ∧ d.regs = c.regs ∧ d.ms = none at stored
+  have incremented := increment_effect d stored.2.2.2
+  let e := step ⟨.un .inc .q (.reg .rcx), 3⟩ d
+  change e.regs = { d.regs with rcx := d.regs.rcx + 1 } ∧ e.rip = d.rip + 3#64 ∧
+    e.mem = d.mem ∧ e.ms = none at incremented
+  have shifted := shift_effect e incremented.2.2.2
+  let f := step ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩ e
+  change f.regs = { e.regs with rdx := e.regs.rdx >>> 7 } ∧ f.rip = e.rip + 4#64 ∧
+    f.mem = e.mem ∧ f.ms = none at shifted
+  have back : f.rip + 18446744073709551591#64 = s.rip := by
+    rw [shifted.2.1, incremented.2.1, stored.2.1, prepared.2.1, branch.1, compared.2.1]
+    simp [BitVec.add_assoc]
+  have validBack : canonical (f.rip + 18446744073709551591#64) = true := by simpa [back] using loopTarget
+  let k := step ⟨.mov .d (.reg .rax) (.reg .rdx), 2⟩ b
+  have copy := copy_low_effect b branch.2.2.2
+  change k.regs = {b.regs with rax := Value.trunc .d b.regs.rdx} ∧ k.rip = b.rip + 2#64 ∧
+    k.mem = b.mem ∧ k.ms = none at copy
+  have liveA : ImageLoaded base a.mem := (congrArg (ImageLoaded base) compared.2.2.1).mpr loaded
+  have liveB : ImageLoaded base b.mem := (congrArg (ImageLoaded base) branch.2.2.1).mpr liveA
+  have liveK : ImageLoaded base k.mem := (congrArg (ImageLoaded base) copy.2.2.1).mpr liveB
+  have liveC : ImageLoaded base c.mem := (congrArg (ImageLoaded base) prepared.2.2.1).mpr liveB
+  have cursor : c.regs.rcx = s.regs.rcx := by simp [prepared.1, branch.2.1, compared.1]
+  have liveD : ImageLoaded base d.mem := by
+    rw [stored.1, cursor]
+    apply preserve_image_writeN liveC s.regs.rcx (c.getReg .b .rax) 1
+    intro i hi j hj
+    have z : j = 0 := by omega
+    subst j
+    simpa using apart i hi
+  have liveE : ImageLoaded base e.mem := (congrArg (ImageLoaded base) incremented.2.2.1).mpr liveD
+  have liveF : ImageLoaded base f.mem := (congrArg (ImageLoaded base) shifted.2.2.1).mpr liveE
+  have pcA : a.rip = base + BitVec.ofNat 64 offsets[5] := by
+    simp only [compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcB : b.rip = base + BitVec.ofNat 64 offsets[6] := by
+    simp only [branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcK : k.rip = base + BitVec.ofNat 64 offsets[7] := by
+    simp only [copy.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcC : c.rip = base + BitVec.ofNat 64 offsets[8] := by
+    simp only [prepared.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcD : d.rip = base + BitVec.ofNat 64 offsets[9] := by
+    simp only [stored.2.1, prepared.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcE : e.rip = base + BitVec.ofNat 64 offsets[10] := by
+    simp only [incremented.2.1, stored.2.1, prepared.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcF : f.rip = base + BitVec.ofNat 64 offsets[11] := by
+    simp only [shifted.2.1, incremented.2.1, stored.2.1, prepared.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have fetch4 := fetch_site base s 4 (by decide) loaded (by simpa [offsets] using atLoop)
+  have fetch5 := fetch_site base a 5 (by decide) liveA pcA
+  have fetch6 := fetch_site base b 6 (by decide) liveB pcB
+  have fetch7 := fetch_site base k 7 (by decide) liveK pcK
+  have fetch8 := fetch_site base c 8 (by decide) liveC pcC
+  have fetch9 := fetch_site base d 9 (by decide) liveD pcD
+  have fetch10 := fetch_site base e 10 (by decide) liveE pcE
+  have fetch11 := fetch_site base f 11 (by decide) liveF pcF
+  change Runs base 8 s (step ⟨.jmp (.rel (-27)), 2⟩ f)
+  exact .step running fetch4 (.step compared.2.2.2.1 fetch5 (.step branch.2.2.2 fetch6
+    (.step copy.2.2.2 fetch7 (.step prepared.2.2.2 fetch8 (.step stored.2.2.2 fetch9
+      (.step incremented.2.2.2 fetch10 (.step shifted.2.2.2 fetch11 (.refl _))))))))
+
 end Libp2p.VarintPut.X86_64
