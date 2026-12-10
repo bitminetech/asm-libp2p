@@ -41,117 +41,31 @@ LOCAL_FUNCTION libp2p_varint_len
     ret
 END_FUNCTION libp2p_varint_len
 
-/*
- * libp2p_varint_get(src, end) -> x0 the value, x1 the bytes it takes: 0 when
- * the bytes end first, NONE when it is longer than 10 bytes or 2^63 or more.
- * A leaf.
- */
-LOCAL_FUNCTION libp2p_varint_get
-    UNWIND_END_PROLOGUE
-    mov     x2, #0                          /* value */
-    mov     x3, #0                          /* shift */
-    mov     x4, x0
-1:  cmp     x4, x1
-    b.hs    8f
-    ldrb    w5, [x4], #1
-    cmp     x3, #64
-    b.hs    7f
-    and     x6, x5, #0x7F
-    lsl     x7, x6, x3
-    lsr     x9, x7, x3
-    cmp     x9, x6
-    b.ne    7f                              /* bits lost above 2^64 */
-    orr     x2, x2, x7
-    add     x3, x3, #7
-    tbnz    w5, #7, 1b
-    tbnz    x2, #63, 7f
-    sub     x1, x4, x0
+/* Convert a bounded cursor pair and recover the portable result words. */
+.macro VARINT_GET
+    sub     x1, x1, x0
+    str     x1, [sp, #104]
+    add     x2, sp, #128
+    mov     x3, #0
+970:
+    cmp     x3, x1
+    b.hs    971f
+    cmp     x3, #10
+    b.eq    971f
+    ldrb    w4, [x0, x3]
+    strb    w4, [x2, x3]
+    add     x3, x3, #1
+    b       970b
+971:
+    str     x3, [sp, #96]
     mov     x0, x2
-    ret
-7:  mov     x0, #0
-    mov     x1, #NONE
-    ret
-8:  mov     x0, #0
-    mov     x1, #0
-    ret
-END_FUNCTION libp2p_varint_get
+    add     x1, sp, #96
+    add     x2, sp, #112
+    bl      libp2p_varint_get
+    ldp     x0, x1, [sp, #112]
+.endm
 
 /* ---------------------------------------------------------------- Protobuf */
-
-/*
- * libp2p_pb_next(p, end) -> x0: 1 for a field, 0 at the end, NONE when the bytes
- * are not well formed; x1 the field number, x2 the wire type, x3 the value
- * (varint, 32- or 64-bit) or the start of the bytes (type 2), x4 the length
- * of the bytes, x5 the position after the field.
- */
-LOCAL_FUNCTION libp2p_pb_next
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    cmp     x19, x20
-    b.hs    80f
-    bl      libp2p_varint_get                   /* the key */
-    cbz     x1, 90f
-    cmn     x1, #1
-    b.eq    90f
-    add     x19, x19, x1
-    lsr     x21, x0, #3
-    and     x22, x0, #7
-    cbz     x21, 90f
-    cmp     x22, #0
-    b.ne    1f
-    mov     x0, x19                         /* varint */
-    mov     x1, x20
-    bl      libp2p_varint_get
-    cbz     x1, 90f
-    cmn     x1, #1
-    b.eq    90f
-    mov     x3, x0
-    mov     x4, #0
-    add     x5, x19, x1
-    b       70f
-1:  cmp     x22, #1
-    b.ne    2f
-    sub     x9, x20, x19                    /* 64-bit */
-    cmp     x9, #8
-    b.lo    90f
-    ldr     x3, [x19]
-    mov     x4, #0
-    add     x5, x19, #8
-    b       70f
-2:  cmp     x22, #5
-    b.ne    3f
-    sub     x9, x20, x19                    /* 32-bit */
-    cmp     x9, #4
-    b.lo    90f
-    ldr     w3, [x19]
-    mov     x4, #0
-    add     x5, x19, #4
-    b       70f
-3:  cmp     x22, #2
-    b.ne    90f
-    mov     x0, x19                         /* length-delimited */
-    mov     x1, x20
-    bl      libp2p_varint_get
-    cbz     x1, 90f
-    cmn     x1, #1
-    b.eq    90f
-    add     x3, x19, x1
-    sub     x9, x20, x3
-    cmp     x0, x9
-    b.hi    90f
-    mov     x4, x0
-    add     x5, x3, x0
-70: mov     x0, #1
-    mov     x1, x21
-    mov     x2, x22
-    b       99f
-80: mov     x0, #0
-    mov     x5, x19
-    b       99f
-90: mov     x0, #NONE
-99: LEAVE   0
-END_FUNCTION libp2p_pb_next
 
 /* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
 LOCAL_FUNCTION libp2p_pb_bytes
@@ -200,27 +114,27 @@ END_FUNCTION libp2p_pb_bytes
     PB_PAIR_CALL \off, libp2p_pb_varint
 .endm
 
-/* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */
-LOCAL_FUNCTION libp2p_pb_size
-    ENTER   16
-    mov     x19, x1
-    lsl     x0, x0, #3
-    str     x0, [sp, #96]
+/* Pack the existing scalar caller values into disjoint u64 buffers.
+ * For lengths within 19 bytes of UINT64_MAX, subtracting 128 leaves the
+ * length varint at 10 bytes and makes room for the header. Add it back
+ * modulo 2^64 to preserve the original scalar result for all words. */
+LOCAL_FUNCTION libp2p_pb_size_values
+    ENTER   32
+    adds    xzr, x1, #20
+    cset    x20, cs
+    sub     x1, x1, x20, lsl #7
+    stp     x0, x1, [sp, #96]
     add     x0, sp, #96
     add     x1, sp, #104
-    bl      libp2p_varint_len
-    ldr     x0, [sp, #104]
-    mov     x20, x0
-    mov     x0, x19
-    str     x0, [sp, #96]
-    add     x0, sp, #96
-    add     x1, sp, #104
-    bl      libp2p_varint_len
-    ldr     x0, [sp, #104]
-    add     x0, x0, x20
-    add     x0, x0, x19
-    LEAVE   16
-END_FUNCTION libp2p_pb_size
+    add     x2, sp, #112
+    bl      libp2p_pb_size
+    ldr     x0, [sp, #112]
+    add     x0, x0, x20, lsl #7
+    LEAVE   32
+END_FUNCTION libp2p_pb_size_values
+
+/* Keep the existing wire-helper extent for the verified Mplex calls. */
+    .org libp2p_pb_size_values + 120
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
@@ -242,10 +156,6 @@ LOCAL_FUNCTION libp2p_key_proto
     LEAVE   80
 END_FUNCTION libp2p_key_proto
 
-/* Keep the already-proved Mplex-to-writer call displacements fixed after
- * replacing the scalar protobuf helper and expanding this caller. */
-.space 112
-
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
  * the identity multihash (0x00, length, the PublicKey protobuf). The
@@ -263,6 +173,10 @@ LOCAL_FUNCTION libp2p_peer_id
     sub     x0, x0, x19
     LEAVE   0
 END_FUNCTION libp2p_peer_id
+
+/* Preserve the reviewed Mplex writer call displacements. Keep the padding
+ * outside the Protobuf key adapter’s linked scan range. */
+.space 352
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
 

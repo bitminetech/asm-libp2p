@@ -45,133 +45,31 @@ LOCAL_FUNCTION libp2p_varint_len
     ret
 END_FUNCTION libp2p_varint_len
 
-/*
- * libp2p_varint_get(src, end) -> rax the value, rdx the bytes it takes: 0 when
- * the bytes end first, NONE when it is longer than 10 bytes or 2^63 or more.
- * A leaf.
- */
-LOCAL_FUNCTION libp2p_varint_get
-    UNWIND_END_PROLOGUE
-    xor     %r8d, %r8d                      /* value */
-    xor     %ecx, %ecx                      /* shift */
-    mov     %rdi, %r9
-1:  cmp     %rsi, %r9
-    jae     8f
-    movzbl  (%r9), %r10d
-    inc     %r9
-    cmp     $64, %rcx
-    jae     7f
-    mov     %r10, %r11
-    and     $0x7F, %r11
-    mov     %r11, %rdx
-    shl     %cl, %rdx
-    mov     %rdx, %rax
-    shr     %cl, %rax
-    cmp     %r11, %rax
-    jne     7f                              /* bits lost above 2^64 */
-    or      %rdx, %r8
-    add     $7, %rcx
-    test    $0x80, %r10d
-    jnz     1b
-    test    %r8, %r8
-    js      7f
-    mov     %r9, %rdx
-    sub     %rdi, %rdx
-    mov     %r8, %rax
-    ret
-7:  xor     %eax, %eax
-    mov     $NONE, %rdx
-    ret
-8:  xor     %eax, %eax
-    xor     %edx, %edx
-    ret
-END_FUNCTION libp2p_varint_get
+/* Convert a bounded cursor pair and recover the portable result words. */
+.macro VARINT_GET
+    sub     %rdi, %rsi
+    mov     %rsi, 40(%rsp)
+    xor     %ecx, %ecx
+970:
+    cmp     %rsi, %rcx
+    jae     971f
+    cmp     $(10), %ecx
+    je      971f
+    mov     (%rdi,%rcx), %al
+    mov     %al, 64(%rsp,%rcx)
+    inc     %ecx
+    jmp     970b
+971:
+    mov     %rcx, 32(%rsp)
+    lea     64(%rsp), %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_varint_get
+    mov     48(%rsp), %rax
+    mov     56(%rsp), %rdx
+.endm
 
 /* ---------------------------------------------------------------- Protobuf */
-
-/*
- * libp2p_pb_next(p, end) -> rax: 1 for a field, 0 at the end, NONE when the
- * bytes are not well formed; rdx the field number, rcx the wire type, rsi
- * the value (varint, 32- or 64-bit) or the start of the bytes (type 2), rdi
- * the length of the bytes, r8 the position after the field.
- */
-LOCAL_FUNCTION libp2p_pb_next
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    cmp     %rbp, %rbx
-    jae     80f
-    call    libp2p_varint_get                   /* the key */
-    test    %rdx, %rdx
-    jz      90f
-    cmp     $NONE, %rdx
-    je      90f
-    add     %rdx, %rbx
-    mov     %rax, %r12
-    shr     $3, %r12
-    mov     %rax, %r13
-    and     $7, %r13
-    test    %r12, %r12
-    jz      90f
-    test    %r13, %r13
-    jnz     1f
-    mov     %rbx, %rdi                      /* varint */
-    mov     %rbp, %rsi
-    call    libp2p_varint_get
-    test    %rdx, %rdx
-    jz      90f
-    cmp     $NONE, %rdx
-    je      90f
-    mov     %rax, %rsi
-    xor     %edi, %edi
-    lea     (%rbx,%rdx), %r8
-    jmp     70f
-1:  cmp     $1, %r13
-    jne     2f
-    mov     %rbp, %rax                      /* 64-bit */
-    sub     %rbx, %rax
-    cmp     $8, %rax
-    jb      90f
-    mov     (%rbx), %rsi
-    xor     %edi, %edi
-    lea     8(%rbx), %r8
-    jmp     70f
-2:  cmp     $5, %r13
-    jne     3f
-    mov     %rbp, %rax                      /* 32-bit */
-    sub     %rbx, %rax
-    cmp     $4, %rax
-    jb      90f
-    movl    (%rbx), %esi
-    xor     %edi, %edi
-    lea     4(%rbx), %r8
-    jmp     70f
-3:  cmp     $2, %r13
-    jne     90f
-    mov     %rbx, %rdi                      /* length-delimited */
-    mov     %rbp, %rsi
-    call    libp2p_varint_get
-    test    %rdx, %rdx
-    jz      90f
-    cmp     $NONE, %rdx
-    je      90f
-    lea     (%rbx,%rdx), %rsi
-    mov     %rbp, %rcx
-    sub     %rsi, %rcx
-    cmp     %rcx, %rax
-    ja      90f
-    mov     %rax, %rdi
-    lea     (%rsi,%rax), %r8
-70: mov     $1, %eax
-    mov     %r12, %rdx
-    mov     %r13, %rcx
-    jmp     99f
-80: xor     %eax, %eax
-    mov     %rbx, %r8
-    jmp     99f
-90: mov     $NONE, %rax
-99: LEAVE   0
-END_FUNCTION libp2p_pb_next
 
 /* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
 LOCAL_FUNCTION libp2p_pb_bytes
@@ -218,27 +116,30 @@ END_FUNCTION libp2p_pb_bytes
     PB_PAIR_CALL \off, libp2p_pb_varint
 .endm
 
-/* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */
-LOCAL_FUNCTION libp2p_pb_size
-    ENTER   16
-    mov     %rsi, %rbx
-    shl     $3, %rdi
+/* Pack the existing scalar caller values into disjoint u64 buffers.
+ * For lengths within 19 bytes of UINT64_MAX, subtracting 128 leaves the
+ * length varint at 10 bytes and makes room for the header. Add it back
+ * modulo 2^64 to preserve the original scalar result for all words. */
+LOCAL_FUNCTION libp2p_pb_size_values
+    ENTER   32
+    xor     %ebp, %ebp
+    cmp     $-21, %rsi
+    seta    %bpl
+    shl     $7, %rbp
+    sub     %rbp, %rsi
     mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
     lea     32(%rsp), %rdi
     lea     40(%rsp), %rsi
-    call    libp2p_varint_len
-    mov     40(%rsp), %rax
-    mov     %rax, %rbp
-    mov     %rbx, %rdi
-    mov     %rdi, 32(%rsp)
-    lea     32(%rsp), %rdi
-    lea     40(%rsp), %rsi
-    call    libp2p_varint_len
-    mov     40(%rsp), %rax
+    lea     48(%rsp), %rdx
+    call    libp2p_pb_size
+    mov     48(%rsp), %rax
     add     %rbp, %rax
-    add     %rbx, %rax
-    LEAVE   16
-END_FUNCTION libp2p_pb_size
+    LEAVE   32
+END_FUNCTION libp2p_pb_size_values
+
+/* Keep the existing wire-helper extent for the verified Mplex calls. */
+    .org libp2p_pb_size_values + 98
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
@@ -263,7 +164,7 @@ END_FUNCTION libp2p_key_proto
 
 /* Keep the already-proved Mplex-to-writer call displacements fixed after
  * replacing the scalar protobuf helper and expanding this caller. */
-.space 128
+.space 304
 
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
