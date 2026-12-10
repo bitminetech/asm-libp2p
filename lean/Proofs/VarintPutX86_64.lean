@@ -902,4 +902,22 @@ theorem actual_execution_reference (base : Val) (s : Cpu) (loaded : ImageLoaded 
   have exit' : canonical (s.rip + 50#64) = true := by rwa [entry]
   exact ⟨steps, bound, run, decoded_execution_reference s running loop' exit' returnTarget⟩
 
+/-- A fetched run ending outside the code image has a first-return trace. -/
+theorem Runs.toReplay {base stop : Val} {n : Nat} {s t : Cpu} (run : Runs base n s t)
+    (outside : (stop - base).toNat ∉ offsets) (returned : t.rip = stop) :
+    ∃ trace, trace.length = n ∧ Replay base stop s trace t := by
+  induction run with
+  | refl state => exact ⟨[], rfl, .done state returned⟩
+  | @step state final instr count running fetched rest ih =>
+    have before : state.rip ≠ stop := by
+      intro hit
+      have impossible : fetch base state = none := by
+        unfold fetch
+        rw [hit, if_neg outside]
+      rw [impossible] at fetched
+      contradiction
+    obtain ⟨trace, length, replay⟩ := ih returned
+    refine ⟨observe state instr :: trace, ?_, .next running before fetched replay⟩
+    simp [length]
+
 end Libp2p.VarintPut.X86_64
