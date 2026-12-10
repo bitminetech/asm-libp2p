@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Audit selected preliminary lemmas; this does not establish equal."""
+import re
+import subprocess
+import sys
+
+EXPECTED = {
+    'Libp2p.VarintPut.machineBytes_eq_reference',
+    'Libp2p.VarintPut.reference_length_le',
+    'Libp2p.VarintPut.ARM64.actual_execution_reference',
+    'Libp2p.VarintPut.X86_64.actual_trace_reference',
+    'Libp2p.VarintPut.X86_64.invocation_preserved',
+    'Libp2p.VarintPut.X86_64.output_memory_frame',
+    'Libp2p.VarintPut.RISCV64.execute_load',
+    'Libp2p.VarintPut.RISCV64.execute_shift',
+    'Libp2p.VarintPut.RISCV64.execute_threshold',
+    'Libp2p.VarintPut.RISCV64.execute_zero',
+    'Libp2p.VarintPut.RISCV64.execute_increment',
+    'Libp2p.VarintPut.RISCV64.execute_continued_byte',
+    'Libp2p.VarintPut.RISCV64.execute_store',
+    'Libp2p.VarintPut.RISCV64.execute_store_byte',
+    'Libp2p.VarintPut.RISCV64.execute_clear',
+    'Libp2p.VarintPut.RISCV64.execute_branch',
+    'Libp2p.VarintPut.RISCV64.execute_relative_jump',
+    'Libp2p.VarintPut.RISCV64.execute_return',
+    'Libp2p.VarintPut.RISCV64.execute_cursor',
+    'Libp2p.VarintPut.RISCV64.execute_subtract',
+    'Libp2p.VarintPut.RISCV64.execute_subtract_prefix',
+    'Libp2p.VarintPut.RISCV64.retire_site',
+}
+ALLOWED = {'propext', 'Classical.choice', 'Quot.sound'}
+run = subprocess.run(['lake', 'env', 'lean', 'lean/Checks/VarintPutAxioms.lean'],
+                     text=True, capture_output=True, check=True)
+print(run.stdout, end='')
+if run.stderr:
+    print(run.stderr, file=sys.stderr, end='')
+seen = set()
+for line in run.stdout.splitlines():
+    match = re.fullmatch(r"'([^']+)' (?:depends on axioms: \[(.*)\]|does not depend on any axioms)", line)
+    if not match or match.group(1) not in EXPECTED or match.group(1) in seen:
+        raise SystemExit(f'unexpected axiom-audit output: {line}')
+    seen.add(match.group(1))
+    axioms = set(match.group(2).split(', ')) if match.group(2) else set()
+    if axioms - ALLOWED:
+        raise SystemExit(f'unapproved axioms: {axioms - ALLOWED}')
+if seen != EXPECTED:
+    raise SystemExit(f'missing axiom results: {EXPECTED - seen}')

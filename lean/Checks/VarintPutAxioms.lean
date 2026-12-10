@@ -1,0 +1,26 @@
+import Proofs.VarintPutARM64
+import Proofs.VarintPutRISCV64
+import Proofs.VarintPutX86_64
+
+#print axioms Libp2p.VarintPut.machineBytes_eq_reference
+#print axioms Libp2p.VarintPut.reference_length_le
+#print axioms Libp2p.VarintPut.ARM64.actual_execution_reference
+#print axioms Libp2p.VarintPut.X86_64.actual_trace_reference
+#print axioms Libp2p.VarintPut.X86_64.invocation_preserved
+#print axioms Libp2p.VarintPut.X86_64.output_memory_frame
+#print axioms Libp2p.VarintPut.RISCV64.execute_load
+#print axioms Libp2p.VarintPut.RISCV64.execute_shift
+#print axioms Libp2p.VarintPut.RISCV64.execute_threshold
+#print axioms Libp2p.VarintPut.RISCV64.execute_zero
+#print axioms Libp2p.VarintPut.RISCV64.execute_increment
+#print axioms Libp2p.VarintPut.RISCV64.execute_continued_byte
+#print axioms Libp2p.VarintPut.RISCV64.execute_store
+#print axioms Libp2p.VarintPut.RISCV64.execute_store_byte
+#print axioms Libp2p.VarintPut.RISCV64.execute_clear
+#print axioms Libp2p.VarintPut.RISCV64.execute_branch
+#print axioms Libp2p.VarintPut.RISCV64.execute_relative_jump
+#print axioms Libp2p.VarintPut.RISCV64.execute_return
+#print axioms Libp2p.VarintPut.RISCV64.execute_cursor
+#print axioms Libp2p.VarintPut.RISCV64.execute_subtract
+#print axioms Libp2p.VarintPut.RISCV64.execute_subtract_prefix
+#print axioms Libp2p.VarintPut.RISCV64.retire_site
