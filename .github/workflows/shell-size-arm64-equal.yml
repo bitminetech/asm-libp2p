@@ -1,0 +1,116 @@
+name: shell size ARM64 equal
+
+on:
+  push:
+    branches: [fv/libp2p-shell-size]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_COMMIT: ${{ vars.LIBP2P_SHELL_SIZE_ARM64_EXPECTED_COMMIT }}
+
+jobs:
+  theorem-and-linked-images:
+    if: vars.LIBP2P_SHELL_SIZE_ARM64_EXPECTED_COMMIT != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed statement and verifier
+        run: |
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
+          git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
+          git -C "$RUNNER_TEMP/expected" submodule update --init --depth 1
+      - name: Install pinned Lean and Lake
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check the theorem and export its reviewed image
+        run: |
+          set -o pipefail
+          python3 -I "$RUNNER_TEMP/expected/tests/verification/check-shell-size-pinned.py" \
+            --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
+            --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
+            --image "$RUNNER_TEMP/shell-size-arm64-model.json" \
+            | tee "$RUNNER_TEMP/shell-size-arm64-proof.txt"
+      - name: Build candidate archives and link Linux and Windows
+        run: |
+          docker build -t shell-size-artifacts "$RUNNER_TEMP/expected/platform/linux"
+          docker run --rm -v "$PWD:/src" -w /src shell-size-artifacts platform/build-all.sh
+      - name: Record Linux and Windows receipts
+        run: |
+          set -o pipefail
+          for system in linux windows; do
+            target="$system-arm64"
+            executable="build/$target/loop"
+            if [[ "$system" == windows ]]; then executable="$executable.exe"; fi
+            docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
+              -v "$RUNNER_TEMP/shell-size-arm64-model.json:/model.json:ro" -w /src shell-size-artifacts \
+              python3 -I /expected/tests/runner/check_shell_size_linked_images.py \
+                "$target" "$executable" --model /model.json \
+              | tee "$RUNNER_TEMP/shell-size-$target-equal.txt"
+            printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n' \
+              Libp2p.ShellSize.ARM64.equal "$GITHUB_SHA" "$EXPECTED_COMMIT" "$target/ordinary-user-memory" \
+              >> "$RUNNER_TEMP/shell-size-$target-equal.txt"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-size-arm64-linux-windows-receipts
+          path: ${{ runner.temp }}/shell-size-*.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-size-arm64-model
+          path: ${{ runner.temp }}/shell-size-arm64-model.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-size-arm64-macos-archive
+          path: build/macos-arm64/
+
+  macos:
+    needs: theorem-and-linked-images
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed artifact verifier
+        run: |
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
+          git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-size-arm64-macos-archive
+          path: build/macos-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-size-arm64-model
+          path: ${{ runner.temp }}
+      - name: Check the native linked image and execute boundary vectors
+        run: |
+          set -o pipefail
+          platform/macos/link-runner.sh arm64 "$PWD/build/macos-arm64"
+          python3 -I "$RUNNER_TEMP/expected/tests/runner/check_shell_size_linked_images.py" \
+            macos-arm64 build/macos-arm64/loop --model "$RUNNER_TEMP/shell-size-arm64-model.json" \
+            --objdump "$(xcrun --find llvm-objdump)" --nm "$(xcrun --find llvm-nm)" \
+            | tee "$RUNNER_TEMP/shell-size-macos-arm64-equal.txt"
+          build/macos-arm64/loop --size-only | tee -a "$RUNNER_TEMP/shell-size-macos-arm64-equal.txt"
+          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n' \
+            Libp2p.ShellSize.ARM64.equal "$GITHUB_SHA" "$EXPECTED_COMMIT" 'macos-arm64/ordinary-user-memory' \
+            >> "$RUNNER_TEMP/shell-size-macos-arm64-equal.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-size-arm64-macos-receipt
+          path: ${{ runner.temp }}/shell-size-macos-arm64-equal.txt

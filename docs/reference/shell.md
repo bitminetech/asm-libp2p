@@ -124,6 +124,21 @@ libp2p_shell_size(params, size) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
 - Argument order: `params`, `size`.
 
+### Proof claims
+
+- ARM64 Linux, macOS and Windows, ordinary user-memory leaf under the
+  core ABI. [Expected `equal` statement](../../lean/Requirements/ShellSizeARM64Equal.lean)
+  and [theorem](../../lean/Proofs/ShellSizeARM64Equal.lean). The caller supplies
+  mapped readable input, writable exclusive output, a directly callable
+  loaded image, and an aligned executable return target outside the leaf.
+  The OS and loader establish the ordinary little-endian user-memory
+  profile and map the recorded executable image without text fixups.
+- The A64 timing model assumes data-independent scalar ALU latency, including
+  MADD. Fetched addresses, data addresses, status, and any output bytes are
+  determined by the public call. The model permits peer writes to owned
+  addresses disjoint from the input, output, and code. It has no blocking
+  operation, pending OS access, or acquired resource.
+
 ## Function `libp2p_shell_init`
 
 Builds a shell context with no sockets.

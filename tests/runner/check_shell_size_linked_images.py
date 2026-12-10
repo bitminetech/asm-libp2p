@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import runpy
 from pathlib import Path
@@ -33,7 +34,8 @@ ENCODINGS = {
 }
 
 
-def check(target: str, runner: Path, objdump: str, nm: str, readobj: str) -> None:
+def check(target: str, runner: Path, objdump: str, nm: str, readobj: str,
+          model: Path | None) -> None:
     system, isa = target.split("-", 1)
     symbol = "_" + SYMBOL if system == "macos" else SYMBOL
     entries = re.findall(rf"^([0-9a-fA-F]+) [Tt] {symbol}$",
@@ -42,6 +44,13 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str) -> Non
         raise ValueError(f"{runner}: expected one defined {symbol}, found {entries}")
     start = int(entries[0], 16)
     encodings = [shared["instruction_bytes"](isa, token) for token in ENCODINGS[isa].split()]
+    if model is not None:
+        if isa != "arm64":
+            raise ValueError("the independently exported model currently supports ARM64")
+        raw = bytes(json.loads(model.read_text()))
+        if len(raw) % 4 or not raw:
+            raise ValueError(f"{model}: invalid length for an A64 image")
+        encodings = [raw[i:i + 4] for i in range(0, len(raw), 4)]
     end = start + sum(map(len, encodings))
     listing = run(objdump, "-dr", f"--start-address={start:#x}", f"--stop-address={end:#x}", str(runner))
     if re.search(r"\b(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)\b", listing):
@@ -58,7 +67,7 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str) -> Non
            for pc in relocation_addresses(system, runner, objdump, readobj)):
         raise ValueError(f"{runner}: runtime relocation overlaps the leaf")
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
-    print(f"{target} {symbol} linked regression {start:#x}..{end:#x} sha256 {digest}")
+    print(f"{target} {symbol} {start:#x}..{end:#x} sha256 {digest}")
 
 
 if __name__ == "__main__":
@@ -68,5 +77,6 @@ if __name__ == "__main__":
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--nm", default="llvm-nm")
     parser.add_argument("--readobj", default="llvm-readobj")
+    parser.add_argument("--model", type=Path)
     args = parser.parse_args()
-    check(args.target, args.runner, args.objdump, args.nm, args.readobj)
+    check(args.target, args.runner, args.objdump, args.nm, args.readobj, args.model)
