@@ -73,4 +73,23 @@ theorem eval_store_length (base : BitVec 64) (s : State)
   simp_all [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
     AddrMode.baseReg, evalAddrMode, Memory.writeSized, State.readReg64]
 
+theorem eval_reverse_flags (base : BitVec 64) (s : State) :
+    (program base).evalInst (.dataProc1 .W32 .REV16 .x10 .x10) s =
+      (s.writeReg .W32 .x10 (((rev16_64 (s.readReg .W32 .x10)).truncate 32).zeroExtend 64)).advancePC := rfl
+
+theorem eval_reverse_id (base : BitVec 64) (s : State) :
+    (program base).evalInst (.dataProc1 .W32 .REV .x11 .x11) s =
+      (s.writeReg .W32 .x11 (((rev32_64 (s.readReg .W32 .x11)).truncate 32).zeroExtend 64)).advancePC := rfl
+
+theorem eval_reverse_length (base : BitVec 64) (s : State) :
+    (program base).evalInst (.dataProc1 .W32 .REV .x12 .x12) s =
+      (s.writeReg .W32 .x12 (((rev32_64 (s.readReg .W32 .x12)).truncate 32).zeroExtend 64)).advancePC := rfl
+
+theorem eval_status (base : BitVec 64) (s : State) :
+    (program base).evalInst (.moveWide .W64 .MOVZ .x0 0 0) s =
+      (s.writeReg64 .x0 0).advancePC := rfl
+
+theorem eval_return (base : BitVec 64) (s : State) :
+    (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := rfl
+
 end Libp2p.YamuxHeader.ARM64
