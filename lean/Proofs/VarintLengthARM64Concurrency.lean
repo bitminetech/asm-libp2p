@@ -65,6 +65,32 @@ theorem read64_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
   change (m.write8 a b).cells (p + 7#64) = m.cells (p + 7#64) at h7
   simp only [Memory.read64, Memory.read8]
   rw [h0, h1, h2, h3, h4, h5, h6, h7]
+theorem canRead_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
+    (apart : ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+    (m.write8 a b).canRead p 8 = m.canRead p 8 := by
+  have cell (i : Fin 8) : (m.write8 a b).cells (p + BitVec.ofNat 64 i.val) =
+      m.cells (p + BitVec.ofNat 64 i.val) := by simp [Memory.write8, apart i]
+  have h0 := cell 0
+  change (m.write8 a b).cells (p + 0#64) = m.cells (p + 0#64) at h0
+  have h1 := cell 1
+  change (m.write8 a b).cells (p + 1#64) = m.cells (p + 1#64) at h1
+  have h2 := cell 2
+  change (m.write8 a b).cells (p + 2#64) = m.cells (p + 2#64) at h2
+  have h3 := cell 3
+  change (m.write8 a b).cells (p + 3#64) = m.cells (p + 3#64) at h3
+  have h4 := cell 4
+  change (m.write8 a b).cells (p + 4#64) = m.cells (p + 4#64) at h4
+  have h5 := cell 5
+  change (m.write8 a b).cells (p + 5#64) = m.cells (p + 5#64) at h5
+  have h6 := cell 6
+  change (m.write8 a b).cells (p + 6#64) = m.cells (p + 6#64) at h6
+  have h7 := cell 7
+  change (m.write8 a b).cells (p + 7#64) = m.cells (p + 7#64) at h7
+  simp only [BitVec.add_zero] at h0
+  simp [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Memory.perm, Memory.isLazyFree,
+    BitVec.add_assoc, h0, h1, h2, h3, h4, h5, h6, h7]
+
+
 def patchState (s : State) (a : BitVec 64) (b : BitVec 8) : State :=
   s.setMem (s.mem.write8 a b)
 
