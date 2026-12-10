@@ -1,0 +1,70 @@
+import Proofs.YamuxHeaderRISCV64Output
+import Proofs.VarintLengthRISCV64Concurrency
+
+namespace Libp2p.YamuxHeader.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+/-- Reuse the shared physical RAM byte-commutation theorem. -/
+theorem patchByte_commute (s : Machine) (a b : Address) (x y : BitVec 8) (apart : a ≠ b) :
+    patchByte (patchByte s a x) b y = patchByte (patchByte s b y) a x := by
+  simpa only [patchByte, Libp2p.VarintLength.RISCV64.patchByte] using
+    Libp2p.VarintLength.RISCV64.patchByte_commute s a b x y apart
+
+theorem view_patch_peer (p : Placement) (s : Machine) (peer address : Address) (byte : BitVec 8)
+    (apart : p.physical address ≠ peer) :
+    (p.view (patchByte s peer byte)).byteAt address = (p.view s).byteAt address := by
+  simpa only [patchByte, Libp2p.VarintLength.RISCV64.patchByte] using
+    Libp2p.VarintLength.RISCV64.view_patch_peer p s peer address byte apart
+
+theorem mappedBytes_patch_peer (p : Placement) (s : Machine) (peer address : Address) (byte : BitVec 8)
+    (n : Nat) (apart : ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ peer) :
+    mappedBytes (p.view (patchByte s peer byte)) address n = mappedBytes (p.view s) address n := by
+  simpa only [patchByte, Libp2p.VarintLength.RISCV64.patchByte] using
+    Libp2p.VarintLength.RISCV64.mappedBytes_patch_peer p s peer address byte n apart
+
+theorem Stable.trans {p : Placement} {s t u : Machine}
+    (st : Stable p s t) (tu : Stable p t u) : Stable p s u :=
+  ⟨st.1.trans tu.1, st.2.trans tu.2⟩
+
+theorem Boundary.rebase {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (stable : Stable p s t) : Boundary p t base inputs output where
+  profile u h := boundary.profile u (stable.trans h)
+  fetch u h := boundary.fetch u (stable.trans h)
+  read u h := boundary.read u (stable.trans h)
+  readUnmasked u h := boundary.readUnmasked u (stable.trans h)
+  dataProfile u h := boundary.dataProfile u (stable.trans h)
+  write u h := boundary.write u (stable.trans h)
+  ordinaryOutput := boundary.ordinaryOutput
+  separateCode := boundary.separateCode
+  distinctOutput := boundary.distinctOutput
+
+theorem peer_stable (p : Placement) (s : Machine) (peer : Address) (byte : BitVec 8)
+    (ordinary : p.ordinary peer) : Stable p s (patchByte s peer byte) :=
+  ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.insert ordinary byte⟩
+
+theorem image_peer (p : Placement) (s : Machine) (base peer : Address) (byte : BitVec 8)
+    (loaded : ImageMapped (p.view s) base)
+    (separate : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer) :
+    ImageMapped (p.view (patchByte s peer byte)) base := by
+  intro i hi
+  rw [view_patch_peer p s peer _ byte (separate i hi)]
+  exact loaded i hi
+
+theorem put_patch_commute (s : Machine) (peer : Address) (byte : BitVec 8)
+    (r : Register) (v : RegisterType r) :
+    put (patchByte s peer byte) r v = patchByte (put s r v) peer byte := rfl
+
+theorem prepared_patch_commute (base : Address) (site : Fin 25) (s : Machine)
+    (peer : Address) (byte : BitVec 8) :
+    prepared base site (patchByte s peer byte) = patchByte (prepared base site s) peer byte := by
+  simp only [prepared, put_patch_commute]
+
+theorem writeAdvanced_patch_commute (base : Address) (site : Fin 25) (s : Machine)
+    (peer : Address) (byte : BitVec 8) (r : Register) (v : RegisterType r) :
+    writeAdvanced base site (patchByte s peer byte) r v =
+      patchByte (writeAdvanced base site s r v) peer byte := by
+  simp only [writeAdvanced, prepared_patch_commute, put_patch_commute]
+
+end Libp2p.YamuxHeader.RISCV64
