@@ -149,4 +149,87 @@ theorem normal_terminator_jump (base : Val) (s : Cpu) (valid : ValidAt base 18 s
   simp only [BitVec.add_assoc]
   exact checked_branch _ _ target
 
+theorem shifted_regs (s : Cpu) (amount : Nat) :
+    (shifted s amount).regs = (s.setReg .q .rax (s.regs.get .rax <<< amount)).regs := by
+  unfold shifted
+  split <;> rfl
+
+theorem byte_payload (byte : BitVec 8) :
+    Value.trunc .d (Value.trunc .d (Value.trunc .d
+      (Value.trunc .d (Value.trunc .d (byte.zeroExtend 64))) &&& 127)) =
+      byte.zeroExtend 64 &&& 127 := by
+  decide +revert +kernel
+
+theorem byte_continuation (byte : BitVec 8) :
+    Value.isZero .d (Value.trunc .d (Value.trunc .d (byte.zeroExtend 64) &&& 128)) =
+      decide (byte.toNat < 128) := by
+  decide +revert +kernel
+
+theorem payload_fields (s : Cpu) (byte : UInt8) (index : Nat) (fit : index < 9)
+    (readByte : s.regs.get .r10 = byte.toBitVec.zeroExtend 64)
+    (shiftIndex : s.regs.get .rcx = BitVec.ofNat 64 (7 * index)) :
+    let p := payloadState s
+    p.regs.get .r8 = addGroup byte index (s.regs.get .r8) ∧
+    p.regs.get .rcx = BitVec.ofNat 64 (7 * (index + 1)) ∧
+    p.regs.get .r9 = s.regs.get .r9 ∧
+    p.regs.get .rsi = s.regs.get .rsi ∧ p.regs.get .r11 = s.regs.get .r11 ∧
+    p.regs.get .rdi = s.regs.get .rdi ∧ p.regs.get .rdx = s.regs.get .rdx := by
+  let t := maskPayload (copiedPayload s)
+  let u := shifted t (shiftAmount t)
+  have shiftReg : t.regs.get .rcx = s.regs.get .rcx := rfl
+  have shiftCorrect : shiftAmount t = 7 * index := by
+    unfold shiftAmount
+    rw [shiftReg, shiftIndex]
+    have bounded : ∀ k : Fin 9,
+        Flags.shiftCount .q ((Value.trunc .b (BitVec.ofNat 64 (7 * k.val))).setWidth 8) =
+          7 * k.val := by decide +kernel
+    exact bounded ⟨index, fit⟩
+  have masked : t.regs.get .rax = lowGroup byte := by
+    change Value.trunc .d (Value.trunc .d (Value.trunc .d
+      (Value.trunc .d (Value.trunc .d (s.regs.get .r10))) &&& 127)) = _
+    rw [readByte, byte_payload]
+    rfl
+  have accumulator : u.regs.get .r8 = s.regs.get .r8 := by
+    unfold u
+    rw [shifted_regs]
+    rfl
+  have updated : u.regs.get .rax = lowGroup byte <<< (7 * index) := by
+    unfold u
+    rw [shifted_regs, shiftCorrect]
+    exact congrArg (fun v : Val => v <<< (7 * index)) masked
+  have rcx : u.regs.get .rcx = s.regs.get .rcx := by
+    unfold u
+    rw [shifted_regs]
+    rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change u.regs.get .r8 + u.regs.get .rax = _
+    rw [accumulator, updated]
+    rfl
+  · change Value.trunc .d (Flags.addResult .d (Value.trunc .d (u.regs.get .rcx)) 7) = _
+    rw [rcx, shiftIndex]
+    have bounded : ∀ k : Fin 9,
+        Value.trunc .d (Flags.addResult .d (Value.trunc .d (BitVec.ofNat 64 (7 * k.val))) 7) =
+          BitVec.ofNat 64 (7 * (k.val + 1)) := by decide +kernel
+    exact bounded ⟨index, fit⟩
+  · change u.regs.get .r9 = _
+    unfold u
+    rw [shifted_regs]
+    rfl
+  · change u.regs.get .rsi = _
+    unfold u
+    rw [shifted_regs]
+    rfl
+  · change u.regs.get .r11 = _
+    unfold u
+    rw [shifted_regs]
+    rfl
+  · change u.regs.get .rdi = _
+    unfold u
+    rw [shifted_regs]
+    rfl
+  · change u.regs.get .rdx = _
+    unfold u
+    rw [shifted_regs]
+    rfl
+
 end Libp2p.VarintGet.X86_64
