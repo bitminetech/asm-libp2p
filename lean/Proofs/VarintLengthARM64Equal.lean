@@ -20,7 +20,7 @@ theorem equal : Discv5.Baseline.Equal requirements := by
   constructor
   · intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, output, status, rest⟩ := witness base s entry
-    exact ⟨f, run, output, status⟩
+    exact ⟨f, run, output, by rw [output, read64_after_write64], status⟩
   · intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, output, status, ret, sp, state, environment, regs⟩ := witness base s entry
     exact ⟨f, run, ret, sp, state, regs⟩
@@ -38,7 +38,29 @@ theorem equal : Discv5.Baseline.Equal requirements := by
     · rcases member with rfl | rfl | rfl | rfl | rfl <;> simp
   · intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, rest⟩ := witness base s entry
-    exact ⟨f, n, run, bound, steps, deterministic⟩
+    refine ⟨f, n, run, bound, steps, deterministic, ?_⟩
+    intro event member
+    simp only [trace, callTrace, List.mem_append, List.mem_cons, List.not_mem_nil,
+      or_false, List.mem_flatten, List.mem_replicate, iterationTrace, finishTrace] at member
+    have absent (i : Fin 10) := (entry.returnOutside i).symm
+    rcases member with (member | member) | member
+    · rcases member with rfl | rfl
+      · simpa using absent 0
+      · simpa using absent 1
+    · obtain ⟨xs, ⟨_, rfl⟩, member⟩ := member
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+      rcases member with rfl | rfl | rfl | rfl | rfl
+      · simpa using absent 2
+      · simpa using absent 3
+      · simpa using absent 4
+      · simpa using absent 5
+      · simpa using absent 6
+    · rcases member with rfl | rfl | rfl | rfl | rfl
+      · simpa using absent 2
+      · simpa using absent 3
+      · simpa using absent 7
+      · simpa using absent 8
+      · simpa using absent 9
   · refine ⟨?_, write64_commute, read64_write64_disjoint, writes_commute, read64_writes_disjoint, ?_, ?_, ?_⟩
     intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, output, status, ret, sp, state, environment, regs⟩ := witness base s entry

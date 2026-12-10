@@ -65,6 +65,18 @@ theorem read64_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
   change (m.write8 a b).cells (p + 7#64) = m.cells (p + 7#64) at h7
   simp only [Memory.read64, Memory.read8]
   rw [h0, h1, h2, h3, h4, h5, h6, h7]
+/-- The portable eight-byte little-endian output decodes to the stored word. -/
+theorem read64_after_write64 (m : Memory) (a v : BitVec 64) :
+    (m.write64 a v).read64 a = v := by
+  simp [Memory.write64, Memory.write8, Memory.read64, Memory.read8]
+  simp only [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 56 = 48 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 48 = 40 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 40 = 32 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 32 = 24 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 24 = 16 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 16 = 8 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 8 = 0 + 8), BitVec.extractLsb'_eq_self]
+
 theorem canRead_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
     (apart : ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
     (m.write8 a b).canRead p 8 = m.canRead p 8 := by
