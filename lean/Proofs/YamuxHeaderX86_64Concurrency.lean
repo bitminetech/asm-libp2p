@@ -501,4 +501,41 @@ theorem indexed_run_patches {base : Val} {s t : Cpu} {events : List (List (Bool 
       (Libp2p.VarintLength.X86_64.StateEq.writes middleEq rest) same
     exact ⟨final, later, finalEq⟩
 
+/-- A disjoint peer byte written before invocation may be commuted through all
+14 decoded steps, preserving the EthLib result up to byte observations. -/
+theorem invocation_one_peer_refines {base : Val} {s : Cpu} {a : Val} {b : BitVec 8}
+    (running : s.ms = none) (pc : s.rip = base) (loaded : ImageLoaded base s.mem)
+    (codeApart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (stackApart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (peerCode : ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ a)
+    (peerRead : ∀ e ∈ (List.range 14).map (expectedDataAccess s), ∀ addr count,
+      (false, addr, count) ∈ e → ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ a)
+    (peerWrite : ∀ e ∈ (List.range 14).map (expectedDataAccess s), ∀ addr count,
+      (true, addr, count) ∈ e → ∀ i, i < count → a ≠ addr + BitVec.ofNat 64 i) :
+    ∃ t, IndexedRun base {s with mem := s.mem.write a b}
+        ((List.range 14).map (expectedDataAccess s)) t ∧
+      t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+      ReadEq t.mem ((writeBytes s.mem s.regs.r8
+        ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+          (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+          (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+          (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec)).write a b) := by
+  have run := indexed_run_prefix running pc loaded codeApart 14 (by omega)
+  rw [executePrefix_complete] at run
+  obtain ⟨t, replay, related⟩ := indexed_run_patch run a b peerCode peerRead peerWrite
+    ({s with mem := s.mem.write a b} : Cpu) ⟨rfl, fun _ => rfl⟩
+  have result := invocation_refines_disjoint s running stackApart target
+  refine ⟨t, replay, ?_⟩
+  have state := related.1
+  have mem := related.2
+  rw [result.2.2.2.2] at mem
+  exact ⟨(congrArg (fun x => x.regs.rax) state).trans result.1,
+    (congrArg (fun x => x.regs.rsp) state).trans result.2.1,
+    (congrArg Cpu.rip state).trans result.2.2.1,
+    (congrArg Cpu.ms state).trans result.2.2.2.1, mem⟩
+
 end Libp2p.YamuxHeader.X86_64
