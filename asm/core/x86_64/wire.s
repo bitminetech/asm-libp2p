@@ -23,16 +23,19 @@ LOCAL_FUNCTION libp2p_varint_put
     ret
 END_FUNCTION libp2p_varint_put
 
-/* libp2p_varint_len(value) -> the bytes of its varint. A leaf. */
+/* libp2p_varint_len(value*, bytes*) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_varint_len
     UNWIND_END_PROLOGUE
+    mov     (%rdi), %rdx
     mov     $1, %eax
-1:  cmp     $0x80, %rdi
+1:  cmp     $0x80, %rdx
     jb      2f
-    shr     $7, %rdi
+    shr     $7, %rdx
     inc     %rax
     jmp     1b
-2:  ret
+2:  mov     %rax, (%rsi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_varint_len
 
 /*
@@ -195,16 +198,24 @@ END_FUNCTION libp2p_pb_varint
 
 /* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */
 LOCAL_FUNCTION libp2p_pb_size
-    ENTER   0
+    ENTER   16
     mov     %rsi, %rbx
     shl     $3, %rdi
+    mov     %rdi, 32(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_varint_len
+    mov     40(%rsp), %rax
     mov     %rax, %rbp
     mov     %rbx, %rdi
+    mov     %rdi, 32(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_varint_len
+    mov     40(%rsp), %rax
     add     %rbp, %rax
     add     %rbx, %rax
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_pb_size
 
 /* ---------------------------------------------------------------- Keys and peer IDs */

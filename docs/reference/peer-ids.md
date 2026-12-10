@@ -97,22 +97,32 @@ Gives the bytes of the varint of a value.
 ### Signature
 
 ```
-libp2p_varint_len(value) -> bytes
+libp2p_varint_len(value*, bytes*) -> status
 ```
 
 ### Arguments
 
-| Name | Role | Type |
-|---|---|---|
-| `value` | input | u64 |
+| Name | Role | Type | Accessible extent |
+|---|---|---|---|
+| `value` | input | u64 | 8 bytes |
+| `bytes` | output | u64 | 8 bytes |
+
+Both values use the portable little-endian format.
+
+### Caller must
+
+- Supply valid 8-byte-aligned input and output buffers of the declared extents.
+- Keep the output disjoint from the input, code and the callee's stack.
+- Treat `value` as public: the number of loop iterations reveals its encoded length.
 
 ### Function does
 
-- Gives 1 for a value below 128, and 1 more for each further 7 bits.
+- Writes 1 for a value below 128, and 1 more for each further 7 bits, including all u64 values.
+- Returns status 0.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside `bytes` or makes an OS call.
 
 ### Limits
 
@@ -122,8 +132,12 @@ libp2p_varint_len(value) -> bytes
 
 - Role: L0.
 - Symbol: `libp2p_varint_len`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the byte count, not a status.
-- Argument order: `value`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `value`, `bytes`.
+
+### Reference
+
+The length of [EthLib's protobuf varint encoder](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean) applies to all u64 values. [Lean adapter](../../lean/Reference/VarintLength.lean).
 
 ## Function `libp2p_varint_get`
 
