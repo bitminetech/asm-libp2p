@@ -1,4 +1,5 @@
 import Models.VarintPutX86_64
+import Proofs.VarintPut
 
 namespace Libp2p.VarintPut.X86_64
 open X86
@@ -293,5 +294,17 @@ theorem finish_effect (s : Cpu) (running : s.ms = none) (doneValue : s.regs.rdx.
       branch.2.1, branch.2.2.1, compared.1, compared.2.2.1]
   simp [Cpu.getReg, Regs.get, zero.1, storedLength.2.2.1, pref.1, sub.1, inc.1,
     storedByte.2.2.1, branch.2.1, compared.1]
+
+/-- Sequential bytes written by the varint loop. -/
+def writeBytes (memory : Mem) (address : BitVec 64) : List (BitVec 8) → Mem
+  | [] => memory
+  | byte :: rest => writeBytes (memory.write address byte) (address + 1#64) rest
+
+theorem write_byte (memory : Mem) (address value : BitVec 64) :
+    memory.writeSize .b address (Value.trunc .b value) = memory.write address (value.truncate 8) := by
+  simp [Mem.writeSize, Mem.writeN, Size.bytes, Value.trunc, Size.mask,
+    BitVec.truncate_eq_setWidth, BitVec.setWidth_and]
+  have mask : ∀ x : BitVec 8, x &&& 255#8 = x := by decide +kernel
+  exact congrArg (memory.write address) (mask (value.setWidth 8))
 
 end Libp2p.VarintPut.X86_64
