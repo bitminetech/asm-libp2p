@@ -288,4 +288,114 @@ theorem Frame.store_length {p : Placement} {s t : Machine} {base out value : Add
   refine ⟨word_step (frame.image_preserved boundary loaded) even comp landing 15 pc word lo hi handler, ?_⟩
   exact ((frame.prepared base 15).patchWord_boundary boundary out value inside).put .PC _ rfl
 
+/-- Any scalar register update can be replayed while retaining the RAM frame. -/
+theorem Frame.register_step {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (index : Fin 18) (pc : t.regs.get? .PC = some (sitePC base index))
+    (r : Register) (value : RegisterType r) (notPC : .nextPC ≠ r) (permitted : volatile r = true)
+    (handler : (executeScalar (Libp2p.VarintPut.RISCV64.lower (siteAt index).instr)).run
+      (Libp2p.VarintPut.RISCV64.prepared base index t) =
+        .ok (.Retire_Success ()) (Libp2p.VarintPut.RISCV64.put (Libp2p.VarintPut.RISCV64.prepared base index t) r value)) :
+    Replay base t [siteAt index] (writeAdvanced base index t r value) ∧
+      Frame p output s (writeAdvanced base index t r value) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lo, hi⟩ := frame.site_grants boundary valid index
+  refine ⟨write_step (frame.image_preserved boundary loaded) even comp landing index pc word lo hi r value notPC handler, ?_⟩
+  exact ((frame.prepared base index).put r value permitted).put .PC _ rfl
+
+theorem Frame.threshold {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 4))  :
+    Replay base t [siteAt 4] (writeAdvanced base 4 t .x14 (128#64)) ∧
+      Frame p output s (writeAdvanced base 4 t .x14 (128#64)) := by
+  apply frame.register_step boundary valid loaded even 4 pc .x14 (128#64) (by decide) rfl
+  exact execute_threshold _
+
+theorem Frame.zero {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 16))  :
+    Replay base t [siteAt 16] (writeAdvanced base 16 t .x10 (0#64)) ∧
+      Frame p output s (writeAdvanced base 16 t .x10 (0#64)) := by
+  apply frame.register_step boundary valid loaded even 16 pc .x10 (0#64) (by decide) rfl
+  exact execute_zero _
+
+theorem Frame.cursor {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 3)) (out : Address) (known : (Libp2p.VarintPut.RISCV64.prepared base 3 t).regs.get? .x11 = some out) :
+    Replay base t [siteAt 3] (writeAdvanced base 3 t .x13 (out + 8#64)) ∧
+      Frame p output s (writeAdvanced base 3 t .x13 (out + 8#64)) := by
+  apply frame.register_step boundary valid loaded even 3 pc .x13 (out + 8#64) (by decide) rfl
+  exact execute_cursor _ out known
+
+theorem Frame.continue_byte {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 6)) (value : Address) (known : (Libp2p.VarintPut.RISCV64.prepared base 6 t).regs.get? .x12 = some value) :
+    Replay base t [siteAt 6] (writeAdvanced base 6 t .x10 (value ||| 128#64)) ∧
+      Frame p output s (writeAdvanced base 6 t .x10 (value ||| 128#64)) := by
+  apply frame.register_step boundary valid loaded even 6 pc .x10 (value ||| 128#64) (by decide) rfl
+  exact execute_continued_byte _ value known
+
+theorem Frame.shift {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 9)) (value : Address) (known : (Libp2p.VarintPut.RISCV64.prepared base 9 t).regs.get? .x12 = some value) :
+    Replay base t [siteAt 9] (writeAdvanced base 9 t .x12 (value >>> 7)) ∧
+      Frame p output s (writeAdvanced base 9 t .x12 (value >>> 7)) := by
+  apply frame.register_step boundary valid loaded even 9 pc .x12 (value >>> 7) (by decide) rfl
+  exact execute_shift _ value known
+
+theorem Frame.increment_continued {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 8)) (value : Address) (known : (Libp2p.VarintPut.RISCV64.prepared base 8 t).regs.get? .x13 = some value) :
+    Replay base t [siteAt 8] (writeAdvanced base 8 t .x13 (value + 1#64)) ∧
+      Frame p output s (writeAdvanced base 8 t .x13 (value + 1#64)) := by
+  apply frame.register_step boundary valid loaded even 8 pc .x13 (value + 1#64) (by decide) rfl
+  exact execute_increment _ value known
+
+theorem Frame.increment_terminal {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 12)) (value : Address) (known : (Libp2p.VarintPut.RISCV64.prepared base 12 t).regs.get? .x13 = some value) :
+    Replay base t [siteAt 12] (writeAdvanced base 12 t .x13 (value + 1#64)) ∧
+      Frame p output s (writeAdvanced base 12 t .x13 (value + 1#64)) := by
+  apply frame.register_step boundary valid loaded even 12 pc .x13 (value + 1#64) (by decide) rfl
+  exact execute_increment _ value known
+
+theorem Frame.subtract {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 13)) (cursor out : Address)
+    (atCursor : (Libp2p.VarintPut.RISCV64.prepared base 13 t).regs.get? .x13 = some cursor)
+    (atOut : (Libp2p.VarintPut.RISCV64.prepared base 13 t).regs.get? .x11 = some out) :
+    Replay base t [siteAt 13] (writeAdvanced base 13 t .x13 (cursor - out)) ∧
+      Frame p output s (writeAdvanced base 13 t .x13 (cursor - out)) := by
+  apply frame.register_step boundary valid loaded even 13 pc .x13 (cursor - out) (by decide) rfl
+  exact execute_subtract _ cursor out atCursor atOut
+
+theorem Frame.subtract_prefix {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 14)) (distance : Address)
+    (known : (Libp2p.VarintPut.RISCV64.prepared base 14 t).regs.get? .x13 = some distance) :
+    Replay base t [siteAt 14] (writeAdvanced base 14 t .x13 (distance - 8#64)) ∧
+      Frame p output s (writeAdvanced base 14 t .x13 (distance - 8#64)) := by
+  apply frame.register_step boundary valid loaded even 14 pc .x13 (distance - 8#64) (by decide) rfl
+  exact execute_subtract_prefix _ distance known
+
 end Libp2p.VarintPut.RISCV64
