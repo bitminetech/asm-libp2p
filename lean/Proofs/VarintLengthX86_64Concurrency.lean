@@ -512,4 +512,69 @@ theorem Retires.ambient {base : Val} {s t : Cpu} {events : List Observation}
     have env := step_ambient _ _ running leaf
     exact (ih next (fun e member => frame e (List.mem_cons_of_mem _ member))).trans env
 
+/-- Word readback adapted from asm-discv5 Discv5BucketX86_64Memory. -/
+theorem read_written_byte (m : Mem) (base value : Val) (n i : Nat)
+    (hi : i < n) (small : n ≤ 8) :
+    (m.writeN base value n).read (base + BitVec.ofNat 64 i) = (value >>> (8 * i)).setWidth 8 := by
+  induction n generalizing m base value i with
+  | zero => omega
+  | succ n ih =>
+    cases i with
+    | zero =>
+      simp only [Nat.mul_zero, BitVec.ushiftRight_zero, BitVec.add_zero]
+      unfold Mem.writeN
+      rw [writeN_outside, Mem.read_write_same]
+      intro j hj same
+      have bad : 0#64 = BitVec.ofNat 64 (1 + j) := by
+        have shifted : base = base + (BitVec.ofNat 64 1 + BitVec.ofNat 64 j) := by
+          rw [← BitVec.add_assoc]
+          exact same
+        rw [← BitVec.ofNat_add] at shifted
+        exact (BitVec.add_right_inj base).mp (by simpa only [BitVec.add_zero] using shifted)
+      have natEq := congrArg BitVec.toNat bad
+      change 0 = (1 + j) % 2 ^ 64 at natEq
+      rw [Nat.mod_eq_of_lt (show 1 + j < 2 ^ 64 by omega)] at natEq
+      omega
+    | succ i =>
+      have addr : base + BitVec.ofNat 64 (i + 1) = (base + 1) + BitVec.ofNat 64 i := by
+        rw [BitVec.ofNat_add, BitVec.add_assoc]
+        ac_rfl
+      unfold Mem.writeN
+      rw [addr, ih _ _ _ _ (by omega) (by omega), ← BitVec.shiftRight_add]
+      congr 2
+      omega
+
+theorem readN_bit (m : Mem) (a : Val) (n byte i : Nat)
+    (within : byte < n) (bit : i < 8) (word : 8 * byte + i < 64) :
+    (m.readN a n).getLsbD (8 * byte + i) = (m.read (a + BitVec.ofNat 64 byte)).getLsbD i := by
+  induction n generalizing a byte with
+  | zero => omega
+  | succ n ih =>
+    rw [Mem.readN, BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth]
+    cases byte with
+    | zero => simp [bit, show i < 64 by omega]
+    | succ byte =>
+      have ge : ¬8 * (byte + 1) + i < 8 := by omega
+      have sub : 8 * (byte + 1) + i - 8 = 8 * byte + i := by omega
+      simp only [word, decide_true, ge, decide_false, Bool.not_false, Bool.true_and, sub,
+        BitVec.getLsbD_of_ge (m.read a) _ (by omega : 8 ≤ 8 * (byte + 1) + i), Bool.or_false]
+      rw [ih _ _ (by omega) (by omega), BitVec.add_assoc, show (1 : Val) = BitVec.ofNat 64 1 from rfl,
+        ← BitVec.ofNat_add, Nat.add_comm 1 byte]
+
+theorem read_write_word (m : Mem) (addr value : Val) :
+    (m.writeSize .q addr value).readSize .q addr = value := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have h : 8 * (i / 8) + i % 8 = i := by omega
+  have b : i / 8 < 8 := by omega
+  change ((m.writeN addr value 8).readN addr 8).getLsbD i = value.getLsbD i
+  calc
+    ((m.writeN addr value 8).readN addr 8).getLsbD i =
+        ((m.writeN addr value 8).readN addr 8).getLsbD (8 * (i / 8) + i % 8) := by rw [h]
+    _ = value.getLsbD i := by
+      rw [readN_bit _ _ 8 _ _ b (by omega) (by omega), read_written_byte _ _ _ 8 _ b (by decide),
+        BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+      simp [show i % 8 < 8 by omega, h]
+
+
 end Libp2p.VarintLength.X86_64
