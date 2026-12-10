@@ -88,4 +88,38 @@ theorem Boundary.rebase {p : Placement} {s t : Machine} {base : Address}
   separateCode := boundary.separateCode
   distinctOutput := boundary.distinctOutput
 
+def applyPeerWrites (s : Machine) (writes : List (Address × BitVec 8)) : Machine :=
+  writes.foldl (fun m w => patchByte m w.1 w.2) s
+
+set_option maxHeartbeats 4000000 in
+/-- Any finite disjoint peer-write sequence commutes with the output store. -/
+theorem patchWord_commute_peers (s : Machine) (physical value : Address)
+    (writes : List (Address × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i < 8, w.1 ≠ physical + BitVec.ofNat 64 i) :
+    patchWord (applyPeerWrites s writes) physical value =
+      applyPeerWrites (patchWord s physical value) writes := by
+  induction writes generalizing s with
+  | nil => simp only [applyPeerWrites, List.foldl_nil]
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < 8, v.1 ≠ physical + BitVec.ofNat 64 i := by
+      intro v mem; exact apart v (by simp [mem])
+    change patchWord (applyPeerWrites (patchByte s w.1 w.2) rest) physical value =
+      applyPeerWrites (patchByte (patchWord s physical value) w.1 w.2) rest
+    rw [ih _ tail, patchWord_commute_peer s physical w.1 value w.2 head]
+
+/-- Disjoint peer writes preserve every byte of a mapped input span. -/
+theorem mappedBytes_peers (p : Placement) (s : Machine) (address : Address) (n : Nat)
+    (writes : List (Address × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ w.1) :
+    mappedBytes (p.view (applyPeerWrites s writes)) address n = mappedBytes (p.view s) address n := by
+  induction writes generalizing s with
+  | nil => simp only [applyPeerWrites, List.foldl_nil]
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ v.1 := by
+      intro v mem; exact apart v (by simp [mem])
+    change mappedBytes (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)) address n = _
+    rw [ih _ tail, mappedBytes_patch_peer p s w.1 address w.2 n head]
+
 end Libp2p.VarintLength.RISCV64
