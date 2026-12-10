@@ -519,4 +519,88 @@ theorem Frame.zero {p : Placement} {s t : Machine} {base : Address}
   refine ⟨zero_fetched (frame.image_preserved boundary loaded) even comp landing pc word lower higher, ?_⟩
   exact (((frame.prepared base 23).put .x10 _ rfl).put .PC _ rfl)
 
+theorem Frame.load_0 {p : Placement} {s t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 0)) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 0 t).regs.get? .x10 = some address) :
+    Replay base t [siteAt 0] (writeAdvanced base 0 t .x5 (mappedBytes (p.view t) address 8)) ∧
+    Frame p output s (writeAdvanced base 0 t .x5 (mappedBytes (p.view t) address 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 0
+  have stable := (frame.prepared base 0).stable
+  obtain ⟨status, mode, atStatus, mp, user, translateMode⟩ := boundary.dataProfile _ stable
+  have read := (boundary.read _ stable address loan aligned).ordinary
+  change OrdinaryRead (p.view t) (Libp2p.YamuxHeader.RISCV64.prepared base 0 t)
+    address 8 (.Load .Data) at read
+  have unmasked := boundary.readUnmasked _ stable address loan
+  refine ⟨load_from_RAM_0 (frame.image_preserved boundary loaded) even comp landing pc word lower higher
+    status mode atStatus mp user translateMode read aligned pointer unmasked, ?_⟩
+  exact (((frame.prepared base 0).put .x5 _ rfl).put .PC _ rfl)
+
+theorem Frame.load_1 {p : Placement} {s t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 1)) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 1 t).regs.get? .x11 = some address) :
+    Replay base t [siteAt 1] (writeAdvanced base 1 t .x6 (mappedBytes (p.view t) address 8)) ∧
+    Frame p output s (writeAdvanced base 1 t .x6 (mappedBytes (p.view t) address 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 1
+  have stable := (frame.prepared base 1).stable
+  obtain ⟨status, mode, atStatus, mp, user, translateMode⟩ := boundary.dataProfile _ stable
+  have read := (boundary.read _ stable address loan aligned).ordinary
+  change OrdinaryRead (p.view t) (Libp2p.YamuxHeader.RISCV64.prepared base 1 t)
+    address 8 (.Load .Data) at read
+  have unmasked := boundary.readUnmasked _ stable address loan
+  refine ⟨load_from_RAM_1 (frame.image_preserved boundary loaded) even comp landing pc word lower higher
+    status mode atStatus mp user translateMode read aligned pointer unmasked, ?_⟩
+  exact (((frame.prepared base 1).put .x6 _ rfl).put .PC _ rfl)
+
+theorem Frame.load_2 {p : Placement} {s t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 2)) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 2 t).regs.get? .x12 = some address) :
+    Replay base t [siteAt 2] (writeAdvanced base 2 t .x7 (mappedBytes (p.view t) address 8)) ∧
+    Frame p output s (writeAdvanced base 2 t .x7 (mappedBytes (p.view t) address 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 2
+  have stable := (frame.prepared base 2).stable
+  obtain ⟨status, mode, atStatus, mp, user, translateMode⟩ := boundary.dataProfile _ stable
+  have read := (boundary.read _ stable address loan aligned).ordinary
+  change OrdinaryRead (p.view t) (Libp2p.YamuxHeader.RISCV64.prepared base 2 t)
+    address 8 (.Load .Data) at read
+  have unmasked := boundary.readUnmasked _ stable address loan
+  refine ⟨load_from_RAM_2 (frame.image_preserved boundary loaded) even comp landing pc word lower higher
+    status mode atStatus mp user translateMode read aligned pointer unmasked, ?_⟩
+  exact (((frame.prepared base 2).put .x7 _ rfl).put .PC _ rfl)
+
+theorem Frame.load_3 {p : Placement} {s t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 3)) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 3 t).regs.get? .x13 = some address) :
+    Replay base t [siteAt 3] (writeAdvanced base 3 t .x28 (mappedBytes (p.view t) address 8)) ∧
+    Frame p output s (writeAdvanced base 3 t .x28 (mappedBytes (p.view t) address 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 3
+  have stable := (frame.prepared base 3).stable
+  obtain ⟨status, mode, atStatus, mp, user, translateMode⟩ := boundary.dataProfile _ stable
+  have read := (boundary.read _ stable address loan aligned).ordinary
+  change OrdinaryRead (p.view t) (Libp2p.YamuxHeader.RISCV64.prepared base 3 t)
+    address 8 (.Load .Data) at read
+  have unmasked := boundary.readUnmasked _ stable address loan
+  refine ⟨load_from_RAM_3 (frame.image_preserved boundary loaded) even comp landing pc word lower higher
+    status mode atStatus mp user translateMode read aligned pointer unmasked, ?_⟩
+  exact (((frame.prepared base 3).put .x28 _ rfl).put .PC _ rfl)
+
 end Libp2p.YamuxHeader.RISCV64
