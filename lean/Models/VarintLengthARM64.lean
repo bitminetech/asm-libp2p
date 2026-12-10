@@ -21,6 +21,8 @@ def instructions : List Instr :=
    .moveWide .W64 .MOVZ (.gpr 0) 0 0,
    .ret (.gpr 30)]
 
+def program (base : BitVec 64) : Program := Program.ofWords base words
+
 theorem image_decode : words.map decode = instructions.map some := by
   decide +kernel
 
