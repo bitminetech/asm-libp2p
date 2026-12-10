@@ -66,4 +66,28 @@ theorem patchBytes_view_index (p : Placement) (s : Machine) (address : Address)
       rw [BitVec.ofNat_add, BitVec.add_comm (BitVec.ofNat 64 i) 1#64, ← BitVec.add_assoc]
       exact h
 
+/-- A word patch cannot alter a virtual byte outside its eight physical cells. -/
+theorem patchWord_view_outside (p : Placement) (s : Machine) (physical value query : Address)
+    (apart : ∀ i, i < 8 → physical + BitVec.ofNat 64 i ≠ p.physical query) :
+    (p.view (patchWord s physical value)).byteAt query = (p.view s).byteAt query := by
+  unfold patchWord
+  have go (indices : List Nat) (h : ∀ i ∈ indices, physical + BitVec.ofNat 64 i ≠ p.physical query)
+      (state : Machine) :
+      (p.view (indices.foldl (fun m i => patchByte m (physical + BitVec.ofNat 64 i)
+        ((value >>> (8 * i)).setWidth 8)) state)).byteAt query = (p.view state).byteAt query := by
+    induction indices generalizing state with
+    | nil => rfl
+    | cons head tail ih =>
+      simp only [List.foldl_cons]
+      rw [ih (by intro i hi; exact h i (by simp [hi]))]
+      have neq : (physical + BitVec.ofNat 64 head).toNat ≠ (p.physical query).toNat :=
+        fun eq => h head (by simp) (BitVec.eq_of_toNat_eq eq)
+      change ((state.mem.insert (physical + BitVec.ofNat 64 head).toNat _)[(p.physical query).toNat]?).getD 0 = _
+      rw [Std.ExtHashMap.getElem?_insert]
+      simp only [beq_iff_eq, if_neg neq]
+      rfl
+  apply go
+  intro i hi
+  exact apart i (List.mem_range.mp hi)
+
 end Libp2p.VarintPut.RISCV64
