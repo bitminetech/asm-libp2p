@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -28,6 +29,7 @@ CALLEES = {
 }
 BASELINE = [
     *(f"Equal.VarintPut{isa}" for isa in ARCHITECTURES),
+    "Proofs.VarintLengthARM64Concurrency", "Proofs.VarintLengthRISCV64RAM",
     "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64Output",
     "Proofs.VarintPutRISCV64Concurrency", "Proofs.VarintPutRISCV64Schedule",
     "+X86.Effects",
@@ -95,12 +97,18 @@ def check(args, root):
     module_path = f"{modules}:{baseline_path}"
     compiler = sandbox(module_path, "rw") + [str(lean), "--tstack=400000", "-DwarningAsError=true"]
 
+    source_root = args.trusted / "lean"
+
+    def compile_reviewed(module):
+        run(compiler + [f"--root={source_root}", "-o", str(modules / f"{module}.olean"),
+                        str(source_root / f"{module}.lean")])
+
+    compile_reviewed("Proofs/MplexHeader")
     for isa in ARCHITECTURES:
         trusted_modules = [f"Proofs/MplexHeader{module}" for module in MODULES[isa]]
         trusted_modules += [f"Requirements/MplexHeader{isa}Equal"]
         for module in (f"Models/MplexHeader{isa}", *trusted_modules):
-            run(compiler + [f"--root={args.trusted / 'lean'}", "-o", str(modules / f"{module}.olean"),
-                            str(args.trusted / "lean" / f"{module}.lean")])
+            compile_reviewed(module)
     audit = [str(lean), "--tstack=400000"]
     reviewed = sandbox(module_path) + audit
     exported = output(reviewed + ["--run", str(args.trusted / HERE / "ExportImage.lean")])
@@ -112,13 +120,17 @@ def check(args, root):
         path = f"lean/Proofs/{filename}.lean"
         candidate.write_bytes(subprocess.check_output(["git", "-C", str(args.candidate), "show",
                                                       f"{args.commit}:{path}"]))
-        # Use the reviewed overlay for both imports and the final theorem; the
-        # candidate gets a single writable Proofs directory only while compiling.
-        proofs = modules / "Proofs"
-        run(sandbox(module_path, writable=proofs) + audit + [
-            "-DwarningAsError=true", f"--root={staged_source}", "-o", str(proofs / f"{filename}.olean"),
-            str(candidate),
+        # Keep reviewed imports read-only. Admit only the one resulting module
+        # into the audit overlay and reject indirect output paths.
+        emitted = root / f"emitted-{isa}"
+        emitted.mkdir()
+        artifact = emitted / f"{filename}.olean"
+        run(sandbox(module_path, writable=emitted) + audit + [
+            "-DwarningAsError=true", f"--root={staged_source}", "-o", str(artifact), str(candidate),
         ])
+        if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
+            raise SystemExit(f"unexpected candidate artifact from {isa}")
+        shutil.copyfile(artifact, modules / "Proofs" / artifact.name)
         prefix = f"Libp2p.MplexHeader.{isa}"
         theorem = f"{prefix}.equal"
         proof_module = f"Proofs.{filename}"
