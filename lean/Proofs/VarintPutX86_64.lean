@@ -669,4 +669,102 @@ theorem iteration_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (.step copy.2.2.2 fetch7 (.step prepared.2.2.2 fetch8 (.step stored.2.2.2 fetch9
       (.step incremented.2.2.2 fetch10 (.step shifted.2.2.2 fetch11 (.refl _))))))))
 
+set_option maxHeartbeats 1000000 in
+/-- Nine fetched instructions implement the final iteration and return. -/
+theorem finish_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (atLoop : s.rip = base + 23#64)
+    (doneValue : s.regs.rdx.toNat < 128)
+    (exitTarget : canonical (s.rip + 27#64) = true)
+    (byteApart : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx)
+    (wordApart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    Runs base 9 s (finish s) := by
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have validBranch : canonical (a.rip + 20#64) = true := by simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 validBranch
+  have flagTrue : a.flags.cf = true := by simp [compared.2.2.2.2, doneValue]
+  simp only [flagTrue, if_true] at branch
+  let b := step ⟨.jcc .b 18, 2⟩ a
+  change b.rip = a.rip + 20#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  let c := step ⟨.mov .b (.mem {base := some .rcx}) (.reg .rdx), 2⟩ b
+  have storedByte := byte_store_effect b branch.2.2.2 .rdx
+  change c.mem = b.mem.writeSize .b b.regs.rcx (b.getReg .b .rdx) ∧ c.rip = b.rip + 2#64 ∧
+    c.regs = b.regs ∧ c.ms = none at storedByte
+  let d := step ⟨.un .inc .q (.reg .rcx), 3⟩ c
+  have inc := increment_effect c storedByte.2.2.2
+  change d.regs = {c.regs with rcx := c.regs.rcx + 1} ∧ d.rip = c.rip + 3#64 ∧
+    d.mem = c.mem ∧ d.ms = none at inc
+  let e := step ⟨.bin .sub .q (.reg .rcx) (.reg .rsi), 3⟩ d
+  have sub := subtract_effect d inc.2.2.2
+  change e.regs = {d.regs with rcx := d.regs.rcx - d.regs.rsi} ∧ e.rip = d.rip + 3#64 ∧
+    e.mem = d.mem ∧ e.ms = none at sub
+  let f := step ⟨.bin .sub .q (.reg .rcx) (.imm 8), 4⟩ e
+  have pref :=  subtract_prefix_effect e sub.2.2.2
+  change f.regs = {e.regs with rcx := e.regs.rcx - 8#64} ∧ f.rip = e.rip + 4#64 ∧
+    f.mem = e.mem ∧ f.ms = none at pref
+  let g := step ⟨.mov .q (.mem {base := some .rsi}) (.reg .rcx), 3⟩ f
+  have storedLength := store_effect f pref.2.2.2
+  change g.mem = f.mem.writeSize .q f.regs.rsi f.regs.rcx ∧ g.rip = f.rip + 3#64 ∧
+    g.regs = f.regs ∧ g.ms = none at storedLength
+  let h := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ g
+  have zero := zero_effect g storedLength.2.2.2
+  change h.regs = {g.regs with rax := 0} ∧ h.rip = g.rip + 2#64 ∧ h.mem = g.mem ∧ h.ms = none at zero
+  have liveA : ImageLoaded base a.mem := (congrArg (ImageLoaded base) compared.2.2.1).mpr loaded
+  have liveB : ImageLoaded base b.mem := (congrArg (ImageLoaded base) branch.2.2.1).mpr liveA
+  have cursor : b.regs.rcx = s.regs.rcx := by rw [branch.2.1, compared.1]
+  have liveC : ImageLoaded base c.mem := by
+    rw [storedByte.1, cursor]
+    apply preserve_image_writeN liveB s.regs.rcx (b.getReg .b .rdx) 1
+    intro i hi j hj
+    have z : j = 0 := by omega
+    subst j
+    simpa using byteApart i hi
+  have liveD : ImageLoaded base d.mem := (congrArg (ImageLoaded base) inc.2.2.1).mpr liveC
+  have liveE : ImageLoaded base e.mem := (congrArg (ImageLoaded base) sub.2.2.1).mpr liveD
+  have liveF : ImageLoaded base f.mem := (congrArg (ImageLoaded base) pref.2.2.1).mpr liveE
+  have output : f.regs.rsi = s.regs.rsi := by simp [pref.1, sub.1, inc.1, storedByte.2.2.1, branch.2.1, compared.1]
+  have liveG : ImageLoaded base g.mem := by
+    rw [storedLength.1, output]
+    exact preserve_image_writeN liveF s.regs.rsi f.regs.rcx 8 wordApart
+  have liveH : ImageLoaded base h.mem := (congrArg (ImageLoaded base) zero.2.2.1).mpr liveG
+  have pcA : a.rip = base + BitVec.ofNat 64 offsets[5] := by
+    simp only [compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcB : b.rip = base + BitVec.ofNat 64 offsets[12] := by
+    simp only [branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcC : c.rip = base + BitVec.ofNat 64 offsets[13] := by
+    simp only [storedByte.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcD : d.rip = base + BitVec.ofNat 64 offsets[14] := by
+    simp only [inc.2.1, storedByte.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcE : e.rip = base + BitVec.ofNat 64 offsets[15] := by
+    simp only [sub.2.1, inc.2.1, storedByte.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcF : f.rip = base + BitVec.ofNat 64 offsets[16] := by
+    simp only [pref.2.1, sub.2.1, inc.2.1, storedByte.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcG : g.rip = base + BitVec.ofNat 64 offsets[17] := by
+    simp only [storedLength.2.1, pref.2.1, sub.2.1, inc.2.1, storedByte.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have pcH : h.rip = base + BitVec.ofNat 64 offsets[18] := by
+    simp only [zero.2.1, storedLength.2.1, pref.2.1, sub.2.1, inc.2.1, storedByte.2.1, branch.1, compared.2.1, atLoop, offsets, List.getElem_cons_succ, List.getElem_cons_zero, BitVec.add_assoc]
+    rfl
+  have fetch4 := fetch_site base s 4 (by decide) loaded (by simpa [offsets] using atLoop)
+  have fetch5 := fetch_site base a 5 (by decide) liveA pcA
+  have fetch12 := fetch_site base b 12 (by decide) liveB pcB
+  have fetch13 := fetch_site base c 13 (by decide) liveC pcC
+  have fetch14 := fetch_site base d 14 (by decide) liveD pcD
+  have fetch15 := fetch_site base e 15 (by decide) liveE pcE
+  have fetch16 := fetch_site base f 16 (by decide) liveF pcF
+  have fetch17 := fetch_site base g 17 (by decide) liveG pcG
+  have fetch18 := fetch_site base h 18 (by decide) liveH pcH
+  change Runs base 9 s (step ⟨.ret, 1⟩ h)
+  exact .step running fetch4 (.step compared.2.2.2.1 fetch5 (.step branch.2.2.2 fetch12
+    (.step storedByte.2.2.2 fetch13 (.step inc.2.2.2 fetch14 (.step sub.2.2.2 fetch15
+      (.step pref.2.2.2 fetch16 (.step storedLength.2.2.2 fetch17 (.step zero.2.2.2 fetch18 (.refl _)))))))))
+
 end Libp2p.VarintPut.X86_64
