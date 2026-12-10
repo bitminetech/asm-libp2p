@@ -970,23 +970,22 @@ END_FUNCTION libp2p_stream_append
 LOCAL_FUNCTION libp2p_observed
     UNWIND_END_PROLOGUE
     ldr     x6, [x1]
-    mov     x1, x0
+    ldr     x3, [x0, #LIBP2P_ADDR_FAMILY]
+    ldr     x7, [x0, #LIBP2P_ADDR_PORT]
+    ldp     x8, x9, [x0, #LIBP2P_ADDR_IP]
     mov     x0, x2
     stp     xzr, xzr, [x0, #8]
     str     xzr, [x0, #24]
     add     x2, x0, #8
-    ldr     x3, [x1, #LIBP2P_ADDR_FAMILY]
     cmp     x3, #6
     b.eq    1f
     mov     w4, #4
     strb    w4, [x2], #1
-    ldr     w4, [x1, #LIBP2P_ADDR_IP]
-    str     w4, [x2], #4
+    str     w8, [x2], #4
     b       2f
 1:  mov     w4, #41
     strb    w4, [x2], #1
-    ldp     x4, x5, [x1, #LIBP2P_ADDR_IP]
-    stp     x4, x5, [x2], #16
+    stp     x8, x9, [x2], #16
 2:  cbnz    x6, 3f
     mov     w4, #6
     strb    w4, [x2], #1
@@ -995,10 +994,9 @@ LOCAL_FUNCTION libp2p_observed
     strb    w4, [x2], #1
     mov     w4, #0x02
     strb    w4, [x2], #1
-4:  ldr     x4, [x1, #LIBP2P_ADDR_PORT]
-    lsr     x5, x4, #8
+4:  lsr     x5, x7, #8
     strb    w5, [x2], #1
-    strb    w4, [x2], #1
+    strb    w7, [x2], #1
     cbz     x6, 5f
     mov     w4, #0xcd                       /* 461 (/quic-v1) as a varint */
     strb    w4, [x2], #1
