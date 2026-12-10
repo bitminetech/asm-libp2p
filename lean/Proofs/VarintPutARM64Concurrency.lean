@@ -165,4 +165,58 @@ theorem eval_store_byte_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b 
   rw [write8_commute s.mem a (s.readReg64 .x3) b _ apart]
   rfl
 
+/-- The final length-word store commutes with a disjoint peer write. -/
+theorem eval_store_length_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (writable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apart : ∀ i : Fin 8, a ≠ s.readReg64 .x1 + 0#64 + BitVec.ofNat 64 i.val) :
+    (program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) s) a b := by
+  have writable' : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x1 + 0#64) 8 = true := by
+    change (s.mem.write8 a b).canWrite (s.readReg64 .x1 + 0#64) 8 = true
+    simpa [Memory.canWrite, write8_allPerm] using writable
+  rw [eval_store_length base _ writable', eval_store_length base s writable]
+  change ((s.setMem ((s.mem.write8 a b).write64 (s.readReg64 .x1 + 0#64) (s.readReg64 .x3))).advancePC) = _
+  rw [write64_commute_patch s.mem (s.readReg64 .x1 + 0#64) a (s.readReg64 .x3) b apart]
+  rfl
+
+/-- Record the exact data footprint of each actual instruction. -/
+abbrev Access := BitVec 64 × Option (BitVec 64 × Nat)
+
+def observe (s : State) (inst : Instr) : Access :=
+  (s.pc, match inst with
+    | .ldr _ _ _ _ mode => some ((evalAddrMode s mode).1, 8)
+    | .stp _ _ _ mode => some ((evalAddrMode s mode).1, 16)
+    | .str .B8 _ mode => some ((evalAddrMode s mode).1, 1)
+    | .str .X64 _ mode => some ((evalAddrMode s mode).1, 8)
+    | _ => none)
+
+def accessGranted (s : State) (inst : Instr) : Prop :=
+  match inst with
+  | .ldr _ _ _ _ mode => s.mem.canRead (evalAddrMode s mode).1 8 = true
+  | .stp _ _ _ mode => s.mem.canWrite (evalAddrMode s mode).1 8 = true ∧
+      s.mem.canWrite ((evalAddrMode s mode).1 + 8#64) 8 = true
+  | .str .B8 _ mode => s.mem.canWrite (evalAddrMode s mode).1 1 = true
+  | .str .X64 _ mode => s.mem.canWrite (evalAddrMode s mode).1 8 = true
+  | _ => True
+
+inductive ObservedStep (p : Program) : State → State → Access → Prop
+  | exec {s : State} {i : Instr} (running : s.status = .Running)
+      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions) (grant : accessGranted s i) :
+      ObservedStep p s (p.evalInst i s) (observe s i)
+
+inductive Retires (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Retires p [] s s
+  | next {event trace initial after final} : ObservedStep p initial after event →
+      Retires p trace after final → Retires p (event :: trace) initial final
+
+/-- Peer writes are disjoint from the remaining instruction and data footprints. -/
+inductive Interleaves (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Interleaves p [] s s
+  | cpu {event trace initial after final} : ObservedStep p initial after event →
+      Interleaves p trace after final → Interleaves p (event :: trace) initial final
+  | peer {trace initial final} (a : BitVec 64) (b : BitVec 8)
+      (code : ∀ event ∈ trace, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+      (data : ∀ event ∈ trace, ∀ p n, event.2 = some (p, n) → ∀ i, i < n → p + BitVec.ofNat 64 i ≠ a) :
+      Interleaves p trace (patchState initial a b) final → Interleaves p trace initial final
+
 end Libp2p.VarintPut.ARM64
