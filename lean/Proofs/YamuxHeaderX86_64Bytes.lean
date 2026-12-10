@@ -246,4 +246,33 @@ theorem outputMemory_outside (s : Cpu) (running : s.ms = none) (a : BitVec 64)
   · rw [memory]
   · simpa [expectedBytes, regs] using outside
 
+/-- Separation from the return-address slot preserves the caller's target. -/
+theorem outputMemory_return_address (s : Cpu) (running : s.ms = none)
+    (apart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j) :
+    (outputMemory s).readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+  unfold Mem.readSize
+  apply Mem.readN_congr
+  intro i hi
+  apply outputMemory_outside s running
+  intro j hj
+  exact apart i (by simpa [Size.bytes] using hi) j hj
+
+theorem invocation_refines_disjoint (s : Cpu) (running : s.ms = none)
+    (apart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    let t := executeCall s
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = writeBytes s.mem s.regs.r8
+      ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec) := by
+  have same := outputMemory_return_address s running apart
+  have valid : canonical ((outputMemory s).readSize .q s.regs.rsp) = true := by rw [same]; exact target
+  have result := invocation_refines s running valid
+  simpa [same] using result
+
 end Libp2p.YamuxHeader.X86_64
