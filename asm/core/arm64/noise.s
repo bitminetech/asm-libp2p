@@ -126,7 +126,7 @@ LOCAL_FUNCTION libp2p_ns_mixkey
 END_FUNCTION libp2p_ns_mixkey
 
 /*
- * libp2p_ns_nonce(counter) -> nonce, status 0.
+ * libp2p_ns_nonce(counter, out) -> status 0.
  * The aligned input is one little-endian u64. The disjoint aligned output
  * holds the 12-byte Noise nonce followed by four zero padding bytes.
  */
