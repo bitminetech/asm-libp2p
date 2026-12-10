@@ -174,4 +174,246 @@ theorem Frame.store_zero {p : Placement} {s t : Machine} {base out : Address}
   exact ((frame.prepared base 4).patch (out + 0#64) 0#8 inside
     (boundary.ordinaryOutput _ inside)).put .PC _ rfl
 
+theorem Frame.store_5 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 5))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 5 t).regs.get? .x5 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 5 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 1#64)) :
+    Replay base t [siteAt 5]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 5 t)
+        (p.physical (out + 1#64)) (value.truncate 8)) .PC (sequentialTarget base 5)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 5 t)
+        (p.physical (out + 1#64)) (value.truncate 8)) .PC (sequentialTarget base 5)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 5
+  have ram := frame.prepared_write_grant boundary 5 (out + 1#64) inside
+  refine ⟨store_from_RAM_5 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 5).patch (out + 1#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_7 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 7))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 7 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 7 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 2#64)) :
+    Replay base t [siteAt 7]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 7 t)
+        (p.physical (out + 2#64)) (value.truncate 8)) .PC (sequentialTarget base 7)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 7 t)
+        (p.physical (out + 2#64)) (value.truncate 8)) .PC (sequentialTarget base 7)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 7
+  have ram := frame.prepared_write_grant boundary 7 (out + 2#64) inside
+  refine ⟨store_from_RAM_7 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 7).patch (out + 2#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_8 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 8))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 8 t).regs.get? .x6 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 8 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 3#64)) :
+    Replay base t [siteAt 8]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 8 t)
+        (p.physical (out + 3#64)) (value.truncate 8)) .PC (sequentialTarget base 8)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 8 t)
+        (p.physical (out + 3#64)) (value.truncate 8)) .PC (sequentialTarget base 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 8
+  have ram := frame.prepared_write_grant boundary 8 (out + 3#64) inside
+  refine ⟨store_from_RAM_8 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 8).patch (out + 3#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_10 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 10))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 10 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 10 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 4#64)) :
+    Replay base t [siteAt 10]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 10 t)
+        (p.physical (out + 4#64)) (value.truncate 8)) .PC (sequentialTarget base 10)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 10 t)
+        (p.physical (out + 4#64)) (value.truncate 8)) .PC (sequentialTarget base 10)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 10
+  have ram := frame.prepared_write_grant boundary 10 (out + 4#64) inside
+  refine ⟨store_from_RAM_10 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 10).patch (out + 4#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_12 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 12))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 12 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 12 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 5#64)) :
+    Replay base t [siteAt 12]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 12 t)
+        (p.physical (out + 5#64)) (value.truncate 8)) .PC (sequentialTarget base 12)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 12 t)
+        (p.physical (out + 5#64)) (value.truncate 8)) .PC (sequentialTarget base 12)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 12
+  have ram := frame.prepared_write_grant boundary 12 (out + 5#64) inside
+  refine ⟨store_from_RAM_12 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 12).patch (out + 5#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_14 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 14))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 14 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 14 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 6#64)) :
+    Replay base t [siteAt 14]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 14 t)
+        (p.physical (out + 6#64)) (value.truncate 8)) .PC (sequentialTarget base 14)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 14 t)
+        (p.physical (out + 6#64)) (value.truncate 8)) .PC (sequentialTarget base 14)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 14
+  have ram := frame.prepared_write_grant boundary 14 (out + 6#64) inside
+  refine ⟨store_from_RAM_14 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 14).patch (out + 6#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_15 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 15))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 15 t).regs.get? .x7 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 15 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 7#64)) :
+    Replay base t [siteAt 15]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 15 t)
+        (p.physical (out + 7#64)) (value.truncate 8)) .PC (sequentialTarget base 15)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 15 t)
+        (p.physical (out + 7#64)) (value.truncate 8)) .PC (sequentialTarget base 15)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 15
+  have ram := frame.prepared_write_grant boundary 15 (out + 7#64) inside
+  refine ⟨store_from_RAM_15 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 15).patch (out + 7#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_17 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 17))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 17 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 17 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 8#64)) :
+    Replay base t [siteAt 17]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 17 t)
+        (p.physical (out + 8#64)) (value.truncate 8)) .PC (sequentialTarget base 17)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 17 t)
+        (p.physical (out + 8#64)) (value.truncate 8)) .PC (sequentialTarget base 17)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 17
+  have ram := frame.prepared_write_grant boundary 17 (out + 8#64) inside
+  refine ⟨store_from_RAM_17 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 17).patch (out + 8#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_19 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 19))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 19 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 19 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 9#64)) :
+    Replay base t [siteAt 19]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 19 t)
+        (p.physical (out + 9#64)) (value.truncate 8)) .PC (sequentialTarget base 19)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 19 t)
+        (p.physical (out + 9#64)) (value.truncate 8)) .PC (sequentialTarget base 19)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 19
+  have ram := frame.prepared_write_grant boundary 19 (out + 9#64) inside
+  refine ⟨store_from_RAM_19 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 19).patch (out + 9#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_21 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 21))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 21 t).regs.get? .x29 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 21 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 10#64)) :
+    Replay base t [siteAt 21]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 21 t)
+        (p.physical (out + 10#64)) (value.truncate 8)) .PC (sequentialTarget base 21)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 21 t)
+        (p.physical (out + 10#64)) (value.truncate 8)) .PC (sequentialTarget base 21)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 21
+  have ram := frame.prepared_write_grant boundary 21 (out + 10#64) inside
+  refine ⟨store_from_RAM_21 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 21).patch (out + 10#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
+theorem Frame.store_22 {p : Placement} {s t : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 22))
+    (known : (Libp2p.YamuxHeader.RISCV64.prepared base 22 t).regs.get? .x28 = some value)
+    (pointer : (Libp2p.YamuxHeader.RISCV64.prepared base 22 t).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 11#64)) :
+    Replay base t [siteAt 22]
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 22 t)
+        (p.physical (out + 11#64)) (value.truncate 8)) .PC (sequentialTarget base 22)) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put (patchByte (Libp2p.YamuxHeader.RISCV64.prepared base 22 t)
+        (p.physical (out + 11#64)) (value.truncate 8)) .PC (sequentialTarget base 22)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 22
+  have ram := frame.prepared_write_grant boundary 22 (out + 11#64) inside
+  refine ⟨store_from_RAM_22 value (frame.image_preserved boundary loaded) even comp landing pc
+    word lower higher known ram pointer, ?_⟩
+  exact ((frame.prepared base 22).patch (out + 11#64) (value.truncate 8) inside
+    (boundary.ordinaryOutput _ inside)).put .PC _ rfl
+
 end Libp2p.YamuxHeader.RISCV64
