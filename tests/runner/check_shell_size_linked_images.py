@@ -45,12 +45,18 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str,
     start = int(entries[0], 16)
     encodings = [shared["instruction_bytes"](isa, token) for token in ENCODINGS[isa].split()]
     if model is not None:
-        if isa != "arm64":
-            raise ValueError("the independently exported model currently supports ARM64")
-        raw = bytes(json.loads(model.read_text()))
-        if len(raw) % 4 or not raw:
-            raise ValueError(f"{model}: invalid length for an A64 image")
-        encodings = [raw[i:i + 4] for i in range(0, len(raw), 4)]
+        data = json.loads(model.read_text())
+        if data["target"] != isa:
+            raise ValueError(f"{model}: architecture differs from the candidate")
+        raw = bytes(data["bytes"])
+        widths = data["widths"]
+        if not raw or sum(widths) != len(raw) or not all(1 <= width <= 15 for width in widths):
+            raise ValueError(f"{model}: invalid linked instruction extents")
+        encodings = []
+        offset = 0
+        for width in widths:
+            encodings.append(raw[offset:offset + width])
+            offset += width
     end = start + sum(map(len, encodings))
     listing = run(objdump, "-dr", f"--start-address={start:#x}", f"--stop-address={end:#x}", str(runner))
     if re.search(r"\b(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)\b", listing):

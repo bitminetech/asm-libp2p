@@ -1,5 +1,6 @@
 import Models.ShellSizeX86_64
 import Models.VarintLengthX86_64Trace
+import Models.YamuxHeaderX86_64Trace
 import Reference.ShellSize
 
 namespace Libp2p.ShellSize.X86_64
@@ -17,6 +18,9 @@ structure Entry (base : Val) (s : Cpu) : Prop where
   inputExtent : s.regs.rdi.toNat + 16 ≤ 2 ^ 64
   outputExtent : s.regs.rsi.toNat + 8 ≤ 2 ^ 64
   stackExtent : s.regs.rsp.toNat + 8 < 2 ^ 64
+  inputCanonical : ∀ i < 16, canonical (s.regs.rdi + BitVec.ofNat 64 i) = true
+  outputCanonical : ∀ i < 8, canonical (s.regs.rsi + BitVec.ofNat 64 i) = true
+  stackCanonical : ∀ i < 8, canonical (s.regs.rsp + BitVec.ofNat 64 i) = true
   inputSeparate : ∀ i < 16, ∀ j < 8,
     s.regs.rdi + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j
   codeSeparate : ∀ i < image.length, ∀ j < 8,
@@ -39,5 +43,46 @@ def path (p : Params) : List Nat :=
   else if p.buffer.toNat < 4096 then [0, 1, 2, 3, 4, 5, 6, 7, 23, 24]
   else if 1073741824 < p.buffer.toNat then List.range 10 ++ [23, 24]
   else List.range 23
+
+abbrev Access := Bool × Val × Nat
+abbrev Event := Val × List Access
+
+def eventAt (base input output stack : Val) (index : Nat) : Event :=
+  (base + BitVec.ofNat 64 offsets[index]!, match index with
+    | 0 => [(false, input, 8)]
+    | 1 => [(false, input + 8, 8)]
+    | 20 => [(true, output, 8)]
+    | 22 | 24 => [(false, stack, 8)]
+    | _ => [])
+
+def observation (s : Cpu) (inst : Instr) : Event :=
+  (s.rip, YamuxHeader.X86_64.candidateDataAccess inst s)
+
+def callTrace (base : Val) (s : Cpu) : List Event :=
+  (path (params s)).map (eventAt base (s.regs.get .rdi) (s.regs.get .rsi) (s.regs.get .rsp))
+
+inductive Runs (base : Val) : Nat → Cpu → Cpu → Prop
+  | refl (s : Cpu) : Runs base 0 s s
+  | step {s final : Cpu} {i : Instr} {n : Nat} :
+    s.ms = none → fetch base s = some i → Runs base n (step i s) final →
+    Runs base (n + 1) s final
+
+inductive ObservedStep (base : Val) : Cpu → Cpu → Event → Prop
+  | exec {s : Cpu} (index : Fin instructions.length) (running : s.ms = none)
+      (fetched : fetch base s = some instructions[index.val]) :
+      ObservedStep base s (step instructions[index.val] s) (observation s instructions[index.val])
+
+inductive Retires (base : Val) : List Event → Cpu → Cpu → Prop
+  | done (s : Cpu) : Retires base [] s s
+  | next {event trace s t final} : ObservedStep base s t event →
+      Retires base trace t final → Retires base (event :: trace) s final
+
+inductive Interleaves (base : Val) : List Event → Cpu → Cpu → Prop
+  | done (s : Cpu) : Interleaves base [] s s
+  | cpu {event trace s t final} : ObservedStep base s t event →
+      Interleaves base trace t final → Interleaves base (event :: trace) s final
+  | peer {trace s final} (address : Val) (byte : BitVec 8) :
+      Interleaves base trace {s with mem := s.mem.write address byte} final →
+      Interleaves base trace s final
 
 end Libp2p.ShellSize.X86_64

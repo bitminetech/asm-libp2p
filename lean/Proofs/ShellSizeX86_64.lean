@@ -11,26 +11,34 @@ def replay (s : Cpu) : List Nat → Cpu
   | [] => s
   | i :: rest => replay (step instructions[i]! s) rest
 
-inductive Ready (base : Val) : Cpu → List Nat → Prop
-  | done (s : Cpu) : Ready base s []
+inductive Ready (base input output stack : Val) : Cpu → List Nat → Prop
+  | done (s : Cpu) : Ready base input output stack s []
   | next {s : Cpu} {i : Nat} {rest : List Nat}
       (bound : i < offsets.length) (loaded : ImageLoaded base s.mem)
       (running : s.ms = none) (pc : s.rip = base + BitVec.ofNat 64 offsets[i])
-      (ready : Ready base (step instructions[i]! s) rest) :
-      Ready base s (i :: rest)
+      (event : observation s instructions[i]! = eventAt base input output stack i)
+      (ready : Ready base input output stack (step instructions[i]! s) rest) :
+      Ready base input output stack s (i :: rest)
 
-inductive Runs (base : Val) : Nat → Cpu → Cpu → Prop
-  | refl (s : Cpu) : Runs base 0 s s
-  | step {s final : Cpu} {i : Instr} {n : Nat} :
-    s.ms = none → fetch base s = some i → Runs base n (step i s) final →
-    Runs base (n + 1) s final
-
-theorem Ready.retires {base : Val} {s : Cpu} {indices : List Nat}
-    (ready : Ready base s indices) : Runs base indices.length s (replay s indices) := by
+theorem Ready.retires {base input output stack : Val} {s : Cpu} {indices : List Nat}
+    (ready : Ready base input output stack s indices) : Runs base indices.length s (replay s indices) := by
   induction ready with
   | done => exact .refl _
-  | @next s i rest bound loaded running pc _ ih =>
+  | @next s i rest bound loaded running pc _ _ ih =>
     exact .step running (fetch_site base s i bound loaded pc) ih
+
+theorem Ready.observed {base input output stack : Val} {s : Cpu} {indices : List Nat}
+    (ready : Ready base input output stack s indices) :
+    Retires base (indices.map (eventAt base input output stack)) s (replay s indices) := by
+  induction ready with
+  | done => exact .done _
+  | @next s i rest bound loaded running pc event _ ih =>
+    simp only [List.map_cons, replay]
+    rw [← event]
+    have bound' : i < instructions.length := bound
+    have fetched := fetch_site base s i bound loaded pc
+    simp only [getElem!_pos instructions i bound'] at fetched ih ⊢
+    exact .next (.exec ⟨i, bound'⟩ running fetched) ih
 
 @[simp] private theorem get_quad (s : Cpu) (dst src : GPR) (v : Val) :
     (s.setReg .q dst v).regs.get src = if src = dst then v else s.regs.get src := by
@@ -87,11 +95,16 @@ private theorem if_lt_swap {α : Type} (a b : Nat) (yes no : α) :
   · simp [h, Nat.not_le.mpr h]
   · simp [h, Nat.le_of_not_gt h]
 
+@[simp] private theorem get_dword (s : Cpu) (dst src : GPR) (v : Val) :
+    (s.setReg .d dst v).regs.get src =
+      if src = dst then v &&& 0xffffffff#64 else s.regs.get src := by
+  cases dst <;> cases src <;> simp [Cpu.setReg, Regs.get, Regs.set, Value.writeView, Value.trunc, Size.mask]
+
 set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 15000000 in
 /-- This proof uses complete linked instruction encodings at every reached fetch. -/
 theorem ready_path (base : Val) (s : Cpu) (entry : Entry base s) :
-    Ready base s (path (params s)) := by
+    Ready base (s.regs.get .rdi) (s.regs.get .rsi) (s.regs.get .rsp) s (path (params s)) := by
   have pc := entry.pc
   have running := entry.running
   have loaded := entry.loaded
@@ -104,7 +117,9 @@ theorem ready_path (base : Val) (s : Cpu) (entry : Entry base s) :
   all_goals repeat' first | apply Ready.next (by decide) | exact Ready.done _
   all_goals try simp only [instructions, sites, List.map_cons, List.map_nil, Prod.snd,
     List.getElem!_cons_zero, List.getElem!_cons_succ, offsets]
-  all_goals simp_all (config := { maxSteps := 200000 }) [params, BitVec.add_assoc, if_lt_swap]
+  all_goals simp_all (config := { maxSteps := 200000 }) [params, BitVec.add_assoc, if_lt_swap,
+    observation, eventAt, YamuxHeader.X86_64.candidateDataAccess, YamuxHeader.X86_64.operandAccess,
+    Ea.addr, Ea.offset, offsets, ← show ∀ registers : Regs, registers.get .rsp = registers.rsp from fun _ => rfl]
 
 
 def finalState (s : Cpu) : Cpu := replay s (path (params s))
@@ -113,10 +128,24 @@ theorem actual_steps (base : Val) (s : Cpu) (entry : Entry base s) :
     Runs base (path (params s)).length s (finalState s) :=
   (ready_path base s entry).retires
 
-@[simp] private theorem get_dword (s : Cpu) (dst src : GPR) (v : Val) :
-    (s.setReg .d dst v).regs.get src =
-      if src = dst then v &&& 0xffffffff#64 else s.regs.get src := by
-  cases dst <;> cases src <;> simp [Cpu.setReg, Regs.get, Regs.set, Value.writeView, Value.trunc, Size.mask]
+theorem observed_steps (base : Val) (s : Cpu) (entry : Entry base s) :
+    Retires base (callTrace base s) s (finalState s) :=
+  (ready_path base s entry).observed
+
+theorem path_bounded (p : Params) : (path p).length ≤ 23 := by
+  unfold path
+  split <;> (try split) <;> (try split) <;> (try split) <;> decide
+
+theorem runs_deterministic {base : Val} {n : Nat} {s left right : Cpu}
+    (a : Runs base n s left) (b : Runs base n s right) : left = right := by
+  induction a generalizing right with
+  | refl => cases b; rfl
+  | step running fetched next ih =>
+    cases b with
+    | step _ other suffix =>
+      rw [fetched] at other
+      cases other
+      exact ih suffix
 
 set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 12000000 in

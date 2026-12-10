@@ -128,11 +128,19 @@ libp2p_shell_size(params, size) -> status
 
 - ARM64 Linux, macOS and Windows, ordinary user-memory leaf under the
   core ABI. [Expected `equal` statement](../../lean/Requirements/ShellSizeARM64Equal.lean)
-  and [theorem](../../lean/Proofs/ShellSizeARM64Equal.lean). The caller supplies
+  and [theorem](../../lean/Proofs/ShellSizeARM64Equal.lean). The
+  [model and trust inventory](../models/shell-size.md) describe the profile.
+  The caller supplies
   mapped readable input, writable exclusive output, a directly callable
   loaded image, and an aligned executable return target outside the leaf.
   The OS and loader establish the ordinary little-endian user-memory
   profile and map the recorded executable image without text fixups.
+- x86-64 Linux, macOS and Windows, ordinary user-memory leaf under the
+  core ABI. [Expected `equal` statement](../../lean/Requirements/ShellSizeX86_64Equal.lean)
+  and [theorem](../../lean/Proofs/ShellSizeX86_64Equal.lean). The caller supplies
+  mapped and aligned buffers and a readable stack return word. The OS and
+  loader establish the recorded executable image and ordinary memory,
+  with no text fixups.
 - The A64 timing model assumes data-independent scalar ALU latency, including
   MADD. Fetched addresses, data addresses, status, and any output bytes are
   determined by the public call. The model permits peer writes to owned
