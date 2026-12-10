@@ -13,6 +13,29 @@ abbrev Machine := SequentialState RegisterType trivialChoiceSource
 /-- A single architectural register update in the pinned sequential model. -/
 abbrev put := Discv5.RISCV64.LinuxRAM.put
 
+/-- The ordinary Linux RAM edge stores the eight little-endian bytes. -/
+def patchByte (s : Machine) (physical : BitVec 64) (byte : BitVec 8) : Machine :=
+  { s with mem := s.mem.insert physical.toNat byte }
+
+def patchWord (s : Machine) (physical value : BitVec 64) : Machine :=
+  (List.range 8).foldl
+    (fun m i => patchByte m (physical + BitVec.ofNat 64 i) ((value >>> (8 * i)).setWidth 8)) s
+
+/-- Stable ordinary RAM, translation and permission grants for one output word. -/
+structure OrdinaryWordWrite (s : Machine) (address physical : BitVec 64) : Prop where
+  trans : (translateAddr (.Virtaddr address) (.Store .Data)).run s =
+    .ok (.Ok (.Physaddr physical, .PBMT_PMA, ())) s
+  permit : (mem_write_ea (.Physaddr physical) 8 (.Store .Data) .PBMT_PMA false false false).run s =
+    .ok (.Ok ()) s
+  data : ∀ word : BitVec 64,
+    (mem_write_value (.Physaddr physical) 8 word (.Store .Data) .PBMT_PMA false false false).run s =
+      .ok (.Ok true) (patchWord s physical word)
+  unmasked : (transform_effective_address (.Virtaddr address) (.Store .Data)).run s =
+    .ok (.Virtaddr address) s
+  mstatus : ∃ bits : BitVec 64, s.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
+  user : s.regs.get? .cur_privilege = some .User
+  translationMode : ∃ mode, (LeanRV64D.Functions.translationMode .User).run s = .ok mode s
+
 inductive Encoding where
   | compressed (word : BitVec 16)
   | base (word : BitVec 32)

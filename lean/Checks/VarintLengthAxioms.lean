@@ -95,6 +95,9 @@ import Proofs.VarintLengthRISCV64RAM
 #print axioms Libp2p.VarintLength.RISCV64.increment_fetched
 #print axioms Libp2p.VarintLength.RISCV64.fetched_step
 #print axioms Libp2p.VarintLength.RISCV64.Replay.trans
+#print axioms Libp2p.VarintLength.RISCV64.virtualWordWrite
+#print axioms Libp2p.VarintLength.RISCV64.output_vmem_from_RAM
+#print axioms Libp2p.VarintLength.RISCV64.store_from_RAM
 #print axioms Libp2p.VarintLength.RISCV64.input_vmem_from_RAM
 #print axioms Libp2p.VarintLength.RISCV64.load_from_RAM
 #print axioms Libp2p.VarintLength.RISCV64.fetch_site
