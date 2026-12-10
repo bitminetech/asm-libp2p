@@ -1152,7 +1152,12 @@ FUNCTION libp2p_shell_wait
     jae     2f
     mov     LIBP2P_SH_LISTEN(%rbx,%r14,8), %rdi
     mov     $OS_POLLIN, %esi
-    mov     %r13, %rdx
+    mov     %rdi, L_SA(%rsp)
+    mov     %rsi, (L_SA + 8)(%rsp)
+    mov     %r13, (L_SA + 16)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 8)(%rsp), %rsi
+    lea     (L_SA + 16)(%rsp), %rdx
     mov     %r12, %rcx
     call    libp2p_shell_poll_set
     inc     %r13
@@ -1178,7 +1183,12 @@ FUNCTION libp2p_shell_wait
     cmpq    $0, LIBP2P_SE_LEN(%r15)
     je      4f
     or      $OS_POLLOUT, %esi
-4:  mov     %r13, %rdx
+4:  mov     %rdi, L_SA(%rsp)
+    mov     %rsi, (L_SA + 8)(%rsp)
+    mov     %r13, (L_SA + 16)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 8)(%rsp), %rsi
+    lea     (L_SA + 16)(%rsp), %rdx
     mov     %r12, %rcx
     call    libp2p_shell_poll_set
     inc     %r13
@@ -1189,7 +1199,12 @@ FUNCTION libp2p_shell_wait
     jae     52f
     mov     LIBP2P_SH_UDP(%rbx,%r14,8), %rdi
     mov     $OS_POLLIN, %esi
-    mov     %r13, %rdx
+    mov     %rdi, L_SA(%rsp)
+    mov     %rsi, (L_SA + 8)(%rsp)
+    mov     %r13, (L_SA + 16)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 8)(%rsp), %rsi
+    lea     (L_SA + 16)(%rsp), %rdx
     mov     %r12, %rcx
     call    libp2p_shell_poll_set
     inc     %r13
@@ -1443,15 +1458,23 @@ END_FUNCTION libp2p_shell_close
 
 /* ---------------------------------------------------------------- Poll entries, clock */
 
-/* libp2p_shell_poll_set(socket, events, index, array): one struct pollfd (8 bytes: fd, events, revents). A leaf. */
+/* libp2p_shell_poll_set(&socket, &events, &index, array) -> status. */
 LOCAL_FUNCTION libp2p_shell_poll_set
     UNWIND_END_PROLOGUE
-    lea     (%rcx,%rdx,8), %rax
-    movl    %edi, (%rax)
-    movw    %si, 4(%rax)
-    movw    $0, 6(%rax)
+    mov     (%rdx), %rdx
+    lea     (%rcx,%rdx,8), %rcx
+    mov     (%rdi), %edi
+    mov     %edi, (%rcx)
+    movzwl  (%rsi), %esi
+    movw    %si, 4(%rcx)
+    movw    $0, 6(%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_shell_poll_set
+.ifdef LIBP2P_TEST_SHELL_POLL_SET
+    .globl _libp2p_shell_poll_set_probe
+    .set _libp2p_shell_poll_set_probe, libp2p_shell_poll_set
+.endif
 
 /* libp2p_shell_poll_events(index, array, output) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_shell_poll_events

@@ -431,7 +431,53 @@ static void check_shell_poll_events(void) {
     puts("FUNCTION libp2p_shell_poll_events PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_poll_set_probe(const uint64_t *socket, const uint64_t *events,
+                                               const uint64_t *index, void *array);
+
+static void check_shell_poll_set(void) {
+#ifdef _WIN32
+    typedef WSAPOLLFD poll_record;
+    _Static_assert(sizeof(poll_record) == 16 && offsetof(poll_record, fd) == 0 &&
+                   sizeof(((poll_record *)0)->fd) == 8 &&
+                   offsetof(poll_record, events) == 8 && offsetof(poll_record, revents) == 10,
+                   "native Windows poll record layout");
+#else
+    typedef struct pollfd poll_record;
+    _Static_assert(sizeof(poll_record) == 8 && offsetof(poll_record, fd) == 0 &&
+                   sizeof(((poll_record *)0)->fd) == 4 &&
+                   offsetof(poll_record, events) == 4 && offsetof(poll_record, revents) == 6,
+                   "native POSIX poll record layout");
+#endif
+    static const uint64_t sockets[] = {0, UINT64_MAX, UINT64_C(0x89abcdef81234567)};
+    static const uint64_t masks[] = {UINT64_C(0x8765432100008000), UINT64_MAX, 0};
+    static const uint64_t indexes[] = {0, 2, 1};
+    for (size_t i = 0; i < sizeof indexes / sizeof indexes[0]; ++i) {
+        _Alignas(8) poll_record guarded[5];
+        unsigned char expected[sizeof guarded];
+        memset(guarded, 0xa5, sizeof guarded);
+        memcpy(expected, guarded, sizeof guarded);
+        size_t start = (indexes[i] + 1) * sizeof(poll_record);
+        for (size_t j = 0; j < sizeof guarded[0].fd; ++j)
+            expected[start + j] = (unsigned char)(sockets[i] >> (8 * j));
+        size_t events = start + offsetof(poll_record, events);
+        expected[events] = (unsigned char)masks[i];
+        expected[events + 1] = (unsigned char)(masks[i] >> 8);
+        size_t revents = start + offsetof(poll_record, revents);
+        expected[revents] = expected[revents + 1] = 0;
+        uint64_t socket = sockets[i], mask = masks[i], index = indexes[i];
+        if (libp2p_shell_poll_set_probe(&socket, &mask, &index, &guarded[1]) ||
+            memcmp(expected, guarded, sizeof guarded) || socket != sockets[i] ||
+            mask != masks[i] || index != indexes[i])
+            fail("poll set value or frame");
+    }
+    puts("FUNCTION libp2p_shell_poll_set PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--poll-set-only") == 0) {
+        check_shell_poll_set();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--poll-events-only") == 0) {
         check_shell_poll_events();
         return 0;
@@ -442,9 +488,10 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only]");
     check_shell_entry();
     check_shell_poll_events();
+    check_shell_poll_set();
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

@@ -1,0 +1,224 @@
+name: shell poll set equal
+
+on:
+  push:
+    branches: [fv/libp2p-shell-poll-set]
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Reviewed immutable statement and model revision
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_COMMIT: ${{ (inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT) }}
+
+jobs:
+  theorem-and-linked-images:
+    if: (inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
+    runs-on: ubuntu-24.04
+    outputs:
+      registered: ${{ steps.expected.outputs.registered }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed statement and verifier
+        id: expected
+        run: |
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
+          git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
+          if [[ -f "$RUNNER_TEMP/expected/tests/verification/check-shell-poll-set-pinned.py" ]]; then
+            git -C "$RUNNER_TEMP/expected" submodule update --init --depth 1
+            echo 'registered=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install pinned Lean and Lake
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check the theorem and export its reviewed image
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          for isa in arm64 x86_64 riscv64; do
+            layouts=(posix windows)
+            if [[ "$isa" == riscv64 ]]; then layouts=(posix); fi
+            for layout in "${layouts[@]}"; do
+              python3 -I "$RUNNER_TEMP/expected/tests/verification/check-shell-poll-set-pinned.py" \
+                --architecture "$isa" --layout "$layout" --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
+                --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
+                --image "$RUNNER_TEMP/shell-poll-set-$isa-$layout-model.json" \
+                | tee "$RUNNER_TEMP/shell-poll-set-$isa-$layout-proof.txt"
+            done
+          done
+      - name: Build candidate archives and link Linux and Windows
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          docker build -t shell-poll-set-artifacts "$RUNNER_TEMP/expected/platform/linux"
+          docker run --rm -v "$PWD:/src" -w /src shell-poll-set-artifacts platform/build-all.sh
+      - name: Record Linux and Windows receipts
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          for isa in arm64 x86_64 riscv64; do
+            systems=(linux windows)
+            case "$isa" in
+              arm64) theorem_isa=ARM64 ;;
+              x86_64) theorem_isa=X86_64 ;;
+              riscv64) theorem_isa=RISCV64; systems=(linux) ;;
+            esac
+            for system in "${systems[@]}"; do
+              target="$system-$isa"
+              executable="build/$target/loop"
+              layout=posix
+              variant=.POSIX
+              if [[ "$isa" == riscv64 ]]; then variant=; fi
+              if [[ "$system" == windows ]]; then
+                executable="$executable.exe"
+                layout=windows
+                variant=.Windows
+              fi
+              docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+                --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+                -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
+                -v "$RUNNER_TEMP/shell-poll-set-$isa-$layout-model.json:/model.json:ro" -w /src shell-poll-set-artifacts \
+                python3 -I /expected/tests/runner/check_shell_poll_set_linked_images.py \
+                  "$target" "$executable" --model /model.json \
+                | tee "$RUNNER_TEMP/shell-poll-set-$target-equal.txt"
+              printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n' \
+                "Libp2p.ShellPollSet.$theorem_isa$variant.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$target/ordinary-user-memory" \
+                >> "$RUNNER_TEMP/shell-poll-set-$target-equal.txt"
+            done
+          done
+      - name: Execute the three Linux behavior vectors
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          build/linux-x86_64/loop --poll-set-only | tee -a "$RUNNER_TEMP/shell-poll-set-linux-x86_64-equal.txt"
+          qemu-aarch64 build/linux-arm64/loop --poll-set-only | tee -a "$RUNNER_TEMP/shell-poll-set-linux-arm64-equal.txt"
+          qemu-riscv64 build/linux-riscv64/loop --poll-set-only | tee -a "$RUNNER_TEMP/shell-poll-set-linux-riscv64-equal.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: shell-poll-set-linux-windows-receipts
+          path: ${{ runner.temp }}/shell-poll-set-*.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: shell-poll-set-models
+          path: ${{ runner.temp }}/shell-poll-set-*-model.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: shell-poll-set-windows-runners
+          path: |
+            build/windows-arm64/loop.exe
+            build/windows-x86_64/loop.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: shell-poll-set-macos-archives
+          path: |
+            build/macos-arm64/
+            build/macos-x86_64/
+
+  macos:
+    needs: theorem-and-linked-images
+    if: needs.theorem-and-linked-images.outputs.registered == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { isa: arm64, theorem_isa: ARM64, runner: macos-15 }
+          - { isa: x86_64, theorem_isa: X86_64, runner: macos-15-intel }
+    env:
+      ISA: ${{ matrix.isa }}
+      THEOREM_ISA: ${{ matrix.theorem_isa }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed artifact verifier
+        run: |
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
+          git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-poll-set-macos-archives
+          path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-poll-set-models
+          path: ${{ runner.temp }}
+      - name: Check the native linked image and execute boundary vectors
+        run: |
+          set -o pipefail
+          target="macos-$ISA"
+          platform/macos/link-runner.sh "$ISA" "$PWD/build/$target"
+          python3 -I "$RUNNER_TEMP/expected/tests/runner/check_shell_poll_set_linked_images.py" \
+            "$target" "build/$target/loop" --model "$RUNNER_TEMP/shell-poll-set-$ISA-posix-model.json" \
+            --shell-object "build/$target/shell-test.o" \
+            --objdump "$(xcrun --find llvm-objdump)" --nm "$(xcrun --find llvm-nm)" \
+            | tee "$RUNNER_TEMP/shell-poll-set-$target-equal.txt"
+          "build/$target/loop" --poll-set-only | tee -a "$RUNNER_TEMP/shell-poll-set-$target-equal.txt"
+          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n' \
+            "Libp2p.ShellPollSet.$THEOREM_ISA.POSIX.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$target/ordinary-user-memory" \
+            >> "$RUNNER_TEMP/shell-poll-set-$target-equal.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-poll-set-macos-${{ matrix.isa }}-receipt
+          path: ${{ runner.temp }}/shell-poll-set-macos-${{ matrix.isa }}-equal.txt
+
+
+  windows:
+    needs: theorem-and-linked-images
+    if: needs.theorem-and-linked-images.outputs.registered == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { isa: arm64, runner: windows-11-arm }
+          - { isa: x86_64, runner: windows-2025 }
+    env:
+      ISA: ${{ matrix.isa }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-poll-set-windows-runners
+          path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-poll-set-linux-windows-receipts
+          path: receipts
+      - name: Execute the reviewed Windows runner
+        shell: pwsh
+        run: |
+          $target = "windows-$env:ISA"
+          $runner = "build/$target/loop.exe"
+          $receipt = "receipts/shell-poll-set-$target-equal.txt"
+          $digest = (Get-FileHash -Algorithm SHA256 $runner).Hash.ToLowerInvariant()
+          $record = Get-Content $receipt -Raw
+          if ($record -notmatch "sha256 $digest" -or $record -notmatch "candidate $env:GITHUB_SHA" -or
+              $record -notmatch "expected $env:EXPECTED_COMMIT") { throw "Windows runner receipt mismatch" }
+          & $runner --poll-set-only | Tee-Object -FilePath $receipt -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-poll-set-windows-${{ matrix.isa }}-receipt
+          path: receipts/shell-poll-set-windows-${{ matrix.isa }}-equal.txt

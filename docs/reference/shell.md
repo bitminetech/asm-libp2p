@@ -846,37 +846,57 @@ libp2p_shell_accept(context, events, listener)
 
 ## Function `libp2p_shell_poll_set`
 
-Writes one poll entry.
+Prepares one native record for a later poll.
 
 ### Signature
 
 ```
-libp2p_shell_poll_set(socket, events, index, array)
+status = libp2p_shell_poll_set(&socket, &events, &index, array)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `socket` | input | u64: the native socket, or -1 for none |
-| `events` | input | u64: poll events |
-| `index` | input | u64 |
-| `array` | state | the poll array |
+| `socket` | input | Eight-byte little-endian word holding native socket bits |
+| `events` | input | Eight-byte little-endian word holding event bits |
+| `index` | input | Eight-byte little-endian unsigned record index |
+| `array` | native resource context | Borrowed native record array, in-place update |
+
+### Returns
+
+Status zero for every valid call. There is no separate output buffer.
+
+### Caller must
+
+- Supply valid eight-byte-aligned argument buffers and an eight-byte-aligned array with an independently established accessible extent of `count` complete records. Supply an index smaller than `count`. The byte range of the array must not wrap the address space.
+- Keep all three input buffers stable and disjoint from the selected record. Grant the leaf exclusive ownership of the selected record for the call, including Windows padding. Keep executable code and the ABI return storage protected and separate from the selected record. Any other peer access is permitted only within independently authorized, disjoint memory. Finish or exclude any pending native poll access to the borrowed record before calling.
+- Treat the layout, index and memory addresses as public. Permit disclosure of the socket's native-width low bits and the low 16 event bits within the caller-owned record. Keep the Windows padding private to the native array and exclude it from serialization, logging and comparisons of record values. Establish invocation timing and subsequent use under the caller's disclosure policy.
 
 ### Function does
 
-- Writes a pollfd (8 bytes) on Linux and macOS, or a WSAPOLLFD (16 bytes) on Windows, with no returned events.
+- Write the low 32 socket bits at offset zero of the eight-byte POSIX record, or all 64 socket bits at offset zero of the sixteen-byte Windows record.
+- Write the low 16 event bits at offset four on POSIX or eight on Windows. Write zero to the following two-byte `revents` field.
+
+### Function never
+
+- Read the previous record contents or modify any bytes outside the three native fields. On Windows, bytes 12–15 are unobserved ABI padding and retain their exact prior bytes.
+- Invoke an OS operation or another function, retain a buffer, publish an action, close a socket or transfer ownership.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+At most ten modeled instructions. The leaf allocates no stack bytes. The x86-64 return consumes the existing eight-byte ABI return slot.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_poll_set`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `socket`, `events`, `index`, `array`.
+- Argument order: `&socket`, `&events`, `&index`, `array`.
+
+### Reference
+
+[Native record reference](../../lean/Reference/ShellPollSet.lean) and [OS layout assumptions](../models/shell-poll-set.md).
 
 ## Function `libp2p_shell_poll_events`
 

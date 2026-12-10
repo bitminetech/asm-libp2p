@@ -1129,7 +1129,12 @@ FUNCTION libp2p_shell_wait
     add     t1, t1, t2
     ld      a0, 0(t1)
     li      a1, OS_POLLIN
-    mv      a2, s4
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    sd      s4, (FL + 16)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
     mv      a3, s3
     call    libp2p_shell_poll_set
     addi    s4, s4, 1
@@ -1155,7 +1160,12 @@ FUNCTION libp2p_shell_wait
     ld      t1, LIBP2P_SE_LEN(s6)
     beqz    t1, 4f
     ori     a1, a1, OS_POLLOUT
-4:  mv      a2, s4
+4:  sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    sd      s4, (FL + 16)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
     mv      a3, s3
     call    libp2p_shell_poll_set
     addi    s4, s4, 1
@@ -1169,7 +1179,12 @@ FUNCTION libp2p_shell_wait
     add     t1, t1, t2
     ld      a0, 0(t1)
     li      a1, OS_POLLIN
-    mv      a2, s4
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    sd      s4, (FL + 16)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
     mv      a3, s3
     call    libp2p_shell_poll_set
     addi    s4, s4, 1
@@ -1441,16 +1456,24 @@ FUNCTION libp2p_shell_close
     SLEAVE  0
 END_FUNCTION libp2p_shell_close
 
-/* libp2p_shell_poll_set(socket, events, index, array): one struct pollfd. A leaf. */
+/* libp2p_shell_poll_set(&socket, &events, &index, array) -> status. */
 LOCAL_FUNCTION libp2p_shell_poll_set
     UNWIND_END_PROLOGUE
+    ld      a2, 0(a2)
     slli    a2, a2, POLL_SHIFT
     add     a3, a3, a2
-    sw      a0, 0(a3)
-    sh      a1, 4(a3)
-    sh      zero, 6(a3)
+    lwu     a0, 0(a0)
+    lhu     a1, 0(a1)
+    slli    a1, a1, 32
+    or      a0, a0, a1
+    sd      a0, 0(a3)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_shell_poll_set
+.ifdef LIBP2P_TEST_SHELL_POLL_SET
+    .globl libp2p_shell_poll_set_probe
+    .set libp2p_shell_poll_set_probe, libp2p_shell_poll_set
+.endif
 
 /* libp2p_shell_poll_events(index, array, output) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_shell_poll_events

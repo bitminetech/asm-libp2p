@@ -1236,7 +1236,11 @@ FUNCTION libp2p_shell_wait
     add     x10, x19, #LIBP2P_SH_LISTEN
     ldr     x0, [x10, x23, lsl #3]
     mov     x1, #OS_POLLIN
-    mov     x2, x22
+    stp     x0, x1, [sp, #96]
+    str     x22, [sp, #112]
+    add     x0, sp, #96
+    add     x1, sp, #104
+    add     x2, sp, #112
     mov     x3, x21
     bl      libp2p_shell_poll_set
     add     x22, x22, #1
@@ -1263,7 +1267,11 @@ FUNCTION libp2p_shell_wait
     ldr     x10, [x24, #LIBP2P_SE_LEN]
     cbz     x10, 4f
     orr     x1, x1, #OS_POLLOUT
-4:  mov     x2, x22
+4:  stp     x0, x1, [sp, #96]
+    str     x22, [sp, #112]
+    add     x0, sp, #96
+    add     x1, sp, #104
+    add     x2, sp, #112
     mov     x3, x21
     bl      libp2p_shell_poll_set
     add     x22, x22, #1
@@ -1276,7 +1284,11 @@ FUNCTION libp2p_shell_wait
     add     x10, x19, #LIBP2P_SH_UDP
     ldr     x0, [x10, x23, lsl #3]
     mov     x1, #OS_POLLIN
-    mov     x2, x22
+    stp     x0, x1, [sp, #96]
+    str     x22, [sp, #112]
+    add     x0, sp, #96
+    add     x1, sp, #104
+    add     x2, sp, #112
     mov     x3, x21
     bl      libp2p_shell_poll_set
     add     x22, x22, #1
@@ -1539,15 +1551,23 @@ FUNCTION libp2p_shell_close
     SLEAVE  0
 END_FUNCTION libp2p_shell_close
 
-/* libp2p_shell_poll_set(socket, events, index, array): one WSAPOLLFD. A leaf. */
+/* libp2p_shell_poll_set(&socket, &events, &index, array) -> status. */
 LOCAL_FUNCTION libp2p_shell_poll_set
     UNWIND_END_PROLOGUE
+    ldr     x2, [x2]
     add     x3, x3, x2, lsl #POLL_SHIFT
-    str     x0, [x3]
+    ldr     x4, [x0]
+    str     x4, [x3]
+    ldrh    w1, [x1]
     strh    w1, [x3, #8]
     strh    wzr, [x3, #10]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_shell_poll_set
+.ifdef LIBP2P_TEST_SHELL_POLL_SET
+    .globl libp2p_shell_poll_set_probe
+    .set libp2p_shell_poll_set_probe, libp2p_shell_poll_set
+.endif
 
 /* libp2p_shell_poll_events(index, array, output) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_shell_poll_events
