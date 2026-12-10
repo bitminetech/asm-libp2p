@@ -464,4 +464,29 @@ theorem decoded_execution_reference (s : Cpu) (running : s.ms = none)
   rw [address] at result
   exact result
 
+private theorem writeN_frame (m : Mem) (p a v : Val) (n : Nat)
+    (away : ∀ j < n, a ≠ p + BitVec.ofNat 64 j) :
+    (m.writeN p v n).read a = m.read a := by
+  induction n generalizing m p v with
+  | zero => rfl
+  | succ n ih =>
+    have head : a ≠ p := by simpa using away 0 (by omega)
+    have tail (j : Nat) (inside : j < n) : a ≠ p + 1#64 + BitVec.ofNat 64 j := by
+      rw [BitVec.add_assoc, show 1#64 = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
+      exact away (1+j) (by omega)
+    exact (ih _ _ _ tail).trans (Mem.read_write_ne _ _ _ _ head)
+
+/-- A write disjoint from code preserves the image used by instruction fetch. -/
+theorem preserve_image_writeN {base : Val} {m : Mem} (loaded : ImageLoaded base m)
+    (p v : Val) (n : Nat)
+    (apart : ∀ i < image.length, ∀ j < n,
+      base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
+    ImageLoaded base (m.writeN p v n) := by
+  unfold ImageLoaded memoryImage at loaded ⊢
+  apply Eq.trans _ loaded
+  apply List.map_congr_left
+  intro i hi
+  have inImage : i < image.length := by simpa using hi
+  rw [writeN_frame m p (base + BitVec.ofNat 64 i) v n (apart i inImage)]
+
 end Libp2p.VarintPut.X86_64
