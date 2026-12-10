@@ -558,4 +558,57 @@ theorem enter_steps_safe (base : BitVec 64) (s : State)
   enter_steps base s loaded running entry readable writeFirst writeSecond
     (preserve_image_cleared loaded apart)
 
+/-- Six actual steps execute one continuing loop iteration. -/
+theorem iteration_steps (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (head : s.pc = base + 12#64)
+    (more : 128 ≤ (s.readReg64 .x2).toNat)
+    (writable : s.mem.canWrite (s.readReg64 .x3) 1 = true)
+    (apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j) :
+    Runs (program base) 6 s (iteration base s) := by
+  let p := program base
+  let a := p.evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
+  let b := p.evalInst (.bCond .CC 20) a
+  let c := p.evalInst (.logicalImm .W64 .ORR .x0 .x2 128) b
+  let d := p.evalInst (.str .B8 .x0 (.PostIndex .x3 1)) c
+  let e := p.evalInst (.bitfield .W64 .UBFM .x2 .x2 7 63) d
+  let f := p.evalInst (.b (-20)) e
+  have aEq : a = (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC := eval_compare_value base s
+  have bEq : b = a.advancePC := by
+    change (program base).evalInst (.bCond .CC 20) a = _
+    rw [eval_branch_low _ _ (s.readReg64 .x2) (by rw [aEq]; rfl)]
+    simp [show ¬ (s.readReg64 .x2).toNat < 128 by omega]
+  have cEq : c = (b.writeReg64 .x0 (b.readReg64 .x2 ||| 128)).advancePC := eval_continuation_bit base b
+  have aPC : a.pc = base + 16#64 := by rw [aEq]; change s.pc + 4#64 = _; rw [head, BitVec.add_assoc]; rfl
+  have bPC : b.pc = base + 20#64 := by rw [bEq]; change a.pc + 4#64 = _; rw [aPC, BitVec.add_assoc]; rfl
+  have cPC : c.pc = base + 24#64 := by rw [cEq]; change b.pc + 4#64 = _; rw [bPC, BitVec.add_assoc]; rfl
+  have aMem : a.mem = s.mem := by rw [aEq]; rfl
+  have bMem : b.mem = s.mem := by rw [bEq]; exact aMem
+  have cMem : c.mem = s.mem := by rw [cEq]; exact bMem
+  have aRun : a.status = .Running := by rw [aEq]; exact running
+  have bRun : b.status = .Running := by rw [bEq]; exact aRun
+  have cRun : c.status = .Running := by rw [cEq]; exact bRun
+  have cCursor : c.readReg64 .x3 = s.readReg64 .x3 := by rw [cEq, bEq, aEq]; rfl
+  have cWritable : c.mem.canWrite (c.readReg64 .x3) 1 = true := by rwa [cMem, cCursor]
+  have dEq : d = ((c.setMem (c.mem.write8 (c.readReg64 .x3)
+      ((c.readReg64 .x0).truncate 8))).writeReg64 .x3 (c.readReg64 .x3 + 1)).advancePC :=
+    eval_store_byte base c .x0 cWritable
+  have dPC : d.pc = base + 28#64 := by rw [dEq]; change c.pc + 4#64 = _; rw [cPC, BitVec.add_assoc]; rfl
+  have dMem : d.mem = s.mem.write8 (s.readReg64 .x3) ((c.readReg64 .x0).truncate 8) := by
+    rw [dEq]; change c.mem.write8 (c.readReg64 .x3) _ = _; rw [cMem, cCursor]
+  have dRun : d.status = .Running := by rw [dEq]; exact cRun
+  have dLoaded : HasImage base d.mem := by rw [dMem]; exact preserve_image_byte loaded apart _
+  have eEq : e = (d.writeReg64 .x2 (d.readReg64 .x2 >>> 7)).advancePC := eval_shift_value base d
+  have ePC : e.pc = base + 32#64 := by rw [eEq]; change d.pc + 4#64 = _; rw [dPC, BitVec.add_assoc]; rfl
+  have eMem : e.mem = d.mem := by rw [eEq]; rfl
+  have eRun : e.status = .Running := by rw [eEq]; exact dRun
+  have s0 : Step p s a := stepAt ⟨3, by decide⟩ loaded running (by simpa using head)
+  have s1 : Step p a b := stepAt ⟨4, by decide⟩ (by rwa [aMem]) aRun (by simpa using aPC)
+  have s2 : Step p b c := stepAt ⟨5, by decide⟩ (by rwa [bMem]) bRun (by simpa using bPC)
+  have s3 : Step p c d := stepAt ⟨6, by decide⟩ (by rwa [cMem]) cRun (by simpa using cPC)
+  have s4 : Step p d e := stepAt ⟨7, by decide⟩ dLoaded dRun (by simpa using dPC)
+  have s5 : Step p e f := stepAt ⟨8, by decide⟩ (by rwa [eMem]) eRun (by simpa using ePC)
+  change Runs p 6 s f
+  exact .step s0 (.step s1 (.step s2 (.step s3 (.step s4 (.step s5 (.refl _))))))
+
 end Libp2p.VarintPut.ARM64
