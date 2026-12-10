@@ -3,6 +3,7 @@ import Models.VarintLengthRISCV64
 namespace Libp2p.VarintLength.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
 
 /-- The decoded compressed count initializer executes as its scalar ADDI expansion. -/
 theorem execute_initialize (s : Machine) :
@@ -57,13 +58,31 @@ theorem execute_load (s : Machine) (word : BitVec 64)
       .ok (.Retire_Success ()) (put s .x5 word) := by
   have granted : (vmem_read (.Regidx 10) (sign_extend (m := 64) (0 : BitVec 12))
       8 (.Load .Data) false false false).run s = .ok (.Ok word) s := read
-  have asserted : ((assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+  have asserted : ((LeanRV64D.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
       "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
   simp only [execute_LOAD, run_bind, asserted, granted]
   have extension : extend_value false word = word := by
     change word.signExtend 64 = word
     simp
   rw [extension]
+  rfl
+
+/-- A granted eight-byte store writes the length selected by x6. -/
+theorem execute_store (s after : Machine) (word : BitVec 64)
+    (known : s.regs.get? .x6 = some word)
+    (write : (vmem_write (.Regidx 11) 0#64 8 word (.Store .Data) false false false).run s =
+      .ok (.Ok true) after) :
+    (execute_STORE 0 (.Regidx 6) (.Regidx 11) 8).run s =
+      .ok (.Retire_Success ()) after := by
+  have read : (rX_bits (.Regidx 6)).run s = .ok word s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x6 word known]
+  have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb word ((Int.ofNat (8 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 8) = word := by
+    change (word.extractLsb' 0 64).setWidth 64 = word
+    rw [BitVec.setWidth_eq, BitVec.extractLsb'_eq_self]
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [low, write]
   rfl
 
 /-- A continued loop shifts the value right by seven bits. -/
@@ -93,6 +112,36 @@ private theorem zca_enabled (m : Machine) (profile : DecodeProfile m) :
       LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
   rw [currentlyEnabled.eq_def]
   simp [run_map, cEnabled, hartSupports]
+
+private theorem permit_jump (s : Machine) (target : BitVec 64)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (jump_to target).run s = .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have lift_sail {α β : Type} (a : SailM α) :
+      (monadLift a : SailME β α) = ExceptT.lift a := rfl
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [jump_to, ext_control_check_pc, aligned, PreSail.assert, SailME.run,
+    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true, ExceptT.run_bind,
+    ExceptT.run_pure, ExceptT.run_lift, run_map, run_bind, run_pure, next, compressed,
+    LeanRV64D.Functions.not, RETIRE_SUCCESS, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+
+set_option linter.unusedSimpArgs false in
+/-- The unsigned comparison branches to the output when the value is below 128. -/
+theorem execute_branch (s : Machine) (pc value : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc)
+    (atValue : s.regs.get? .x5 = some value) (atThreshold : s.regs.get? .x7 = some 128#64)
+    (aligned : Sail.BitVec.access (pc + 12#64) 0 = 0#1) (profile : DecodeProfile s) :
+    (execute_BTYPE 12 (.Regidx 7#5) (.Regidx 5#5) .BLTU).run s =
+      .ok (.Retire_Success ()) (if value.toNat < 128 then put s .nextPC (pc + 12#64) else s) := by
+  have reada : (rX_bits (.Regidx 5#5)).run s = .ok value s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 value atValue]
+  have readb : (rX_bits (.Regidx 7#5)).run s = .ok 128#64 s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x7 128#64 atThreshold]
+  have immediate : sign_extend (m := 64) 12#13 = 12#64 := rfl
+  have branch := permit_jump s (pc + 12#64) aligned (zca_enabled s profile)
+  by_cases take : value.toNat < 128 <;>
+    simp [execute_BTYPE, run_bind, run_pure, run_read s .PC pc atPC, reada, readb,
+      RETIRE_SUCCESS, take, immediate, branch, zopz0zI_u, Sail.BitVec.toNatInt, BitVec.ult]
 
 private theorem landing_pads_disabled (m : Machine) (profile : DecodeProfile m) :
     (currentlyEnabled .Ext_Zicfilp).run m = .ok false m := by

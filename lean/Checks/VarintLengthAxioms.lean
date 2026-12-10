@@ -70,6 +70,8 @@ import Proofs.VarintLengthRISCV64
 #print axioms Libp2p.VarintLength.RISCV64.execute_initialize
 #print axioms Libp2p.VarintLength.RISCV64.execute_threshold
 #print axioms Libp2p.VarintLength.RISCV64.execute_zero
+#print axioms Libp2p.VarintLength.RISCV64.execute_store
+#print axioms Libp2p.VarintLength.RISCV64.execute_branch
 #print axioms Libp2p.VarintLength.RISCV64.execute_load
 #print axioms Libp2p.VarintLength.RISCV64.execute_shift
 #print axioms Libp2p.VarintLength.RISCV64.execute_increment
