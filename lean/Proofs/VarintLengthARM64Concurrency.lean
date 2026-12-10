@@ -137,6 +137,61 @@ def accessGranted (s : State) (inst : Instr) : Prop :=
   | .str _ _ mode => s.mem.canWrite (evalAddrMode s mode).1 8 = true
   | _ => True
 
+theorem patch_setPC (s : State) (a pc : BitVec 64) (b : BitVec 8) :
+    (patchState s a b).setPC pc = patchState (s.setPC pc) a b := rfl
+
+set_option maxRecDepth 4096 in
+/-- Every leaf instruction commutes with a disjoint peer byte store. -/
+theorem exec_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (inst : Instr) (leaf : inst ∈ instructions) (grant : accessGranted s inst)
+    (apart : ∀ p, (observe s inst).2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+    (program base).evalInst inst (patchState s a b) = patchState ((program base).evalInst inst s) a b := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · change (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) (patchState s a b) =
+      patchState ((program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s) a b
+    have readable : s.mem.canRead (s.readReg64 .x0) 8 = true := by simpa [accessGranted, evalAddrMode] using grant
+    have separate : ∀ i : Fin 8, s.readReg64 .x0 + BitVec.ofNat 64 i.val ≠ a := by
+      apply apart (s.readReg64 .x0)
+      simp [observe, evalAddrMode]
+    have readablePatch : (patchState s a b).mem.canRead ((patchState s a b).readReg64 .x0) 8 = true := by
+      change (s.mem.write8 a b).canRead (s.readReg64 .x0) 8 = true
+      rw [canRead_patch _ _ _ _ separate]
+      exact readable
+    rw [load_effect _ _ readablePatch, load_effect _ _ readable]
+    have same := read64_patch s.mem (s.readReg64 .x0) a b separate
+    change ((s.setMem (s.mem.write8 a b)).writeReg64 .x2 ((s.mem.write8 a b).read64 (s.readReg64 .x0))).advancePC = _
+    rw [same]
+    rfl
+  · rfl
+  · rfl
+  · change (if !s.pstate.c then (patchState s a b).setPC (s.pc + 16) else (patchState s a b).advancePC) = _
+    change (if !s.pstate.c then (patchState s a b).setPC (s.pc + 16) else (patchState s a b).advancePC) =
+      patchState (if !s.pstate.c then s.setPC (s.pc + 16) else s.advancePC) a b
+    split <;> rfl
+  · rfl
+  · rfl
+  · change (program base).evalInst (.b 0xfffffffffffffff0) (patchState s a b) = _
+    rw [jump_effect, jump_effect]
+    exact patch_setPC s a _ b
+  · change (program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) s) a b
+    have writable : s.mem.canWrite (s.readReg64 .x1) 8 = true := by simpa [accessGranted, evalAddrMode] using grant
+    have writablePatch : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x1) 8 = true := by
+      change (s.mem.write8 a b).canWrite (s.readReg64 .x1) 8 = true
+      simpa [Memory.canWrite, write8_allPerm] using writable
+    have separate : ∀ i : Fin 8, a ≠ s.readReg64 .x1 + BitVec.ofNat 64 i.val := by
+      intro i eq
+      have h := apart (s.readReg64 .x1) (by simp [observe, evalAddrMode]) i
+      exact h eq.symm
+    rw [store_effect _ _ writablePatch, store_effect _ _ writable]
+    have commutes := write64_commute_patch s.mem (s.readReg64 .x1) a (s.readReg64 .x3) b separate
+    change ((s.setMem ((s.mem.write8 a b).write64 (s.readReg64 .x1) (s.readReg64 .x3))).advancePC) = _
+    rw [commutes]
+    rfl
+  · rfl
+  · rfl
+
 /-- Disjoint outputs commute, including their permission metadata. -/
 theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
     (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :
