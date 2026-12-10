@@ -65,3 +65,4 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.patchOutput_view_index
 #print axioms Libp2p.VarintPut.RISCV64.actual_trace_virtual_bytes
 #print axioms Libp2p.VarintPut.RISCV64.actual_virtual_bytes
+#print axioms Libp2p.VarintPut.RISCV64.actual_virtual_output
