@@ -621,6 +621,11 @@ theorem invocation_concurrent_refines {p : Placement} {s : Machine} {base out ta
     ∃ u, Interleaves base (PeerSafe p base inputs output) s sites (applyPeerWrites u slots.flatten) ∧
       (applyPeerWrites u slots.flatten).regs.get? .PC = some target ∧
       (applyPeerWrites u slots.flatten).regs.get? .x10 = some 0#64 ∧
+      (∀ r, volatile r = false → (applyPeerWrites u slots.flatten).regs.get? r = s.regs.get? r) ∧
+      (applyPeerWrites u slots.flatten).tags = s.tags ∧
+      (applyPeerWrites u slots.flatten).sailOutput = s.sailOutput ∧
+      (applyPeerWrites u slots.flatten).cycleCount = s.cycleCount ∧
+      (applyPeerWrites u slots.flatten).choiceState = s.choiceState ∧
       ∀ i, i < 12 → (p.view (applyPeerWrites u slots.flatten)).byteAt (out + BitVec.ofNat 64 i) =
         ((fromWords (UInt64.ofBitVec (mappedBytes (p.view s) a 8))
           (UInt64.ofBitVec (mappedBytes (p.view s) b 8))
@@ -629,7 +634,10 @@ theorem invocation_concurrent_refines {p : Placement} {s : Machine} {base out ta
   obtain ⟨u, run, frame, finalPC, status, outputBytes⟩ := invocation_closed_refines boundary valid loaded even
     pc a b c d pa pb pc' pd outReg linkReg linkAligned aa ab ac ad la lb lc ld inside
   have count : slots.length = sites.length + 1 := by simpa [sites] using size
-  refine ⟨u, run.schedule slots count allowed, ?_, ?_, ?_⟩
+  have stable := frame.stable.trans
+    (peer_batch_stable p u slots.flatten (fun w member => (allowed w member).ordinary))
+  refine ⟨u, run.schedule slots count allowed, ?_, ?_, stable.1.registers,
+    stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices, ?_⟩
   · simpa [apply_peers_registers] using finalPC
   · simpa [apply_peers_registers] using status
   · intro i bound
