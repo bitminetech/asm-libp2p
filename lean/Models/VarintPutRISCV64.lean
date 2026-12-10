@@ -1,0 +1,38 @@
+import LeanRV64D.InstsEnd
+import LeanRV64D.Fetch
+
+noncomputable section
+namespace Libp2p.VarintPut.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+
+abbrev Machine := SequentialState RegisterType trivialChoiceSource
+
+/-- Candidate bytes from the linked Linux runner, including resolved branches.
+    This image is not yet tied to the production archive and linker. -/
+def image : List UInt8 :=
+  [0x10,0x61,0x23,0xb4,0x05,0x00,0x23,0xb8,0x05,0x00,0x93,0x86,0x85,0x00,
+   0x13,0x07,0x00,0x08,0x63,0x69,0xe6,0x00,0x13,0x65,0x06,0x08,0x23,0x80,
+   0xa6,0x00,0x85,0x06,0x1d,0x82,0xc5,0xbf,0x23,0x80,0xc6,0x00,0x85,0x06,
+   0x8d,0x8e,0xe1,0x16,0x94,0xe1,0x01,0x45,0x82,0x80]
+
+theorem image_length : image.length = 52 := by decide +kernel
+
+private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
+    ((a >>= k : SailM β).run m) = match a.run m with
+    | .ok v m' => (k v).run m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Bind.bind, EStateM.bind]
+  cases a m <;> rfl
+
+private theorem run_pure {α : Type} (a : α) (m : Machine) :
+    (pure a : SailM α).run m = .ok a m := rfl
+
+theorem decode_input (m : Machine)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m) :
+    (encdec_compressed_backwards 0x6110).run m =
+      .ok (.C_LD (0, .Cregidx 2, .Cregidx 4)) m := by
+  unfold encdec_compressed_backwards
+  simp (config := {decide := true}) only [↓run_bind, ↓run_pure, compressed, ↓reduceIte]
+  rfl
+
+end Libp2p.VarintPut.RISCV64
