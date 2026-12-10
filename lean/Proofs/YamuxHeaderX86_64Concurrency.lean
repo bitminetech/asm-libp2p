@@ -1,6 +1,8 @@
 import Proofs.YamuxHeaderX86_64Live
 import Proofs.VarintLengthX86_64Concurrency
 
+set_option linter.unusedSimpArgs false
+
 namespace Libp2p.YamuxHeader.X86_64
 open X86
 open Libp2p.VarintLength.X86_64 (ReadEq RelatedPatch readEq_patch write_commute writeN_commute may_readN)
@@ -107,5 +109,110 @@ theorem load_rcx_peer {s t : Cpu} {a : Val} {b : BitVec 8}
   rw [load_rcx_mem_change s m running input]
   have same := load_rcx_effect s running
   exact ⟨rfl, by change ReadEq m ((step ⟨.mov .q (.reg .rcx) (.mem {base := some .rcx}), 3⟩ s).mem.write a b); rw [same.2.2.1]; exact memory⟩
+
+theorem store_version_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩ {s with mem := m} =
+      {step ⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩ s with mem := m.writeSize .b s.regs.r8 (0)} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Value.trunc, Size.mask]
+
+theorem store_type_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩ {s with mem := m} =
+      {step ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩ s with mem := m.writeSize .b (s.regs.r8 + 1) (Value.trunc .b s.regs.r9)} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Value.trunc, Size.mask]
+
+theorem store_flags_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩ {s with mem := m} =
+      {step ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩ s with mem := m.writeSize .w (s.regs.r8 + 2) (Value.trunc .w s.regs.r10)} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Value.trunc, Size.mask]
+
+theorem store_id_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩ {s with mem := m} =
+      {step ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩ s with mem := m.writeSize .d (s.regs.r8 + 4) (Value.trunc .d s.regs.r11)} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Value.trunc, Size.mask]
+
+theorem store_length_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩ {s with mem := m} =
+      {step ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩ s with mem := m.writeSize .d (s.regs.r8 + 8) (Value.trunc .d s.regs.rcx)} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Value.trunc, Size.mask]
+
+theorem store_version_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (away : ∀ i, i < 1 → a ≠ s.regs.r8 + BitVec.ofNat 64 i) :
+    RelatedPatch (step ⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩ s) (step ⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, store_version_mem_change s m running]
+  have effect := (store_version_effect s running).1
+  refine ⟨rfl, ?_⟩
+  change ReadEq (m.writeSize .b s.regs.r8 (0)) ((step ⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩ s).mem.write a b)
+  rw [effect]
+  simpa only [Mem.writeSize, Size.bytes] using writeN_commute memory s.regs.r8 (0) 1 away
+
+theorem store_type_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (away : ∀ i, i < 1 → a ≠ (s.regs.r8 + 1) + BitVec.ofNat 64 i) :
+    RelatedPatch (step ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩ s) (step ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, store_type_mem_change s m running]
+  have effect := (store_type_effect s running).1
+  refine ⟨rfl, ?_⟩
+  change ReadEq (m.writeSize .b (s.regs.r8 + 1) (Value.trunc .b s.regs.r9)) ((step ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩ s).mem.write a b)
+  rw [effect]
+  simpa only [Mem.writeSize, Size.bytes] using writeN_commute memory (s.regs.r8 + 1) (Value.trunc .b s.regs.r9) 1 away
+
+theorem store_flags_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (away : ∀ i, i < 2 → a ≠ (s.regs.r8 + 2) + BitVec.ofNat 64 i) :
+    RelatedPatch (step ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩ s) (step ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, store_flags_mem_change s m running]
+  have effect := (store_flags_effect s running).1
+  refine ⟨rfl, ?_⟩
+  change ReadEq (m.writeSize .w (s.regs.r8 + 2) (Value.trunc .w s.regs.r10)) ((step ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩ s).mem.write a b)
+  rw [effect]
+  simpa only [Mem.writeSize, Size.bytes] using writeN_commute memory (s.regs.r8 + 2) (Value.trunc .w s.regs.r10) 2 away
+
+theorem store_id_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (away : ∀ i, i < 4 → a ≠ (s.regs.r8 + 4) + BitVec.ofNat 64 i) :
+    RelatedPatch (step ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩ s) (step ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, store_id_mem_change s m running]
+  have effect := (store_id_effect s running).1
+  refine ⟨rfl, ?_⟩
+  change ReadEq (m.writeSize .d (s.regs.r8 + 4) (Value.trunc .d s.regs.r11)) ((step ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩ s).mem.write a b)
+  rw [effect]
+  simpa only [Mem.writeSize, Size.bytes] using writeN_commute memory (s.regs.r8 + 4) (Value.trunc .d s.regs.r11) 4 away
+
+theorem store_length_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (away : ∀ i, i < 4 → a ≠ (s.regs.r8 + 8) + BitVec.ofNat 64 i) :
+    RelatedPatch (step ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩ s) (step ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, store_length_mem_change s m running]
+  have effect := (store_length_effect s running).1
+  refine ⟨rfl, ?_⟩
+  change ReadEq (m.writeSize .d (s.regs.r8 + 8) (Value.trunc .d s.regs.rcx)) ((step ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩ s).mem.write a b)
+  rw [effect]
+  simpa only [Mem.writeSize, Size.bytes] using writeN_commute memory (s.regs.r8 + 8) (Value.trunc .d s.regs.rcx) 4 away
 
 end Libp2p.YamuxHeader.X86_64
