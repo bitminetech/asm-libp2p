@@ -263,6 +263,60 @@ theorem writeN_outside (m : Mem) (base addr value : BitVec 64) (n : Nat)
     rw [← BitVec.ofNat_add]
     exact outside _ (by omega)
 
+/-- A disjoint output write preserves every fetched code byte. -/
+theorem preserve_image_writeN {base : Val} {m : Mem} (loaded : ImageLoaded base m)
+    (p v : Val) (n : Nat)
+    (apart : ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
+    ImageLoaded base (m.writeN p v n) := by
+  unfold ImageLoaded memoryImage at loaded ⊢
+  apply Eq.trans _ loaded
+  apply List.map_congr_left
+  intro i hi
+  have inImage : i < image.length := by simpa using hi
+  rw [writeN_outside m p (base + BitVec.ofNat 64 i) v n (apart i inImage)]
+
+/-- The terminating compare, store, status clear and return all fetch the image. -/
+theorem finish_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (atLoop : s.rip = base + 8#64)
+    (done : s.regs.rdx.toNat < 128) (exitTarget : canonical (s.rip + 18#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    Runs base 5 s (finish s) := by
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have target : canonical (a.rip + 11#64) = true := by simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 target
+  have flagTrue : a.flags.cf = true := by simp [compared.2.2.2.2, done]
+  simp only [flagTrue, if_true] at branch
+  let b := step ⟨.jcc .b 9, 2⟩ a
+  change b.rip = a.rip + 11#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have stored := store_effect b branch.2.2.2
+  let c := step ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩ b
+  change c.mem = b.mem.writeSize .q b.regs.rsi b.regs.rax ∧ c.rip = b.rip + 3#64 ∧ c.regs = b.regs ∧ c.ms = none at stored
+  have zeroed := zero_effect c stored.2.2.2
+  let d := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ c
+  change d.regs = {c.regs with rax := 0} ∧ d.rip = c.rip + 2#64 ∧ d.mem = c.mem ∧ d.ms = none at zeroed
+  have liveA : ImageLoaded base a.mem := (congrArg (ImageLoaded base) compared.2.2.1).mpr loaded
+  have liveB : ImageLoaded base b.mem := (congrArg (ImageLoaded base) branch.2.2.1).mpr liveA
+  have liveC : ImageLoaded base c.mem := by
+    rw [stored.1, branch.2.1, compared.1]
+    change ImageLoaded base (b.mem.writeN s.regs.rsi s.regs.rax 8)
+    exact preserve_image_writeN liveB s.regs.rsi s.regs.rax 8 apart
+  have liveD : ImageLoaded base d.mem := (congrArg (ImageLoaded base) zeroed.2.2.1).mpr liveC
+  have pcA : a.rip = base + BitVec.ofNat 64 offsets[3] := by simp [compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have pcB : b.rip = base + BitVec.ofNat 64 offsets[7] := by simp [branch.1, compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have pcC : c.rip = base + BitVec.ofNat 64 offsets[8] := by simp [stored.2.1, branch.1, compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have pcD : d.rip = base + BitVec.ofNat 64 offsets[9] := by simp [zeroed.2.1, stored.2.1, branch.1, compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have f2 := fetch_site base s 2 (by decide) loaded (by simpa [offsets] using atLoop)
+  have f3 := fetch_site base a 3 (by decide) liveA pcA
+  have f7 := fetch_site base b 7 (by decide) liveB pcB
+  have f8 := fetch_site base c 8 (by decide) liveC pcC
+  have f9 := fetch_site base d 9 (by decide) liveD pcD
+  change Runs base 5 s (step ⟨.ret, 1⟩ d)
+  exact .step running f2 (.step compared.2.2.2.1 f3 (.step branch.2.2.2 f7
+    (.step stored.2.2.2 f8 (.step zeroed.2.2.2 f9 (.refl _)))))
+
 theorem stableReturn_of_disjoint (s : Cpu) (disjoint : ReturnDisjoint s) : StableReturn s := by
   intro value
   apply Mem.readN_congr _ _ _ 8
