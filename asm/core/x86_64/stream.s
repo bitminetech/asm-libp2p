@@ -1045,15 +1045,15 @@ LOCAL_FUNCTION libp2p_identify
     mov     80(%rsp), %r13
     mov     $1, %edi                        /* the size */
     mov     %r12, %rsi
-    call    libp2p_pb_size
+    call    libp2p_pb_size_values
     mov     %rax, %rbp
     mov     $4, %edi
     mov     %r13, %rsi
-    call    libp2p_pb_size
+    call    libp2p_pb_size_values
     add     %rax, %rbp
     mov     $3, %edi
     mov     $14, %esi
-    call    libp2p_pb_size
+    call    libp2p_pb_size_values
     lea     (%rbp,%rax,2), %rbp             /* identify and gossipsub: 14 bytes each */
     mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %rcx    /* and /meshsub/1.2.0 */
     add     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15), %rcx    /* and /meshsub/1.3.0 */
@@ -1068,7 +1068,7 @@ LOCAL_FUNCTION libp2p_identify
     mov     $3, %edi
     mov     X25(%rsp), %rax
     mov     LIBP2P_PROTO_LEN(%rax), %rsi
-    call    libp2p_pb_size
+    call    libp2p_pb_size_values
     add     %rax, %rbp
     addq    $LIBP2P_PROTO_SIZE, X25(%rsp)
     decq    X26(%rsp)
@@ -1077,13 +1077,13 @@ LOCAL_FUNCTION libp2p_identify
     test    %rsi, %rsi
     jz      3f
     mov     $5, %edi
-    call    libp2p_pb_size
+    call    libp2p_pb_size_values
     add     %rax, %rbp
 3:  mov     (ST_CONFIG + LIBP2P_CFG_AGENT_LEN)(%r15), %rsi
     test    %rsi, %rsi
     jz      4f
     mov     $6, %edi
-    call    libp2p_pb_size
+    call    libp2p_pb_size_values
     add     %rax, %rbp
 4:  mov     %rbp, %rdi
     mov     %rdi, 112(%rsp)
