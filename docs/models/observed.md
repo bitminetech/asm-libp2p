@@ -19,7 +19,8 @@ wire format](../reference/identify.md#function-libp2p_observed).
 - [ARM64 model](../../lean/Models/ObservedARM64.lean) and
   [ARM64 proof](../../lean/Proofs/ObservedARM64.lean).
   The proof fetches the inspected image through the pinned ARM64 model and
-  proves the first return and equality of all 32 result bytes. Its entry
+  proves the first return, equality of all 32 result bytes, and the memory
+  frame outside those bytes. Its entry
   assumptions include executable image bytes, readable inputs, a writable
   output, and a return address outside the function.
 - [x86-64 model](../../lean/Models/ObservedX86_64.lean) and
@@ -28,7 +29,13 @@ wire format](../reference/identify.md#function-libp2p_observed).
   The current execution proof covers all decoded paths, return through the
   saved stack word, status, and memory outside the output. It assumes canonical
   branch targets and a return word disjoint from the output.
-- Both machine proofs use the ISA model pins in
+- [RISC-V model](../../lean/Models/ObservedRISCV64.lean). The model connects the
+  linked byte encodings to the pinned Sail decoder. RISC-V execution refinement
+  is pending.
+- The [linked-image checker](../../tests/verify/observed_linked_image.py) checks
+  exact symbol bytes for the seven targets and also compares all 44 x86-64
+  instruction forms against the linked runner disassembly.
+- The models use the ISA model pins in
   [the model inventory](../../lean/Models/README.md). The audited results use
   `propext`, `Classical.choice`, and `Quot.sound`.
 

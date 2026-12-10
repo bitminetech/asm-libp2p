@@ -701,6 +701,115 @@ theorem expected_bytes (s : State) :
       read32_byte0, read32_byte1, read32_byte2, read32_byte3]
   all_goals exact port_hi_matches (s.mem.read64 (s.readReg64 .x0 + 8))
 
+private theorem outside_write8 (m : Memory) (out a : BitVec 64) (off : Nat) (v : BitVec 8)
+    (within : off < 32) (apart : ∀ i < 32, a ≠ out + BitVec.ofNat 64 i) :
+    (m.write8 (out + BitVec.ofNat 64 off) v).cells a = m.cells a := by
+  simp [Memory.write8, apart off within]
+
+private theorem outside_write32 (m : Memory) (out a : BitVec 64) (off : Nat) (v : BitVec 32)
+    (within : off + 4 ≤ 32) (apart : ∀ i < 32, a ≠ out + BitVec.ofNat 64 i) :
+    (m.write32 (out + BitVec.ofNat 64 off) v).cells a = m.cells a := by
+  have frame (i : Nat) (hi : i < 4) (m : Memory) (b : BitVec 8) :
+      (m.write8 (out + (BitVec.ofNat 64 off + BitVec.ofNat 64 i)) b).cells a = m.cells a := by
+    rw [← BitVec.ofNat_add]
+    exact outside_write8 m out a (off + i) b (by omega) apart
+  simp only [Memory.write32, BitVec.add_assoc,
+    frame 3 (by decide), frame 2 (by decide), frame 1 (by decide), frame 0 (by decide)]
+
+private theorem outside_write64 (m : Memory) (out a : BitVec 64) (off : Nat) (v : BitVec 64)
+    (within : off + 8 ≤ 32) (apart : ∀ i < 32, a ≠ out + BitVec.ofNat 64 i) :
+    (m.write64 (out + BitVec.ofNat 64 off) v).cells a = m.cells a := by
+  have frame (i : Nat) (hi : i < 8) (m : Memory) (b : BitVec 8) :
+      (m.write8 (out + (BitVec.ofNat 64 off + BitVec.ofNat 64 i)) b).cells a = m.cells a := by
+    rw [← BitVec.ofNat_add]
+    exact outside_write8 m out a (off + i) b (by omega) apart
+  simp only [Memory.write64, BitVec.add_assoc,
+    frame 7 (by decide), frame 6 (by decide), frame 5 (by decide),
+    frame 4 (by decide), frame 3 (by decide), frame 2 (by decide),
+    frame 1 (by decide), frame 0 (by decide)]
+
+set_option linter.unusedSimpArgs false in
+theorem expected_frame (s : State) (a : BitVec 64)
+    (apart : ∀ i < 32, a ≠ s.readReg64 .x2 + BitVec.ofNat 64 i) :
+    (expectedMem s).cells a = s.mem.cells a := by
+  let out := s.readReg64 .x2
+  have frame8 (off : Nat) (within : off < 32) (m : Memory) (v : BitVec 8) :
+      (m.write8 (out + BitVec.ofNat 64 off) v).cells a = m.cells a :=
+    outside_write8 m out a off v within apart
+  have frame64 (off : Nat) (within : off + 8 ≤ 32) (m : Memory) (v : BitVec 64) :
+      (m.write64 (out + BitVec.ofNat 64 off) v).cells a = m.cells a :=
+    outside_write64 m out a off v within apart
+  have word0 (m : Memory) (v : BitVec 64) : (m.write64 out v).cells a = m.cells a := by
+    simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using frame64 0 (by decide) m v
+  have word32 (m : Memory) (v : BitVec 32) : (m.write32 (out + 9) v).cells a = m.cells a :=
+    outside_write32 m out a 9 v (by decide) apart
+  have b8p (m : Memory) (v : BitVec 8) : (m.write8 (out + 8) v).cells a = m.cells a :=
+    frame8 8 (by decide) m v
+  have b8e (m : Memory) (v : BitVec 8) : (m.write8 (out + 8#64) v).cells a = m.cells a :=
+    frame8 8 (by decide) m v
+  have b13p (m : Memory) (v : BitVec 8) : (m.write8 (out + 13) v).cells a = m.cells a :=
+    frame8 13 (by decide) m v
+  have b13e (m : Memory) (v : BitVec 8) : (m.write8 (out + 13#64) v).cells a = m.cells a :=
+    frame8 13 (by decide) m v
+  have b14p (m : Memory) (v : BitVec 8) : (m.write8 (out + 14) v).cells a = m.cells a :=
+    frame8 14 (by decide) m v
+  have b14e (m : Memory) (v : BitVec 8) : (m.write8 (out + 14#64) v).cells a = m.cells a :=
+    frame8 14 (by decide) m v
+  have b15p (m : Memory) (v : BitVec 8) : (m.write8 (out + 15) v).cells a = m.cells a :=
+    frame8 15 (by decide) m v
+  have b15e (m : Memory) (v : BitVec 8) : (m.write8 (out + 15#64) v).cells a = m.cells a :=
+    frame8 15 (by decide) m v
+  have b16p (m : Memory) (v : BitVec 8) : (m.write8 (out + 16) v).cells a = m.cells a :=
+    frame8 16 (by decide) m v
+  have b16e (m : Memory) (v : BitVec 8) : (m.write8 (out + 16#64) v).cells a = m.cells a :=
+    frame8 16 (by decide) m v
+  have b17p (m : Memory) (v : BitVec 8) : (m.write8 (out + 17) v).cells a = m.cells a :=
+    frame8 17 (by decide) m v
+  have b17e (m : Memory) (v : BitVec 8) : (m.write8 (out + 17#64) v).cells a = m.cells a :=
+    frame8 17 (by decide) m v
+  have b18p (m : Memory) (v : BitVec 8) : (m.write8 (out + 18) v).cells a = m.cells a :=
+    frame8 18 (by decide) m v
+  have b18e (m : Memory) (v : BitVec 8) : (m.write8 (out + 18#64) v).cells a = m.cells a :=
+    frame8 18 (by decide) m v
+  have b25p (m : Memory) (v : BitVec 8) : (m.write8 (out + 25) v).cells a = m.cells a :=
+    frame8 25 (by decide) m v
+  have b25e (m : Memory) (v : BitVec 8) : (m.write8 (out + 25#64) v).cells a = m.cells a :=
+    frame8 25 (by decide) m v
+  have b26p (m : Memory) (v : BitVec 8) : (m.write8 (out + 26) v).cells a = m.cells a :=
+    frame8 26 (by decide) m v
+  have b26e (m : Memory) (v : BitVec 8) : (m.write8 (out + 26#64) v).cells a = m.cells a :=
+    frame8 26 (by decide) m v
+  have b27p (m : Memory) (v : BitVec 8) : (m.write8 (out + 27) v).cells a = m.cells a :=
+    frame8 27 (by decide) m v
+  have b27e (m : Memory) (v : BitVec 8) : (m.write8 (out + 27#64) v).cells a = m.cells a :=
+    frame8 27 (by decide) m v
+  have b28p (m : Memory) (v : BitVec 8) : (m.write8 (out + 28) v).cells a = m.cells a :=
+    frame8 28 (by decide) m v
+  have b28e (m : Memory) (v : BitVec 8) : (m.write8 (out + 28#64) v).cells a = m.cells a :=
+    frame8 28 (by decide) m v
+  have b29p (m : Memory) (v : BitVec 8) : (m.write8 (out + 29) v).cells a = m.cells a :=
+    frame8 29 (by decide) m v
+  have b29e (m : Memory) (v : BitVec 8) : (m.write8 (out + 29#64) v).cells a = m.cells a :=
+    frame8 29 (by decide) m v
+  have b30p (m : Memory) (v : BitVec 8) : (m.write8 (out + 30) v).cells a = m.cells a :=
+    frame8 30 (by decide) m v
+  have b30e (m : Memory) (v : BitVec 8) : (m.write8 (out + 30#64) v).cells a = m.cells a :=
+    frame8 30 (by decide) m v
+  have w8 (m : Memory) (v : BitVec 64) : (m.write64 (out + 8) v).cells a = m.cells a :=
+    frame64 8 (by decide) m v
+  have w9 (m : Memory) (v : BitVec 64) : (m.write64 (out + 9) v).cells a = m.cells a :=
+    frame64 9 (by decide) m v
+  have w16 (m : Memory) (v : BitVec 64) : (m.write64 (out + 16) v).cells a = m.cells a :=
+    frame64 16 (by decide) m v
+  have w17 (m : Memory) (v : BitVec 64) : (m.write64 (out + 17) v).cells a = m.cells a :=
+    frame64 17 (by decide) m v
+  have w24 (m : Memory) (v : BitVec 64) : (m.write64 (out + 24) v).cells a = m.cells a :=
+    frame64 24 (by decide) m v
+  cases hv : ipv6 s <;> cases hq : quic s <;>
+    simp only [expectedMem, zeroField, ← show out = s.readReg64 .x2 from rfl, hv, hq, Bool.false_eq_true,
+      if_false, if_true, BitVec.add_assoc, BitVec.reduceAdd, word0, word32,
+      b8p, b8e, b13p, b13e, b14p, b14e, b15p, b15e, b16p, b16e, b17p, b17e, b18p, b18e, b25p, b25e, b26p, b26e, b27p, b27e, b28p, b28e, b29p, b29e, b30p, b30e, w8, w9, w16, w17, w24]
+
 def KeepsCode (before after : Memory) : Prop :=
   ∀ q, (before.perm q).x = true → after.cells q = before.cells q
 
@@ -1300,13 +1409,19 @@ theorem baseline (base : BitVec 64) (s : State) (read : Readable s)
     ∃ final, StepsUntil (program base) (fun state => state.pc = s.readReg64 .lr) s final ∧
       final.pc = s.readReg64 .lr ∧ final.status = .Running ∧ final.sp = s.sp ∧
       final.readReg64 .x0 = 0 ∧
-      (final.mem.readBytes (s.readReg64 .x2) 32).map BitVec.toNat = referenceOutput s := by
+      (final.mem.readBytes (s.readReg64 .x2) 32).map BitVec.toNat = referenceOutput s ∧
+      (∀ a, (∀ i < 32, a ≠ s.readReg64 .x2 + BitVec.ofNat 64 i) →
+        final.mem.cells a = s.mem.cells a) := by
   let final := run base (path (ipv6 s) (quic s)) s
   have trace := fetched_replay base s read loaded running entry write
   obtain ⟨mem, pc, value, sp, status⟩ := replay_effect base s read write
-  refine ⟨final, fetchTrace_until_return trace returnSeparate, pc, status.trans running, sp, value, ?_⟩
-  have finalMem : final.mem = expectedMem s := mem
-  rw [finalMem]
-  exact expected_bytes s
+  refine ⟨final, fetchTrace_until_return trace returnSeparate, pc, status.trans running, sp, value, ?_, ?_⟩
+  · rw [show final.mem = expectedMem s from mem]
+    exact expected_bytes s
+  · intro a apart
+    rw [show final.mem = expectedMem s from mem]
+    exact expected_frame s a apart
+
+#print axioms baseline
 
 end Libp2p.Observed.ARM64
