@@ -44,6 +44,17 @@ def TerminationClaim : Prop := ∀ base s, Entry base s → ∃ final n, Run bas
 
 def AmbientClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧ ambient final = ambient s
 
+/-- Disjoint writable buffers may be updated in either order, and peer
+writes outside an input leave its public value intact. These conditions apply
+per byte and allow any number of calls to share a read-only input. -/
+def ConcurrencyClaim : Prop := AmbientClaim ∧
+  (∀ (m : Memory) (p q : BitVec 64) (v w : BitVec 64),
+    (∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) →
+    (m.write64 p v).write64 q w = (m.write64 q w).write64 p v) ∧
+  (∀ (m : Memory) (p q : BitVec 64) (v : BitVec 64),
+    (∀ i j : Fin 8, p + BitVec.ofNat 64 i.val ≠ q + BitVec.ofNat 64 j.val) →
+    (m.write64 q v).read64 p = m.read64 p)
+
 /-- The value and both buffer addresses are public. The trace includes every
 instruction fetch and every data access start; the only data instructions use
 8-byte transfers. -/
@@ -81,7 +92,7 @@ def requirements : Discv5.Baseline.Requirements where
   abi := ABIClaim
   memorySafety := MemoryClaim
   termination := TerminationClaim
-  concurrency := AmbientClaim
+  concurrency := ConcurrencyClaim
   publicTrace := PublicTraceClaim
   disclosure := DisclosureClaim
   timing := TimingClaim
