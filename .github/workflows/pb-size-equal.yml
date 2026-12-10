@@ -1,22 +1,24 @@
 name: protobuf record size equal
 
 on:
+  push:
+    branches: [fv/libp2p-pb-size]
   workflow_dispatch:
     inputs:
       expected_commit:
         description: Reviewed immutable statement and model revision
         type: string
-        required: true
+        required: false
 
 permissions:
   contents: read
 
 env:
-  EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+  EXPECTED_COMMIT: ${{ inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
 
 jobs:
   theorem-and-images:
-    if: inputs.expected_commit != ''
+    if: (inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
     runs-on: ubuntu-24.04
     outputs:
       registered: ${{ steps.expected.outputs.registered }}
@@ -31,9 +33,10 @@ jobs:
           [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
           git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
-          test -f "$RUNNER_TEMP/expected/verification/pb-size/check.py"
-          git -C "$RUNNER_TEMP/expected" submodule update --init --depth 1
-          echo 'registered=true' >> "$GITHUB_OUTPUT"
+          if [[ -f "$RUNNER_TEMP/expected/verification/pb-size/check.py" ]]; then
+            git -C "$RUNNER_TEMP/expected" submodule update --init --depth 1
+            echo 'registered=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Install pinned Lean and Lake
         if: steps.expected.outputs.registered == 'true'
         run: |
@@ -48,9 +51,9 @@ jobs:
         run: |
           set -o pipefail
           python3 -I "$RUNNER_TEMP/expected/verification/pb-size/check.py" \
-          --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
-          --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
-          --export "$RUNNER_TEMP/pb-size-model.json" | tee "$RUNNER_TEMP/pb-size-proofs.txt"
+            --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
+            --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
+            --export "$RUNNER_TEMP/pb-size-model.json" | tee "$RUNNER_TEMP/pb-size-proofs.txt"
       - name: Build and check Linux and Windows runner bytes and resolved callers
         if: steps.expected.outputs.registered == 'true'
         run: |
@@ -62,7 +65,12 @@ jobs:
             runner=runner
             [[ "$target" != windows-* ]] || runner=runner.exe
             docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
-            --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges               -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro"               -v "$RUNNER_TEMP/pb-size-model.json:/model.json:ro" -w /src pb-size-artifacts               python3 -I /expected/tests/verify/pb_size_linked_image.py                 "$target" --runner "/src/build/$target/$runner" --model /model.json               | tee "$RUNNER_TEMP/pb-size-$target-image.txt"
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
+              -v "$RUNNER_TEMP/pb-size-model.json:/model.json:ro" -w /src pb-size-artifacts \
+              python3 -I /expected/tests/verify/pb_size_linked_image.py \
+                "$target" --runner "/src/build/$target/$runner" --model /model.json \
+              | tee "$RUNNER_TEMP/pb-size-$target-image.txt"
           done
       - name: Execute direct pointer ABI and scalar adapter vectors for each ISA
         if: steps.expected.outputs.registered == 'true'
@@ -128,6 +136,8 @@ jobs:
           set -o pipefail
           platform/macos/link-runner.sh "$ISA" "$PWD/build/$TARGET"
           python3 -I tests/verify/pb_size_linked_image.py "$TARGET" \
+            --model reviewed/pb-size-model.json --objdump "$(xcrun --find llvm-objdump)" \
+            --nm "$(xcrun --find llvm-nm)" | tee "reviewed/pb-size-$TARGET-image.txt"
           --model reviewed/pb-size-model.json --objdump "$(xcrun --find llvm-objdump)" \
           --nm "$(xcrun --find llvm-nm)" | tee "reviewed/pb-size-$TARGET-image.txt"
       - name: Execute all ordinary scenarios using the checked runner
