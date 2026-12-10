@@ -68,6 +68,18 @@ inductive Retires (p : Program) : List Access → State → State → Prop
   | next {event trace initial after final} : ObservedStep p initial after event →
       Retires p trace after final → Retires p (event :: trace) initial final
 
+/-- A schedule may place a permitted peer byte store between any two
+retired instructions. Peer writes must avoid all remaining fetched code and
+data accesses; concurrent readers do not change the state. -/
+inductive Interleaves (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Interleaves p [] s s
+  | cpu {event trace initial after final} : ObservedStep p initial after event →
+      Interleaves p trace after final → Interleaves p (event :: trace) initial final
+  | peer {trace initial final} (a : BitVec 64) (b : BitVec 8)
+      (code : ∀ event ∈ trace, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+      (data : ∀ event ∈ trace, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+      Interleaves p trace (patchState initial a b) final → Interleaves p trace initial final
+
 def iterationTrace (base : BitVec 64) : List Access :=
   [(base + 8, none), (base + 12, none), (base + 16, none),
    (base + 20, none), (base + 24, none)]
