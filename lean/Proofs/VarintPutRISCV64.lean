@@ -213,4 +213,38 @@ theorem execute_return (s : Machine) (target next : BitVec 64)
   rfl
 
 
+/-- Form the output-byte cursor. -/
+theorem execute_cursor (s : Machine) (out : BitVec 64) (known : s.regs.get? .x11 = some out) :
+    (execute_ITYPE 8 (.Regidx 11) (.Regidx 13) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x13 (out + 8#64)) := by
+  have read : (rX_bits (.Regidx 11)).run s = .ok out s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 out known]
+  simp only [execute_ITYPE, run_bind, read, run_pure]
+  rfl
+
+/-- Compute the output cursor's distance from the output base. -/
+theorem execute_subtract (s : Machine) (cursor out : BitVec 64)
+    (atCursor : s.regs.get? .x13 = some cursor) (atOut : s.regs.get? .x11 = some out) :
+    (execute_RTYPE (.Regidx 11) (.Regidx 13) (.Regidx 13) .SUB).run s =
+      .ok (.Retire_Success ()) (put s .x13 (cursor - out)) := by
+  have readCursor : (rX_bits (.Regidx 13)).run s = .ok cursor s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 cursor atCursor]
+  have readOut : (rX_bits (.Regidx 11)).run s = .ok out s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 out atOut]
+  simp only [execute_RTYPE, run_bind, readCursor, readOut, run_pure]
+  rfl
+
+set_option maxRecDepth 100000 in
+theorem execute_subtract_prefix (s : Machine) (distance : BitVec 64)
+    (known : s.regs.get? .x13 = some distance) :
+    (execute_ITYPE (-8) (.Regidx 13) (.Regidx 13) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x13 (distance - 8#64)) := by
+  have read : (rX_bits (.Regidx 13)).run s = .ok distance s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 distance known]
+  simp only [execute_ITYPE, run_bind, read, run_pure]
+  have imm : sign_extend (m := 64) (-8 : BitVec 12) = -8#64 := by decide +kernel
+  rw [imm]
+  rw [BitVec.sub_eq_add_neg]
+  rfl
+
 end Libp2p.VarintPut.RISCV64
