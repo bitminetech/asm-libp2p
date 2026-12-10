@@ -529,4 +529,68 @@ structure PeerSafe (p : Placement) (base : Address) (inputs : List Region)
     ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer
   output : ∀ address, output.Contains address → peer ≠ p.physical address
 
+abbrev applyPeerWrites := Libp2p.VarintLength.RISCV64.applyPeerWrites
+
+theorem peer_batch_stable (p : Placement) (s : Machine) (writes : List (Address × BitVec 8))
+    (ordinary : ∀ w ∈ writes, p.ordinary w.1) : Stable p s (applyPeerWrites s writes) := by
+  induction writes generalizing s with
+  | nil => exact Stable.refl p s
+  | cons w rest ih =>
+    have head := ordinary w (by simp)
+    have tail : ∀ v ∈ rest, p.ordinary v.1 := by intro v mem; exact ordinary v (by simp [mem])
+    change Stable p s (applyPeerWrites (patchByte s w.1 w.2) rest)
+    exact (peer_stable p s w.1 w.2 head).trans (ih _ tail)
+
+theorem mappedBytes_peers (p : Placement) (s : Machine) (address : Address) (n : Nat)
+    (writes : List (Address × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ w.1) :
+    mappedBytes (p.view (applyPeerWrites s writes)) address n = mappedBytes (p.view s) address n :=
+  Libp2p.VarintLength.RISCV64.mappedBytes_peers p s address n writes apart
+
+theorem image_peers (p : Placement) (s : Machine) (base : Address) (writes : List (Address × BitVec 8))
+    (loaded : ImageMapped (p.view s) base)
+    (apart : ∀ w ∈ writes, ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ w.1) :
+    ImageMapped (p.view (applyPeerWrites s writes)) base := by
+  induction writes generalizing s with
+  | nil => exact loaded
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ v.1 := by
+      intro v mem; exact apart v (by simp [mem])
+    change ImageMapped (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)) base
+    exact ih _ (image_peer p s base w.1 w.2 loaded head) tail
+
+theorem put_peers_commute (s : Machine) (writes : List (Address × BitVec 8))
+    (r : Register) (v : RegisterType r) :
+    put (applyPeerWrites s writes) r v = applyPeerWrites (put s r v) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change put (applyPeerWrites (patchByte s w.1 w.2) rest) r v =
+      applyPeerWrites (patchByte (put s r v) w.1 w.2) rest
+    exact ih _
+
+theorem prepared_peers_commute (base : Address) (site : Fin 25) (s : Machine)
+    (writes : List (Address × BitVec 8)) :
+    prepared base site (applyPeerWrites s writes) = applyPeerWrites (prepared base site s) writes := by
+  simp only [prepared, put_peers_commute]
+
+theorem writeAdvanced_peers_commute (base : Address) (site : Fin 25) (s : Machine)
+    (writes : List (Address × BitVec 8)) (r : Register) (v : RegisterType r) :
+    writeAdvanced base site (applyPeerWrites s writes) r v =
+      applyPeerWrites (writeAdvanced base site s r v) writes := by
+  simp only [writeAdvanced, prepared_peers_commute, put_peers_commute]
+
+theorem patchByte_peers_commute (s : Machine) (address : Address) (value : BitVec 8)
+    (writes : List (Address × BitVec 8)) (apart : ∀ w ∈ writes, w.1 ≠ address) :
+    patchByte (applyPeerWrites s writes) address value = applyPeerWrites (patchByte s address value) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, v.1 ≠ address := by intro v mem; exact apart v (by simp [mem])
+    change patchByte (applyPeerWrites (patchByte s w.1 w.2) rest) address value =
+      applyPeerWrites (patchByte (patchByte s address value) w.1 w.2) rest
+    rw [ih _ tail, patchByte_commute s w.1 address w.2 value head]
+
 end Libp2p.YamuxHeader.RISCV64
