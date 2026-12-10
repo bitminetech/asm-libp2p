@@ -764,10 +764,22 @@ inductive Invocation (p : Placement) (base : Address) : Machine → Trace → Ma
         (((VarintPut.RISCV64.trace p s input).map
           (fun i => .writer (writer base + BitVec.ofNat 64 i.offset) i)) ++ trace) final
 
+/-- The linked wrapper's instruction trace depends on placement and the two public words. -/
+def publicTrace (base first second : Address) : Trace :=
+  let wrapped := fun i : Fin 13 => Event.wrapper (sitePC base i) (siteAt i)
+  let called := fun value => (VarintPut.RISCV64.callTrace value).map
+    (fun i => Event.writer (writer base + BitVec.ofNat 64 i.offset) i)
+  [wrapped 0, wrapped 1, wrapped 2, wrapped 3, wrapped 4] ++ called first ++
+  [wrapped 5, wrapped 6, wrapped 7, wrapped 8, wrapped 9] ++ called second ++
+  [wrapped 10, wrapped 11, wrapped 12]
+
 theorem traced_execution {p : Placement} {s : Machine} {base input out sp link : Address}
     (e : Entry p s base input out sp link) :
     ∃ final trace,
-      Invocation p base s trace final ∧ trace.length ≤ 147 ∧ Stable p s final ∧
+      Invocation p base s trace final ∧
+      trace = publicTrace base (mappedBytes (p.view s) input 8)
+        (mappedBytes (p.view s) (input + 8#64) 8) ∧
+      trace.length ≤ 147 ∧ Stable p s final ∧
       final.regs.get? .PC = some link ∧ final.regs.get? .x1 = some link ∧ final.regs.get? .x2 = some sp ∧
       final.regs.get? .x10 = some 0#64 ∧
       VarintPut.RISCV64.outputBytes p s final input out ∧
@@ -834,8 +846,11 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
     rw [secondVal] at bytes2
     rw [agreeFinal]
     exact bytes2
-  refine ⟨final, _, start, ?_, fixed, ret, ra, stack, zero, out1, out2, frameFinal⟩
-  simp only [List.length_cons, List.length_append, List.length_map, List.length_nil]
-  omega
+  refine ⟨final, _, start, ?_, ?_, fixed, ret, ra, stack, zero, out1, out2, frameFinal⟩
+  · unfold publicTrace VarintPut.RISCV64.trace
+    rw [firstVal, secondVal]
+    simp only [List.cons_append, List.nil_append, List.append_assoc]
+  · simp only [List.length_cons, List.length_append, List.length_map, List.length_nil]
+    omega
 
 end Libp2p.MplexHeader.RISCV64
