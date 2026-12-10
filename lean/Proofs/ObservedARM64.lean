@@ -1448,6 +1448,20 @@ theorem fetchTrace_until_return {base caller : BitVec 64} {sites : List Nat} {s 
     simpa only [getElem!_pos instructions i (show i < instructions.length from within)] using
       fetch_instruction loaded ⟨i, within⟩
 
+theorem path_bound (v6 q : Bool) : (path v6 q).length ≤ 32 := by
+  cases v6 <;> cases q <;> decide +kernel
+
+/-- The program uses the same instruction sites for the same public selectors. -/
+theorem public_path (s t : State) (family : ipv6 s = ipv6 t) (transport : quic s = quic t) :
+    path (ipv6 s) (quic s) = path (ipv6 t) (quic t) := by
+  rw [family, transport]
+
+theorem FetchTrace.result {base : BitVec 64} {sites : List Nat} {s final : State}
+    (trace : FetchTrace base sites s final) : final = run base sites s := by
+  induction trace with
+  | done => rfl
+  | next _ _ _ _ _ ih => exact ih
+
 /-- The inspected image returns for every readable record and writable fixed output. -/
 theorem baseline (base : BitVec 64) (s : State) (read : Readable s)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
@@ -1460,11 +1474,13 @@ theorem baseline (base : BitVec 64) (s : State) (read : Readable s)
       (∀ a, (∀ i < 32, a ≠ s.readReg64 .x2 + BitVec.ofNat 64 i) →
         final.mem.cells a = s.mem.cells a) ∧
       (∀ r, r ∉ clobbered → final.readReg64 r = s.readReg64 r) ∧
-      ambient final = ambient s := by
+      ambient final = ambient s ∧
+      ∃ sites, sites.length ≤ 32 ∧ sites = path (ipv6 s) (quic s) ∧
+        FetchTrace base sites s final := by
   let final := run base (path (ipv6 s) (quic s)) s
   have trace := fetched_replay base s read loaded running entry write
   obtain ⟨mem, pc, value, sp, status, saved, context⟩ := replay_effect base s read write
-  refine ⟨final, fetchTrace_until_return trace returnSeparate, pc, status.trans running, sp, value, ?_, ?_, saved, context⟩
+  refine ⟨final, fetchTrace_until_return trace returnSeparate, pc, status.trans running, sp, value, ?_, ?_, saved, context, _, path_bound _ _, rfl, trace⟩
   · rw [show final.mem = expectedMem s from mem]
     exact expected_bytes s
   · intro a apart
