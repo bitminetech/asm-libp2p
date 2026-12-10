@@ -13,9 +13,15 @@
  * "FUNCTION <name> PASS" line for each shell function, for the tick tables.
  * A failure prints FAIL and exits 1 at once.
  */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <poll.h>
+#endif
 
 #include "../runner/libp2p.h"
 
@@ -394,15 +400,51 @@ static void check_shell_entry(void) {
     puts("FUNCTION libp2p_shell_entry PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_poll_events_probe(const uint64_t *index, const void *array,
+                                                 uint64_t *output);
+
+static void check_shell_poll_events(void) {
+#ifdef _WIN32
+    typedef WSAPOLLFD poll_record;
+    _Static_assert(sizeof(poll_record) == 16 && offsetof(poll_record, revents) == 10,
+                   "native Windows poll record layout");
+#else
+    typedef struct pollfd poll_record;
+    _Static_assert(sizeof(poll_record) == 8 && offsetof(poll_record, revents) == 6,
+                   "native POSIX poll record layout");
+#endif
+    static const uint16_t values[] = {0, 1, 0x8000, 0xa55a, 0xffff};
+    static const uint64_t indexes[] = {0, 4, 1, 3, 2};
+    _Alignas(8) poll_record records[sizeof values / sizeof values[0]];
+    unsigned char copy[sizeof records];
+    memset(records, 0x3e, sizeof records);
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; ++i)
+        memcpy(&records[i].revents, &values[i], sizeof values[i]);
+    memcpy(copy, records, sizeof copy);
+    for (size_t i = 0; i < sizeof indexes / sizeof indexes[0]; ++i) {
+        uint64_t output[] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};
+        if (libp2p_shell_poll_events_probe(&indexes[i], records, &output[1]) ||
+            output[1] != values[indexes[i]] || output[0] != UINT64_MAX || output[2] != UINT64_MAX)
+            fail("poll events value or output frame");
+    }
+    if (memcmp(copy, records, sizeof copy)) fail("poll event array frame");
+    puts("FUNCTION libp2p_shell_poll_events PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--poll-events-only") == 0) {
+        check_shell_poll_events();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--entry-only") == 0) {
         check_shell_entry();
         return 0;
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only]");
     check_shell_entry();
+    check_shell_poll_events();
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

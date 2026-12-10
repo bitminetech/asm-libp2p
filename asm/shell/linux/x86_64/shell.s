@@ -1108,7 +1108,11 @@ FUNCTION libp2p_shell_wait
     jae     7f
     mov     %r14, %rdi
     mov     %r12, %rsi
+    mov     %rdi, L_SA(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 8)(%rsp), %rdx
     call    libp2p_shell_poll_events
+    mov     (L_SA + 8)(%rsp), %rax
     test    $OS_POLLIN, %eax
     jz      61f
     mov     %rbx, %rdi
@@ -1131,7 +1135,11 @@ FUNCTION libp2p_shell_wait
     mov     L_S0(%rsp), %rdi
     add     %r14, %rdi
     mov     %r12, %rsi
+    mov     %rdi, L_SA(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 8)(%rsp), %rdx
     call    libp2p_shell_poll_events
+    mov     (L_SA + 8)(%rsp), %rax
     mov     %rax, L_S1(%rsp)
     test    %rax, %rax
     jz      89f
@@ -1219,7 +1227,11 @@ FUNCTION libp2p_shell_wait
     add     LIBP2P_SH_CAPACITY(%rbx), %rdi
     add     %r14, %rdi
     mov     %r12, %rsi
+    mov     %rdi, L_SA(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 8)(%rsp), %rdx
     call    libp2p_shell_poll_events
+    mov     (L_SA + 8)(%rsp), %rax
     test    $(OS_POLLIN | OS_POLLHUP | OS_POLLERR), %eax
     jz      93f
     mov     %rbx, %rdi
@@ -1340,12 +1352,19 @@ LOCAL_FUNCTION libp2p_shell_poll_set
     ret
 END_FUNCTION libp2p_shell_poll_set
 
-/* libp2p_shell_poll_events(index, array) -> the revents of slot index. A leaf. */
+/* libp2p_shell_poll_events(index, array, output) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_shell_poll_events
     UNWIND_END_PROLOGUE
+    mov     (%rdi), %rdi
     movzwl  6(%rsi,%rdi,8), %eax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_shell_poll_events
+.ifdef LIBP2P_TEST_SHELL_POLL_EVENTS
+    .globl libp2p_shell_poll_events_probe
+    .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
+.endif
 
 /*
  * libp2p_shell_clock(tick) -> status: the monotonic time in ms and in

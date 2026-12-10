@@ -1188,7 +1188,11 @@ FUNCTION libp2p_shell_wait
     bgeu    s5, t0, 7f
     mv      a0, s5
     mv      a1, s3
+    sd      a0, FL(sp)
+    addi    a0, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_shell_poll_events
+    ld      a0, (FL + 8)(sp)
     andi    a0, a0, OS_POLLIN
     beqz    a0, 61f
     mv      a0, s1
@@ -1213,7 +1217,11 @@ FUNCTION libp2p_shell_wait
     add     s6, s6, t1
     add     a0, s7, s5
     mv      a1, s3
+    sd      a0, FL(sp)
+    addi    a0, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_shell_poll_events
+    ld      a0, (FL + 8)(sp)
     mv      s8, a0
     beqz    s8, 89f
     ld      t0, LIBP2P_SE_STATE(s6)
@@ -1300,7 +1308,11 @@ FUNCTION libp2p_shell_wait
     add     a0, s7, t0
     add     a0, a0, s5
     mv      a1, s3
+    sd      a0, FL(sp)
+    addi    a0, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_shell_poll_events
+    ld      a0, (FL + 8)(sp)
     andi    a0, a0, (OS_POLLIN | OS_POLLHUP | OS_POLLERR)
     beqz    a0, 93f
     mv      a0, s1
@@ -1440,14 +1452,21 @@ LOCAL_FUNCTION libp2p_shell_poll_set
     ret
 END_FUNCTION libp2p_shell_poll_set
 
-/* libp2p_shell_poll_events(index, array) -> the revents of slot index. A leaf. */
+/* libp2p_shell_poll_events(index, array, output) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_shell_poll_events
     UNWIND_END_PROLOGUE
+    ld      a0, 0(a0)
     slli    a0, a0, POLL_SHIFT
     add     a1, a1, a0
     lhu     a0, 6(a1)
+    sd      a0, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_shell_poll_events
+.ifdef LIBP2P_TEST_SHELL_POLL_EVENTS
+    .globl libp2p_shell_poll_events_probe
+    .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
+.endif
 
 /*
  * libp2p_shell_clock(tick) -> status: the monotonic time in ms and in

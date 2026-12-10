@@ -880,35 +880,61 @@ libp2p_shell_poll_set(socket, events, index, array)
 
 ## Function `libp2p_shell_poll_events`
 
-Reads the returned events of one poll entry.
+Reads the returned events of one native poll entry.
 
 ### Signature
 
 ```
-libp2p_shell_poll_events(index, array) -> revents
+libp2p_shell_poll_events(index, array, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `index` | input | u64 |
-| `array` | input | the poll array |
+| `index` | input | One little-endian u64, aligned to eight bytes |
+| `array` | input | Native poll records at an eight-byte-aligned address |
+| `output` | output | One little-endian u64, aligned to eight bytes |
+
+### Caller must
+
+- Establish the array's accessible extent independently of the index and record contents. For `count` records, at least `count * stride` bytes must be accessible with a nonwrapping address range and `index < count`.
+- Protect the index and selected `revents` bytes until return. A completed OS poll or the caller initializes the selected field. Other bytes of the array may contain arbitrary values.
+- Give the call exclusive access to the output word, separate from the whole array, index, code and any x86-64 return word. Input ranges may overlap if both views meet their conditions.
+- Allow peer writes only to independently owned bytes outside the index, selected halfword, output, reachable code and return storage. No outstanding OS operation may write the selected field. Hold array lifetime and access permissions stable until return.
+- Treat the index, argument addresses and return address as public. Any further interpretation or publication of the result belongs to the caller.
 
 ### Function does
 
-- Gives the 16-bit returned events of the entry.
+- Reads the two bytes at `array + index * stride + reventsOffset` and interprets them as an unsigned little-endian 16-bit value. Writes that value zero-extended to the output word and returns status 0.
+
+| System | Native record | Stride in bytes | `reventsOffset` in bytes |
+|---|---|---:|---:|
+| Linux | `pollfd` | 8 | 6 |
+| macOS | `pollfd` | 8 | 6 |
+| Windows | `WSAPOLLFD` | 16 | 10 |
+
+### Function never
+
+- Reads other fields, native padding, or previous output bytes.
+- Changes the poll array, index, descriptor ownership, or permissions. It makes no calls and retains no arguments or pending accesses.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+- Fixed execution path. ARM64 retires 6 instructions. Linux and macOS x86-64 retire 5, Windows x86-64 retires 6, and Linux RV64 retires 7.
+- x86-64 reads the eight-byte ABI return address. The function allocates no stack on any target.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_poll_events`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the events, not a status.
-- Argument order: `index`, `array`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `index`, `array`, `output`.
+
+### Reference
+
+- [Native layouts and model assumptions](../models/shell-poll-events.md).
+- [Lean reference](../../lean/Reference/ShellPollEvents.lean).
 
 ## Function `libp2p_shell_fcntl`
 
