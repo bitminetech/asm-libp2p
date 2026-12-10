@@ -4,7 +4,7 @@ import Proofs.ShellSizeARM64Steps
 namespace Libp2p.ShellSize.ARM64
 
 open Arm64
-open Libp2p.VarintLength.ARM64 (StepsN write64_outside)
+open Libp2p.VarintLength.ARM64 (StepsN write64_outside observe accessGranted ambient)
 
 def replay (base : BitVec 64) (s : State) : List Nat → State
   | [] => s
@@ -53,26 +53,45 @@ private theorem write64_loaded {base p : BitVec 64} {m : Memory} (v : BitVec 64)
     by simpa [Memory.read32, Memory.read8, BitVec.add_assoc, h0, h1, h2, h3] using word⟩
 
 /-- Proof-local obligations for a concrete list of fetched instruction indices. -/
-inductive Ready (base : BitVec 64) : State → List Nat → Prop
-  | done (s : State) : Ready base s []
+inductive Ready (base input output : BitVec 64) : State → List Nat → Prop
+  | done (s : State) : Ready base input output s []
   | next {s : State} {i : Nat} {rest : List Nat}
       (bound : i < words.length) (loaded : HasImage base s.mem)
       (running : s.status = .Running) (pc : s.pc = base + BitVec.ofNat 64 (4 * i))
-      (ready : Ready base ((program base).evalInst instructions[i]! s) rest) :
-      Ready base s (i :: rest)
+      (grant : accessGranted s instructions[i]!)
+      (event : observe s instructions[i]! = eventAt base input output i)
+      (ready : Ready base input output ((program base).evalInst instructions[i]! s) rest) :
+      Ready base input output s (i :: rest)
 
 /-- A proved path yields a trace of actual pinned-model fetch/execute steps. -/
-theorem Ready.retires {base : BitVec 64} {s : State} {indices : List Nat}
-    (ready : Ready base s indices) :
+theorem Ready.retires {base input output : BitVec 64} {s : State} {indices : List Nat}
+    (ready : Ready base input output s indices) :
     StepsN (program base) indices.length s (replay base s indices) := by
   induction ready with
   | done => exact .refl _
-  | @next s i rest bound loaded running pc _ ih =>
+  | @next s i rest bound loaded running pc _ _ _ ih =>
     refine .step (.exec running ?_) ih
     rw [pc]
     have bound' : i < instructions.length := bound
     simpa only [getElem!_pos instructions i bound'] using fetch_instruction loaded ⟨i, bound⟩
 
+
+theorem Ready.observed {base input output : BitVec 64} {s : State} {indices : List Nat}
+    (ready : Ready base input output s indices) :
+    Retires (program base) (indices.map (eventAt base input output)) s (replay base s indices) := by
+  induction ready with
+  | done => exact .done _
+  | @next s i rest bound loaded running pc grant event _ ih =>
+    simp only [List.map_cons, replay]
+    rw [← event]
+    have bound' : i < instructions.length := bound
+    have leaf : instructions[i]! ∈ instructions := by
+      rw [getElem!_pos instructions i bound']
+      exact List.getElem_mem _
+    have fetched : (program base).fetchMem s.mem s.pc = some instructions[i]! := by
+      rw [pc]
+      simpa only [getElem!_pos instructions i bound'] using fetch_instruction loaded ⟨i, bound⟩
+    exact .next (.exec running fetched leaf grant) ih
 
 @[simp] private theorem read_advance (s : State) (r : Reg) :
     s.advancePC.readReg64 r = s.readReg64 r := rfl
@@ -165,7 +184,7 @@ set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 12000000 in
 /-- Valid and invalid configurations both produce loaded, running instruction paths. -/
 theorem ready_path (base : BitVec 64) (s : State) (entry : Entry base s) :
-    Ready base s (path (params s)) := by
+    Ready base (s.readReg64 .x0) (s.readReg64 .x1) s (path (params s)) := by
   have h0 := entry.capacityReadable
   have h1 := entry.bufferReadable
   have hw := entry.outputWritable
@@ -184,7 +203,8 @@ theorem ready_path (base : BitVec 64) (s : State) (entry : Entry base s) :
   all_goals try simp only [load_capacity _ _ h0]
   all_goals try simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
   all_goals simp_all (config := { maxSteps := 200000 }) [params, Reg.x0, Reg.x1,
-    Reg.x2, Reg.x3, Reg.x4, Reg.x5, Reg.x6, Reg.x7, Reg.x9, BitVec.add_assoc, if_lt_swap]
+    Reg.x2, Reg.x3, Reg.x4, Reg.x5, Reg.x6, Reg.x7, Reg.x9, BitVec.add_assoc, if_lt_swap,
+    observe, accessGranted, eventAt, evalAddrMode]
   all_goals
     rw [store base _ (.gpr 7#5) (.gpr 1#5) (by decide) (by simpa using hw)]
     simp_all [BitVec.add_assoc]
@@ -197,6 +217,10 @@ def finalState (base : BitVec 64) (s : State) : State :=
 theorem actual_steps (base : BitVec 64) (s : State) (entry : Entry base s) :
     StepsN (program base) (path (params s)).length s (finalState base s) :=
   (ready_path base s entry).retires
+
+theorem observed_steps (base : BitVec 64) (s : State) (entry : Entry base s) :
+    Retires (program base) (callTrace base s) s (finalState base s) :=
+  (ready_path base s entry).observed
 
 theorem path_bounded (p : Params) : (path p).length ≤ 23 := by
   unfold path
@@ -254,5 +278,51 @@ theorem refinement (base : BitVec 64) (s : State) (entry : Entry base s) :
     exact ⟨by assumption, by omega, by omega, by omega⟩
   simp [packedSize, BitVec.add_assoc, BitVec.add_comm 24#64, BitVec.add_comm 32#64] at matching
   simp [Reg.x0, Reg.x1, Reg.lr, BitVec.add_assoc, BitVec.add_comm 24#64, BitVec.add_comm 32#64, matching]
+
+@[simp] private theorem sp_setMem (s : State) (memory : Memory) :
+    (s.setMem memory).sp = s.sp := rfl
+@[simp] private theorem sp_advance (s : State) : s.advancePC.sp = s.sp := rfl
+@[simp] private theorem sp_setPC (s : State) (pc : BitVec 64) : (s.setPC pc).sp = s.sp := rfl
+@[simp] private theorem sp_setPState (s : State) (flags : PState) :
+    (s.setPState flags).sp = s.sp := rfl
+@[simp] private theorem sp_writeGPR (s : State) (i : BitVec 5) (word : BitVec 64) :
+    (s.writeReg64 (.gpr i) word).sp = s.sp := rfl
+
+set_option linter.unusedSimpArgs false in
+set_option maxHeartbeats 5000000 in
+/-- Only the instruction's declared scratch registers and condition flags may change. -/
+theorem register_frame (base : BitVec 64) (s : State) (entry : Entry base s)
+    (i : BitVec 5) (untouched : i ∉ [0#5, 2#5, 3#5, 4#5, 5#5, 6#5, 7#5, 9#5]) :
+    let final := finalState base s
+    final.sp = s.sp ∧ final.readReg64 (.gpr i) = s.readReg64 (.gpr i) := by
+  have writable := entry.outputWritable
+  have readable := read_input base s entry
+  have unfold_success : List.range 23 =
+      [0, 1] ++ [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] := by decide
+  have unfold_high : List.range 12 ++ [23, 24] =
+      [0, 1] ++ [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 23, 24] := by decide
+  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at untouched
+  have ⟨u0, u2, u3, u4, u5, u6, u7, u9⟩ := untouched
+  unfold finalState path
+  split <;> (try split) <;> (try split) <;> (try split)
+  all_goals
+    first | rw [unfold_success] | rw [unfold_high] | skip
+    first
+    | rw [replay_append, readable]
+    | rw [show replay base s (0 :: 1 :: _) = replay base (replay base s [0, 1]) _ by rfl, readable]
+    simp_all [replay, instructions, Result.status, Reg.x0, Reg.x1, Reg.x2, Reg.x3, Reg.x4,
+      Reg.x5, Reg.x6, Reg.x7, Reg.x9, Reg.lr, BitVec.add_assoc, if_lt_swap,
+      Ne.symm u0, Ne.symm u2, Ne.symm u3, Ne.symm u4, Ne.symm u5, Ne.symm u6, Ne.symm u7,
+      Ne.symm u9]
+
+/-- Every byte outside the output word is preserved on every return. -/
+theorem memory_frame (base : BitVec 64) (s : State) (entry : Entry base s) (address : BitVec 64)
+    (outside : ∀ i : Fin 8, address ≠ s.readReg64 .x1 + BitVec.ofNat 64 i.val) :
+    (finalState base s).mem.cells address = s.mem.cells address := by
+  rw [(refinement base s entry).2.1]
+  unfold referenceMemory
+  cases reference (params s) with
+  | invalidConfig => rfl
+  | ok size => exact write64_outside _ _ _ _ outside
 
 end Libp2p.ShellSize.ARM64

@@ -44,4 +44,37 @@ def path (p : Params) : List Nat :=
   else if 1073741824 < p.buffer.toNat then List.range 12 ++ [23, 24]
   else List.range 23
 
+open Libp2p.VarintLength.ARM64 (Access observe accessGranted patchState)
+
+def eventAt (base input output : BitVec 64) (index : Nat) : Access :=
+  (base + BitVec.ofNat 64 (4 * index), match index with
+    | 0 => some input
+    | 1 => some (input + 8)
+    | 20 => some output
+    | _ => none)
+
+def callTrace (base : BitVec 64) (s : State) : List Access :=
+  (path (params s)).map (eventAt base (s.readReg64 .x0) (s.readReg64 .x1))
+
+inductive ObservedStep (p : Program) : State → State → Access → Prop
+  | exec {s : State} {i : Instr} (running : s.status = .Running)
+      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions)
+      (grant : accessGranted s i) : ObservedStep p s (p.evalInst i s) (observe s i)
+
+inductive Retires (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Retires p [] s s
+  | next {event trace initial after final} : ObservedStep p initial after event →
+      Retires p trace after final → Retires p (event :: trace) initial final
+
+inductive Interleaves (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Interleaves p [] s s
+  | cpu {event trace initial after final} : ObservedStep p initial after event →
+      Interleaves p trace after final → Interleaves p (event :: trace) initial final
+  | peer {trace initial final} (address : BitVec 64) (byte : BitVec 8)
+      (code : ∀ event ∈ trace, ∀ i : Fin 4, event.1 + BitVec.ofNat 64 i.val ≠ address)
+      (data : ∀ event ∈ trace, ∀ p, event.2 = some p →
+        ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ address) :
+      Interleaves p trace (patchState initial address byte) final →
+      Interleaves p trace initial final
+
 end Libp2p.ShellSize.ARM64
