@@ -603,4 +603,23 @@ theorem Frame.load_3 {p : Placement} {s t : Machine} {base address : Address}
     status mode atStatus mp user translateMode read aligned pointer unmasked, ?_⟩
   exact (((frame.prepared base 3).put .x28 _ rfl).put .PC _ rfl)
 
+theorem Frame.return_ {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (target : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 24)) (link : t.regs.get? .x1 = some target)
+    (aligned : Sail.BitVec.access target 0 = 0#1) :
+    Replay base t [siteAt 24]
+      (Libp2p.YamuxHeader.RISCV64.put
+        (Libp2p.YamuxHeader.RISCV64.put (Libp2p.YamuxHeader.RISCV64.prepared base 24 t) .nextPC target) .PC target) ∧
+    Frame p output s
+      (Libp2p.YamuxHeader.RISCV64.put
+        (Libp2p.YamuxHeader.RISCV64.put (Libp2p.YamuxHeader.RISCV64.prepared base 24 t) .nextPC target) .PC target) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compQ, landingQ⟩ := boundary.profile _ (frame.prepared base 24).stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 24
+  refine ⟨return_fetched target (frame.image_preserved boundary loaded) even ⟨comp, landing⟩
+    ⟨compQ, landingQ⟩ pc link aligned word lower higher, ?_⟩
+  exact (((frame.prepared base 24).put .nextPC _ rfl).put .PC _ rfl)
+
 end Libp2p.YamuxHeader.RISCV64
