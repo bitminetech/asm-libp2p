@@ -29,3 +29,6 @@ import Proofs.VarintLengthARM64
 #print axioms Libp2p.VarintLength.ARM64.increment_effect
 #print axioms Libp2p.VarintLength.ARM64.jump_effect
 #print axioms Libp2p.VarintLength.ARM64.iteration_effect
+#print axioms Libp2p.VarintLength.ARM64.finish_effect
+#print axioms Libp2p.VarintLength.ARM64.runLoop_effect
+#print axioms Libp2p.VarintLength.ARM64.invoke_effect

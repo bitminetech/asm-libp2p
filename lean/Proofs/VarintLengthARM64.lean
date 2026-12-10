@@ -1,4 +1,5 @@
 import Models.VarintLengthARM64
+import Proofs.VarintLength
 import Std.Tactic.BVDecide
 
 namespace Libp2p.VarintLength.ARM64
@@ -109,5 +110,131 @@ theorem iteration_effect (base : BitVec 64) (s : State)
   simp [State.readReg64, State.writeReg64, State.setPState, State.advancePC, State.setPC,
     RegFile.read, RegFile.write]
   bv_decide
+
+/-- Return path from the loop head, with an output store and zero status. -/
+def finish (base : BitVec 64) (s : State) : State :=
+  [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 16,
+   .str .X64 .x3 (.Offset .x1 0), .moveWide .W64 .MOVZ .x0 0 0,
+   .ret .lr].foldl (fun state instruction => (program base).evalInst instruction state) s
+
+theorem finish_effect (base : BitVec 64) (s : State)
+    (done : (s.readReg64 .x2).toNat < 128)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    let t := finish base s
+    t.mem = s.mem.write64 (s.readReg64 .x1) (s.readReg64 .x3) ∧
+    t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [compare_effect]
+  have flags : ((s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC).pstate =
+      compareFlags (s.readReg64 .x2) 128 := rfl
+  rw [branch_effect _ _ (s.readReg64 .x2) flags]
+  simp only [done, if_true]
+  rw [store_effect]
+  · rw [zero_effect, return_effect]
+    simp [State.readReg64, State.writeReg64, State.setPState, State.advancePC,
+      State.setPC, State.setMem, RegFile.read, RegFile.write]
+  · simpa [State.readReg64, State.setPState, State.advancePC, State.setPC] using writable
+
+/-- Fuelled machine execution from a loop head. Exhaustion is observable as none. -/
+def runLoop (base : BitVec 64) : Nat → State → Option State
+  | 0, _ => none
+  | fuel + 1, s =>
+    if (s.readReg64 .x2).toNat < 128 then some (finish base s)
+    else runLoop base fuel (iteration base s)
+
+theorem runLoop_effect (base : BitVec 64) (fuel : Nat) (s : State)
+    (positive : 0 < fuel) (bound : (s.readReg64 .x2).toNat < 128 ^ fuel)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    ∃ final, runLoop base fuel s = some final ∧
+      final.mem = s.mem.write64 (s.readReg64 .x1)
+        (s.readReg64 .x3 + BitVec.ofNat 64 (lengthAux (s.readReg64 .x2).toNat fuel - 1)) ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = s.status := by
+  induction fuel generalizing s with
+  | zero => omega
+  | succ fuel ih =>
+    by_cases done : (s.readReg64 .x2).toNat < 128
+    · refine ⟨finish base s, ?_, ?_⟩
+      · simp [runLoop, done]
+      · have effect := finish_effect base s done writable
+        simpa [lengthAux, done] using effect
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have effect := iteration_effect base s more
+      have reduced : ((iteration base s).readReg64 .x2).toNat =
+          (s.readReg64 .x2).toNat / 128 := by
+        rw [effect.1]
+        simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+      have fuelPositive : 0 < fuel := by
+        cases fuel with
+        | zero => simp at bound; omega
+        | succ n => omega
+      have smaller : ((iteration base s).readReg64 .x2).toNat < 128 ^ fuel := by
+        rw [reduced]
+        apply (Nat.div_lt_iff_lt_mul (by decide : 0 < 128)).2
+        simpa [Nat.pow_succ, Nat.mul_comm] using bound
+      have writeNext : (iteration base s).mem.canWrite ((iteration base s).readReg64 .x1) 8 = true := by
+        simpa [effect.2.2.2.1, effect.2.2.2.2.2.1] using writable
+      obtain ⟨final, run, output, status, pc, sp, state⟩ := ih (iteration base s) fuelPositive smaller writeNext
+      refine ⟨final, ?_, ?_⟩
+      · simpa [runLoop, done] using run
+      · refine ⟨?_, status, ?_, ?_, ?_⟩
+        · rw [output, effect.2.2.2.1, effect.2.2.2.2.2.1, effect.2.1, reduced]
+          simp only [lengthAux, done, if_false]
+          have pos := lengthAux_pos fuel ((s.readReg64 .x2).toNat / 128) fuelPositive
+          have arith : 1 + lengthAux ((s.readReg64 .x2).toNat / 128) fuel - 1 =
+              1 + (lengthAux ((s.readReg64 .x2).toNat / 128) fuel - 1) := by omega
+          rw [arith, BitVec.ofNat_add]
+          simp [BitVec.add_assoc]
+        · simpa [effect.2.2.2.2.1] using pc
+        · simpa [effect.2.2.2.2.2.2.2.1] using sp
+        · simpa [effect.2.2.2.2.2.2.2.2] using state
+
+/-- Executes the decoded load and initialization, then the bounded loop. -/
+def invoke (base : BitVec 64) (s : State) : Option State :=
+  runLoop base 10 ((program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0)
+    ((program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s))
+
+/-- The ISA semantics executes the computation for every 64-bit input, producing
+    the length of the pinned EthLib encoder. This theorem describes instruction
+    evaluation; fetch/retirement and artifact identity are separate obligations. -/
+theorem invoke_effect (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    ∃ final, invoke base s = some final ∧
+      final.mem = s.mem.write64 (s.readReg64 .x1)
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))))) ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = s.status := by
+  unfold invoke
+  rw [load_effect base s readable, initialize_effect]
+  let initial := ((s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC.writeReg64 .x3 1).advancePC
+  change ∃ final, runLoop base 10 initial = some final ∧ _
+  have regs : initial.readReg64 .x2 = s.mem.read64 (s.readReg64 .x0) ∧
+      initial.readReg64 .x3 = 1 ∧ initial.readReg64 .x1 = s.readReg64 .x1 ∧
+      initial.readReg64 .lr = s.readReg64 .lr ∧ initial.mem = s.mem ∧
+      initial.sp = s.sp ∧ initial.status = s.status := by
+    simp [initial, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have bound : (initial.readReg64 .x2).toNat < 128 ^ 10 := by
+    have range := (initial.readReg64 .x2).isLt
+    omega
+  have allowed : initial.mem.canWrite (initial.readReg64 .x1) 8 = true := by
+    simpa [regs.2.2.1, regs.2.2.2.2.1] using writable
+  obtain ⟨final, run, output, status, pc, sp, state⟩ :=
+    runLoop_effect base 10 initial (by decide) bound allowed
+  refine ⟨final, run, ?_, status, ?_, ?_, ?_⟩
+  · rw [output, regs.2.2.1, regs.2.2.2.2.1, regs.2.1, regs.1]
+    rw [reference_eq_lengthAux]
+    have nonzero := lengthAux_pos 10 (s.mem.read64 (s.readReg64 .x0)).toNat (by decide)
+    change s.mem.write64 (s.readReg64 .x1)
+      (BitVec.ofNat 64 1 + BitVec.ofNat 64 (lengthAux (s.mem.read64 (s.readReg64 .x0)).toNat 10 - 1)) =
+      s.mem.write64 (s.readReg64 .x1) (BitVec.ofNat 64 (lengthAux (s.mem.read64 (s.readReg64 .x0)).toNat 10))
+    rw [← BitVec.ofNat_add]
+    have arith : 1 + (lengthAux (s.mem.read64 (s.readReg64 .x0)).toNat 10 - 1) =
+        lengthAux (s.mem.read64 (s.readReg64 .x0)).toNat 10 := by omega
+    rw [arith]
+  · simpa [regs.2.2.2.1] using pc
+  · simpa [regs.2.2.2.2.2.1] using sp
+  · simpa [regs.2.2.2.2.2.2] using state
 
 end Libp2p.VarintLength.ARM64

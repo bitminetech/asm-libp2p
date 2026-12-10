@@ -10,7 +10,8 @@ expected = {
     *(f'Libp2p.VarintLength.ARM64.{name}' for name in (
         'image_decode', 'load_effect', 'shift_effect', 'store_effect',
         'initialize_effect', 'zero_effect', 'return_effect', 'compare_carry',
-        'compare_effect', 'branch_effect', 'increment_effect', 'jump_effect', 'iteration_effect')),
+        'compare_effect', 'branch_effect', 'increment_effect', 'jump_effect', 'iteration_effect',
+        'finish_effect', 'runLoop_effect', 'invoke_effect')),
     *(f'Libp2p.VarintLength.X86_64.{name}' for name in (
         'image_decode', 'load_effect', 'initialize_effect', 'compare_effect',
         'branch_effect', 'shift_effect', 'increment_effect', 'jump_effect',
