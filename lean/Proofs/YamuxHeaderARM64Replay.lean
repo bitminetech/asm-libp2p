@@ -287,6 +287,134 @@ theorem idStore_ready {base : BitVec 64} {s : State}
       State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
       write8_canWrite, write16_canWrite]
 
+set_option maxHeartbeats 2000000 in
+theorem reverseLength_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (apart4 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart2 : ∀ i, i < 2 → ∀ j, j < 56 → s.readReg64 .x4 + 2 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 12 := by
+  intro k hk
+  by_cases small : k < 11
+  · exact idStore_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 apart4 apart2 apart0 apart1 k small
+  · have : k = 11 := by omega
+    subst k
+    have image := preserveImage_write32 (preserveImage_write16 (preserveImage (preserveImage loaded apart0 0) apart1
+      ((s.mem.read64 (s.readReg64 .x0)).truncate 8)) apart2
+      ((((rev16_64 (((s.mem.read64 (s.readReg64 .x1)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 16)) apart4
+      ((((rev32_64 (((s.mem.read64 (s.readReg64 .x2)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32)
+    simp_all (config := { maxSteps := 1000000 }) [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+      execLdr, execStr, execDataProc1, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.readSized, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+      State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
+      write8_canWrite, write16_canWrite]
+
+set_option maxHeartbeats 4000000 in
+theorem lengthStore_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true)
+    (apart8 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart4 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart2 : ∀ i, i < 2 → ∀ j, j < 56 → s.readReg64 .x4 + 2 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 13 := by
+  intro k hk
+  by_cases small : k < 12
+  · exact reverseLength_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 apart4 apart2 apart0 apart1 k small
+  · have : k = 12 := by omega
+    subst k
+    have image := preserveImage_write32 (preserveImage_write32 (preserveImage_write16 (preserveImage (preserveImage loaded apart0 0) apart1
+      ((s.mem.read64 (s.readReg64 .x0)).truncate 8)) apart2
+      ((((rev16_64 (((s.mem.read64 (s.readReg64 .x1)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 16)) apart4
+      ((((rev32_64 (((s.mem.read64 (s.readReg64 .x2)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32)) apart8
+      ((((rev32_64 (((s.mem.read64 (s.readReg64 .x3)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32)
+    simp_all (config := { maxSteps := 1000000 }) [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+      execLdr, execStr, execDataProc1, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.readSized, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+      State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
+      write8_canWrite, write16_canWrite, write32_canWrite]
+
+set_option maxHeartbeats 6000000 in
+theorem status_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true)
+    (apart8 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart4 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart2 : ∀ i, i < 2 → ∀ j, j < 56 → s.readReg64 .x4 + 2 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 14 := by
+  intro k hk
+  by_cases small : k < 13
+  · exact lengthStore_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 h8 apart8 apart4 apart2 apart0 apart1 k small
+  · have : k = 13 := by omega
+    subst k
+    have prev := lengthStore_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 h8 apart8 apart4 apart2 apart0 apart1 12 (by omega)
+    change ((program base).evalInst (.moveWide .W64 .MOVZ .x0 0 0) (executePrefix base s 12)).status = .Running ∧
+      HasImage base ((program base).evalInst (.moveWide .W64 .MOVZ .x0 0 0) (executePrefix base s 12)).mem ∧
+      ((program base).evalInst (.moveWide .W64 .MOVZ .x0 0 0) (executePrefix base s 12)).pc = base + BitVec.ofNat 64 (4 * 13)
+    rw [eval_status]
+    simp only [State.writeReg64, State.advancePC]
+    obtain ⟨hrun, himage, hpc⟩ := prev
+    exact ⟨hrun, himage, by rw [hpc]; simp [BitVec.add_assoc]⟩
+
+/-- Fourteen fetched instructions retire under the declared code separation. -/
+theorem executeCall_retires {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true)
+    (apart : ∀ i, i < 12 → ∀ j, j < 56 →
+      s.readReg64 .x4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    Retires (program base) 14 s (executeCall base s) := by
+  have a0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j := by
+    simpa using apart 0 (by omega)
+  have a1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j := by
+    simpa using apart 1 (by omega)
+  have a2 : ∀ i, i < 2 → ∀ j, j < 56 → s.readReg64 .x4 + 2 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    simpa [BitVec.add_assoc, ← BitVec.ofNat_add] using apart (2 + i) (by omega) j hj
+  have a4 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    simpa [BitVec.add_assoc, ← BitVec.ofNat_add] using apart (4 + i) (by omega) j hj
+  have a8 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    simpa [BitVec.add_assoc, ← BitVec.ofNat_add] using apart (8 + i) (by omega) j hj
+  rw [← executePrefix_complete]
+  exact replayPrefix (by decide) (status_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 h8 a8 a4 a2 a0 a1)
+
 /-- A disjoint contiguous write preserves every fetched instruction. -/
 theorem preserveImage_writeBytes {base pointer : BitVec 64} {m : Memory}
     (loaded : HasImage base m) (bytes : List (BitVec 8))
