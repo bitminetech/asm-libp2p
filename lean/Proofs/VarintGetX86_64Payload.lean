@@ -173,7 +173,8 @@ theorem payload_fields (s : Cpu) (byte : UInt8) (index : Nat) (fit : index < 9)
     p.regs.get .rcx = BitVec.ofNat 64 (7 * (index + 1)) ∧
     p.regs.get .r9 = s.regs.get .r9 ∧
     p.regs.get .rsi = s.regs.get .rsi ∧ p.regs.get .r11 = s.regs.get .r11 ∧
-    p.regs.get .rdi = s.regs.get .rdi ∧ p.regs.get .rdx = s.regs.get .rdx := by
+    p.regs.get .rdi = s.regs.get .rdi ∧ p.regs.get .rdx = s.regs.get .rdx ∧
+    p.regs.get .rsp = s.regs.get .rsp ∧ p.mem = s.mem ∧ p.ms = s.ms := by
   let t := maskPayload (copiedPayload s)
   let u := shifted t (shiftAmount t)
   have shiftReg : t.regs.get .rcx = s.regs.get .rcx := rfl
@@ -201,7 +202,7 @@ theorem payload_fields (s : Cpu) (byte : UInt8) (index : Nat) (fit : index < 9)
     unfold u
     rw [shifted_regs]
     rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, shifted_memory .., shifted_running ..⟩
   · change u.regs.get .r8 + u.regs.get .rax = _
     rw [accumulator, updated]
     rfl
@@ -231,5 +232,84 @@ theorem payload_fields (s : Cpu) (byte : UInt8) (index : Nat) (fit : index < 9)
     unfold u
     rw [shifted_regs]
     rfl
+  · change u.regs.get .rsp = _
+    unfold u
+    rw [shifted_regs]
+    rfl
+
+def beforeContinuation (s : Cpu) : Cpu :=
+  let t := maskPayload (copiedPayload s)
+  incrementShift (addPayload (shifted t (shiftAmount t)))
+
+theorem before_continuation_fields (s : Cpu) :
+    (beforeContinuation s).mem = s.mem ∧ (beforeContinuation s).ms = s.ms ∧
+      (beforeContinuation s).regs.get .r10 = s.regs.get .r10 := by
+  let t := maskPayload (copiedPayload s)
+  let u := shifted t (shiftAmount t)
+  refine ⟨shifted_memory .., shifted_running .., ?_⟩
+  change u.regs.get .r10 = _
+  unfold u
+  rw [shifted_regs]
+  rfl
+
+private theorem validRetarget (base : Val) (site : Site) (s : Cpu)
+    (other : Site) (valid : ValidAt base other s) :
+    ValidAt base site (s.setRip (base + BitVec.ofNat 64 offsets[site.val])) :=
+  ⟨valid.1, valid.2.1, rfl⟩
+
+private theorem setRip_twice (s : Cpu) (a b : Val) : (s.setRip a).setRip b = s.setRip b := rfl
+
+set_option maxHeartbeats 400000 in
+theorem payload_replay (base : Val) (s : Cpu) (atPayload : ValidAt base 11 s) (byte : UInt8)
+    (loaded : s.regs.get .r10 = byte.toBitVec.zeroExtend 64)
+    (canonicalLoop : canonical (base + 15) = true)
+    (canonicalFinish : canonical (base + 105) = true) :
+    let sites := if byte.toNat < 128 then payloadSites ++ [18] else payloadSites
+    ValidPath base sites s ∧
+      (replay sites s).1 = (payloadState s).setRip (if byte.toNat < 128 then base + 105 else base + 15) := by
+  obtain ⟨path, replayPrefix, valid⟩ := payload_prefix base s atPayload
+  have pc := valid.2.2
+  let t := beforeContinuation s
+  have state : payloadState s = testContinuation t := rfl
+  have branchPc : t.rip = base + 49 := by
+    have stepPc : t.rip + 7 = base + 56 := pc
+    have same : base + 49 + 7 = base + 56 := by rw [BitVec.add_assoc]; rfl
+    have same' := congrArg (fun target : Val => target - 7) (stepPc.trans same.symm)
+    simpa only [BitVec.add_sub_cancel] using same'
+  obtain ⟨_, running, byteReg⟩ := before_continuation_fields s
+  have branch := continuation_branch base t (running.trans atPayload.2.1) branchPc canonicalLoop
+  have test : Value.isZero .d (highBit t) = decide (byte.toNat < 128) := by
+    change Value.isZero .d (Value.trunc .d (Value.trunc .d (t.regs.get .r10) &&& 128)) = _
+    rw [byteReg, loaded, byte_continuation, UInt8.toNat_toBitVec]
+  have replayPayload : (replay payloadSites s).1 =
+      (payloadState s).setRip (if byte.toNat < 128 then base + 58 else base + 15) := by
+    have splitSites : payloadSites = payloadSites.take 6 ++ [17] := rfl
+    have appended := congrArg (fun sites => (replay sites s).1) splitSites
+    refine appended.trans ?_
+    simp only [replay_append, replayPrefix, replay]
+    simpa only [state, test, decide_eq_true_eq] using branch
+  have caseGoal :
+      if byte.toNat < 128 then
+        ValidPath base (payloadSites ++ [18]) s ∧
+          (replay (payloadSites ++ [18]) s).1 = (payloadState s).setRip (base + 105)
+      else ValidPath base payloadSites s ∧
+          (replay payloadSites s).1 = (payloadState s).setRip (base + 15) := by
+    by_cases done : byte.toNat < 128
+    · rw [if_pos done]
+      have replayDone : (replay payloadSites s).1 = (payloadState s).setRip (base + 58) :=
+        replayPayload.trans (congrArg (payloadState s).setRip (if_pos done))
+      have validNext : ValidAt base 18 (replay payloadSites s).1 := by
+        rw [replayDone]
+        exact validRetarget base 18 (payloadState s) 17 valid
+      refine ⟨(validPath_append base payloadSites [18] s).mpr ⟨path, validNext, trivial⟩, ?_⟩
+      have appended := congrArg Prod.fst (replay_append payloadSites [18] s)
+      exact appended.trans ((normal_terminator_jump base _ validNext canonicalFinish).trans
+        ((congrArg (fun st : Cpu => st.setRip (base + 105)) replayDone).trans
+          (setRip_twice (payloadState s) (base + 58) (base + 105))))
+    · rw [if_neg done]
+      exact ⟨path, replayPayload.trans (congrArg (payloadState s).setRip (if_neg done))⟩
+  by_cases done : byte.toNat < 128
+  · simpa only [done, if_pos] using caseGoal
+  · simpa only [done, if_false] using caseGoal
 
 end Libp2p.VarintGet.X86_64

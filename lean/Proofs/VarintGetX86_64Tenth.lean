@@ -129,7 +129,8 @@ theorem tenth_replay (base : Val) (s : Cpu) (valid : ValidAt base 19 s) (byte : 
         · decide
         · split <;> decide⟩ : Site).val] ∧
       next.mem = s.mem ∧ next.ms = none ∧
-      next.regs.get .r8 = s.regs.get .r8 ∧ next.regs.get .r9 = s.regs.get .r9 := by
+      next.regs.get .r8 = s.regs.get .r8 ∧ next.regs.get .r9 = s.regs.get .r9 ∧
+      next.regs.get .rdx = s.regs.get .rdx ∧ next.regs.get .rsp = s.regs.get .rsp := by
   obtain ⟨loaded, running, pc⟩ := valid
   have pc' : s.rip = base + 60 := pc
   have phase₀ : ValidAt base 19 s := ⟨loaded, running, pc⟩
@@ -142,7 +143,7 @@ theorem tenth_replay (base : Val) (s : Cpu) (valid : ValidAt base 19 s) (byte : 
   simp only [loadedByte, tenth_zero_value, decide_eq_true_eq] at step₁
   by_cases zero : byte = 0
   · simp only [tenthSites, tenthBranch, zero, if_pos, ValidPath, replay, step₀, step₁, and_true]
-    exact ⟨⟨phase₀, phase₁⟩, rfl, rfl, running, rfl, rfl⟩
+    exact ⟨⟨phase₀, phase₁⟩, rfl, rfl, running, rfl, rfl, rfl, rfl⟩
   · let t₂ := (testTenth s).setRip (base + 65)
     let t₃ := maskTenth t₂
     let t₄ := compareTenth t₃
@@ -182,11 +183,11 @@ theorem tenth_replay (base : Val) (s : Cpu) (valid : ValidAt base 19 s) (byte : 
       simp only [tenthSites, tenthBranch, zero, cont, if_false, if_pos, true_and,
         ValidPath, replay, step₀, step₁', step₂, step₃, step₄', step₅, step₆, and_true]
       refine ⟨⟨phase₀, phase₁, phase₂, phase₃, phase₄, phase₅, phase₆⟩, ?_⟩
-      split <;> exact ⟨rfl, rfl, running, rfl, rfl⟩
+      split <;> exact ⟨rfl, rfl, running, rfl, rfl, rfl, rfl⟩
     · have step₄' : stepAt 23 t₄ = t₄.setRip (base + 87) := by
         simpa only [cont, if_false] using step₄
       simp only [tenthSites, tenthBranch, zero, cont, if_false, false_and,
         ValidPath, replay, step₀, step₁', step₂, step₃, step₄', and_true]
-      exact ⟨⟨phase₀, phase₁, phase₂, phase₃, phase₄⟩, rfl, rfl, running, rfl, rfl⟩
+      exact ⟨⟨phase₀, phase₁, phase₂, phase₃, phase₄⟩, rfl, rfl, running, rfl, rfl, rfl, rfl⟩
 
 end Libp2p.VarintGet.X86_64

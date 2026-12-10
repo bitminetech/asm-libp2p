@@ -183,4 +183,82 @@ theorem read_replay (base : Val) (s : Cpu) (atRead : ValidAt base 7 s)
   · exact checked_branch _ _ target
   · rfl
 
+structure Access where
+  address : Val
+  width : Nat
+  written : Bool
+  deriving DecidableEq
+
+def Observation.accesses (event : Observation) : List Access :=
+  ((event.read.map fun (address, width) => ⟨address, width, false⟩).toList) ++
+    ((event.write.map fun (address, width) => ⟨address, width, true⟩).toList)
+
+def accesses (events : List Observation) : List Access := events.flatMap Observation.accesses
+
+theorem replay_pcs (base : Val) (sites : List Site) (s : Cpu)
+    (valid : ValidPath base sites s) :
+    (replay sites s).2.map Observation.pc =
+      sites.map (fun site => base + BitVec.ofNat 64 offsets[site.val]) := by
+  induction sites generalizing s with
+  | nil => rfl
+  | cons site rest ih =>
+    obtain ⟨⟨_, _, pc⟩, tail⟩ := valid
+    have eventPc : (eventAt site s).pc = s.rip := by
+      unfold eventAt observe
+      split <;> rfl
+    simp only [replay, List.map_cons, eventPc, pc, ih _ tail]
+
+theorem replay_widths (sites : List Site) (s : Cpu) :
+    (replay sites s).2.map Observation.width = sites.map (fun site => instructions[site.val].len) := by
+  induction sites generalizing s with
+  | nil => rfl
+  | cons site rest ih =>
+    have eventWidth : (eventAt site s).width = instructions[site.val].len := by
+      unfold eventAt observe
+      split <;> rfl
+    simp only [replay, List.map_cons, eventWidth, ih]
+
+theorem read_accesses (s : Cpu) :
+    accesses (replay readSites s).2 = [⟨s.regs.get .rdi + s.regs.get .r9, 1, false⟩] := by
+  change [Access.mk (s.regs.get .rdi + (s.regs.get .r9 * 1#64) + 0#64) 1 false] = _
+  rw [BitVec.mul_one, BitVec.add_zero]
+
+theorem loaded_byte (s : Cpu) :
+    loadedByte s = (s.mem.read (s.regs.get .rdi + s.regs.get .r9)).zeroExtend 64 := by
+  change Value.trunc .b ((0#64 <<< 8) ||| (s.mem.read _).setWidth 64) = _
+  suffices ∀ byte : BitVec 8,
+    Value.trunc .b ((0#64 <<< 8) ||| byte.setWidth 64) = byte.zeroExtend 64 from this _
+  decide +kernel
+
+theorem entry_fields (s : Cpu) :
+    (loopStart s).regs.get .rdi = s.regs.get .rdi ∧
+    (loopStart s).regs.get .rdx = s.regs.get .rdx ∧
+    (loopStart s).regs.get .rsi = s.mem.readSize .q (s.regs.get .rsi) ∧
+    (loopStart s).regs.get .r11 = s.mem.readSize .q (s.regs.get .rsi + 8) ∧
+    (loopStart s).regs.get .r8 = 0 ∧ (loopStart s).regs.get .r9 = 0 ∧
+    (loopStart s).regs.get .rcx = 0 ∧
+    (loopStart s).regs.get .rsp = s.regs.get .rsp ∧
+    (loopStart s).mem = s.mem ∧ (loopStart s).ms = s.ms ∧ (loopStart s).rip = s.rip + 15 := by
+  refine ⟨rfl, rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  · change s.mem.readSize .q (s.regs.get .rsi + 0#64) = _
+    rw [BitVec.add_zero]
+  · change s.rip + 4 + 3 + 3 + 3 + 2 = _
+    simp only [BitVec.add_assoc]
+    rfl
+
+theorem read_fields (s : Cpu) (target : Val) :
+    let next := (comparedIndex s).setRip target
+    next.regs.get .r10 = loadedByte s ∧ next.regs.get .r9 = s.regs.get .r9 + 1 ∧
+    next.regs.get .r8 = s.regs.get .r8 ∧ next.regs.get .r11 = s.regs.get .r11 ∧
+    next.regs.get .rcx = s.regs.get .rcx ∧ next.regs.get .rsi = s.regs.get .rsi ∧
+    next.regs.get .rdi = s.regs.get .rdi ∧ next.regs.get .rdx = s.regs.get .rdx ∧
+    next.regs.get .rsp = s.regs.get .rsp ∧
+    next.mem = s.mem ∧ next.ms = s.ms ∧ next.rip = target := by
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  rw [loaded_byte]
+  change Value.trunc .d (loadedByte s) = _
+  rw [loaded_byte]
+  suffices ∀ b : BitVec 8, Value.trunc .d (b.zeroExtend 64) = b.zeroExtend 64 from this _
+  decide +kernel
+
 end Libp2p.VarintGet.X86_64
