@@ -1,7 +1,7 @@
 import Proofs.YamuxHeaderARM64Ambient
 import Proofs.YamuxHeaderARM64Registers
 import Proofs.YamuxHeaderX86_64Concurrency
-import Proofs.YamuxHeaderRISCV64Output
+import Proofs.YamuxHeaderRISCV64Concurrency
 
 #print axioms Libp2p.YamuxHeader.ARM64.invocation_concurrent_refines
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_ambient
@@ -22,6 +22,10 @@ import Proofs.YamuxHeaderRISCV64Output
 #print axioms Libp2p.YamuxHeader.X86_64.indexed_invocation_refines_disjoint
 #print axioms Libp2p.YamuxHeader.X86_64.indexed_callee_saved
 #print axioms Libp2p.YamuxHeader.X86_64.indexed_memory_frame
+#print axioms Libp2p.YamuxHeader.RISCV64.load_0_peer
+#print axioms Libp2p.YamuxHeader.RISCV64.shift_6_peer
+#print axioms Libp2p.YamuxHeader.RISCV64.store_22_peer
+#print axioms Libp2p.YamuxHeader.RISCV64.return_peer
 #print axioms Libp2p.YamuxHeader.RISCV64.invocation_refines
 #print axioms Libp2p.YamuxHeader.RISCV64.expectedBytes_eq_reference
 #print axioms Libp2p.YamuxHeader.RISCV64.decode_image_profile
