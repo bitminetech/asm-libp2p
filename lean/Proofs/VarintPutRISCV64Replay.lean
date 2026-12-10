@@ -1147,45 +1147,4 @@ theorem actual_execution_reference {p : Placement} {s : Machine} {base input out
   apply patchOutput_mem_congr
   rfl
 
-/-- The generated Sail dispatcher either executes the scalar handler directly
-    or expands the compressed instruction into that same handler. -/
-theorem execute_site_shape {site : Site} (member : site ∈ sites) :
-    execute site.instr = executeScalar (Libp2p.VarintPut.RISCV64.lower site.instr) ∨
-      execute site.instr = pure (.ExecuteAs (Libp2p.VarintPut.RISCV64.lower site.instr)) := by
-  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    first | exact Or.inl rfl | exact Or.inr rfl
-
-theorem execute_scalar_site {site : Site} (member : site ∈ sites) :
-    execute (Libp2p.VarintPut.RISCV64.lower site.instr) = executeScalar (Libp2p.VarintPut.RISCV64.lower site.instr) := by
-  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
-
-noncomputable def sailDispatch (inst : instruction) : SailM ExecutionResult := do
-  match ← execute inst with
-  | .ExecuteAs other => execute other
-  | result => pure result
-
-private theorem dispatch_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
-    ((a >>= k : SailM β).run m) = match a.run m with
-    | .ok v m' => (k v).run m'
-    | .error e m' => .error e m' := by
-  simp only [EStateM.run, Bind.bind, EStateM.bind]
-  cases a m <;> rfl
-
-/-- A successful leaf handler agrees with the generated Sail execute dispatcher. -/
-theorem dispatch_site_success {site : Site} (member : site ∈ sites) {s updated : Machine}
-    (handler : (executeScalar (Libp2p.VarintPut.RISCV64.lower site.instr)).run s =
-      .ok (.Retire_Success ()) updated) :
-    (sailDispatch site.instr).run s = .ok (.Retire_Success ()) updated := by
-  unfold sailDispatch
-  rw [dispatch_bind]
-  rcases execute_site_shape member with direct | compressed
-  · rw [direct, handler]
-    rfl
-  · rw [compressed]
-    simp only [EStateM.run, Pure.pure, EStateM.pure]
-    rw [execute_scalar_site member]
-    exact handler
-
 end Libp2p.VarintPut.RISCV64
