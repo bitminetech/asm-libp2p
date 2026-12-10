@@ -1,0 +1,17 @@
+import Proofs.YamuxHeaderARM64Invocation
+import Proofs.YamuxHeaderARM64Registers
+import Proofs.YamuxHeaderX86_64Replay
+import Proofs.YamuxHeaderRISCV64RAM
+
+#print axioms Libp2p.YamuxHeader.ARM64.invocation_refines
+#print axioms Libp2p.YamuxHeader.ARM64.executeCall_preserves_register
+#print axioms Libp2p.YamuxHeader.ARM64.executeCall_auxiliary_state
+#print axioms Libp2p.YamuxHeader.X86_64.indexed_invocation_refines_disjoint
+#print axioms Libp2p.YamuxHeader.X86_64.indexed_callee_saved
+#print axioms Libp2p.YamuxHeader.X86_64.indexed_memory_frame
+#print axioms Libp2p.YamuxHeader.RISCV64.decode_image_profile
+#print axioms Libp2p.YamuxHeader.RISCV64.fetch_site
+#print axioms Libp2p.YamuxHeader.RISCV64.return_fetched
+#print axioms Libp2p.YamuxHeader.RISCV64.input_vmem_from_RAM_10
+#print axioms Libp2p.YamuxHeader.RISCV64.output_vmem_from_RAM
+#print axioms Libp2p.YamuxHeader.RISCV64.store_from_RAM_22
