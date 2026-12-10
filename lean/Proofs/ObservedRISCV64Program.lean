@@ -25,7 +25,7 @@ private theorem next_location (base : Address) (i j : Fin sites.length)
   unfold sequentialTarget sitePC
   rw [address_offset, difference]
 
-private def clearMem (p : Placement) (s : Machine) (out : Address) :=
+def clearMem (p : Placement) (s : Machine) (out : Address) :=
   patchWord (patchWord (patchWord s (p.physical (out + 8#64)) 0)
     (p.physical (out + 16#64)) 0) (p.physical (out + 24#64)) 0
 
