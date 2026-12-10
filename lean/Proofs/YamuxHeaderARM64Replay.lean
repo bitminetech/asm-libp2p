@@ -228,6 +228,65 @@ theorem flagsStore_ready {base : BitVec 64} {s : State}
       State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
       write8_canWrite]
 
+set_option maxHeartbeats 2000000 in
+theorem reverseId_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (apart2 : ∀ i, i < 2 → ∀ j, j < 56 → s.readReg64 .x4 + 2 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 10 := by
+  intro k hk
+  by_cases small : k < 9
+  · exact flagsStore_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 apart2 apart0 apart1 k small
+  · have : k = 9 := by omega
+    subst k
+    have image := preserveImage_write16 (preserveImage (preserveImage loaded apart0 0) apart1
+      ((s.mem.read64 (s.readReg64 .x0)).truncate 8)) apart2
+      ((((rev16_64 (((s.mem.read64 (s.readReg64 .x1)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 16)
+    simp_all (config := { maxSteps := 1000000 }) [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+      execLdr, execStr, execDataProc1, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.readSized, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+      State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
+      write8_canWrite]
+
+set_option maxHeartbeats 2000000 in
+theorem idStore_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (apart4 : ∀ i, i < 4 → ∀ j, j < 56 → s.readReg64 .x4 + 4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart2 : ∀ i, i < 2 → ∀ j, j < 56 → s.readReg64 .x4 + 2 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (apart0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 11 := by
+  intro k hk
+  by_cases small : k < 10
+  · exact reverseId_ready running loaded pc r0 r1 r2 r3 h0 h1 h2 apart2 apart0 apart1 k small
+  · have : k = 10 := by omega
+    subst k
+    have image := preserveImage_write32 (preserveImage_write16 (preserveImage (preserveImage loaded apart0 0) apart1
+      ((s.mem.read64 (s.readReg64 .x0)).truncate 8)) apart2
+      ((((rev16_64 (((s.mem.read64 (s.readReg64 .x1)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 16)) apart4
+      ((((rev32_64 (((s.mem.read64 (s.readReg64 .x2)).truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32)
+    simp_all (config := { maxSteps := 1000000 }) [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+      execLdr, execStr, execDataProc1, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.readSized, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+      State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
+      write8_canWrite, write16_canWrite]
+
 /-- A disjoint contiguous write preserves every fetched instruction. -/
 theorem preserveImage_writeBytes {base pointer : BitVec 64} {m : Memory}
     (loaded : HasImage base m) (bytes : List (BitVec 8))
