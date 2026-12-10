@@ -6,8 +6,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 
-from varint_put_linked_image import ROOT, TARGETS, check_x86_disassembly, linked_address, text_bytes
+shared = runpy.run_path(str(Path(__file__).with_name('varint_put_linked_image.py')))
+ROOT, TARGETS = shared['ROOT'], shared['TARGETS']
+check_x86_disassembly = shared['check_x86_disassembly']
+linked_address, text_bytes = shared['linked_address'], shared['text_bytes']
 
 
 SYMBOL = 'libp2p_observed'
@@ -72,13 +76,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('target', choices=TARGETS)
     parser.add_argument('--runner', type=Path)
-    parser.add_argument('--model-root', type=Path, default=ROOT)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--model-root', type=Path, default=ROOT)
+    source.add_argument('--model', type=Path, help='Image exported by the pinned Lean checker')
     parser.add_argument('--objdump', default='llvm-objdump')
     parser.add_argument('--nm', default='llvm-nm')
     args = parser.parse_args()
     os_name, isa = args.target.split('-', 1)
     runner = args.runner or ROOT / 'build' / args.target / ('runner.exe' if os_name == 'windows' else 'runner')
-    expected = model_image(args.model_root, isa)
+    if args.model:
+        model = json.loads(args.model.read_text())
+        if model['target'] != isa:
+            raise ValueError(f'{args.target}: model ISA does not match')
+        expected = bytes(model['bytes'])
+    else:
+        expected = model_image(args.model_root, isa)
     address = linked_address(runner, args.target, len(expected), args.nm, SYMBOL)
     actual = text_bytes(runner, address, len(expected), args.objdump)
     if actual != expected:

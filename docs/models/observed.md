@@ -21,7 +21,8 @@ wire format](../reference/identify.md#function-libp2p_observed).
   The proof fetches the inspected image through the pinned ARM64 model and
   proves the first return, equality of all 32 result bytes, and the memory
   frame outside those bytes and preservation of registers outside the declared
-  clobber list. Its entry
+  clobber list. The [scheduling proof](../../lean/Proofs/ObservedARM64Locality.lean)
+  checks disjoint peer byte stores at every instruction boundary. Its entry
   assumptions include executable image bytes, readable inputs, a writable
   output, and a return address outside the function.
 - [x86-64 model](../../lean/Models/ObservedX86_64.lean) and
@@ -31,12 +32,16 @@ wire format](../reference/identify.md#function-libp2p_observed).
   first return through the saved stack word, status, the register frame, all
   32 reference output bytes, and the memory frame outside the output. Its
   entry assumptions include canonical control targets and separation of the
-  output from the image and saved return word.
+  output from the image and saved return word. The
+  [scheduling proof](../../lean/Proofs/ObservedX86_64Locality.lean) preserves the
+  first return and reference result under disjoint peer byte stores.
 - [RISC-V model](../../lean/Models/ObservedRISCV64.lean). The model connects the
   linked byte encodings to the pinned Sail decoder. The [fetch and retirement
   bridge](../../lean/Proofs/ObservedRISCV64.lean) binds each site to live memory
-  and the Sail instruction handler. Function-level RISC-V execution refinement
-  is pending.
+  and the Sail instruction handler. The
+  [function proof](../../lean/Proofs/ObservedRISCV64Output.lean) proves bounded
+  first return and the status, frame and exact 32 bytes. Finite schedules use
+  ordinary physical writes outside the fetched and borrowed regions.
 - The [linked-image checker](../../tests/verify/observed_linked_image.py) checks
   exact symbol bytes for the seven targets and also compares all 44 x86-64
   instruction forms against the linked runner disassembly.
@@ -46,4 +51,18 @@ wire format](../reference/identify.md#function-libp2p_observed).
 
 [Direct Linux vectors](../../tests/runner/observed.c) exercise all four
 family and transport combinations with canaries and output padding checks.
-Section 8 receipts remain pending.
+The [pinned checker](../../tests/verification/check-observed-pinned.py)
+builds the approved Lean sources in an isolated verifier checkout, audits the
+candidate theorem and exports the reviewed model bytes. The
+[receipt workflow](../../.github/workflows/observed-equal.yml) binds those
+bytes to the local symbol in each linked runner. The checker trusts
+`llvm-objdump`, `llvm-nm`, the platform linker and the Mach-O link map for
+artifact extraction. The symbol is a scalar leaf with no veneers or external
+call targets in the recorded images. Runtime loading and binding, independent
+allocation and lifetime of the aligned caller buffers, and the native stack
+or link-register return boundary are caller and platform obligations.
+
+The timing claim is for ordinary scalar integer instructions and the
+architectural access/branch profile. It assumes data-independent latency for
+the admitted integer forms within this profile. The invocation, its public
+arguments, and publication of the canonical result are caller obligations.

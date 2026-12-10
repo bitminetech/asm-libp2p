@@ -67,6 +67,15 @@ The Lean adapter uses `Multiformats.Multiaddr.toBytes` from
 `etheorem/leanp2p@f7ea7f1969a086f0ff0e77dc05e269d08cc42043` for the wire bytes
 in the fixed output. See the [reference adapter](../../lean/Reference/Observed.lean).
 
+### Proof
+
+The Section 8 proof ID is `equal`. The target profiles are Linux, Windows and
+macOS on [ARM64](../../lean/Requirements/ObservedARM64Equal.lean) and
+[x86-64](../../lean/Requirements/ObservedX86_64Equal.lean), and ordinary user
+RAM on Linux [RISC-V](../../lean/Requirements/ObservedRISCV64Equal.lean).
+The common core entry uses the platform loader and calling convention.
+The [model inventory](../models/observed.md) records the trusted boundary.
+
 ## Function `libp2p_identify`
 
 Writes the Identify message on a stream the peer opened, then closes it.
