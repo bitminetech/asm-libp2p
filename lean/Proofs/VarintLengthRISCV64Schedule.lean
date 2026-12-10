@@ -219,4 +219,43 @@ theorem Frame.loop_local (fuel : Nat) {p : Placement} {s t : Machine} {base inpu
       exact patchWord_mem_congr next t (p.physical outputAddr) _ nextMem
 
 
+/-- Full fetched RISC-V invocation refines the pinned EthLib reference. -/
+theorem invoke_local {p : Placement} {s : Machine} {base input outputAddr target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inputReg : s.regs.get? .x10 = some input) (outReg : s.regs.get? .x11 = some outputAddr)
+    (linkReg : s.regs.get? .x1 = some target) (alignedInput : input.toNat % 8 = 0)
+    (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
+    (loan : ∃ r ∈ inputs, Span r input 8) (inside : Span output outputAddr 8) :
+    ∃ u trace, ClosedReplay base (PeerSafe p base input outputAddr) s trace u ∧
+      trace = callTrace base input outputAddr (mappedBytes (p.view s) input 8) ∧
+      trace.length ≤ 43 ∧ Frame p output s u ∧
+      u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
+      u.mem = (patchWord s (p.physical outputAddr) (BitVec.ofNat 64
+        (reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))))).mem := by
+  let value := mappedBytes (p.view s) input 8
+  have bound : value.toNat < 128 ^ 10 := by
+    have range := value.isLt
+    omega
+  obtain ⟨t, headTrace, entryRun, headEq, headSize, frame, v, c, threshold, loopPC, mem⟩ :=
+    enter_local (outAddr := outputAddr) boundary valid loaded even pc inputReg alignedInput loan
+  obtain ⟨u, tail, body, tailEq, tailSize, finalFrame, status, ret, result⟩ :=
+    frame.loop_local (input := input) 10 boundary valid loaded even value 1#64 (by decide) bound loopPC v c threshold
+      outReg linkReg alignedOut alignedLink inside
+  refine ⟨u, headTrace ++ tail, entryRun.trans body, ?_, by simp [headSize]; omega, finalFrame, status, ret, ?_⟩
+  · rw [headEq, tailEq]
+    simp [callTrace, reference_eq_lengthAux, value, List.append_assoc]
+  rw [result]
+  rw [reference_eq_lengthAux]
+  have pos := lengthAux_pos 10 value.toNat (by decide)
+  have arith : 1 + (lengthAux value.toNat 10 - 1) = lengthAux value.toNat 10 := by omega
+  have count : 1#64 + BitVec.ofNat 64 (lengthAux value.toNat 10 - 1) =
+      BitVec.ofNat 64 (lengthAux value.toNat 10) := by
+    rw [← BitVec.ofNat_add, arith]
+  rw [count]
+  exact patchWord_mem_congr t s (p.physical outputAddr) _ mem
+
+
 end Libp2p.VarintLength.RISCV64
