@@ -219,4 +219,39 @@ theorem invocation_peer_schedule {base : BitVec 64} {s : State}
   intro slots size code data
   exact retires_schedule run slots size code data
 
+/-- The observation list is fixed by the actual intermediate CPU states. -/
+def prefixTrace (base : BitVec 64) (s : State) : Nat → List Access
+  | 0 => []
+  | n + 1 => prefixTrace base s n ++
+      [observe (executePrefix base s n) (instructions[n]?.getD (.ret .lr))]
+
+theorem prefixTrace_length (base : BitVec 64) (s : State) (n : Nat) :
+    (prefixTrace base s n).length = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [prefixTrace, ih]
+
+theorem observed_prefix_trace {base : BitVec 64} {s : State} {n : Nat}
+    (bound : n ≤ words.length) (ready : PrefixReady base s n) (grants : PrefixGrants base s n) :
+    ObservedRetires (program base) (prefixTrace base s n) s (executePrefix base s n) := by
+  induction n with
+  | zero => exact .done _
+  | succ n ih =>
+    have boundN : n < words.length := by omega
+    have boundI : n < instructions.length := by simpa [words, instructions] using boundN
+    have before : PrefixReady base s n := fun k hk => ready k (by omega)
+    have grantsBefore : PrefixGrants base s n := fun k hk => grants k (by omega)
+    have previous := ih (by omega) before grantsBefore
+    obtain ⟨running, loaded, pc⟩ := ready n (by omega)
+    have fetched := fetch_instruction loaded ⟨n, boundN⟩
+    have leaf : instructions[n]?.getD (.ret .lr) ∈ instructions := by
+      rw [List.getElem?_eq_getElem boundI]
+      exact List.getElem_mem boundI
+    have next : ObservedStep (program base) (executePrefix base s n)
+        ((program base).evalInst (instructions[n]?.getD (.ret .lr)) (executePrefix base s n))
+        (observe (executePrefix base s n) (instructions[n]?.getD (.ret .lr))) := by
+      apply ObservedStep.exec running _ leaf (grants n (by omega))
+      simpa only [pc, List.getElem?_eq_getElem boundI, Option.getD_some] using fetched
+    exact previous.append (.next next (.done _))
+
 end Libp2p.YamuxHeader.ARM64
