@@ -412,4 +412,88 @@ theorem store_from_RAM_22 {mapping : LinuxMapping} {s : Machine} {base address p
     exact read_put s .nextPC _
   exact store_fetched_22 value image even compressed landing atPC word lower higher known write next
 
+/-- A fetched input load reads its word from an ordinary Linux RAM loan. -/
+theorem load_from_RAM_0 {mapping : LinuxMapping} {s : Machine} {base address : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 0))
+    (word : OrdinaryRead mapping s (sitePC base 0) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 0) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 0 + 2#64) 2 (.InstructionFetch ()))
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : (prepared base 0 s).regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (prepared base 0 s).regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run (prepared base 0 s) = .ok mode (prepared base 0 s))
+    (ram : OrdinaryRead mapping (prepared base 0 s) address 8 (.Load .Data)) (aligned : address.toNat % 8 = 0)
+    (pointer : (prepared base 0 s).regs.get? .x10 = some address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run (prepared base 0 s) =
+      .ok (.Virtaddr address) (prepared base 0 s)) :
+    Replay base s [siteAt 0] (writeAdvanced base 0 s .x5 (mappedBytes mapping address 8)) := by
+  apply load_fetched_0 (mappedBytes mapping address 8) image even compressed landing atPC word lower higher
+  exact input_vmem_from_RAM_10 status mode atStatus mp user translateMode ram aligned pointer unmasked
+
+/-- A fetched input load reads its word from an ordinary Linux RAM loan. -/
+theorem load_from_RAM_1 {mapping : LinuxMapping} {s : Machine} {base address : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 1))
+    (word : OrdinaryRead mapping s (sitePC base 1) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 1) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 1 + 2#64) 2 (.InstructionFetch ()))
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : (prepared base 1 s).regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (prepared base 1 s).regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run (prepared base 1 s) = .ok mode (prepared base 1 s))
+    (ram : OrdinaryRead mapping (prepared base 1 s) address 8 (.Load .Data)) (aligned : address.toNat % 8 = 0)
+    (pointer : (prepared base 1 s).regs.get? .x11 = some address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run (prepared base 1 s) =
+      .ok (.Virtaddr address) (prepared base 1 s)) :
+    Replay base s [siteAt 1] (writeAdvanced base 1 s .x6 (mappedBytes mapping address 8)) := by
+  apply load_fetched_1 (mappedBytes mapping address 8) image even compressed landing atPC word lower higher
+  exact input_vmem_from_RAM_11 status mode atStatus mp user translateMode ram aligned pointer unmasked
+
+/-- A fetched input load reads its word from an ordinary Linux RAM loan. -/
+theorem load_from_RAM_2 {mapping : LinuxMapping} {s : Machine} {base address : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 2))
+    (word : OrdinaryRead mapping s (sitePC base 2) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 2) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 2 + 2#64) 2 (.InstructionFetch ()))
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : (prepared base 2 s).regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (prepared base 2 s).regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run (prepared base 2 s) = .ok mode (prepared base 2 s))
+    (ram : OrdinaryRead mapping (prepared base 2 s) address 8 (.Load .Data)) (aligned : address.toNat % 8 = 0)
+    (pointer : (prepared base 2 s).regs.get? .x12 = some address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run (prepared base 2 s) =
+      .ok (.Virtaddr address) (prepared base 2 s)) :
+    Replay base s [siteAt 2] (writeAdvanced base 2 s .x7 (mappedBytes mapping address 8)) := by
+  apply load_fetched_2 (mappedBytes mapping address 8) image even compressed landing atPC word lower higher
+  exact input_vmem_from_RAM_12 status mode atStatus mp user translateMode ram aligned pointer unmasked
+
+/-- A fetched input load reads its word from an ordinary Linux RAM loan. -/
+theorem load_from_RAM_3 {mapping : LinuxMapping} {s : Machine} {base address : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 3))
+    (word : OrdinaryRead mapping s (sitePC base 3) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 3) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 3 + 2#64) 2 (.InstructionFetch ()))
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : (prepared base 3 s).regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (prepared base 3 s).regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run (prepared base 3 s) = .ok mode (prepared base 3 s))
+    (ram : OrdinaryRead mapping (prepared base 3 s) address 8 (.Load .Data)) (aligned : address.toNat % 8 = 0)
+    (pointer : (prepared base 3 s).regs.get? .x13 = some address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run (prepared base 3 s) =
+      .ok (.Virtaddr address) (prepared base 3 s)) :
+    Replay base s [siteAt 3] (writeAdvanced base 3 s .x28 (mappedBytes mapping address 8)) := by
+  apply load_fetched_3 (mappedBytes mapping address 8) image even compressed landing atPC word lower higher
+  exact input_vmem_from_RAM_13 status mode atStatus mp user translateMode ram aligned pointer unmasked
+
 end Libp2p.YamuxHeader.RISCV64
