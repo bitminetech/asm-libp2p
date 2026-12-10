@@ -815,4 +815,54 @@ theorem patchByte_commute_peers (s : Machine) (physical : Address) (value : BitV
       applyPeerWrites (patchByte (patchByte s physical value) w.1 w.2) rest
     rw [ih _ tail, patchByte_commute s w.1 physical w.2 value head]
 
+theorem store_continued_closed {p : Placement} {s : Machine} {base input out cursor value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 7))
+    (pointer : (prepared base 7 s).regs.get? .x13 = some cursor)
+    (known : (prepared base 7 s).regs.get? .x10 = some value)
+    (inside : output.Contains cursor) (slot : ∃ i, i < 24 ∧ cursor = out + BitVec.ofNat 64 i) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 7]
+      (put (patchByte (prepared base 7 s) (p.physical cursor) (value.truncate 8))
+        .PC (sequentialTarget base 7)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have reg : (prepared base 7 (applyPeerWrites s writes)).regs.get? .x10 = some value := by
+    simpa [prepared_peers, applyPeerWrites_regs] using known
+  have run := (Frame.refl p output (applyPeerWrites s writes)).store_continued b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using pointer) (read_x10 _ _ reg) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical cursor := by
+    obtain ⟨i, hi, eq⟩ := slot
+    intro w hw
+    rw [eq]
+    exact (safe w hw).2.2.2 i hi
+  simpa only [prepared_peers, patchByte_commute_peers _ _ _ _ apart, put_peers] using run.1
+
+theorem store_terminal_closed {p : Placement} {s : Machine} {base input out cursor value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 11))
+    (pointer : (prepared base 11 s).regs.get? .x13 = some cursor)
+    (known : (prepared base 11 s).regs.get? .x12 = some value)
+    (inside : output.Contains cursor) (slot : ∃ i, i < 24 ∧ cursor = out + BitVec.ofNat 64 i) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 11]
+      (put (patchByte (prepared base 11 s) (p.physical cursor) (value.truncate 8))
+        .PC (sequentialTarget base 11)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have reg : (prepared base 11 (applyPeerWrites s writes)).regs.get? .x12 = some value := by
+    simpa [prepared_peers, applyPeerWrites_regs] using known
+  have run := (Frame.refl p output (applyPeerWrites s writes)).store_terminal b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using pointer) (read_x12 _ _ reg) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical cursor := by
+    obtain ⟨i, hi, eq⟩ := slot
+    intro w hw
+    rw [eq]
+    exact (safe w hw).2.2.2 i hi
+  simpa only [prepared_peers, patchByte_commute_peers _ _ _ _ apart, put_peers] using run.1
+
 end Libp2p.VarintPut.RISCV64
