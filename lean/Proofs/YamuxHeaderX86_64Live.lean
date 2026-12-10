@@ -344,6 +344,22 @@ theorem prefix_public_registers {base : Val} {s : Cpu} (running : s.ms = none)
       current.2.2.1.trans prior.2.2.1, current.2.2.2.1.trans prior.2.2.2.1,
       current.2.2.2.2.trans prior.2.2.2.2⟩
 
+theorem fourth_input_pointer {base : Val} {s : Cpu} (running : s.ms = none)
+    (pc : s.rip = base) : (executePrefix s 3).regs.rcx = s.regs.rcx := by
+  have h0 := (load_r9_effect s running).1
+  have h1 := (load_r10_effect (executePrefix s 1) ((all_ready running pc 1 (by omega)).1)).1
+  have h2 := (load_r11_effect (executePrefix s 2) ((all_ready running pc 2 (by omega)).1)).1
+  have e1 : (executePrefix s 1).regs.rcx = s.regs.rcx := by
+    change (step ⟨.mov .q (.reg .r9) (.mem { base := some .rdi }), 3⟩ s).regs.rcx = s.regs.rcx
+    rw [h0]
+  have e2 : (executePrefix s 2).regs.rcx = (executePrefix s 1).regs.rcx := by
+    change (step ⟨.mov .q (.reg .r10) (.mem { base := some .rsi }), 3⟩ (executePrefix s 1)).regs.rcx = _
+    rw [h1]
+  have e3 : (executePrefix s 3).regs.rcx = (executePrefix s 2).regs.rcx := by
+    change (step ⟨.mov .q (.reg .r11) (.mem { base := some .rdx }), 3⟩ (executePrefix s 2)).regs.rcx = _
+    rw [h2]
+  exact e3.trans (e2.trans e1)
+
 /-- At every fetched boundary, the modeled instruction address depends only
 on the public code base, even when the input values differ. This statement
 covers control flow; data-access traces require a separate model. -/
