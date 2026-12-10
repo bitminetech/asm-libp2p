@@ -155,6 +155,21 @@ private theorem landing_pads_disabled (m : Machine) (profile : DecodeProfile m) 
   rw [currentlyEnabled.eq_def]
   simp [run_map, csr, mlpe, run_read m .cur_privilege .Machine profile.privilege, hartSupports]
 
+/-- Scalar relative jumps follow the sign-extended immediate from the current PC. -/
+theorem execute_relative_jump (s : Machine) (current next target : BitVec 64) (imm : BitVec 21)
+    (atPC : s.regs.get? .PC = some current) (atNext : s.regs.get? .nextPC = some next)
+    (destination : current + sign_extend (m := 64) imm = target)
+    (aligned : Sail.BitVec.access target 0 = 0#1) (profile : DecodeProfile s) :
+    (execute_JAL imm (.Regidx 0)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have nr : (get_next_pc ()).run s = .ok next s := run_read s .nextPC next atNext
+  have jump : (jump_to (current + sign_extend (m := 64) imm)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC target) := by
+    rw [destination]
+    exact permit_jump s target aligned (zca_enabled s profile)
+  simp only [execute_JAL, run_bind, run_pure, nr, run_read s .PC current atPC, jump]
+  rfl
+
 /-- The compressed return follows the aligned link register. -/
 theorem execute_return (s : Machine) (target next : BitVec 64)
     (atLink : s.regs.get? .x1 = some target) (atNext : s.regs.get? .nextPC = some next)
