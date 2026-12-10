@@ -122,10 +122,16 @@ def verify(args, root):
         if source.is_dir():
             shutil.copytree(source, target, ignore=shutil.ignore_patterns('NoiseNonce*'))
     candidate_source = root / 'candidate'
-    work = sandbox + ['-w', str(root), '-v', f'{root}:{root}:rw', '-v', f'{args.trusted}:{args.trusted}:ro',
-                      '-v', f'{lean.parent.parent}:{lean.parent.parent}:ro', image, 'env',
-                      f'LEAN_PATH={modules}:{baseline}', f'PATH={lean.parent}:/usr/bin:/bin',
-                      str(lean), '--tstack=400000']
+    def lean_sandbox(root_mode='ro', output_dir=None):
+        mounts = ['-w', str(root), '-v', f'{root}:{root}:{root_mode}',
+                  '-v', f'{args.trusted}:{args.trusted}:ro',
+                  '-v', f'{lean.parent.parent}:{lean.parent.parent}:ro']
+        if output_dir is not None:
+            mounts += ['-v', f'{output_dir}:{output_dir}:rw']
+        return sandbox + mounts + [image, 'env', f'LEAN_PATH={modules}:{baseline}',
+                                    f'PATH={lean.parent}:/usr/bin:/bin', str(lean), '--tstack=400000']
+
+    work = lean_sandbox('rw')
 
     def compile_module(module, source_root, *, setup=None):
         source = module_path(source_root, module)
@@ -161,16 +167,27 @@ def verify(args, root):
         source.parent.mkdir(parents=True, exist_ok=True)
         git_path = module_path(NONCE / 'lean', proof)
         source.write_bytes(subprocess.check_output(git(args.candidate, 'show', f'{args.commit}:{git_path}')))
-        compile_module(proof, candidate_source)
+        # Candidate Lean can run elaboration commands. Mount the built
+        # expected closure read-only and accept only the named proof object.
+        candidate_objects = root / f'out-{isa}'
+        candidate_objects.mkdir()
+        proof_object = candidate_objects / source.with_suffix('.olean').name
+        run(lean_sandbox(output_dir=candidate_objects) + [
+            '--root=' + str(candidate_source), '-DwarningAsError=true', '-o', str(proof_object), str(source),
+        ])
+        if not proof_object.is_file() or proof_object.is_symlink():
+            raise SystemExit(f'{isa}: missing candidate proof object')
+        compiled = module_path(modules, proof, '.olean')
+        shutil.copyfile(proof_object, compiled)
         theorem = f'{namespace}.equal'
-        result = output(work + ['--run', str(args.trusted / CHECKS / 'lean/CheckARM64Equal.lean'),
+        result = output(lean_sandbox() + ['--run', str(args.trusted / CHECKS / 'lean/CheckARM64Equal.lean'),
                                proof, expected, theorem, f'{namespace}.requirements',
                                'Libp2p.NoiseNonce.words_match_reference',
                                *(f'{namespace}.{name}' for name in CALLEES[isa])])
         print(next(line for line in result.splitlines() if line.startswith('AXIOMS PASS ')), flush=True)
-        run(work + ['--run', str(args.trusted / CHECKS / 'lean/ReplayPreliminary.lean'), proof, theorem])
+        run(lean_sandbox() + ['--run', str(args.trusted / CHECKS / 'lean/ReplayPreliminary.lean'), proof, theorem])
 
-    exported = json.loads(output(work + ['--run', str(pinned / 'ExportBytes.lean')]))
+    exported = json.loads(output(lean_sandbox() + ['--run', str(pinned / 'ExportBytes.lean')]))
     manifest = pinned / 'object-images.json'
     profiles = json.loads(manifest.read_text())['libp2p_ns_nonce']
     for isa, profile in profiles.items():
