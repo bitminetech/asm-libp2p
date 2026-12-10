@@ -39,4 +39,26 @@ theorem preserveImage {base pointer : BitVec 64} {m : Memory}
     rw [p0, p1, p2, p3]
   exact ⟨align, execSame.trans execute, wordSame.trans word⟩
 
+/-- A contiguous write preserves memory cells outside its byte addresses.
+Adapted from asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
+theorem writeBytes_outside (m : Memory) (p a : BitVec 64) (bytes : List (BitVec 8))
+    (outside : ∀ i, i < bytes.length → a ≠ p + BitVec.ofNat 64 i) :
+    (m.writeBytes p bytes).cells a = m.cells a := by
+  induction bytes generalizing m p with
+  | nil => rfl
+  | cons b rest ih =>
+    have head : a ≠ p := by simpa using outside 0 (by simp)
+    have tail (i : Nat) (valid : i < rest.length) : a ≠ p + 1 + BitVec.ofNat 64 i := by
+      rw [BitVec.add_assoc, show (1 : BitVec 64) = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
+      exact outside (1 + i) (by simp; omega)
+    rw [Memory.writeBytes, ih (m.write8 p b) (p + 1#64) tail]
+    simp [Memory.write8, head]
+
+theorem outputMemory_outside (s : State) (a : BitVec 64)
+    (outside : ∀ i, i < 12 → a ≠ s.readReg64 .x4 + BitVec.ofNat 64 i) :
+    (outputMemory s).cells a = s.mem.cells a := by
+  rw [outputMemory_eq]
+  apply writeBytes_outside
+  simpa [expectedBytes] using outside
+
 end Libp2p.YamuxHeader.ARM64
