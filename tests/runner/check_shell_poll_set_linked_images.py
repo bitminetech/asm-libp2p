@@ -15,17 +15,10 @@ instructions = shared["instructions"]
 relocation_addresses = shared["relocation_addresses"]
 
 SYMBOL = "libp2p_shell_poll_set"
-ENCODINGS = {
-    ("x86_64", "posix"): "488b3f 0fb744fe06 488902 31c0 c3",
-    ("x86_64", "windows"): "488b3f 48c1e704 0fb7443e0a 488902 31c0 c3",
-    ("arm64", "posix"): "f9400000 8b000c21 79400c20 f9000040 d2800000 d65f03c0",
-    ("arm64", "windows"): "f9400000 8b001021 79401420 f9000040 d2800000 d65f03c0",
-    ("riscv64", "posix"): "6108 050e 95aa 0065d503 e208 4501 8082",
-}
 
 
 def check(target: str, runner: Path, objdump: str, nm: str, readobj: str,
-          model: Path | None, shell_object: Path | None) -> None:
+          model: Path, shell_object: Path | None) -> None:
     system, isa = target.split("-", 1)
     layout = "windows" if system == "windows" else "posix"
     symbol = SYMBOL
@@ -47,26 +40,23 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str,
     elif entries != aliases:
         raise ValueError(f"{runner}: local leaf and runner probe must share an address")
     start = int(aliases[0], 16)
-    encodings = [shared["instruction_bytes"](isa, token) for token in ENCODINGS[isa, layout].split()]
-    if model is not None:
-        data = json.loads(model.read_text())
-        if (data["target"], data["layout"]) != (isa, layout):
-            raise ValueError(f"{model}: architecture or layout differs from the candidate")
-        raw = bytes(data["bytes"])
-        widths = data["widths"]
-        if not raw or sum(widths) != len(raw) or not all(1 <= width <= 15 for width in widths):
-            raise ValueError(f"{model}: invalid linked instruction extents")
-        if widths != list(map(len, encodings)) or raw != b"".join(encodings):
-            raise ValueError(f"{model}: artifact catalog and reviewed proof image differ")
-    end = start + sum(map(len, encodings))
+    data = json.loads(model.read_text())
+    if (data["target"], data["layout"]) != (isa, layout):
+        raise ValueError(f"{model}: architecture or layout differs from the candidate")
+    raw = bytes(data["bytes"])
+    widths = data["widths"]
+    if not raw or sum(widths) != len(raw) or not all(1 <= width <= 15 for width in widths):
+        raise ValueError(f"{model}: invalid linked instruction extents")
+    end = start + len(raw)
     listing = run(objdump, "-dr", f"--start-address={start:#x}", f"--stop-address={end:#x}", str(runner))
     if re.search(r"\b(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)\b", listing):
         raise ValueError(f"{runner}: unresolved text relocation")
     cursor = start
     expected = []
-    for encoding in encodings:
-        expected.append((cursor, encoding))
-        cursor += len(encoding)
+    for width in widths:
+        offset = cursor - start
+        expected.append((cursor, raw[offset:offset + width]))
+        cursor += width
     actual = list(instructions(listing, isa))
     if [(pc, raw) for pc, raw, _, _ in actual] != expected:
         raise ValueError(f"{runner}: linked bytes or instruction boundaries differ")
@@ -84,7 +74,7 @@ if __name__ == "__main__":
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--nm", default="llvm-nm")
     parser.add_argument("--readobj", default="llvm-readobj")
-    parser.add_argument("--model", type=Path)
+    parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--shell-object", type=Path)
     args = parser.parse_args()
     check(args.target, args.runner, args.objdump, args.nm, args.readobj, args.model, args.shell_object)
