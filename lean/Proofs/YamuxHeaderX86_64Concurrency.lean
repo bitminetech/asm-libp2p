@@ -313,4 +313,62 @@ theorem return_peer {s t : Cpu} {a : Val} {b : BitVec 8}
     split <;> rfl
   exact ⟨rfl, by change ReadEq m ((step ⟨.ret, 1⟩ s).mem.write a b); rw [same]; exact memory⟩
 
+/-- Every candidate instruction commutes observationally with a peer write
+outside its extracted data-access span. -/
+theorem step_peer {s t : Cpu} {a : Val} {b : BitVec 8} (k : Nat) (bound : k < 14)
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (noRead : ∀ addr count, (false, addr, count) ∈ candidateDataAccess (instructions[k]?.getD ⟨.ret, 1⟩) s →
+      ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ a)
+    (noWrite : ∀ addr count, (true, addr, count) ∈ candidateDataAccess (instructions[k]?.getD ⟨.ret, 1⟩) s →
+      ∀ i, i < count → a ≠ addr + BitVec.ofNat 64 i) :
+    RelatedPatch (step (instructions[k]?.getD ⟨.ret, 1⟩) s)
+      (step (instructions[k]?.getD ⟨.ret, 1⟩) t) a b := by
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨
+      k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst k
+  · have away : ∀ i, i < 8 → s.regs.rdi + BitVec.ofNat 64 i ≠ a := by
+      apply noRead s.regs.rdi 8
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using load_r9_peer related running away
+  · have away : ∀ i, i < 8 → s.regs.rsi + BitVec.ofNat 64 i ≠ a := by
+      apply noRead s.regs.rsi 8
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using load_r10_peer related running away
+  · have away : ∀ i, i < 8 → s.regs.rdx + BitVec.ofNat 64 i ≠ a := by
+      apply noRead s.regs.rdx 8
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using load_r11_peer related running away
+  · have away : ∀ i, i < 8 → s.regs.rcx + BitVec.ofNat 64 i ≠ a := by
+      apply noRead s.regs.rcx 8
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using load_rcx_peer related running away
+  · have away : ∀ i, i < 1 → a ≠ s.regs.r8 + BitVec.ofNat 64 i := by
+      apply noWrite s.regs.r8 1
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using store_version_peer related running away
+  · have away : ∀ i, i < 1 → a ≠ (s.regs.r8 + 1) + BitVec.ofNat 64 i := by
+      apply noWrite (s.regs.r8 + 1) 1
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using store_type_peer related running away
+  · simpa [instructions] using rotate_peer related running
+  · have away : ∀ i, i < 2 → a ≠ (s.regs.r8 + 2) + BitVec.ofNat 64 i := by
+      apply noWrite (s.regs.r8 + 2) 2
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using store_flags_peer related running away
+  · simpa [instructions] using bswap_id_peer related running
+  · have away : ∀ i, i < 4 → a ≠ (s.regs.r8 + 4) + BitVec.ofNat 64 i := by
+      apply noWrite (s.regs.r8 + 4) 4
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using store_id_peer related running away
+  · simpa [instructions] using bswap_length_peer related running
+  · have away : ∀ i, i < 4 → a ≠ (s.regs.r8 + 8) + BitVec.ofNat 64 i := by
+      apply noWrite (s.regs.r8 + 8) 4
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using store_length_peer related running away
+  · simpa [instructions] using zero_peer related running
+  · have away : ∀ i, i < 8 → s.regs.rsp + BitVec.ofNat 64 i ≠ a := by
+      apply noRead s.regs.rsp 8
+      simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
+    simpa [instructions] using return_peer related running away
+
 end Libp2p.YamuxHeader.X86_64
