@@ -967,24 +967,24 @@ END_FUNCTION libp2p_stream_append
 LOCAL_FUNCTION libp2p_observed
     UNWIND_END_PROLOGUE
     mov     (%rsi), %r8
-    mov     %rdi, %rsi
+    mov     LIBP2P_ADDR_FAMILY(%rdi), %r9
+    mov     LIBP2P_ADDR_PORT(%rdi), %r10
+    mov     LIBP2P_ADDR_IP(%rdi), %rax
+    mov     (LIBP2P_ADDR_IP + 8)(%rdi), %r11
     mov     %rdx, %rdi
     movq    $0, 8(%rdi)
     movq    $0, 16(%rdi)
     movq    $0, 24(%rdi)
     add     $8, %rdx
-    cmpq    $6, LIBP2P_ADDR_FAMILY(%rsi)
+    cmp     $6, %r9
     je      1f
     movb    $4, (%rdx)
-    movl    LIBP2P_ADDR_IP(%rsi), %eax
     movl    %eax, 1(%rdx)
     add     $5, %rdx
     jmp     2f
 1:  movb    $41, (%rdx)
-    mov     LIBP2P_ADDR_IP(%rsi), %rax
     mov     %rax, 1(%rdx)
-    mov     (LIBP2P_ADDR_IP + 8)(%rsi), %rax
-    mov     %rax, 9(%rdx)
+    mov     %r11, 9(%rdx)
     add     $17, %rdx
 2:  test    %r8, %r8
     jnz     3f
@@ -994,7 +994,7 @@ LOCAL_FUNCTION libp2p_observed
 3:  movb    $0x91, (%rdx)                   /* 273 as a varint */
     movb    $0x02, 1(%rdx)
     add     $2, %rdx
-4:  mov     LIBP2P_ADDR_PORT(%rsi), %rax
+4:  mov     %r10, %rax
     mov     %eax, %ecx
     shr     $8, %ecx
     movb    %cl, (%rdx)
