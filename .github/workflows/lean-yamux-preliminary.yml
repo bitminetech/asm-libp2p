@@ -24,9 +24,9 @@ jobs:
         with:
           auto-config: false
           build: true
-          build-args: Proofs.YamuxHeaderARM64Ambient Proofs.YamuxHeaderARM64Registers Proofs.YamuxHeaderX86_64Concurrency Proofs.YamuxHeaderRISCV64Timing
+          build-args: Proofs.YamuxHeaderARM64Ambient Proofs.YamuxHeaderARM64Registers Proofs.YamuxHeaderX86_64Timing Proofs.YamuxHeaderRISCV64Timing
           test: false
           leanchecker: true
-          leanchecker-args: Proofs.YamuxHeaderARM64Ambient Proofs.YamuxHeaderARM64Registers Proofs.YamuxHeaderX86_64Concurrency Proofs.YamuxHeaderRISCV64Timing
+          leanchecker-args: Proofs.YamuxHeaderARM64Ambient Proofs.YamuxHeaderARM64Registers Proofs.YamuxHeaderX86_64Timing Proofs.YamuxHeaderRISCV64Timing
       - name: Audit preliminary theorem axioms
         run: python3 -I lean/Checks/check-yamux-axioms.py

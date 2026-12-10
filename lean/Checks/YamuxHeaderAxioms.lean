@@ -1,6 +1,6 @@
 import Proofs.YamuxHeaderARM64Ambient
 import Proofs.YamuxHeaderARM64Registers
-import Proofs.YamuxHeaderX86_64Concurrency
+import Proofs.YamuxHeaderX86_64Timing
 import Proofs.YamuxHeaderRISCV64Timing
 
 #print axioms Libp2p.YamuxHeader.ARM64.invocation_concurrent_refines
@@ -12,6 +12,8 @@ import Proofs.YamuxHeaderRISCV64Timing
 #print axioms Libp2p.YamuxHeader.ARM64.invocation_refines
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_preserves_register
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_auxiliary_state
+#print axioms Libp2p.YamuxHeader.X86_64.instructions_timingAllowed
+#print axioms Libp2p.YamuxHeader.X86_64.fixed_retirement_count
 #print axioms Libp2p.YamuxHeader.X86_64.invocation_concurrent_refines
 #print axioms Libp2p.YamuxHeader.X86_64.invocation_one_peer_refines
 #print axioms Libp2p.YamuxHeader.X86_64.candidate_data_addresses_public
