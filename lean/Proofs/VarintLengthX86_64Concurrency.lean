@@ -290,4 +290,59 @@ theorem invocation_peer (base : Val) (s final : Cpu) (run : invoke s = some fina
     · rw [here] at write; cases write; exact output i hi
   · exact ⟨rfl, fun _ => rfl⟩
 
+/-- The candidate image persists over a trace whose writes are code-disjoint. -/
+theorem Retires.loaded {base : Val} {s t : Cpu} {events : List Observation}
+    (run : Retires base s events t) (loaded : ImageLoaded base s.mem)
+    (frame : ∀ e ∈ events, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
+    ImageLoaded base t.mem := by
+  induction run with
+  | done => exact loaded
+  | next running fetched rest ih =>
+    have leaf := fetch_member loaded fetched
+    apply ih (step_image base _ _ loaded running leaf (frame _ List.mem_cons_self))
+    intro e member
+    exact frame e (List.mem_cons_of_mem _ member)
+
+/-- Actual x86 steps interleaved with byte stores from other calls. -/
+inductive Interleaves (base : Val) : Cpu → List Observation → Cpu → Prop where
+  | done (s : Cpu) : Interleaves base s [] s
+  | cpu {s final : Cpu} {i : Instr} {trace : List Observation} :
+      s.ms = none → fetch base s = some i → Interleaves base (step i s) trace final →
+      Interleaves base s (observe s i :: trace) final
+  | peer {s final : Cpu} {trace : List Observation} (a : Val) (b : BitVec 8) :
+      Interleaves base {s with mem := s.mem.write a b} trace final → Interleaves base s trace final
+
+theorem Retires.toInterleaves {base : Val} {s t : Cpu} {events : List Observation}
+    (run : Retires base s events t) : Interleaves base s events t := by
+  induction run with
+  | done => exact .done _
+  | next running fetched rest ih => exact .cpu running fetched ih
+
+theorem Retires.prependInterleaves {base : Val} {s mid t : Cpu} {before after : List Observation}
+    (front : Retires base s before mid) (tail : Interleaves base mid after t) :
+    Interleaves base s (before ++ after) t := by
+  induction front with
+  | done => simpa using tail
+  | next running fetched rest ih => exact .cpu running fetched (ih tail)
+
+/-- Insert one permitted peer store at any chosen instruction boundary. -/
+theorem retires_insert_peer {base : Val} {s mid t : Cpu} {before after : List Observation}
+    (front : Retires base s before mid) (tail : Retires base mid after t)
+    (loaded : ImageLoaded base s.mem) (a : Val) (b : BitVec 8)
+    (code : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ a)
+    (frame : ∀ e ∈ before ++ after, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j)
+    (read : ∀ e ∈ after, ∀ p n, e.read = some (p,n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ a)
+    (write : ∀ e ∈ after, ∀ p n, e.write = some (p,n) → ∀ i < n, a ≠ p + BitVec.ofNat 64 i) :
+    ∃ final, Interleaves base s (before ++ after) final ∧ RelatedPatch t final a b := by
+  have midLoaded := front.loaded loaded (fun e member => frame e (List.mem_append_left _ member))
+  have tailFrame : ∀ e ∈ after, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j :=
+    fun e member => frame e (List.mem_append_right _ member)
+  obtain ⟨final, patched, related⟩ := retires_patch tail midLoaded a b code tailFrame read write ({mid with mem := mid.mem.write a b} : Cpu) ⟨rfl, fun _ => rfl⟩
+  have afterRun : Interleaves base mid after final := .peer a b patched.toInterleaves
+  have join := front.prependInterleaves afterRun
+  exact ⟨final, join, related⟩
+
 end Libp2p.VarintLength.X86_64
