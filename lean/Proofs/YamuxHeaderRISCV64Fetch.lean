@@ -688,4 +688,34 @@ theorem store_fetched_22 {mapping : LinuxMapping} {s written : Machine} {base : 
   · exact execute_store_byte_11 (prepared base 22 s) written value known write
   · exact next
 
+theorem return_fetched {mapping : LinuxMapping} {s : Machine} {base : Address} (target : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (profile : DecodeProfile s) (preparedProfile : DecodeProfile (prepared base 24 s))
+    (atPC : s.regs.get? .PC = some (sitePC base 24)) (link : s.regs.get? .x1 = some target)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (word : OrdinaryRead mapping s (sitePC base 24) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 24) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 24 + 2#64) 2 (.InstructionFetch ())) :
+    let written := put (prepared base 24 s) .nextPC target
+    Replay base s [siteAt 24] (put written .PC target) := by
+  let q := prepared base 24 s
+  have linkQ : q.regs.get? .x1 = some target := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 24)).regs.get? .x1 = _
+    rw [read_put_other _ _ _ _ (by decide)]
+    exact link
+  have nextQ : q.regs.get? .nextPC = some (sequentialTarget base 24) := read_put s .nextPC _
+  have handler := execute_return q target (sequentialTarget base 24) linkQ nextQ aligned
+    preparedProfile.compressed preparedProfile.noLandingPads
+  have member : siteAt 24 ∈ sites := List.getElem_mem (by decide)
+  have next := read_put q .nextPC target
+  apply fetched_step image even profile.compressed profile.noLandingPads member atPC word lower higher ?_ _ next
+  exact handler
+
+theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Site}
+    (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
+  induction first with
+  | done => exact next
+  | next site member atPC fetched decoded retired _ ih =>
+    exact .next site member atPC fetched decoded retired (ih next)
+
 end Libp2p.YamuxHeader.RISCV64
