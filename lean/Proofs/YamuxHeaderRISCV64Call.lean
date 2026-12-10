@@ -23,7 +23,8 @@ theorem load_inputs {p : Placement} {s : Machine} {base : Address}
       t.regs.get? .x5 = some (mappedBytes (p.view s) a 8) ∧
       t.regs.get? .x6 = some (mappedBytes (p.view s) b 8) ∧
       t.regs.get? .x7 = some (mappedBytes (p.view s) c 8) ∧
-      t.regs.get? .x28 = some (mappedBytes (p.view s) d 8) := by
+      t.regs.get? .x28 = some (mappedBytes (p.view s) d 8) ∧
+      t.regs.get? .PC = some (sitePC base 4) := by
   let s1 := writeAdvanced base 0 s .x5 (mappedBytes (p.view s) a 8)
   have pointer0 : (prepared base 0 s).regs.get? .x10 = some a := by
     simpa [prepared, put, Std.ExtDHashMap.get?_insert] using pa
@@ -46,9 +47,9 @@ theorem load_inputs {p : Placement} {s : Machine} {base : Address}
     simpa [s3, s2, s1, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert] using pd
   obtain ⟨h3, f3⟩ := f2.load_3 boundary valid loaded even pc3 ad ld pointer3
   let s4 := writeAdvanced base 3 s3 .x28 (mappedBytes (p.view s3) d 8)
-  refine ⟨s4, ?_, f3, ?_, ?_, ?_, ?_⟩
+  refine ⟨s4, ?_, f3, ?_, ?_, ?_, ?_, ?_⟩
   · simpa using (((h0.trans h1).trans h2).trans h3)
   all_goals simp [s4, s3, s2, s1, writeAdvanced, prepared, put, Placement.view,
-    Std.ExtDHashMap.get?_insert]
+    Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
 
 end Libp2p.YamuxHeader.RISCV64
