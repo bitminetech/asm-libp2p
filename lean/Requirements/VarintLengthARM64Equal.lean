@@ -73,7 +73,13 @@ def ConcurrencyClaim : Prop := AmbientClaim ∧
     Retires (program base) before s mid → Retires (program base) after mid t →
     (∀ event ∈ after, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a) →
     (∀ event ∈ after, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) →
-    Interleaves (program base) (before ++ after) s (patchState t a b))
+    Interleaves (program base) (before ++ after) s (patchState t a b)) ∧
+  (∀ (base : BitVec 64) (s t : State) (events : List Access)
+    (slots : List (List (BitVec 64 × BitVec 8))),
+    Retires (program base) events s t → slots.length = events.length + 1 →
+    (∀ w ∈ slots.flatten, ∀ event ∈ events, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ w.1) →
+    (∀ w ∈ slots.flatten, ∀ event ∈ events, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1) →
+    Interleaves (program base) events s (applyStateWrites t slots.flatten))
 
 /-- The value and both buffer addresses are public. The trace includes every
 instruction fetch and every data access start; the only data instructions use
