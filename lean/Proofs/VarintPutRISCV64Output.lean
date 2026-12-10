@@ -320,4 +320,33 @@ theorem Boundary.encoder_cleared_zero {p : Placement} {s : Machine} {base out : 
       (p.physical (out + 16#64)) 0 (out + 16#64 + BitVec.ofNat 64 (i - 8)) (i - 8) ih
       (boundary.contiguousWord (out + 16#64) second (i - 8) ih)
 
+/-- The unwritten suffix remains zero after the encoded bytes and length store. -/
+theorem Boundary.encoder_tail_zero {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (first : Span output (out + 8#64) 8) (second : Span output (out + 16#64) 8)
+    (lengthInside : Span output out 8) (bytes : List (BitVec 8)) (i : Nat)
+    (past : bytes.length ≤ i) (inside : i < 16) :
+    (p.view (patchWord (patchBytes p (patchWord (patchWord s (p.physical (out + 8#64)) 0)
+      (p.physical (out + 16#64)) 0) (out + 8#64) bytes) (p.physical out)
+      (BitVec.ofNat 64 bytes.length))).byteAt (out + 8#64 + BitVec.ofNat 64 i) = 0 := by
+  have slot := boundary.encoder_slot_inside first second i inside
+  have wordApart : ∀ j, j < 8 → p.physical out + BitVec.ofNat 64 j ≠
+      p.physical (out + 8#64 + BitVec.ofNat 64 i) := by
+    intro j hj
+    rw [← boundary.contiguousWord out lengthInside j hj]
+    have neq := boundary.encoder_physical_apart j (8 + i) (by omega) (by omega) (by omega)
+      (lengthInside j hj) (by simpa [BitVec.ofNat_add, BitVec.add_assoc] using slot)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using neq
+  rw [patchWord_view_outside p _ _ _ _ wordApart]
+  have bytesApart : ∀ j, j < bytes.length →
+      p.physical (out + 8#64 + BitVec.ofNat 64 j) ≠ p.physical (out + 8#64 + BitVec.ofNat 64 i) := by
+    intro j hj
+    have earlier := boundary.encoder_slot_inside first second j (by omega)
+    have neq := boundary.encoder_physical_apart (8 + j) (8 + i) (by omega) (by omega) (by omega)
+      (by simpa [BitVec.ofNat_add, BitVec.add_assoc] using earlier)
+      (by simpa [BitVec.ofNat_add, BitVec.add_assoc] using slot)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using neq
+  rw [patchBytes_view_outside p _ _ _ bytes bytesApart]
+  exact boundary.encoder_cleared_zero first second i inside
+
 end Libp2p.VarintPut.RISCV64
