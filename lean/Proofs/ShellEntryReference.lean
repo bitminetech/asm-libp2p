@@ -48,10 +48,8 @@ theorem packedOffset_eq (params : ShellSize.Params) (handle : BitVec 64) :
 
 @[simp] theorem mask_index (h : BitVec 64) :
     (h &&& 0xffffffff#64).toNat = index h := by
-  have eq : h &&& 0xffffffff#64 = (h.setWidth 32).setWidth 64 := by bv_decide
-  rw [eq]
-  simp [index, BitVec.toNat_setWidth]
-  omega
+  change h.toNat &&& (2 ^ 32 - 1) = h.toNat % 2 ^ 32
+  exact Nat.and_two_pow_sub_one_eq_mod h.toNat 32
 
 @[simp] theorem masked_nat (h : BitVec 64) :
     h.toNat &&& 4294967295 = index h := by
