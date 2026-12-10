@@ -260,4 +260,64 @@ theorem instruction_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : Bi
   · exact status_patch base s a b
   · exact return_patch base s a b
 
+theorem grant_patch (s : State) (a : BitVec 64) (b : BitVec 8) (inst : Instr)
+    (leaf : inst ∈ instructions) (grant : accessGranted s inst)
+    (apart : ∀ p n, (observe s inst).2 = some (p, n) → ∀ i : Fin n,
+      p + BitVec.ofNat 64 i.val ≠ a) :
+    accessGranted (patchState s a b) inst := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · have separate : ∀ i : Fin 8, s.readReg64 .x0 + BitVec.ofNat 64 i.val ≠ a := by
+      apply apart (s.readReg64 .x0) 8
+      simp [observe, evalAddrMode]
+    have accessible : (s.mem.write8 a b).canRead (s.readReg64 .x0) 8 = true := by
+      rw [Libp2p.VarintLength.ARM64.canRead_patch _ _ _ _ separate]
+      simpa [accessGranted, evalAddrMode] using grant
+    change (s.mem.write8 a b).canRead (s.readReg64 .x0 + 0) 8 = true
+    simpa using accessible
+  · have separate : ∀ i : Fin 8, s.readReg64 .x1 + BitVec.ofNat 64 i.val ≠ a := by
+      apply apart (s.readReg64 .x1) 8
+      simp [observe, evalAddrMode]
+    have accessible : (s.mem.write8 a b).canRead (s.readReg64 .x1) 8 = true := by
+      rw [Libp2p.VarintLength.ARM64.canRead_patch _ _ _ _ separate]
+      simpa [accessGranted, evalAddrMode] using grant
+    change (s.mem.write8 a b).canRead (s.readReg64 .x1 + 0) 8 = true
+    simpa using accessible
+  · have separate : ∀ i : Fin 8, s.readReg64 .x2 + BitVec.ofNat 64 i.val ≠ a := by
+      apply apart (s.readReg64 .x2) 8
+      simp [observe, evalAddrMode]
+    have accessible : (s.mem.write8 a b).canRead (s.readReg64 .x2) 8 = true := by
+      rw [Libp2p.VarintLength.ARM64.canRead_patch _ _ _ _ separate]
+      simpa [accessGranted, evalAddrMode] using grant
+    change (s.mem.write8 a b).canRead (s.readReg64 .x2 + 0) 8 = true
+    simpa using accessible
+  · have separate : ∀ i : Fin 8, s.readReg64 .x3 + BitVec.ofNat 64 i.val ≠ a := by
+      apply apart (s.readReg64 .x3) 8
+      simp [observe, evalAddrMode]
+    have accessible : (s.mem.write8 a b).canRead (s.readReg64 .x3) 8 = true := by
+      rw [Libp2p.VarintLength.ARM64.canRead_patch _ _ _ _ separate]
+      simpa [accessGranted, evalAddrMode] using grant
+    change (s.mem.write8 a b).canRead (s.readReg64 .x3 + 0) 8 = true
+    simpa using accessible
+  · change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 0) 1 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm,
+      accessGranted, evalAddrMode] using grant
+  · change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 1) 1 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm,
+      accessGranted, evalAddrMode] using grant
+  · trivial
+  · change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 2) 2 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm,
+      accessGranted, evalAddrMode] using grant
+  · trivial
+  · change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 4) 4 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm,
+      accessGranted, evalAddrMode] using grant
+  · trivial
+  · change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 8) 4 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm,
+      accessGranted, evalAddrMode] using grant
+  · trivial
+  · trivial
+
 end Libp2p.YamuxHeader.ARM64
