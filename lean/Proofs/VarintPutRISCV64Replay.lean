@@ -526,4 +526,94 @@ theorem Frame.loop_jump {p : Placement} {s t : Machine} {base : Address}
   have replay := fetched_step (frame.image_preserved boundary loaded) even comp landing member pc word lo hi handler (sitePC base 5) next
   exact ⟨replay, ((frame.prepared base 10).put .nextPC _ rfl).put .PC _ rfl⟩
 
+theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Site}
+    (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
+  induction first with
+  | done => exact next
+  | next site member atPC fetched decoded retired _ ih =>
+    exact .next site member atPC fetched decoded retired (ih next)
+
+/-- A non-written register remains unchanged across an ordinary scalar step. -/
+theorem writeAdvanced_read_other (base : Address) (index : Fin 18) (s : Machine)
+    (r q : Register) (value : RegisterType r)
+    (different : q ≠ r) (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (writeAdvanced base index s r value).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put
+    (Discv5.RISCV64.LinuxRAM.put s .nextPC _) r value) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ different,
+    read_put_other _ _ _ _ notNext]
+
+theorem writeAdvanced_pc (base : Address) (index : Fin 18) (s : Machine)
+    (r : Register) (value : RegisterType r) :
+    (writeAdvanced base index s r value).regs.get? .PC = some (sequentialTarget base index) :=
+  read_put _ .PC _
+
+theorem prepared_read_other (base : Address) (index : Fin 18) (s : Machine)
+    (q : Register) (notNext : q ≠ .nextPC) :
+    (Libp2p.VarintPut.RISCV64.prepared base index s).regs.get? q = s.regs.get? q :=
+  read_put_other _ _ _ _ notNext
+
+def clearState (base : Address) (index : Fin 18) (s : Machine) (physical : Address) : Machine :=
+  put (patchWord (prepared base index s) physical 0) .PC (sequentialTarget base index)
+
+/-- Zero-filling a word leaves non-PC architectural registers untouched. -/
+theorem clearState_read_other (base : Address) (index : Fin 18) (s : Machine) (physical : Address)
+    (q : Register) (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (clearState base index s physical).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (patchWord (prepared base index s) physical 0) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, patchWord_regs, prepared_read_other _ _ _ _ notNext]
+
+theorem clearState_pc (base : Address) (index : Fin 18) (s : Machine) (physical : Address) :
+    (clearState base index s physical).regs.get? .PC = some (sequentialTarget base index) :=
+  read_put _ .PC _
+
+theorem writeAdvanced_read_same (base : Address) (index : Fin 18) (s : Machine)
+    (r : Register) (value : RegisterType r) (notPC : r ≠ .PC) :
+    (writeAdvanced base index s r value).regs.get? r = some value := by
+  change (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put _ r value) .PC _).regs.get? r = _
+  rw [read_put_other _ _ _ _ notPC, read_put]
+
+/-- The input load and both zero-fill words form a fetched setup prefix. -/
+theorem Frame.setup_prefix {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inPtr : s.regs.get? .x10 = some input) (outPtr : s.regs.get? .x11 = some out)
+    (readable : ∃ r ∈ inputs, Span r input 8) (inAligned : input.toNat % 8 = 0)
+    (first : Span output (out + 8#64) 8) (firstAligned : (out + 8#64).toNat % 8 = 0)
+    (second : Span output (out + 16#64) 8) (secondAligned : (out + 16#64).toNat % 8 = 0) :
+    let value := mappedBytes (p.view (Libp2p.VarintPut.RISCV64.prepared base 0 s)) input 8
+    let one := writeAdvanced base 0 s .x12 value
+    let two := clearState base 1 one (p.physical (out + 8#64))
+    let three := clearState base 2 two (p.physical (out + 16#64))
+    Replay base s [siteAt 0, siteAt 1, siteAt 2] three ∧ Frame p output s three := by
+  dsimp only
+  let value := mappedBytes (p.view (Libp2p.VarintPut.RISCV64.prepared base 0 s)) input 8
+  let one := writeAdvanced base 0 s .x12 value
+  let two := clearState base 1 one (p.physical (out + 8#64))
+  let three := clearState base 2 two (p.physical (out + 16#64))
+  have initial := Frame.refl p output s
+  have inPrepared : (Libp2p.VarintPut.RISCV64.prepared base 0 s).regs.get? .x10 = some input := by
+    rw [prepared_read_other _ _ _ _ (by decide)]
+    exact inPtr
+  obtain ⟨r0, f0⟩ := initial.load_input boundary valid loaded even pc inPrepared readable inAligned
+  have pc1 : one.regs.get? .PC = some (sitePC base 1) := by
+    have h := writeAdvanced_pc base 0 s .x12 value
+    simpa [one, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have out1 : (Libp2p.VarintPut.RISCV64.prepared base 1 one).regs.get? .x11 = some out := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide)]
+    exact outPtr
+  obtain ⟨r1, f1⟩ := f0.clear_first boundary valid loaded even pc1 out1 first firstAligned
+  have pc2 : two.regs.get? .PC = some (sitePC base 2) := by
+    have h := clearState_pc base 1 one (p.physical (out + 8#64))
+    simpa [two, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have out2 : (Libp2p.VarintPut.RISCV64.prepared base 2 two).regs.get? .x11 = some out := by
+    rw [prepared_read_other _ _ _ _ (by decide), clearState_read_other _ _ _ _ _ (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide)]
+    exact outPtr
+  obtain ⟨r2, f2⟩ := f1.clear_second boundary valid loaded even pc2 out2 second secondAligned
+  refine ⟨?_, f2⟩
+  have combined := r0.trans (r1.trans r2)
+  exact combined
+
 end Libp2p.VarintPut.RISCV64
