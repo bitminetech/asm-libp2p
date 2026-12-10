@@ -49,6 +49,13 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
     source.write_text(git(args.candidate, 'show', f'{args.commit}:lean/Proofs/VarintLengthARM64.lean') + '\n')
     env = dict(os.environ, LEAN_PATH=lean_path)
     run(['lean', '-DwarningAsError=true', '-R', str(root), '-o', str(source.with_suffix('.olean')), str(source)], cwd=root, env=env)
+    # Lean resolves each top-level module directory in one root. Put the
+    # independently compiled reference proof next to the candidate module.
+    pinned = args.trusted / '.lake/build/lib/lean/Proofs/VarintLength.olean'
+    for suffix in ('', '.server', '.private'):
+        artifact = pinned.with_name(pinned.name + suffix)
+        if artifact.is_file():
+            shutil.copyfile(artifact, source.parent / artifact.name)
     env['LEAN_PATH'] = f'{root}:{lean_path}'
     theorem = 'Libp2p.VarintLength.ARM64.invoke_refinement_deterministic'
     expected = 'Libp2p.VarintLength.ARM64.ExpectedInvocation'
@@ -58,6 +65,8 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
     for name in re.findall(r'^DEPENDENCY ([A-Za-z0-9_.]+)$', result, re.M):
         if name == 'Proofs.VarintLengthARM64':
             continue
+        if name.startswith('Proofs.') and name != 'Proofs.VarintLength':
+            raise SystemExit(f'unregistered proof dependency {name}')
         if name.split('.')[0] in ('Proofs', 'Requirements', 'Models'):
             path = Path('lean') / Path(*name.split('.')).with_suffix('.lean')
             if not (args.trusted / path).is_file():
