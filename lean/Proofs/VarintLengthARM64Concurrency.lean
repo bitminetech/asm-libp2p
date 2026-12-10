@@ -91,9 +91,6 @@ theorem canRead_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
     BitVec.add_assoc, h0, h1, h2, h3, h4, h5, h6, h7]
 
 
-def patchState (s : State) (a : BitVec 64) (b : BitVec 8) : State :=
-  s.setMem (s.mem.write8 a b)
-
 theorem write8_perm (m : Memory) (p a : BitVec 64) (b : BitVec 8) :
     (m.write8 p b).perm a = m.perm a := by
   by_cases eq : a = p
