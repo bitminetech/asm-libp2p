@@ -211,4 +211,19 @@ theorem actual_virtual_bytes {p : Placement} {s : Machine} {base input out targe
     first firstAligned second secondAligned byteInside lengthInside alignedOut alignedReturn returnOutside
     (boundary.encoder_bytes_injective byteInside) (boundary.encoder_word_apart byteInside lengthInside)
 
+set_option maxHeartbeats 1000000 in
+/-- Reading each physical cell of a word patch returns the little-endian byte. -/
+theorem patchWord_view_index (p : Placement) (s : Machine) (physical value query : Address)
+    (i : Nat) (inside : i < 8)
+    (maps : p.physical query = physical + BitVec.ofNat 64 i) :
+    (p.view (patchWord s physical value)).byteAt query = (value >>> (8 * i)).setWidth 8 := by
+  have choices : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  unfold patchWord
+  rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] from rfl]
+  rcases choices with h | h | h | h | h | h | h | h <;> subst i <;>
+    simp [patchByte, Placement.view, maps, Std.ExtHashMap.getElem?_insert]
+  all_goals have hlt := physical.isLt
+  all_goals repeat' (split <;> try omega)
+  all_goals simp_all
+
 end Libp2p.VarintPut.RISCV64
