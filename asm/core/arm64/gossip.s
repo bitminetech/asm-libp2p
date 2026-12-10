@@ -1115,7 +1115,7 @@ END_FUNCTION libp2p_gs_send_graft
 
 /* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   16
+    ENTER   96
     mov     x19, x0
     mov     x20, x1
     mov     x23, x2
@@ -1149,11 +1149,11 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     bl      libp2p_pb_bytes
     mov     x1, #3
     mov     x2, x23
-    bl      libp2p_pb_varint
+    PB_VARINT_CALL 112
     mov     x0, x19
     mov     x1, x22
     bl      libp2p_gs_push
-9:  LEAVE   16
+9:  LEAVE   96
 END_FUNCTION libp2p_gs_send_prune
 
 /*

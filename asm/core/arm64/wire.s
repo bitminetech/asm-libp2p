@@ -169,16 +169,28 @@ LOCAL_FUNCTION libp2p_pb_bytes
     LEAVE   48
 END_FUNCTION libp2p_pb_bytes
 
-/* libp2p_pb_varint(dst, field, value) -> dst after: the key of field with type 0, then the value. */
-LOCAL_FUNCTION libp2p_pb_varint
-    ENTER   48
-    mov     x19, x2
+/* Append only the used byte prefixes of the two fixed-size records. */
+.macro PB_VARINT_CALL off
     lsl     x1, x1, #3
-    VARINT_PUT 96
-    mov     x1, x19
-    VARINT_PUT 96
-    LEAVE   48
-END_FUNCTION libp2p_pb_varint
+    stp     x1, x2, [sp, #(\off)]
+    str     x0, [sp, #(\off + 64)]
+    add     x0, sp, #(\off)
+    add     x1, sp, #(\off + 16)
+    bl      libp2p_pb_varint
+    ldr     x0, [sp, #(\off + 64)]
+    ldr     x1, [sp, #(\off + 16)]
+    add     x3, sp, #(\off + 24)
+91: ldrb    w2, [x3], #1
+    strb    w2, [x0], #1
+    subs    x1, x1, #1
+    b.ne    91b
+    ldr     x1, [sp, #(\off + 40)]
+    add     x3, sp, #(\off + 48)
+92: ldrb    w2, [x3], #1
+    strb    w2, [x0], #1
+    subs    x1, x1, #1
+    b.ne    92b
+.endm
 
 /* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */
 LOCAL_FUNCTION libp2p_pb_size
@@ -209,18 +221,22 @@ END_FUNCTION libp2p_pb_size
  * peer-ids: Type (field 1), then Data (field 2).
  */
 LOCAL_FUNCTION libp2p_key_proto
-    ENTER   0
+    ENTER   80
     mov     x19, x2
     mov     x20, x3
     mov     x2, x1
     mov     x1, #1
-    bl      libp2p_pb_varint
+    PB_VARINT_CALL 96
     mov     x1, #2
     mov     x2, x19
     mov     x3, x20
     bl      libp2p_pb_bytes
-    LEAVE   0
+    LEAVE   80
 END_FUNCTION libp2p_key_proto
+
+/* Keep the already-proved Mplex-to-writer call displacements fixed after
+ * replacing the scalar protobuf helper and expanding this caller. */
+.space 112
 
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:

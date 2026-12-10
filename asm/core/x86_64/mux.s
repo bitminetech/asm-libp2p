@@ -523,6 +523,8 @@ LOCAL_FUNCTION libp2p_mplex_header
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_mplex_header
+/* The protobuf caller supplies its type-0 key as the first word. */
+.set libp2p_pb_varint, libp2p_mplex_header
 
 /*
  * libp2p_chunk_take(stream, dst, max) -> the bytes copied to dst from the head
