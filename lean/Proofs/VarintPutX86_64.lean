@@ -121,4 +121,35 @@ theorem byte_store_effect (s : Cpu) (running : s.ms = none) (src : GPR) :
   simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
     Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset]
 
+set_option linter.unusedSimpArgs false in
+/-- Set the continuation bit in the low 32-bit value. -/
+theorem or_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bin .or .d (.reg .rax) (.imm 128), 5⟩ s
+    after.regs = { s.regs with rax := Value.trunc .d (s.regs.rax ||| 128#64) } ∧
+    after.rip = s.rip + 5#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.setFlags, Cpu.setRip, Cpu.setReg, Regs.get, Regs.set,
+    Flags.logic, Flags.fromResult, Value.writeView, Value.trunc, Size.mask, BitVec.and_assoc,
+    BitVec.and_or_distrib_right, BitVec.and_assoc]
+
+set_option linter.unusedSimpArgs false in
+/-- Subtract the output base from the cursor. -/
+theorem subtract_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bin .sub .q (.reg .rcx) (.reg .rsi), 3⟩ s
+    after.regs = { s.regs with rcx := s.regs.rcx - s.regs.rsi } ∧
+    after.rip = s.rip + 3#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.setFlags, Cpu.setRip, Cpu.setReg, Regs.get, Regs.set,
+    Value.writeView, Value.trunc, Size.mask, and_full, Flags.subResult]
+
+set_option linter.unusedSimpArgs false in
+/-- Remove the length-field width from the cursor distance. -/
+theorem subtract_prefix_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bin .sub .q (.reg .rcx) (.imm 8), 4⟩ s
+    after.regs = { s.regs with rcx := s.regs.rcx - 8#64 } ∧
+    after.rip = s.rip + 4#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.setFlags, Cpu.setRip, Cpu.setReg, Regs.get, Regs.set,
+    Value.writeView, Value.trunc, Size.mask, and_full, Flags.subResult]
+
 end Libp2p.VarintPut.X86_64
