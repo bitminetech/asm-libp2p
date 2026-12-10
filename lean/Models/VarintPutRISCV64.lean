@@ -183,4 +183,44 @@ theorem decoded_site (m : Machine)
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp only [Encoding.decode] <;> assumption
 
+def Encoding.width : Encoding → Nat
+  | .compressed _ => 2
+  | .base _ => 4
+
+def expand : instruction → Option ExecutionResult
+  | .C_LD (imm, base, dst) => some (execute_C_LD imm base dst)
+  | .C_SD (imm, base, src) => some (execute_C_SD imm base src)
+  | .C_ADDI (imm, dst) => some (execute_C_ADDI imm dst)
+  | .C_SRLI (imm, dst) => some (execute_C_SRLI imm dst)
+  | .C_J imm => some (execute_C_J imm)
+  | .C_SUB (dst, src) => some (execute_C_SUB dst src)
+  | .C_LI (imm, dst) => some (execute_C_LI imm dst)
+  | .C_JR src => some (execute_C_JR src)
+  | _ => none
+
+def lower (i : instruction) : instruction :=
+  match expand i with
+  | some (.ExecuteAs scalar) => scalar
+  | _ => i
+
+/-- Sail handlers for this function's decoded instructions. -/
+def executeScalar : instruction → SailM ExecutionResult
+  | .ITYPE (imm, rs, dst, op) => execute_ITYPE imm rs dst op
+  | .RTYPE (rs2, rs1, dst, op) => execute_RTYPE rs2 rs1 dst op
+  | .BTYPE (imm, rs2, rs1, op) => execute_BTYPE imm rs2 rs1 op
+  | .LOAD (imm, rs, dst, unsigned, width) => execute_LOAD imm rs dst unsigned width
+  | .STORE (imm, src, rs, width) => execute_STORE imm src rs width
+  | .SHIFTIOP (amount, rs, dst, op) => execute_SHIFTIOP amount rs dst op
+  | .JAL (imm, dst) => execute_JAL imm dst
+  | .JALR (imm, rs, dst) => execute_JALR imm rs dst
+  | _ => pure (.Illegal_Instruction ())
+
+/-- Retire one decoded instruction at its original width. -/
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← executeScalar (lower i) with
+  | .Retire_Success () => tick_pc (); pure true
+  | _ => pure false
+
 end Libp2p.VarintPut.RISCV64

@@ -247,4 +247,28 @@ theorem execute_subtract_prefix (s : Machine) (distance : BitVec 64)
   rw [BitVec.sub_eq_add_neg]
   rfl
 
+private theorem read_put (m : Machine) (r : Register) (v : RegisterType r) :
+    (put m r v).regs.get? r = some v := by simp [put]
+
+private theorem run_tick (s : Machine) (pc : BitVec 64) (known : s.regs.get? .nextPC = some pc) :
+    (tick_pc ()).run s = .ok () (put s .PC pc) := by
+  simp only [tick_pc, run_bind, run_read _ .nextPC _ known]
+  have write : (LeanRV64D.writeReg .PC pc).run s = .ok () (put s .PC pc) := rfl
+  rw [write]
+  simp only
+  rw [run_read _ .PC _ (read_put s .PC pc)]
+  rfl
+
+/-- Retirement follows the Sail effect and the instruction's encoded width. -/
+theorem retire_site {s updated : Machine} (site : Site)
+    (current target : BitVec 64) (atPC : s.regs.get? .PC = some current)
+    (effect : (executeScalar (lower site.instr)).run
+      (put s .nextPC (current + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) updated)
+    (atNext : updated.regs.get? .nextPC = some target) :
+    (retireDecoded site.encoding.width site.instr).run s = .ok true (put updated .PC target) := by
+  have readPC : (get_arch_pc ()).run s = .ok current s := run_read s .PC current atPC
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [retireDecoded, run_bind, readPC, next, effect, run_tick _ _ atNext, run_pure]
+
 end Libp2p.VarintPut.RISCV64
