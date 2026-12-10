@@ -34,3 +34,4 @@ import Proofs.VarintLengthARM64
 #print axioms Libp2p.VarintLength.ARM64.invoke_effect
 #print axioms Libp2p.VarintLength.ARM64.loopInstructionCount_bound
 #print axioms Libp2p.VarintLength.ARM64.invoke_instruction_bound
+#print axioms Libp2p.VarintLength.X86_64.iteration_effect

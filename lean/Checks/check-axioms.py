@@ -16,7 +16,7 @@ expected = {
     *(f'Libp2p.VarintLength.X86_64.{name}' for name in (
         'image_decode', 'load_effect', 'initialize_effect', 'compare_effect',
         'branch_effect', 'shift_effect', 'increment_effect', 'jump_effect',
-        'store_effect', 'zero_effect', 'return_effect')),
+        'store_effect', 'zero_effect', 'return_effect', 'iteration_effect')),
 }
 allowed = {'propext', 'Classical.choice', 'Quot.sound'}
 run = subprocess.run(['lake', 'env', 'lean', 'lean/Checks/VarintLengthAxioms.lean'],

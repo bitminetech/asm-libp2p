@@ -1,4 +1,5 @@
 import Models.VarintLengthX86_64
+import Std.Tactic.BVDecide
 
 namespace Libp2p.VarintLength.X86_64
 
@@ -89,5 +90,50 @@ theorem return_effect (s : Cpu) (running : s.ms = none)
     after.regs = { s.regs with rsp := s.regs.rsp + 8 } ∧ after.ms = none := by
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.setReg, Cpu.readMem, Regs.get, Regs.set,
     target, Value.writeView]
+
+/-- The continued loop executes compare, conditional branch, shift, increment and jump. -/
+def iteration (s : Cpu) : Cpu :=
+  [⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩, ⟨.jcc .b 9, 2⟩,
+   ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩, ⟨.un .inc .q (.reg .rax), 3⟩,
+   ⟨.jmp (.rel (-18)), 2⟩].foldl (fun state instruction => step instruction state) s
+
+theorem iteration_effect (s : Cpu) (running : s.ms = none)
+    (continued : 128 ≤ s.regs.rdx.toNat)
+    (loopTarget : canonical s.rip = true)
+    (exitTarget : canonical (s.rip + 18#64) = true) :
+    let t := iteration s
+    t.regs = { s.regs with rdx := s.regs.rdx >>> 7, rax := s.regs.rax + 1 } ∧
+    t.rip = s.rip ∧ t.mem = s.mem ∧ t.ms = none := by
+  unfold iteration
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+      a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have branchTarget : canonical (a.rip + 11#64) = true := by
+    simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 branchTarget
+  have flagFalse : a.flags.cf = false := by simp [compared.2.2.2.2, show ¬ s.regs.rdx.toNat < 128 by omega]
+  simp only [flagFalse, Bool.false_eq_true, if_false] at branch
+  let b := step ⟨.jcc .b 9, 2⟩ a
+  change b.rip = a.rip + 2#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have shifted := shift_effect b branch.2.2.2
+  let c := step ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩ b
+  change c.regs = { b.regs with rdx := b.regs.rdx >>> 7 } ∧ c.rip = b.rip + 4#64 ∧
+      c.mem = b.mem ∧ c.ms = none at shifted
+  have incremented := increment_effect c shifted.2.2.2
+  let d := step ⟨.un .inc .q (.reg .rax), 3⟩ c
+  change d.regs = { c.regs with rax := c.regs.rax + 1 } ∧ d.rip = c.rip + 3#64 ∧
+      d.mem = c.mem ∧ d.ms = none at incremented
+  have back : d.rip + 18446744073709551600#64 = s.rip := by
+    rw [incremented.2.1, shifted.2.1, branch.1, compared.2.1]
+    bv_decide
+  have validBack : canonical (d.rip + 18446744073709551600#64) = true := by simpa [back] using loopTarget
+  have jumped := jump_effect d incremented.2.2.2 validBack
+  change (step ⟨.jmp (.rel (-18)), 2⟩ d).regs = _ ∧ _
+  rw [jumped.2.1, incremented.1, shifted.1, branch.2.1, compared.1,
+      jumped.1, back, jumped.2.2.1, incremented.2.2.1, shifted.2.2.1,
+      branch.2.2.1, compared.2.2.1, jumped.2.2.2]
+  simp
 
 end Libp2p.VarintLength.X86_64
