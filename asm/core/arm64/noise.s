@@ -125,13 +125,19 @@ LOCAL_FUNCTION libp2p_ns_mixkey
     LEAVE   0
 END_FUNCTION libp2p_ns_mixkey
 
-/* libp2p_ns_nonce(n): the 12-byte ChaCha20-Poly1305 nonce of Noise at the scratch: 4 zero bytes, then n little endian. A leaf. */
+/*
+ * libp2p_ns_nonce(counter) -> nonce, status 0.
+ * The aligned input is one little-endian u64. The disjoint aligned output
+ * holds the 12-byte Noise nonce followed by four zero padding bytes.
+ */
 LOCAL_FUNCTION libp2p_ns_nonce
     UNWIND_END_PROLOGUE
-    add     x1, x28, #SC_NONCE
-    str     wzr, [x1]
-    str     x0, [x1, #4]
-    str     wzr, [x1, #12]
+    ldr     x2, [x0]
+    lsl     x3, x2, #32
+    str     x3, [x1]
+    lsr     x2, x2, #32
+    str     x2, [x1, #8]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_ns_nonce
 
@@ -175,10 +181,12 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     add     x1, x19, #C_NS_H
     mov     x2, #32
     bl      libp2p_copy
-    ldr     x0, [x19, #C_NS_N]
-    add     x9, x0, #1
-    str     x9, [x19, #C_NS_N]
+    add     x0, x19, #C_NS_N
+    add     x1, x28, #SC_NONCE
     bl      libp2p_ns_nonce
+    ldr     x9, [x19, #C_NS_N]
+    add     x9, x9, #1
+    str     x9, [x19, #C_NS_N]
     SCR     x25, SC_SEAL
     add     x9, x21, #(LIBP2P_BL_FIXED + 16)
     str     x9, [x25]
@@ -246,10 +254,12 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     add     x1, x19, #C_NS_H
     mov     x2, #32
     bl      libp2p_copy
-    ldr     x0, [x19, #C_NS_N]
-    add     x9, x0, #1
-    str     x9, [x19, #C_NS_N]
+    add     x0, x19, #C_NS_N
+    add     x1, x28, #SC_NONCE
     bl      libp2p_ns_nonce
+    ldr     x9, [x19, #C_NS_N]
+    add     x9, x9, #1
+    str     x9, [x19, #C_NS_N]
     sub     x9, x21, #16
     add     x9, x9, #LIBP2P_BL_FIXED
     str     x9, [x24]
@@ -718,10 +728,12 @@ LOCAL_FUNCTION libp2p_noise_seal
     str     x9, [x28, #SC_EMPTY]
     str     x9, [x28, #SC_EMPTY + 8]
     str     xzr, [x28, #SC_EMPTY + 16]
-    ldr     x0, [x19, #C_TX_N]
-    add     x9, x0, #1
-    str     x9, [x19, #C_TX_N]
+    add     x0, x19, #C_TX_N
+    add     x1, x28, #SC_NONCE
     bl      libp2p_ns_nonce
+    ldr     x9, [x19, #C_TX_N]
+    add     x9, x9, #1
+    str     x9, [x19, #C_TX_N]
     SCR     x25, SC_SEAL
     add     x9, x21, #(LIBP2P_BL_FIXED + 16)
     str     x9, [x25]
@@ -768,10 +780,12 @@ LOCAL_FUNCTION libp2p_noise_open
     str     x9, [x28, #SC_EMPTY]
     str     x9, [x28, #SC_EMPTY + 8]
     str     xzr, [x28, #SC_EMPTY + 16]
-    ldr     x0, [x19, #C_RX_N]
-    add     x9, x0, #1
-    str     x9, [x19, #C_RX_N]
+    add     x0, x19, #C_RX_N
+    add     x1, x28, #SC_NONCE
     bl      libp2p_ns_nonce
+    ldr     x9, [x19, #C_RX_N]
+    add     x9, x9, #1
+    str     x9, [x19, #C_RX_N]
     SCR     x24, SC_PLAIN
     sub     x9, x21, #16
     add     x9, x9, #LIBP2P_BL_FIXED

@@ -142,38 +142,51 @@ libp2p_ns_mixkey(conn, ikm)
 
 ## Function `libp2p_ns_nonce`
 
-Writes the 12-byte ChaCha20-Poly1305 nonce of Noise to the scratch.
+Writes the 12-byte ChaCha20-Poly1305 nonce of Noise in a 16-byte output slot.
 
 ### Signature
 
 ```
-libp2p_ns_nonce(n)
+libp2p_ns_nonce(counter, out) → status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `n` | input | u64: the nonce counter |
+| `counter` | input | pointer to one little-endian u64 |
+| `out` | output | pointer to a 16-byte nonce slot |
+
+### Caller must
+
+- Supply an 8-byte aligned readable counter and an 8-byte aligned writable output slot in ordinary memory.
+- Keep the two spans disjoint from each other and the active code and return slot. Hold exclusive access to the output and keep the counter stable until return.
+- Supply the stack and return address required by the internal core ABI.
 
 ### Function does
 
-- Writes 4 zero bytes, then `n` little endian, to the NONCE of the scratch.
+- Reads the counter once. Writes four zero bytes, the eight counter bytes in little-endian order, then four zero padding bytes.
+- Returns status zero. The nonce counter is incremented by the caller.
 
 ### Function never
 
-- Makes an OS call.
+- Reads or writes connection state through an implicit pointer.
+- Writes outside the output slot, branches on the counter, or makes an OS call.
 
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The linked leaf has seven instructions on ARM64 and RISC-V and eight on x86-64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ns_nonce`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `n`.
+- Internal core ABI (ARCHITECTURE.md section 6). Counter and output are x0/x1, rdi/rsi, or a0/a1 on ARM64, x86-64, or RISC-V respectively. Status is x0, rax, or a0. The Windows x86-64 callers use the internal register convention for this local call.
+
+### Verification
+
+The functional reference is [`EthLib.Networking.Noise.cipherNonce`](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Noise.lean) with four trailing zero padding bytes and a zero status. The [proof closure](../../verification/noise-nonce) uses the unchanged source at that pin and checks loaded instruction bytes, caller ABI, bounded return, output and memory frame, public trace, and disjoint peer byte writes between instructions.
 
 ## Function `libp2p_ns_encrypt_hash`
 

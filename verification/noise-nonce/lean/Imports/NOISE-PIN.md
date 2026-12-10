@@ -1,0 +1,17 @@
+# Noise source pin
+
+The following files form the unchanged source import closure of `EthLib.Networking.Noise` at [EthLib@`24f2ccdaeb9fb79a4af73c794f856c17c84a16db`](https://github.com/ethereum/EthLib/tree/24f2ccdaeb9fb79a4af73c794f856c17c84a16db). SHA-256 hashes follow.
+
+```
+911e52f5193eed274fc1e798fc5961e4e897fd4222a77967d32f392375dcfd87  EthLib/Base/ByteOrder.lean
+2dfdb04016ba5e7516e3740e99ff9f2238c572e3df3896c851376bf35481984b  EthLib/Base/Bytes.lean
+b4b7872971863392879368b8cf51a044cd86ed927db5de2aa1838866ff1392c3  EthLib/Base/Hex.lean
+c627423a0bac0b2b8349c60d8e0b7933f480b6f7ebd3c5f4f3e1dae23061f9f7  EthLib/Base/Word32.lean
+6e647594a8e013f64b1a85450574dc9c5d738866c4bff1424bb019e69e6406f2  EthLib/Cryptography/ChaCha20Poly1305.lean
+0ba25113ed3048f92bfd76e3ef20cf59bdd1fa9b22de41f6529aa8bf86b776cf  EthLib/Cryptography/Hash/Hmac.lean
+9ccddf5a1cd7e838d98a8f7ca65e696bada530c617704fc8bb976e706ccb2e03  EthLib/Cryptography/Hash/Padding.lean
+2dcdb0680c35533f8c463432d50a6812f2cd010ed57d689561d39b281103c131  EthLib/Cryptography/Hash/Sha256.lean
+0d85e25c06939bb742c77369f3170762f4d05f097606b3683de5b8b121fd1010  EthLib/Cryptography/Secp256k1/Errors.lean
+57f701ad3f01704bf3e52fcffe51aa0abdd657f87d53a1ee2698655425be9eba  EthLib/Cryptography/X25519.lean
+dab5af05c87e0c2068d00f2dc9c30fc74962c08b92abf3245cf5a40e8b430c07  EthLib/Networking/Noise.lean
+```
