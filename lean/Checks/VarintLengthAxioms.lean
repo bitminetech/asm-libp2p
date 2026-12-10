@@ -23,3 +23,8 @@ import Proofs.VarintLengthARM64
 #print axioms Libp2p.VarintLength.ARM64.initialize_effect
 #print axioms Libp2p.VarintLength.ARM64.zero_effect
 #print axioms Libp2p.VarintLength.ARM64.return_effect
+#print axioms Libp2p.VarintLength.ARM64.compare_carry
+#print axioms Libp2p.VarintLength.ARM64.compare_effect
+#print axioms Libp2p.VarintLength.ARM64.branch_effect
+#print axioms Libp2p.VarintLength.ARM64.increment_effect
+#print axioms Libp2p.VarintLength.ARM64.jump_effect
