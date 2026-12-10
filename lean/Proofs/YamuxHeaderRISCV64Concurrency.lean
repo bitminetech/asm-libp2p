@@ -1,3 +1,4 @@
+import Models.YamuxHeaderRISCV64Call
 import Proofs.YamuxHeaderRISCV64Output
 import Proofs.VarintLengthRISCV64Concurrency
 
@@ -518,16 +519,6 @@ theorem LocalReplay.patch {base peer : Address} {byte : BitVec 8} {safe : Addres
   induction run with
   | done _ => exact .done _
   | next step locality rest ih => exact (locality peer byte allowed).trans ih
-
-/-- Peer bytes belong to ordinary RAM and are disjoint from executable code,
-input loans and the output extent, including all physical aliases. -/
-structure PeerSafe (p : Placement) (base : Address) (inputs : List Region)
-    (output : Region) (peer : Address) : Prop where
-  ordinary : p.ordinary peer
-  code : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer
-  input : ∀ address, (∃ r ∈ inputs, Span r address 8) →
-    ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer
-  output : ∀ address, output.Contains address → peer ≠ p.physical address
 
 abbrev applyPeerWrites := Libp2p.VarintLength.RISCV64.applyPeerWrites
 
@@ -1075,16 +1066,6 @@ theorem ClosedReplay.trans {base : Address} {safe : Address → Prop} {s t u : M
   induction left with
   | done _ => exact right
   | next step rest ih => exact .next step (ih right)
-
-/-- A scheduler may insert arbitrary permitted peer byte stores between instructions. -/
-inductive Interleaves (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
-  | done (s : Machine) : Interleaves base safe s [] s
-  | cpu {s t u : Machine} {event : Site} {events : List Site}
-      (step : Replay base s [event] t) (rest : Interleaves base safe t events u) :
-      Interleaves base safe s (event :: events) u
-  | peer {s t : Machine} {events : List Site} (a : Address) (b : BitVec 8)
-      (allowed : safe a) (rest : Interleaves base safe (patchByte s a b) events t) :
-      Interleaves base safe s events t
 
 theorem Interleaves.peers_before {base : Address} {safe : Address → Prop} {s t : Machine}
     {events : List Site} (writes : List (Address × BitVec 8))

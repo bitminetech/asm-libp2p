@@ -235,7 +235,7 @@ theorem invocation_refines {p : Placement} {s : Machine} {base out target : Addr
     (la : ∃ r ∈ inputs, Span r a 8) (lb : ∃ r ∈ inputs, Span r b 8)
     (lc : ∃ r ∈ inputs, Span r c 8) (ld : ∃ r ∈ inputs, Span r d 8)
     (inside : ∀ i, i < 12 → output.Contains (out + BitVec.ofNat 64 i)) :
-    ∃ u, Replay base s sites u ∧ Frame p output s u ∧
+    ∃ u, ObservedReplay base s sites (callTrace base ⟨a, b, c, d, out⟩) u ∧ Frame p output s u ∧
       u.regs.get? .PC = some target ∧ u.regs.get? .x10 = some 0#64 ∧
       ∀ i, i < 12 → (p.view u).byteAt (out + BitVec.ofNat 64 i) =
         ((fromWords (UInt64.ofBitVec (mappedBytes (p.view s) a 8))
@@ -247,11 +247,7 @@ theorem invocation_refines {p : Placement} {s : Machine} {base out target : Addr
   obtain ⟨u, body, finalFrame, finalPC, status, outputMem⟩ := body_from_loaded boundary frame
     valid loaded even pc4 outReg linkReg linkAligned _ _ _ _ r5 r6 r7 r28 inside
   refine ⟨u, ?_, finalFrame, finalPC, status, ?_⟩
-  · change Replay base s ([siteAt 0, siteAt 1, siteAt 2, siteAt 3] ++
-      [siteAt 4, siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10,
-       siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17,
-       siteAt 18, siteAt 19, siteAt 20, siteAt 21, siteAt 22, siteAt 23, siteAt 24]) u
-    exact loads.trans body
+  · exact loads.trans body
   · intro i bound
     have byte := outputMemory_bytes boundary inside t (mappedBytes (p.view s) a 8)
       (mappedBytes (p.view s) b 8) (mappedBytes (p.view s) c 8) (mappedBytes (p.view s) d 8) i bound

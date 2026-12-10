@@ -1,3 +1,4 @@
+import Models.YamuxHeaderRISCV64Call
 import Proofs.YamuxHeaderRISCV64RAM
 import Models.RISCV64Placement
 
@@ -5,20 +6,6 @@ namespace Libp2p.YamuxHeader.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-
-/-- Registers touched by this leaf, including the architectural next PC. -/
-def volatile : Register → Bool
-  | .PC | .nextPC | .x5 | .x6 | .x7 | .x10 | .x28 | .x29 => true
-  | _ => false
-
-structure Kept (s t : Machine) : Prop where
-  registers : ∀ r, volatile r = false → t.regs.get? r = s.regs.get? r
-  tags : t.tags = s.tags
-  effects : t.sailOutput = s.sailOutput
-  cycles : t.cycleCount = s.cycleCount
-  choices : t.choiceState = s.choiceState
-
-def Stable (p : Placement) (s t : Machine) : Prop := Kept s t ∧ RAMFrame p.ordinary s t
 
 theorem Kept.refl (s : Machine) : Kept s s := ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩
 
@@ -45,14 +32,6 @@ theorem Stable.patch {p : Placement} {s t : Machine} (stable : Stable p s t)
     Stable p s (patchByte t (p.physical a) v) := by
   exact ⟨stable.1.trans ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩,
     stable.2.trans (p.frame_insert t a v ordinary)⟩
-
-/-- Only physical backing of the output may change. -/
-def OutputBacking (p : Placement) (output : Region) (physical : Address) : Prop :=
-  ∃ a, output.Contains a ∧ p.physical a = physical
-
-structure Frame (p : Placement) (output : Region) (s t : Machine) : Prop where
-  stable : Stable p s t
-  outside : ∀ physical, ¬OutputBacking p output physical → t.mem[physical.toNat]? = s.mem[physical.toNat]?
 
 theorem Frame.refl (p : Placement) (output : Region) (s : Machine) : Frame p output s s :=
   ⟨Stable.refl p s, fun _ _ => rfl⟩
@@ -83,32 +62,6 @@ theorem Frame.view_outside {p : Placement} {output : Region} {s t : Machine}
     exact apart b inside eq
   change (t.mem[(p.physical a).toNat]?).getD 0 = (s.mem[(p.physical a).toNat]?).getD 0
   rw [frame.outside _ outside]
-
-/-- OS mapping grants remain valid for any state preserving architectural
-    configuration and page-table metadata. This excludes intermediate-state
-    assumptions about the value produced by a particular instruction. -/
-structure Boundary (p : Placement) (initial : Machine) (base : Address)
-    (inputs : List Region) (output : Region) : Prop where
-  profile : ∀ t, Stable p initial t →
-    (currentlyEnabled .Ext_Zca).run t = .ok true t ∧
-    (currentlyEnabled .Ext_Zicfilp).run t = .ok false t
-  fetch : ∀ t, Stable p initial t → ∀ a n, (n = 2 ∨ n = 4) →
-    Span ⟨base, executableExtent⟩ a n →
-    ReadAt (p.view t) t a (p.physical a) n (.InstructionFetch ())
-  read : ∀ t, Stable p initial t → ∀ a, (∃ r ∈ inputs, Span r a 8) →
-    a.toNat % 8 = 0 → ReadAt (p.view t) t a (p.physical a) 8 (.Load .Data)
-  readUnmasked : ∀ t, Stable p initial t → ∀ a, (∃ r ∈ inputs, Span r a 8) →
-    (transform_effective_address (.Virtaddr a) (.Load .Data)).run t = .ok (.Virtaddr a) t
-  dataProfile : ∀ t, Stable p initial t → ∃ status mode,
-    t.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1 ∧
-    t.regs.get? .cur_privilege = some .User ∧ (translationMode .User).run t = .ok mode t
-  write : ∀ t, Stable p initial t → ∀ a, output.Contains a →
-    OrdinaryByteWrite t a (p.physical a)
-  ordinaryOutput : ∀ a, output.Contains a → p.ordinary (p.physical a)
-  separateCode : ∀ a, output.Contains a → ∀ i, i < image.length →
-    p.physical a ≠ p.physical (base + BitVec.ofNat 64 i)
-  distinctOutput : ∀ a b, output.Contains a → output.Contains b →
-    p.physical a = p.physical b → a = b
 
 theorem Frame.image_preserved {p : Placement} {s t : Machine} {base : Address}
     {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)

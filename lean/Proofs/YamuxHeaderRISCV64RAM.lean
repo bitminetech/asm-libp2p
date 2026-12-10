@@ -1,3 +1,4 @@
+import Models.YamuxHeaderRISCV64Call
 import Proofs.YamuxHeaderRISCV64Fetch
 import Proofs.Discv5IPLANRISCV64RAM
 
@@ -101,25 +102,6 @@ theorem input_vmem_from_RAM_13 {mapping : LinuxMapping} {s : Machine} {address :
     ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, source, mappedRead]
-
-/-- The single-byte physical patch performed by an ordinary RAM store. -/
-def patchByte (s : Machine) (physical : BitVec 64) (byte : BitVec 8) : Machine :=
-  { s with mem := s.mem.insert physical.toNat byte }
-
-/-- Stable translation, permission and data grants for one writable RAM byte. -/
-structure OrdinaryByteWrite (s : Machine) (address physical : BitVec 64) : Prop where
-  trans : (translateAddr (.Virtaddr address) (.Store .Data)).run s =
-    .ok (.Ok (.Physaddr physical, .PBMT_PMA, ())) s
-  permit : (mem_write_ea (.Physaddr physical) 1 (.Store .Data) .PBMT_PMA false false false).run s =
-    .ok (.Ok ()) s
-  data : ∀ byte : BitVec 8,
-    (mem_write_value (.Physaddr physical) 1 byte (.Store .Data) .PBMT_PMA false false false).run s =
-      .ok (.Ok true) (patchByte s physical byte)
-  unmasked : (transform_effective_address (.Virtaddr address) (.Store .Data)).run s =
-    .ok (.Virtaddr address) s
-  mstatus : ∃ bits : BitVec 64, s.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
-  user : s.regs.get? .cur_privilege = some .User
-  translationMode : ∃ mode, (translationMode .User).run s = .ok mode s
 
 theorem byte_aligned (address : Address) : is_aligned_vaddr (.Virtaddr address) 1 = true := by
   change (Int.tmod (Int.ofNat address.toNat) 1 == 0) = true

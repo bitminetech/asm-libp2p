@@ -1,3 +1,4 @@
+import Models.YamuxHeaderRISCV64Call
 import Proofs.YamuxHeaderRISCV64Decode
 import Proofs.YamuxHeaderRISCV64Steps
 import Proofs.Discv5IPLANRISCV64RAM
@@ -9,15 +10,6 @@ open Sail.ConcurrencyInterfaceV1.PreSail
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
 
-
-def Encoding.fetchResult : Encoding → FetchResult
-  | .compressed word => .F_RVC word
-  | .base word => .F_Base word
-
-def executableExtent : Nat := 98
-
-def ImageMapped (mapping : LinuxMapping) (base : BitVec 64) : Prop :=
-  ∀ i, i < image.length → mapping.byteAt (base + BitVec.ofNat 64 i) = image[i]!
 
 private def lowBits : Encoding → BitVec 16
   | .compressed bits => bits
@@ -158,32 +150,6 @@ theorem fetch_site {mapping : LinuxMapping} {s : Machine} {base : Address}
   exact fetched
 
 
-/-- Only the pinned Sail handlers used by the leaf are selected. -/
-def executeScalar : instruction → SailM ExecutionResult
-  | .ITYPE (imm, rs, dst, op) => execute_ITYPE imm rs dst op
-  | .BTYPE (imm, rs2, rs1, op) => execute_BTYPE imm rs2 rs1 op
-  | .LOAD (imm, rs, dst, unsigned, width) => execute_LOAD imm rs dst unsigned width
-  | .STORE (imm, src, rs, width) => execute_STORE imm src rs width
-  | .SHIFTIOP (amount, rs, dst, op) => execute_SHIFTIOP amount rs dst op
-  | .JAL (imm, dst) => execute_JAL imm dst
-  | .JALR (imm, rs, dst) => execute_JALR imm rs dst
-  | _ => pure (.Illegal_Instruction ())
-
-def executeLeaf (i : instruction) : SailM ExecutionResult :=
-  match expand i with
-  | some (.ExecuteAs scalar) => executeScalar scalar
-  | _ => executeScalar i
-
-/-- Retire a decoded instruction, using its original encoded width. -/
-def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
-  let pc ← get_arch_pc ()
-  set_next_pc (pc + BitVec.ofNat 64 width)
-  match ← executeLeaf i with
-  | .Retire_Success () =>
-    tick_pc ()
-    pure true
-  | _ => pure false
-
 private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
     ((a >>= k : SailM β).run m) = match a.run m with
     | .ok v m' => (k v).run m'
@@ -250,16 +216,6 @@ theorem retire_site {s updated : Machine} {site : Site} (member : site ∈ sites
     effect, run_tick _ _ atNext, run_pure]
 
 
-/-- A sequence of actual Sail fetch, decode and retirement steps. -/
-inductive Replay (base : BitVec 64) : Machine → List Site → Machine → Prop
-  | done (s : Machine) : Replay base s [] s
-  | next {before after final : Machine} {tail : List Site} (site : Site)
-      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
-      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok site.encoding.fetchResult before)
-      (decoded : site.encoding.decode.run before = .ok site.instr before)
-      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
-      (rest : Replay base after tail final) : Replay base before (site :: tail) final
-
 /-- A mapped fetch and successful scalar handler constitute one Sail replay step. -/
 theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base : Address}
     (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
@@ -279,9 +235,6 @@ theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base :
     (decoded_with_extensions before compressed landing listed) ?_ (.done _)
   exact retire_site listed _ _ atPC handler next
 
-def siteAt (index : Fin 25) : Site := sites[index.val]'(by exact index.isLt)
-def sitePC (base : BitVec 64) (index : Fin 25) : BitVec 64 :=
-  base + BitVec.ofNat 64 (siteAt index).offset
 def sequentialTarget (base : BitVec 64) (index : Fin 25) : BitVec 64 :=
   sitePC base index + BitVec.ofNat 64 (siteAt index).encoding.width
 def prepared (base : BitVec 64) (index : Fin 25) (s : Machine) : Machine :=

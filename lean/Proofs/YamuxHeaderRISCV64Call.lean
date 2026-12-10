@@ -1,3 +1,4 @@
+import Models.YamuxHeaderRISCV64Trace
 import Proofs.YamuxHeaderRISCV64Boundary
 import Proofs.YamuxHeaderRISCV64Reference
 
@@ -6,6 +7,28 @@ set_option linter.unusedSimpArgs false
 namespace Libp2p.YamuxHeader.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+theorem ObservedReplay.toReplay {base : Address} {s t : Machine}
+    {events : List Site} {trace : List Observation} (run : ObservedReplay base s events trace t) :
+    Replay base s events t := by
+  induction run with
+  | done => exact .done _
+  | next step rest ih => exact step.trans ih
+
+theorem ObservedReplay.trans {base : Address} {s t u : Machine}
+    {left right : List Site} {before after : List Observation}
+    (front : ObservedReplay base s left before t) (tail : ObservedReplay base t right after u) :
+    ObservedReplay base s (left ++ right) (before ++ after) u := by
+  induction front with
+  | done => exact tail
+  | next step rest ih => exact .next step (ih tail)
+
+private theorem ObservedReplay.nextWith {base : Address} {s t u : Machine}
+    {site : Site} {tail : List Site} {trace : List Observation} {event : Observation}
+    (step : Replay base s [site] t) (observed : observeSite base s site = event)
+    (rest : ObservedReplay base t tail trace u) : ObservedReplay base s (site :: tail) (event :: trace) u := by
+  subst event
+  exact .next step rest
 
 /-- Four independent input words are loaded before the first output byte. -/
 theorem load_inputs {p : Placement} {s : Machine} {base : Address}
@@ -20,7 +43,8 @@ theorem load_inputs {p : Placement} {s : Machine} {base : Address}
     (ac : c.toNat % 8 = 0) (ad : d.toNat % 8 = 0)
     (la : ∃ r ∈ inputs, Span r a 8) (lb : ∃ r ∈ inputs, Span r b 8)
     (lc : ∃ r ∈ inputs, Span r c 8) (ld : ∃ r ∈ inputs, Span r d 8) :
-    ∃ t, Replay base s [siteAt 0, siteAt 1, siteAt 2, siteAt 3] t ∧ Frame p output s t ∧
+    ∃ t, ObservedReplay base s [siteAt 0, siteAt 1, siteAt 2, siteAt 3]
+      ([siteAt 0, siteAt 1, siteAt 2, siteAt 3].map (Observation.ofSite base ⟨a, b, c, d, 0⟩)) t ∧ Frame p output s t ∧
       t.regs.get? .x5 = some (mappedBytes (p.view s) a 8) ∧
       t.regs.get? .x6 = some (mappedBytes (p.view s) b 8) ∧
       t.regs.get? .x7 = some (mappedBytes (p.view s) c 8) ∧
@@ -49,7 +73,34 @@ theorem load_inputs {p : Placement} {s : Machine} {base : Address}
   obtain ⟨h3, f3⟩ := f2.load_3 boundary valid loaded even pc3 ad ld pointer3
   let s4 := writeAdvanced base 3 s3 .x28 (mappedBytes (p.view s3) d 8)
   refine ⟨s4, ?_, f3, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simpa using (((h0.trans h1).trans h2).trans h3)
+  · have at1 : s1.regs.get? .x11 = some b := by
+      simpa [s1, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert] using pb
+    have at2 : s2.regs.get? .x12 = some c := by
+      simpa [s2, s1, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert] using pc'
+    have at3 : s3.regs.get? .x13 = some d := by
+      simpa [s3, s2, s1, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert] using pd
+    refine ObservedReplay.nextWith h0 ?_ (.nextWith h1 ?_ (.nextWith h2 ?_ (.nextWith h3 ?_ (.done _))))
+    · change (⟨base + 0, (s.regs.get? .x10).map (fun a => .read (a + 0#64) 8)⟩ : Observation) = _
+      rw [pa]
+      change (⟨base + 0, some (.read (a + 0#64) 8)⟩ : Observation) = _
+      rw [BitVec.add_zero]
+      rfl
+
+    · change (⟨base + 4, (s1.regs.get? .x11).map (fun a => .read (a + 0#64) 8)⟩ : Observation) = _
+      rw [at1]
+      change (⟨base + 4, some (.read (b + 0#64) 8)⟩ : Observation) = _
+      rw [BitVec.add_zero]
+      rfl
+    · change (⟨base + 8, (s2.regs.get? .x12).map (fun a => .read (a + 0#64) 8)⟩ : Observation) = _
+      rw [at2]
+      change (⟨base + 8, some (.read (c + 0#64) 8)⟩ : Observation) = _
+      rw [BitVec.add_zero]
+      rfl
+    · change (⟨base + 12, (s3.regs.get? .x13).map (fun a => .read (a + 0#64) 8)⟩ : Observation) = _
+      rw [at3]
+      change (⟨base + 12, some (.read (d + 0#64) 8)⟩ : Observation) = _
+      rw [BitVec.add_zero]
+      rfl
   all_goals simp [s4, s3, s2, s1, writeAdvanced, prepared, put, Placement.view,
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
 
@@ -71,10 +122,14 @@ theorem body_from_loaded {p : Placement} {s t : Machine} {base out target : Addr
     (r5 : t.regs.get? .x5 = some v5) (r6 : t.regs.get? .x6 = some v6)
     (r7 : t.regs.get? .x7 = some v7) (r28 : t.regs.get? .x28 = some v28)
     (inside : ∀ i, i < 12 → output.Contains (out + BitVec.ofNat 64 i)) :
-    ∃ u, Replay base t [siteAt 4, siteAt 5, siteAt 6, siteAt 7, siteAt 8,
-      siteAt 9, siteAt 10, siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15,
-      siteAt 16, siteAt 17, siteAt 18, siteAt 19, siteAt 20, siteAt 21,
-      siteAt 22, siteAt 23, siteAt 24] u ∧ Frame p output s u ∧
+    ∃ u, ObservedReplay base t
+      [siteAt 4, siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10,
+       siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17,
+       siteAt 18, siteAt 19, siteAt 20, siteAt 21, siteAt 22, siteAt 23, siteAt 24]
+      ([siteAt 4, siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10,
+        siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17,
+        siteAt 18, siteAt 19, siteAt 20, siteAt 21, siteAt 22, siteAt 23, siteAt 24].map
+        (Observation.ofSite base ⟨0, 0, 0, 0, out⟩)) u ∧ Frame p output s u ∧
       u.regs.get? .PC = some target ∧ u.regs.get? .x10 = some 0#64 ∧
       u.mem = outputMemory p t out v5 v6 v7 v28 := by
   have out4 : t.regs.get? .x14 = some out := by
@@ -448,7 +503,76 @@ theorem body_from_loaded {p : Placement} {s t : Machine} {base out target : Addr
   let t25 := put (put (prepared base 24 t24) .nextPC target) .PC target
   obtain ⟨h24, f24⟩ := f23.return_ boundary valid loaded even target pc24 link24 linkAligned
   refine ⟨t25, ?_, f24, ?_, ?_, ?_⟩
-  · exact ((((((((((((((((((((h4.trans h5).trans h6).trans h7).trans h8).trans h9).trans h10).trans h11).trans h12).trans h13).trans h14).trans h15).trans h16).trans h17).trans h18).trans h19).trans h20).trans h21).trans h22).trans h23).trans h24)
+  · refine ObservedReplay.nextWith h4 ?_ (
+      .nextWith h5 ?_ (
+      .nextWith h6 rfl (
+      .nextWith h7 ?_ (
+      .nextWith h8 ?_ (
+      .nextWith h9 rfl (
+      .nextWith h10 ?_ (
+      .nextWith h11 rfl (
+      .nextWith h12 ?_ (
+      .nextWith h13 rfl (
+      .nextWith h14 ?_ (
+      .nextWith h15 ?_ (
+      .nextWith h16 rfl (
+      .nextWith h17 ?_ (
+      .nextWith h18 rfl (
+      .nextWith h19 ?_ (
+      .nextWith h20 rfl (
+      .nextWith h21 ?_ (
+      .nextWith h22 ?_ (
+      .nextWith h23 rfl (
+      .nextWith h24 rfl (
+      .done _)))))))))))))))))))))
+    · change (⟨base + 16, (t.regs.get? .x14).map
+          (fun a => .write (a + 0#64) 1)⟩ : Observation) = _
+      rw [out4]
+      rfl
+    · change (⟨base + 20, (t5.regs.get? .x14).map
+          (fun a => .write (a + 1#64) 1)⟩ : Observation) = _
+      rw [out5]
+      rfl
+    · change (⟨base + 28, (t7.regs.get? .x14).map
+          (fun a => .write (a + 2#64) 1)⟩ : Observation) = _
+      rw [out7]
+      rfl
+    · change (⟨base + 32, (t8.regs.get? .x14).map
+          (fun a => .write (a + 3#64) 1)⟩ : Observation) = _
+      rw [out8]
+      rfl
+    · change (⟨base + 40, (t10.regs.get? .x14).map
+          (fun a => .write (a + 4#64) 1)⟩ : Observation) = _
+      rw [out10]
+      rfl
+    · change (⟨base + 48, (t12.regs.get? .x14).map
+          (fun a => .write (a + 5#64) 1)⟩ : Observation) = _
+      rw [out12]
+      rfl
+    · change (⟨base + 56, (t14.regs.get? .x14).map
+          (fun a => .write (a + 6#64) 1)⟩ : Observation) = _
+      rw [out14]
+      rfl
+    · change (⟨base + 60, (t15.regs.get? .x14).map
+          (fun a => .write (a + 7#64) 1)⟩ : Observation) = _
+      rw [out15]
+      rfl
+    · change (⟨base + 68, (t17.regs.get? .x14).map
+          (fun a => .write (a + 8#64) 1)⟩ : Observation) = _
+      rw [out17]
+      rfl
+    · change (⟨base + 76, (t19.regs.get? .x14).map
+          (fun a => .write (a + 9#64) 1)⟩ : Observation) = _
+      rw [out19]
+      rfl
+    · change (⟨base + 84, (t21.regs.get? .x14).map
+          (fun a => .write (a + 10#64) 1)⟩ : Observation) = _
+      rw [out21]
+      rfl
+    · change (⟨base + 88, (t22.regs.get? .x14).map
+          (fun a => .write (a + 11#64) 1)⟩ : Observation) = _
+      rw [out22]
+      rfl
   · simp [t25, prepared, put, Std.ExtDHashMap.get?_insert]
   · simp [t25, t24, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert]
   · rfl
@@ -480,6 +604,6 @@ theorem invocation_retires {p : Placement} {s : Machine} {base out target : Addr
     [siteAt 4, siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10,
      siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17,
      siteAt 18, siteAt 19, siteAt 20, siteAt 21, siteAt 22, siteAt 23, siteAt 24]) u
-  exact loads.trans body
+  exact loads.toReplay.trans body.toReplay
 
 end Libp2p.YamuxHeader.RISCV64
