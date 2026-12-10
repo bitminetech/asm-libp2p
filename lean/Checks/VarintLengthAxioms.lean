@@ -38,3 +38,6 @@ import Proofs.VarintLengthARM64
 #print axioms Libp2p.VarintLength.X86_64.finish_effect
 #print axioms Libp2p.VarintLength.X86_64.runLoop_effect
 #print axioms Libp2p.VarintLength.X86_64.invoke_effect
+#print axioms Libp2p.VarintLength.X86_64.writeN_outside
+#print axioms Libp2p.VarintLength.X86_64.stableReturn_of_disjoint
+#print axioms Libp2p.VarintLength.X86_64.invoke_effect_disjoint

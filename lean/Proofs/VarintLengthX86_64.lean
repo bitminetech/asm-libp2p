@@ -189,6 +189,34 @@ def StableReturn (s : Cpu) : Prop :=
   ∀ value, (s.mem.writeSize .q s.regs.rsi value).readSize .q s.regs.rsp =
     s.mem.readSize .q s.regs.rsp
 
+/-- Disjointness is bytewise even at the edge of the 64-bit address space. -/
+def ReturnDisjoint (s : Cpu) : Prop :=
+  ∀ i < 8, ∀ j < 8, s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j
+
+/-- This byte-frame lemma follows the shared asm-discv5 memory proof. -/
+theorem writeN_outside (m : Mem) (base addr value : BitVec 64) (n : Nat)
+    (outside : ∀ i < n, addr ≠ base + BitVec.ofNat 64 i) :
+    (m.writeN base value n).read addr = m.read addr := by
+  induction n generalizing m base value with
+  | zero => rfl
+  | succ n ih =>
+    have head : addr ≠ base := by simpa using outside 0 (by omega)
+    unfold Mem.writeN
+    rw [ih, Mem.read_write_ne _ _ _ _ head]
+    intro i hi
+    rw [BitVec.add_assoc]
+    change addr ≠ base + (BitVec.ofNat 64 1 + BitVec.ofNat 64 i)
+    rw [← BitVec.ofNat_add]
+    exact outside _ (by omega)
+
+theorem stableReturn_of_disjoint (s : Cpu) (disjoint : ReturnDisjoint s) : StableReturn s := by
+  intro value
+  apply Mem.readN_congr _ _ _ 8
+  intro i hi
+  apply writeN_outside
+  intro j hj
+  exact disjoint i hi j hj
+
 def runLoop : Nat → Cpu → Option Cpu
   | 0, _ => none
   | fuel + 1, s =>
@@ -305,5 +333,18 @@ theorem invoke_effect (s : Cpu) (running : s.ms = none)
     rw [arith]
   · simpa [initialized.1, loaded.1] using stack
   · simpa [initialized.1, initialized.2.2.1, loaded.1, loaded.2.2.1] using pc
+
+/-- The x86 invocation theorem with byte-disjoint output and return word. -/
+theorem invoke_effect_disjoint (s : Cpu) (running : s.ms = none)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (disjoint : ReturnDisjoint s) :
+    ∃ final, invoke s = some final ∧
+      final.mem = s.mem.writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)))) ∧
+      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none :=
+  invoke_effect s running loopTarget exitTarget returnTarget (stableReturn_of_disjoint s disjoint)
 
 end Libp2p.VarintLength.X86_64

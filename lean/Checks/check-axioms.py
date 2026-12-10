@@ -17,7 +17,8 @@ expected = {
         'image_decode', 'load_effect', 'initialize_effect', 'compare_effect',
         'branch_effect', 'shift_effect', 'increment_effect', 'jump_effect',
         'store_effect', 'zero_effect', 'return_effect', 'iteration_effect',
-        'finish_effect', 'runLoop_effect', 'invoke_effect')),
+        'finish_effect', 'runLoop_effect', 'invoke_effect', 'writeN_outside',
+        'stableReturn_of_disjoint', 'invoke_effect_disjoint')),
 }
 allowed = {'propext', 'Classical.choice', 'Quot.sound'}
 run = subprocess.run(['lake', 'env', 'lean', 'lean/Checks/VarintLengthAxioms.lean'],
