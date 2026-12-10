@@ -301,4 +301,28 @@ theorem executeCall_effect (base : BitVec 64) (s : State)
   change pre.mem = s.mem at hm
   change pre.readReg64 .x4 = s.readReg64 .x4 at hp
   simpa [outputMemory, State.readReg, State.readReg32, hm, hp, v0, v1, v2, v3] using memory
+theorem reverse16_clean (word : BitVec 64) :
+    (((rev16_64 ((word.truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 16 =
+      (rev16_64 word).truncate 16 := by
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i bound
+  simp only [rev16_64, BitVec.getLsbD_append, BitVec.truncate, BitVec.zeroExtend,
+    BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb']
+  by_cases h : i < 8
+  · simp [h, bound, show i < 32 by omega, show 8+i < 32 by omega, show i < 64 by omega, show 8+i < 64 by omega]
+  · simp [h, bound, show i < 32 by omega, show i - 8 < 8 by omega, show i < 64 by omega, show i-8 < 64 by omega, show i-8 < 32 by omega]
+theorem reverse32_clean (word : BitVec 64) :
+    (((rev32_64 ((word.truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32 =
+      (rev32_64 word).truncate 32 := by
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i bound
+  simp only [rev32_64, BitVec.getLsbD_append, BitVec.truncate, BitVec.zeroExtend,
+    BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb']
+  by_cases a : i < 8
+  · simp [a, bound, show 24+i < 32 by omega, show i < 64 by omega, show 24+i < 64 by omega]
+  · by_cases b : i - 8 < 8
+    · simp [a, b, bound, show 16+(i-8) < 32 by omega, show i < 64 by omega, show 16+(i-8) < 64 by omega]
+    · by_cases c : i - 8 - 8 < 8
+      · simp [a, b, c, bound, show 8+(i-8-8) < 32 by omega, show i < 64 by omega, show 8+(i-8-8) < 64 by omega]
+      · simp [a, b, c, bound, show i - 8 - 8 - 8 < 8 by omega, show i < 64 by omega, show i-8-8-8 < 64 by omega, show i-8-8-8 < 32 by omega]
 end Libp2p.YamuxHeader.ARM64
