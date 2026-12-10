@@ -767,4 +767,68 @@ theorem finish_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (.step storedByte.2.2.2 fetch13 (.step inc.2.2.2 fetch14 (.step sub.2.2.2 fetch15
       (.step pref.2.2.2 fetch16 (.step storedLength.2.2.2 fetch17 (.step zero.2.2.2 fetch18 (.refl _)))))))))
 
+/-- Every bounded iteration is fetched from the preserved image and retired. -/
+theorem executeLoop_steps (base : Val) (fuel : Nat) (s : Cpu)
+    (loaded : ImageLoaded base s.mem) (running : s.ms = none) (atLoop : s.rip = base + 23#64)
+    (enough : (s.regs.rdx >>> (7 * fuel)).toNat < 128)
+    (loopTarget : canonical s.rip = true) (exitTarget : canonical (s.rip + 27#64) = true)
+    (byteApart : ∀ i < image.length, ∀ j, j ≤ fuel →
+      base + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j)
+    (wordApart : ∀ i < image.length, ∀ j < 8,
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    ∃ steps, steps ≤ 8 * fuel + 9 ∧ Runs base steps s (executeLoop fuel s) := by
+  induction fuel generalizing s with
+  | zero =>
+    have last : s.regs.rdx.toNat < 128 := by simpa using enough
+    have byte : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx := by
+      intro i hi
+      simpa using byteApart i hi 0 (by omega)
+    exact ⟨9, by omega, by simpa [executeLoop] using finish_steps base s loaded running atLoop last exitTarget byte wordApart⟩
+  | succ fuel ih =>
+    by_cases last : s.regs.rdx.toNat < 128
+    · have byte : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx := by
+        intro i hi
+        simpa using byteApart i hi 0 (by omega)
+      exact ⟨9, by omega, by simpa [executeLoop, last] using finish_steps base s loaded running atLoop last exitTarget byte wordApart⟩
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      have byte : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx := by
+        intro i hi
+        simpa using byteApart i hi 0 (by omega)
+      generalize hm : iteration s = mid
+      have first := iteration_steps base s loaded running atLoop more loopTarget exitTarget byte
+      rw [hm] at first
+      have effect := iteration_effect s running more loopTarget exitTarget
+      rw [hm] at effect
+      obtain ⟨regs, pc, mem, status⟩ := effect
+      have loaded' : ImageLoaded base mid.mem := by
+        rw [← hm]
+        exact iteration_image base s loaded running more loopTarget exitTarget byte
+      have atLoop' : mid.rip = base + 23#64 := by rwa [pc]
+      have enough' : (mid.regs.rdx >>> (7 * fuel)).toNat < 128 := by
+        rw [regs, ← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have loop' : canonical mid.rip = true := by rwa [pc]
+      have exit' : canonical (mid.rip + 27#64) = true := by rwa [pc]
+      have bytes' : ∀ i < image.length, ∀ j, j ≤ fuel →
+          base + BitVec.ofNat 64 i ≠ mid.regs.rcx + BitVec.ofNat 64 j := by
+        intro i hi j hj
+        rw [regs]
+        have separate := byteApart i hi (j + 1) (by omega)
+        have address : s.regs.rcx + 1#64 + BitVec.ofNat 64 j = s.regs.rcx + BitVec.ofNat 64 (j + 1) := by
+          simp only [BitVec.ofNat_add]
+          rw [BitVec.add_comm (BitVec.ofNat 64 j), ← BitVec.add_assoc]
+        change base + BitVec.ofNat 64 i ≠ s.regs.rcx + 1#64 + BitVec.ofNat 64 j
+        rw [address]
+        exact separate
+      have word' : ∀ i < image.length, ∀ j < 8,
+          base + BitVec.ofNat 64 i ≠ mid.regs.rsi + BitVec.ofNat 64 j := by
+        intro i hi j hj
+        rw [regs]
+        exact wordApart i hi j hj
+      obtain ⟨n, bound, rest⟩ := ih mid loaded' status atLoop' enough' loop' exit' bytes' word'
+      refine ⟨8 + n, by omega, ?_⟩
+      simp only [executeLoop, last, if_false]
+      rw [hm]
+      exact Runs.append first rest
+
 end Libp2p.VarintPut.X86_64
