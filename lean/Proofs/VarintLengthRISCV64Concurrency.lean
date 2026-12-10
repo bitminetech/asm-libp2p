@@ -601,4 +601,33 @@ theorem increment_closed {p : Placement} {s : Machine} {base input out : Address
   simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
 
 
+/-- Back-edge is local after every permitted peer-write prefix. -/
+theorem back_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : Sail.BitVec.access (sitePC base 6 - 10#64) 0 = 0#1) (pc : s.regs.get? .PC = some (sitePC base 6)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 6) s]
+      (put (put (prepared base 6 s) .nextPC (sitePC base 6 - 10#64)) .PC (sitePC base 6 - 10#64)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).back b valid im even (by
+    simpa [applyPeerWrites_regs] using pc) aligned
+  simpa only [applyPeerWrites_observe, prepared_peers, put_peers] using run.1
+
+/-- Return is local after every permitted peer-write prefix. -/
+theorem return_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (target : Address) (link : s.regs.get? .x1 = some target) (aligned : Sail.BitVec.access target 0 = 0#1) (pc : s.regs.get? .PC = some (sitePC base 9)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 9) s]
+      (put (put (prepared base 9 s) .nextPC target) .PC target) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).return_ b valid im even target (by
+    simpa [applyPeerWrites_regs] using pc) (by simpa [applyPeerWrites_regs] using link) aligned
+  simpa only [applyPeerWrites_observe, prepared_peers, put_peers] using run.1
+
+
 end Libp2p.VarintLength.RISCV64
