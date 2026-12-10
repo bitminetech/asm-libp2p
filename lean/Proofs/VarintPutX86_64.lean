@@ -164,4 +164,10 @@ theorem prepare_continued_effect (s : Cpu) (running : s.ms = none) :
   rw [ored.1, copied.1, ored.2.1, copied.2.1, ored.2.2.1, copied.2.2.1, ored.2.2.2]
   simp [BitVec.add_assoc]
 
+/-- The two 32-bit operations preserve precisely the byte stored by varint encoding. -/
+theorem prepared_low_byte (v : BitVec 64) :
+    Value.trunc .b (Value.trunc .d (Value.trunc .d v ||| 128#64)) =
+      Value.trunc .b (v ||| 128#64) := by
+  simp [Value.trunc, Size.mask, BitVec.and_or_distrib_right, BitVec.and_assoc]
+
 end Libp2p.VarintPut.X86_64
