@@ -331,6 +331,39 @@ def runLoop : Nat → Cpu → Option Cpu
     if s.regs.rdx.toNat < 128 then some (finish s)
     else runLoop fuel (iteration s)
 
+theorem Runs.append {base : Val} {s t u : Cpu} {a b : Nat}
+    (first : Runs base a s t) (second : Runs base b t u) : Runs base (a + b) s u := by
+  induction first with
+  | refl => simpa using second
+  | step running fetched rest ih =>
+    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using (Runs.step running fetched (ih second))
+
+/-- A successful bounded x86 loop is a fetched execution from the image. -/
+theorem runLoop_steps (base : Val) (fuel : Nat) (s final : Cpu)
+    (run : runLoop fuel s = some final) (loaded : ImageLoaded base s.mem) (running : s.ms = none)
+    (atLoop : s.rip = base + 8#64) (loopTarget : canonical s.rip = true)
+    (exitTarget : canonical (s.rip + 18#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    ∃ n, n ≤ 5 * fuel ∧ Runs base n s final := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : s.regs.rdx.toNat < 128
+    · have eq : finish s = final := by simpa [runLoop, done] using run
+      rw [← eq]
+      exact ⟨5, by omega, finish_steps base s loaded running atLoop done exitTarget apart⟩
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      have effect := iteration_effect s running more loopTarget exitTarget
+      have nextRun : runLoop fuel (iteration s) = some final := by simpa [runLoop, done] using run
+      have nextLoaded : ImageLoaded base (iteration s).mem := by simpa [effect.2.2.1] using loaded
+      have nextPC : (iteration s).rip = base + 8#64 := by simpa [effect.2.1] using atLoop
+      have nextLoop : canonical (iteration s).rip = true := by simpa [effect.2.1] using loopTarget
+      have nextExit : canonical ((iteration s).rip + 18#64) = true := by simpa [effect.2.1] using exitTarget
+      have nextApart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ (iteration s).regs.rsi + BitVec.ofNat 64 j := by
+        simpa [effect.1] using apart
+      obtain ⟨n, bounded, tail⟩ := ih (iteration s) nextRun nextLoaded effect.2.2.2 nextPC nextLoop nextExit nextApart
+      exact ⟨5 + n, by omega, (iteration_steps base s loaded running atLoop more exitTarget).append tail⟩
+
 theorem runLoop_effect (fuel : Nat) (s : Cpu) (positive : 0 < fuel)
     (bound : s.regs.rdx.toNat < 128 ^ fuel) (running : s.ms = none)
     (loopTarget : canonical s.rip = true)
