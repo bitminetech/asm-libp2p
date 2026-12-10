@@ -34,11 +34,10 @@ virtual mapping: the little-endian length, encoded bytes and zero-filled tail.
 RISC-V `actual_scheduled_fixed_output` extends this result to arbitrary finite
 ordinary RAM peer writes before each instruction, disjoint from the physical
 code, input and full 24-byte output footprints.
-ARM64 `actual_scheduled_reference` combines
-the full fetched invocation and reference result with arbitrary finite peer
-write schedules disjoint from the actual recorded instruction and data
-footprints. Deriving those trace-specific premises from the platform contract,
-observing the final concurrent output, and proving first return remain open.
+ARM64 `actual_first_return_output` proves first return under arbitrary finite
+peer writes disjoint from the full public code, input and output extents.
+It observes all 24 output bytes against the reference memory and preserves SP
+and every general-purpose register except x0, x2 and x3.
 Per-target independently pinned closure checks and the remaining ABI and
 concurrency obligations are required before an `equal` claim.
 

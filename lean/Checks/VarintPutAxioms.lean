@@ -90,3 +90,6 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.actual_execution_reference_closed
 #print axioms Libp2p.VarintPut.RISCV64.ClosedReplay.schedule_first_return
 #print axioms Libp2p.VarintPut.RISCV64.actual_scheduled_fixed_output
+#print axioms Libp2p.VarintPut.ARM64.actual_first_return_output
+#print axioms Libp2p.VarintPut.ARM64.retires_schedule_first_return
+#print axioms Libp2p.VarintPut.ARM64.FirstReturnSchedule.preserves_reg
