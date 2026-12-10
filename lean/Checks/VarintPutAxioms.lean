@@ -1,4 +1,4 @@
-import Proofs.VarintPutARM64
+import Proofs.VarintPutARM64Concurrency
 import Proofs.VarintPutRISCV64RAM
 import Proofs.VarintPutX86_64
 
@@ -29,3 +29,5 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.execute_store_from_RAM
 #print axioms Libp2p.VarintPut.RISCV64.execute_clear_from_RAM
 #print axioms Libp2p.VarintPut.RISCV64.execute_store_byte_from_RAM
+#print axioms Libp2p.VarintPut.ARM64.eval_zero_output_patch
+#print axioms Libp2p.VarintPut.ARM64.eval_store_byte_patch

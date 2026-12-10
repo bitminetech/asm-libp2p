@@ -8,6 +8,8 @@ EXPECTED = {
     'Libp2p.VarintPut.machineBytes_eq_reference',
     'Libp2p.VarintPut.reference_length_le',
     'Libp2p.VarintPut.ARM64.actual_execution_reference',
+    'Libp2p.VarintPut.ARM64.eval_zero_output_patch',
+    'Libp2p.VarintPut.ARM64.eval_store_byte_patch',
     'Libp2p.VarintPut.X86_64.actual_trace_reference',
     'Libp2p.VarintPut.X86_64.actual_trace_reference_frame',
     'Libp2p.VarintPut.X86_64.invocation_preserved',
