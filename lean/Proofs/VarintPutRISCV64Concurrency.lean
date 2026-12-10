@@ -896,4 +896,46 @@ theorem store_length_closed {p : Placement} {s : Machine} {base input out value 
   have apart := peer_word_apart boundary inside (by intro i hi; exact ⟨i, by omega, rfl⟩) writes safe
   simpa only [prepared_peers, patchWord_commute_peers _ _ _ _ apart, put_peers] using run.1
 
+theorem clear_first_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 1))
+    (pointer : (prepared base 1 s).regs.get? .x11 = some out)
+    (inside : Span output (out + 8#64) 8) (aligned : (out + 8#64).toNat % 8 = 0) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 1]
+      (put (patchWord (prepared base 1 s) (p.physical (out + 8#64)) 0)
+        .PC (sequentialTarget base 1)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).clear_first b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using pointer) inside aligned
+  have apart := peer_word_apart boundary inside (by
+    intro i hi
+    refine ⟨8 + i, by omega, ?_⟩
+    simp [BitVec.ofNat_add, BitVec.add_assoc]) writes safe
+  simpa only [prepared_peers, patchWord_commute_peers _ _ _ _ apart, put_peers] using run.1
+
+theorem clear_second_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 2))
+    (pointer : (prepared base 2 s).regs.get? .x11 = some out)
+    (inside : Span output (out + 16#64) 8) (aligned : (out + 16#64).toNat % 8 = 0) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 2]
+      (put (patchWord (prepared base 2 s) (p.physical (out + 16#64)) 0)
+        .PC (sequentialTarget base 2)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).clear_second b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using pointer) inside aligned
+  have apart := peer_word_apart boundary inside (by
+    intro i hi
+    refine ⟨16 + i, by omega, ?_⟩
+    simp [BitVec.ofNat_add, BitVec.add_assoc]) writes safe
+  simpa only [prepared_peers, patchWord_commute_peers _ _ _ _ apart, put_peers] using run.1
+
 end Libp2p.VarintPut.RISCV64
