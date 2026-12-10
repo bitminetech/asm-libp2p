@@ -168,4 +168,32 @@ theorem executeCall_effect (s : Cpu) (running : s.ms = none)
   · rw [rip, memory, stack]
   · rw [mem, memory]
 
+/-- The call preserves the callee-saved integer registers of the supported ABIs. -/
+theorem executeCall_callee_saved (s : Cpu) (running : s.ms = none)
+    (target : canonical ((outputMemory s).readSize .q s.regs.rsp) = true) :
+    let t := executeCall s
+    t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
+    t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
+    t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
+    t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi := by
+  let pre := loadInputs s
+  obtain ⟨lr, _, _, lx⟩ := loadInputs_effect s running
+  obtain ⟨sr, _, sx, sm⟩ := storeFields_effect pre lx
+  have memory : (storeFields pre).mem = outputMemory s := sm
+  have stack : (storeFields pre).regs.rsp = s.regs.rsp := by rw [sr, lr]
+  have valid : canonical ((storeFields pre).mem.readSize .q (storeFields pre).regs.rsp) = true := by
+    rw [memory, stack]
+    exact target
+  obtain ⟨_, _, regs, _⟩ := return_effect (storeFields pre) sx valid
+  change (step ⟨.ret, 1⟩ (storeFields pre)).regs.rbx = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.rbp = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.r12 = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.r13 = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.r14 = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.r15 = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.rdi = _ ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.rsi = _
+  rw [regs, sr, lr]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 end Libp2p.YamuxHeader.X86_64
