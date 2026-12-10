@@ -80,6 +80,26 @@ theorem preserveImage {base pointer : BitVec 64} {m : Memory}
     rw [p0, p1, p2, p3]
   exact ⟨align, execSame.trans execute, wordSame.trans word⟩
 
+/-- A disjoint contiguous write preserves every fetched instruction. -/
+theorem preserveImage_writeBytes {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m) (bytes : List (BitVec 8))
+    (apart : ∀ i, i < bytes.length → ∀ j, j < 56 →
+      pointer + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    HasImage base (m.writeBytes pointer bytes) := by
+  induction bytes generalizing m pointer with
+  | nil => exact loaded
+  | cons b rest ih =>
+    have head : ∀ j, j < 56 → pointer ≠ base + BitVec.ofNat 64 j := by
+      intro j hj
+      simpa using apart 0 (by simp) j hj
+    have tail : ∀ i, i < rest.length → ∀ j, j < 56 →
+        pointer + 1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+      intro i hi j hj
+      rw [BitVec.add_assoc, show (1 : BitVec 64) = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
+      exact apart (1 + i) (by simp; omega) j hj
+    rw [Memory.writeBytes]
+    exact ih (preserveImage loaded head b) tail
+
 /-- A contiguous write preserves memory cells outside its byte addresses.
 Adapted from asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
 theorem writeBytes_outside (m : Memory) (p a : BitVec 64) (bytes : List (BitVec 8))
