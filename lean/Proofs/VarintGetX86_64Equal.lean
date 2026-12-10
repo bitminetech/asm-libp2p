@@ -1,26 +1,43 @@
-import Proofs.VarintGetX86_64Concurrency
+import Requirements.VarintGetX86_64Equal
 
 namespace Libp2p.VarintGet.X86_64
 
 open X86
-open VarintPut.X86_64 (applyStateWrites StateEq)
+open Discv5.Baseline (Equal)
 
-theorem equal (base : Val) (s : Cpu) (bytes : List UInt8) (call : CallInput base s bytes) :
-    ∃ events final,
-      FirstReturn base (returnAddress s) s events final ∧ Run base s events final ∧
-      final.rip = returnAddress s ∧ final.ms = none ∧ final.regs.get .rax = 0 ∧
-      final.regs.get .rsp = s.regs.get .rsp + 8 ∧ preservedState final = preservedState s ∧
-      final.mem = resultMemory s bytes ∧
-      (∀ a, ¬Output (s.regs.get .rdx) a → final.mem.read a = s.mem.read a) ∧
-      events.length ≤ 151 ∧ accesses events = callAccesses s bytes ∧
-      ∀ slots : List (List PeerWrite), slots.length = events.length →
-        (∀ w ∈ slots.flatten, Disjoint base events w) →
-        ∃ ending, ScheduledReturn base (returnAddress s) s events ending ∧
-          StateEq (applyStateWrites final slots.flatten) ending := by
-  obtain ⟨events, final, returned, run, pc, status, statusCode, stack, mem, frame, bound, trace⟩ :=
-    exact_call base s bytes call
-  exact ⟨events, final, returned, run, pc, status, statusCode, stack, run.preserved, mem,
-    frame, bound, trace, returned.schedule⟩
+private structure Evidence (base : Val) (s final : Cpu) (input : List UInt8)
+    (trace : List Observation) : Prop where
+  returned : FirstReturn base (returnAddress s) s trace final
+  pc : final.rip = returnAddress s
+  running : final.ms = none
+  kept : preservedState final = preservedState s
+  stack : final.regs.get .rsp = s.regs.get .rsp + 8
+  output : OutputMatches s final input
+  frame : OutputFrame s final
+  bound : trace.length ≤ 151
+  publicTrace : PublicTrace base s input trace
+
+private theorem across {post : Val → Cpu → List UInt8 → Cpu → List Observation → Prop}
+    (prove : ∀ base s input final trace, Evidence base s final input trace → post base s input final trace) :
+    AcrossCalls post := by
+  intro base s input call
+  obtain ⟨trace, final, returned, run, pc, running, status, stack, memory, frame, bound, data, pcs, widths⟩ :=
+    exact_call base s input call
+  exact ⟨final, trace, returned, prove base s input final trace
+    ⟨returned, pc, running, run.preserved, stack, ⟨status, memory⟩, frame, bound, ⟨pcs, widths, data⟩⟩⟩
+
+theorem equal : Equal requirements := by
+  have termination : TerminationClaim := across (fun _ _ _ _ _ proof => proof.bound)
+  exact {
+    reference := across (fun _ _ _ _ _ proof => proof.output)
+    abi := across (fun _ _ _ _ _ proof => ⟨proof.pc, proof.running, proof.stack, proof.kept⟩)
+    memorySafety := across (fun _ _ _ _ _ proof => ⟨proof.publicTrace.2.2, proof.frame⟩)
+    termination := termination
+    concurrency := across (fun _ _ _ _ _ proof => proof.returned.schedule)
+    publicTrace := across (fun _ _ _ _ _ proof => proof.publicTrace)
+    disclosure := across (fun _ _ _ _ _ proof => ⟨proof.output, proof.frame, proof.publicTrace, proof.kept⟩)
+    timing := ⟨by decide +kernel, termination⟩
+    effects := ⟨by decide +kernel, across (fun _ _ _ _ _ proof => proof.kept)⟩ }
 
 #print axioms equal
 

@@ -32,6 +32,19 @@ def dataAt (i : Index) (s : Machine) : Option Access :=
 def observe (base : Address) (i : Index) (s : Machine) : Observation :=
   ⟨sitePC base i, granulesAt (sitePC base i) (siteAt i).encoding, dataAt i s⟩
 
+def fetches (events : List Observation) : List (Address × List (Address × Nat)) :=
+  events.map fun event => (event.pc, event.granules)
+
+def fetchTrace (base : Address) (sites : List Index) : List (Address × List (Address × Nat)) :=
+  sites.map fun site =>
+    (sitePC base site, granulesAt (sitePC base site) (siteAt site).encoding)
+
+@[simp] theorem fetches_append (pre tail : List Observation) :
+    fetches (pre ++ tail) = fetches pre ++ fetches tail := List.map_append
+
+@[simp] theorem fetchTrace_append (base : Address) (pre tail : List Index) :
+    fetchTrace base (pre ++ tail) = fetchTrace base pre ++ fetchTrace base tail := List.map_append
+
 structure ObservedStep (base stop : Address) (s t : Machine) (event : Observation) : Prop where
   index : ∃ i : Index,
     atPC base i s ∧ s.regs.get? .PC ≠ some stop ∧

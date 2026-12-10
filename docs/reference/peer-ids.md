@@ -177,7 +177,11 @@ libp2p_varint_get(prefix, extents, result) -> status
 | `extents` | input | 16 bytes with little-endian u64 words `staged` at offset 0 and `original` at offset 8 |
 | `result` | output | 16 bytes with little-endian u64 words `value` at offset 0 and `bytes` at offset 8 |
 
-Each buffer begins at an address divisible by eight. The result is disjoint from the inputs, executable image and return state. The staged extent is `min(10, original)`. Callers with arbitrary wire cursors copy that many accessible bytes to the aligned prefix buffer.
+### Caller must
+
+- Establish each buffer's accessible extent independently of the encoded words. Align the three buffers to eight bytes and give the function exclusive ownership of the result for the duration of the call. Keep the result disjoint from the inputs, executable image and return state.
+- Provide a staged extent of `min(10, original)` and copy exactly that prefix from an accessible original slice. An empty original slice has a zero staged extent.
+- Provide ordinary user-mode memory and the target ABI's entry stack and return state. The x86-64 return word is readable and separate from the result.
 
 ### Function does
 
@@ -185,6 +189,11 @@ Each buffer begins at an address divisible by eight. The result is disjoint from
 - Writes zero for both words on an incomplete prefix. A tenth byte of `0x80` or `0x81` counts as incomplete only when the original input ends there.
 - Writes zero value and `NONE` byte count (all ones) on malformed input. This includes a terminal tenth byte above zero, a tenth continuation whose payload exceeds one, and a continuation at byte ten when more input exists.
 - Reads the two descriptor words, then at most ten prefix bytes in order within the staged extent. The first terminating byte ends the read sequence. The original extent decides the ten-byte continuation case.
+
+### Function never
+
+- Reads beyond the staged prefix, writes outside the two result words or retains any argument buffer.
+- Calls another function, acquires a resource or issues an operating-system action.
 
 ### Limits
 
@@ -196,9 +205,15 @@ Each buffer begins at an address divisible by eight. The result is disjoint from
 - Role: L0.
 - Symbol: `libp2p_varint_get`, local to its object.
 - The three pointer arguments and status use the register convention in ARCHITECTURE.md section 6.
-- The input bytes, extents and addresses are public. Peer writes may avoid the executable image, input, output and return footprints. Peers may share reads of input buffers.
+- The input bytes, extents and addresses are public. Peer writes must avoid the executable image, input, output and return footprints. Peers may share reads of input buffers.
 
-See the [reference and model notes](../models/varint-get.md).
+### Verification
+
+- `equal` on Linux, macOS and Windows x86-64 uses the [expected x86-64 statement](../../lean/Requirements/VarintGetX86_64Equal.lean).
+- `equal` on Linux, macOS and Windows ARM64 uses the [expected ARM64 statement](../../lean/Requirements/VarintGetARM64Equal.lean).
+- `equal` on Linux RISC-V uses the [expected RISC-V statement](../../lean/Requirements/VarintGetRISCV64Equal.lean).
+
+The [model and trust inventory](../models/varint-get.md) specifies the artifact identity, architectural timing and user-memory profiles.
 
 ## Function `libp2p_pb_next`
 

@@ -16,10 +16,9 @@ import tempfile
 HERE = Path("verification/varint-get")
 PB_VARINT = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
-INTEGRATED_BASE = "7c85e8ee412286f73c191f817343cb4cdb05e3b4"
-INTEGRATION_CHECKPOINT = "a94cf72389bf931a2706258a6961afa84d0c7612"
-SHELL_ROOM_BASE = "be4f77d13fcbe4174ba6a550a56a0a18608174e9"
-SHELL_ROOM_CHECKPOINT = "c910903dfd74547f8ca570fd9be29f61c77f655e"
+INTEGRATED_BASE = "4000356bffa88701042aaef81b67a9bbd0777053"
+STANDALONE_EXPECTED = "4bc3b5447bc3261c7545dc11abdbb45e552c42e9"
+PRIOR_REPLAY_CHECKERS = ("verification/pb-varint/check.py", "verification/pb-head/check.py")
 PROTOBUF = PB_VARINT / "lean/Imports/EthLib/Networking/Encoding/Protobuf.lean"
 PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682"
 CHECKS = Path("tests/verification")
@@ -42,8 +41,8 @@ def main (args : List String) : IO Unit := do
       throw (IO.userError s!"unexpected candidate proof in reviewed closure: {provider}")
   for module in env.header.moduleNames do
     let leaf := (module.toString.splitOn ".").getD 1 ""
-    if leaf.startsWith "ShellRoom" then
-      throw (IO.userError s!"unexpected shell-room module in reviewed varint-get closure: {module}")
+    if leaf.startsWith "ShellRoom" || leaf.startsWith "PBSize" then
+      throw (IO.userError s!"unrelated proof registration in the VarintGet closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
 REVIEWED_MODULES = (
@@ -79,36 +78,6 @@ def run(command, **kwargs):
     subprocess.run(command, check=True, **kwargs)
 
 
-def integration_exclusions(repo, revision, fixed):
-    if not (repo / "lean/Reference/ShellRoom.lean").is_file():
-        return []
-    git = SHARED["git"]
-    immutable_extensions = git(repo, "diff", "--name-only", "--diff-filter=A", INTEGRATED_BASE,
-                               INTEGRATION_CHECKPOINT, "--", *fixed,
-                               ":(exclude)verification/varint-get", ":(exclude,glob)lean/*/VarintGet*.lean").splitlines()
-    SHARED["unchanged"](repo, INTEGRATION_CHECKPOINT, revision, immutable_extensions)
-    room_paths = git(repo, "diff", "--name-only", "--diff-filter=A", SHELL_ROOM_BASE,
-                     SHELL_ROOM_CHECKPOINT, "--", *fixed).splitlines()
-    if not room_paths or any(
-        not re.fullmatch(r"lean/(?:Models|Proofs|Reference|Requirements)/ShellRoom[A-Za-z0-9_]*\.lean", path)
-        and path not in (
-            "tests/verification/check-shell-room-pinned.py",
-            "tests/verification/shell-room/ExportImage.lean",
-            "tests/runner/check_shell_room_linked_images.py",
-        )
-        for path in room_paths
-    ):
-        raise SystemExit("unexpected file in the reviewed shell-room registration")
-    SHARED["unchanged"](repo, SHELL_ROOM_CHECKPOINT, revision, room_paths)
-
-    # Replay-only additions have their own exact pinned checkouts and do not
-    # provide Lean imports to the expected VarintGet environment.
-    registered_checks = ["verification/pb-varint/check.py", "verification/pb-head/check.py"]
-    room_builds = ["lakefile.toml", *(f"platform/{system}/build.sh" for system in ("linux", "macos", "windows"))]
-    SHARED["unchanged"](repo, SHELL_ROOM_CHECKPOINT, revision, room_builds)
-    return [f":(exclude){path}" for path in (*immutable_extensions, *room_paths, *registered_checks, *room_builds)]
-
-
 def validate(args):
     for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
         SHARED["check_revision"](repo, revision)
@@ -122,11 +91,15 @@ def validate(args):
     SHARED["unchanged"](args.candidate, args.revision, args.commit, [".", *allowed])
     fixed = ["lean", "verification", "tests/verification", "tests/runner", "tests/verify",
              ".gitmodules", "lean-toolchain", "lakefile.toml", "lake-manifest.json", "platform"]
-    reviewed_additions = [f":(exclude)lean/{module}.lean" for module in REVIEWED_MODULES]
-    reviewed_additions += [f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS]
+    reviewed = [f"lean/{module}.lean" for module in REVIEWED_MODULES]
+    reviewed += [f"lean/Requirements/{name}.lean" for name in PROVIDERS]
+    SHARED["unchanged"](args.trusted, STANDALONE_EXPECTED, args.revision,
+                        reviewed + [str(HERE), f":(exclude){HERE / 'check.py'}"])
+    # The two prior replay drivers are Python entry points and outside every
+    # source and tool path used by the VarintGet theorem and image checks.
+    exclusions = [f":(exclude){path}" for path in (*reviewed, *PRIOR_REPLAY_CHECKERS)]
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision,
-                        fixed + reviewed_additions + allowed + [":(exclude)verification/varint-get"]
-                        + integration_exclusions(args.trusted, args.revision, fixed))
+                        fixed + exclusions + allowed + [":(exclude)verification/varint-get"])
     for name in PROVIDERS:
         path = f"lean/Proofs/{name}.lean"
         if (args.trusted / path).exists():
@@ -229,7 +202,7 @@ def check(args, root):
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
         check = output(reviewed + [
-            "--run", str(args.trusted / HERE / "CheckEqual.lean"),
+            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
             proof_module, expected_module, theorem, f"{prefix}.requirements",
             "Libp2p.VarintGet.scan_eq_reference", "Libp2p.VarintGet.readVarint_lex",
         ])
