@@ -646,4 +646,19 @@ theorem branch_closed {p : Placement} {s : Machine} {base input out : Address}
     simpa only [done, if_true, if_false, applyPeerWrites_observe, prepared_peers, put_peers] using run.1
 
 
+/-- Input load is local after every permitted peer-write prefix. -/
+theorem load_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : input.toNat % 8 = 0) (loan : ∃ r ∈ inputs, Span r input 8) (pointer : (prepared base 0 s).regs.get? .x10 = some input) (pc : s.regs.get? .PC = some (sitePC base 0)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 0) s]
+      (writeAdvanced base 0 s .x5 (mappedBytes (p.view s) input 8)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, inputEq⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).load b valid im even (by
+    simpa [applyPeerWrites_regs] using pc) aligned loan (by simpa [prepared_peers, applyPeerWrites_regs] using pointer)
+  simpa only [applyPeerWrites_observe, inputEq, writeAdvanced_peers] using run.1
+
+
 end Libp2p.VarintLength.RISCV64
