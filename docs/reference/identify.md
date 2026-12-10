@@ -32,7 +32,11 @@ libp2p_observed(addr*, quic*, encoded*) -> status
 | `quic` | input | 8-byte little-endian selector, zero for TCP and nonzero for QUIC |
 | `encoded` | output | 8-byte little-endian length followed by a 24-byte byte array |
 
-The three buffers have 8-byte alignment and are disjoint. The family, port, address and transport selector are public.
+### Caller must
+
+- Provide three disjoint buffers with the declared sizes and 8-byte alignment.
+- Keep the address record and selector readable and the output writable for the duration of the call. Concurrent calls may share read-only inputs and use distinct output buffers.
+- Treat the family, port, address and transport selector as public, including the timing and use of the call.
 
 ### Function does
 
@@ -56,6 +60,12 @@ The three buffers have 8-byte alignment and are disjoint. The family, port, addr
 - Symbol: `libp2p_observed`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Returns status 0.
 - Argument order: `addr`, `quic`, `encoded`.
+
+### Reference
+
+The Lean adapter uses `Multiformats.Multiaddr.toBytes` from
+`etheorem/leanp2p@f7ea7f1969a086f0ff0e77dc05e269d08cc42043` for the wire bytes
+in the fixed output. See the [reference adapter](../../lean/Reference/Observed.lean).
 
 ## Function `libp2p_identify`
 
