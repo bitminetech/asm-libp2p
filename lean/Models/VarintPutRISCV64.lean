@@ -69,4 +69,23 @@ theorem decode_body_base (m : Machine)
     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, pause_enabled, landingPads, ↓reduceIte]
     rfl
 
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 60000000 in
+/-- Decode the compressed loop arithmetic and return path. -/
+theorem decode_body_compressed (m : Machine)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m) :
+    (encdec_compressed_backwards 0x0685).run m = .ok (.C_ADDI (1, .Regidx 13)) m ∧
+    (encdec_compressed_backwards 0x821d).run m = .ok (.C_SRLI (7, .Cregidx 4)) m ∧
+    (encdec_compressed_backwards 0xbfc5).run m = .ok (.C_J (-8)) m ∧
+    (encdec_compressed_backwards 0x8e8d).run m = .ok (.C_SUB (.Cregidx 5, .Cregidx 3)) m ∧
+    (encdec_compressed_backwards 0x16e1).run m = .ok (.C_ADDI (-8, .Regidx 13)) m ∧
+    (encdec_compressed_backwards 0xe194).run m = .ok (.C_SD (0, .Cregidx 3, .Cregidx 5)) m ∧
+    (encdec_compressed_backwards 0x4501).run m = .ok (.C_LI (0, .Regidx 10)) m ∧
+    (encdec_compressed_backwards 0x8082).run m = .ok (.C_JR (.Regidx 1)) m := by
+  repeat' constructor
+  all_goals
+    unfold encdec_compressed_backwards
+    simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, compressed, ↓reduceIte]
+    rfl
+
 end Libp2p.VarintPut.RISCV64
