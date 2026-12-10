@@ -357,12 +357,12 @@ theorem enter_effect (base : BitVec 64) (s : State)
     t.readReg64 .x2 = s.mem.read64 (s.readReg64 .x0) ∧
     t.readReg64 .x3 = s.readReg64 .x1 + 8 ∧
     t.readReg64 .x1 = s.readReg64 .x1 ∧ t.readReg64 .lr = s.readReg64 .lr ∧
-    t.sp = s.sp ∧ t.status = s.status := by
+    t.pc = s.pc + 12#64 ∧ t.sp = s.sp ∧ t.status = s.status := by
   unfold enter
   simp only [List.foldl_cons, List.foldl_nil]
   rw [eval_load_input _ _ readable, eval_zero_output, eval_output_cursor]
   · simp [State.readReg64, State.writeReg64, State.setMem, State.advancePC,
-      RegFile.read, RegFile.write]
+      RegFile.read, RegFile.write, BitVec.add_assoc]
   · simpa [State.readReg64, State.writeReg64, State.advancePC, State.setPC,
       RegFile.read, RegFile.write] using writeFirst
   · simpa [State.readReg64, State.writeReg64, State.advancePC, State.setPC,
@@ -396,7 +396,7 @@ theorem decoded_execution_reference (base : BitVec 64) (s : State)
   generalize he : enter base s = entered
   have effect := enter_effect base s readable writeFirst writeSecond
   rw [he] at effect
-  obtain ⟨mem, value, cursor, output, link, stack, status⟩ := effect
+  obtain ⟨mem, value, cursor, output, link, pc, stack, status⟩ := effect
   have bytes' : ∀ i, i ≤ 9 → entered.mem.canWrite (entered.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
     intro i hi
     rw [mem, cursor, write64_canWrite, write64_canWrite]
@@ -407,5 +407,155 @@ theorem decoded_execution_reference (base : BitVec 64) (s : State)
   have result := executeLoop_reference base entered bytes' length'
   rw [mem, value, cursor, output, link, stack, status] at result
   simpa only [encoded_length_address] using result
+
+/-- Exact retired instruction steps, without a trace projection. -/
+inductive Runs (prog : Program) : Nat → State → State → Prop where
+  | refl (s : State) : Runs prog 0 s s
+  | step {s t u : State} {n : Nat} : Step prog s t → Runs prog n t u → Runs prog (n + 1) s u
+
+theorem stepAt {base : BitVec 64} {s : State} (i : Fin image.length)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (address : s.pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Step (program base) s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s) := by
+  apply Step.exec running
+  rw [address]
+  exact fetch_instruction loaded i
+
+/-- The three setup instructions retire from the loaded image. `loadedAfter`
+    is a temporary premise to be discharged from output/code separation. -/
+theorem enter_steps (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (loadedAfter : HasImage base ((s.mem.write64 (s.readReg64 .x1 + 8) 0).write64
+      (s.readReg64 .x1 + 8 + 8#64) 0)) :
+    Runs (program base) 3 s (enter base s) := by
+  let one := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
+  let two := (program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one
+  let three := (program base).evalInst (.addSubImm .W64 .ADD .x3 .x1 8 false) two
+  have oneEq : one = (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC :=
+    eval_load_input base s readable
+  have onePC : one.pc = base + 4#64 := by
+    rw [oneEq]
+    change s.pc + 4#64 = _
+    rw [entry]
+  have oneMem : one.mem = s.mem := by rw [oneEq]; rfl
+  have oneRun : one.status = .Running := by rw [oneEq]; exact running
+  have oneOutput : one.readReg64 .x1 = s.readReg64 .x1 := by
+    rw [oneEq]
+    rfl
+  have firstGrant : one.mem.canWrite (one.readReg64 .x1 + 8) 8 = true := by rwa [oneMem, oneOutput]
+  have secondGrant : one.mem.canWrite (one.readReg64 .x1 + 8 + 8#64) 8 = true := by rwa [oneMem, oneOutput]
+  have twoEq := eval_zero_output base one firstGrant secondGrant
+  have twoPC : two.pc = base + 8#64 := by
+    change ((program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one).pc = _
+    rw [twoEq]
+    change one.pc + 4#64 = _
+    rw [onePC, BitVec.add_assoc]
+    rfl
+  have twoMem : two.mem = (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0 := by
+    change ((program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one).mem = _
+    rw [twoEq]
+    change (one.mem.write64 (one.readReg64 .x1 + 8) 0).write64 (one.readReg64 .x1 + 8 + 8#64) 0 = _
+    rw [oneMem, oneOutput]
+  have twoRun : two.status = .Running := by
+    change ((program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one).status = _
+    rw [twoEq]
+    exact oneRun
+  have step0 : Step (program base) s one := by
+    exact stepAt ⟨0, by decide⟩ loaded running (by simpa using entry)
+  have step1 : Step (program base) one two := by
+    exact stepAt ⟨1, by decide⟩ (by rwa [oneMem]) oneRun (by simpa using onePC)
+  have step2 : Step (program base) two three := by
+    exact stepAt ⟨2, by decide⟩ (by rwa [twoMem]) twoRun (by simpa using twoPC)
+  change Runs (program base) 3 s three
+  exact .step step0 (.step step1 (.step step2 (.refl _)))
+
+/-- A byte write disjoint from the image preserves its loaded-code identity. -/
+theorem preserve_image_byte {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ j, j < 60 → pointer ≠ base + BitVec.ofNat 64 j)
+    (byte : BitVec 8) : HasImage base (m.write8 pointer byte) := by
+  intro i
+  obtain ⟨align, executable, word⟩ := loaded i
+  let address := base + BitVec.ofNat 64 (4 * i.val)
+  have apart' (j : Nat) (small : j < 4) : address + BitVec.ofNat 64 j ≠ pointer := by
+    unfold address
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    symm
+    apply apart
+    have bound : i.val < 15 := i.isLt
+    omega
+  have cell (j : Nat) (small : j < 4) :
+      (m.write8 pointer byte).cells (address + BitVec.ofNat 64 j) =
+        m.cells (address + BitVec.ofNat 64 j) := by
+    simp [Memory.write8, apart' j small]
+  have p0 : (m.write8 pointer byte).cells address = m.cells address := by simpa using cell 0 (by decide)
+  have p1 := cell 1 (by decide)
+  have p2 := cell 2 (by decide)
+  have p3 := cell 3 (by decide)
+  change address.toNat % 4 = 0 ∧ (m.write8 pointer byte).canExec address 4 = true ∧
+    (m.write8 pointer byte).read32 address = image[i.val]
+  have execSame : (m.write8 pointer byte).canExec address 4 = m.canExec address 4 := by
+    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
+    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
+    rw [p0, p1, p2, p3]
+  have wordSame : (m.write8 pointer byte).read32 address = m.read32 address := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [p0, p1, p2, p3]
+  exact ⟨align, execSame.trans executable, wordSame.trans word⟩
+
+theorem preserve_image_word {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ i, i < 8 → ∀ j, j < 60 →
+      pointer + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (value : BitVec 64) : HasImage base (m.write64 pointer value) := by
+  unfold Memory.write64
+  apply preserve_image_byte
+  apply preserve_image_byte
+  apply preserve_image_byte
+  apply preserve_image_byte
+  apply preserve_image_byte
+  apply preserve_image_byte
+  apply preserve_image_byte
+  apply preserve_image_byte
+  · exact loaded
+  all_goals
+    intro j hj
+    first
+    | exact apart 0 (by decide) j hj
+    | exact apart 1 (by decide) j hj
+    | exact apart 2 (by decide) j hj
+    | exact apart 3 (by decide) j hj
+    | exact apart 4 (by decide) j hj
+    | exact apart 5 (by decide) j hj
+    | exact apart 6 (by decide) j hj
+    | exact apart 7 (by decide) j hj
+
+theorem preserve_image_cleared {base output : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      output + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    HasImage base ((m.write64 (output + 8) 0).write64 (output + 8 + 8#64) 0) := by
+  apply preserve_image_word
+  · apply preserve_image_word loaded
+    intro i hi j hj
+    have h := apart (8 + i) (by omega) j hj
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using h
+  · intro i hi j hj
+    have h := apart (16 + i) (by omega) j hj
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using h
+
+theorem enter_steps_safe (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    Runs (program base) 3 s (enter base s) :=
+  enter_steps base s loaded running entry readable writeFirst writeSecond
+    (preserve_image_cleared loaded apart)
 
 end Libp2p.VarintPut.ARM64
