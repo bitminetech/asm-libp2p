@@ -1,0 +1,172 @@
+import Proofs.VarintPutRISCV64Output
+
+set_option linter.unusedSimpArgs false
+
+namespace Libp2p.VarintPut.RISCV64
+open LeanRV64D Sail.ConcurrencyInterfaceV1 Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+/-- Physical writes to separate bytes commute. -/
+theorem patchByte_commute (s : Machine) (a b : Address) (x y : BitVec 8)
+    (apart : a ≠ b) : patchByte (patchByte s a x) b y = patchByte (patchByte s b y) a x := by
+  have apartNat : a.toNat ≠ b.toNat := fun h => apart (BitVec.eq_of_toNat_eq h)
+  have memEq : (s.mem.insert a.toNat x).insert b.toNat y =
+      (s.mem.insert b.toNat y).insert a.toNat x := by
+    apply Std.ExtHashMap.ext_getElem?
+    intro key
+    by_cases ka : key = a.toNat
+    · subst key
+      simp only [Std.ExtHashMap.getElem?_insert, beq_iff_eq, apartNat, apartNat.symm, if_false, if_true]
+    · by_cases kb : key = b.toNat
+      · subst key
+        simp only [Std.ExtHashMap.getElem?_insert, beq_iff_eq, apartNat, apartNat.symm, if_false, if_true]
+      · simp only [Std.ExtHashMap.getElem?_insert, beq_iff_eq, ka, kb, Ne.symm ka, Ne.symm kb, if_false, if_true]
+  simp only [patchByte]
+  rw [memEq]
+
+/-- An output word commutes with every peer byte write outside that word. -/
+theorem patchWord_commute_peer (s : Machine) (physical peer value : Address) (byte : BitVec 8)
+    (apart : ∀ i < 8, peer ≠ physical + BitVec.ofNat 64 i) :
+    patchWord (patchByte s peer byte) physical value = patchByte (patchWord s physical value) peer byte := by
+  have fold (indices : List Nat) (bound : ∀ i ∈ indices, i < 8) (state : Machine) :
+      indices.foldl (fun m i => patchByte m (physical + BitVec.ofNat 64 i)
+        ((value >>> (8 * i)).setWidth 8)) (patchByte state peer byte) =
+      patchByte (indices.foldl (fun m i => patchByte m (physical + BitVec.ofNat 64 i)
+        ((value >>> (8 * i)).setWidth 8)) state) peer byte := by
+    induction indices generalizing state with
+    | nil => rfl
+    | cons i rest ih =>
+      simp only [List.foldl_cons]
+      rw [patchByte_commute state peer (physical + BitVec.ofNat 64 i) byte _
+        (apart i (bound i (by simp)))]
+      exact ih (by intro j hj; exact bound j (by simp [hj])) _
+  exact fold (List.range 8) (by intro i hi; simpa using hi) s
+
+/-- A peer byte write leaves a disjoint mapped byte unchanged. -/
+theorem view_patch_peer (p : Placement) (s : Machine) (peer address : Address) (byte : BitVec 8)
+    (apart : p.physical address ≠ peer) :
+    (p.view (patchByte s peer byte)).byteAt address = (p.view s).byteAt address := by
+  have unequal : peer.toNat ≠ (p.physical address).toNat := fun h =>
+    apart (BitVec.eq_of_toNat_eq h).symm
+  simp [Placement.view, patchByte, Std.ExtHashMap.getElem?_insert, unequal]
+
+/-- Every byte in a read span is stable under a disjoint peer write. -/
+theorem mappedBytes_patch_peer (p : Placement) (s : Machine) (peer address : Address) (byte : BitVec 8)
+    (n : Nat) (apart : ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ peer) :
+    mappedBytes (p.view (patchByte s peer byte)) address n = mappedBytes (p.view s) address n := by
+  induction n using Nat.strongRecOn generalizing address with
+  | ind n ih =>
+    cases n with
+    | zero => rfl
+    | succ n =>
+      cases n with
+      | zero =>
+        simpa [mappedBytes] using view_patch_peer p s peer address byte (by simpa using apart 0 (by decide))
+      | succ n =>
+        simp only [mappedBytes]
+        rw [view_patch_peer p s peer address byte (by simpa using apart 0 (by omega))]
+        rw [ih (n + 1) (by omega) (address + 1#64) (by
+          intro i hi
+          have h := apart (i + 1) (by omega)
+          simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (1#64)] using h)]
+
+/-- Stable platform guarantees can be reused after an ordinary peer write. -/
+theorem Stable.trans {p : Placement} {s t u : Machine}
+    (st : Stable p s t) (tu : Stable p t u) : Stable p s u :=
+  ⟨st.1.trans tu.1, st.2.trans tu.2⟩
+
+theorem Boundary.rebase {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (stable : Stable p s t) : Boundary p t base inputs output where
+  profile u h := boundary.profile u (stable.trans h)
+  fetch u h := boundary.fetch u (stable.trans h)
+  read u h := boundary.read u (stable.trans h)
+  readUnmasked u h := boundary.readUnmasked u (stable.trans h)
+  dataProfile u h := boundary.dataProfile u (stable.trans h)
+  write u h := boundary.write u (stable.trans h)
+  writeWord u h := boundary.writeWord u (stable.trans h)
+  contiguousWord := boundary.contiguousWord
+  ordinaryOutput := boundary.ordinaryOutput
+  separateCode := boundary.separateCode
+  distinctOutput := boundary.distinctOutput
+
+def applyPeerWrites (s : Machine) (writes : List (Address × BitVec 8)) : Machine :=
+  writes.foldl (fun m w => patchByte m w.1 w.2) s
+
+set_option maxHeartbeats 4000000 in
+/-- Any finite disjoint peer-write sequence commutes with the output store. -/
+theorem patchWord_commute_peers (s : Machine) (physical value : Address)
+    (writes : List (Address × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i < 8, w.1 ≠ physical + BitVec.ofNat 64 i) :
+    patchWord (applyPeerWrites s writes) physical value =
+      applyPeerWrites (patchWord s physical value) writes := by
+  induction writes generalizing s with
+  | nil => simp only [applyPeerWrites, List.foldl_nil]
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < 8, v.1 ≠ physical + BitVec.ofNat 64 i := by
+      intro v mem; exact apart v (by simp [mem])
+    change patchWord (applyPeerWrites (patchByte s w.1 w.2) rest) physical value =
+      applyPeerWrites (patchByte (patchWord s physical value) w.1 w.2) rest
+    rw [ih _ tail, patchWord_commute_peer s physical w.1 value w.2 head]
+
+/-- Disjoint peer writes preserve every byte of a mapped input span. -/
+theorem mappedBytes_peers (p : Placement) (s : Machine) (address : Address) (n : Nat)
+    (writes : List (Address × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ w.1) :
+    mappedBytes (p.view (applyPeerWrites s writes)) address n = mappedBytes (p.view s) address n := by
+  induction writes generalizing s with
+  | nil => simp only [applyPeerWrites, List.foldl_nil]
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ v.1 := by
+      intro v mem; exact apart v (by simp [mem])
+    change mappedBytes (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)) address n = _
+    rw [ih _ tail, mappedBytes_patch_peer p s w.1 address w.2 n head]
+
+/-- Arbitrary writes to ordinary peer RAM preserve platform metadata. -/
+theorem stable_peers (p : Placement) (s : Machine) (writes : List (Address × BitVec 8))
+    (ordinary : ∀ w ∈ writes, p.ordinary w.1) : Stable p s (applyPeerWrites s writes) := by
+  induction writes generalizing s with
+  | nil => exact Stable.refl p s
+  | cons w rest ih =>
+    have head : p.ordinary w.1 := ordinary w (by simp)
+    have tail : ∀ v ∈ rest, p.ordinary v.1 := by intro v mem; exact ordinary v (by simp [mem])
+    change Stable p s (applyPeerWrites (patchByte s w.1 w.2) rest)
+    apply Stable.trans ?_ (ih _ tail)
+    exact ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.insert head w.2⟩
+
+/-- Peer writes outside the code backing preserve the loaded instruction image. -/
+theorem imageMapped_peers (p : Placement) (s : Machine) (base : Address)
+    (writes : List (Address × BitVec 8)) (loaded : ImageMapped (p.view s) base)
+    (apart : ∀ w ∈ writes, ∀ i < imageBytes.length, p.physical (base + BitVec.ofNat 64 i) ≠ w.1) :
+    ImageMapped (p.view (applyPeerWrites s writes)) base := by
+  induction writes generalizing s with
+  | nil => exact loaded
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < imageBytes.length, p.physical (base + BitVec.ofNat 64 i) ≠ v.1 := by
+      intro v mem; exact apart v (by simp [mem])
+    change ImageMapped (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)) base
+    apply ih _ ?_ tail
+    intro i hi
+    rw [view_patch_peer p s w.1 (base + BitVec.ofNat 64 i) w.2 (head i hi)]
+    exact loaded i hi
+
+/-- Register and PC updates commute with physical peer RAM writes. -/
+theorem put_patch_commute (s : Machine) (peer : Address) (byte : BitVec 8)
+    (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r) :
+    put (patchByte s peer byte) r v = patchByte (put s r v) peer byte := rfl
+
+theorem prepared_patch_commute (base : Address) (site : Fin 18) (s : Machine)
+    (peer : Address) (byte : BitVec 8) :
+    prepared base site (patchByte s peer byte) = patchByte (prepared base site s) peer byte := by
+  simp only [prepared, put_patch_commute]
+
+theorem writeAdvanced_patch_commute (base : Address) (site : Fin 18) (s : Machine)
+    (peer : Address) (byte : BitVec 8) (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r) :
+    writeAdvanced base site (patchByte s peer byte) r v =
+      patchByte (writeAdvanced base site s r v) peer byte := by
+  simp only [writeAdvanced, prepared_patch_commute, put_patch_commute]
+
+
+end Libp2p.VarintPut.RISCV64
