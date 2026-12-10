@@ -25,6 +25,15 @@ theorem fetch_instruction {base : BitVec 64} {memory : Memory}
   rw [getElem!_pos words i.val i.isLt]
   exact decodes
 
+/-- One loaded instruction really retires under the pinned small-step semantics. -/
+theorem step_instruction {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
+    (i : Fin 10) (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Step (program base) s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s) := by
+  apply Step.exec running
+  rw [pc]
+  exact fetch_instruction loaded i
+
 theorem load_effect (base : BitVec 64) (s : State)
     (grant : s.mem.canRead (s.readReg64 .x0) 8 = true) :
     (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s =
