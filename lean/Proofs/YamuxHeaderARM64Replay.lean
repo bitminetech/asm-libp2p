@@ -4,6 +4,43 @@ namespace Libp2p.YamuxHeader.ARM64
 
 open Arm64
 
+inductive Retires (p : Program) : Nat → State → State → Prop where
+  | zero (s : State) : Retires p 0 s s
+  | snoc {n : Nat} {s t u : State} :
+      Retires p n s t → Step p t u → Retires p (n + 1) s u
+
+/-- Execute a prefix of the decoded straight-line instruction list. -/
+def executePrefix (base : BitVec 64) (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => (program base).evalInst (instructions[n]?.getD (.ret .lr)) (executePrefix base s n)
+
+/-- A local invariant that must be established at each instruction before
+using the prefix replay lemma. This is not an entry assumption or a baseline. -/
+def PrefixReady (base : BitVec 64) (s : State) (n : Nat) : Prop :=
+  ∀ k, k < n →
+    (executePrefix base s k).status = .Running ∧
+    HasImage base (executePrefix base s k).mem ∧
+    (executePrefix base s k).pc = base + BitVec.ofNat 64 (4 * k)
+
+theorem replayPrefix {base : BitVec 64} {s : State} {n : Nat}
+    (bound : n ≤ words.length) (ready : PrefixReady base s n) :
+    Retires (program base) n s (executePrefix base s n) := by
+  induction n with
+  | zero => exact .zero s
+  | succ n ih =>
+    have boundN : n < words.length := by omega
+    have before : PrefixReady base s n := fun k hk => ready k (by omega)
+    obtain ⟨running, loaded, pc⟩ := ready n (by omega)
+    have fetched := fetch_instruction loaded ⟨n, boundN⟩
+    have step : Step (program base) (executePrefix base s n)
+        ((program base).evalInst (instructions[n]'(by exact boundN)) (executePrefix base s n)) := by
+      apply Step.exec running
+      simpa only [pc] using fetched
+    have previous := ih (by omega) before
+    have boundI : n < instructions.length := by simpa [words, instructions] using boundN
+    apply Retires.snoc previous
+    simpa [executePrefix, List.getElem?_eq_getElem boundI] using step
+
 /-- A store outside the 56-byte code image leaves it available for fetch.
 Adapted from asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
 theorem preserveImage {base pointer : BitVec 64} {m : Memory}
