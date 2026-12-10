@@ -113,6 +113,26 @@ theorem return_effect (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by
   rfl
 
+/-- The input load and count initialization retire from the resident image. -/
+theorem entry_steps {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base) (readable : s.mem.canRead (s.readReg64 .x0) 8 = true) :
+    let afterLoad := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
+    let afterInit := (program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0) afterLoad
+    Steps (program base) s afterInit := by
+  dsimp only
+  let afterLoad := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
+  have first : Step (program base) s afterLoad := by
+    exact step_instruction loaded running 0 (by simpa using pc)
+  have effect : afterLoad = (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC :=
+    load_effect base s readable
+  have loadedNext : ImageLoaded base afterLoad.mem := by simpa [effect, State.advancePC, State.writeReg64] using loaded
+  have runningNext : afterLoad.status = .Running := by simpa [effect, State.advancePC, State.writeReg64] using running
+  have pcNext : afterLoad.pc = base + BitVec.ofNat 64 (4 * (1 : Fin 10).val) := by
+    simp [effect, State.advancePC, State.writeReg64, pc]
+  have second := step_instruction loadedNext runningNext 1 pcNext
+  exact .step first (.step second (.refl _))
+
 /-- Machine-model loop body starting at the compare instruction. -/
 def iteration (base : BitVec 64) (s : State) : State :=
   [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 16,
