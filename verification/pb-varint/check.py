@@ -16,6 +16,7 @@ import tempfile
 HERE = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
 CHECKED_MPLEX = "3bcea042b5190e74d13bbb551053438ac692067f"
+INTEGRATED_BASE = "ac752b4ec61dfc63d8e5cbbb54450a8886d1c80d"
 PROTOBUF = HERE / "lean/Imports/EthLib/Networking/Encoding/Protobuf.lean"
 PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682"
 CHECKS = Path("tests/verification")
@@ -83,6 +84,9 @@ def validate(args):
     SHARED["unchanged"](args.candidate, args.revision, args.commit,
                         fixed + allowed + [f":(exclude){HERE / 'check.py'}"])
     SHARED["unchanged"](args.trusted, CHECKED_MPLEX, args.revision, [
+        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX),
+    ])
+    SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision, [
         "lean", "verification/mplex-header", "tests/verification",
         ".gitmodules", "lean-toolchain", "lakefile.toml", "lake-manifest.json",
         ":(exclude)lean/Models/PBVarint.lean", ":(exclude)lean/Reference/PBVarint.lean",

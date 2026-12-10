@@ -36,8 +36,7 @@ CALLERS = {
 
 
 def symbol(runner, target, name, nm):
-    ADDRESS.__globals__['SYMBOL'] = name
-    return ADDRESS(runner, target, 1, nm)
+    return ADDRESS(runner, target, 1, nm, symbol=name)
 
 
 def mac_alias(runner, address, size):
