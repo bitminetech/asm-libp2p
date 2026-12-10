@@ -10,7 +10,7 @@ expected = {
     *(f'Libp2p.YamuxHeader.X86_64.{name}' for name in (
         'invocation_concurrent_refines', 'invocation_one_peer_refines', 'candidate_data_addresses_public', 'public_instruction_addresses', 'every_live_invocation_refines', 'live_invocation_frame', 'live_invocation_refines', 'indexed_invocation_refines_disjoint', 'indexed_callee_saved', 'indexed_memory_frame')),
     *(f'Libp2p.YamuxHeader.RISCV64.{name}' for name in (
-        'invocation_concurrent_refines', 'invocation_one_peer_refines', 'load_0_peer', 'shift_6_peer', 'store_22_peer', 'return_peer', 'invocation_refines', 'expectedBytes_eq_reference', 'decode_image_profile', 'fetch_site', 'return_fetched', 'input_vmem_from_RAM_10',
+        'instructions_timingAllowed', 'fixed_retirement_count', 'invocation_concurrent_refines', 'invocation_one_peer_refines', 'load_0_peer', 'shift_6_peer', 'store_22_peer', 'return_peer', 'invocation_refines', 'expectedBytes_eq_reference', 'decode_image_profile', 'fetch_site', 'return_fetched', 'input_vmem_from_RAM_10',
         'load_from_RAM_0', 'output_vmem_from_RAM', 'store_from_RAM_22')),
 }
 allowed = {'propext', 'Classical.choice', 'Quot.sound'}
