@@ -52,4 +52,21 @@ theorem decode_clear (m : Machine)
     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, pause_enabled, landingPads, ↓reduceIte]
   all_goals rfl
 
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 60000000 in
+/-- Decode the base-width arithmetic, branch and byte stores. -/
+theorem decode_body_base (m : Machine)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m) :
+    (encdec_backwards 0x00858693).run m = .ok (.ITYPE (8, .Regidx 11, .Regidx 13, .ADDI)) m ∧
+    (encdec_backwards 0x08000713).run m = .ok (.ITYPE (128, .Regidx 0, .Regidx 14, .ADDI)) m ∧
+    (encdec_backwards 0x00e66963).run m = .ok (.BTYPE (18, .Regidx 14, .Regidx 12, .BLTU)) m ∧
+    (encdec_backwards 0x08066513).run m = .ok (.ITYPE (128, .Regidx 12, .Regidx 10, .ORI)) m ∧
+    (encdec_backwards 0x00a68023).run m = .ok (.STORE (0, .Regidx 10, .Regidx 13, 1)) m ∧
+    (encdec_backwards 0x00c68023).run m = .ok (.STORE (0, .Regidx 12, .Regidx 13, 1)) m := by
+  repeat' constructor
+  all_goals
+    unfold encdec_backwards
+    simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, pause_enabled, landingPads, ↓reduceIte]
+    rfl
+
 end Libp2p.VarintPut.RISCV64
