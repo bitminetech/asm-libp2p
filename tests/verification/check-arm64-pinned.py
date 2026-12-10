@@ -4,6 +4,7 @@
 This checks formal proof identity and axioms; linked-artifact receipts are separate.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -36,6 +37,7 @@ if git(args.trusted, 'status', '--porcelain', '--untracked-files=all'):
 fixed = ['.gitmodules', 'lean/Imports', 'lean/Models/SailPlatform', 'lean-toolchain',
          'lakefile.toml', 'lake-manifest.json', 'platform/linux',
          'tests/verification/check-arm64-pinned.py', 'tests/verification/lean',
+         'tests/verification/check-linked-images.py', 'tests/verification/object-images.json',
          '.github/workflows/lean-preliminary.yml', '.github/workflows/preliminary-pinned.yml']
 run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *fixed])
 def function_section(revision):
@@ -87,6 +89,14 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
     audit = sandbox(f'{root}:{lean_path}')
     run(audit + [str(lean), '--tstack=400000', '-DwarningAsError=true', '-R', str(root),
         '-o', str(equal_source.with_suffix('.olean')), str(equal_source)])
+    exported = subprocess.check_output(audit + [str(lean), '--run',
+        str(args.trusted / 'tests/verification/lean/ExportARM64Words.lean')], text=True)
+    words = json.loads(exported)
+    manifest = json.loads((args.trusted / 'tests/verification/object-images.json').read_text())
+    artifact_words = [int(w, 16) for w in manifest['libp2p_varint_len']['arm64']['instructions'].split()]
+    if words != artifact_words:
+        raise SystemExit('artifact manifest differs from the pinned Lean instruction image')
+    print('ARM64 MODEL-IMAGE PASS', flush=True)
     theorem = 'Libp2p.VarintLength.ARM64.equal'
     expected = 'Libp2p.VarintLength.ARM64.requirements'
     result = subprocess.check_output(audit + [str(lean), '--tstack=400000', '--run', str(args.trusted / 'tests/verification/lean/CheckARM64Equal.lean'),
