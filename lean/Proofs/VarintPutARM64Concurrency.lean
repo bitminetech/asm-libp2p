@@ -803,4 +803,27 @@ theorem decoded_execution_retires (base : BitVec 64) (s : State)
     bytes' length' bytesApart lengthApart
   exact ⟨firstTrace ++ n, by simp only [List.length_append]; omega, Retires.append first rest⟩
 
+theorem actual_observed_reference (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x1 + 8 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    let value := UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0
+    let t := executeLoop base 9 (enter base s)
+    ∃ steps, steps.length ≤ 65 ∧ Retires (program base) steps s t ∧
+      t.mem = (cleared.writeBytes (s.readReg64 .x1 + 8) bytes).write64
+        (s.readReg64 .x1) (BitVec.ofNat 64 bytes.length) ∧
+      t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  obtain ⟨steps, bound, run⟩ := decoded_execution_retires base s loaded running entry
+    readable writeFirst writeSecond bytesWritable lengthWritable apart
+  exact ⟨steps, bound, run, decoded_execution_reference base s readable writeFirst writeSecond
+    bytesWritable lengthWritable⟩
+
 end Libp2p.VarintPut.ARM64
