@@ -31,8 +31,10 @@ The RISC-V boundary requires ordinary RAM mapping and stable read, write and
 fetch grants, a non-aliasing physical output mapping, aligned word accesses,
 and the stated code/output separation. The final result is currently stated as
 physical byte updates; deriving all virtual output observations and concurrent
-execution guarantees remains open. ARM64 also has a generic disjoint-peer
-scheduling proof for the encoder's instruction footprints, but connecting it
-to the complete invocation trace is still open. Per-target independently
-pinned closure checks and the remaining ABI and concurrency obligations are
-required before an `equal` claim.
+execution guarantees remains open. ARM64 `actual_scheduled_reference` combines
+the full fetched invocation and reference result with arbitrary finite peer
+write schedules disjoint from the actual recorded instruction and data
+footprints. Deriving those trace-specific premises from the platform contract,
+observing the final concurrent output, and proving first return remain open.
+Per-target independently pinned closure checks and the remaining ABI and
+concurrency obligations are required before an `equal` claim.
