@@ -65,4 +65,43 @@ theorem decode_image (bytes : List (BitVec 8)) (m : Machine) (same : bytes = ima
   rw [same, encoding_at member]
   simp [decoded_with_extensions m compressed landingPads member]
 
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+private theorem zca_enabled (m : Machine) (profile : DecodeProfile m) :
+    (currentlyEnabled .Ext_Zca).run m = .ok true m := by
+  have cEnabled : (currentlyEnabled .Ext_C).run m = .ok true m := by
+    rw [currentlyEnabled.eq_def]
+    have cBit : _get_Misa_C 0x800000000014112d#64 = 1#1 := rfl
+    simp [run_map, run_read m .misa _ profile.misa, cBit, hartSupports,
+      LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
+  rw [currentlyEnabled.eq_def]
+  simp [run_map, cEnabled, hartSupports]
+
+private theorem landing_pads_disabled (m : Machine) (profile : DecodeProfile m) :
+    (currentlyEnabled .Ext_Zicfilp).run m = .ok false m := by
+  have csr : (currentlyEnabled .Ext_Zicsr).run m = .ok true m := by
+    rw [currentlyEnabled.eq_def]
+    simp [hartSupports]
+  have mlpe : (get_xLPE .Machine).run m = .ok false m := by
+    rw [get_xLPE.eq_def]
+    simp only [run_bind, run_read m .mseccfg 0 profile.security, run_pure]
+    rfl
+  rw [currentlyEnabled.eq_def]
+  simp [run_map, csr, mlpe, run_read m .cur_privilege .Machine profile.privilege, hartSupports]
+
+/-- Under the declared machine profile, Sail decodes each candidate image site. -/
+theorem decode_image_profile (bytes : List (BitVec 8)) (m : Machine) (same : bytes = image)
+    (profile : DecodeProfile m) {site : Site} (member : site ∈ sites) :
+    decodeAt bytes site.offset m = some (site.encoding.width, .ok site.instr m) :=
+  decode_image bytes m same (zca_enabled m profile) (landing_pads_disabled m profile) member
+
 end Libp2p.YamuxHeader.RISCV64
