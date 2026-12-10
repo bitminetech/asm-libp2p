@@ -155,4 +155,52 @@ theorem prefix_image {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip 
     rw [frame _ outside]
   exact bytes.trans (loaded site)
 
+/-- Retire instructions fetched from the current byte memory at each boundary. -/
+inductive LiveRetires (base : Val) : Nat → Cpu → Cpu → Prop
+  | zero (s : Cpu) : LiveRetires base 0 s s
+  | next {n : Nat} {s t : Cpu} (inst : Instr) :
+      LiveRetires base n s t → t.ms = none → liveFetch base t = some inst →
+      LiveRetires base (n + 1) s (step inst t)
+
+theorem live_prefix {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip = base)
+    (loaded : ImageLoaded base s.mem)
+    (apart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (n : Nat) (bound : n ≤ 14) : LiveRetires base n s (executePrefix s n) := by
+  induction n with
+  | zero => exact LiveRetires.zero s
+  | succ n ih =>
+    have b : n < 14 := by omega
+    let site : Fin 14 := ⟨n, b⟩
+    have ready := all_ready running pc n b
+    have imageLoaded := prefix_image running pc loaded apart n b
+    have pcSite : (executePrefix s n).rip = sitePC base site := by
+      simpa [sitePC, site, offsets] using ready.2
+    have fetched := liveFetch_site site imageLoaded pcSite
+    have retired := LiveRetires.next (instructionAt site) (ih (by omega)) ready.1 fetched
+    have hi : n < instructions.length := by simpa [instructions] using b
+    simpa only [executePrefix, instructionAt, site, List.getElem?_eq_getElem hi,
+      Option.getD_some, getElem!_pos instructions n hi] using retired
+
+/-- Live byte-memory replay refines the EthLib adapter; decoder mapping and
+platform execute permissions are external trust boundaries. -/
+theorem live_invocation_refines {base : Val} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base)
+    (loaded : ImageLoaded base s.mem)
+    (codeApart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (stackApart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    ∃ t, LiveRetires base 14 s t ∧
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = writeBytes s.mem s.regs.r8
+      ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec) := by
+  refine ⟨executeCall s, ?_, invocation_refines_disjoint s running stackApart target⟩
+  simpa only [executePrefix_complete] using live_prefix running pc loaded codeApart 14 (by omega)
+
 end Libp2p.YamuxHeader.X86_64
