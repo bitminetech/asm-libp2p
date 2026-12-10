@@ -724,10 +724,184 @@ theorem epilogue_effect (base : BitVec 64) (s f : State) (stack : StackBoundary 
     return_to_caller, fp', lr', reset]
   simp [State.setPC, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
 
+theorem first_call_fetch (base : BitVec 64) (s : State) (entry : Entry base s) :
+    fetchedStep base 3 (prologue base s) (firstCall base s) := by
+  have grant2 := prologue_frame base s entry.stack entry.stackWrapper
+  obtain ⟨_, pc2, run2, _⟩ := prologue_stack base s entry.stack
+  exact fetched base 3 (prologue base s) (grant2.loaded entry.wrapperImage)
+    (by rw [pc2, entry.pc]; rfl) (run2.trans entry.running)
+
+theorem fetched_effect (base : BitVec 64) (site : Fin 10) (s t : State)
+    (image : loaded base s.mem) (pc : s.pc = atSite base site) (running : s.status = .Running)
+    (effect : (program base).evalInst instructions[site.val]! s = t) :
+    fetchedStep base site s t :=
+  ⟨pc, running, (fetched base site s image pc running).2.2.1, effect.symm⟩
+
+private theorem prologue_tail (base : BitVec 64) (s a b : State)
+    (h0 : (program base).evalInst instructions[0]! s = a)
+    (h1 : (program base).evalInst instructions[1]! a = b) :
+    (program base).evalInst instructions[2]! b = prologue base s := by
+  unfold prologue
+  rw [h0, h1]
+
+private theorem save_projections (s : State) (saved : Arm64.Memory) (stack : BitVec 64) :
+    let a := ((s.setMem saved).writeReg64 .sp stack).advancePC
+    a.pc = s.pc + 4#64 ∧ a.mem = saved ∧ a.status = s.status := by
+  simp [State.advancePC, State.writeReg64, State.setMem]
+
+private theorem frame_projections (s : State) :
+    let b := (s.writeReg64 .x29 s.sp).advancePC
+    b.pc = s.pc + 4#64 ∧ b.mem = s.mem ∧ b.status = s.status := by
+  simp [State.advancePC, State.writeReg64]
+
+set_option maxRecDepth 4096 in
+theorem prologue_fetched (base : BitVec 64) (s : State) (entry : Entry base s) :
+    ∃ a b, fetchedStep base 0 s a ∧ fetchedStep base 1 a b ∧
+      fetchedStep base 2 b (prologue base s) ∧
+      fetchedStep base 3 (prologue base s) (firstCall base s) := by
+  let saved := (s.mem.write64 (enterStack s) (s.readReg64 .x29)).write64
+    (enterStack s + 8#64) (s.readReg64 .lr)
+  have w0 : s.mem.canWrite (enterStack s) 8 = true := by simpa using entry.stack.writeSlot 0
+  have w1 : s.mem.canWrite (enterStack s + 8#64) 8 = true := by simpa using entry.stack.writeSlot 1
+  let a := ((s.setMem saved).writeReg64 .sp (enterStack s)).advancePC
+  let b := (a.writeReg64 .x29 a.sp).advancePC
+  have ea : (program base).evalInst instructions[0]! s = a :=
+    spill_return base s ((sp_alignment s).mpr entry.stack.aligned) w0 w1
+  have eb : (program base).evalInst instructions[1]! a = b := set_frame_pointer base a
+  have pa : a.pc = atSite base 1 := by
+    rw [(save_projections s saved (enterStack s)).1, entry.pc]
+    rfl
+  have pb : b.pc = atSite base 2 := by
+    rw [(frame_projections a).1, pa, atSite, BitVec.add_assoc]
+    rfl
+  have ra : a.status = .Running := (save_projections s saved (enterStack s)).2.2.trans entry.running
+  have rb : b.status = .Running := (frame_projections a).2.2.trans ra
+  have reflexive : Memory.Agree s.mem s.mem base 40 := fun _ _ => rfl
+  have slot0 : Disjoint base 40 (enterStack s) 8 := by
+    simpa using (fun a code slot => entry.stackWrapper a code (Memory.stack_subspan 0 slot) :
+      Disjoint base 40 (enterStack s + 0#64) 8)
+  have slot1 : Disjoint base 40 (enterStack s + 8#64) 8 :=
+    fun a code slot => entry.stackWrapper a code (Memory.stack_subspan 1 slot)
+  have preserved : Memory.Agree saved s.mem base 40 :=
+    (reflexive.write64 slot0).write64 slot1
+  have imageA : loaded base a.mem := by
+    rw [(save_projections s saved (enterStack s)).2.1]
+    exact preserved.loaded entry.wrapperImage
+  have imageB : loaded base b.mem := by
+    rw [(frame_projections a).2.1]
+    exact imageA
+  have combined := prologue_tail base s a b ea eb
+  exact ⟨a, b,
+    fetched_effect base 0 s a entry.wrapperImage (by rw [entry.pc]; simp [atSite]) entry.running ea,
+    fetched_effect base 1 a b imageA pa ra eb,
+    fetched_effect base 2 b _ imageB pb rb combined,
+    first_call_fetch base s entry⟩
+
+private theorem offsets_projections (s : State) (x y : BitVec 64) :
+    (let a := (s.writeReg64 .x0 x).advancePC
+     a.pc = s.pc + 4#64 ∧ a.mem = s.mem ∧ a.status = s.status) ∧
+    (let b := (s.writeReg64 .x1 y).advancePC
+     b.pc = s.pc + 4#64 ∧ b.mem = s.mem ∧ b.status = s.status) ∧
+    (let c := ((s.writeReg64 .x0 x).writeReg64 .x1 y).advancePC
+     c.pc = s.pc + 4#64 ∧ c.mem = s.mem ∧ c.status = s.status) := by
+  simp [State.advancePC, State.writeReg64]
+
+private theorem next_site (base : BitVec 64) (i : Fin 9) :
+    atSite base ⟨i.val, by omega⟩ + 4#64 = atSite base ⟨i.val + 1, by omega⟩ := by
+  unfold atSite
+  rw [BitVec.add_assoc]
+  congr 1
+  rw [← BitVec.ofNat_add]
+  congr 1
+
+private theorem middle_tail (base : BitVec 64) (s a b c : State)
+    (h4 : (program base).evalInst instructions[4]! s = a)
+    (h5 : (program base).evalInst instructions[5]! a = b)
+    (h6 : (program base).evalInst instructions[6]! b = c) :
+    (program base).evalInst instructions[7]! c = secondCall base s := by
+  unfold secondCall
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [h4, h5, h6]
+
+theorem middle_fetched (base : BitVec 64) (s : State) (image : loaded base s.mem)
+    (pc : s.pc = atSite base 4) (running : s.status = .Running) (aligned : s.spAligned = true)
+    (r0 : s.mem.canRead (s.sp + 16#64) 8 = true)
+    (r1 : s.mem.canRead (s.sp + 16#64 + 8#64) 8 = true) :
+    ∃ a b c, fetchedStep base 4 s a ∧ fetchedStep base 5 a b ∧
+      fetchedStep base 6 b c ∧ fetchedStep base 7 c (secondCall base s) := by
+  let x := s.mem.read64 (s.sp + 16#64)
+  let y := s.mem.read64 (s.sp + 16#64 + 8#64)
+  let a := ((s.writeReg64 .x0 x).writeReg64 .x1 y).advancePC
+  let b := (a.writeReg64 .x0 (a.readReg64 .x0 + 8#64)).advancePC
+  let c := (b.writeReg64 .x1 (b.readReg64 .x1 + 24#64)).advancePC
+  have ea : (program base).evalInst instructions[4]! s = a := restore_arguments base s aligned r0 r1
+  have eb : (program base).evalInst instructions[5]! a = b := (offset_arguments base a).1
+  have ec : (program base).evalInst instructions[6]! b = c := (offset_arguments base b).2
+  have fa := (offsets_projections s x y).2.2
+  have fb := (offsets_projections a (a.readReg64 .x0 + 8#64) 0).1
+  have fc := (offsets_projections b 0 (b.readReg64 .x1 + 24#64)).2.1
+  have pa : a.pc = atSite base 5 := by
+    rw [fa.1, pc]
+    exact next_site base 4
+  have pb : b.pc = atSite base 6 := by
+    rw [fb.1, pa]
+    exact next_site base 5
+  have pc' : c.pc = atSite base 7 := by
+    rw [fc.1, pb]
+    exact next_site base 6
+  have imageA : loaded base a.mem := by rw [fa.2.1]; exact image
+  have imageB : loaded base b.mem := by rw [fb.2.1]; exact imageA
+  have imageC : loaded base c.mem := by rw [fc.2.1]; exact imageB
+  have ra : a.status = .Running := fa.2.2.trans running
+  have rb : b.status = .Running := fb.2.2.trans ra
+  have rc : c.status = .Running := fc.2.2.trans rb
+  exact ⟨a, b, c, fetched_effect base 4 s a image pc running ea,
+    fetched_effect base 5 a b imageA pa ra eb, fetched_effect base 6 b c imageB pb rb ec,
+    fetched_effect base 7 c _ imageC pc' rc (middle_tail base s a b c ea eb ec)⟩
+
+private theorem restore_projections (s : State) (stack fp lr : BitVec 64) :
+    let a := (((s.writeReg64 .sp stack).writeReg64 .x29 fp).writeReg64 .lr lr).advancePC
+    a.pc = s.pc + 4#64 ∧ a.mem = s.mem ∧ a.status = s.status := by
+  simp [State.advancePC, State.writeReg64]
+
+private theorem finish_tail (base : BitVec 64) (s a : State)
+    (h8 : (program base).evalInst instructions[8]! s = a) :
+    (program base).evalInst instructions[9]! a = epilogue base s := by
+  unfold epilogue
+  rw [h8]
+
+theorem epilogue_fetched (base : BitVec 64) (s : State) (image : loaded base s.mem)
+    (pc : s.pc = atSite base 8) (running : s.status = .Running) (aligned : s.spAligned = true)
+    (r0 : s.mem.canRead s.sp 8 = true) (r1 : s.mem.canRead (s.sp + 8#64) 8 = true) :
+    ∃ a, fetchedStep base 8 s a ∧ fetchedStep base 9 a (epilogue base s) := by
+  let fp := s.mem.read64 s.sp
+  let lr := s.mem.read64 (s.sp + 8#64)
+  let a := (((s.writeReg64 .sp (s.sp + 32#64)).writeReg64 .x29 fp).writeReg64 .lr lr).advancePC
+  have ea : (program base).evalInst instructions[8]! s = a := restore_return base s aligned r0 r1
+  have fa := restore_projections s (s.sp + 32#64) fp lr
+  have pe : a.pc = atSite base 9 := by
+    rw [fa.1, pc]
+    exact next_site base 8
+  have imageA : loaded base a.mem := by rw [fa.2.1]; exact image
+  exact ⟨a, fetched_effect base 8 s a image pc running ea,
+    fetched_effect base 9 a _ imageA pe (fa.2.2.trans running) (finish_tail base s a ea)⟩
+
+def PrologueFetched (base : BitVec 64) (s : State) : Prop :=
+  ∃ a b, fetchedStep base 0 s a ∧ fetchedStep base 1 a b ∧
+    fetchedStep base 2 b (prologue base s) ∧ fetchedStep base 3 (prologue base s) (firstCall base s)
+
+def MiddleFetched (base : BitVec 64) (s : State) : Prop :=
+  ∃ a b c, fetchedStep base 4 s a ∧ fetchedStep base 5 a b ∧
+    fetchedStep base 6 b c ∧ fetchedStep base 7 c (secondCall base s)
+
+def EpilogueFetched (base : BitVec 64) (s : State) : Prop :=
+  ∃ a, fetchedStep base 8 s a ∧ fetchedStep base 9 a (epilogue base s)
+
 theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
     let c1 := firstCall base s
     ∃ f1 f2 final, let c2 := secondCall base f1
       VarintPut.ARM64.Run (writer base) c1 f1 ∧ VarintPut.ARM64.Run (writer base) c2 f2 ∧
+      PrologueFetched base s ∧ MiddleFetched base f1 ∧ EpilogueFetched base f2 ∧
       final = epilogue base f2 ∧ final.pc = s.readReg64 .lr ∧ final.sp = s.sp ∧
       final.readReg64 .x29 = s.readReg64 .x29 ∧ final.readReg64 .lr = s.readReg64 .lr ∧
       final.readReg64 .x0 = 0 ∧ VarintPut.ARM64.Output c1 final.mem ∧
@@ -741,9 +915,9 @@ theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
   obtain ⟨f1, run1, ret1, sp1, status1, _, _, _, out1, _, frame1, bound1, _⟩ :=
     Writer.call (writer base) c1 (first_call_entry base s entry)
   let c2 := secondCall base f1
-  obtain ⟨spC2, _, memC2, inC2, outC2, entry2⟩ :=
+  obtain ⟨spC2, linkC2, memC2, inC2, outC2, entry2⟩ :=
     second_call_facts base s f1 entry ret1 sp1 status1 frame1
-  obtain ⟨f2, run2, _, sp2, _, _, _, zero2, out2, _, frame2, bound2, _⟩ :=
+  obtain ⟨f2, run2, ret2, sp2, status2, _, _, zero2, out2, _, frame2, bound2, _⟩ :=
     Writer.call (writer base) c2 entry2
   have stack1 : Memory.Agree f1.mem (prologue base s).mem (enterStack s) 32 :=
     first_result_agree entry frame1
@@ -810,7 +984,42 @@ theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
       rw [outC1]
       exact fun ⟨i, hi, eq⟩ => entry.inputOutput a input ⟨i, by omega, eq⟩
     rw [frame1 a noFirstOut, memC1, sFrame a (entry.inputStack a input)]
-  refine ⟨f1, f2, final, run1, run2, rfl, ?_, ?_, ?_, ?_, ?_, finalOut1,
+  have exec1 := first_call_regs base s entry
+  have f1SP := sp1.trans exec1.1
+  have f2SP := sp2.trans spC2
+  have f1Aligned := (sp_alignment f1).mpr (f1SP ▸ enterStack_aligned s entry.stack.aligned)
+  have f2Aligned := (sp_alignment f2).mpr (f2SP ▸ enterStack_aligned s entry.stack.aligned)
+  have c2Image : loaded base f1.mem :=
+    (first_result_agree entry frame1 (address := base) (size := 40)
+      fun a code ⟨i, hi, eq⟩ => entry.outputWrapper a ⟨i, by omega, eq⟩ code).loaded
+        ((prologue_frame base s entry.stack entry.stackWrapper).loaded entry.wrapperImage)
+  have f2Image : loaded base f2.mem := by
+    apply Memory.Agree.loaded (n := f1.mem) _ c2Image
+    intro a code
+    rw [← memC2]
+    apply frame2
+    rw [outC2]
+    exact fun part => entry.outputWrapper a (subspan (offset := 24) (by decide) part) code
+  have inputSlot : f1.mem.canRead (f1.sp + 16#64) 8 = true := by
+    rw [f1SP, (stack1.subspan (offset := 16) (size := 8) (by decide)).canRead]
+    exact prologue_read_grant base s entry.stack 2
+  have outputSlot : f1.mem.canRead (f1.sp + 16#64 + 8#64) 8 = true := by
+    rw [f1SP, BitVec.add_assoc, show 16#64 + 8#64 = 24#64 by decide, (stack1.subspan (offset := 24) (size := 8) (by decide)).canRead]
+    exact prologue_read_grant base s entry.stack 3
+  have frameSlot : f2.mem.canRead f2.sp 8 = true := by
+    rw [f2SP]
+    have agree : Memory.Agree f2.mem (prologue base s).mem (enterStack s) 8 :=
+      fun a ⟨i, hi, eq⟩ => (stack2.trans stack1) a ⟨i, by omega, eq⟩
+    rw [agree.canRead]
+    simpa using prologue_read_grant base s entry.stack 0
+  have linkSlot : f2.mem.canRead (f2.sp + 8#64) 8 = true := by
+    rw [f2SP, ((stack2.trans stack1).subspan (offset := 8) (size := 8) (by decide)).canRead]
+    exact prologue_read_grant base s entry.stack 1
+  have running1 := status1.trans (exec1.2.2.1.trans entry.running)
+  have running2 := status2.trans entry2.running
+  have middle := middle_fetched base f1 c2Image (ret1.trans exec1.2.1) running1 f1Aligned inputSlot outputSlot
+  have ending := epilogue_fetched base f2 f2Image (ret2.trans linkC2) running2 f2Aligned frameSlot linkSlot
+  refine ⟨f1, f2, final, run1, run2, prologue_fetched base s entry, middle, ending, rfl, ?_, ?_, ?_, ?_, ?_, finalOut1,
     finalMem.symm ▸ out2, fullFrame, firstValue, secondValue, ?_⟩
   · simp [final, result, State.setPC]
   · simp [final, result, State.setPC, State.writeReg64]
@@ -822,11 +1031,56 @@ theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
       (VarintPut.ARM64.trace (writer base) c2).length + 10 ≤ 140
     omega
 
-theorem first_call_fetch (base : BitVec 64) (s : State) (entry : Entry base s) :
-    fetchedStep base 3 (prologue base s) (firstCall base s) := by
-  have grant2 := prologue_frame base s entry.stack entry.stackWrapper
-  obtain ⟨_, pc2, run2, _⟩ := prologue_stack base s entry.stack
-  exact fetched base 3 (prologue base s) (grant2.loaded entry.wrapperImage)
-    (by rw [pc2, entry.pc]; rfl) (run2.trans entry.running)
+open VarintPut.ARM64 (Access)
+
+def observe (s : State) (i : Instr) : Access :=
+  match i with
+  | .ldp .W64 _ _ _ mode => (s.pc, some ((evalAddrMode s mode).1, 16))
+  | _ => VarintPut.ARM64.observe s i
+
+inductive Invocation (base : BitVec 64) : State → List Access → State → Prop where
+  | done (s : State) : Invocation base s [] s
+  | localStep {s after final : State} {i : Fin 10} {trace : List Access} :
+      fetchedStep base i s after → Invocation base after trace final →
+      Invocation base s (observe s instructions[i.val]! :: trace) final
+  | writerStep {s after final : State} {trace : List Access} :
+      VarintPut.ARM64.Run (writer base) s after → Invocation base after trace final →
+      Invocation base s (VarintPut.ARM64.trace (writer base) s ++ trace) final
+
+theorem combined_trace (base : BitVec 64) (s f1 f2 : State)
+    (run1 : VarintPut.ARM64.Run (writer base) (firstCall base s) f1)
+    (run2 : VarintPut.ARM64.Run (writer base) (secondCall base f1) f2)
+    (prologue : PrologueFetched base s) (middle : MiddleFetched base f1) (ending : EpilogueFetched base f2)
+    (bound : (VarintPut.ARM64.trace (writer base) (firstCall base s)).length +
+      (VarintPut.ARM64.trace (writer base) (secondCall base f1)).length + 10 ≤ 140) :
+    ∃ trace, Invocation base s trace (epilogue base f2) ∧ trace.length ≤ 140 := by
+  obtain ⟨a, b, t0, t1, t2, t3⟩ := prologue
+  obtain ⟨c, d, e, t4, t5, t6, t7⟩ := middle
+  obtain ⟨f, t8, t9⟩ := ending
+  let tail := Invocation.localStep t8 (Invocation.localStep t9 (.done _))
+  let second := Invocation.writerStep run2 tail
+  let body := Invocation.localStep t4 (Invocation.localStep t5
+    (Invocation.localStep t6 (Invocation.localStep t7 second)))
+  let first := Invocation.writerStep run1 body
+  let all := Invocation.localStep t0 (Invocation.localStep t1
+    (Invocation.localStep t2 (Invocation.localStep t3 first)))
+  refine ⟨_, all, ?_⟩
+  simp only [List.length_cons, List.length_append, List.length_nil]
+  omega
+
+theorem traced_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
+    ∃ intermediate final trace, Invocation base s trace final ∧ trace.length ≤ 140 ∧
+      final.pc = s.readReg64 .lr ∧ final.sp = s.sp ∧ final.readReg64 .x29 = s.readReg64 .x29 ∧
+      final.readReg64 .lr = s.readReg64 .lr ∧ final.readReg64 .x0 = 0 ∧
+      VarintPut.ARM64.Output (firstCall base s) final.mem ∧
+      VarintPut.ARM64.Output (secondCall base intermediate) final.mem ∧
+      (∀ a, ¬Span (enterStack s) 32 a → ¬Span (s.readReg64 .x1) 48 a → final.mem.cells a = s.mem.cells a) ∧
+      VarintPut.ARM64.value (firstCall base s) = UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0)) ∧
+      VarintPut.ARM64.value (secondCall base intermediate) =
+        UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0 + 8#64)) := by
+  obtain ⟨f1, f2, final, run1, run2, start, middle, finish, rfl, pc, sp, fp, lr,
+    status, first, second, frame, input1, input2, bound⟩ := serial_execution base s entry
+  obtain ⟨trace, run, length⟩ := combined_trace base s f1 f2 run1 run2 start middle finish bound
+  exact ⟨f1, epilogue base f2, trace, run, length, pc, sp, fp, lr, status, first, second, frame, input1, input2⟩
 
 end Libp2p.MplexHeader.ARM64

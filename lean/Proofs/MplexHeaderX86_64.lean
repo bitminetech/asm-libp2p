@@ -671,6 +671,50 @@ theorem first_call_wrapper_image (base : Val) (s : Cpu) (entry : Entry base s) :
   rw [mem, at16, at8]
   exact (((original.writeWord code8).writeWord code16).writeWord code0).wrapperImage entry.wrapperImage
 
+set_option linter.unusedSimpArgs false in
+theorem fetched_ambient {base : Val} {i : Nat} {s t : Cpu}
+    (inBounds : i < instructions.length) (run : fetchedStep base i s t) :
+    VarintPut.X86_64.ambient t = VarintPut.X86_64.ambient s := by
+  obtain ⟨running, _, rfl⟩ := run
+  have member := List.getElem_mem (l := instructions) inBounds
+  have inst_eq := getElem!_pos instructions i inBounds
+  rw [inst_eq]
+  generalize instructions[i] = inst at member ⊢
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp [VarintPut.X86_64.ambient, step, Cpu.stopped, Op.lockIllegal, running, wellFormed2,
+    Operand.isMem, Cpu.readOperand, Cpu.readMem, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg,
+    Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Cpu.setRipChecked, Cpu.halt, Cpu.push,
+    Value.trunc, Ea.addr, Ea.offset, Regs.get, Regs.set]
+  all_goals repeat' (first | split | simp_all)
+
+theorem prologue_ambient {base : Val} {s : Cpu} (run : PrologueFetched base s) :
+    VarintPut.X86_64.ambient (firstCall s) = VarintPut.X86_64.ambient s := by
+  obtain ⟨a, b, c, h0, h1, h2, h3⟩ := run
+  exact (fetched_ambient (by decide) h3).trans ((fetched_ambient (by decide) h2).trans
+    ((fetched_ambient (by decide) h1).trans (fetched_ambient (by decide) h0)))
+
+theorem second_call_ambient {base : Val} {s : Cpu} (run : CallsFetched base s) :
+    VarintPut.X86_64.ambient (secondCall s) = VarintPut.X86_64.ambient s := by
+  obtain ⟨a, b, c, d, h4, h5, h6, h7, h8⟩ := run
+  exact (fetched_ambient (by decide) h8).trans ((fetched_ambient (by decide) h7).trans
+    ((fetched_ambient (by decide) h6).trans ((fetched_ambient (by decide) h5).trans
+      (fetched_ambient (by decide) h4))))
+
+theorem epilogue_ambient {base : Val} {s : Cpu} (run : EpilogueFetched base s) :
+    VarintPut.X86_64.ambient (epilogue s) = VarintPut.X86_64.ambient s := by
+  obtain ⟨a, h9, h10⟩ := run
+  exact (fetched_ambient (by decide) h10).trans (fetched_ambient (by decide) h9)
+
+def privateAbi (r : Regs) : Regs :=
+  { r with rax := 0, rcx := 0, rdx := 0, rdi := 0, rsi := 0, rsp := 0 }
+
+private theorem writer_abi {first last : Regs}
+    (same : VarintPut.X86_64.preservedRegs last = VarintPut.X86_64.preservedRegs first) :
+    privateAbi last = privateAbi first := by
+  have masked := congrArg privateAbi same
+  exact masked
+
 theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
     let c1 := firstCall s
     ∃ f1 f2 final, let c2 := secondCall f1
@@ -681,14 +725,16 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       (∀ a, ¬Span (privateStack s) 32 a → ¬Span s.regs.rsi 48 a → final.mem.read a = s.mem.read a) ∧
       c1.mem.readSize .q c1.regs.rdi = s.mem.readSize .q s.regs.rdi ∧
       c2.mem.readSize .q c2.regs.rdi = s.mem.readSize .q (s.regs.rdi + 8#64) ∧
+      VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s ∧
+      privateAbi final.regs = privateAbi s.regs ∧
       (VarintPut.X86_64.callTrace (writer base) c1).length +
         (VarintPut.X86_64.callTrace (writer base) c2).length + 11 ≤ 181 := by
   let c1 := firstCall s
-  obtain ⟨f1, run1, _, out1, _, sp1, ret1, running1, _, frame1, bound1, _⟩ :=
+  obtain ⟨f1, run1, _, out1, regs1, sp1, ret1, running1, _, frame1, bound1, ambient1⟩ :=
     Writer.call (writer base) c1 (first_call_entry base s entry)
   let c2 := secondCall f1
   obtain ⟨inC2, outC2, spC2, memC2, entry2⟩ := second_call_facts base s f1 entry ret1 sp1 running1 frame1
-  obtain ⟨f2, run2, zero2, out2, _, sp2, ret2, running2, _, frame2, bound2, _⟩ :=
+  obtain ⟨f2, run2, zero2, out2, regs2, sp2, ret2, running2, _, frame2, bound2, ambient2⟩ :=
     Writer.call (writer base) c2 entry2
   obtain ⟨_, _, c1Regs, c1Mem⟩ := first_call_effect base s entry.pc entry.running entry.target
   have c1SP : c1.regs.rsp = privateStack s := congrArg Regs.rsp c1Regs
@@ -826,9 +872,27 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       rw [firstOut]
       exact fun ⟨j, hj, h⟩ => entry.inputOutput addr input ⟨j, by omega, h⟩
     rw [secondPush addr outsideStack, frame1 addr outsideOutput, prologueFrame addr outsideStack]
-  refine ⟨f1, f2, final, run1, run2, first_call_fetched base s entry,
-    second_call_fetched base f1 firstImage running1 ret1PC, epilogue_fetched base f2 secondImage running2 ret2PC,
-    rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, fullFrame, firstRead, secondRead, ?_⟩
+  let start := first_call_fetched base s entry
+  let middle := second_call_fetched base f1 firstImage running1 ret1PC
+  let finish := epilogue_fetched base f2 secondImage running2 ret2PC
+  have ambient : VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s :=
+    (epilogue_ambient finish).trans (ambient2.trans
+      ((second_call_ambient middle).trans (ambient1.trans (prologue_ambient start))))
+  have callerAbi : privateAbi final.regs = privateAbi s.regs := by
+    have c1Abi : privateAbi c1.regs = privateAbi s.regs := by
+      change privateAbi (firstCall s).regs = _
+      rw [c1Regs]
+      rfl
+    have c2Abi : privateAbi c2.regs = privateAbi f1.regs := by
+      have changed := (second_call_effect base f1 ret1PC running1 entry.target).2.2.1
+      change privateAbi (secondCall f1).regs = _
+      rw [changed]
+      rfl
+    change privateAbi (epilogue f2).regs = _
+    rw [regs]
+    exact (writer_abi regs2).trans (c2Abi.trans ((writer_abi regs1).trans c1Abi))
+  refine ⟨f1, f2, final, run1, run2, start, middle, finish,
+    rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, fullFrame, firstRead, secondRead, ambient, callerAbi, ?_⟩
   · change (epilogue f2).regs.rsp = _
     rw [regs]
   · change (epilogue f2).regs.rax = _
@@ -878,10 +942,11 @@ theorem traced_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       (∀ a, ¬Span (privateStack s) 32 a → ¬Span s.regs.rsi 48 a → final.mem.read a = s.mem.read a) ∧
       (firstCall s).mem.readSize .q (firstCall s).regs.rdi = s.mem.readSize .q s.regs.rdi ∧
       (secondCall intermediate).mem.readSize .q (secondCall intermediate).regs.rdi =
-        s.mem.readSize .q (s.regs.rdi + 8#64) := by
+        s.mem.readSize .q (s.regs.rdi + 8#64) ∧
+      VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s ∧ privateAbi final.regs = privateAbi s.regs := by
   obtain ⟨f1, f2, final, run1, run2, prologue, calls, ending, rfl, pc, sp, status, first, second, frame,
-    input1, input2, bound⟩ := serial_execution base s entry
+    input1, input2, ambient, abi, bound⟩ := serial_execution base s entry
   obtain ⟨trace, run, length⟩ := combined_trace base s f1 f2 run1 run2 prologue calls ending bound
-  exact ⟨f1, epilogue f2, trace, run, length, pc, sp, status, first, second, frame, input1, input2⟩
+  exact ⟨f1, epilogue f2, trace, run, length, pc, sp, status, first, second, frame, input1, input2, ambient, abi⟩
 
 end Libp2p.MplexHeader.X86_64
