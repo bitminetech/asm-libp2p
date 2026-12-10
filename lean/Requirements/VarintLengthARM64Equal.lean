@@ -63,7 +63,12 @@ def ConcurrencyClaim : Prop := AmbientClaim ∧
     (applyWrites m writes).write64 p v = applyWrites (m.write64 p v) writes) ∧
   (∀ (m : Memory) (p : BitVec 64) writes,
     (∀ w ∈ writes, ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1) →
-    (applyWrites m writes).read64 p = m.read64 p)
+    (applyWrites m writes).read64 p = m.read64 p) ∧
+  (∀ (base : BitVec 64) (s t : State) (events : List Access) (a : BitVec 64) (b : BitVec 8),
+    Retires (program base) events s t →
+    (∀ event ∈ events, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a) →
+    (∀ event ∈ events, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) →
+    Retires (program base) events (patchState s a b) (patchState t a b))
 
 /-- The value and both buffer addresses are public. The trace includes every
 instruction fetch and every data access start; the only data instructions use

@@ -38,6 +38,10 @@ inductive StepsN (p : Program) : Nat → State → State → Prop
 def ambient (s : State) : State :=
   { s with regs := RegFile.empty, pc := 0, pstate := PState.zero, mem := Memory.empty }
 
+/-- One byte of permitted peer progress in the shared memory. -/
+def patchState (s : State) (a : BitVec 64) (b : BitVec 8) : State :=
+  s.setMem (s.mem.write8 a b)
+
 /-- A fetched instruction address and any data address it accesses. Both data
 instructions in this leaf access eight bytes at the reported address. -/
 abbrev Access := BitVec 64 × Option (BitVec 64)
