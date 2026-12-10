@@ -289,4 +289,35 @@ theorem Boundary.encoder_physical_apart {p : Placement} {s : Machine} {base out 
   intro eq
   exact address_offset_injective out i j hi hj hne (boundary.distinctOutput _ _ left right eq)
 
+/-- Both initialized output words read as zero throughout the fixed payload. -/
+theorem Boundary.encoder_cleared_zero {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (first : Span output (out + 8#64) 8) (second : Span output (out + 16#64) 8)
+    (i : Nat) (hi : i < 16) :
+    (p.view (patchWord (patchWord s (p.physical (out + 8#64)) 0)
+      (p.physical (out + 16#64)) 0)).byteAt (out + 8#64 + BitVec.ofNat 64 i) = 0 := by
+  by_cases small : i < 8
+  · have apart : ∀ j, j < 8 → p.physical (out + 16#64) + BitVec.ofNat 64 j ≠
+        p.physical (out + 8#64 + BitVec.ofNat 64 i) := by
+      intro j hj
+      rw [← boundary.contiguousWord (out + 16#64) second j hj]
+      have distinct := boundary.encoder_physical_apart (16 + j) (8 + i) (by omega) (by omega) (by omega)
+        (by simpa [BitVec.ofNat_add, BitVec.add_assoc] using second j hj)
+        (by simpa [BitVec.ofNat_add, BitVec.add_assoc] using first i small)
+      simpa [BitVec.ofNat_add, BitVec.add_assoc] using distinct
+    rw [patchWord_view_outside p _ _ _ _ apart]
+    simpa using patchWord_view_index p s (p.physical (out + 8#64)) 0
+      (out + 8#64 + BitVec.ofNat 64 i) i small (boundary.contiguousWord (out + 8#64) first i small)
+  · have ih : i - 8 < 8 := by omega
+    have eq : out + 8#64 + BitVec.ofNat 64 i = out + 16#64 + BitVec.ofNat 64 (i - 8) := by
+      have size : i = 8 + (i - 8) := by omega
+      have bv : BitVec.ofNat 64 i = 8#64 + BitVec.ofNat 64 (i - 8) := by
+        simpa only [BitVec.ofNat_add] using congrArg (BitVec.ofNat 64) size
+      have eight : 8#64 + 8#64 = 16#64 := by decide
+      rw [bv, BitVec.add_assoc, ← BitVec.add_assoc 8#64 8#64, ← BitVec.add_assoc, eight]
+    rw [eq]
+    simpa using patchWord_view_index p (patchWord s (p.physical (out + 8#64)) 0)
+      (p.physical (out + 16#64)) 0 (out + 16#64 + BitVec.ofNat 64 (i - 8)) (i - 8) ih
+      (boundary.contiguousWord (out + 16#64) second (i - 8) ih)
+
 end Libp2p.VarintPut.RISCV64
