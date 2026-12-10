@@ -152,4 +152,16 @@ theorem subtract_prefix_effect (s : Cpu) (running : s.ms = none) :
     Cpu.getReg, Cpu.writeOperand, Cpu.setFlags, Cpu.setRip, Cpu.setReg, Regs.get, Regs.set,
     Value.writeView, Value.trunc, Size.mask, and_full, Flags.subResult]
 
+/-- The two value instructions prepare the continued byte. -/
+theorem prepare_continued_effect (s : Cpu) (running : s.ms = none) :
+    let first := step ⟨.mov .d (.reg .rax) (.reg .rdx), 2⟩ s
+    let after := step ⟨.bin .or .d (.reg .rax) (.imm 128), 5⟩ first
+    after.regs = { s.regs with rax := Value.trunc .d (Value.trunc .d s.regs.rdx ||| 128#64) } ∧
+    after.rip = s.rip + 7#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  have copied := copy_low_effect s running
+  have ored := or_effect _ copied.2.2.2
+  dsimp only at copied ored ⊢
+  rw [ored.1, copied.1, ored.2.1, copied.2.1, ored.2.2.1, copied.2.2.1, ored.2.2.2]
+  simp [BitVec.add_assoc]
+
 end Libp2p.VarintPut.X86_64
