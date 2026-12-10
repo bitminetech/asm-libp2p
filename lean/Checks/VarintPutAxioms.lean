@@ -1,5 +1,5 @@
 import Proofs.VarintPutARM64Concurrency
-import Proofs.VarintPutRISCV64Output
+import Proofs.VarintPutRISCV64Concurrency
 import Proofs.VarintPutX86_64
 
 #print axioms Libp2p.VarintPut.machineBytes_eq_reference
@@ -67,3 +67,23 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.actual_virtual_bytes
 #print axioms Libp2p.VarintPut.RISCV64.actual_virtual_output
 #print axioms Libp2p.VarintPut.RISCV64.actual_fixed_output
+
+#print axioms Libp2p.VarintPut.RISCV64.ClosedReplay.schedule
+#print axioms Libp2p.VarintPut.RISCV64.clear_first_peer
+#print axioms Libp2p.VarintPut.RISCV64.clear_second_peer
+#print axioms Libp2p.VarintPut.RISCV64.load_peer
+#print axioms Libp2p.VarintPut.RISCV64.cursor_peer
+#print axioms Libp2p.VarintPut.RISCV64.threshold_peer
+#print axioms Libp2p.VarintPut.RISCV64.zero_peer
+#print axioms Libp2p.VarintPut.RISCV64.continue_byte_peer
+#print axioms Libp2p.VarintPut.RISCV64.shift_peer
+#print axioms Libp2p.VarintPut.RISCV64.increment_continued_peer
+#print axioms Libp2p.VarintPut.RISCV64.increment_terminal_peer
+#print axioms Libp2p.VarintPut.RISCV64.subtract_peer
+#print axioms Libp2p.VarintPut.RISCV64.subtract_prefix_peer
+#print axioms Libp2p.VarintPut.RISCV64.return_peer
+#print axioms Libp2p.VarintPut.RISCV64.branch_peer
+#print axioms Libp2p.VarintPut.RISCV64.jump_peer
+#print axioms Libp2p.VarintPut.RISCV64.store_continued_peer
+#print axioms Libp2p.VarintPut.RISCV64.store_terminal_peer
+#print axioms Libp2p.VarintPut.RISCV64.store_length_peer
