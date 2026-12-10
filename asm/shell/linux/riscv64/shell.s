@@ -472,22 +472,28 @@ FUNCTION libp2p_shell_init
 9:  SLEAVE  0
 END_FUNCTION libp2p_shell_init
 
-/* libp2p_shell_entry(context, handle) -> the entry of the connection slot of the handle, or 0 past the capacity. A leaf. */
+/* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */
 LOCAL_FUNCTION libp2p_shell_entry
     UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
     slli    a1, a1, 32
     srli    a1, a1, 32
-    ld      a2, LIBP2P_SH_CAPACITY(a0)
-    bgeu    a1, a2, 8f
-    ld      a2, LIBP2P_SH_ENTRIES(a0)
-    add     a2, a0, a2
-    ld      a3, LIBP2P_SH_STRIDE(a0)
-    mul     a0, a1, a3
-    add     a0, a0, a2
-    ret
-8:  li      a0, 0
+    li      a4, 0
+    ld      a3, LIBP2P_SH_CAPACITY(a0)
+    bgeu    a1, a3, 8f
+    ld      a3, LIBP2P_SH_ENTRIES(a0)
+    ld      a5, LIBP2P_SH_STRIDE(a0)
+    mul     a4, a1, a5
+    add     a4, a4, a3
+8:  sd      a4, 0(a2)
+    li      a0, LIBP2P_OK
     ret
 END_FUNCTION libp2p_shell_entry
+
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_entry_probe
+    .set libp2p_shell_entry_probe, libp2p_shell_entry
+.endif
 
 /* ---------------------------------------------------------------- Event list */
 
@@ -875,10 +881,12 @@ FUNCTION libp2p_shell_perform
 
     /* DIAL */
     mv      a0, s1
-    ld      a1, LIBP2P_ACT_CONN(s3)
+    addi    a1, s3, LIBP2P_ACT_CONN
+    addi    a2, sp, FL
     call    libp2p_shell_entry
+    ld      a0, FL(sp)
     beqz    a0, 80f
-    mv      s5, a0
+    add     s5, s1, a0
     ld      t0, LIBP2P_SE_STATE(s5)
     beqz    t0, 11f
     ld      a0, LIBP2P_SE_SOCKET(s5)        # a stale socket in the slot
@@ -955,10 +963,12 @@ FUNCTION libp2p_shell_perform
     li      t0, LIBP2P_ACTION_REFUSE
     beq     s7, t0, 24f
     mv      a0, s1
-    ld      a1, LIBP2P_ACT_ADOPT_CONN(s3)
+    addi    a1, s3, LIBP2P_ACT_ADOPT_CONN
+    addi    a2, sp, FL
     call    libp2p_shell_entry
+    ld      a0, FL(sp)
     beqz    a0, 24f
-    mv      s5, a0
+    add     s5, s1, a0
     ld      t0, LIBP2P_SE_STATE(s5)
     beqz    t0, 25f
     ld      a0, LIBP2P_SE_SOCKET(s5)
@@ -978,10 +988,12 @@ FUNCTION libp2p_shell_perform
 30: li      t0, LIBP2P_ACTION_SEND
     bne     s7, t0, 40f
     mv      a0, s1
-    ld      a1, LIBP2P_ACT_CONN(s3)
+    addi    a1, s3, LIBP2P_ACT_CONN
+    addi    a2, sp, FL
     call    libp2p_shell_entry
+    ld      a0, FL(sp)
     beqz    a0, 80f
-    mv      s5, a0
+    add     s5, s1, a0
     ld      t0, LIBP2P_SE_STATE(s5)
     li      t1, 2
     bne     t0, t1, 80f
@@ -1015,10 +1027,12 @@ FUNCTION libp2p_shell_perform
 40: li      t0, LIBP2P_ACTION_CLOSE
     bne     s7, t0, 50f
     mv      a0, s1
-    ld      a1, LIBP2P_ACT_CONN(s3)
+    addi    a1, s3, LIBP2P_ACT_CONN
+    addi    a2, sp, FL
     call    libp2p_shell_entry
+    ld      a0, FL(sp)
     beqz    a0, 80f
-    mv      s5, a0
+    add     s5, s1, a0
     ld      t0, LIBP2P_SE_STATE(s5)
     beqz    t0, 41f
     ld      t0, LIBP2P_SE_HANDLE(s5)

@@ -545,35 +545,39 @@ libp2p_shell_layout(params, context) -> status, size
 
 ## Function `libp2p_shell_entry`
 
-Finds the connection entry of a handle.
+Resolves the slot index in a connection handle to a byte offset within the shell context.
 
 ### Signature
 
 ```
-libp2p_shell_entry(context, handle) -> entry
+libp2p_shell_entry(context, handle, offset) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `context` | input | [`ShellContext`](#type-shellcontext) |
-| `handle` | input | u64: a handle ([`Handle`](node.md#type-handle)) |
+| `context` | input | Opaque native [`ShellContext`](#type-shellcontext), successfully initialized and still open |
+| `handle` | input | Readable 8-byte little-endian [`Handle`](node.md#type-handle) buffer |
+| `offset` | output | Writable 8-byte little-endian buffer |
+
+All three arguments are 8-byte aligned. The caller owns the context and supplies a live allocation whose extent covers the initialized native layout. The output range is disjoint from the context, the handle, executable memory and any saved return state. The caller keeps the inputs and the exclusive output ownership stable through return.
 
 ### Function does
 
-- Gives the entry of the slot index of the handle, or 0 past the capacity.
+- Reads the low 32 bits of the handle as an unsigned slot index. For an index at or above capacity, writes zero.
+- For an index below capacity, writes `entries + index * stride`. Every target reserves `entries = 264 + 16 * (24 + capacity)` bytes before the slots. Linux and macOS poll records consume 8 bytes each within that reservation. Windows records consume 16 bytes each. The slot stride is `32 + 8 * floor((buffer + 7) / 8)`, and a complete selected slot lies within the initialized context extent.
+- Returns `OK` (0) for both outcomes. The caller supplies an initialized layout for capacity 1 through 65,536 and buffer 4,096 through 1,073,741,824 bytes. The helper reads the capacity and, for a present index, the stored stride and entries metadata.
+- Leaves the context, handle and resources unchanged. The generation bits, selected slot contents, socket descriptors and prior output contents have no effect on execution or output. The callers reconstruct the native address for a present slot and retain responsibility for generation checks, socket state and resource ownership.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+- Stack of its own: 8 bytes on x86-64 including the return address, 0 bytes on ARM64 and RISC-V.
+- The access and branch trace depends on public addresses and whether the public index is below capacity. The helper performs no OS calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_shell_entry`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the entry or 0, not a status.
-- Argument order: `context`, `handle`.
+- Role: L0. The symbol is local to its object. The test object adds a probe alias for the linked vectors.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `context`, `handle`, `offset`.
 
 ## Function `libp2p_shell_event`
 

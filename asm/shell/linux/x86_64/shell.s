@@ -445,20 +445,28 @@ FUNCTION libp2p_shell_init
 9:  SLEAVE  FRAME_SMALL
 END_FUNCTION libp2p_shell_init
 
-/* libp2p_shell_entry(context, handle) -> the entry of the connection slot of the handle, or 0 past the capacity. A leaf. */
+/* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */
 LOCAL_FUNCTION libp2p_shell_entry
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
     mov     %esi, %esi
-    cmp     LIBP2P_SH_CAPACITY(%rdi), %rsi
+    xor     %eax, %eax
+    mov     LIBP2P_SH_CAPACITY(%rdi), %rcx
+    cmp     %rcx, %rsi
     jae     8f
     mov     LIBP2P_SH_STRIDE(%rdi), %rax
     imul    %rsi, %rax
-    add     LIBP2P_SH_ENTRIES(%rdi), %rax
-    add     %rdi, %rax
-    ret
-8:  xor     %eax, %eax
+    mov     LIBP2P_SH_ENTRIES(%rdi), %rcx
+    add     %rcx, %rax
+8:  mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_shell_entry
+
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_entry_probe
+    .set libp2p_shell_entry_probe, libp2p_shell_entry
+.endif
 
 /* ---------------------------------------------------------------- Event list */
 
@@ -833,11 +841,13 @@ FUNCTION libp2p_shell_perform
 
     /* DIAL */
     mov     %rbx, %rdi
-    mov     LIBP2P_ACT_CONN(%r12), %rsi
+    lea     LIBP2P_ACT_CONN(%r12), %rsi
+    lea     L_SA(%rsp), %rdx
     call    libp2p_shell_entry
+    mov     L_SA(%rsp), %rax
     test    %rax, %rax
     jz      80f
-    mov     %rax, %r14
+    lea     (%rbx,%rax), %r14
     cmpq    $0, LIBP2P_SE_STATE(%r14)
     je      11f
     mov     LIBP2P_SE_SOCKET(%r14), %rdi    /* a stale socket in the slot */
@@ -908,11 +918,13 @@ FUNCTION libp2p_shell_perform
     cmpq    $LIBP2P_ACTION_REFUSE, LIBP2P_ACT_KIND(%r12)
     je      24f
     mov     %rbx, %rdi
-    mov     LIBP2P_ACT_ADOPT_CONN(%r12), %rsi
+    lea     LIBP2P_ACT_ADOPT_CONN(%r12), %rsi
+    lea     L_SA(%rsp), %rdx
     call    libp2p_shell_entry
+    mov     L_SA(%rsp), %rax
     test    %rax, %rax
     jz      24f
-    mov     %rax, %r14
+    lea     (%rbx,%rax), %r14
     cmpq    $0, LIBP2P_SE_STATE(%r14)
     je      25f
     mov     LIBP2P_SE_SOCKET(%r14), %rdi
@@ -931,11 +943,13 @@ FUNCTION libp2p_shell_perform
 30: cmp     $LIBP2P_ACTION_SEND, %rax
     jne     40f
     mov     %rbx, %rdi
-    mov     LIBP2P_ACT_CONN(%r12), %rsi
+    lea     LIBP2P_ACT_CONN(%r12), %rsi
+    lea     L_SA(%rsp), %rdx
     call    libp2p_shell_entry
+    mov     L_SA(%rsp), %rax
     test    %rax, %rax
     jz      80f
-    mov     %rax, %r14
+    lea     (%rbx,%rax), %r14
     cmpq    $2, LIBP2P_SE_STATE(%r14)
     jne     80f
     mov     LIBP2P_SE_HANDLE(%r14), %rax
@@ -966,11 +980,13 @@ FUNCTION libp2p_shell_perform
 40: cmp     $LIBP2P_ACTION_CLOSE, %rax
     jne     50f
     mov     %rbx, %rdi
-    mov     LIBP2P_ACT_CONN(%r12), %rsi
+    lea     LIBP2P_ACT_CONN(%r12), %rsi
+    lea     L_SA(%rsp), %rdx
     call    libp2p_shell_entry
+    mov     L_SA(%rsp), %rax
     test    %rax, %rax
     jz      80f
-    mov     %rax, %r14
+    lea     (%rbx,%rax), %r14
     cmpq    $0, LIBP2P_SE_STATE(%r14)
     je      41f
     mov     LIBP2P_SE_HANDLE(%r14), %rax

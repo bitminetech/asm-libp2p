@@ -1,0 +1,7 @@
+# Shell handle lookup
+
+The [shell requirements](../reference/shell.md#function-libp2p_shell_entry) define the lookup and the initialized context layout. [ShellEntry.lean](../../lean/Reference/ShellEntry.lean) defines the reference calculation and [ShellEntryReference.lean](../../lean/Proofs/ShellEntryReference.lean) proves the extent, alignment and generation independence properties. The allocation reserves sixteen bytes per poll position on every target. Linux and macOS fit an eight-byte record inside that reservation, and Windows uses a sixteen-byte record. Every selected slot lies fully within the allocation established by the shell requirements.
+
+The caller supplies an initialized and open context with nonwrapping native extent and stable layout metadata, an aligned handle word, and an aligned exclusive output word. The model reads the initialized capacity, entries and stride and writes one status-independent output word. A positive result locates a full slot but grants no right to use or close a socket. The shell caller reconstructs the native address and applies its existing generation and socket-state checks. An absent slot produces zero and leaves ownership with the caller.
+
+The scalar traces record fetched addresses and accessed locations. The context and buffer addresses, low 32 bits of the handle, layout and caller return address are public. The generation and existing contents of the slot and output word do not select a branch or an address. The routine reaches no OS boundary and performs no resource operation.
