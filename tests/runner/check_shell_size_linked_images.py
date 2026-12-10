@@ -44,7 +44,7 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str) -> Non
     encodings = [shared["instruction_bytes"](isa, token) for token in ENCODINGS[isa].split()]
     end = start + sum(map(len, encodings))
     listing = run(objdump, "-dr", f"--start-address={start:#x}", f"--stop-address={end:#x}", str(runner))
-    if re.search(r"(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)", listing):
+    if re.search(r"\b(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)\b", listing):
         raise ValueError(f"{runner}: unresolved text relocation")
     cursor = start
     expected = []
