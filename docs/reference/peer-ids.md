@@ -328,39 +328,59 @@ Each output record holds a little-endian u64 byte count followed by 16 bytes con
 
 ## Function `libp2p_pb_size`
 
-Gives the bytes of a protobuf field of wire type 2.
+Computes the encoded size of a length-delimited protobuf field.
 
 ### Signature
 
 ```
-libp2p_pb_size(field, n) -> bytes
+libp2p_pb_size(field, n, out) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `field` | input | u64: the field number |
-| `n` | input | u64: bytes of the value |
+| `field` | input | 8-byte aligned pointer to the little-endian u64 field number |
+| `n` | input | 8-byte aligned pointer to the little-endian u64 payload length |
+| `out` | output | 8-byte aligned pointer to an independent little-endian u64 result |
 
-### Function does
+Returns zero and writes the key, length, and payload's combined byte count when it
+fits in a u64. Returns `LIBP2P_PB_SIZE_OVERFLOW` (5) and leaves the output alone
+if the sum exceeds the result range. The key argument is computed modulo
+2^64 from the field number and wire type 2, matching the pinned encoder.
 
-- Gives the bytes of the key, the length and the value.
+### Contract
 
-### Function never
+- Caller must supply readable, aligned input words and an exclusive writable
+  result slot outside the inputs, executable code, and the return slot.
+- Function does read both words and store one complete result on success.
+- Function never accesses the payload or writes the output on overflow.
 
-- Makes an OS call.
+- Role: L0. The symbol is local to its object.
+- Own stack use is 8 bytes on x86-64 (return address) and zero on ARM64 and RISC-V.
 
-### Limits
+### Reference
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- [Pinned EthLib size reference](../../lean/Reference/PBSize.lean)
+- [Instruction models and trust inventory](../models/pb-size.md)
 
-### ABI
+## Function `libp2p_pb_size_values`
 
-- Role: L0.
-- Symbol: `libp2p_pb_size`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the byte count, not a status.
-- Argument order: `field`, `n`.
+Private adapter for the Identify and GossipSub encoding routines.
+
+### Signature
+
+```
+libp2p_pb_size_values(field, n) -> bytes
+```
+
+Takes two scalar u64 values. Passes aligned local words to `libp2p_pb_size`
+and returns the byte count modulo 2^64. For lengths in the top 20 u64 values,
+it subtracts 128 before calling the checked entry and adds it back afterward.
+The adjusted length still uses ten varint bytes, and the adjusted sum fits in
+the result word.
+
+- Role: L0. The symbol is local to its object.
+- Own stack use is 128 bytes on x86-64 (return address included), 128 bytes on
+  ARM64, and 144 bytes on RISC-V.
 
 ## Function `libp2p_key_proto`
 
