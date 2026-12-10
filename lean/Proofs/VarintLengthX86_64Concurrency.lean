@@ -345,4 +345,67 @@ theorem retires_insert_peer {base : Val} {s mid t : Cpu} {before after : List Ob
   have join := front.prependInterleaves afterRun
   exact ⟨final, join, related⟩
 
+/-- Execute peer writes in their scheduled order. -/
+def applyStateWrites (s : Cpu) (writes : List (Val × BitVec 8)) : Cpu :=
+  writes.foldl (fun state w => {state with mem := state.mem.write w.1 w.2}) s
+
+def StateEq (s t : Cpu) : Prop := t = {s with mem := t.mem} ∧ ReadEq t.mem s.mem
+
+theorem StateEq.refl (s : Cpu) : StateEq s s := ⟨rfl, fun _ => rfl⟩
+
+theorem StateEq.trans {s t u : Cpu} (st : StateEq s t) (tu : StateEq t u) : StateEq s u := by
+  constructor
+  · rw [tu.1, st.1]
+  · intro p; exact (tu.2 p).trans (st.2 p)
+
+theorem StateEq.writes {s t : Cpu} (same : StateEq s t) (writes : List (Val × BitVec 8)) :
+    StateEq (applyStateWrites s writes) (applyStateWrites t writes) := by
+  induction writes generalizing s t with
+  | nil => exact same
+  | cons w rest ih =>
+    change StateEq (applyStateWrites {s with mem := s.mem.write w.1 w.2} rest)
+      (applyStateWrites {t with mem := t.mem.write w.1 w.2} rest)
+    apply ih
+    constructor
+    · rw [same.1]
+    · exact readEq_patch same.2 _ _
+
+theorem loaded_peer {base : Val} {s : Cpu} {a : Val} {b : BitVec 8}
+    (loaded : ImageLoaded base s.mem)
+    (code : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ a) :
+    ImageLoaded base (s.mem.write a b) := by
+  unfold ImageLoaded memoryImage at loaded ⊢
+  apply Eq.trans _ loaded
+  apply List.map_congr_left
+  intro i member
+  rw [Mem.read_write_ne _ _ _ _ (code i (List.mem_range.mp member))]
+
+/-- A finite batch of peer writes can be moved across a fetched trace. -/
+theorem retires_patches {base : Val} {s t : Cpu} {events : List Observation}
+    (run : Retires base s events t) (loaded : ImageLoaded base s.mem)
+    (writes : List (Val × BitVec 8))
+    (code : ∀ w ∈ writes, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1)
+    (frame : ∀ e ∈ events, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j)
+    (read : ∀ w ∈ writes, ∀ e ∈ events, ∀ p n, e.read = some (p,n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ w.1)
+    (write : ∀ w ∈ writes, ∀ e ∈ events, ∀ p n, e.write = some (p,n) → ∀ i < n, w.1 ≠ p + BitVec.ofNat 64 i) :
+    ∃ final, Retires base (applyStateWrites s writes) events final ∧ StateEq (applyStateWrites t writes) final := by
+  induction writes generalizing s t with
+  | nil => exact ⟨t, run, StateEq.refl t⟩
+  | cons w rest ih =>
+    obtain ⟨middle, replay, relation⟩ := retires_patch run loaded w.1 w.2 (code w (by simp)) frame
+      (read w (by simp)) (write w (by simp)) ({s with mem := s.mem.write w.1 w.2} : Cpu) ⟨rfl, fun _ => rfl⟩
+    have nextLoaded := loaded_peer (b := w.2) loaded (code w (by simp))
+    have nextCode : ∀ z ∈ rest, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ z.1 := by
+      intro z member; exact code z (by simp [member])
+    have nextRead : ∀ z ∈ rest, ∀ e ∈ events, ∀ p n, e.read = some (p,n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ z.1 := by
+      intro z member; exact read z (by simp [member])
+    have nextWrite : ∀ z ∈ rest, ∀ e ∈ events, ∀ p n, e.write = some (p,n) → ∀ i < n, z.1 ≠ p + BitVec.ofNat 64 i := by
+      intro z member; exact write z (by simp [member])
+    obtain ⟨final, later, same⟩ := ih replay nextLoaded nextCode nextRead nextWrite
+    change Retires base (applyStateWrites {s with mem := s.mem.write w.1 w.2} rest) events final at later
+    have middleEq : StateEq {t with mem := t.mem.write w.1 w.2} middle := relation
+    have finalEq := (middleEq.writes rest).trans same
+    exact ⟨final, later, finalEq⟩
+
 end Libp2p.VarintLength.X86_64
