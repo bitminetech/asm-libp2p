@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Bind the Yamux helper and its direct callers in a final runner image."""
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -145,7 +147,8 @@ def check(args: argparse.Namespace) -> None:
         if any(left < address + 8 and address < right for left, right in [(start, end), *callers]):
             raise ValueError(f'{runner}: loader relocation overlaps helper or call at {address:#x}')
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
-    print(f'{args.target} {SYMBOL} equal image {start:#x}..{end:#x}; runner sha256 {digest}')
+    kind = 'equal' if args.model else 'regression'
+    print(f'{args.target} {SYMBOL} {kind} image {start:#x}..{end:#x}; runner sha256 {digest}')
     for pc, continuation in callers:
         print(f'call {pc:#x} -> {start:#x}; resumes {continuation:#x}')
 
