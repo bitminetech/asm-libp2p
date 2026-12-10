@@ -78,11 +78,16 @@ def main():
         if heading:
             in_text = heading.group(1) == '.text'
             continue
-        relocation = re.match(r'^([0-9a-fA-F]+)\s+(\S+)\s+\S+', line)
+        relocation = re.match(r'^([0-9a-fA-F]+)\s+(\S+)\s+(\S+)', line)
         if in_text and relocation and obj_symbol <= int(relocation.group(1), 16) < obj_symbol + 52:
-            found.append((int(relocation.group(1), 16) - obj_symbol, relocation.group(2)))
-    if found != [(18, 'R_RISCV_BRANCH'), (34, 'R_RISCV_RVC_JUMP')]:
+            found.append((int(relocation.group(1), 16) - obj_symbol, relocation.group(2), relocation.group(3)))
+    if [(off, typ) for off, typ, _ in found] != [(18, 'R_RISCV_BRANCH'), (34, 'R_RISCV_RVC_JUMP')]:
         raise ValueError(f'unexpected function relocations: {found}')
+    symbols = run('llvm-nm', '-a', str(OBJECT)).decode().splitlines()
+    for (_, _, name), target in zip(found, (36, 18)):
+        matches = [m for line in symbols if (m := re.fullmatch(r'([0-9a-fA-F]+)\s+[tT]\s+' + re.escape(name), line))]
+        if len(matches) != 1 or int(matches[0].group(1), 16) != obj_symbol + target:
+            raise ValueError(f'relocation {name} has the wrong target')
     # Branch immediates are linker-owned; all instruction opcode/register bits remain fixed.
     for offset, width, mask in ((18, 4, 0x01fff07f), (34, 2, 0xe003)):
         a = int.from_bytes(obj_bytes[offset:offset + width], 'little')
