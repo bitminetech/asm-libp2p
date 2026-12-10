@@ -593,4 +593,110 @@ theorem patchByte_peers_commute (s : Machine) (address : Address) (value : BitVe
       applyPeerWrites (patchByte (patchByte s address value) w.1 w.2) rest
     rw [ih _ tail, patchByte_commute s w.1 address w.2 value head]
 
+theorem apply_peers_registers (s : Machine) (writes : List (Address × BitVec 8)) :
+    (applyPeerWrites s writes).regs = s.regs := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change (applyPeerWrites (patchByte s w.1 w.2) rest).regs = s.regs
+    simpa only [patchByte] using ih (patchByte s w.1 w.2)
+
+theorem shift_6_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 6)) (known : s.regs.get? .x6 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 6]
+      (applyPeerWrites (writeAdvanced base 6 s .x29 (value >>> 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_6 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
+theorem shift_9_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 9)) (known : s.regs.get? .x7 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 9]
+      (applyPeerWrites (writeAdvanced base 9 s .x29 (value >>> 24)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_9 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
+theorem shift_11_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 11)) (known : s.regs.get? .x7 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 11]
+      (applyPeerWrites (writeAdvanced base 11 s .x29 (value >>> 16)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_11 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
+theorem shift_13_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 13)) (known : s.regs.get? .x7 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 13]
+      (applyPeerWrites (writeAdvanced base 13 s .x29 (value >>> 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_13 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
+theorem shift_16_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 16)) (known : s.regs.get? .x28 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 16]
+      (applyPeerWrites (writeAdvanced base 16 s .x29 (value >>> 24)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_16 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
+theorem shift_18_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 18)) (known : s.regs.get? .x28 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 18]
+      (applyPeerWrites (writeAdvanced base 18 s .x29 (value >>> 16)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_18 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
+theorem shift_20_peers {p : Placement} {s : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 20)) (known : s.regs.get? .x28 = some value) :
+    Replay base (applyPeerWrites s writes) [siteAt 20]
+      (applyPeerWrites (writeAdvanced base 20 s .x29 (value >>> 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).shift_20 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
+  simpa only [writeAdvanced_peers_commute] using result.1
+
 end Libp2p.YamuxHeader.RISCV64
