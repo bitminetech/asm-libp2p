@@ -90,23 +90,32 @@ libp2p_shell_size(params, size) -> status
 | `params` | input | [`ShellParams`](#type-shellparams) |
 | `size` | output | u64 |
 
+### Caller must
+
+- Provide a readable 16-byte `params` buffer and a writable 8-byte `size` buffer. Both start at 8-byte-aligned addresses. The output is disjoint from the input, code, constants and stack.
+- Keep the input unchanged during the call and hold exclusive access to the output. Concurrent calls may share the read-only input and have separate outputs and stacks.
+- Treat both parameter words, argument addresses and the result as public. The caller is responsible for preparing and invoking the call, and using its results, without exposing unrelated secret data.
+
 ### Returns
 
-- `LIBP2P_OK`: `size` holds the bytes.
-- `LIBP2P_INVALID_CONFIG`: `capacity` is not 1 to 65536, or `buffer` is not 4096 to 2^30.
+- `LIBP2P_OK` (0): `size` holds the bytes as a little-endian u64.
+- `LIBP2P_INVALID_CONFIG` (2): `capacity` is outside 1 to 65536 inclusive, or `buffer` is outside 4096 to 2^30 inclusive. The output retains its entry bytes.
 
 ### Function does
 
-- Adds the fixed fields, 16 accepted sockets, the poll array (listening, UDP, accepted and connection sockets) and one entry with its send buffer for each connection.
+- Checks both unsigned little-endian words, including all out-of-range values.
+- Adds 136 fixed bytes, 16 eight-byte accepted socket slots, the poll array, and one entry for each connection.
+- Reserves 16 bytes per poll slot on Linux, macOS and Windows. Each context reserves four listening slots, four UDP slots, 16 accepted slots and `capacity` connection slots.
+- Uses a per-connection entry stride of 32 plus `buffer` rounded up to a multiple of eight. The total is `264 + 16 * (24 + capacity) + capacity * (32 + 8 * ((buffer + 7) / 8))`, with integer division.
 
 ### Function never
 
-- Writes more than `size` and its own stack.
-- Makes an OS call.
+- Writes more than `size` and its own stack, or reads the old contents of `size`.
+- Makes an OS call, allocates resources, publishes an action, or retains either pointer.
 
 ### Limits
 
-- Stack of its own: 112 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 8 bytes on x86-64, including the return address, and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 

@@ -365,12 +365,8 @@ END_FUNCTION libp2p_shell_address
 
 /* ---------------------------------------------------------------- Layout */
 
-/*
- * libp2p_shell_layout(params, context or 0) -> a0 status, a1 the context
- * size. With a context, writes its fixed fields. A leaf.
- */
-LOCAL_FUNCTION libp2p_shell_layout
-    UNWIND_END_PROLOGUE
+/* Check params and compute the context layout in volatile registers. */
+.macro SHELL_LAYOUT_VALUES
     ld      a2, LIBP2P_SP_CAPACITY(a0)
     ld      a3, LIBP2P_SP_BUFFER(a0)
     beqz    a2, 8f
@@ -390,6 +386,15 @@ LOCAL_FUNCTION libp2p_shell_layout
     add     a6, a6, a5                      # entries
     mul     a7, a2, a4
     add     a7, a7, a6                      # total
+.endm
+
+/*
+ * libp2p_shell_layout(params, context or 0) -> a0 status, a1 the context
+ * size. With a context, writes its fixed fields. A leaf.
+ */
+LOCAL_FUNCTION libp2p_shell_layout
+    UNWIND_END_PROLOGUE
+    SHELL_LAYOUT_VALUES
     beqz    a1, 1f
     sd      a2, LIBP2P_SH_CAPACITY(a1)
     sd      a3, LIBP2P_SH_BUFFER(a1)
@@ -406,13 +411,13 @@ END_FUNCTION libp2p_shell_layout
 
 /* libp2p_shell_size(params, size) -> status: the bytes of a ShellContext for the params. */
 FUNCTION libp2p_shell_size
-    SENTER  0
-    mv      s1, a1
-    li      a1, 0
-    call    libp2p_shell_layout
-    bnez    a0, 9f
-    sd      a1, 0(s1)
-9:  SLEAVE  0
+    UNWIND_END_PROLOGUE
+    SHELL_LAYOUT_VALUES
+    sd      a7, 0(a1)
+    li      a0, LIBP2P_OK
+    ret
+8:  li      a0, LIBP2P_INVALID_CONFIG
+    ret
 END_FUNCTION libp2p_shell_size
 
 /*
