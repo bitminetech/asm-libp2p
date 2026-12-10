@@ -17,6 +17,8 @@ structure Entry (base : BitVec 64) (s : State) : Prop where
   inputAligned : (s.readReg64 .x0).toNat % 8 = 0
   outputAligned : (s.readReg64 .x1).toNat % 8 = 0
   stackAligned : s.sp.toNat % 16 = 0
+  codeExtent : base.toNat + 40 ≤ 2^64
+  returnOutside : ∀ i : Fin 10, s.readReg64 .lr ≠ base + BitVec.ofNat 64 (4 * i.val)
   inputExtent : (s.readReg64 .x0).toNat + 8 ≤ 2^64
   outputExtent : (s.readReg64 .x1).toNat + 8 ≤ 2^64
   separate : ∀ (i j : Fin 8), s.readReg64 .x0 + BitVec.ofNat 64 i.val ≠ s.readReg64 .x1 + BitVec.ofNat 64 j.val
@@ -29,7 +31,8 @@ def trace (base : BitVec 64) (s : State) : List Access :=
 def Run (base : BitVec 64) (s final : State) : Prop := Retires (program base) (trace base s) s final
 
 def ReferenceClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧
-  final.mem = s.mem.write64 (s.readReg64 .x1) (BitVec.ofNat 64 (value s)) ∧ final.readReg64 .x0 = 0
+  final.mem = s.mem.write64 (s.readReg64 .x1) (BitVec.ofNat 64 (value s)) ∧
+  final.mem.read64 (s.readReg64 .x1) = BitVec.ofNat 64 (value s) ∧ final.readReg64 .x0 = 0
 
 def ABIClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧
   final.pc = s.readReg64 .lr ∧ final.sp = s.sp ∧ final.status = s.status ∧
@@ -40,7 +43,8 @@ def MemoryClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s fin
   (∀ event ∈ trace base s, event.2 = none ∨ event.2 = some (s.readReg64 .x0) ∨ event.2 = some (s.readReg64 .x1))
 
 def TerminationClaim : Prop := ∀ base s, Entry base s → ∃ final n, Run base s final ∧ n ≤ 52 ∧
-  StepsN (program base) n s final ∧ ∀ other, StepsN (program base) n s other → other = final
+  StepsN (program base) n s final ∧ (∀ other, StepsN (program base) n s other → other = final) ∧
+  ∀ event ∈ trace base s, event.1 ≠ s.readReg64 .lr
 
 def AmbientClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧ ambient final = ambient s
 

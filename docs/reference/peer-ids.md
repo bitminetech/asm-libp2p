@@ -86,6 +86,7 @@ Both values use the portable little-endian format.
 - Supply valid 8-byte-aligned input and output buffers of the declared extents.
 - Keep the output disjoint from the input, code and the callee's stack.
 - Treat `value` as public: the number of loop iterations reveals its encoded length.
+- Keep input bytes stable until return. Concurrent calls may share read-only inputs; their writable extents must be disjoint from other calls' code, inputs and outputs.
 
 ### Function does
 
@@ -110,6 +111,12 @@ Both values use the portable little-endian format.
 ### Reference
 
 The length of [EthLib's protobuf varint encoder](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean) applies to all u64 values. [Lean adapter](../../lean/Reference/VarintLength.lean).
+
+### Verification
+
+The ARM64 `equal` candidate is registered against the [expected baseline statement](../../lean/Requirements/VarintLengthARM64Equal.lean) and [theorem](../../lean/Proofs/VarintLengthARM64Equal.lean); it is not marked verified until its independent pinned, kernel and final-artifact checks pass for all supported ARM64 OS builds. The instruction image is shared by Linux AArch64, Windows ARM64 and macOS arm64; each linked runner is checked separately. The trusted loader must map those exact executable bytes at the recorded load address without introducing a veneer or changing binding. The external caller establishes the eight-byte extents, alignment and ownership, a 16-byte-aligned stack, a non-wrapping code image and a return address outside that image. No stack bytes or native resources are borrowed by this leaf.
+
+The value and buffer addresses are public; unrelated memory and machine resources may be secret. The output length, zero status and instruction/data-address trace are permitted disclosures. Callers are responsible for confidentiality of preparation, invocation timing and use of the result. Under the target timing model, the decoded integer, branch, load, store and return instruction forms are assumed not to have operand-value-dependent latency; this architectural claim excludes cache, speculative and other physical side channels. Concurrent peer stores may occur at any instruction boundary when they avoid the image, input and output footprints; read-only sharing is allowed. Scheduling must eventually resume the calling thread. The function makes no native or OS calls, allocates no resources and retains no buffers.
 
 ## Function `libp2p_varint_get`
 
