@@ -193,4 +193,16 @@ inductive Replay (base : BitVec 64) : Machine → List Observation → Machine �
       (rest : Replay base after tail final) :
       Replay base before (observe base site before :: tail) final
 
+/-- A fetched trace stops on the first visit to the caller return PC. -/
+inductive FirstReturn (base stop : BitVec 64) : Machine → List Observation → Machine → Prop
+  | done (state : Machine) (returned : state.regs.get? .PC = some stop) : FirstReturn base stop state [] state
+  | next {before after final : Machine} {tail : List Observation} (site : Site)
+      (beforeReturn : before.regs.get? .PC ≠ some stop)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok site.encoding.fetchResult before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : FirstReturn base stop after tail final) :
+      FirstReturn base stop before (observe base site before :: tail) final
+
 end Libp2p.VarintLength.RISCV64

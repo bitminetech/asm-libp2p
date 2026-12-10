@@ -231,4 +231,35 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
   rw [count]
   exact patchWord_mem_congr t s (p.physical outputAddr) _ mem
 
+theorem Replay.toFirstReturn {base stop : Address} {s t : Machine} {trace : List Observation}
+    (run : Replay base s trace t) (returned : t.regs.get? .PC = some stop)
+    (outside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ stop) :
+    FirstReturn base stop s trace t := by
+  induction run with
+  | done state => exact .done state returned
+  | next site member atPC fetched decoded retired rest ih =>
+    apply FirstReturn.next site ?_ member atPC fetched decoded retired (ih returned)
+    rw [atPC]
+    intro hit
+    exact outside site member (Option.some.inj hit)
+
+/-- The bounded invocation ends on the first visit to the caller return PC. -/
+theorem invoke_first_return {p : Placement} {s : Machine} {base input outputAddr target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inputReg : s.regs.get? .x10 = some input) (outReg : s.regs.get? .x11 = some outputAddr)
+    (linkReg : s.regs.get? .x1 = some target) (alignedInput : input.toNat % 8 = 0)
+    (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
+    (loan : ∃ r ∈ inputs, Span r input 8) (inside : Span output outputAddr 8)
+    (outside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ target) :
+    ∃ u trace, FirstReturn base target s trace u ∧ trace.length ≤ 43 ∧ Frame p output s u ∧
+      u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
+      u.mem = (patchWord s (p.physical outputAddr) (BitVec.ofNat 64
+        (reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))))).mem := by
+  obtain ⟨u, trace, run, bound, frame, status, ret, output⟩ :=
+    invoke_refinement boundary valid loaded even pc inputReg outReg linkReg alignedInput alignedOut alignedLink loan inside
+  exact ⟨u, trace, run.toFirstReturn ret outside, bound, frame, status, ret, output⟩
+
 end Libp2p.VarintLength.RISCV64
