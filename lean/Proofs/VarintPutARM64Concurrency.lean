@@ -755,4 +755,52 @@ theorem executeLoop_retires (base : BitVec 64) (fuel : Nat) (s : State)
       simp only [executeLoop, last, if_false, hmid]
       exact Retires.append steps rest
 
+private theorem write64_canWrite (m : Memory) (p q : BitVec 64) (v : BitVec 64) (n : Nat) :
+    (m.write64 p v).canWrite q n = m.canWrite q n := by
+  simp only [Memory.write64, write8_canWrite]
+
+theorem decoded_execution_retires (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x1 + 8 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∃ trace, trace.length ≤ 65 ∧ Retires (program base) trace s (executeLoop base 9 (enter base s)) := by
+  generalize he : enter base s = entered
+  have effect := enter_effect base s readable writeFirst writeSecond
+  rw [he] at effect
+  obtain ⟨mem, value, cursor, output, link, pc, stack, status⟩ := effect
+  obtain ⟨firstTrace, firstLen, first⟩ := enter_retires base s loaded running entry readable writeFirst writeSecond (preserve_image_cleared loaded apart)
+  rw [he] at first
+  have loaded' : HasImage base entered.mem := by rw [mem]; exact preserve_image_cleared loaded apart
+  have running' : entered.status = .Running := by rwa [status]
+  have head' : entered.pc = base + 12#64 := by rw [pc, entry]
+  have enough : ((entered.readReg64 .x2) >>> (7 * 9)).toNat < 128 := by
+    exact Libp2p.VarintPut.terminal_after_nine_shifts _
+  have bytes' : ∀ i, i ≤ 9 → entered.mem.canWrite (entered.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
+    intro i hi
+    rw [mem, cursor, write64_canWrite, write64_canWrite]
+    exact bytesWritable i hi
+  have length' : entered.mem.canWrite (entered.readReg64 .x1 + 0#64) 8 = true := by
+    rw [mem, output, write64_canWrite, write64_canWrite]
+    exact lengthWritable
+  have bytesApart : ∀ i, i ≤ 9 → ∀ j, j < 60 →
+      entered.readReg64 .x3 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    rw [cursor]
+    have disjoint := apart (8 + i) (by omega) j hj
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using disjoint
+  have lengthApart : ∀ i, i < 8 → ∀ j, j < 60 →
+      entered.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    rw [output]
+    exact apart i (by omega) j hj
+  obtain ⟨n, bound, rest⟩ := executeLoop_retires base 9 entered loaded' running' head' enough
+    bytes' length' bytesApart lengthApart
+  exact ⟨firstTrace ++ n, by simp only [List.length_append]; omega, Retires.append first rest⟩
+
 end Libp2p.VarintPut.ARM64
