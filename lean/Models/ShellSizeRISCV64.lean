@@ -1,4 +1,5 @@
 import Models.YamuxHeaderRISCV64
+import Models.VarintLengthRISCV64
 
 noncomputable section
 
@@ -56,5 +57,44 @@ def expand : instruction → Option ExecutionResult
   | .C_LI (imm, dst) => some (execute_C_LI imm dst)
   | .C_JR src => some (execute_C_JR src)
   | _ => none
+
+def executeScalar : instruction → SailM ExecutionResult
+  | .UTYPE (imm, dst, op) => execute_UTYPE imm dst op
+  | .RTYPE (rs2, rs1, dst, op) => execute_RTYPE rs2 rs1 dst op
+  | .MUL (rs2, rs1, dst, op) => execute_MUL rs2 rs1 dst op
+  | other => Libp2p.VarintLength.RISCV64.executeScalar other
+
+def executeLeaf (i : instruction) : SailM ExecutionResult :=
+  match expand i with
+  | some (.ExecuteAs scalar) => executeScalar scalar
+  | _ => executeScalar i
+
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← executeLeaf i with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
+
+abbrev put := Discv5.RISCV64.LinuxRAM.put
+
+def siteAt (index : Fin sites.length) : Site := sites[index.val]
+
+def sitePC (base : BitVec 64) (index : Fin sites.length) : BitVec 64 :=
+  base + BitVec.ofNat 64 (siteAt index).offset
+
+def sequentialTarget (base : BitVec 64) (index : Fin sites.length) : BitVec 64 :=
+  sitePC base index + BitVec.ofNat 64 (siteAt index).encoding.width
+
+def prepared (base : BitVec 64) (index : Fin sites.length) (s : Machine) : Machine :=
+  put s .nextPC (sequentialTarget base index)
+
+def finishAt (s : Machine) (target : BitVec 64) : Machine := put s .PC target
+
+def writeAdvanced (base : BitVec 64) (index : Fin sites.length) (s : Machine)
+    (r : Register) (value : RegisterType r) : Machine :=
+  finishAt (put (prepared base index s) r value) (sequentialTarget base index)
 
 end Libp2p.ShellSize.RISCV64
