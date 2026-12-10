@@ -64,6 +64,8 @@ def main():
     prefix = f"Libp2p.Observed.{isa}"
     check_revision(args.candidate, args.commit)
     check_revision(args.trusted, args.revision)
+    if args.revision == args.commit:
+        raise SystemExit("candidate and reviewed expectation must be distinct revisions")
     if (args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate) or
             args.candidate.is_relative_to(args.trusted)):
         raise SystemExit("expected checkout must be separate")

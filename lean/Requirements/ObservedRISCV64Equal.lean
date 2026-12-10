@@ -38,12 +38,19 @@ def ConcurrencyClaim : Prop := ∀ p s base address selector out ret, Entry p s 
       final = applyPeerWrites serial slots.flatten ∧ final.regs.get? .PC = some ret ∧
       Output p s final address selector out
 
+def DataPath (p : Placement) (s : Libp2p.VarintPut.RISCV64.Machine) (address selector out : Address) :
+    List DataAccess :=
+  callAccesses address selector out (mappedBytes (p.view s) address 8) (mappedBytes (p.view s) selector 8)
+
 def PublicTraceClaim : Prop := ∀ p s t base address selector out ret,
   Entry p s base address selector out ret → Entry p t base address selector out ret →
   mappedBytes (p.view s) address 8 = mappedBytes (p.view t) address 8 →
   mappedBytes (p.view s) selector 8 = mappedBytes (p.view t) selector 8 →
   ∃ sf tf, Run p base address selector ret s sf ∧ Run p base address selector ret t tf ∧
-    Path p s address selector = Path p t address selector
+    AccessReplay base s (Path p s address selector) (DataPath p s address selector out) sf ∧
+    AccessReplay base t (Path p t address selector) (DataPath p t address selector out) tf ∧
+    Path p s address selector = Path p t address selector ∧
+    DataPath p s address selector out = DataPath p t address selector out
 
 def DisclosureClaim : Prop := ∀ p s base address selector out ret, Entry p s base address selector out ret →
   ∃ final, Run p base address selector ret s final ∧ Output p s final address selector out ∧ Kept s final

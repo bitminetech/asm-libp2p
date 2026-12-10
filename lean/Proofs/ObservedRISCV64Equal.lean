@@ -34,9 +34,12 @@ theorem equal : Discv5.Baseline.Equal requirements := by
     subst steps
     exact ⟨serial, final, run, schedule, same, pc, ⟨status, bytes⟩⟩
   · intro p s t base address selector out ret es et family transport
-    obtain ⟨sf, hs, _⟩ := serial es
-    obtain ⟨tf, ht, _⟩ := serial et
-    exact ⟨sf, tf, hs, ht, by simp [Path, family, transport]⟩
+    obtain ⟨sf, ss, hs, _, stepsS, _, pcS, _⟩ := actual_observed_replay es
+    obtain ⟨tf, ts, ht, _, stepsT, _, pcT, _⟩ := actual_observed_replay et
+    subst ss ts
+    exact ⟨sf, tf, hs.closed.serial.first_return pcS es.returnOutside,
+      ht.closed.serial.first_return pcT et.returnOutside, hs.observed, ht.observed,
+      by simp [Path, family, transport], by simp [DataPath, family, transport]⟩
   · intro p s base address selector out ret entry
     obtain ⟨final, run, _, frame, _, output⟩ := serial entry
     exact ⟨final, run, output, frame.stable.1⟩

@@ -45,8 +45,10 @@ wire format](../reference/identify.md#function-libp2p_observed).
   [function proof](../../lean/Proofs/ObservedRISCV64Output.lean) proves bounded
   first return and the status, frame and exact 32 bytes. Finite schedules use
   ordinary physical writes outside the fetched and borrowed regions. The
-  public trace theorem covers the executed instruction path. Equality of
-  ordered effective data addresses on RISC-V remains open.
+  public trace theorem covers the executed instruction path and ordered
+  virtual data accesses, including the direction and byte width of each
+  load and store. It obtains their addresses from the actual scalar
+  instruction and the base register in the fetched execution state.
 - The [linked-image checker](../../tests/verify/observed_linked_image.py) checks
   exact symbol bytes for the seven targets and also compares all 44 x86-64
   instruction forms against the linked runner disassembly.

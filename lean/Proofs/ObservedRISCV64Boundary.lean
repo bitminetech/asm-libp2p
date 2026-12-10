@@ -19,6 +19,68 @@ def PeerSafe (p : Placement) (base : Address) (inputs : List Region) (output : R
 def PeerWrites (safe : Address → Prop) (writes : List (Address × BitVec 8)) : Prop :=
   ∀ w ∈ writes, safe w.1
 
+/-- The virtual address and byte width presented to the Sail data-memory handler. -/
+structure DataAccess where
+  address : Address
+  width : Nat
+  store : Bool
+  deriving DecidableEq
+
+def dataAccess (site : Site) (s : Machine) : Option DataAccess :=
+  match lower site.instr with
+  | .LOAD (imm, base, _, _, width) =>
+    match (rX_bits base).run s with
+    | .ok value _ => some ⟨value + sign_extend (m := 64) imm, width, false⟩
+    | .error .. => none
+  | .STORE (imm, _, base, width) =>
+    match (rX_bits base).run s with
+    | .ok value _ => some ⟨value + sign_extend (m := 64) imm, width, true⟩
+    | .error .. => none
+  | _ => none
+
+theorem dataAccess_load {site : Site} {s : Machine} {imm : BitVec 12} {base dst : regidx}
+    {unsigned : Bool} {width : Nat} {value : Address}
+    (shape : lower site.instr = .LOAD (imm, base, dst, unsigned, width))
+    (known : (rX_bits base).run s = .ok value s) :
+    dataAccess site s = some ⟨value + sign_extend (m := 64) imm, width, false⟩ := by
+  simp only [dataAccess, shape, known, Int.toNat_natCast]
+
+theorem dataAccess_store {site : Site} {s : Machine} {imm : BitVec 12} {src base : regidx}
+    {width : Nat} {value : Address}
+    (shape : lower site.instr = .STORE (imm, src, base, width))
+    (known : (rX_bits base).run s = .ok value s) :
+    dataAccess site s = some ⟨value + sign_extend (m := 64) imm, width, true⟩ := by
+  simp only [dataAccess, shape, known, Int.toNat_natCast]
+
+def NoData (site : Site) : Prop :=
+  match lower site.instr with
+  | .LOAD .. | .STORE .. => False
+  | _ => True
+
+theorem dataAccess_none {site : Site} (s : Machine) (h : NoData site) :
+    dataAccess site s = none := by
+  unfold NoData at h
+  unfold dataAccess
+  split <;> simp_all
+
+/-- The data-address projection of the same fetched and retired steps. -/
+inductive AccessReplay (base : Address) : Machine → List Site → List DataAccess → Machine → Prop
+  | done (s : Machine) : AccessReplay base s [] [] s
+  | next {s t u : Machine} {site : Site} {sites : List Site} {later : List DataAccess}
+      (first : Replay base s [site] t) (access : Option DataAccess)
+      (known : dataAccess site s = access)
+      (tail : AccessReplay base t sites later u) :
+      AccessReplay base s (site :: sites) (access.toList ++ later) u
+
+theorem AccessReplay.append {base : Address} {s t u : Machine} {a b : List Site}
+    {x y : List DataAccess}
+    (first : AccessReplay base s a x t) (second : AccessReplay base t b y u) :
+    AccessReplay base s (a ++ b) (x ++ y) u := by
+  induction first with
+  | done => exact second
+  | next first access known _ ih =>
+    simpa only [List.cons_append, List.append_assoc] using AccessReplay.next first access known (ih second)
+
 /-- A step proved to commute with every finite sequence of permitted peer writes. -/
 inductive ClosedReplay (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
   | done (s : Machine) : ClosedReplay base safe s [] s
@@ -629,6 +691,25 @@ theorem ClosedReplay.serial {base : Address} {safe : Address → Prop} {s t : Ma
   | done => exact .done _
   | next step _ ih =>
     exact (step [] (by simp [PeerWrites])).append ih
+
+/-- Both the schedule closure and data-address projection of a fetched trace. -/
+structure ObservedReplay (base : Address) (safe : Address → Prop)
+    (s : Machine) (steps : List Site) (accesses : List DataAccess) (t : Machine) : Prop where
+  closed : ClosedReplay base safe s steps t
+  observed : AccessReplay base s steps accesses t
+
+theorem ObservedReplay.one {base : Address} {safe : Address → Prop} {s t : Machine} {site : Site}
+    (closed : ClosedReplay base safe s [site] t) {access : Option DataAccess}
+    (known : dataAccess site s = access) :
+    ObservedReplay base safe s [site] access.toList t :=
+  ⟨closed, by simpa only [List.append_nil] using
+    AccessReplay.next closed.serial access known (.done t)⟩
+
+theorem ObservedReplay.append {base : Address} {safe : Address → Prop} {s t u : Machine}
+    {a b : List Site} {x y : List DataAccess}
+    (first : ObservedReplay base safe s a x t) (second : ObservedReplay base safe t b y u) :
+    ObservedReplay base safe s (a ++ b) (x ++ y) u :=
+  ⟨first.closed.append second.closed, first.observed.append second.observed⟩
 
 #print axioms Frame.registerStep
 #print axioms Frame.branchStep

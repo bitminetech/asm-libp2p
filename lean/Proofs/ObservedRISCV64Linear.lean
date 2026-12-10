@@ -58,16 +58,18 @@ private theorem advanceArg_keeps (base : Address) (index : Fin sites.length) (t 
 theorem linear_register {p : Placement} {s t : Machine} {base : Address}
     {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
     (index : Fin sites.length) (moment : Moment p s output (sitePC base index) t)
-    (r : ArgumentReg) (value : Address)
+    (r : ArgumentReg) (value : Address) {access : Option DataAccess}
+    (accessKnown : dataAccess (siteAt index) t = access)
     (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
       let u := prepared base index (applyPeerWrites t writes)
       Stable p s u → (executeScalar (lower (siteAt index).instr)).run u =
         .ok (.Retire_Success ()) (r.write u value)) :
     let u := advanceArg base index t r value
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] access.toList u ∧ Moment p s output (sequentialTarget base index) u ∧
       r.read u = some value ∧ u.mem = t.mem ∧ Preserves t u [r] := by
   refine ⟨?_, ⟨?_, read_put _ _ _⟩, advanceArg_read _ _ _ _ _, ?_, advanceArg_keeps _ _ _ _ _⟩
-  · cases r <;>
+  · apply ObservedReplay.one _ accessKnown
+    cases r <;>
       exact moment.1.closedRegister call.boundary call.code call.loaded call.even index moment.2
         _ _ (by decide) handler
   · cases r with
@@ -88,9 +90,9 @@ theorem linear_addi {p : Placement} {s t : Machine} {base : Address}
     (shape : lower (siteAt index).instr = .ITYPE (imm, src.index, dst.index, .ADDI)) :
     let value := x + sign_extend (m := 64) imm
     let u := advanceArg base index t dst value
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [] u ∧ Moment p s output (sequentialTarget base index) u ∧
       dst.read u = some value ∧ u.mem = t.mem ∧ Preserves t u [dst] := by
-  apply linear_register call index moment dst
+  apply linear_register call index moment dst _ (dataAccess_none _ (by simp [NoData, shape]))
   intro writes _ u _
   rw [shape]
   exact execute_addi _ _ _ _ _ _ (read_argument _ _ _ (prepared_read_peers _ _ _ read writes))
@@ -102,9 +104,9 @@ theorem linear_move {p : Placement} {s t : Machine} {base : Address}
     (src dst : ArgumentReg) (x : Address) (read : src.read t = some x)
     (shape : lower (siteAt index).instr = .RTYPE (src.index, .Regidx 0, dst.index, .ADD)) :
     let u := advanceArg base index t dst x
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [] u ∧ Moment p s output (sequentialTarget base index) u ∧
       dst.read u = some x ∧ u.mem = t.mem ∧ Preserves t u [dst] := by
-  apply linear_register call index moment dst
+  apply linear_register call index moment dst _ (dataAccess_none _ (by simp [NoData, shape]))
   intro writes _ u _
   rw [shape]
   have read0 : (rX_bits (.Regidx 0)).run u = .ok 0#64 u := rfl
@@ -120,9 +122,9 @@ theorem linear_literal {p : Placement} {s t : Machine} {base : Address}
     (shape : lower (siteAt index).instr = .ITYPE (imm, .Regidx 0, dst.index, .ADDI)) :
     let value := sign_extend (m := 64) imm
     let u := advanceArg base index t dst value
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [] u ∧ Moment p s output (sequentialTarget base index) u ∧
       dst.read u = some value ∧ u.mem = t.mem ∧ Preserves t u [dst] := by
-  apply linear_register call index moment dst
+  apply linear_register call index moment dst _ (dataAccess_none _ (by simp [NoData, shape]))
   intro _ _ u _
   rw [shape]
   have read0 : (rX_bits (.Regidx 0)).run u = .ok 0#64 u := rfl
@@ -157,9 +159,9 @@ theorem linear_load_word {p : Placement} {s t : Machine} {base : Address}
         .ok (.Retire_Success ()) (dst.write u word)) :
     let value := mappedBytes (p.view s) (input + sign_extend (m := 64) offset) 8
     let u := advanceArg base index t dst value
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [⟨input + sign_extend (m := 64) offset, 8, false⟩] u ∧ Moment p s output (sequentialTarget base index) u ∧
       dst.read u = some value ∧ u.mem = t.mem ∧ Preserves t u [dst] := by
-  apply linear_register call index moment dst
+  apply linear_register call index moment dst _ (dataAccess_load shape (read_argument t .x11 input known))
   intro writes safe u stable
   rw [shape]
   let address := input + sign_extend (m := 64) offset
@@ -186,7 +188,7 @@ theorem linear_store_byte {p : Placement} {s t : Machine} {base : Address}
     let byte := value.truncate 8
     let u := put (Libp2p.VarintPut.RISCV64.patchByte (prepared base index t) (p.physical address) byte) .PC
       (sequentialTarget base index)
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [⟨address, 1, true⟩] u ∧ Moment p s output (sequentialTarget base index) u ∧
       u.mem = t.mem.insert (p.physical address).toNat byte ∧ Preserves t u [] := by
   dsimp only
   let address := cursor + sign_extend (m := 64) offset
@@ -202,7 +204,7 @@ theorem linear_store_byte {p : Placement} {s t : Machine} {base : Address}
       exact execute_store_byte u _ src.index value offset val write)
   have frame := (((moment.1.prepared base index).patch address byte inside
     (call.boundary.ordinaryOutput _ inside)).put .PC (sequentialTarget base index) rfl)
-  refine ⟨stored, ⟨frame, read_put _ _ _⟩, rfl, ?_⟩
+  refine ⟨ObservedReplay.one stored (dataAccess_store shape (read_argument t .x12 cursor target)), ⟨frame, read_put _ _ _⟩, rfl, ?_⟩
   intro r _
   cases r <;> simp only [ArgumentReg.read, prepared, Libp2p.VarintPut.RISCV64.patchByte] <;>
     rw [read_put_other _ _ _ _ (by decide), read_put_other _ _ _ _ (by decide)]
@@ -221,7 +223,7 @@ theorem linear_store_word {p : Placement} {s t : Machine} {base : Address}
     let address := cursor + sign_extend (m := 64) offset
     let u := put (Libp2p.VarintPut.RISCV64.patchWord (prepared base index t) (p.physical address) value) .PC
       (sequentialTarget base index)
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output (sequentialTarget base index) u ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [⟨address, 8, true⟩] u ∧ Moment p s output (sequentialTarget base index) u ∧
       u.mem = (Libp2p.VarintPut.RISCV64.patchWord t (p.physical address) value).mem ∧ Preserves t u [] := by
   dsimp only
   let address := cursor + sign_extend (m := 64) offset
@@ -237,7 +239,7 @@ theorem linear_store_word {p : Placement} {s t : Machine} {base : Address}
       rw [shape]
       exact handler _ _ same write)
   have frame := ((moment.1.prepared base index).patchWord_boundary call.boundary address value inside).put .PC (sequentialTarget base index) rfl
-  refine ⟨stored, ⟨frame, read_put _ _ _⟩, ?_, ?_⟩
+  refine ⟨ObservedReplay.one stored (dataAccess_store shape (read_argument t .x10 cursor target)), ⟨frame, read_put _ _ _⟩, ?_, ?_⟩
   · apply Libp2p.VarintPut.RISCV64.patchWord_mem_congr
     rfl
   · intro r _
@@ -248,15 +250,16 @@ theorem linear_store_word {p : Placement} {s t : Machine} {base : Address}
 theorem linear_jump {p : Placement} {s t : Machine} {base : Address}
     {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
     (index : Fin sites.length) (moment : Moment p s output (sitePC base index) t)
-    (target : Address) (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+    (target : Address) (noData : NoData (siteAt index))
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
       let u := prepared base index (applyPeerWrites t writes)
       Stable p s u → (executeScalar (lower (siteAt index).instr)).run u =
         .ok (.Retire_Success ()) (put u .nextPC target)) :
     let u := put (put (prepared base index t) .nextPC target) .PC target
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] u ∧ Moment p s output target u ∧ u.mem = t.mem ∧ Preserves t u [] := by
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [] u ∧ Moment p s output target u ∧ u.mem = t.mem ∧ Preserves t u [] := by
   have step := moment.1.closedBranch call.boundary call.code call.loaded call.even index moment.2 target handler
   have frame := ((moment.1.prepared base index).put .nextPC target rfl).put .PC target rfl
-  refine ⟨step, ⟨frame, read_put _ _ _⟩, rfl, ?_⟩
+  refine ⟨ObservedReplay.one step (dataAccess_none t noData), ⟨frame, read_put _ _ _⟩, rfl, ?_⟩
   intro r _
   cases r <;> simp only [ArgumentReg.read, prepared] <;>
     rw [read_put_other _ _ _ _ (by decide), read_put_other _ _ _ _ (by decide),
@@ -275,7 +278,7 @@ theorem linear_branch {p : Placement} {s t : Machine} {base : Address}
     let nextPC := if taken then target else sequentialTarget base index
     let u := if taken then put (prepared base index t) .nextPC target else prepared base index t
     let after := put u .PC nextPC
-    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] after ∧ Moment p s output nextPC after ∧
+    ObservedReplay base (PeerSafe p base inputs output) t [siteAt index] [] after ∧ Moment p s output nextPC after ∧
       after.mem = t.mem ∧ Preserves t after [] := by
   have effect (writes : List (Address × BitVec 8)) :
       let u := prepared base index (applyPeerWrites t writes)
@@ -291,7 +294,7 @@ theorem linear_branch {p : Placement} {s t : Machine} {base : Address}
     cases equal <;> exact step
   by_cases taken : ((left == right) == equal) = true
   · simp only [taken, if_true]
-    apply linear_jump call index moment target
+    apply linear_jump call index moment target (by simp [NoData, shape])
     intro writes _ u stable
     simpa only [taken, if_true] using effect writes stable
   · simp only [taken, if_false, Bool.false_eq_true]
@@ -299,7 +302,7 @@ theorem linear_branch {p : Placement} {s t : Machine} {base : Address}
       (by
         intro writes _ u stable
         simpa only [taken, if_false] using effect writes stable)
-    refine ⟨run, ⟨(moment.1.prepared base index).put .PC _ rfl, read_put _ _ _⟩, rfl, ?_⟩
+    refine ⟨ObservedReplay.one run (dataAccess_none t (by simp [NoData, shape])), ⟨(moment.1.prepared base index).put .PC _ rfl, read_put _ _ _⟩, rfl, ?_⟩
     intro r _
     cases r <;> simp only [ArgumentReg.read, prepared] <;>
       rw [read_put_other _ _ _ _ (by decide), read_put_other _ _ _ _ (by decide)]
