@@ -37,6 +37,12 @@ roots = ["EthLib"]
 globs = ["EthLib.Networking.Encoding.Varint", "EthLib.Networking.Encoding.Uvarint"]
 
 [[lean_lib]]
+name = "ImportedEthLibYamux"
+srcDir = "lean/Imports/ethlib-yamux"
+roots = ["EthLib"]
+globs = ["EthLib.Networking.Libp2p.Yamux", "EthLib.Base.ByteOrder"]
+
+[[lean_lib]]
 name = "Reference"
 srcDir = "lean"
 globs = ["Reference.+"]
