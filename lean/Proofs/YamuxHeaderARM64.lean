@@ -205,7 +205,8 @@ theorem loadInputs_effect (base : BitVec 64) (s : State)
     t.readReg64 .x10 = s.mem.read64 (s.readReg64 .x1) ∧
     t.readReg64 .x11 = s.mem.read64 (s.readReg64 .x2) ∧
     t.readReg64 .x12 = s.mem.read64 (s.readReg64 .x3) ∧
-    t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = s.status := by
+    t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = s.status ∧
+    t.readReg64 .x4 = s.readReg64 .x4 ∧ t.readReg64 .lr = s.readReg64 .lr := by
   change s.mem.canRead (s.regs.read 0#5) 8 = true at h0
   change s.mem.canRead (s.regs.read 1#5) 8 = true at h1
   change s.mem.canRead (s.regs.read 2#5) 8 = true at h2
@@ -233,6 +234,7 @@ theorem storeFields_effect (base : BitVec 64) (s : State)
     (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true) :
     let t := storeFields base s
     t.readReg64 .x0 = 0 ∧ t.sp = s.sp ∧ t.status = s.status ∧
+    t.readReg64 .lr = s.readReg64 .lr ∧
     t.mem = ((((s.mem.write8 (s.readReg64 .x4) 0).write8 (s.readReg64 .x4 + 1)
       ((s.readReg64 .x9).truncate 8)).write16 (s.readReg64 .x4 + 2)
       ((((rev16_64 (s.readReg .W32 .x10)).truncate 32).zeroExtend 64).truncate 16)).write32
@@ -248,4 +250,55 @@ theorem storeFields_effect (base : BitVec 64) (s : State)
     evalAddrMode, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
     State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write,
     write8_canWrite, write16_canWrite, write32_canWrite]
+def executeCall (base : BitVec 64) (s : State) : State :=
+  (program base).evalInst (.ret .lr) (storeFields base (loadInputs base s))
+
+def outputMemory (s : State) : Memory :=
+  let out := s.readReg64 .x4
+  let typ := s.mem.read64 (s.readReg64 .x0)
+  let flags := s.mem.read64 (s.readReg64 .x1)
+  let ident := s.mem.read64 (s.readReg64 .x2)
+  let length := s.mem.read64 (s.readReg64 .x3)
+  let flagBytes : BitVec 16 := (((rev16_64 ((flags.truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 16
+  let idBytes : BitVec 32 := (((rev32_64 ((ident.truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32
+  let lengthBytes : BitVec 32 := (((rev32_64 ((length.truncate 32).zeroExtend 64)).truncate 32).zeroExtend 64).truncate 32
+  let m0 := s.mem.write8 out 0
+  let m1 := m0.write8 (out + 1) (typ.truncate 8)
+  let m2 := m1.write16 (out + 2) flagBytes
+  let m3 := m2.write32 (out + 4) idBytes
+  m3.write32 (out + 8) lengthBytes
+
+theorem executeCall_effect (base : BitVec 64) (s : State)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true) :
+    let t := executeCall base s
+    t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧
+    t.sp = s.sp ∧ t.status = s.status ∧ t.mem = outputMemory s := by
+  let pre := loadInputs base s
+  obtain ⟨v0, v1, v2, v3, hm, hsp, hstatus, hp, hlr⟩ := loadInputs_effect base s r0 r1 r2 r3
+  have w0 : pre.mem.canWrite (pre.readReg64 .x4) 1 = true := by simpa [pre, hm, hp] using h0
+  have w1 : pre.mem.canWrite (pre.readReg64 .x4 + 1) 1 = true := by simpa [pre, hm, hp] using h1
+  have w2 : pre.mem.canWrite (pre.readReg64 .x4 + 2) 2 = true := by simpa [pre, hm, hp] using h2
+  have w4 : pre.mem.canWrite (pre.readReg64 .x4 + 4) 4 = true := by simpa [pre, hm, hp] using h4
+  have w8 : pre.mem.canWrite (pre.readReg64 .x4 + 8) 4 = true := by simpa [pre, hm, hp] using h8
+  obtain ⟨zero, sp, status, lr, memory⟩ := storeFields_effect base pre w0 w1 w2 w4 w8
+  change ((program base).evalInst (.ret .lr) (storeFields base pre)).readReg64 .x0 = 0 ∧ _
+  rw [eval_return]
+  simp only [State.setPC]
+  refine ⟨zero, lr.trans hlr, sp.trans hsp, status.trans hstatus, ?_⟩
+  change (storeFields base pre).mem = outputMemory s
+  change pre.readReg64 .x9 = _ at v0
+  change pre.readReg64 .x10 = _ at v1
+  change pre.readReg64 .x11 = _ at v2
+  change pre.readReg64 .x12 = _ at v3
+  change pre.mem = s.mem at hm
+  change pre.readReg64 .x4 = s.readReg64 .x4 at hp
+  simpa [outputMemory, State.readReg, State.readReg32, hm, hp, v0, v1, v2, v3] using memory
 end Libp2p.YamuxHeader.ARM64
