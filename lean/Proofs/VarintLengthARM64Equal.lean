@@ -1,5 +1,6 @@
 import Requirements.VarintLengthARM64Equal
 import Proofs.VarintLengthARM64
+import Proofs.VarintLengthARM64Concurrency
 
 namespace Libp2p.VarintLength.ARM64
 open Arm64
@@ -38,7 +39,8 @@ theorem equal : Discv5.Baseline.Equal requirements := by
   · intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, rest⟩ := witness base s entry
     exact ⟨f, n, run, bound, steps, deterministic⟩
-  · intro base s entry
+  · refine ⟨?_, write64_commute, read64_write64_disjoint⟩
+    intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, output, status, ret, sp, state, environment, regs⟩ := witness base s entry
     exact ⟨f, run, environment⟩
   · intro base s t es et input output contents
