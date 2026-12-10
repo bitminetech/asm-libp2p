@@ -284,6 +284,54 @@ theorem peers_before {base : BitVec 64} {s t : State} {events : List Access}
     · intro z member; exact data z (by simp [member])
     · exact run
 
+/-- Every finite selection of peer writes at instruction boundaries is
+realized by actual fetched CPU steps with the same observations. -/
+theorem retires_schedule {base : BitVec 64} {s t : State} {events : List Access}
+    (run : Retires (program base) events s t)
+    (slots : List (List (BitVec 64 × BitVec 8))) (size : slots.length = events.length + 1)
+    (code : ∀ w ∈ slots.flatten, ∀ event ∈ events, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ w.1)
+    (data : ∀ w ∈ slots.flatten, ∀ event ∈ events, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1) :
+    Interleaves (program base) events s (applyStateWrites t slots.flatten) := by
+  induction events generalizing s t slots with
+  | nil =>
+    cases run with
+    | done state =>
+      cases slots with
+      | nil => simp at size
+      | cons first tail =>
+        have tailNil : tail = [] := by
+          cases tail with
+          | nil => rfl
+          | cons x xs => simp at size
+        subst tail
+        simp only [List.flatten_cons, List.flatten_nil, List.append_nil]
+        apply peers_before first
+        · intro w member event impossible; cases impossible
+        · intro w member event impossible; cases impossible
+        · exact .done _
+  | cons event rest ih =>
+    cases run with
+    | next one tail =>
+      cases slots with
+      | nil => simp at size
+      | cons first later =>
+        have laterSize : later.length = rest.length + 1 := by simpa using size
+        have firstCode : ∀ w ∈ first, ∀ e ∈ event :: rest, ∀ j : Fin 4, e.1 + BitVec.ofNat 64 j.val ≠ w.1 := by
+          intro w member; apply code w; simp [member]
+        have firstData : ∀ w ∈ first, ∀ e ∈ event :: rest, ∀ p, e.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1 := by
+          intro w member; apply data w; simp [member]
+        have laterCode : ∀ w ∈ later.flatten, ∀ e ∈ rest, ∀ j : Fin 4, e.1 + BitVec.ofNat 64 j.val ≠ w.1 := by
+          intro w member e eMember; apply code w <;> simp [member, eMember]
+        have laterData : ∀ w ∈ later.flatten, ∀ e ∈ rest, ∀ p, e.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1 := by
+          intro w member e eMember; apply data w <;> simp [member, eMember]
+        have replay := retires_patches (Retires.next one tail) first firstCode firstData
+        cases replay with
+        | next firstStep restSteps =>
+          have scheduled := ih restSteps later laterSize laterCode laterData
+          have all := Interleaves.cpu firstStep scheduled
+          have combined := peers_before first firstCode firstData all
+          simpa [List.flatten_cons, applyStateWrites_append] using combined
+
 /-- Disjoint outputs commute, including their permission metadata. -/
 theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
     (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :
