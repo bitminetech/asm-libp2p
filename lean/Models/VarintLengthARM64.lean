@@ -34,6 +34,38 @@ inductive StepsN (p : Program) : Nat → State → State → Prop
   | refl (state) : StepsN p 0 state state
   | step {n a b c} : Step p a b → StepsN p n b c → StepsN p (n + 1) a c
 
+/-- A fetched instruction address and any data address it accesses. Both data
+instructions in this leaf access eight bytes at the reported address. -/
+abbrev Access := BitVec 64 × Option (BitVec 64)
+
+def observe (s : State) (i : Instr) : Access :=
+  (s.pc, match i with
+    | .ldr _ _ _ _ mode => some (evalAddrMode s mode).1
+    | .str _ _ mode => some (evalAddrMode s mode).1
+    | _ => none)
+
+inductive ObservedStep (p : Program) : State → State → Access → Prop
+  | exec {s : State} {i : Instr} (running : s.status = .Running)
+      (fetched : p.fetchMem s.mem s.pc = some i) :
+      ObservedStep p s (p.evalInst i s) (observe s i)
+
+inductive Retires (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Retires p [] s s
+  | next {event trace initial after final} : ObservedStep p initial after event →
+      Retires p trace after final → Retires p (event :: trace) initial final
+
+def iterationTrace (base : BitVec 64) : List Access :=
+  [(base + 8, none), (base + 12, none), (base + 16, none),
+   (base + 20, none), (base + 24, none)]
+
+def finishTrace (base output : BitVec 64) : List Access :=
+  [(base + 8, none), (base + 12, none), (base + 28, some output),
+   (base + 32, none), (base + 36, none)]
+
+def callTrace (base input output : BitVec 64) (rounds : Nat) : List Access :=
+  [(base, some input), (base + 4, none)] ++
+    (List.replicate rounds (iterationTrace base)).flatten ++ finishTrace base output
+
 theorem image_decode : words.map decode = instructions.map some := by
   decide +kernel
 
