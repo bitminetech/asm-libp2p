@@ -475,4 +475,42 @@ theorem ClosedReplay.schedule {base : Address} {safe : Address → Prop} {s t : 
         have all := Interleaves.peers_before first firstAllowed one
         simpa only [List.flatten_cons, applyPeerWrites_append] using all
 
+/-- Peer writes affect RAM only, so register observations are unchanged. -/
+theorem applyPeerWrites_regs (s : Machine) (writes : List (Address × BitVec 8)) :
+    (applyPeerWrites s writes).regs = s.regs := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih => exact ih (patchByte s w.1 w.2)
+
+theorem applyPeerWrites_observe (s : Machine) (base : Address) (site : Site)
+    (writes : List (Address × BitVec 8)) :
+    observe base site (applyPeerWrites s writes) = observe base site s := by
+  simp [observe, applyPeerWrites_regs]
+
+theorem writeAdvanced_peers (base : Address) (site : Fin 10) (s : Machine)
+    (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r) (writes : List (Address × BitVec 8)) :
+    writeAdvanced base site (applyPeerWrites s writes) r v =
+      applyPeerWrites (writeAdvanced base site s r v) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change writeAdvanced base site (applyPeerWrites (patchByte s w.1 w.2) rest) r v =
+      applyPeerWrites (patchByte (writeAdvanced base site s r v) w.1 w.2) rest
+    rw [ih, writeAdvanced_patch_commute]
+
+theorem put_peers (s : Machine) (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r)
+    (writes : List (Address × BitVec 8)) :
+    put (applyPeerWrites s writes) r v = applyPeerWrites (put s r v) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change put (applyPeerWrites (patchByte s w.1 w.2) rest) r v =
+      applyPeerWrites (patchByte (put s r v) w.1 w.2) rest
+    rw [ih, put_patch_commute]
+
+theorem prepared_peers (base : Address) (site : Fin 10) (s : Machine)
+    (writes : List (Address × BitVec 8)) :
+    prepared base site (applyPeerWrites s writes) = applyPeerWrites (prepared base site s) writes := by
+  simp only [prepared, put_peers]
+
 end Libp2p.VarintLength.RISCV64
