@@ -45,6 +45,21 @@ theorem executePrefix_complete (base : BitVec 64) (s : State) :
     executePrefix base s 14 = executeCall base s := by
   rfl
 
+theorem loads_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true) :
+    PrefixReady base s 5 := by
+  intro k hk
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+  rcases cases with h | h | h | h | h <;> subst k
+  all_goals simp_all [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+    execLdr, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+    Memory.readSized, State.writeReg, State.writeReg64, State.advancePC, State.readReg64,
+    RegFile.read, RegFile.write, BitVec.add_assoc]
+
 /-- A store outside the 56-byte code image leaves it available for fetch.
 Adapted from asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
 theorem preserveImage {base pointer : BitVec 64} {m : Memory}
@@ -114,6 +129,15 @@ theorem writeBytes_outside (m : Memory) (p a : BitVec 64) (bytes : List (BitVec 
       exact outside (1 + i) (by simp; omega)
     rw [Memory.writeBytes, ih (m.write8 p b) (p + 1#64) tail]
     simp [Memory.write8, head]
+
+theorem outputMemory_preserveImage {base : BitVec 64} (s : State)
+    (loaded : HasImage base s.mem)
+    (apart : ∀ i, i < 12 → ∀ j, j < 56 →
+      s.readReg64 .x4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    HasImage base (outputMemory s) := by
+  rw [outputMemory_eq]
+  apply preserveImage_writeBytes loaded
+  simpa [expectedBytes] using apart
 
 theorem outputMemory_outside (s : State) (a : BitVec 64)
     (outside : ∀ i, i < 12 → a ≠ s.readReg64 .x4 + BitVec.ofNat 64 i) :
