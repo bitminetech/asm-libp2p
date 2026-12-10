@@ -449,29 +449,74 @@ END_FUNCTION libp2p_mplex_frame
 
 /* ---------------------------------------------------------------- Frame output */
 
-/* libp2p_yamux_header(dst, type, flags, id, length) -> dst + 12, big endian bytes (dst may be unaligned). A leaf. */
+/* Marshal aligned u64 inputs and a fixed-size output in the caller's frame. */
+.macro YAMUX_HEADER_CALL off
+    sd      a1, (\off)(sp)
+    sd      a2, (\off + 8)(sp)
+    sd      a3, (\off + 16)(sp)
+    sd      a4, (\off + 24)(sp)
+    sd      a0, (\off + 48)(sp)
+    addi    a0, sp, (\off)
+    addi    a1, sp, (\off + 8)
+    addi    a2, sp, (\off + 16)
+    addi    a3, sp, (\off + 24)
+    addi    a4, sp, (\off + 32)
+    call    libp2p_yamux_header
+    ld      a0, (\off + 48)(sp)
+    lbu     t0, (\off + 32)(sp)
+    sb      t0, 0(a0)
+    lbu     t0, (\off + 33)(sp)
+    sb      t0, 1(a0)
+    lbu     t0, (\off + 34)(sp)
+    sb      t0, 2(a0)
+    lbu     t0, (\off + 35)(sp)
+    sb      t0, 3(a0)
+    lbu     t0, (\off + 36)(sp)
+    sb      t0, 4(a0)
+    lbu     t0, (\off + 37)(sp)
+    sb      t0, 5(a0)
+    lbu     t0, (\off + 38)(sp)
+    sb      t0, 6(a0)
+    lbu     t0, (\off + 39)(sp)
+    sb      t0, 7(a0)
+    lbu     t0, (\off + 40)(sp)
+    sb      t0, 8(a0)
+    lbu     t0, (\off + 41)(sp)
+    sb      t0, 9(a0)
+    lbu     t0, (\off + 42)(sp)
+    sb      t0, 10(a0)
+    lbu     t0, (\off + 43)(sp)
+    sb      t0, 11(a0)
+    addi    a0, a0, 12
+.endm
+
+/* Aligned u64 inputs; writes a fixed 12-byte header and returns status zero. */
 LOCAL_FUNCTION libp2p_yamux_header
     UNWIND_END_PROLOGUE
-    sb      zero, 0(a0)
-    sb      a1, 1(a0)
-    srli    a5, a2, 8
-    sb      a5, 2(a0)
-    sb      a2, 3(a0)
-    srli    a5, a3, 24
-    sb      a5, 4(a0)
-    srli    a5, a3, 16
-    sb      a5, 5(a0)
-    srli    a5, a3, 8
-    sb      a5, 6(a0)
-    sb      a3, 7(a0)
-    srli    a5, a4, 24
-    sb      a5, 8(a0)
-    srli    a5, a4, 16
-    sb      a5, 9(a0)
-    srli    a5, a4, 8
-    sb      a5, 10(a0)
-    sb      a4, 11(a0)
-    addi    a0, a0, 12
+    ld      t0, 0(a0)
+    ld      t1, 0(a1)
+    ld      t2, 0(a2)
+    ld      t3, 0(a3)
+    sb      zero, 0(a4)
+    sb      t0, 1(a4)
+    srli    t4, t1, 8
+    sb      t4, 2(a4)
+    sb      t1, 3(a4)
+    srli    t4, t2, 24
+    sb      t4, 4(a4)
+    srli    t4, t2, 16
+    sb      t4, 5(a4)
+    srli    t4, t2, 8
+    sb      t4, 6(a4)
+    sb      t2, 7(a4)
+    srli    t4, t3, 24
+    sb      t4, 8(a4)
+    srli    t4, t3, 16
+    sb      t4, 9(a4)
+    srli    t4, t3, 8
+    sb      t4, 10(a4)
+    sb      t3, 11(a4)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_yamux_header
 
@@ -535,7 +580,7 @@ END_FUNCTION libp2p_chunk_take
  * s1 conn, s2 stream, s3 position, s4 end, s5 flags, s6 ID, s7 bytes.
  */
 LOCAL_FUNCTION libp2p_yamux_emit
-    ENTER   0
+    ENTER   0, 64
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -552,7 +597,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     li      a2, YF_RST
     mv      a3, s6
     li      a4, 0
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL
     mv      s3, a0
     ori     s5, s5, SF_DEAD
     j       90f
@@ -570,7 +615,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     li      a1, YT_WINDOW
     mv      a3, s6
     li      a4, 0
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL
     mv      s3, a0
     andi    t0, s5, SF_ACK
     beqz    t0, 11f
@@ -589,7 +634,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     li      a2, 0
     mv      a3, s6
     mv      a4, t0
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL
     mv      s3, a0
     ld      t0, S_RECV_PEND(s2)
     ld      t1, S_RECV_WIN(s2)
@@ -617,7 +662,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     li      a1, YT_DATA
     li      a2, 0
     mv      a3, s6
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL
     add     s3, a0, s7
     ld      t0, S_SEND_WIN(s2)
     sub     t0, t0, s7
@@ -635,7 +680,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     li      a2, YF_FIN
     mv      a3, s6
     li      a4, 0
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL
     mv      s3, a0
     ori     s5, s5, SF_FIN_SENT
 5:  andi    t0, s5, (SF_FIN_SENT | SF_REMOTE_FIN)
@@ -644,7 +689,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     ori     s5, s5, SF_DEAD
 90: sd      s5, S_FLAGS(s2)
     mv      a0, s3
-    LEAVE   0
+    LEAVE   0, 64
 END_FUNCTION libp2p_yamux_emit
 
 /*
@@ -766,7 +811,7 @@ END_FUNCTION libp2p_mplex_emit
  * s6 stream, s7 next. The start at sp + FL.
  */
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   0, 16
+    ENTER   0, 80
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -789,7 +834,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     li      a1, YT_PING
     li      a2, YF_ACK
     li      a3, 0
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL + 16
     mv      s2, a0
     j       1b
 2:  ld      t0, C_RSTS(s1)                  # yamux resets
@@ -807,7 +852,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     li      a1, YT_WINDOW
     li      a2, YF_RST
     li      a4, 0
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL FL + 16
     mv      s2, a0
     j       2b
 3:  ld      t0, C_RSTS(s1)                  # mplex resets: the header is stored
@@ -874,7 +919,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     sd      t0, C_CURSOR(s1)
 9:  ld      t0, FL(sp)
     sub     a0, s2, t0
-    LEAVE   0, 16
+    LEAVE   0, 80
 END_FUNCTION libp2p_mux_gather
 
 /* ---------------------------------------------------------------- Drain */
