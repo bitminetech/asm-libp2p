@@ -899,7 +899,7 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     %rcx, %r13
     mov     %r13, %rdi
     mov     %r12, %rsi
-    call    libp2p_pb_size_values                      /* the RPC */
+    call    libp2p_pb_size                      /* the RPC */
     mov     %rax, X23(%rsp)
     mov     %rax, %rdi
     mov     %rdi, 32(%rsp)
@@ -943,7 +943,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     and     $3, %r13d                       /* LIBP2P_PARTIAL_* */
 1:  mov     $2, %edi
     mov     T_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     lea     2(%rax), %rdx                   /* subscribe (field 1, a varint 0 or 1), topicid (field 2) */
     mov     %r13, %rax                      /* 2 bytes for each partial field */
     and     $1, %eax
@@ -1030,23 +1030,23 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     mov     %rax, X26(%rsp)
     mov     $1, %edi                        /* the inner size */
     mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, %r13
     mov     $2, %edi
     mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     %rax, %r13
     mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rsi
     test    %rsi, %rsi
     jz      2f
     mov     $4, %edi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     %rax, %r13
 2:  test    %r12, %r12
     jz      3f
     mov     $3, %edi
     mov     LIBP2P_EV_PSEND_MSG_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     %rax, %r13
 3:  mov     %rbx, %rdi
     mov     %r13, %rdx
@@ -1101,11 +1101,11 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mov     %rcx, %r13
     mov     $2, %edi
     mov     %r13, %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, X23(%rsp)
     mov     $4, %edi
     mov     T_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     X23(%rsp), %rax
     mov     %rax, %rdx
     mov     %rbx, %rdi
@@ -1137,11 +1137,11 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     %rsi, %rbp
     mov     $1, %edi
     mov     T_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, %r12                      /* ControlGraft */
     mov     $3, %edi
     mov     %r12, %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, %rdx                      /* ControlMessage */
     mov     %rbx, %rdi
     mov     $3, %ecx
@@ -1176,7 +1176,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     %rdx, X23(%rsp)
     mov     $1, %edi
     mov     T_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, %r12
     mov     X23(%rsp), %rdi
     mov     %rdi, 32(%rsp)
@@ -1188,7 +1188,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     inc     %r12                            /* ControlPrune */
     mov     $4, %edi
     mov     %r12, %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, %rdx
     mov     %rbx, %rdi
     mov     $3, %ecx
@@ -1236,7 +1236,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     jne     1f
     mov     $1, %edi
     mov     T_LEN(%rbp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, X24(%rsp)
 1:  movq    $0, X25(%rsp)
 2:  mov     X25(%rsp), %rax
@@ -1248,13 +1248,13 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mov     $2, %ecx
     cmpq    $1, X23(%rsp)
     cmove   %rcx, %rdi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     %rax, X24(%rsp)
     incq    X25(%rsp)
     jmp     2b
 3:  mov     X23(%rsp), %rdi
     mov     X24(%rsp), %rsi
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mov     %rax, %rdx
     mov     %rbx, %rdi
     mov     $3, %ecx

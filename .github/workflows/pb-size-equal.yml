@@ -138,8 +138,6 @@ jobs:
           python3 -I tests/verify/pb_size_linked_image.py "$TARGET" \
             --model reviewed/pb-size-model.json --objdump "$(xcrun --find llvm-objdump)" \
             --nm "$(xcrun --find llvm-nm)" | tee "reviewed/pb-size-$TARGET-image.txt"
-          --model reviewed/pb-size-model.json --objdump "$(xcrun --find llvm-objdump)" \
-          --nm "$(xcrun --find llvm-nm)" | tee "reviewed/pb-size-$TARGET-image.txt"
       - name: Execute all ordinary scenarios using the checked runner
         shell: bash
         run: |

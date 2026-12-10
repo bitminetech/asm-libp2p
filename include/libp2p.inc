@@ -15,7 +15,6 @@
 .set LIBP2P_INVALID_CONFIG, 2           /* libp2p_init: a limit or parameter is out of range */
 .set LIBP2P_INVALID_EVENT, 3            /* libp2p_step: an event breaks the rules of its kind */
 .set LIBP2P_INVALID_KEY, 4              /* libp2p_init: the private key is not valid for its type */
-.set LIBP2P_PB_SIZE_OVERFLOW, 5         /* protobuf field byte count exceeds a u64 */
 .set LIBP2P_OS_ERROR, 8                 /* shell: an OS call failed */
 
 /* ---------------------------------------------------------------- Byte lists */

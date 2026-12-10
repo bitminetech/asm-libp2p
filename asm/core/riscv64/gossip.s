@@ -868,7 +868,7 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mv      s4, a3
     mv      a0, s4
     mv      a1, s3
-    call    libp2p_pb_size_values                      # the RPC
+    call    libp2p_pb_size                      # the RPC
     mv      s5, a0
     sd      a0, 112(sp)
     addi    a0, sp, 112
@@ -906,7 +906,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     andi    s6, t0, 3                       # LIBP2P_PARTIAL_*
 1:  li      a0, 2
     ld      a1, T_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     addi    s4, a0, 2                       # subscribe (field 1, a varint 0 or 1), topicid (field 2)
     andi    t0, s6, 1                       # 2 bytes for each partial field
     slli    t0, t0, 1
@@ -1004,21 +1004,21 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     add     s8, s7, t0
     li      a0, 1                           # the inner size
     ld      a1, LIBP2P_EV_PSEND_TOPIC_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      s4, a0
     li      a0, 2
     ld      a1, LIBP2P_EV_PSEND_GROUP_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     s4, s4, a0
     ld      a1, LIBP2P_EV_PSEND_META_LEN(s2)
     beqz    a1, 2f
     li      a0, 4
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     s4, s4, a0
 2:  beqz    s3, 3f
     li      a0, 3
     ld      a1, LIBP2P_EV_PSEND_MSG_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     s4, s4, a0
 3:  mv      a0, s1
     mv      a2, s4
@@ -1062,11 +1062,11 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mv      s4, a3
     li      a0, 2
     mv      a1, s4
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      s5, a0
     li      a0, 4
     ld      a1, T_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     add     s5, s5, a0
     mv      a0, s1
     mv      a1, s1
@@ -1096,11 +1096,11 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mv      s2, a1
     li      a0, 1
     ld      a1, T_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      s3, a0                          # ControlGraft
     li      a0, 3
     mv      a1, s3
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      a2, a0                          # ControlMessage
     mv      a0, s1
     li      a3, 3
@@ -1128,7 +1128,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mv      s5, a2
     li      a0, 1
     ld      a1, T_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      s3, a0
     mv      a0, s5
     sd      a0, 112(sp)
@@ -1140,7 +1140,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     addi    s3, s3, 1                       # ControlPrune
     li      a0, 4
     mv      a1, s3
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      a2, a0
     mv      a0, s1
     li      a3, 3
@@ -1184,7 +1184,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     bne     s5, t0, 1f
     li      a0, 1
     ld      a1, T_LEN(s2)
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      s6, a0
 1:  li      s7, 0
 2:  bgeu    s7, s4, 3f
@@ -1195,13 +1195,13 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     li      t1, 1
     bne     s5, t1, 21f
     li      a0, 2
-21: call    libp2p_pb_size_values
+21: call    libp2p_pb_size
     add     s6, s6, a0
     addi    s7, s7, 1
     j       2b
 3:  mv      a0, s5
     mv      a1, s6
-    call    libp2p_pb_size_values
+    call    libp2p_pb_size
     mv      a2, a0
     mv      a0, s1
     li      a3, 3
