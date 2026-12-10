@@ -373,4 +373,38 @@ theorem executeLoop_effect (fuel : Nat) (s : Cpu)
       simp only [BitVec.add_zero, count]
       exact result
 
+/-- Load the value, clear the fixed output bytes, and establish the cursor. -/
+def enter (s : Cpu) : Cpu :=
+  [⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩,
+   ⟨.mov .q (.mem {base := some .rsi, disp := 8}) (.imm 0), 8⟩,
+   ⟨.mov .q (.mem {base := some .rsi, disp := 16}) (.imm 0), 8⟩,
+   ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩].foldl
+     (fun state instruction => step instruction state) s
+
+theorem enter_effect (s : Cpu) (running : s.ms = none) :
+    let t := enter s
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rcx := s.regs.rsi + 8} ∧
+    t.mem = (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0 ∧
+    t.rip = s.rip + 23#64 ∧ t.ms = none := by
+  unfold enter
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
+  have loaded := load_effect s running
+  change a.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi} ∧
+    a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at loaded
+  let b := step ⟨.mov .q (.mem {base := some .rsi, disp := 8}) (.imm 0), 8⟩ a
+  have cleared1 := clear_effect a loaded.2.2.2 8
+  change b.mem = a.mem.writeSize .q (a.regs.rsi + 8) 0 ∧ b.rip = a.rip + 8#64 ∧
+    b.regs = a.regs ∧ b.ms = none at cleared1
+  let c := step ⟨.mov .q (.mem {base := some .rsi, disp := 16}) (.imm 0), 8⟩ b
+  have cleared2 := clear_effect b cleared1.2.2.2 16
+  change c.mem = b.mem.writeSize .q (b.regs.rsi + 16) 0 ∧ c.rip = b.rip + 8#64 ∧
+    c.regs = b.regs ∧ c.ms = none at cleared2
+  have cursor := cursor_effect c cleared2.2.2.2
+  change (step ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ c).regs = _ ∧ _
+  rw [cursor.1, cleared2.2.2.1, cleared1.2.2.1, loaded.1,
+      cursor.2.2.1, cleared2.1, cleared1.1, loaded.2.2.1,
+      cursor.2.1, cleared2.2.1, cleared1.2.1, loaded.2.1, cursor.2.2.2]
+  simp [BitVec.add_assoc, cleared1.2.2.1, loaded.1]
+
 end Libp2p.VarintPut.X86_64
