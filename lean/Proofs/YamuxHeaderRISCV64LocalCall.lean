@@ -546,4 +546,79 @@ theorem body_from_loaded_local {p : Placement} {s t : Machine} {base out target 
   · simp [t25, t24, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert]
   · rfl
 
+theorem invocation_local_refines {p : Placement} {s : Machine} {base out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : s.regs.get? .PC = some (sitePC base 0))
+    (a b c d : Address)
+    (pa : s.regs.get? .x10 = some a) (pb : s.regs.get? .x11 = some b)
+    (pc' : s.regs.get? .x12 = some c) (pd : s.regs.get? .x13 = some d)
+    (outReg : s.regs.get? .x14 = some out) (linkReg : s.regs.get? .x1 = some target)
+    (linkAligned : Sail.BitVec.access target 0 = 0#1)
+    (aa : a.toNat % 8 = 0) (ab : b.toNat % 8 = 0)
+    (ac : c.toNat % 8 = 0) (ad : d.toNat % 8 = 0)
+    (la : ∃ r ∈ inputs, Span r a 8) (lb : ∃ r ∈ inputs, Span r b 8)
+    (lc : ∃ r ∈ inputs, Span r c 8) (ld : ∃ r ∈ inputs, Span r d 8)
+    (inside : ∀ i, i < 12 → output.Contains (out + BitVec.ofNat 64 i)) :
+    ∃ u, LocalReplay base (PeerSafe p base inputs output) s sites u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some target ∧ u.regs.get? .x10 = some 0#64 ∧
+      ∀ i, i < 12 → (p.view u).byteAt (out + BitVec.ofNat 64 i) =
+        ((fromWords (UInt64.ofBitVec (mappedBytes (p.view s) a 8))
+          (UInt64.ofBitVec (mappedBytes (p.view s) b 8))
+          (UInt64.ofBitVec (mappedBytes (p.view s) c 8))
+          (UInt64.ofBitVec (mappedBytes (p.view s) d 8))).map UInt8.toBitVec)[i]! := by
+  obtain ⟨t, loads, frame, r5, r6, r7, r28, pc4, _⟩ :=
+    load_inputs_local boundary valid loaded even pc a b c d pa pb pc' pd aa ab ac ad la lb lc ld
+  obtain ⟨u, body, finalFrame, finalPC, status, outputMem⟩ := body_from_loaded_local boundary frame
+    valid loaded even pc4 outReg linkReg linkAligned _ _ _ _ r5 r6 r7 r28 inside
+  refine ⟨u, ?_, finalFrame, finalPC, status, ?_⟩
+  · change LocalReplay base (PeerSafe p base inputs output) s ([siteAt 0, siteAt 1, siteAt 2, siteAt 3] ++
+      [siteAt 4, siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10,
+       siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17,
+       siteAt 18, siteAt 19, siteAt 20, siteAt 21, siteAt 22, siteAt 23, siteAt 24]) u
+    exact loads.trans body
+  · intro i bound
+    have byte := outputMemory_bytes boundary inside t (mappedBytes (p.view s) a 8)
+      (mappedBytes (p.view s) b 8) (mappedBytes (p.view s) c 8) (mappedBytes (p.view s) d 8) i bound
+    rw [← outputMem] at byte
+    change (u.mem[(p.physical (out + BitVec.ofNat 64 i)).toNat]?).getD 0 = _
+    rw [byte, expectedBytes_eq_reference]
+    rfl
+
+/-- A disjoint ordinary peer byte can move across the full fetched call while
+preserving the returned status and every virtual output byte. -/
+theorem invocation_one_peer_refines {p : Placement} {s : Machine} {base out target peer : Address}
+    {byte : BitVec 8} {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : s.regs.get? .PC = some (sitePC base 0))
+    (a b c d : Address)
+    (pa : s.regs.get? .x10 = some a) (pb : s.regs.get? .x11 = some b)
+    (pc' : s.regs.get? .x12 = some c) (pd : s.regs.get? .x13 = some d)
+    (outReg : s.regs.get? .x14 = some out) (linkReg : s.regs.get? .x1 = some target)
+    (linkAligned : Sail.BitVec.access target 0 = 0#1)
+    (aa : a.toNat % 8 = 0) (ab : b.toNat % 8 = 0)
+    (ac : c.toNat % 8 = 0) (ad : d.toNat % 8 = 0)
+    (la : ∃ r ∈ inputs, Span r a 8) (lb : ∃ r ∈ inputs, Span r b 8)
+    (lc : ∃ r ∈ inputs, Span r c 8) (ld : ∃ r ∈ inputs, Span r d 8)
+    (inside : ∀ i, i < 12 → output.Contains (out + BitVec.ofNat 64 i))
+    (safe : PeerSafe p base inputs output peer) :
+    ∃ u, Replay base (patchByte s peer byte) sites (patchByte u peer byte) ∧
+      (patchByte u peer byte).regs.get? .PC = some target ∧
+      (patchByte u peer byte).regs.get? .x10 = some 0#64 ∧
+      ∀ i, i < 12 → (p.view (patchByte u peer byte)).byteAt (out + BitVec.ofNat 64 i) =
+        ((fromWords (UInt64.ofBitVec (mappedBytes (p.view s) a 8))
+          (UInt64.ofBitVec (mappedBytes (p.view s) b 8))
+          (UInt64.ofBitVec (mappedBytes (p.view s) c 8))
+          (UInt64.ofBitVec (mappedBytes (p.view s) d 8))).map UInt8.toBitVec)[i]! := by
+  obtain ⟨u, run, frame, finalPC, status, outputBytes⟩ := invocation_local_refines boundary valid loaded even
+    pc a b c d pa pb pc' pd outReg linkReg linkAligned aa ab ac ad la lb lc ld inside
+  refine ⟨u, run.patch safe, ?_, ?_, ?_⟩
+  · simpa [patchByte] using finalPC
+  · simpa [patchByte] using status
+  · intro i bound
+    rw [view_patch_peer p u peer _ byte (safe.output _ (inside i bound)).symm]
+    exact outputBytes i bound
+
 end Libp2p.YamuxHeader.RISCV64
