@@ -519,4 +519,14 @@ theorem LocalReplay.patch {base peer : Address} {byte : BitVec 8} {safe : Addres
   | done _ => exact .done _
   | next step locality rest ih => exact (locality peer byte allowed).trans ih
 
+/-- Peer bytes belong to ordinary RAM and are disjoint from executable code,
+input loans and the output extent, including all physical aliases. -/
+structure PeerSafe (p : Placement) (base : Address) (inputs : List Region)
+    (output : Region) (peer : Address) : Prop where
+  ordinary : p.ordinary peer
+  code : ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer
+  input : ∀ address, (∃ r ∈ inputs, Span r address 8) →
+    ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) ≠ peer
+  output : ∀ address, output.Contains address → peer ≠ p.physical address
+
 end Libp2p.YamuxHeader.RISCV64
