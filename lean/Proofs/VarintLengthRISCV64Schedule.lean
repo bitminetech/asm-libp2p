@@ -159,4 +159,64 @@ theorem Frame.finish_local {p : Placement} {s t : Machine} {base input outputAdd
       Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put] using same
 
 
+/-- A bounded loop of fetched Sail instructions computes the encoded length. -/
+theorem Frame.loop_local (fuel : Nat) {p : Placement} {s t : Machine} {base input outputAddr target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value count : Address)
+    (positive : 0 < fuel) (bound : value.toNat < 128 ^ fuel)
+    (pc : t.regs.get? .PC = some (sitePC base 3)) (v : t.regs.get? .x5 = some value)
+    (c : t.regs.get? .x6 = some count) (threshold : t.regs.get? .x7 = some 128#64)
+    (outReg : s.regs.get? .x11 = some outputAddr) (linkReg : s.regs.get? .x1 = some target)
+    (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
+    (inside : Span output outputAddr 8) :
+    ∃ u trace, ClosedReplay base (PeerSafe p base input outputAddr) t trace u ∧
+      trace = (List.replicate (lengthAux value.toNat fuel - 1) (iterationTrace base)).flatten ++ finishTrace base outputAddr ∧
+      trace.length ≤ 4 * fuel ∧ Frame p output s u ∧
+      u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
+      u.mem = (Libp2p.VarintLength.RISCV64.patchWord t (p.physical outputAddr)
+        (count + BitVec.ofNat 64 (lengthAux value.toNat fuel - 1))).mem := by
+  induction fuel generalizing t value count with
+  | zero => omega
+  | succ fuel ih =>
+    by_cases done : value.toNat < 128
+    · obtain ⟨u, trace, replay, traceEq, size, result, status, ret, memory⟩ :=
+        frame.finish_local (input := input) boundary valid loaded even value count pc v c threshold outReg linkReg alignedOut alignedLink inside done
+      refine ⟨u, trace, replay, ?_, by omega, result, status, ret, ?_⟩
+      · simpa [lengthAux, done] using traceEq
+      simpa [lengthAux, done] using memory
+    · have more : 128 ≤ value.toNat := by omega
+      obtain ⟨next, firstTrace, first, firstEq, firstSize, nextFrame, nextV, nextC, nextThreshold, nextPC, nextMem⟩ :=
+        frame.iteration_local (input := input) (outAddr := outputAddr) boundary valid loaded even value count pc v c threshold more
+      have reduced : (value >>> 7).toNat = value.toNat / 128 := by
+        simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+      have positiveFuel : 0 < fuel := by
+        cases fuel with
+        | zero => simp at bound; omega
+        | succ n => omega
+      have smaller : (value >>> 7).toNat < 128 ^ fuel := by
+        rw [reduced]
+        apply (Nat.div_lt_iff_lt_mul (by decide : 0 < 128)).2
+        simpa [Nat.pow_succ, Nat.mul_comm] using bound
+      obtain ⟨u, tailTrace, tail, tailEq, tailSize, finalFrame, status, ret, memory⟩ :=
+        ih nextFrame (value >>> 7) (count + 1#64) positiveFuel smaller nextPC nextV nextC nextThreshold
+      refine ⟨u, firstTrace ++ tailTrace, first.trans tail, ?_, by simp [firstSize]; omega, finalFrame, status, ret, ?_⟩
+      · rw [firstEq, tailEq, reduced]
+        have pos := lengthAux_pos fuel (value.toNat / 128) positiveFuel
+        cases h : lengthAux (value.toNat / 128) fuel with
+        | zero => simp [h] at pos
+        | succ n => simp [lengthAux, done, h, List.replicate_succ, List.append_assoc]
+      rw [memory]
+      have pos := lengthAux_pos fuel (value.toNat / 128) positiveFuel
+      have arith : 1 + lengthAux (value.toNat / 128) fuel - 1 =
+          1 + (lengthAux (value.toNat / 128) fuel - 1) := by omega
+      have values : count + 1#64 + BitVec.ofNat 64 (lengthAux (value >>> 7).toNat fuel - 1) =
+          count + BitVec.ofNat 64 (lengthAux value.toNat (fuel + 1) - 1) := by
+        rw [reduced]
+        simp only [lengthAux, done, if_false, arith, BitVec.ofNat_add]
+        simp [BitVec.add_assoc]
+      rw [values]
+      exact patchWord_mem_congr next t (p.physical outputAddr) _ nextMem
+
+
 end Libp2p.VarintLength.RISCV64
