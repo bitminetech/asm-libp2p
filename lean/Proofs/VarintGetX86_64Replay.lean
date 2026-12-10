@@ -261,4 +261,34 @@ theorem read_fields (s : Cpu) (target : Val) :
   suffices ∀ b : BitVec 8, Value.trunc .d (b.zeroExtend 64) = b.zeroExtend 64 from this _
   decide +kernel
 
+theorem accesses_append (front tail : List Site) (s : Cpu) :
+    accesses (replay (front ++ tail) s).2 = accesses (replay front s).2 ++
+      accesses (replay tail (replay front s).1).2 := by
+  rw [replay_append]
+  exact List.flatMap_append
+
+def quietSite (site : Site) : Bool :=
+  match instructions[site.val].op with
+  | .mov _ (.reg _) (.mem _) | .movx _ _ _ _ (.mem _) | .mov _ (.mem _) _ | .ret => false
+  | _ => true
+
+theorem quiet_replay (sites : List Site) (s : Cpu) (quiet : sites.all quietSite = true) :
+    accesses (replay sites s).2 = [] := by
+  induction sites generalizing s with
+  | nil => rfl
+  | cons site rest ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at quiet
+    have event : (eventAt site s).accesses = [] := by
+      unfold quietSite at quiet
+      unfold eventAt observe
+      split <;> first | rfl | (simp_all)
+    change (eventAt site s).accesses ++ accesses (replay rest (stepAt site s)).2 = _
+    rw [event, ih _ quiet.2]
+    rfl
+
+def prefixAccesses (source : Val) : Nat → Nat → List Access
+  | _, 0 => []
+  | index, remaining + 1 =>
+    ⟨source + BitVec.ofNat 64 index, 1, false⟩ :: prefixAccesses source (index + 1) remaining
+
 end Libp2p.VarintGet.X86_64
