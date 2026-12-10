@@ -131,6 +131,26 @@ theorem StepsN.trans {p : Program} {n m : Nat} {a b c : State}
   | step one rest ih =>
     simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using StepsN.step one (ih second)
 
+set_option linter.unusedSimpArgs false in
+/-- The local leaf has no external hooks, so each model step is deterministic. -/
+theorem step_deterministic (base : BitVec 64) {initial left right : State}
+    (first : Step (program base) initial left) (second : Step (program base) initial right) :
+    left = right := by
+  have noHooks (pc : BitVec 64) : (program base).externAt? pc = none := rfl
+  cases first <;> cases second <;> simp_all [noHooks]
+
+theorem stepsN_deterministic (base : BitVec 64) {n : Nat} {initial left right : State}
+    (first : StepsN (program base) n initial left) (second : StepsN (program base) n initial right) :
+    left = right := by
+  induction first generalizing right with
+  | refl => cases second; rfl
+  | step one rest ih =>
+    cases second with
+    | step other tail =>
+      have same := step_deterministic base one other
+      subst same
+      exact ih tail
+
 /-- The input load and count initialization retire from the resident image. -/
 theorem entry_steps {base : BitVec 64} {s : State}
     (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
@@ -658,6 +678,27 @@ theorem invoke_refinement_bounded {base : BitVec 64} {s : State}
   refine ⟨final, n, bound, steps, output, status, ret, sp, state, ?_⟩
   intro i not0 not2 not3
   exact invoke_register i not0 not2 not3 run readable writable
+
+/-- Every execution of the proven length reaches the same result. -/
+theorem invoke_refinement_deterministic {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    ∃ final n, n ≤ 52 ∧ StepsN (program base) n s final ∧
+      (∀ other, StepsN (program base) n s other → other = final) ∧
+      final.mem = s.mem.write64 (s.readReg64 .x1)
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))))) ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = s.status ∧
+      (∀ i : BitVec 5, i ≠ 0#5 → i ≠ 2#5 → i ≠ 3#5 → final.regs.read i = s.regs.read i) := by
+  obtain ⟨final, n, bound, steps, output, status, ret, sp, state, regs⟩ :=
+    invoke_refinement_bounded loaded running pc readable writable disjoint
+  refine ⟨final, n, bound, steps, ?_, output, status, ret, sp, state, regs⟩
+  intro other otherSteps
+  exact stepsN_deterministic base otherSteps steps
 
 /-- Number of instructions evaluated by the fuelled loop, excluding the two
     entry instructions. The exhausted case performs no further instruction. -/

@@ -23,6 +23,9 @@ import Proofs.VarintLengthRISCV64
 #print axioms Libp2p.VarintLength.ARM64.finish_register
 #print axioms Libp2p.VarintLength.ARM64.runLoop_register
 #print axioms Libp2p.VarintLength.ARM64.invoke_register
+#print axioms Libp2p.VarintLength.ARM64.step_deterministic
+#print axioms Libp2p.VarintLength.ARM64.stepsN_deterministic
+#print axioms Libp2p.VarintLength.ARM64.invoke_refinement_deterministic
 #print axioms Libp2p.VarintLength.ARM64.StepsN.toSteps
 #print axioms Libp2p.VarintLength.ARM64.StepsN.trans
 #print axioms Libp2p.VarintLength.ARM64.runLoop_steps_bound
