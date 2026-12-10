@@ -215,4 +215,102 @@ theorem store_length_peer {s t : Cpu} {a : Val} {b : BitVec 8}
   rw [effect]
   simpa only [Mem.writeSize, Size.bytes] using writeN_commute memory (s.regs.r8 + 8) (Value.trunc .d s.regs.rcx) 4 away
 
+theorem rotate_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ {s with mem := m} = {step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ s with mem := m} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Ea.offset]
+  all_goals split <;> simp_all
+  all_goals split <;> rfl
+
+theorem rotate_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none) :
+    RelatedPatch (step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ s) (step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, rotate_mem_change s m running]
+  have same : (step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ s).mem = s.mem := by
+    have h := congrArg Cpu.mem (rotate_mem_change s s.mem running)
+    exact h
+  exact ⟨rfl, by change ReadEq m ((step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ s).mem.write a b); rw [same]; exact memory⟩
+
+theorem bswap_id_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.bswap .d .r11, 3⟩ {s with mem := m} = {step ⟨.bswap .d .r11, 3⟩ s with mem := m} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Ea.offset]
+  all_goals split <;> simp_all
+  all_goals split <;> rfl
+
+theorem bswap_id_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none) :
+    RelatedPatch (step ⟨.bswap .d .r11, 3⟩ s) (step ⟨.bswap .d .r11, 3⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, bswap_id_mem_change s m running]
+  have same : (step ⟨.bswap .d .r11, 3⟩ s).mem = s.mem := by
+    have h := congrArg Cpu.mem (bswap_id_mem_change s s.mem running)
+    exact h
+  exact ⟨rfl, by change ReadEq m ((step ⟨.bswap .d .r11, 3⟩ s).mem.write a b); rw [same]; exact memory⟩
+
+theorem bswap_length_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.bswap .d .rcx, 2⟩ {s with mem := m} = {step ⟨.bswap .d .rcx, 2⟩ s with mem := m} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Ea.offset]
+  all_goals split <;> simp_all
+  all_goals split <;> rfl
+
+theorem bswap_length_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none) :
+    RelatedPatch (step ⟨.bswap .d .rcx, 2⟩ s) (step ⟨.bswap .d .rcx, 2⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, bswap_length_mem_change s m running]
+  have same : (step ⟨.bswap .d .rcx, 2⟩ s).mem = s.mem := by
+    have h := congrArg Cpu.mem (bswap_length_mem_change s s.mem running)
+    exact h
+  exact ⟨rfl, by change ReadEq m ((step ⟨.bswap .d .rcx, 2⟩ s).mem.write a b); rw [same]; exact memory⟩
+
+theorem zero_mem_change (s : Cpu) (m : Mem) (running : s.ms = none) :
+    step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ {s with mem := m} = {step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s with mem := m} := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Ea.offset]
+  all_goals split <;> simp_all
+  all_goals split <;> rfl
+
+theorem zero_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none) :
+    RelatedPatch (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s) (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean, zero_mem_change s m running]
+  have same : (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s).mem = s.mem := by
+    have h := congrArg Cpu.mem (zero_mem_change s s.mem running)
+    exact h
+  exact ⟨rfl, by change ReadEq m ((step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s).mem.write a b); rw [same]; exact memory⟩
+
+theorem return_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (away : ∀ i, i < 8 → s.regs.rsp + BitVec.ofNat 64 i ≠ a) :
+    RelatedPatch (step ⟨.ret, 1⟩ s) (step ⟨.ret, 1⟩ t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean]
+  have slot : m.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+    apply may_readN
+    intro i hi
+    rw [memory, Mem.read_write_ne _ _ _ _ (away i hi)]
+  rw [Libp2p.VarintLength.X86_64.return_mem_change s m running slot]
+  have same : (step ⟨.ret, 1⟩ s).mem = s.mem := by
+    simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.readMem, Cpu.setReg, Regs.get, Cpu.halt]
+    split <;> rfl
+  exact ⟨rfl, by change ReadEq m ((step ⟨.ret, 1⟩ s).mem.write a b); rw [same]; exact memory⟩
+
 end Libp2p.YamuxHeader.X86_64
