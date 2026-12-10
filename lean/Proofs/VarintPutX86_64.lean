@@ -876,4 +876,30 @@ theorem decoded_execution_steps (base : Val) (s : Cpu) (loaded : ImageLoaded bas
   obtain ⟨n, bound, rest⟩ := executeLoop_steps base 9 entered loaded' status atLoop enough loop' exit' bytes' word'
   exact ⟨4 + n, by omega, Runs.append first rest⟩
 
+/-- Actual fetched x86-64 execution reaches the complete EthLib result. -/
+theorem actual_execution_reference (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (base + 23#64) = true)
+    (exitTarget : canonical (base + 50#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 24,
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (returnTarget :
+      let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+      let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+      let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+      canonical (((writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 bytes.length)).readSize .q s.regs.rsp) = true) :
+    let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+    let memory := (writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+      (BitVec.ofNat 64 bytes.length)
+    let t := executeLoop 9 (enter s)
+    ∃ steps, steps ≤ 85 ∧ Runs base steps s t ∧ t.mem = memory ∧ t.regs.rax = 0 ∧
+      t.regs.rsp = s.regs.rsp + 8 ∧ t.rip = memory.readSize .q s.regs.rsp ∧ t.ms = none := by
+  obtain ⟨steps, bound, run⟩ := decoded_execution_steps base s loaded running entry loopTarget exitTarget apart
+  have loop' : canonical (s.rip + 23#64) = true := by rwa [entry]
+  have exit' : canonical (s.rip + 50#64) = true := by rwa [entry]
+  exact ⟨steps, bound, run, decoded_execution_reference s running loop' exit' returnTarget⟩
+
 end Libp2p.VarintPut.X86_64
