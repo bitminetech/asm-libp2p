@@ -635,4 +635,55 @@ theorem store_length_peer {p : Placement} {s : Machine} {base peer out value : A
     (by simpa [prepared_patch_commute, patchByte] using known) inside aligned
   simpa only [prepared_patch_commute, patchWord_commute_peer _ _ _ _ _ apart, put_patch_commute] using result.1
 
+/-- Peer writes affect RAM only, so register observations are unchanged. -/
+theorem applyPeerWrites_regs (s : Machine) (writes : List (Address × BitVec 8)) :
+    (applyPeerWrites s writes).regs = s.regs := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih => exact ih (patchByte s w.1 w.2)
+
+theorem writeAdvanced_peers (base : Address) (site : Fin 18) (s : Machine)
+    (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r) (writes : List (Address × BitVec 8)) :
+    writeAdvanced base site (applyPeerWrites s writes) r v =
+      applyPeerWrites (writeAdvanced base site s r v) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change writeAdvanced base site (applyPeerWrites (patchByte s w.1 w.2) rest) r v =
+      applyPeerWrites (patchByte (writeAdvanced base site s r v) w.1 w.2) rest
+    rw [ih, writeAdvanced_patch_commute]
+
+theorem put_peers (s : Machine) (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r)
+    (writes : List (Address × BitVec 8)) :
+    put (applyPeerWrites s writes) r v = applyPeerWrites (put s r v) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change put (applyPeerWrites (patchByte s w.1 w.2) rest) r v =
+      applyPeerWrites (patchByte (put s r v) w.1 w.2) rest
+    rw [ih, put_patch_commute]
+
+theorem prepared_peers (base : Address) (site : Fin 18) (s : Machine)
+    (writes : List (Address × BitVec 8)) :
+    prepared base site (applyPeerWrites s writes) = applyPeerWrites (prepared base site s) writes := by
+  simp only [prepared, put_peers]
+
+/-- The caller permits ordinary peer writes disjoint from code, input and output. -/
+def PeerSafe (p : Placement) (base input out peer : Address) : Prop :=
+  p.ordinary peer ∧
+  (∀ i < imageBytes.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer) ∧
+  (∀ i < 8, p.physical (input + BitVec.ofNat 64 i) ≠ peer) ∧
+  (∀ i < 24, peer ≠ p.physical (out + BitVec.ofNat 64 i))
+
+theorem peer_context {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (loaded : ImageMapped (p.view s) base) (writes : List (Address × BitVec 8))
+    (safe : ∀ w ∈ writes, PeerSafe p base input out w.1) :
+    Boundary p (applyPeerWrites s writes) base inputs output ∧
+      ImageMapped (p.view (applyPeerWrites s writes)) base ∧
+      mappedBytes (p.view (applyPeerWrites s writes)) input 8 = mappedBytes (p.view s) input 8 := by
+  refine ⟨boundary.rebase (stable_peers p s writes (by intro w hw; exact (safe w hw).1)), ?_, ?_⟩
+  · exact imageMapped_peers p s base writes loaded (by intro w hw; exact (safe w hw).2.1)
+  · exact mappedBytes_peers p s input 8 writes (by intro w hw; exact (safe w hw).2.2.1)
+
 end Libp2p.VarintPut.RISCV64
