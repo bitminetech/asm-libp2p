@@ -1,4 +1,5 @@
 import Models.VarintPutARM64
+import Std.Tactic
 
 namespace Libp2p.VarintPut.ARM64
 
@@ -86,5 +87,67 @@ theorem eval_store_byte (base : BitVec 64) (s : State) (source : Reg)
   change (if !s.mem.canWrite (s.readReg64 .x3) 1 then _ else _) = _
   rw [writable]
   rfl
+
+def compareFlags (a b : BitVec 64) : PState :=
+  (AddWithCarry64 a (~~~b) true).2
+
+theorem compare_carry (a b : BitVec 64) :
+    (compareFlags a b).c = decide (b.toNat ≤ a.toNat) := by
+  have maxA := a.isLt
+  have maxB := b.isLt
+  let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  omega
+
+theorem eval_compare_value (base : BitVec 64) (s : State) :
+    (program base).evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s =
+      (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC := by
+  rfl
+
+theorem eval_branch_low (base : BitVec 64) (s : State) (value : BitVec 64)
+    (flags : s.pstate = compareFlags value 128) :
+    (program base).evalInst (.bCond .CC 20) s =
+      (if value.toNat < 128 then s.setPC (s.pc + 20) else s.advancePC) := by
+  change (if !s.pstate.c then _ else _) = _
+  rw [flags, compare_carry]
+  by_cases below : value.toNat < 128
+  · simp [below, show ¬ 128 ≤ value.toNat by omega]
+  · simp [below, show 128 ≤ value.toNat by omega]
+
+/-- A complete continuing loop iteration in the pinned ISA model. -/
+def iteration (base : BitVec 64) (s : State) : State :=
+  [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 20,
+   .logicalImm .W64 .ORR .x0 .x2 128, .str .B8 .x0 (.PostIndex .x3 1),
+   .bitfield .W64 .UBFM .x2 .x2 7 63, .b (-20)].foldl
+    (fun state instruction => (program base).evalInst instruction state) s
+
+theorem iteration_effect (base : BitVec 64) (s : State)
+    (more : 128 ≤ (s.readReg64 .x2).toNat)
+    (writable : s.mem.canWrite (s.readReg64 .x3) 1 = true) :
+    let t := iteration base s
+    t.mem = s.mem.write8 (s.readReg64 .x3) (((s.readReg64 .x2) ||| 128).truncate 8) ∧
+    t.readReg64 .x3 = s.readReg64 .x3 + 1 ∧
+    t.readReg64 .x2 = s.readReg64 .x2 >>> 7 ∧
+    t.pc = s.pc ∧ t.sp = s.sp ∧ t.status = s.status := by
+  let compared := (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC
+  have branch : (program base).evalInst (.bCond .CC 20) compared = compared.advancePC := by
+    rw [eval_branch_low _ _ (s.readReg64 .x2) (by rfl)]
+    simp [show ¬ (s.readReg64 .x2).toNat < 128 by omega]
+  unfold iteration
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [eval_compare_value, branch, eval_continuation_bit, eval_store_byte, eval_shift_value]
+  · have retPC (pc : BitVec 64) : pc + 4 + 4 + 4 + 4 + 4 + (-20) = pc := by bv_decide
+    simp only [Program.evalInst, execInstWithSvc, State.readReg64, State.writeReg64,
+      State.setMem, State.advancePC, State.setPC, RegFile.read, RegFile.write]
+    dsimp [compared, State.setPState, State.advancePC, State.setPC]
+    exact ⟨rfl, rfl, rfl, retPC _, rfl, rfl⟩
+  · simpa [compared, State.readReg64, State.writeReg64, State.setPState, State.advancePC,
+      State.setPC, RegFile.read, RegFile.write] using writable
 
 end Libp2p.VarintPut.ARM64
