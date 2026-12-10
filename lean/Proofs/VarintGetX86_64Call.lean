@@ -131,7 +131,8 @@ private theorem finish_accesses (s : Cpu) (run : s.ms = none) :
   rw [BitVec.add_zero, BitVec.add_zero]
 
 private theorem call_loop (base : Val) (s : Cpu) (bytes : List UInt8) (call : CallInput base s bytes) :
-    ∃ sites, ValidPath base sites s ∧ Ready base s (replay sites s).1 (expectedWords bytes) ∧
+    ∃ sites, sites = entrySites ++ loopSites 9 bytes.length (staged bytes) ∧
+      ValidPath base sites s ∧ Ready base s (replay sites s).1 (expectedWords bytes) ∧
       sites.length ≤ 147 ∧
       accesses (replay sites s).2 = [⟨s.regs.get .rsi + 8, 8, false⟩, ⟨s.regs.get .rsi, 8, false⟩] ++
         prefixAccesses (s.regs.get .rdi) 0 (reads 9 (staged bytes)) := by
@@ -151,7 +152,7 @@ private theorem call_loop (base : Val) (s : Cpu) (bytes : List UInt8) (call : Ca
     · intro i
       rw [mem, source, Nat.zero_add]
       exact call.sourceBytes i
-  obtain ⟨loop, loopPath, ready, bound, trace⟩ := execute_loop base 9 0 bytes.length
+  obtain ⟨loop, loopShape, loopPath, ready, bound, trace⟩ := execute_loop base 9 0 bytes.length
     (staged bytes) initial rfl callHead call.targets
   have result : stagedLoop 9 0 (initial.regs.get .r8) (bytes.length - 0) (staged bytes) =
       expectedWords bytes := by rw [value, Nat.sub_zero, staged_reference]; rfl
@@ -163,19 +164,22 @@ private theorem call_loop (base : Val) (s : Cpu) (bytes : List UInt8) (call : Ca
     rw [transfer]
     exact loopPath
   obtain ⟨path, after⟩ := append_ready (entry_valid base s call.start) nextPath adapted
-  refine ⟨entrySites ++ loop, path, after, ?_, ?_⟩
+  refine ⟨entrySites ++ loop, by rw [loopShape], path, after, ?_, ?_⟩
   · rw [List.length_append]
     change 5 + loop.length ≤ 147
     omega
   · rw [accesses_append, transfer, entry_accesses s call.start.2.1, trace, source]
 
+def callSites (bytes : List UInt8) : List Site :=
+  (entrySites ++ loopSites 9 bytes.length (staged bytes)) ++ finishSites
+
 theorem execute_call (base : Val) (s : Cpu) (bytes : List UInt8) (call : CallInput base s bytes) :
     ∃ sites, let final := (replay sites s).1
-      ValidPath base sites s ∧ final.rip = returnAddress s ∧ final.ms = none ∧
+      sites = callSites bytes ∧ ValidPath base sites s ∧ final.rip = returnAddress s ∧ final.ms = none ∧
       final.regs.get .rax = 0 ∧ final.regs.get .rsp = s.regs.get .rsp + 8 ∧
       final.mem = resultMemory s bytes ∧ sites.length ≤ 151 ∧
       accesses (replay sites s).2 = callAccesses s bytes := by
-  obtain ⟨before, path, ready, bound, trace⟩ := call_loop base s bytes call
+  obtain ⟨before, shape, path, ready, bound, trace⟩ := call_loop base s bytes call
   let t := (replay before s).1
   obtain ⟨first, both⟩ := ready_stored base s t bytes ready
   have firstLoaded : ImageLoaded base (storeResult t .r8 0 3).mem := by
@@ -192,7 +196,7 @@ theorem execute_call (base : Val) (s : Cpu) (bytes : List UInt8) (call : CallInp
       write_stack _ _ _ _ (fun a region member => call.separateStack a region (.inl member))]
   have finishPath := finish_valid base t ready.pc firstLoaded bothLoaded
   have finishEq := finish_replay t (returnAddress s) ready.pc.2.1 ret call.retCanonical
-  refine ⟨before ++ finishSites, (validPath_append base before finishSites s).mpr ⟨path, finishPath⟩, ?_⟩
+  refine ⟨before ++ finishSites, by rw [shape]; rfl, (validPath_append base before finishSites s).mpr ⟨path, finishPath⟩, ?_⟩
   have replayEq : (replay (before ++ finishSites) s).1 = terminalState t (returnAddress s) := by
     rw [replay_append]
     exact finishEq
@@ -212,15 +216,21 @@ theorem exact_call (base : Val) (s : Cpu) (bytes : List UInt8) (call : CallInput
       final.rip = returnAddress s ∧ final.ms = none ∧ final.regs.get .rax = 0 ∧
       final.regs.get .rsp = s.regs.get .rsp + 8 ∧ final.mem = resultMemory s bytes ∧
       (∀ a, ¬Output (s.regs.get .rdx) a → final.mem.read a = s.mem.read a) ∧
-      events.length ≤ 151 ∧ accesses events = callAccesses s bytes := by
-  obtain ⟨sites, valid, returned, running, status, stack, memory, length, trace⟩ := execute_call base s bytes call
+      events.length ≤ 151 ∧ accesses events = callAccesses s bytes ∧
+      events.map Observation.pc = (callSites bytes).map (fun site => base + BitVec.ofNat 64 offsets[site.val]) ∧
+      events.map Observation.width = (callSites bytes).map (fun site => instructions[site.val].len) := by
+  obtain ⟨sites, shape, valid, returned, running, status, stack, memory, length, trace⟩ := execute_call base s bytes call
   refine ⟨_, _, valid_first_return base _ sites s valid call.retOutside returned, validPath_run base sites s valid,
-    returned, running, status, stack, memory, ?_, ?_, trace⟩
+    returned, running, status, stack, memory, ?_, ?_, trace, ?_, ?_⟩
   · intro a outside
     rw [memory]
     exact result_frame s bytes a outside
   · rw [trace_length]
     exact length
+  · rw [← shape]
+    exact replay_pcs _ _ _ valid
+  · rw [← shape]
+    exact replay_widths _ _
 
 #print axioms exact_call
 

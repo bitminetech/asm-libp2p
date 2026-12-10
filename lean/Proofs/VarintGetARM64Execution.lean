@@ -618,6 +618,96 @@ private theorem eval_preserves_reg (base : Word) (s : State) (instruction : Inst
         s.mem.canWrite (s.readReg64 .x2 + 8) 8 = true := grants _ member
     rw [store_result _ _ write.1 write.2, advance_restore, setMem_restore]
 
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 400000 in
+set_option linter.unusedSimpArgs false in
+private theorem eval_preserves_ambient (base : Word) (s : State) (instruction : Instr)
+    (leaf : instruction ∈ instructions)
+    (grants : ∀ access ∈ dataAccesses s instruction, accessGranted s access) :
+    VarintPut.ARM64.ambient ((program base).evalInst instruction s) = VarintPut.ARM64.ambient s := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · have grant : s.mem.canRead (s.readReg64 .x1 + 8) 8 = true :=
+      grants ⟨s.readReg64 .x1 + 8, 8, false⟩ (by simp [dataAccesses, evalAddrMode])
+    rw [load_extent _ _ _ _ grant]
+    rfl
+  · have grant : s.mem.canRead (s.readReg64 .x1 + 0) 8 = true :=
+      grants ⟨s.readReg64 .x1 + 0, 8, false⟩ (by simp [dataAccesses, evalAddrMode])
+    rw [load_extent _ _ _ _ grant]
+    rfl
+  · rfl
+  · rfl
+  · rfl
+  · rw [compare_extent]
+    rfl
+  · simp only [Program.evalInst, execInstWithSvc, Bool.false_eq_true, if_false]
+    split <;> rfl
+  · have member : (⟨s.readReg64 .x0 + s.readReg64 .x3, 1, false⟩ : Access) ∈
+        dataAccesses s (.ldr .W32 .B8 false (.gpr 6) (.RegOffset .x0 .x3 .UXTX 0)) := by
+      simp [dataAccesses, evalAddrMode, extendVal]
+    have grant : s.mem.canRead (s.readReg64 .x0 + s.readReg64 .x3) 1 = true := grants _ member
+    rw [load_group base s grant]
+    rfl
+  · rw [step_add_imm]
+    rfl
+  · rw [compare_imm]
+    rfl
+  · simp only [Program.evalInst, execInstWithSvc, Bool.false_eq_true, if_false]
+    split <;> rfl
+  · rfl
+  · rfl
+  · rw [step_add_reg]
+    rfl
+  · rw [step_add_imm]
+    rfl
+  · let flag := (s.readReg64 (.gpr 6)).getLsbD 7 == true
+    change VarintPut.ARM64.ambient
+      (if flag then s.setPC (s.pc + (-40)) else s.advancePC) = _
+    by_cases yes : flag = true
+    · rw [if_pos yes]
+      exact (show ∀ pc : Word, VarintPut.ARM64.ambient (s.setPC pc) = VarintPut.ARM64.ambient s from fun _ => rfl) _
+    · rw [if_neg yes]
+      rfl
+  · rfl
+  · simp only [Program.evalInst, execInstWithSvc, Bool.false_eq_true, if_false]
+    split <;> rfl
+  · rfl
+  · rw [show ((program base).evalInst (.addSubImm .W32 .SUBS .xzr (.gpr 6) 128 false) s) =
+        (s.setPState (AddWithCarry32 ((s.readReg64 (.gpr 6)).truncate 32) (~~~(128#32)) true).2).advancePC by
+        simp [Program.evalInst, execInstWithSvc, evalAddSub, State.writeReg, State.writeReg64, State.readReg]
+        rfl]
+    rfl
+  · simp only [Program.evalInst, execInstWithSvc, Bool.false_eq_true, if_false]
+    split <;> rfl
+  · rw [compare_imm]
+    rfl
+  · simp only [Program.evalInst, execInstWithSvc, Bool.false_eq_true, if_false]
+    split <;> rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · have member : (⟨s.readReg64 .x2, 16, true⟩ : Access) ∈
+        dataAccesses s (.stp .W64 (.gpr 5) .x3 (.Offset .x2 0)) := by
+      simp [dataAccesses, evalAddrMode]
+    have write : s.mem.canWrite (s.readReg64 .x2) 8 = true ∧
+        s.mem.canWrite (s.readReg64 .x2 + 8) 8 = true := grants _ member
+    rw [store_result _ _ write.1 write.2]
+    rfl
+  · rfl
+  · rfl
+
+theorem Run.preserves_ambient {base : Word} {s t : State} {events : List Event}
+    (run : Run (program base) s events t) : VarintPut.ARM64.ambient t = VarintPut.ARM64.ambient s := by
+  induction run with
+  | done => rfl
+  | next one _ ih =>
+    rw [ih]
+    cases one with
+    | exec _ _ leaf grants => exact eval_preserves_ambient base _ _ leaf grants
+
+
 theorem Run.preserves_reg {base : Word} {s t : State} {events : List Event}
     (run : Run (program base) s events t) (reg : Reg) (keep : PreservedReg reg) :
     t.readReg64 reg = s.readReg64 reg := by

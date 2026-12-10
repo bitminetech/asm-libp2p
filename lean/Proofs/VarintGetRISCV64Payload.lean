@@ -21,13 +21,16 @@ private theorem shift_fits (index : Nat) (fit : index < 9) :
     (BitVec.ofNat 64 (7 * index)).toNat % 64 = 7 * index := by
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 7 * index < 2 ^ 64), Nat.mod_eq_of_lt (by omega : 7 * index < 64)]
 
+def payloadSites (byte : UInt8) : List Index :=
+  if byte.toNat < 128 then [11, 12, 13, 14, 15, 16, 17] else [11, 12, 13, 14, 15, 16]
+
 theorem payload_group {p : Placement} {initial s : Machine} {base source extent output stop : Address}
     {len : Nat} (boundary : Boundary p initial base source extent output stop len)
     (ctx : Context p initial s base) (pc : atPC base 11 s) (byte : UInt8) (index : Nat)
     (acc : Address) (fit : index < 9) (byteIn : s.regs.get? .x5 = some (byte.toBitVec.zeroExtend 64))
     (shiftIn : s.regs.get? .x14 = some (BitVec.ofNat 64 (7 * index))) (accIn : s.regs.get? .x15 = some acc) :
     ∃ events final, Path p base stop s final events ∧ PayloadResult base s final byte index acc ∧
-      events.length ≤ 7 ∧ accesses events = [] := by
+      events.length ≤ 7 ∧ accesses events = [] ∧ fetches events = fetchTrace base (payloadSites byte) := by
   let lo := lowGroup byte
   let t := registerStep base 11 s .x6 lo
   have mask := register_path boundary ctx.stable ctx.image 11 .x6 lo rfl pc
@@ -109,7 +112,7 @@ theorem payload_group {p : Placement} {initial s : Machine} {base source extent 
     have nPC : atPC base 17 n := nextPC base 16 17 z (sequential_next base 16 17 (by decide +kernel))
     have jumpOut := branch_path boundary nCtx.stable nCtx.image 17 (sitePC base 28) nPC
       (retire17 base n nPC (boundary.profile _ (nCtx.stable.prepare base 17)).1 (jump_aligned boundary 28))
-    refine ⟨_, _, prefixPath.append (step.append jumpOut), ⟨?_, ?_, ?_, ?_⟩, by simp, rfl⟩
+    refine ⟨_, _, prefixPath.append (step.append jumpOut), ⟨?_, ?_, ?_, ?_⟩, by simp, rfl, ?_⟩
     · rw [if_pos done]
       exact branchPC base 17 28 n
     · exact (branch_other _ _ _ _ _ (by decide) (by decide)).trans
@@ -119,14 +122,18 @@ theorem payload_group {p : Placement} {initial s : Machine} {base source extent 
     · intro r hr a b c d
       exact (branch_other _ _ _ _ _ hr.1 hr.2).trans
         ((next_other _ _ _ _ hr.1 hr.2).trans (others r hr a b c d))
+    · rw [payloadSites, if_pos done]
+      rfl
   · have step := branch_path boundary ctxZ.stable ctxZ.image 16 (sitePC base 6) pcZ
       (by simpa only [if_pos (fun eq => done (low.mp eq))] using jump)
-    refine ⟨_, _, prefixPath.append step, ⟨?_, ?_, ?_, ?_⟩, by simp, rfl⟩
+    refine ⟨_, _, prefixPath.append step, ⟨?_, ?_, ?_, ?_⟩, by simp, rfl, ?_⟩
     · rw [if_neg done]
       exact branchPC base 16 6 z
     · exact (branch_other _ _ _ _ _ (by decide) (by decide)).trans accZ
     · exact (branch_other _ _ _ _ _ (by decide) (by decide)).trans shiftZ
     · intro r hr a b c d
       exact (branch_other _ _ _ _ _ hr.1 hr.2).trans (others r hr a b c d)
+    · rw [payloadSites, if_neg done]
+      rfl
 
 end Libp2p.VarintGet.RISCV64
