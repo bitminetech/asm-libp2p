@@ -534,11 +534,12 @@ theorem invocation_disjoint_schedule {base : BitVec 64} {s : State}
       s.readReg64 reg + BitVec.ofNat 64 i ≠ w.1)
     (output : ∀ w ∈ slots.flatten, ∀ i, i < 12 → s.readReg64 .x4 + BitVec.ofNat 64 i ≠ w.1) :
     ∃ t, Interleaves (program base) (callTrace base s) s t ∧
+      t = applyStateWrites (executeCall base s) slots.flatten ∧
       ∀ i, i < 12 → t.mem.cells (s.readReg64 .x4 + BitVec.ofNat 64 i) =
         (executeCall base s).mem.cells (s.readReg64 .x4 + BitVec.ofNat 64 i) := by
   let final := applyStateWrites (executeCall base s) slots.flatten
   have run := invocation_call_trace running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 h8 apart
-  refine ⟨final, ?_, ?_⟩
+  refine ⟨final, ?_, rfl, ?_⟩
   · apply retires_schedule run slots
     · simpa [callTrace] using size
     · intro w member
@@ -574,5 +575,57 @@ theorem ObservedRetires.toStepsN {p : Program} {s t : State} {events : List Acce
   | next step rest ih =>
     cases step with
     | exec running fetched _ _ => exact .step (.exec running fetched) ih
+
+/-- Peer byte writes change memory only; the CPU state remains intact. -/
+theorem applyStateWrites_control (s : State) (writes : List (BitVec 64 × BitVec 8)) :
+    (applyStateWrites s writes).regs = s.regs ∧ (applyStateWrites s writes).pc = s.pc ∧
+    (applyStateWrites s writes).sp = s.sp ∧ (applyStateWrites s writes).status = s.status ∧
+    (applyStateWrites s writes).pstate = s.pstate ∧ (applyStateWrites s writes).trace = s.trace := by
+  induction writes generalizing s with
+  | nil => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | cons w tail ih =>
+    change (applyStateWrites (patchState s w.1 w.2) tail).regs = _ ∧ _
+    exact ih (patchState s w.1 w.2)
+
+theorem invocation_concurrent_refines {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true)
+    (apart : ∀ i, i < 12 → ∀ j, j < 56 →
+      s.readReg64 .x4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (slots : List (List (BitVec 64 × BitVec 8))) (size : slots.length = 15)
+    (code : ∀ w ∈ slots.flatten, ∀ i, i < 56 → base + BitVec.ofNat 64 i ≠ w.1)
+    (input : ∀ w ∈ slots.flatten, ∀ reg ∈ [.x0, .x1, .x2, .x3], ∀ i, i < 8 →
+      s.readReg64 reg + BitVec.ofNat 64 i ≠ w.1)
+    (output : ∀ w ∈ slots.flatten, ∀ i, i < 12 → s.readReg64 .x4 + BitVec.ofNat 64 i ≠ w.1) :
+    ∃ t, Interleaves (program base) (callTrace base s) s t ∧
+      t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status ∧
+      ∀ i, i < 12 → t.mem.cells (s.readReg64 .x4 + BitVec.ofNat 64 i) =
+        (s.mem.writeBytes (s.readReg64 .x4)
+          ((fromWords (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0)))
+            (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x1)))
+            (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x2)))
+            (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x3)))).map UInt8.toBitVec)).cells
+              (s.readReg64 .x4 + BitVec.ofNat 64 i) := by
+  obtain ⟨t, run, final, cells⟩ := invocation_disjoint_schedule running loaded pc r0 r1 r2 r3
+    h0 h1 h2 h4 h8 apart slots size code input output
+  have control := applyStateWrites_control (executeCall base s) slots.flatten
+  rw [← final] at control
+  obtain ⟨status, finalPC, stack, runningStatus, memory⟩ :=
+    executeCall_refines base s r0 r1 r2 r3 h0 h1 h2 h4 h8
+  have x0 : t.readReg64 .x0 = (executeCall base s).readReg64 .x0 := by
+    change t.regs.read 0#5 = (executeCall base s).regs.read 0#5
+    rw [control.1]
+  refine ⟨t, run, x0.trans status, control.2.1.trans finalPC,
+    control.2.2.1.trans stack, control.2.2.2.1.trans runningStatus, ?_⟩
+  intro i hi
+  rw [cells i hi, memory]
 
 end Libp2p.YamuxHeader.ARM64
