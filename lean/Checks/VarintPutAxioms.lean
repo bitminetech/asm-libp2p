@@ -1,6 +1,6 @@
 import Proofs.VarintPutARM64Concurrency
 import Proofs.VarintPutRISCV64Schedule
-import Proofs.VarintPutX86_64
+import Proofs.VarintPutX86_64Concurrency
 
 #print axioms Libp2p.VarintPut.machineBytes_eq_reference
 #print axioms Libp2p.VarintPut.reference_length_le
@@ -93,3 +93,8 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.ARM64.actual_first_return_output
 #print axioms Libp2p.VarintPut.ARM64.retires_schedule_first_return
 #print axioms Libp2p.VarintPut.ARM64.FirstReturnSchedule.preserves_reg
+#print axioms Libp2p.VarintPut.X86_64.image_decode
+#print axioms Libp2p.VarintPut.X86_64.encoded_extents
+#print axioms Libp2p.VarintPut.X86_64.actual_scheduled_reference
+#print axioms Libp2p.VarintPut.X86_64.replay_schedule
+#print axioms Libp2p.VarintPut.X86_64.resultMemory_output

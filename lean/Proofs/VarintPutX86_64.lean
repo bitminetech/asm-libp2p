@@ -604,7 +604,7 @@ theorem invocation_preserved (s : Cpu) (running : s.ms = none)
     rfl
   simpa [he] using result.trans saved
 
-private theorem writeN_frame (m : Mem) (p a v : Val) (n : Nat)
+theorem writeN_frame (m : Mem) (p a v : Val) (n : Nat)
     (away : ∀ j < n, a ≠ p + BitVec.ofNat 64 j) :
     (m.writeN p v n).read a = m.read a := by
   induction n generalizing m p v with
@@ -629,12 +629,55 @@ theorem preserve_image_writeN {base : Val} {m : Mem} (loaded : ImageLoaded base 
   have inImage : i < image.length := by simpa using hi
   rw [writeN_frame m p (base + BitVec.ofNat 64 i) v n (apart i inImage)]
 
-theorem Runs.append {base : Val} {s t u : Cpu} {a b : Nat}
-    (first : Runs base a s t) (second : Runs base b t u) : Runs base (a + b) s u := by
+private theorem Within.mono {r w r' w' : Val → Prop} {o : Observation}
+    (inside : Within r w o) (reads : ∀ a, r a → r' a) (writes : ∀ a, w a → w' a) :
+    Within r' w' o :=
+  ⟨fun p n h i hi => reads _ (inside.1 p n h i hi),
+   fun p n h i hi => writes _ (inside.2 p n h i hi)⟩
+
+private theorem Runs.mono {r w r' w' : Val → Prop} {base : Val} {n : Nat} {s t : Cpu}
+    (run : Runs base r w n s t) (reads : ∀ a, r a → r' a) (writes : ∀ a, w a → w' a) :
+    Runs base r' w' n s t := by
+  induction run with
+  | refl => exact .refl _
+  | step running fetched footprint _ ih => exact .step running fetched (footprint.mono reads writes) ih
+
+private theorem region_shift (p : Val) {offset size extent : Nat} {a : Val}
+    (fits : offset + size ≤ extent) (inside : Region (p + BitVec.ofNat 64 offset) size a) :
+    Region p extent a := by
+  obtain ⟨j, bound, rfl⟩ := inside
+  exact ⟨offset + j, by omega, by simp [BitVec.ofNat_add, BitVec.add_assoc]⟩
+
+private theorem Within.read_only {r w : Val → Prop} {o : Observation} {p : Val} {n : Nat}
+    (read : o.read = some (p, n)) (write : o.write = none)
+    (allowed : ∀ a, Region p n a → r a) : Within r w o := by
+  rw [Within, read, write]
+  constructor
+  · intro q k h j hj
+    obtain ⟨rfl, rfl⟩ := Option.some.inj h
+    exact allowed _ ⟨j, hj, rfl⟩
+  · simp
+
+private theorem Within.write_only {r w : Val → Prop} {o : Observation} {p : Val} {n : Nat}
+    (read : o.read = none) (write : o.write = some (p, n))
+    (allowed : ∀ a, Region p n a → w a) : Within r w o := by
+  rw [Within, read, write]
+  constructor
+  · simp
+  · intro q k h j hj
+    obtain ⟨rfl, rfl⟩ := Option.some.inj h
+    exact allowed _ ⟨j, hj, rfl⟩
+
+private theorem Within.no_access {r w : Val → Prop} {o : Observation}
+    (read : o.read = none) (write : o.write = none) : Within r w o := by
+  simp [Within, read, write]
+
+theorem Runs.append {base : Val} {s t u : Cpu} {a b : Nat} {r w : Val → Prop}
+    (first : Runs base r w a s t) (second : Runs base r w b t u) : Runs base r w (a + b) s u := by
   induction first with
   | refl => simpa using second
-  | step running fetched rest ih =>
-    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using (Runs.step running fetched (ih second))
+  | step running fetched footprint rest ih =>
+    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using (Runs.step running fetched footprint (ih second))
 
 set_option maxHeartbeats 1000000 in
 /-- Replay the four setup instructions assuming both cleared images stay loaded. -/
@@ -642,7 +685,7 @@ theorem enter_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (running : s.ms = none) (entry : s.rip = base)
     (loaded1 : ImageLoaded base (s.mem.writeSize .q (s.regs.rsi + 8) 0))
     (loaded2 : ImageLoaded base ((s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0)) :
-    Runs base 4 s (enter s) := by
+    Runs base (CallRead s) (Region s.regs.rsi 24) 4 s (enter s) := by
   let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
   have loadedInput := load_effect s running
   change a.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi} ∧
@@ -681,16 +724,26 @@ theorem enter_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
   have f3' := fetch_site base c 3 (by decide) live3 address3
   have f3 : fetch base c = some ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ := by
     exact f3'
-  change Runs base 4 s (step ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ c)
-  exact .step running f0 (.step loadedInput.2.2.2 f1 (.step first.2.2.2 f2
-    (.step second.2.2.2 f3 (.refl _))))
+  change Runs base (CallRead s) (Region s.regs.rsi 24) 4 s (step ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ c)
+  refine .step running f0 ?_ (.step loadedInput.2.2.2 f1 ?_ (.step first.2.2.2 f2 ?_
+    (.step second.2.2.2 f3 (.no_access rfl rfl) (.refl _))))
+  · exact .read_only (show (observe s _).read = some (s.regs.rdi, 8) by simp [observe, Ea.addr, Ea.offset, Regs.get]) rfl
+      (fun _ inside => Or.inl inside)
+  · apply Within.write_only rfl (p := s.regs.rsi + 8#64) (n := 8)
+    · change (observe a ⟨.mov .q (.mem {base := some .rsi, disp := 8#64}) (.imm 0), 8⟩).write = _
+      simp [observe, Ea.addr, Ea.offset, Regs.get, loadedInput.1]
+    · exact fun _ inside => region_shift s.regs.rsi (offset := 8) (by decide) inside
+  · apply Within.write_only rfl (p := s.regs.rsi + 16#64) (n := 8)
+    · change (observe b ⟨.mov .q (.mem {base := some .rsi, disp := 16#64}) (.imm 0), 8⟩).write = _
+      simp [observe, Ea.addr, Ea.offset, Regs.get, first.2.2.1, loadedInput.1]
+    · exact fun _ inside => region_shift s.regs.rsi (offset := 16) (by decide) inside
 
 /-- Output/code separation discharges both image-preservation premises. -/
 theorem enter_steps_safe (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (running : s.ms = none) (entry : s.rip = base)
     (apart : ∀ i < image.length, ∀ j < 24,
       base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
-    Runs base 4 s (enter s) := by
+    Runs base (CallRead s) (Region s.regs.rsi 24) 4 s (enter s) := by
   have first : ImageLoaded base (s.mem.writeSize .q (s.regs.rsi + 8) 0) := by
     apply preserve_image_writeN loaded (s.regs.rsi + 8) 0 8
     intro i hi j hj
@@ -724,7 +777,7 @@ theorem iteration_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (continued : 128 ≤ s.regs.rdx.toNat)
     (loopTarget : canonical s.rip = true) (exitTarget : canonical (s.rip + 27#64) = true)
     (apart : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx) :
-    Runs base 8 s (iteration s) := by
+    Runs base (CallRead s) (Region s.regs.rcx 1) 8 s (iteration s) := by
   let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
   have compared := compare_effect s running
   change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
@@ -804,10 +857,16 @@ theorem iteration_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
   have fetch9 := fetch_site base d 9 (by decide) liveD pcD
   have fetch10 := fetch_site base e 10 (by decide) liveE pcE
   have fetch11 := fetch_site base f 11 (by decide) liveF pcF
-  change Runs base 8 s (step ⟨.jmp (.rel (-27)), 2⟩ f)
-  exact .step running fetch4 (.step compared.2.2.2.1 fetch5 (.step branch.2.2.2 fetch6
-    (.step copy.2.2.2 fetch7 (.step prepared.2.2.2 fetch8 (.step stored.2.2.2 fetch9
-      (.step incremented.2.2.2 fetch10 (.step shifted.2.2.2 fetch11 (.refl _))))))))
+  change Runs base (CallRead s) (Region s.regs.rcx 1) 8 s (step ⟨.jmp (.rel (-27)), 2⟩ f)
+  refine .step running fetch4 (.no_access rfl rfl) (.step compared.2.2.2.1 fetch5
+    (.no_access rfl rfl) (.step branch.2.2.2 fetch6 (.no_access rfl rfl)
+      (.step copy.2.2.2 fetch7 (.no_access rfl rfl) (.step prepared.2.2.2 fetch8 ?_
+        (.step stored.2.2.2 fetch9 (.no_access rfl rfl) (.step incremented.2.2.2 fetch10
+          (.no_access rfl rfl) (.step shifted.2.2.2 fetch11 (.no_access rfl rfl) (.refl _))))))))
+  apply Within.write_only rfl (p := s.regs.rcx) (n := 1)
+  · change (observe c ⟨.mov .b (.mem {base := some .rcx, disp := 0#64}) (.reg .rax), 2⟩).write = _
+    simp [observe, Ea.addr, Ea.offset, Regs.get, cursor]
+  · exact fun _ h => h
 
 set_option maxHeartbeats 1000000 in
 /-- Nine fetched instructions implement the final iteration and return. -/
@@ -817,7 +876,7 @@ theorem finish_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (exitTarget : canonical (s.rip + 27#64) = true)
     (byteApart : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx)
     (wordApart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
-    Runs base 9 s (finish s) := by
+    Runs base (CallRead s) (fun a => Region s.regs.rcx 1 a ∨ Region s.regs.rsi 8 a) 9 s (finish s) := by
   let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
   have compared := compare_effect s running
   change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
@@ -902,10 +961,26 @@ theorem finish_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
   have fetch16 := fetch_site base f 16 (by decide) liveF pcF
   have fetch17 := fetch_site base g 17 (by decide) liveG pcG
   have fetch18 := fetch_site base h 18 (by decide) liveH pcH
-  change Runs base 9 s (step ⟨.ret, 1⟩ h)
-  exact .step running fetch4 (.step compared.2.2.2.1 fetch5 (.step branch.2.2.2 fetch12
-    (.step storedByte.2.2.2 fetch13 (.step inc.2.2.2 fetch14 (.step sub.2.2.2 fetch15
-      (.step pref.2.2.2 fetch16 (.step storedLength.2.2.2 fetch17 (.step zero.2.2.2 fetch18 (.refl _)))))))))
+  change Runs base (CallRead s) (fun a => Region s.regs.rcx 1 a ∨ Region s.regs.rsi 8 a) 9 s (step ⟨.ret, 1⟩ h)
+  have rsp : h.regs.rsp = s.regs.rsp := by
+    simp [zero.1, storedLength.2.2.1, pref.1, sub.1, inc.1, storedByte.2.2.1, branch.2.1, compared.1]
+  refine .step running fetch4 (.no_access rfl rfl) (.step compared.2.2.2.1 fetch5
+    (.no_access rfl rfl) (.step branch.2.2.2 fetch12 ?_
+      (.step storedByte.2.2.2 fetch13 (.no_access rfl rfl) (.step inc.2.2.2 fetch14
+        (.no_access rfl rfl) (.step sub.2.2.2 fetch15 (.no_access rfl rfl)
+          (.step pref.2.2.2 fetch16 ?_ (.step storedLength.2.2.2 fetch17
+            (.no_access rfl rfl) (.step zero.2.2.2 fetch18 ?_ (.refl _)))))))))
+  · apply Within.write_only rfl (p := s.regs.rcx) (n := 1)
+    · change (observe b ⟨.mov .b (.mem {base := some .rcx, disp := 0#64}) (.reg .rdx), 2⟩).write = _
+      simp [observe, Ea.addr, Ea.offset, Regs.get, cursor]
+    · exact fun _ inside => Or.inl inside
+  · apply Within.write_only rfl (p := s.regs.rsi) (n := 8)
+    · change (observe f ⟨.mov .q (.mem {base := some .rsi, disp := 0#64}) (.reg .rcx), 3⟩).write = _
+      simp [observe, Ea.addr, Ea.offset, Regs.get, output]
+    · exact fun _ inside => Or.inr inside
+  · exact Within.read_only (p := s.regs.rsp) (n := 8) (by
+      change some (h.regs.rsp, 8) = _
+      rw [rsp]) rfl (fun _ inside => Or.inr inside)
 
 /-- Every bounded iteration is fetched from the preserved image and retired. -/
 theorem executeLoop_steps (base : Val) (fuel : Nat) (s : Cpu)
@@ -916,7 +991,7 @@ theorem executeLoop_steps (base : Val) (fuel : Nat) (s : Cpu)
       base + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j)
     (wordApart : ∀ i < image.length, ∀ j < 8,
       base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
-    ∃ steps, steps ≤ 8 * fuel + 9 ∧ Runs base steps s (executeLoop fuel s) := by
+    ∃ steps, steps ≤ 8 * fuel + 9 ∧ Runs base (CallRead s) (fun a => Region s.regs.rcx (fuel + 1) a ∨ Region s.regs.rsi 8 a) steps s (executeLoop fuel s) := by
   induction fuel generalizing s with
   | zero =>
     have last : s.regs.rdx.toNat < 128 := by simpa using enough
@@ -929,7 +1004,12 @@ theorem executeLoop_steps (base : Val) (fuel : Nat) (s : Cpu)
     · have byte : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx := by
         intro i hi
         simpa using byteApart i hi 0 (by omega)
-      exact ⟨9, by omega, by simpa [executeLoop, last] using finish_steps base s loaded running atLoop last exitTarget byte wordApart⟩
+      exact ⟨9, by omega, by
+        simp only [executeLoop, last, if_true]
+        apply (finish_steps base s loaded running atLoop last exitTarget byte wordApart).mono (fun _ h => h)
+        rintro _ (⟨j, hj, rfl⟩ | inside)
+        · exact Or.inl ⟨j, by omega, rfl⟩
+        · exact Or.inr inside⟩
     · have more : 128 ≤ s.regs.rdx.toNat := by omega
       have byte : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx := by
         intro i hi
@@ -969,7 +1049,16 @@ theorem executeLoop_steps (base : Val) (fuel : Nat) (s : Cpu)
       refine ⟨8 + n, by omega, ?_⟩
       simp only [executeLoop, last, if_false]
       rw [hm]
-      exact Runs.append first rest
+      apply Runs.append (first.mono (fun _ h => h) ?_) (rest.mono ?_ ?_)
+      · rintro _ ⟨j, hj, rfl⟩
+        exact Or.inl ⟨j, by omega, rfl⟩
+      · intro a inside
+        simpa only [CallRead, regs] using inside
+      · intro a inside
+        rw [regs] at inside
+        rcases inside with bytes | length
+        · exact Or.inl (region_shift s.regs.rcx (offset := 1) (by omega) bytes)
+        · exact Or.inr length
 
 /-- The decoded invocation follows at most 85 fetched x86-64 steps. -/
 theorem decoded_execution_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
@@ -978,7 +1067,7 @@ theorem decoded_execution_steps (base : Val) (s : Cpu) (loaded : ImageLoaded bas
     (exitTarget : canonical (base + 50#64) = true)
     (apart : ∀ i < image.length, ∀ j < 24,
       base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
-    ∃ steps, steps ≤ 85 ∧ Runs base steps s (executeLoop 9 (enter s)) := by
+    ∃ steps, steps ≤ 85 ∧ Runs base (CallRead s) (Region s.regs.rsi 24) steps s (executeLoop 9 (enter s)) := by
   generalize he : enter s = entered
   have effect := enter_effect s running
   rw [he] at effect
@@ -1014,7 +1103,15 @@ theorem decoded_execution_steps (base : Val) (s : Cpu) (loaded : ImageLoaded bas
     rw [regs]
     exact apart i hi j (by omega)
   obtain ⟨n, bound, rest⟩ := executeLoop_steps base 9 entered loaded' status atLoop enough loop' exit' bytes' word'
-  exact ⟨4 + n, by omega, Runs.append first rest⟩
+  refine ⟨4 + n, by omega, Runs.append first (rest.mono ?_ ?_)⟩
+  · intro a inside
+    simpa only [CallRead, regs] using inside
+  · intro a inside
+    rw [regs] at inside
+    rcases inside with bytes | length
+    · exact region_shift s.regs.rsi (offset := 8) (by decide) bytes
+    · obtain ⟨j, hj, rfl⟩ := length
+      exact ⟨j, by omega, rfl⟩
 
 /-- Actual fetched x86-64 execution reaches the complete EthLib result. -/
 theorem actual_execution_reference (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
@@ -1035,7 +1132,7 @@ theorem actual_execution_reference (base : Val) (s : Cpu) (loaded : ImageLoaded 
     let memory := (writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
       (BitVec.ofNat 64 bytes.length)
     let t := executeLoop 9 (enter s)
-    ∃ steps, steps ≤ 85 ∧ Runs base steps s t ∧ t.mem = memory ∧ t.regs.rax = 0 ∧
+    ∃ steps, steps ≤ 85 ∧ Runs base (CallRead s) (Region s.regs.rsi 24) steps s t ∧ t.mem = memory ∧ t.regs.rax = 0 ∧
       t.regs.rsp = s.regs.rsp + 8 ∧ t.rip = memory.readSize .q s.regs.rsp ∧ t.ms = none := by
   obtain ⟨steps, bound, run⟩ := decoded_execution_steps base s loaded running entry loopTarget exitTarget apart
   have loop' : canonical (s.rip + 23#64) = true := by rwa [entry]
@@ -1043,12 +1140,12 @@ theorem actual_execution_reference (base : Val) (s : Cpu) (loaded : ImageLoaded 
   exact ⟨steps, bound, run, decoded_execution_reference s running loop' exit' returnTarget⟩
 
 /-- A fetched run ending outside the code image has a first-return trace. -/
-theorem Runs.toReplay {base stop : Val} {n : Nat} {s t : Cpu} (run : Runs base n s t)
+theorem Runs.toReplay {base stop : Val} {n : Nat} {s t : Cpu} {r w : Val → Prop} (run : Runs base r w n s t)
     (outside : (stop - base).toNat ∉ offsets) (returned : t.rip = stop) :
-    ∃ trace, trace.length = n ∧ Replay base stop s trace t := by
+    ∃ trace, trace.length = n ∧ Replay base stop s trace t ∧ ∀ e ∈ trace, Within r w e := by
   induction run with
-  | refl state => exact ⟨[], rfl, .done state returned⟩
-  | @step state final instr count running fetched rest ih =>
+  | refl state => exact ⟨[], rfl, .done state returned, by simp⟩
+  | @step state final instr count running fetched footprint rest ih =>
     have before : state.rip ≠ stop := by
       intro hit
       have impossible : fetch base state = none := by
@@ -1056,9 +1153,12 @@ theorem Runs.toReplay {base stop : Val} {n : Nat} {s t : Cpu} (run : Runs base n
         rw [hit, if_neg outside]
       rw [impossible] at fetched
       contradiction
-    obtain ⟨trace, length, replay⟩ := ih returned
-    refine ⟨observe state instr :: trace, ?_, .next running before fetched replay⟩
-    simp [length]
+    obtain ⟨trace, length, replay, allowed⟩ := ih returned
+    refine ⟨observe state instr :: trace, by simp [length], .next running before fetched replay, ?_⟩
+    intro e he
+    rcases List.mem_cons.mp he with rfl | member
+    · exact footprint
+    · exact allowed e member
 
 private theorem readWord_writeN (m : Mem) (read p v : Val) (n : Nat)
     (apart : ∀ i < 8, ∀ j < n, read + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
@@ -1137,6 +1237,7 @@ theorem actual_trace_reference (base : Val) (s : Cpu) (loaded : ImageLoaded base
       (BitVec.ofNat 64 bytes.length)
     let t := executeLoop 9 (enter s)
     ∃ trace, trace.length ≤ 85 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace t ∧
+      (∀ e ∈ trace, Within (CallRead s) (Region s.regs.rsi 24) e) ∧
       t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none := by
   have preserved := return_address_preserved s stackApart
@@ -1153,8 +1254,8 @@ theorem actual_trace_reference (base : Val) (s : Cpu) (loaded : ImageLoaded base
     actual_execution_reference base s loaded running entry loopTarget exitTarget codeApart target
   have returned : (executeLoop 9 (enter s)).rip = s.mem.readSize .q s.regs.rsp := by
     rw [pc, preserved]
-  obtain ⟨trace, length, replay⟩ := run.toReplay returnOutside returned
-  exact ⟨trace, by omega, replay, mem, status, stack, returned, running'⟩
+  obtain ⟨trace, length, replay, footprint⟩ := run.toReplay returnOutside returned
+  exact ⟨trace, by omega, replay, footprint, mem, status, stack, returned, running'⟩
 
 /-- Writes through the byte cursor preserve every address outside its extent. -/
 theorem writeBytes_frame (m : Mem) (p a : Val) (bytes : List (BitVec 8))
@@ -1216,11 +1317,12 @@ theorem actual_trace_reference_frame (base : Val) (s : Cpu) (loaded : ImageLoade
       (BitVec.ofNat 64 bytes.length)
     let t := executeLoop 9 (enter s)
     ∃ trace, trace.length ≤ 85 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace t ∧
+      (∀ e ∈ trace, Within (CallRead s) (Region s.regs.rsi 24) e) ∧
       t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
       preservedRegs t.regs = preservedRegs s.regs ∧
       (∀ a, (∀ j < 24, a ≠ s.regs.rsi + BitVec.ofNat 64 j) → t.mem.read a = s.mem.read a) := by
-  obtain ⟨trace, bound, replay, mem, status, stack, pc, running'⟩ :=
+  obtain ⟨trace, bound, replay, footprint, mem, status, stack, pc, running'⟩ :=
     actual_trace_reference base s loaded running entry loopTarget exitTarget codeApart stackApart
       returnCanonical returnOutside
   have preserved := return_address_preserved s stackApart
@@ -1236,7 +1338,7 @@ theorem actual_trace_reference_frame (base : Val) (s : Cpu) (loaded : ImageLoade
   have loop' : canonical (s.rip + 23#64) = true := by simpa [entry] using loopTarget
   have exit' : canonical (s.rip + 50#64) = true := by simpa [entry] using exitTarget
   have regs := invocation_preserved s running loop' exit' target
-  refine ⟨trace, bound, replay, mem, status, stack, pc, running', regs, ?_⟩
+  refine ⟨trace, bound, replay, footprint, mem, status, stack, pc, running', regs, ?_⟩
   intro a apart
   rw [mem]
   exact output_memory_frame s a apart

@@ -407,6 +407,20 @@ theorem Frame.terminal_iteration_closed {p : Placement} {s t : Machine} {base in
   rw [mem2]
   exact patchWord_mem_congr _ _ _ _ mem1
 
+def terminalTrace : List Site := [siteAt 5, siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17]
+def continuedTrace : List Site := [siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10]
+
+/-- The writer's fetched path depends on the public integer. -/
+def loopTrace (fuel : Nat) (value : BitVec 64) : List Site :=
+  match fuel with
+  | 0 => terminalTrace
+  | fuel + 1 =>
+    if value.toNat < 128 then terminalTrace
+    else continuedTrace ++ loopTrace fuel (value >>> 7)
+
+def callTrace (value : BitVec 64) : List Site :=
+  [siteAt 0, siteAt 1, siteAt 2, siteAt 3, siteAt 4] ++ loopTrace 9 value
+
 theorem Frame.loop_closed (fuel : Nat) {p : Placement} {s t : Machine} {base input cursor out value target : Address}
     {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
     (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
@@ -421,7 +435,8 @@ theorem Frame.loop_closed (fuel : Nat) {p : Placement} {s t : Machine} {base inp
     (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
     (alignedReturn : Sail.BitVec.access target 0 = 0#1) :
     let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) value
-    ∃ trace final, trace.length ≤ 6 * fuel + 8 ∧ ClosedReplay base (PeerSafe p base input out) t trace final ∧
+    let trace := loopTrace fuel value
+    ∃ final, trace.length ≤ 6 * fuel + 8 ∧ ClosedReplay base (PeerSafe p base input out) t trace final ∧
       Frame p output s final ∧ final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
       final.mem = (Libp2p.VarintPut.RISCV64.patchWord (patchBytes p t cursor bytes) (p.physical out)
         (cursor + BitVec.ofNat 64 bytes.length - out - 8#64)).mem := by
@@ -431,14 +446,14 @@ theorem Frame.loop_closed (fuel : Nat) {p : Placement} {s t : Machine} {base inp
     have inside : output.Contains cursor := by simpa using bytesInside 0 (by omega)
     obtain ⟨final, run, framed, ret, status, mem⟩ := frame.terminal_iteration_closed (input := input) boundary valid loaded even pc last
       atValue atCursor atThreshold atOut atLink inside (by simpa using slots 0 (by omega)) lengthInside alignedOut alignedReturn
-    refine ⟨_, final, by simp, run, framed, ret, status, ?_⟩
+    refine ⟨final, by simp [loopTrace, terminalTrace, last], by simpa [loopTrace, terminalTrace, last] using run, framed, ret, status, ?_⟩
     simpa [Libp2p.VarintPut.machineBytes, last, patchBytes] using mem
   | succ fuel ih =>
     by_cases last : value.toNat < 128
     · have inside : output.Contains cursor := by simpa using bytesInside 0 (by omega)
       obtain ⟨final, run, framed, ret, status, mem⟩ := frame.terminal_iteration_closed (input := input) boundary valid loaded even pc last
         atValue atCursor atThreshold atOut atLink inside (by simpa using slots 0 (by omega)) lengthInside alignedOut alignedReturn
-      refine ⟨_, final, by simp, run, framed, ret, status, ?_⟩
+      refine ⟨final, by simp [loopTrace, terminalTrace, last], by simpa [loopTrace, terminalTrace, last] using run, framed, ret, status, ?_⟩
       simpa [Libp2p.VarintPut.machineBytes, last, patchBytes] using mem
     · have more : 128 ≤ value.toNat := by omega
       have inside : output.Contains cursor := by simpa using bytesInside 0 (by omega)
@@ -463,10 +478,13 @@ theorem Frame.loop_closed (fuel : Nat) {p : Placement} {s t : Machine} {base inp
         have h := slots (i + 1) (by omega)
         rw [BitVec.add_assoc, show 1#64 = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
         simpa [Nat.add_comm] using h
-      obtain ⟨tail, final, bound, rest, framed', ret, status, result⟩ :=
+      obtain ⟨final, bound, rest, framed', ret, status, result⟩ :=
         ih framed pc' value' cursor' threshold' out' link' enough' inside' slots'
-      refine ⟨[siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10] ++ tail,
-        final, by simp; omega, first.trans rest, framed', ret, status, ?_⟩
+      have path : loopTrace (fuel + 1) value = continuedTrace ++ loopTrace fuel (value >>> 7) := by
+        simp [loopTrace, last]
+      refine ⟨final, by rw [path]; simp [continuedTrace]; omega, ?_, framed', ret, status, ?_⟩
+      · rw [path]
+        exact first.trans rest
       rw [result]
       have bytesEq : Libp2p.VarintPut.machineBytes (fuel + 1 + 1) value =
           ((value ||| 128#64).truncate 8) :: Libp2p.VarintPut.machineBytes (fuel + 1) (value >>> 7) := by
@@ -504,7 +522,8 @@ theorem actual_execution_reference_closed {p : Placement} {s : Machine} {base in
     let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
     let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
     let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
-    ∃ trace final, trace.length ≤ 67 ∧ ClosedReplay base (PeerSafe p base input out) s trace final ∧ Frame p output s final ∧
+    let trace := callTrace (mappedBytes (p.view s) input 8)
+    ∃ final, trace.length ≤ 67 ∧ ClosedReplay base (PeerSafe p base input out) s trace final ∧ Frame p output s final ∧
       final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
       final.mem = (patchWord (patchBytes p cleared (out + 8#64) bytes) (p.physical out)
         (BitVec.ofNat 64 bytes.length)).mem := by
@@ -520,14 +539,15 @@ theorem actual_execution_reference_closed {p : Placement} {s : Machine} {base in
   have atLink : five.regs.get? .x1 = some target := by
     rw [framed.stable.1.registers .x1 rfl, link]
   have enough : (v >>> (7 * 9)).toNat < 128 := Libp2p.VarintPut.terminal_after_nine_shifts v
-  obtain ⟨tail, final, bound, rest, frame', ret, status, result⟩ :=
+  obtain ⟨final, bound, rest, frame', ret, status, result⟩ :=
     framed.loop_closed 9 (input := input) boundary valid loaded even atPC atValue atCursor atThreshold atOut atLink enough
       byteInside (by
         intro i hi
         refine ⟨8 + i, by omega, ?_⟩
         rw [BitVec.ofNat_add, ← BitVec.add_assoc]) lengthInside alignedOut alignedReturn
-  refine ⟨[siteAt 0, siteAt 1, siteAt 2, siteAt 3, siteAt 4] ++ tail, final,
-    by simp; omega, setup.trans rest, frame', ret, status, ?_⟩
+  have sameValue : v = mappedBytes (p.view s) input 8 := by
+    rfl
+  refine ⟨final, by simp [callTrace]; rw [← sameValue]; omega, setup.trans rest, frame', ret, status, ?_⟩
   rw [result]
   have bytes : Libp2p.VarintPut.machineBytes 10 v =
       (Libp2p.VarintPut.reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))).map UInt8.toBitVec := by
@@ -635,7 +655,8 @@ theorem actual_scheduled_fixed_output {p : Placement} {s : Machine} {base input 
     (returnOutside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ target) :
     let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
     let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
-    ∃ trace final, trace.length ≤ 67 ∧ FirstReturn base target s trace final ∧
+    let trace := callTrace (mappedBytes (p.view s) input 8)
+    ∃ final, trace.length ≤ 67 ∧ FirstReturn base target s trace final ∧
       Frame p output s final ∧
       ∀ slots : List (List (Address × BitVec 8)), slots.length = trace.length →
         (∀ w ∈ slots.flatten, PeerSafe p base input out w.1) →
@@ -652,10 +673,10 @@ theorem actual_scheduled_fixed_output {p : Placement} {s : Machine} {base input 
   let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
   let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
   let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
-  obtain ⟨trace, final, bound, run, frame, ret, status, mem⟩ :=
+  obtain ⟨final, bound, run, frame, ret, status, mem⟩ :=
     actual_execution_reference_closed boundary valid loaded even pc inPtr outPtr link readable inAligned
       first firstAligned second secondAligned byteInside lengthInside alignedOut alignedReturn
-  refine ⟨trace, final, bound, run.replay.toFirstReturn ret returnOutside, frame, ?_⟩
+  refine ⟨final, bound, run.replay.toFirstReturn ret returnOutside, frame, ?_⟩
   intro slots size allowed
   have byteBound : bytes.length ≤ 10 := by
     simpa [bytes] using Libp2p.VarintPut.reference_length_le value
