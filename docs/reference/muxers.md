@@ -549,41 +549,35 @@ The model assumptions, loader boundary and receipt format are recorded in
 
 ## Function `libp2p_mplex_header`
 
-Writes an mplex header.
+Encodes the mplex header key and payload length as unsigned varints.
 
 ### Signature
 
 ```
-libp2p_mplex_header(dst, header, length) -> dst after the header
+libp2p_mplex_header(input, result) -> u64 status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | up to 20 bytes |
-| `header` | input | u64: stream ID << 3 | flag |
-| `length` | input | u64 |
+| `input` | input | 16 bytes containing the little-endian u64 header key at offset 0 and the little-endian u64 payload length at offset 8 |
+| `result` | output | 48 bytes containing two consecutive 24-byte varint records, in key then length order |
 
-### Function does
-
-- Writes the two varints.
-
-### Function never
-
-- Writes more than the header.
-- Makes an OS call.
+Both pointers are 8-byte aligned. Each result record contains a little-endian u64 byte count followed by a 16-byte field holding the varint and zero padding. The caller appends the indicated prefix of each record to the wire buffer in order.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- The two varint prefixes occupy at most 20 wire bytes.
+- The wrapper reserves 24 bytes on x86-64 and 32 bytes each on ARM64 and RISC-V. On x86-64, each nested call also pushes an 8-byte return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_mplex_header`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the header, not a status.
-- Argument order: `dst`, `header`, `length`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `input`, `result`.
+- Status is zero on return.
 
 ## Function `libp2p_chunk_take`
 

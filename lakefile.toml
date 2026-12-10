@@ -45,7 +45,8 @@ globs = ["EthLib.Networking.Libp2p.Yamux", "EthLib.Base.ByteOrder"]
 [[lean_lib]]
 name = "Reference"
 srcDir = "lean"
-globs = ["Reference.+"]
+# MplexHeader replays its upstream module setup in the dedicated checker.
+globs = ["Reference.VarintLength", "Reference.VarintPut", "Reference.YamuxBytes", "Reference.YamuxHeader"]
 
 [[lean_lib]]
 name = "Models"

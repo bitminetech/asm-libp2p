@@ -476,14 +476,46 @@ LOCAL_FUNCTION libp2p_yamux_header
     ret
 END_FUNCTION libp2p_yamux_header
 
-/* libp2p_mplex_header(dst, header, length) -> dst after the two varints. */
+/* Copy the two used byte prefixes from the aligned result to the wire. */
+.macro MPLEX_HEADER_CALL off
+    stp     x1, x2, [sp, #(\off)]
+    str     x0, [sp, #(\off + 64)]
+    add     x0, sp, #(\off)
+    add     x1, sp, #(\off + 16)
+    bl      libp2p_mplex_header
+    ldr     x0, [sp, #(\off + 64)]
+    ldr     x1, [sp, #(\off + 16)]
+    add     x3, sp, #(\off + 24)
+91: ldrb    w2, [x3], #1
+    strb    w2, [x0], #1
+    subs    x1, x1, #1
+    b.ne    91b
+    ldr     x1, [sp, #(\off + 40)]
+    add     x3, sp, #(\off + 48)
+92: ldrb    w2, [x3], #1
+    strb    w2, [x0], #1
+    subs    x1, x1, #1
+    b.ne    92b
+.endm
+
+/* Input: two u64 words. Output: two aligned 24-byte varint records. */
 LOCAL_FUNCTION libp2p_mplex_header
-    ENTER   48
-    mov     x19, x2
-    VARINT_PUT 96
-    mov     x1, x19
-    VARINT_PUT 96
-    LEAVE   48
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    bl      libp2p_varint_put
+    ldp     x0, x1, [sp, #16]
+    add     x0, x0, #8
+    add     x1, x1, #24
+    bl      libp2p_varint_put
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mplex_header
 
 /*
@@ -655,7 +687,7 @@ END_FUNCTION libp2p_yamux_emit
  * x25 1 when we opened it.
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   0, 32
+    ENTER   0, 112
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -676,7 +708,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     orr     x1, x24, x9
     mov     x0, x21
     mov     x2, #0
-    bl      libp2p_mplex_header
+    MPLEX_HEADER_CALL 32
     mov     x21, x0
     orr     x23, x23, #SF_DEAD
     b       90f
@@ -699,7 +731,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     mov     x0, x21
     mov     x1, x24
     mov     x2, x26
-    bl      libp2p_mplex_header
+    MPLEX_HEADER_CALL 32
 21: sub     x26, x26, #1
     ldrb    w9, [sp, x26]
     strb    w9, [x0], #1
@@ -724,7 +756,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     orr     x1, x24, x9
     mov     x0, x21
     mov     x2, x26
-    bl      libp2p_mplex_header
+    MPLEX_HEADER_CALL 32
     add     x1, x21, #16
     mov     x2, x26
     bl      libp2p_copy
@@ -744,7 +776,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     orr     x1, x24, x9
     mov     x0, x21
     mov     x2, #0
-    bl      libp2p_mplex_header
+    MPLEX_HEADER_CALL 32
     mov     x21, x0
     orr     x23, x23, #SF_FIN_SENT
 5:  mov     x10, #(SF_FIN_SENT | SF_REMOTE_FIN)
@@ -754,7 +786,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     orr     x23, x23, #SF_DEAD
 90: str     x23, [x20, #S_FLAGS]
     mov     x0, x21
-    LEAVE   0, 32
+    LEAVE   0, 112
 END_FUNCTION libp2p_mplex_emit
 
 /*
@@ -815,7 +847,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     ldr     w1, [x10, x9, lsl #2]
     mov     x0, x20
     mov     x2, #0
-    bl      libp2p_mplex_header
+    MPLEX_HEADER_CALL 8
     mov     x20, x0
     b       3b
 5:  ldr     x22, [x19, #C_CURSOR]           /* the streams, from the cursor */
