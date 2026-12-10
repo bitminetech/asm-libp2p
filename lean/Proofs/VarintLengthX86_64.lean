@@ -1,4 +1,4 @@
-import Models.VarintLengthX86_64
+import Models.VarintLengthX86_64Trace
 import Proofs.VarintLength
 import Std.Tactic.BVDecide
 
@@ -175,10 +175,6 @@ theorem iteration_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (.step shifted.2.2.2 f5 (.step incremented.2.2.2 f6 (.refl _)))))
 
 /-- Instruction and data-address observations for one continuing iteration. -/
-def iterationTrace (base : Val) : List Observation :=
-  [⟨base + 8, 7, none, none⟩, ⟨base + 15, 2, none, none⟩,
-   ⟨base + 17, 4, none, none⟩, ⟨base + 21, 3, none, none⟩,
-   ⟨base + 24, 2, none, none⟩]
 
 theorem iteration_trace (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (running : s.ms = none) (atLoop : s.rip = base + 8#64)
@@ -428,10 +424,6 @@ theorem finish_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (.step stored.2.2.2 f8 (.step zeroed.2.2.2 f9 (.refl _)))))
 
 /-- The terminating path writes the output and reads the caller return address. -/
-def finishTrace (base output stack : Val) : List Observation :=
-  [⟨base + 8, 7, none, none⟩, ⟨base + 15, 2, none, none⟩,
-   ⟨base + 26, 3, none, some (output, 8)⟩, ⟨base + 29, 2, none, none⟩,
-   ⟨base + 31, 1, some (stack, 8), none⟩]
 
 theorem finish_trace (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
     (running : s.ms = none) (atLoop : s.rip = base + 8#64)
@@ -744,10 +736,6 @@ theorem invoke_preserved (s final : Cpu) (run : invoke s = some final)
   simpa [Preserved, second.1, first.1] using result
 
 /-- The complete architectural trace depends only on public addresses and the input value. -/
-def callTrace (base : Val) (s : Cpu) : List Observation :=
-  [⟨base, 3, some (s.regs.rdi, 8), none⟩, ⟨base + 3, 5, none, none⟩] ++
-  (List.replicate (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)) - 1)
-    (iterationTrace base)).flatten ++ finishTrace base s.regs.rsi s.regs.rsp
 
 theorem invoke_trace (base : Val) (s final : Cpu) (run : invoke s = some final)
     (loaded : ImageLoaded base s.mem) (running : s.ms = none) (entry : s.rip = base)

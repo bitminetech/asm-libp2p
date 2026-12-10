@@ -6,7 +6,6 @@ set_option linter.unusedSimpArgs false
 
 /-- Bytewise memory equivalence and disjoint write commutation adapted from
 asm-discv5 Discv5ENREndpointX86_64Concurrency. -/
-def ReadEq (m n : Mem) : Prop := ∀ a, m.read a = n.read a
 
 theorem readEq_patch {m m' : Mem} (same : ReadEq m m') (a : Val) (b : BitVec 8) :
     ReadEq (m.write a b) (m'.write a b) := by
@@ -305,13 +304,6 @@ theorem Retires.loaded {base : Val} {s t : Cpu} {events : List Observation}
     exact frame e (List.mem_cons_of_mem _ member)
 
 /-- Actual x86 steps interleaved with byte stores from other calls. -/
-inductive Interleaves (base : Val) : Cpu → List Observation → Cpu → Prop where
-  | done (s : Cpu) : Interleaves base s [] s
-  | cpu {s final : Cpu} {i : Instr} {trace : List Observation} :
-      s.ms = none → fetch base s = some i → Interleaves base (step i s) trace final →
-      Interleaves base s (observe s i :: trace) final
-  | peer {s final : Cpu} {trace : List Observation} (a : Val) (b : BitVec 8) :
-      Interleaves base {s with mem := s.mem.write a b} trace final → Interleaves base s trace final
 
 theorem Retires.toInterleaves {base : Val} {s t : Cpu} {events : List Observation}
     (run : Retires base s events t) : Interleaves base s events t := by
@@ -346,10 +338,6 @@ theorem retires_insert_peer {base : Val} {s mid t : Cpu} {before after : List Ob
   exact ⟨final, join, related⟩
 
 /-- Execute peer writes in their scheduled order. -/
-def applyStateWrites (s : Cpu) (writes : List (Val × BitVec 8)) : Cpu :=
-  writes.foldl (fun state w => {state with mem := state.mem.write w.1 w.2}) s
-
-def StateEq (s t : Cpu) : Prop := t = {s with mem := t.mem} ∧ ReadEq t.mem s.mem
 
 theorem StateEq.refl (s : Cpu) : StateEq s s := ⟨rfl, fun _ => rfl⟩
 
@@ -500,7 +488,6 @@ theorem retires_schedule {base : Val} {s t : Cpu} {events : List Observation}
         simpa [List.flatten_cons, applyStateWrites_append] using finalEq
 
 /-- Resources outside general registers, flags, memory, PC and status. -/
-def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
 
 theorem step_ambient (s : Cpu) (inst : Instr) (running : s.ms = none)
     (leaf : inst ∈ instructions) : ambient (step inst s) = ambient s := by
