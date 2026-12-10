@@ -955,21 +955,22 @@ private theorem keep_image {base : BitVec 64} {before after : Memory}
     simpa [Memory.read32, Memory.read8, k0, k1, k2, k3] using word
 
 /-- Fetch every instruction from the current executable memory. -/
-inductive FetchTrace (base : BitVec 64) : List Nat → State → State → Prop where
-  | done (s : State) (loaded : HasImage base s.mem) : FetchTrace base [] s s
+inductive FetchTrace (base : BitVec 64) (scope : Access → Prop) : List Nat → State → State → Prop where
+  | done (s : State) (loaded : HasImage base s.mem) : FetchTrace base scope [] s s
   | next {i : Nat} {rest : List Nat} {s final : State}
       (within : i < image.length)
       (running : s.status = .Running)
       (pc : s.pc = base + offset ⟨i, within⟩)
       (loaded : HasImage base s.mem)
-      (tail : FetchTrace base rest ((program base).evalInst instructions[i]! s) final) :
-      FetchTrace base (i :: rest) s final
+      (access : ∀ a ∈ accesses s instructions[i]!, Grant s a ∧ scope a)
+      (tail : FetchTrace base scope rest ((program base).evalInst instructions[i]! s) final) :
+      FetchTrace base scope (i :: rest) s final
 
-theorem fetchTrace_steps {base : BitVec 64} {sites : List Nat} {s final : State}
-    (trace : FetchTrace base sites s final) : Steps (program base) s final := by
+theorem fetchTrace_steps {scope : Access → Prop} {base : BitVec 64} {sites : List Nat} {s final : State}
+    (trace : FetchTrace base scope sites s final) : Steps (program base) s final := by
   induction trace with
   | done s _ => exact .refl s
-  | @next i rest s final within running pc loaded tail ih =>
+  | @next i rest s final within running pc loaded access tail ih =>
     have step : Step (program base) s ((program base).evalInst instructions[i]! s) := by
       apply Step.exec running
       rw [pc]
@@ -977,22 +978,23 @@ theorem fetchTrace_steps {base : BitVec 64} {sites : List Nat} {s final : State}
         fetch_instruction loaded ⟨i, within⟩
     exact .step step ih
 
-private theorem trace_append {base : BitVec 64} {xs ys : List Nat} {s mid final : State}
-    (left : FetchTrace base xs s mid) (right : FetchTrace base ys mid final) :
-    FetchTrace base (xs ++ ys) s final := by
+private theorem trace_append {scope : Access → Prop} {base : BitVec 64} {xs ys : List Nat} {s mid final : State}
+    (left : FetchTrace base scope xs s mid) (right : FetchTrace base scope ys mid final) :
+    FetchTrace base scope (xs ++ ys) s final := by
   induction left with
   | done => exact right
-  | next within running pc loaded tail ih =>
-    exact .next within running pc loaded (ih right)
+  | next within running pc loaded access tail ih =>
+    exact .next within running pc loaded access (ih right)
 
-private theorem trace_cons {base : BitVec 64} {i : Nat} {is : List Nat} {s : State}
+private theorem trace_cons {scope : Access → Prop} {base : BitVec 64} {i : Nat} {is : List Nat} {s : State}
     (within : i < image.length)
     (running : s.status = .Running) (pc : s.pc = base + offset ⟨i, within⟩)
     (loaded : HasImage base s.mem)
-    (tail : FetchTrace base is ((program base).evalInst instructions[i]! s)
+    (access : ∀ a ∈ accesses s instructions[i]!, Grant s a ∧ scope a)
+    (tail : FetchTrace base scope is ((program base).evalInst instructions[i]! s)
       (run base is ((program base).evalInst instructions[i]! s))) :
-    FetchTrace base (i :: is) s (run base (i :: is) s) :=
-  .next within running pc loaded tail
+    FetchTrace base scope (i :: is) s (run base (i :: is) s) :=
+  .next within running pc loaded access tail
 
 private theorem image_after_zeros {base : BitVec 64} (m : Memory) (p : BitVec 64)
     (loaded : HasImage base m) (first : m.canWrite (p + 8) 8 = true)
@@ -1002,17 +1004,33 @@ private theorem image_after_zeros {base : BitVec 64} (m : Memory) (p : BitVec 64
   apply write64_keeps_code
   simpa only [write64_canWrite] using second
 
-local macro "next_site " start:ident active:ident " with " ready:term : tactic =>
+local macro "next_site " start:ident active:ident " with " loaded:term
+    " footprint " proof:term : tactic =>
   `(tactic|
     refine trace_cons (by decide) (by simp [$active:term])
-      (by simp [offset, BitVec.add_assoc, $start:term]) $ready ?_ <;>
+      (by simp [offset, BitVec.add_assoc, $start:term]) $loaded $proof ?_ <;>
     simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ])
+
+local macro "next_site " start:ident active:ident " with " loaded:term : tactic =>
+  `(tactic| next_site $start $active with $loaded footprint
+    (by simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ,
+      accesses, List.not_mem_nil, false_implies, implies_true]))
+
+-- Explicitly reduce membership to the one or two operands of the fetched instruction.
+local macro "accesses_at " proof:term : term =>
+  `(term| by
+    intro access member
+    simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ, accesses,
+      List.mem_cons, List.not_mem_nil, or_false] at member
+    first
+    | subst access; exact $proof
+    | rcases member with h | h <;> subst access <;> exact $proof)
 
 set_option linter.unusedSimpArgs false in
 private theorem load_start_trace (base : BitVec 64) (s : State) (read : Readable s)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
     (write : Writable s) :
-    FetchTrace base (List.range 8) s (run base (List.range 8) s) := by
+    FetchTrace base (Scope s) (List.range 8) s (run base (List.range 8) s) := by
   have read0 := read.2 0
   have read1 := read.2 1
   have read2 := read.2 2
@@ -1020,21 +1038,35 @@ private theorem load_start_trace (base : BitVec 64) (s : State) (read : Readable
   have write8 := write 8 8 (by decide)
   have write16 := write 16 8 (by decide)
   have write24 := write 24 8 (by decide)
-  change FetchTrace base [0, 1, 2, 3, 4, 5, 6, 7] s (run base [0, 1, 2, 3, 4, 5, 6, 7] s)
-  next_site entry running with loaded
+  change FetchTrace base (Scope s) [0, 1, 2, 3, 4, 5, 6, 7] s (run base [0, 1, 2, 3, 4, 5, 6, 7] s)
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc, write64_canWrite] using read.1 | simp only [Scope, Access.At, Bool.false_eq_true, if_false]; right; exact ⟨0, by decide, by simp⟩))
   rw [eval_load_x1]
-  · next_site entry running with loaded
+  · next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc, write64_canWrite] using read0 | simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true]; left; exact ⟨0, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩))
     rw [eval_load_x0]
-    · next_site entry running with loaded
+    · next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc, write64_canWrite] using read1 | simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true]; left; exact ⟨8, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩))
       rw [eval_load_x0]
-      · next_site entry running with loaded
+      · next_site entry running with loaded footprint (accesses_at (by
+            first
+            | exact ⟨by simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc] using read2,
+                by simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true];
+                   left; exact ⟨16, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩⟩
+            | exact ⟨by simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc] using read3,
+                by simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true];
+                   left; exact ⟨24, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩⟩))
         rw [eval_load_pair]
         · next_site entry running with loaded
           rw [eval_move_output]
-          next_site entry running with loaded
+          next_site entry running with loaded footprint (accesses_at (by
+              first
+              | exact ⟨by simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc] using write8,
+                  by simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true];
+                     exact ⟨8, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩⟩
+              | exact ⟨by simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc] using write16,
+                  by simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true];
+                     exact ⟨16, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩⟩))
           rw [eval_zero_output]
           · have zero2 := image_after_zeros s.mem (s.readReg64 .x2) loaded write8 write16
-            next_site entry running with (by simpa [Reg.x2, BitVec.add_assoc] using zero2)
+            next_site entry running with (by simpa [Reg.x2, BitVec.add_assoc] using zero2) footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc, write64_canWrite] using write24 | simp only [Scope, Access.At, Bool.false_eq_true, if_false, if_true]; exact ⟨24, by decide, by simp [Reg.x0, Reg.x1, Reg.x2, BitVec.add_assoc]⟩))
             rw [eval_store_word]
             · have zero3 := keep_image zero2 (write64_keeps_code _ _ 0
                 (by simpa only [write64_canWrite] using write24))
@@ -1049,7 +1081,6 @@ private theorem load_start_trace (base : BitVec 64) (s : State) (read : Readable
       · simpa [Reg.x0] using read1
     · simpa [Reg.x0] using read0
   · simpa using read.1
-
 private theorem image_after_two_words {base : BitVec 64} (m : Memory) (p : BitVec 64)
     (a b : BitVec 64) (loaded : HasImage base m) (first : m.canWrite p 8 = true)
     (second : m.canWrite (p + 8) 8 = true) :
@@ -1059,13 +1090,15 @@ private theorem image_after_two_words {base : BitVec 64} (m : Memory) (p : BitVe
   simpa only [write64_canWrite] using second
 
 set_option linter.unusedSimpArgs false in
-private theorem ip4_trace (base : BitVec 64) (s : State)
+private theorem ip4_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 32)
     (family : s.readReg64 .x3 ≠ 6)
     (tag : s.mem.canWrite (s.readReg64 .x2) 1 = true)
-    (writeIP : s.mem.canWrite (s.readReg64 .x2 + 1) 4 = true) :
-    FetchTrace base ipv4Sites s (run base ipv4Sites s) := by
-  change FetchTrace base [8, 9, 10, 11, 12, 13] s (run base [8, 9, 10, 11, 12, 13] s)
+    (writeIP : s.mem.canWrite (s.readReg64 .x2 + 1) 4 = true)
+    (scopeTag : scope ⟨true, s.readReg64 .x2, 1⟩)
+    (scopeIP : scope ⟨true, s.readReg64 .x2 + 1, 4⟩) :
+    FetchTrace base scope ipv4Sites s (run base ipv4Sites s) := by
+  change FetchTrace base scope [8, 9, 10, 11, 12, 13] s (run base [8, 9, 10, 11, 12, 13] s)
   next_site entry running with loaded
   rw [eval_compare]
   next_site entry running with loaded
@@ -1074,10 +1107,10 @@ private theorem ip4_trace (base : BitVec 64) (s : State)
   simp only [advancePC_pstate, setPState_pstate, eq_flag, nz, Bool.false_eq_true, if_false]
   next_site entry running with loaded
   rw [eval_literal32]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using tag | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeTag))
   rw [eval_store_byte]
   · have imageTag := keep_image loaded (write_byte_keeps_code s.mem _ 4 tag)
-    next_site entry running with (by simpa [Reg.x2] using imageTag)
+    next_site entry running with (by simpa [Reg.x2] using imageTag) footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using writeIP | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeIP))
     rw [eval_store_ipv4]
     · have imageIP := keep_image imageTag (write32_keeps_code _ _ ((s.readReg64 .x8).truncate 32)
         (by simpa only [write8_canWrite] using writeIP))
@@ -1088,14 +1121,17 @@ private theorem ip4_trace (base : BitVec 64) (s : State)
   · simpa [Reg.x2] using tag
 
 set_option linter.unusedSimpArgs false in
-private theorem ip6_trace (base : BitVec 64) (s : State)
+private theorem ip6_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 32)
     (family : s.readReg64 .x3 = 6)
     (tag : s.mem.canWrite (s.readReg64 .x2) 1 = true)
     (writeFirst : s.mem.canWrite (s.readReg64 .x2 + 1) 8 = true)
-    (writeSecond : s.mem.canWrite (s.readReg64 .x2 + 9) 8 = true) :
-    FetchTrace base ipv6Sites s (run base ipv6Sites s) := by
-  change FetchTrace base [8, 9, 14, 15, 16] s (run base [8, 9, 14, 15, 16] s)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x2 + 9) 8 = true)
+    (scopeTag : scope ⟨true, s.readReg64 .x2, 1⟩)
+    (scopeFirst : scope ⟨true, s.readReg64 .x2 + 1, 8⟩)
+    (scopeSecond : scope ⟨true, s.readReg64 .x2 + 9, 8⟩) :
+    FetchTrace base scope ipv6Sites s (run base ipv6Sites s) := by
+  change FetchTrace base scope [8, 9, 14, 15, 16] s (run base [8, 9, 14, 15, 16] s)
   next_site entry running with loaded
   rw [eval_compare]
   next_site entry running with loaded
@@ -1104,10 +1140,10 @@ private theorem ip6_trace (base : BitVec 64) (s : State)
   simp only [advancePC_pstate, setPState_pstate, eq_flag, equal, if_true]
   next_site entry running with loaded
   rw [eval_literal32]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using tag | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeTag))
   rw [eval_store_byte]
   · have imageTag := keep_image loaded (write_byte_keeps_code s.mem _ 41 tag)
-    next_site entry running with (by simpa [Reg.x2] using imageTag)
+    next_site entry running with (by simpa [Reg.x2] using imageTag) footprint (accesses_at (by first | exact ⟨by simpa [Grant, Reg.x2, write8_canWrite] using writeFirst, by simpa [Reg.x2] using scopeFirst⟩ | exact ⟨by simpa [Grant, Reg.x2, write8_canWrite, BitVec.add_assoc] using writeSecond, by simpa [Reg.x2, BitVec.add_assoc] using scopeSecond⟩))
     rw [eval_store_ipv6]
     · have imageIP := image_after_two_words (s.mem.write8 (s.readReg64 .x2) 41)
         (s.readReg64 .x2 + 1) (s.readReg64 .x8) (s.readReg64 .x9) imageTag
@@ -1117,7 +1153,6 @@ private theorem ip6_trace (base : BitVec 64) (s : State)
     · simpa [Reg.x2, write8_canWrite] using writeFirst
     · simpa [Reg.x2, write8_canWrite, BitVec.add_assoc] using writeSecond
   · simpa [Reg.x2] using tag
-
 private theorem image_after_two_bytes {base : BitVec 64} (m : Memory) (p : BitVec 64)
     (a b : BitVec 8) (loaded : HasImage base m) (first : m.canWrite p 1 = true)
     (second : m.canWrite (p + 1) 1 = true) :
@@ -1127,18 +1162,19 @@ private theorem image_after_two_bytes {base : BitVec 64} (m : Memory) (p : BitVe
   simpa only [write8_canWrite] using second
 
 set_option linter.unusedSimpArgs false in
-private theorem tcp_trace (base : BitVec 64) (s : State)
+private theorem tcp_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 68)
-    (tcp : s.readReg64 .x6 = 0) (tag : s.mem.canWrite (s.readReg64 .x2) 1 = true) :
-    FetchTrace base tcpSites s (run base tcpSites s) := by
-  change FetchTrace base [17, 18, 19, 20] s (run base [17, 18, 19, 20] s)
+    (tcp : s.readReg64 .x6 = 0) (tag : s.mem.canWrite (s.readReg64 .x2) 1 = true)
+    (scopeTag : scope ⟨true, s.readReg64 .x2, 1⟩) :
+    FetchTrace base scope tcpSites s (run base tcpSites s) := by
+  change FetchTrace base scope [17, 18, 19, 20] s (run base [17, 18, 19, 20] s)
   next_site entry running with loaded
   rw [eval_cbz]
   have selector : (s.readReg64 .x6 == 0) = true := by simpa using tcp
   simp only [selector, show (true != true) = false from rfl, Bool.false_eq_true, if_false]
   next_site entry running with loaded
   rw [eval_literal32]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using tag | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeTag))
   rw [eval_store_byte]
   · have imageTag := keep_image loaded (write_byte_keeps_code s.mem _ 6 tag)
     next_site entry running with (by simpa [Reg.x2] using imageTag)
@@ -1147,24 +1183,26 @@ private theorem tcp_trace (base : BitVec 64) (s : State)
   · simpa [Reg.x2] using tag
 
 set_option linter.unusedSimpArgs false in
-private theorem udp_trace (base : BitVec 64) (s : State)
+private theorem udp_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 68)
     (quic : s.readReg64 .x6 ≠ 0) (tag : s.mem.canWrite (s.readReg64 .x2) 1 = true)
-    (next : s.mem.canWrite (s.readReg64 .x2 + 1) 1 = true) :
-    FetchTrace base udpSites s (run base udpSites s) := by
-  change FetchTrace base [17, 21, 22, 23, 24] s (run base [17, 21, 22, 23, 24] s)
+    (next : s.mem.canWrite (s.readReg64 .x2 + 1) 1 = true)
+    (scopeFirst : scope ⟨true, s.readReg64 .x2, 1⟩)
+    (scopeSecond : scope ⟨true, s.readReg64 .x2 + 1, 1⟩) :
+    FetchTrace base scope udpSites s (run base udpSites s) := by
+  change FetchTrace base scope [17, 21, 22, 23, 24] s (run base [17, 21, 22, 23, 24] s)
   next_site entry running with loaded
   rw [eval_cbz]
   have selector : (s.readReg64 .x6 == 0) = false := by simpa using quic
   simp only [selector, show (false != true) = true from rfl, if_true]
   next_site entry running with loaded
   rw [eval_literal32]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using tag | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeFirst))
   rw [eval_store_byte]
   · have imageTag := keep_image loaded (write_byte_keeps_code s.mem _ 145 tag)
     next_site entry running with (by simpa [Reg.x2] using imageTag)
     rw [eval_literal32]
-    next_site entry running with (by simpa [Reg.x2] using imageTag)
+    next_site entry running with (by simpa [Reg.x2] using imageTag) footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using next | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeSecond))
     rw [eval_store_byte]
     · exact .done _ (by
         simpa [Reg.x2] using image_after_two_bytes s.mem _ 145 2 loaded tag next)
@@ -1172,19 +1210,21 @@ private theorem udp_trace (base : BitVec 64) (s : State)
   · simpa [Reg.x2] using tag
 
 set_option linter.unusedSimpArgs false in
-private theorem port_trace (base : BitVec 64) (s : State)
+private theorem port_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 100)
     (hi : s.mem.canWrite (s.readReg64 .x2) 1 = true)
-    (lo : s.mem.canWrite (s.readReg64 .x2 + 1) 1 = true) :
-    FetchTrace base portSites s (run base portSites s) := by
-  change FetchTrace base [25, 26, 27] s (run base [25, 26, 27] s)
+    (lo : s.mem.canWrite (s.readReg64 .x2 + 1) 1 = true)
+    (scopeFirst : scope ⟨true, s.readReg64 .x2, 1⟩)
+    (scopeSecond : scope ⟨true, s.readReg64 .x2 + 1, 1⟩) :
+    FetchTrace base scope portSites s (run base portSites s) := by
+  change FetchTrace base scope [25, 26, 27] s (run base [25, 26, 27] s)
   next_site entry running with loaded
   rw [eval_shift_port]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using hi | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeFirst))
   rw [eval_store_byte]
   · have imageHi := keep_image loaded (write_byte_keeps_code s.mem _
       (((s.readReg64 .x7) >>> 8).truncate 8) hi)
-    next_site entry running with (by simpa [Reg.x2, Reg.x7] using imageHi)
+    next_site entry running with (by simpa [Reg.x2, Reg.x7] using imageHi) footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using lo | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeSecond))
     rw [eval_store_byte]
     · exact .done _ (by
         simpa [Reg.x2, Reg.x7] using image_after_two_bytes s.mem _
@@ -1193,33 +1233,35 @@ private theorem port_trace (base : BitVec 64) (s : State)
   · simpa [Reg.x2] using hi
 
 set_option linter.unusedSimpArgs false in
-private theorem end_tcp_trace (base : BitVec 64) (s : State)
+private theorem end_tcp_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 112) :
-    FetchTrace base endTcpSites s (run base endTcpSites s) := by
-  change FetchTrace base [28] s (run base [28] s)
+    FetchTrace base scope endTcpSites s (run base endTcpSites s) := by
+  change FetchTrace base scope [28] s (run base [28] s)
   next_site entry running with loaded
   rw [eval_cbz]
   split <;> exact .done _ loaded
 
 set_option linter.unusedSimpArgs false in
-private theorem end_quic_trace (base : BitVec 64) (s : State)
+private theorem end_quic_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 112)
     (quic : s.readReg64 .x6 ≠ 0) (tag : s.mem.canWrite (s.readReg64 .x2) 1 = true)
-    (next : s.mem.canWrite (s.readReg64 .x2 + 1) 1 = true) :
-    FetchTrace base endQuicSites s (run base endQuicSites s) := by
-  change FetchTrace base [28, 29, 30, 31, 32] s (run base [28, 29, 30, 31, 32] s)
+    (next : s.mem.canWrite (s.readReg64 .x2 + 1) 1 = true)
+    (scopeFirst : scope ⟨true, s.readReg64 .x2, 1⟩)
+    (scopeSecond : scope ⟨true, s.readReg64 .x2 + 1, 1⟩) :
+    FetchTrace base scope endQuicSites s (run base endQuicSites s) := by
+  change FetchTrace base scope [28, 29, 30, 31, 32] s (run base [28, 29, 30, 31, 32] s)
   next_site entry running with loaded
   rw [eval_cbz]
   have selector : (s.readReg64 .x6 == 0) = false := by simpa using quic
   simp only [selector, show (false != false) = false from rfl, Bool.false_eq_true, if_false]
   next_site entry running with loaded
   rw [eval_literal32]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using tag | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeFirst))
   rw [eval_store_byte]
   · have imageTag := keep_image loaded (write_byte_keeps_code s.mem _ 205 tag)
     next_site entry running with (by simpa [Reg.x2] using imageTag)
     rw [eval_literal32]
-    next_site entry running with (by simpa [Reg.x2] using imageTag)
+    next_site entry running with (by simpa [Reg.x2] using imageTag) footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using next | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeSecond))
     rw [eval_store_byte]
     · exact .done _ (by
         simpa [Reg.x2] using image_after_two_bytes s.mem _ 205 3 loaded tag next)
@@ -1227,16 +1269,17 @@ private theorem end_quic_trace (base : BitVec 64) (s : State)
   · simpa [Reg.x2] using tag
 
 set_option linter.unusedSimpArgs false in
-private theorem return_trace (base : BitVec 64) (s : State)
+private theorem return_trace (base : BitVec 64) (s : State) {scope : Access → Prop}
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base + 132)
-    (grant : s.mem.canWrite (s.readReg64 .x0) 8 = true) :
-    FetchTrace base returnSites s (run base returnSites s) := by
-  change FetchTrace base [33, 34, 35, 36, 37] s (run base [33, 34, 35, 36, 37] s)
+    (grant : s.mem.canWrite (s.readReg64 .x0) 8 = true)
+    (scopeResult : scope ⟨true, s.readReg64 .x0, 8⟩) :
+    FetchTrace base scope returnSites s (run base returnSites s) := by
+  change FetchTrace base scope [33, 34, 35, 36, 37] s (run base [33, 34, 35, 36, 37] s)
   next_site entry running with loaded
   rw [eval_difference]
   next_site entry running with loaded
   rw [eval_sub_eight]
-  next_site entry running with loaded
+  next_site entry running with loaded footprint (accesses_at (by constructor <;> first | simpa [Grant, Reg.x2, Reg.x0, write8_canWrite, BitVec.add_assoc] using grant | simpa [Reg.x2, Reg.x0, BitVec.add_assoc] using scopeResult))
   rw [eval_store_word]
   · have imageLength := keep_image loaded (write64_keeps_code s.mem (s.readReg64 .x0)
       (s.readReg64 .x2 - s.readReg64 .x0 - 8) grant)
@@ -1246,19 +1289,22 @@ private theorem return_trace (base : BitVec 64) (s : State)
     rw [eval_return]
     exact .done _ (by simpa [Reg.x0, Reg.x2] using imageLength)
   · simpa [Reg.x0] using grant
-
-theorem FetchTrace.final_image {base : BitVec 64} {sites : List Nat} {s final : State}
-    (trace : FetchTrace base sites s final) : HasImage base final.mem := by
+theorem FetchTrace.final_image {scope : Access → Prop} {base : BitVec 64} {sites : List Nat} {s final : State}
+    (trace : FetchTrace base scope sites s final) : HasImage base final.mem := by
   induction trace with
   | done _ loaded => exact loaded
-  | next _ _ _ _ _ ih => exact ih
+  | next _ _ _ _ _ _ ih => exact ih
+
+private theorem output_scope (s : State) (off width : Nat) (fit : off + width ≤ 32) :
+    Scope s ⟨true, s.readReg64 .x2 + BitVec.ofNat 64 off, width⟩ :=
+  ⟨off, fit, rfl⟩
 
 set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 1200000 in
 theorem fetched_replay (base : BitVec 64) (s : State) (read : Readable s)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
     (write : Writable s) :
-    FetchTrace base (path (ipv6 s) (quic s)) s (run base (path (ipv6 s) (quic s)) s) := by
+    FetchTrace base (Scope s) (path (ipv6 s) (quic s)) s (run base (path (ipv6 s) (quic s)) s) := by
   have w0 := write 0 8 (by decide)
   have w8 := write 8 1 (by decide)
   have w9a := write 9 4 (by decide)
@@ -1308,15 +1354,23 @@ theorem fetched_replay (base : BitVec 64) (s : State) (read : Readable s)
     path_segments _ _
   rw [topo]
   simp only [run_append]
-  change FetchTrace base _ s (run base returnSites returnState)
+  change FetchTrace base (Scope s) _ s (run base returnSites returnState)
   by_cases ipCase : ipv6 s <;> by_cases quicCase : quic s
   all_goals
-    have ipTrace : FetchTrace base ipSites startState transportState := by
+    have scopeIP : Scope s ⟨true, startState.readReg64 .x2, 1⟩ := by
+      simpa [startState, startEval, Reg.x2, zeroField, BitVec.add_assoc] using (output_scope s 8 1 (by decide))
+    have scopeV4 : Scope s ⟨true, startState.readReg64 .x2 + 1, 4⟩ := by
+      simpa [startState, startEval, Reg.x2, zeroField, BitVec.add_assoc] using (output_scope s 9 4 (by decide))
+    have scopeV6a : Scope s ⟨true, startState.readReg64 .x2 + 1, 8⟩ := by
+      simpa [startState, startEval, Reg.x2, zeroField, BitVec.add_assoc] using (output_scope s 9 8 (by decide))
+    have scopeV6b : Scope s ⟨true, startState.readReg64 .x2 + 9, 8⟩ := by
+      simpa [startState, startEval, Reg.x2, zeroField, BitVec.add_assoc] using (output_scope s 17 8 (by decide))
+    have ipTrace : FetchTrace base (Scope s) ipSites startState transportState := by
       unfold transportState ipSites
       simp only [ipCase, if_true, if_false, Bool.false_eq_true, not_false_eq_true]
       first
-      | exact ip6_trace base startState beforeIP runningIP pcIP (ipv6_eq.mp ipCase) wIP v6w1 v6w2
-      | exact ip4_trace base startState beforeIP runningIP pcIP (fun h => ipCase (ipv6_eq.mpr h)) wIP v4w
+      | exact ip6_trace base startState beforeIP runningIP pcIP (ipv6_eq.mp ipCase) wIP v6w1 v6w2 scopeIP scopeV6a scopeV6b
+      | exact ip4_trace base startState beforeIP runningIP pcIP (fun h => ipCase (ipv6_eq.mpr h)) wIP v4w scopeIP scopeV4
     have ipEval := by
       first
       | exact ip6_effect base startState (ipv6_eq.mp ipCase) wIP v6w1 v6w2
@@ -1342,16 +1396,24 @@ theorem fetched_replay (base : BitVec 64) (s : State) (read : Readable s)
           write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w14
       | simpa [transportEval, startState, startEval, Reg.x2, zeroField, ipMem,
           write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w26
-    have protocolTrace : FetchTrace base transportSites transportState portState := by
+    have scopeTransport : Scope s ⟨true, transportState.readReg64 .x2, 1⟩ := by
+      first
+      | simpa [transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 13 1 (by decide))
+      | simpa [transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 25 1 (by decide))
+    have scopeTransportNext : Scope s ⟨true, transportState.readReg64 .x2 + 1, 1⟩ := by
+      first
+      | simpa [transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 14 1 (by decide))
+      | simpa [transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 26 1 (by decide))
+    have protocolTrace : FetchTrace base (Scope s) transportSites transportState portState := by
       unfold portState transportSites
       simp only [quicCase, if_true, if_false, Bool.false_eq_true, not_false_eq_true]
       first
       | exact udp_trace base transportState ipTrace.final_image transportRunning
           transportPC (by rw [transportSelector]; exact selector_eq.mp quicCase)
-          transportPermission transportNext
+          transportPermission transportNext scopeTransport scopeTransportNext
       | exact tcp_trace base transportState ipTrace.final_image transportRunning
           transportPC (by rw [transportSelector]; exact Classical.byContradiction (fun h => quicCase (selector_eq.mpr h)))
-          transportPermission
+          transportPermission scopeTransport
     have protocolEval := by
       first
       | exact udp_effect base transportState (by rw [transportSelector]; exact selector_eq.mp quicCase)
@@ -1383,13 +1445,25 @@ theorem fetched_replay (base : BitVec 64) (s : State) (read : Readable s)
           write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w27
       | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, ipMem,
           write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w28
-    have bodyTrace := port_trace base portState protocolTrace.final_image portRunning portPC portFirst portSecond
+    have scopePortFirst : Scope s ⟨true, portState.readReg64 .x2, 1⟩ := by
+      first
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 14 1 (by decide))
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 15 1 (by decide))
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 26 1 (by decide))
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 27 1 (by decide))
+    have scopePortSecond : Scope s ⟨true, portState.readReg64 .x2 + 1, 1⟩ := by
+      first
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 15 1 (by decide))
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 16 1 (by decide))
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 27 1 (by decide))
+      | simpa [portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 28 1 (by decide))
+    have bodyTrace := port_trace base portState protocolTrace.final_image portRunning portPC portFirst portSecond scopePortFirst scopePortSecond
     have endEval := port_effect base portState portFirst portSecond
     have endPC : endState.pc = base + 112 := by simp [endState, endEval, portPC, BitVec.add_assoc]
     have endRunning : endState.status = .Running := by simp [endState, endEval, portRunning]
     have endSelector : endState.readReg64 .x6 = s.mem.read64 (s.readReg64 .x1) := by
       simp [endState, endEval, portEval, transportSelector, Reg.x6]
-    have tailTrace : FetchTrace base endSites endState returnState := by
+    have tailTrace : FetchTrace base (Scope s) endSites endState returnState := by
       unfold returnState endSites
       simp only [quicCase, if_true, if_false, Bool.false_eq_true, not_false_eq_true]
       first
@@ -1406,6 +1480,12 @@ theorem fetched_replay (base : BitVec 64) (s : State) (read : Readable s)
               zeroField, ipMem, write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w18
           | simpa [endState, endEval, portEval, transportEval, startState, startEval, Reg.x2,
               zeroField, ipMem, write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w30
+        · first
+          | simpa [endState, endEval, portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 17 1 (by decide))
+          | simpa [endState, endEval, portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 29 1 (by decide))
+        · first
+          | simpa [endState, endEval, portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 18 1 (by decide))
+          | simpa [endState, endEval, portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem] using (output_scope s 30 1 (by decide))
       | exact end_tcp_trace base endState bodyTrace.final_image endRunning endPC
     have tailEval := by
       first
@@ -1431,17 +1511,19 @@ theorem fetched_replay (base : BitVec 64) (s : State) (read : Readable s)
     have retGrant : returnState.mem.canWrite (returnState.readReg64 .x0) 8 = true := by
       simpa [retEval, endState, endEval, portEval, transportEval, startState, startEval, Reg.x0, Reg.x2,
         zeroField, ipMem, write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc] using w0'
-    have retTrace := return_trace base returnState tailTrace.final_image retRunning retPC retGrant
+    have scopeResult : Scope s ⟨true, returnState.readReg64 .x0, 8⟩ := by
+      simpa [retEval, endState, endEval, portEval, transportEval, startState, startEval, Reg.x2, zeroField, BitVec.add_assoc, ipMem, Reg.x0] using (output_scope s 0 8 (by decide))
+    have retTrace := return_trace base returnState tailTrace.final_image retRunning retPC retGrant scopeResult
     exact trace_append (trace_append (trace_append (trace_append
       (trace_append startTrace ipTrace) protocolTrace) bodyTrace) tailTrace) retTrace
 
-theorem fetchTrace_until_return {base caller : BitVec 64} {sites : List Nat} {s final : State}
-    (trace : FetchTrace base sites s final)
+theorem fetchTrace_until_return {scope : Access → Prop} {base caller : BitVec 64} {sites : List Nat} {s final : State}
+    (trace : FetchTrace base scope sites s final)
     (returnSeparate : ∀ i : Fin image.length, base + offset i ≠ caller) :
     StepsUntil (program base) (fun state => state.pc = caller) s final := by
   induction trace with
   | done s _ => exact .refl s
-  | @next i rest s final within running pc loaded tail ih =>
+  | @next i rest s final within running pc loaded access tail ih =>
     refine .step (by rw [pc]; exact returnSeparate ⟨i, within⟩) ?_ ih
     apply Step.exec running
     rw [pc]
@@ -1456,11 +1538,11 @@ theorem public_path (s t : State) (family : ipv6 s = ipv6 t) (transport : quic s
     path (ipv6 s) (quic s) = path (ipv6 t) (quic t) := by
   rw [family, transport]
 
-theorem FetchTrace.result {base : BitVec 64} {sites : List Nat} {s final : State}
-    (trace : FetchTrace base sites s final) : final = run base sites s := by
+theorem FetchTrace.result {scope : Access → Prop} {base : BitVec 64} {sites : List Nat} {s final : State}
+    (trace : FetchTrace base scope sites s final) : final = run base sites s := by
   induction trace with
   | done => rfl
-  | next _ _ _ _ _ ih => exact ih
+  | next _ _ _ _ _ _ ih => exact ih
 
 /-- The inspected image returns for every readable record and writable fixed output. -/
 theorem baseline (base : BitVec 64) (s : State) (read : Readable s)
@@ -1476,7 +1558,7 @@ theorem baseline (base : BitVec 64) (s : State) (read : Readable s)
       (∀ r, r ∉ clobbered → final.readReg64 r = s.readReg64 r) ∧
       ambient final = ambient s ∧
       ∃ sites, sites.length ≤ 32 ∧ sites = path (ipv6 s) (quic s) ∧
-        FetchTrace base sites s final := by
+        FetchTrace base (Scope s) sites s final := by
   let final := run base (path (ipv6 s) (quic s)) s
   have trace := fetched_replay base s read loaded running entry write
   obtain ⟨mem, pc, value, sp, status, saved, context⟩ := replay_effect base s read write

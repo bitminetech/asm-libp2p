@@ -4,6 +4,36 @@ namespace Libp2p.Observed.ARM64
 
 open Arm64
 
+structure Access where
+  write : Bool
+  address : BitVec 64
+  width : Nat
+
+def accesses (s : State) : Instr → List Access
+  | .ldr .W64 .X64 false _ (.Offset r off) => [⟨false, s.readReg64 r + off, 8⟩]
+  | .ldp .W64 false _ _ (.Offset r off) =>
+      [⟨false, s.readReg64 r + off, 8⟩, ⟨false, s.readReg64 r + off + 8, 8⟩]
+  | .stp .W64 _ _ (.Offset r off) =>
+      [⟨true, s.readReg64 r + off, 8⟩, ⟨true, s.readReg64 r + off + 8, 8⟩]
+  | .stp .W64 _ _ (.PostIndex r _) => [⟨true, s.readReg64 r, 8⟩, ⟨true, s.readReg64 r + 8, 8⟩]
+  | .str .X64 _ (.Offset r off) => [⟨true, s.readReg64 r + off, 8⟩]
+  | .str .W32 _ (.PostIndex r _) => [⟨true, s.readReg64 r, 4⟩]
+  | .str .B8 _ (.PostIndex r _) => [⟨true, s.readReg64 r, 1⟩]
+  | _ => []
+
+def Grant (s : State) (entry : Access) : Prop :=
+  if entry.write then s.mem.canWrite entry.address entry.width = true
+  else s.mem.canRead entry.address entry.width = true
+
+def Granted (s : State) (inst : Instr) : Prop := ∀ access ∈ accesses s inst, Grant s access
+
+def Access.At (base : BitVec 64) (capacity : Nat) (access : Access) : Prop :=
+  ∃ off, off + access.width ≤ capacity ∧ access.address = base + BitVec.ofNat 64 off
+
+def Scope (entry : State) (access : Access) : Prop :=
+  if access.write then access.At (entry.readReg64 .x2) 32
+  else access.At (entry.readReg64 .x0) 32 ∨ access.At (entry.readReg64 .x1) 8
+
 def image : List (BitVec 32) :=
   [0xf9400026, 0xf9400003, 0xf9400407, 0xa9412408, 0xaa0203e0, 0xa900fc1f,
    0xf9000c1f, 0x91002002, 0xf100187f, 0x540000a0, 0x52800084, 0x38001444,
