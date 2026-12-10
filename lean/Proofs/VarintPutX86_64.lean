@@ -489,4 +489,60 @@ theorem preserve_image_writeN {base : Val} {m : Mem} (loaded : ImageLoaded base 
   have inImage : i < image.length := by simpa using hi
   rw [writeN_frame m p (base + BitVec.ofNat 64 i) v n (apart i inImage)]
 
+theorem Runs.append {base : Val} {s t u : Cpu} {a b : Nat}
+    (first : Runs base a s t) (second : Runs base b t u) : Runs base (a + b) s u := by
+  induction first with
+  | refl => simpa using second
+  | step running fetched rest ih =>
+    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using (Runs.step running fetched (ih second))
+
+set_option maxHeartbeats 1000000 in
+/-- Replay the four setup instructions assuming both cleared images stay loaded. -/
+theorem enter_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loaded1 : ImageLoaded base (s.mem.writeSize .q (s.regs.rsi + 8) 0))
+    (loaded2 : ImageLoaded base ((s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0)) :
+    Runs base 4 s (enter s) := by
+  let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
+  have loadedInput := load_effect s running
+  change a.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi} ∧
+    a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at loadedInput
+  let b := step ⟨.mov .q (.mem {base := some .rsi, disp := 8}) (.imm 0), 8⟩ a
+  have first := clear_effect a loadedInput.2.2.2 8
+  change b.mem = a.mem.writeSize .q (a.regs.rsi + 8) 0 ∧ b.rip = a.rip + 8#64 ∧
+    b.regs = a.regs ∧ b.ms = none at first
+  let c := step ⟨.mov .q (.mem {base := some .rsi, disp := 16}) (.imm 0), 8⟩ b
+  have second := clear_effect b first.2.2.2 16
+  change c.mem = b.mem.writeSize .q (b.regs.rsi + 16) 0 ∧ c.rip = b.rip + 8#64 ∧
+    c.regs = b.regs ∧ c.ms = none at second
+  have f0 : fetch base s = some ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ := by
+    exact fetch_site base s 0 (by decide) loaded (by simpa [offsets] using entry)
+  have address1 : a.rip = base + BitVec.ofNat 64 offsets[1] := by
+    simpa only [offsets, List.getElem_cons_succ, List.getElem_cons_zero, entry] using loadedInput.2.1
+  have live1 : ImageLoaded base a.mem := (congrArg (ImageLoaded base) loadedInput.2.2.1).mpr loaded
+  have f1' := fetch_site base a 1 (by decide) live1 address1
+  have f1 : fetch base a = some ⟨.mov .q (.mem {base := some .rsi, disp := 8}) (.imm 0), 8⟩ := by
+    exact f1'
+  have address2 : b.rip = base + BitVec.ofNat 64 offsets[2] := by
+    simp only [offsets, List.getElem_cons_succ, List.getElem_cons_zero,
+      first.2.1, loadedInput.2.1, entry, BitVec.add_assoc]
+    rfl
+  have live2 : ImageLoaded base b.mem := by
+    simpa only [first.1, loadedInput.1, loadedInput.2.2.1] using loaded1
+  have f2' := fetch_site base b 2 (by decide) live2 address2
+  have f2 : fetch base b = some ⟨.mov .q (.mem {base := some .rsi, disp := 16}) (.imm 0), 8⟩ := by
+    exact f2'
+  have address3 : c.rip = base + BitVec.ofNat 64 offsets[3] := by
+    simp only [offsets, List.getElem_cons_succ, List.getElem_cons_zero,
+      second.2.1, first.2.1, loadedInput.2.1, entry, BitVec.add_assoc]
+    rfl
+  have live3 : ImageLoaded base c.mem := by
+    simpa only [second.1, first.1, first.2.2.1, loadedInput.1, loadedInput.2.2.1] using loaded2
+  have f3' := fetch_site base c 3 (by decide) live3 address3
+  have f3 : fetch base c = some ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ := by
+    exact f3'
+  change Runs base 4 s (step ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ c)
+  exact .step running f0 (.step loadedInput.2.2.2 f1 (.step first.2.2.2 f2
+    (.step second.2.2.2 f3 (.refl _))))
+
 end Libp2p.VarintPut.X86_64
