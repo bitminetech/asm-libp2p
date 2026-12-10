@@ -106,6 +106,8 @@ def main():
 
         for module in [*modules, "Requirements.Observed", expected]:
             compile_module(module, args.trusted / "lean")
+        subprocess.run(run_lean + ["--run",
+            str(args.trusted / "tests/verification/observed/CheckExpected.lean"), expected], check=True)
         candidate_root = work / "candidate"
         candidate_source = candidate_root / module_source(proof)
         candidate_source.parent.mkdir(parents=True)

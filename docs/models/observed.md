@@ -24,7 +24,8 @@ wire format](../reference/identify.md#function-libp2p_observed).
   clobber list. The [scheduling proof](../../lean/Proofs/ObservedARM64Locality.lean)
   checks disjoint peer byte stores at every instruction boundary. Its entry
   assumptions include executable image bytes, readable inputs, a writable
-  output, and a return address outside the function.
+  output, and a return address outside the function. The public trace theorem
+  covers the ordered data access addresses and widths.
 - [x86-64 model](../../lean/Models/ObservedX86_64.lean) and
   [x86-64 proof](../../lean/Proofs/ObservedX86_64.lean).
   The model checks the finite instruction decoder against the inspected image.
@@ -34,14 +35,18 @@ wire format](../reference/identify.md#function-libp2p_observed).
   entry assumptions include canonical control targets and separation of the
   output from the image and saved return word. The
   [scheduling proof](../../lean/Proofs/ObservedX86_64Locality.lean) preserves the
-  first return and reference result under disjoint peer byte stores.
+  first return and reference result under disjoint peer byte stores. The public
+  trace theorem covers the ordered data access addresses and widths, including
+  the stack read for return.
 - [RISC-V model](../../lean/Models/ObservedRISCV64.lean). The model connects the
   linked byte encodings to the pinned Sail decoder. The [fetch and retirement
   bridge](../../lean/Proofs/ObservedRISCV64.lean) binds each site to live memory
   and the Sail instruction handler. The
   [function proof](../../lean/Proofs/ObservedRISCV64Output.lean) proves bounded
   first return and the status, frame and exact 32 bytes. Finite schedules use
-  ordinary physical writes outside the fetched and borrowed regions.
+  ordinary physical writes outside the fetched and borrowed regions. The
+  public trace theorem covers the executed instruction path. Equality of
+  ordered effective data addresses on RISC-V remains open.
 - The [linked-image checker](../../tests/verify/observed_linked_image.py) checks
   exact symbol bytes for the seven targets and also compares all 44 x86-64
   instruction forms against the linked runner disassembly.
