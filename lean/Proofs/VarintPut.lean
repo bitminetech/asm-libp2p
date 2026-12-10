@@ -42,4 +42,16 @@ theorem final_store (value : BitVec 64) (h : value < 128) :
     (value.extractLsb' 0 8).zeroExtend 64 = value := by
   bv_decide
 
+/-- The continued machine byte agrees with EthLib's radix-128 byte formula. -/
+theorem continued_store_ethlib (value : BitVec 64) :
+    ((value ||| 128).truncate 8) = BitVec.ofNat 8 (value.toNat % 128 + 128) := by
+  have bits : ((value ||| 128).truncate 8) = (((value % 128) + 128).truncate 8) := by
+    bv_decide
+  apply BitVec.eq_of_toNat_eq
+  rw [bits]
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_add, BitVec.toNat_umod, BitVec.toNat_ofNat]
+  change ((value.toNat % 128 + 128) % (2^64)) % (2^8) =
+    (value.toNat % 128 + 128) % (2^8)
+  omega
+
 end Libp2p.VarintPut

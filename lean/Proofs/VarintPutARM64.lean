@@ -1,4 +1,5 @@
 import Models.VarintPutARM64
+import Proofs.VarintPut
 import Std.Tactic
 
 namespace Libp2p.VarintPut.ARM64
@@ -149,5 +150,15 @@ theorem iteration_effect (base : BitVec 64) (s : State)
     exact ⟨rfl, rfl, rfl, retPC _, rfl, rfl⟩
   · simpa [compared, State.readReg64, State.writeReg64, State.setPState, State.advancePC,
       State.setPC, RegFile.read, RegFile.write] using writable
+
+/-- The byte of a continuing ARM64 iteration is the EthLib continuation
+    byte for the value held at the loop head. -/
+theorem iteration_byte_ethlib (base : BitVec 64) (s : State)
+    (more : 128 ≤ (s.readReg64 .x2).toNat)
+    (writable : s.mem.canWrite (s.readReg64 .x3) 1 = true) :
+    (iteration base s).mem = s.mem.write8 (s.readReg64 .x3)
+      (BitVec.ofNat 8 ((s.readReg64 .x2).toNat % 128 + 128)) := by
+  rw [← Libp2p.VarintPut.continued_store_ethlib]
+  exact (iteration_effect base s more writable).1
 
 end Libp2p.VarintPut.ARM64
