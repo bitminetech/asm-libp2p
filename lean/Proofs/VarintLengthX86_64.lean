@@ -112,6 +112,46 @@ def iteration (s : Cpu) : Cpu :=
    ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩, ⟨.un .inc .q (.reg .rax), 3⟩,
    ⟨.jmp (.rel (-18)), 2⟩].foldl (fun state instruction => step instruction state) s
 
+/-- A continuing loop iteration consists of five fetched instructions. -/
+theorem iteration_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (atLoop : s.rip = base + 8#64)
+    (continued : 128 ≤ s.regs.rdx.toNat)
+    (exitTarget : canonical (s.rip + 18#64) = true) :
+    Runs base 5 s (iteration s) := by
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have branchTarget : canonical (a.rip + 11#64) = true := by
+    simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 branchTarget
+  have flagFalse : a.flags.cf = false := by simp [compared.2.2.2.2, show ¬ s.regs.rdx.toNat < 128 by omega]
+  simp only [flagFalse, Bool.false_eq_true, if_false] at branch
+  let b := step ⟨.jcc .b 9, 2⟩ a
+  change b.rip = a.rip + 2#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have shifted := shift_effect b branch.2.2.2
+  let c := step ⟨.shift .shr .q (.reg .rdx) (.imm8 7), 4⟩ b
+  change c.regs = { b.regs with rdx := b.regs.rdx >>> 7 } ∧ c.rip = b.rip + 4#64 ∧ c.mem = b.mem ∧ c.ms = none at shifted
+  have incremented := increment_effect c shifted.2.2.2
+  let d := step ⟨.un .inc .q (.reg .rax), 3⟩ c
+  change d.regs = { c.regs with rax := c.regs.rax + 1 } ∧ d.rip = c.rip + 3#64 ∧ d.mem = c.mem ∧ d.ms = none at incremented
+  have liveA : ImageLoaded base a.mem := (congrArg (ImageLoaded base) compared.2.2.1).mpr loaded
+  have liveB : ImageLoaded base b.mem := (congrArg (ImageLoaded base) branch.2.2.1).mpr liveA
+  have liveC : ImageLoaded base c.mem := (congrArg (ImageLoaded base) shifted.2.2.1).mpr liveB
+  have liveD : ImageLoaded base d.mem := (congrArg (ImageLoaded base) incremented.2.2.1).mpr liveC
+  have pcA : a.rip = base + BitVec.ofNat 64 offsets[3] := by simp [compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have pcB : b.rip = base + BitVec.ofNat 64 offsets[4] := by simp [branch.1, compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have pcC : c.rip = base + BitVec.ofNat 64 offsets[5] := by simp [shifted.2.1, branch.1, compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have pcD : d.rip = base + BitVec.ofNat 64 offsets[6] := by simp [incremented.2.1, shifted.2.1, branch.1, compared.2.1, atLoop, offsets, BitVec.add_assoc]
+  have f2 := fetch_site base s 2 (by decide) loaded (by simpa [offsets] using atLoop)
+  have f3 := fetch_site base a 3 (by decide) liveA pcA
+  have f4 := fetch_site base b 4 (by decide) liveB pcB
+  have f5 := fetch_site base c 5 (by decide) liveC pcC
+  have f6 := fetch_site base d 6 (by decide) liveD pcD
+  change Runs base 5 s (step ⟨.jmp (.rel (-18)), 2⟩ d)
+  exact .step running f2 (.step compared.2.2.2.1 f3 (.step branch.2.2.2 f4
+    (.step shifted.2.2.2 f5 (.step incremented.2.2.2 f6 (.refl _)))))
+
 theorem iteration_effect (s : Cpu) (running : s.ms = none)
     (continued : 128 ≤ s.regs.rdx.toNat)
     (loopTarget : canonical s.rip = true)
