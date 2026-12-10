@@ -246,6 +246,27 @@ theorem live_retires_deterministic {base : Val} {n : Nat} {s t u : Cpu}
       subst eqInst
       rfl
 
+/-- Every 14-step live execution has the EthLib result. -/
+theorem every_live_invocation_refines {base : Val} {s t : Cpu}
+    (running : s.ms = none) (pc : s.rip = base)
+    (loaded : ImageLoaded base s.mem)
+    (codeApart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (stackApart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (retired : LiveRetires base 14 s t) :
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = writeBytes s.mem s.regs.r8
+      ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec) := by
+  obtain ⟨u, execution, result⟩ := live_invocation_refines running pc loaded codeApart stackApart target
+  have eq := live_retires_deterministic retired execution
+  simpa [eq] using result
+
 /-- At every fetched boundary, the modeled instruction address depends only
 on the public code base, even when the input values differ. This statement
 covers control flow; data-access traces require a separate model. -/
