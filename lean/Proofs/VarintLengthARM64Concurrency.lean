@@ -65,6 +65,52 @@ theorem read64_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
   change (m.write8 a b).cells (p + 7#64) = m.cells (p + 7#64) at h7
   simp only [Memory.read64, Memory.read8]
   rw [h0, h1, h2, h3, h4, h5, h6, h7]
+def patchState (s : State) (a : BitVec 64) (b : BitVec 8) : State :=
+  s.setMem (s.mem.write8 a b)
+
+theorem write8_perm (m : Memory) (p a : BitVec 64) (b : BitVec 8) :
+    (m.write8 p b).perm a = m.perm a := by
+  by_cases eq : a = p
+  · subst a
+    simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+    cases m.cells p with
+    | none => rfl
+    | some cell =>
+      obtain ⟨permission, byte⟩ := cell
+      cases permission <;> rfl
+  · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+
+theorem write8_allPerm (m : Memory) (a p : BitVec 64) (b : BitVec 8)
+    (perm : Option Perm → Bool) (n : Nat) :
+    (m.write8 a b).allPerm perm p n = m.allPerm perm p n := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih => simp only [Memory.allPerm, write8_perm, ih]
+
+theorem fetch_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (stable : ∀ j : Fin 4, s.pc + BitVec.ofNat 64 j.val ≠ a) :
+    (program base).fetchMem (patchState s a b).mem (patchState s a b).pc =
+      (program base).fetchMem s.mem s.pc := by
+  have cell (j : Fin 4) : (s.mem.write8 a b).cells (s.pc + BitVec.ofNat 64 j.val) =
+      s.mem.cells (s.pc + BitVec.ofNat 64 j.val) := by simp [Memory.write8, stable j]
+  have h0 := cell 0
+  have h1 := cell 1
+  have h2 := cell 2
+  have h3 := cell 3
+  change (s.mem.write8 a b).cells (s.pc + 0#64) = s.mem.cells (s.pc + 0#64) at h0
+  change (s.mem.write8 a b).cells (s.pc + 1#64) = s.mem.cells (s.pc + 1#64) at h1
+  change (s.mem.write8 a b).cells (s.pc + 2#64) = s.mem.cells (s.pc + 2#64) at h2
+  change (s.mem.write8 a b).cells (s.pc + 3#64) = s.mem.cells (s.pc + 3#64) at h3
+  change (program base).fetchMem (s.mem.write8 a b) s.pc = _
+  simp only [Program.fetchMem, Memory.canExec, write8_allPerm, Memory.read32, Memory.read8,
+    h0, h1, h2, h3]
+
+def accessGranted (s : State) (inst : Instr) : Prop :=
+  match inst with
+  | .ldr _ _ _ _ mode => s.mem.canRead (evalAddrMode s mode).1 8 = true
+  | .str _ _ mode => s.mem.canWrite (evalAddrMode s mode).1 8 = true
+  | _ => True
+
 /-- Disjoint outputs commute, including their permission metadata. -/
 theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
     (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :
