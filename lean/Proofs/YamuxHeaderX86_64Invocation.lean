@@ -131,4 +131,41 @@ theorem storeFields_effect (s : Cpu) (running : s.ms = none) :
   · rw [m8, m7, m6, m5, m4, m3, m2, m1, m0]
     simp [r6, r5, r4, r3, r2, r1, r0, flagWord, idWord, lengthWord, Flags.rotResult]
 
+def outputMemory (s : Cpu) : Mem :=
+  let pre := loadInputs s
+  ((((pre.mem.writeSize .b pre.regs.r8 0).writeSize .b (pre.regs.r8 + 1) (Value.trunc .b pre.regs.r9)).writeSize .w
+    (pre.regs.r8 + 2) (Value.trunc .w (flagWord pre))).writeSize .d
+    (pre.regs.r8 + 4) (Value.trunc .d (idWord pre))).writeSize .d
+    (pre.regs.r8 + 8) (Value.trunc .d (lengthWord pre))
+
+def executeCall (s : Cpu) : Cpu := step ⟨.ret, 1⟩ (storeFields (loadInputs s))
+
+theorem executeCall_effect (s : Cpu) (running : s.ms = none)
+    (target : canonical ((outputMemory s).readSize .q s.regs.rsp) = true) :
+    let t := executeCall s
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = (outputMemory s).readSize .q s.regs.rsp ∧
+    t.mem = outputMemory s ∧ t.ms = none := by
+  let pre := loadInputs s
+  obtain ⟨lr, _, lm, lx⟩ := loadInputs_effect s running
+  obtain ⟨sr, _, sx, sm⟩ := storeFields_effect pre lx
+  have memory : (storeFields pre).mem = outputMemory s := by
+    exact sm
+  have stack : (storeFields pre).regs.rsp = s.regs.rsp := by
+    rw [sr, lr]
+  have valid : canonical ((storeFields pre).mem.readSize .q (storeFields pre).regs.rsp) = true := by
+    rw [memory, stack]
+    exact target
+  obtain ⟨rip, mem, regs, status⟩ := return_effect (storeFields pre) sx valid
+  change (step ⟨.ret, 1⟩ (storeFields pre)).regs.rax = 0 ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).regs.rsp = s.regs.rsp + 8 ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).rip = (outputMemory s).readSize .q s.regs.rsp ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).mem = outputMemory s ∧
+    (step ⟨.ret, 1⟩ (storeFields pre)).ms = none
+  refine ⟨?_, ?_, ?_, ?_, status⟩
+  · rw [regs, sr]
+  · rw [regs, stack]
+  · rw [rip, memory, stack]
+  · rw [mem, memory]
+
 end Libp2p.YamuxHeader.X86_64
