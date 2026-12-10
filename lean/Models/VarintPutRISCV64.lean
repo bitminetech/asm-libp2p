@@ -35,4 +35,21 @@ theorem decode_input (m : Machine)
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, compressed, ↓reduceIte]
   rfl
 
+private theorem decode_register (word : BitVec 5) (m : Machine) :
+    (encdec_reg_backwards word).run m = .ok (.Regidx (Sail.BitVec.extractLsb word 4 0)) m := rfl
+
+private theorem pause_enabled (m : Machine) : (currentlyEnabled .Ext_Zihintpause).run m = .ok true m := by
+  simp only [currentlyEnabled, hartSupports, run_pure]
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 60000000 in
+/-- The two fixed-width zero stores in the function prologue. -/
+theorem decode_clear (m : Machine)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m) :
+    (encdec_backwards 0x0005b423).run m = .ok (.STORE (8, .Regidx 0, .Regidx 11, 8)) m ∧
+    (encdec_backwards 0x0005b823).run m = .ok (.STORE (16, .Regidx 0, .Regidx 11, 8)) m := by
+  constructor <;> unfold encdec_backwards <;>
+    simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, pause_enabled, landingPads, ↓reduceIte]
+  all_goals rfl
+
 end Libp2p.VarintPut.RISCV64
