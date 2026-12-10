@@ -485,4 +485,207 @@ theorem load_fetched_3 {mapping : LinuxMapping} {s : Machine} {base : Address} (
   apply write_step image even compressed landing 3 atPC word lower higher .x28 value (by decide)
   exact execute_load_13 (prepared base 3 s) value read
 
+theorem store_fetched_4 {mapping : LinuxMapping} {s written : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 4))
+    (word : OrdinaryRead mapping s (sitePC base 4) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 4) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 4 + 2#64) 2 (.InstructionFetch ()))
+    (write : (vmem_write (.Regidx 14) 0#64 1 (0#8) (.Store .Data) false false false).run (prepared base 4 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 4)) :
+    Replay base s [siteAt 4] (put written .PC (sequentialTarget base 4)) := by
+  apply fetched_step image even compressed landing (show siteAt 4 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_0 (prepared base 4 s) written write
+  · exact next
+
+theorem store_fetched_5 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 5))
+    (word : OrdinaryRead mapping s (sitePC base 5) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 5) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 5 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 5 s).regs.get? .x5 = some value)
+    (write : (vmem_write (.Regidx 14) 1#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 5 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 5)) :
+    Replay base s [siteAt 5] (put written .PC (sequentialTarget base 5)) := by
+  apply fetched_step image even compressed landing (show siteAt 5 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_1 (prepared base 5 s) written value known write
+  · exact next
+
+theorem store_fetched_7 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 7))
+    (word : OrdinaryRead mapping s (sitePC base 7) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 7) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 7 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 7 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 2#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 7 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 7)) :
+    Replay base s [siteAt 7] (put written .PC (sequentialTarget base 7)) := by
+  apply fetched_step image even compressed landing (show siteAt 7 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_2 (prepared base 7 s) written value known write
+  · exact next
+
+theorem store_fetched_8 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 8))
+    (word : OrdinaryRead mapping s (sitePC base 8) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 8) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 8 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 8 s).regs.get? .x6 = some value)
+    (write : (vmem_write (.Regidx 14) 3#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 8 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 8)) :
+    Replay base s [siteAt 8] (put written .PC (sequentialTarget base 8)) := by
+  apply fetched_step image even compressed landing (show siteAt 8 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_3 (prepared base 8 s) written value known write
+  · exact next
+
+theorem store_fetched_10 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 10))
+    (word : OrdinaryRead mapping s (sitePC base 10) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 10) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 10 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 10 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 4#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 10 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 10)) :
+    Replay base s [siteAt 10] (put written .PC (sequentialTarget base 10)) := by
+  apply fetched_step image even compressed landing (show siteAt 10 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_4 (prepared base 10 s) written value known write
+  · exact next
+
+theorem store_fetched_12 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 12))
+    (word : OrdinaryRead mapping s (sitePC base 12) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 12) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 12 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 12 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 5#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 12 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 12)) :
+    Replay base s [siteAt 12] (put written .PC (sequentialTarget base 12)) := by
+  apply fetched_step image even compressed landing (show siteAt 12 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_5 (prepared base 12 s) written value known write
+  · exact next
+
+theorem store_fetched_14 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 14))
+    (word : OrdinaryRead mapping s (sitePC base 14) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 14) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 14 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 14 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 6#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 14 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 14)) :
+    Replay base s [siteAt 14] (put written .PC (sequentialTarget base 14)) := by
+  apply fetched_step image even compressed landing (show siteAt 14 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_6 (prepared base 14 s) written value known write
+  · exact next
+
+theorem store_fetched_15 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 15))
+    (word : OrdinaryRead mapping s (sitePC base 15) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 15) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 15 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 15 s).regs.get? .x7 = some value)
+    (write : (vmem_write (.Regidx 14) 7#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 15 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 15)) :
+    Replay base s [siteAt 15] (put written .PC (sequentialTarget base 15)) := by
+  apply fetched_step image even compressed landing (show siteAt 15 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_7 (prepared base 15 s) written value known write
+  · exact next
+
+theorem store_fetched_17 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 17))
+    (word : OrdinaryRead mapping s (sitePC base 17) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 17) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 17 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 17 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 8#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 17 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 17)) :
+    Replay base s [siteAt 17] (put written .PC (sequentialTarget base 17)) := by
+  apply fetched_step image even compressed landing (show siteAt 17 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_8 (prepared base 17 s) written value known write
+  · exact next
+
+theorem store_fetched_19 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 19))
+    (word : OrdinaryRead mapping s (sitePC base 19) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 19) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 19 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 19 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 9#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 19 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 19)) :
+    Replay base s [siteAt 19] (put written .PC (sequentialTarget base 19)) := by
+  apply fetched_step image even compressed landing (show siteAt 19 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_9 (prepared base 19 s) written value known write
+  · exact next
+
+theorem store_fetched_21 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 21))
+    (word : OrdinaryRead mapping s (sitePC base 21) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 21) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 21 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 21 s).regs.get? .x29 = some value)
+    (write : (vmem_write (.Regidx 14) 10#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 21 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 21)) :
+    Replay base s [siteAt 21] (put written .PC (sequentialTarget base 21)) := by
+  apply fetched_step image even compressed landing (show siteAt 21 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_10 (prepared base 21 s) written value known write
+  · exact next
+
+theorem store_fetched_22 {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 22))
+    (word : OrdinaryRead mapping s (sitePC base 22) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 22) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 22 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 22 s).regs.get? .x28 = some value)
+    (write : (vmem_write (.Regidx 14) 11#64 1 (value.truncate 8) (.Store .Data) false false false).run (prepared base 22 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 22)) :
+    Replay base s [siteAt 22] (put written .PC (sequentialTarget base 22)) := by
+  apply fetched_step image even compressed landing (show siteAt 22 ∈ sites from List.getElem_mem (by decide)) atPC word lower higher
+  · exact execute_store_byte_11 (prepared base 22 s) written value known write
+  · exact next
+
 end Libp2p.YamuxHeader.RISCV64
