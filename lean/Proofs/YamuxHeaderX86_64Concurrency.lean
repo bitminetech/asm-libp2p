@@ -6,7 +6,7 @@ set_option linter.unnecessarySimpa false
 
 namespace Libp2p.YamuxHeader.X86_64
 open X86
-open Libp2p.VarintLength.X86_64 (ReadEq RelatedPatch readEq_patch write_commute writeN_commute may_readN)
+open Libp2p.VarintLength.X86_64 (ReadEq RelatedPatch readEq_patch write_commute writeN_commute may_readN StateEq applyStateWrites)
 
 /-- Reuse the shared x86 byte-observational memory relation. -/
 theorem yamux_peer_write_commutes {m m' : Mem} {a : Val} {b : BitVec 8}
@@ -470,5 +470,35 @@ theorem indexed_run_patch {base : Val} {start finish : Cpu} {events : List (List
       exact candidate_access_mem s middle.mem site
     refine ⟨step (instructionAt site) middle, ?_, stepped⟩
     simpa only [obs] using IndexedRun.next site replay live mapped nextPC
+
+theorem indexed_run_patches {base : Val} {s t : Cpu} {events : List (List (Bool × Val × Nat))}
+    (run : IndexedRun base s events t) (writes : List (Val × BitVec 8))
+    (code : ∀ w ∈ writes, ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ w.1)
+    (noRead : ∀ w ∈ writes, ∀ e ∈ events, ∀ addr count, (false, addr, count) ∈ e →
+      ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ w.1)
+    (noWrite : ∀ w ∈ writes, ∀ e ∈ events, ∀ addr count, (true, addr, count) ∈ e →
+      ∀ i, i < count → w.1 ≠ addr + BitVec.ofNat 64 i) :
+    ∃ final, IndexedRun base (applyStateWrites s writes) events final ∧
+      StateEq (applyStateWrites t writes) final := by
+  induction writes generalizing s t with
+  | nil => exact ⟨t, run, Libp2p.VarintLength.X86_64.StateEq.refl t⟩
+  | cons w rest ih =>
+    obtain ⟨middle, replay, relation⟩ := indexed_run_patch run w.1 w.2 (code w (by simp))
+      (noRead w (by simp)) (noWrite w (by simp))
+      ({s with mem := s.mem.write w.1 w.2} : Cpu) ⟨rfl, fun _ => rfl⟩
+    have nextCode : ∀ z ∈ rest, ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ z.1 := by
+      intro z member; exact code z (by simp [member])
+    have nextRead : ∀ z ∈ rest, ∀ e ∈ events, ∀ addr count, (false, addr, count) ∈ e →
+        ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ z.1 := by
+      intro z member; exact noRead z (by simp [member])
+    have nextWrite : ∀ z ∈ rest, ∀ e ∈ events, ∀ addr count, (true, addr, count) ∈ e →
+        ∀ i, i < count → z.1 ≠ addr + BitVec.ofNat 64 i := by
+      intro z member; exact noWrite z (by simp [member])
+    obtain ⟨final, later, same⟩ := ih replay nextCode nextRead nextWrite
+    change IndexedRun base (applyStateWrites {s with mem := s.mem.write w.1 w.2} rest) events final at later
+    have middleEq : StateEq {t with mem := t.mem.write w.1 w.2} middle := relation
+    have finalEq := Libp2p.VarintLength.X86_64.StateEq.trans
+      (Libp2p.VarintLength.X86_64.StateEq.writes middleEq rest) same
+    exact ⟨final, later, finalEq⟩
 
 end Libp2p.YamuxHeader.X86_64
