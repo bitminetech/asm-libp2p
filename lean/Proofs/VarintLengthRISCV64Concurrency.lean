@@ -678,4 +678,11 @@ theorem store_closed {p : Placement} {s : Machine} {base input out : Address}
   simpa only [applyPeerWrites_observe, prepared_peers, patchWord_commute_peers _ _ _ writes apart, put_peers] using run.1
 
 
+theorem ClosedReplay.trans {base : Address} {safe : Address → Prop} {s t u : Machine}
+    {xs ys : List Observation} (left : ClosedReplay base safe s xs t)
+    (right : ClosedReplay base safe t ys u) : ClosedReplay base safe s (xs ++ ys) u := by
+  induction left with
+  | done _ => exact right
+  | next step rest ih => exact .next step (ih right)
+
 end Libp2p.VarintLength.RISCV64
