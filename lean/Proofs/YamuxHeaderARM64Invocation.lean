@@ -30,4 +30,21 @@ theorem invocation_refines {base : BitVec 64} {s : State}
   exact ⟨executeCall base s, executeCall_retires running loaded pc r0 r1 r2 r3 h0 h1 h2 h4 h8 apart,
     executeCall_refines base s r0 r1 r2 r3 h0 h1 h2 h4 h8⟩
 
+/-- The decoded call leaves every byte outside its output unchanged. -/
+theorem executeCall_memory_frame (base : BitVec 64) (s : State) (a : BitVec 64)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true)
+    (outside : ∀ i, i < 12 → a ≠ s.readReg64 .x4 + BitVec.ofNat 64 i) :
+    (executeCall base s).mem.cells a = s.mem.cells a := by
+  obtain ⟨_, _, _, _, memory⟩ := executeCall_effect base s r0 r1 r2 r3 h0 h1 h2 h4 h8
+  rw [memory]
+  exact outputMemory_outside s a outside
+
 end Libp2p.YamuxHeader.ARM64
