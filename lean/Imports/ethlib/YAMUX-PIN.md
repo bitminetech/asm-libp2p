@@ -1,18 +1,14 @@
 # Yamux source pin
 
 The following files are unchanged copies from
-[EthLib@1db5572e8a2fe0b0404741f619511cb9f2a496ef](https://github.com/ethereum/EthLib/tree/1db5572e8a2fe0b0404741f619511cb9f2a496ef).
+[EthLib@24f2ccdaeb9fb79a4af73c794f856c17c84a16db](https://github.com/ethereum/EthLib/tree/24f2ccdaeb9fb79a4af73c794f856c17c84a16db).
 SHA-256 hashes:
 
 ```
-0ef215d06b09251c05a303ca4c6e0715ca88c4a64c58104334ccdaa63217858e  EthLib/Networking/Libp2p/Yamux.lean
-194c3fedfeb3ea122144e086bd7e8e87ea1d8d7be6f28ea4fb6584811328f18f  EthLib/Networking/Encoding/ByteReader.lean
-79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd  EthLib/Base/ByteOrder.lean
-2dfdb04016ba5e7516e3740e99ff9f2238c572e3df3896c851376bf35481984b  EthLib/Base/Bytes.lean
+19843f050691f0c9cfb6f971daa9f11a83c458224723729ccbefe27af6237cd6  EthLib/Networking/Libp2p/Yamux.lean
+911e52f5193eed274fc1e798fc5961e4e897fd4222a77967d32f392375dcfd87  EthLib/Base/ByteOrder.lean
 ```
 
-This revision pins Lean 4.36.0. Its `Bytes.lean` does not compile unchanged
-under Lean 4.29.1 because that toolchain lacks `dite_eq_left` and
-`dite_eq_right`. The full verification project therefore needs a compatible
-pinned toolchain and ISA-model closure before any Yamux `equal` claim can be
-checked.
+These two unchanged modules and the header adapter build under Lean 4.29.1,
+the version used for the shared ISA models. The upstream repository itself
+pins a later Lean version; compatibility here applies to this closure only.

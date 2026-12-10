@@ -1,6 +1,5 @@
 module
 
-public import EthLib.Networking.Encoding.ByteReader
 public import EthLib.Base.ByteOrder
 
 /-!
@@ -10,7 +9,7 @@ yamux carries many streams over one connection, with flow control for each strea
 
 The source is the section Framing of [yamux][yamux].
 
-[yamux]: https://github.com/libp2p/specs/blob/dbb98ec63ed3e371e56151dfea694319ab65ed87/yamux/README.md#framing
+[yamux]: https://github.com/libp2p/specs/blob/1a084b699d9d424ca7027edf350cf4184cd6f5bd/yamux/README.md#framing
 -/
 
 @[expose] public section
@@ -57,7 +56,7 @@ def goAwayInternalError : UInt32 := 2
 inductive Kind where
   /-- Data: the length counts the bytes after the header. -/
   | data
-  /-- A window update: the length is added to the window, or is an error code with RST. -/
+  /-- A window update: the length is added to the window of the stream. -/
   | windowUpdate
   /-- A ping: the length is an opaque value that the reply echoes. -/
   | ping
@@ -162,7 +161,8 @@ def decode (bytes : List UInt8) : Except YamuxError (Frame × List UInt8) := do
   let length := (Base.ByteOrder.ofBE (header.drop 8)).toUInt32
   -- Length Field: a Data frame has that many bytes after the header, and other types none.
   let size := if kind = .data then length.toNat else 0
-  let (body, after) ← Encoding.ByteReader.bytes (.truncated size) size rest
-  return (⟨kind, flags, streamId, length, ⟨body.toArray⟩⟩, after)
+  let body := rest.take size
+  if body.length < size then throw (.truncated size body.length)
+  return (⟨kind, flags, streamId, length, ⟨body.toArray⟩⟩, rest.drop size)
 
 end EthLib.Networking.Libp2p.Yamux

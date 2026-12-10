@@ -515,7 +515,7 @@ address traces, not unmodeled physical side channels.
 
 The reference adapter [`Libp2p.YamuxHeader.fromWords`](../../lean/Reference/YamuxHeader.lean)
 handles all input words. For the four defined frame kinds, its typed header
-is the prefix of the pinned [EthLib frame encoder](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Libp2p/Yamux.lean).
+is the prefix of the pinned [EthLib frame encoder](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Libp2p/Yamux.lean).
 The reference adapter and the assembly implementations have not yet been
 verified against each other.
 
