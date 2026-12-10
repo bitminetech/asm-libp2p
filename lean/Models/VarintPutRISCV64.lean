@@ -153,6 +153,20 @@ def sites : List Site :=
 
 theorem sites_encodings : sites.map Site.encoding = encodings := by decide +kernel
 
+
+/-- Sail's compressed-width classifier reads instructions from the candidate bytes. -/
+def encodingAt (bytes : List (BitVec 8)) (offset : Nat) : Option Encoding := do
+  let lo := (← bytes[offset + 1]?) ++ (← bytes[offset]?)
+  if isRVC lo then
+    return .compressed lo
+  else
+    return .base ((← bytes[offset + 3]?) ++ (← bytes[offset + 2]?) ++ lo)
+
+theorem encoding_at {site : Site} (member : site ∈ sites) :
+    encodingAt (image.map UInt8.toBitVec) site.offset = some site.encoding := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
 theorem decoded_site (m : Machine)
     (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
     (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m)
