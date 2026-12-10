@@ -75,7 +75,7 @@ def validate_checkout(args):
         raise SystemExit('expected checkout must be clean')
     fixed = ['.gitmodules', 'lean', 'lean-toolchain', 'lakefile.toml', 'lake-manifest.json',
              'platform', 'tests/runner', str(CHECKS), str(NONCE), 'docs/reference/noise.md',
-             '.github/workflows/noise-nonce.yml']
+             '.github/workflows/ci.yml']
     except_proofs = [f':(exclude){NONCE}/lean/Proofs/NoiseNonce{isa}Equal.lean' for isa in ARCHITECTURES]
     run(git(args.candidate, 'diff', '--quiet', args.revision, args.commit, '--', *fixed, *except_proofs))
     if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
