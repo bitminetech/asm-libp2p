@@ -37,12 +37,25 @@ def packedSize (p : Params) : BitVec 64 :=
   let aligned := (p.buffer + 7#64) &&& 0xfffffffffffffff8#64
   264#64 + (24#64 + p.capacity) * 16#64 + p.capacity * (32#64 + aligned)
 
+private theorem alignmentMaskBit :
+    ∀ i : Fin 64, (0xfffffffffffffff8#64).getLsbD i.val = decide (3 ≤ i.val) := by
+  decide +kernel
+
 theorem packedSize_eq (p : Params) (validInput : valid p) :
     packedSize p = BitVec.ofNat 64 (contextBytes p.capacity.toNat p.buffer.toNat) := by
   have bufferBound := validInput.2.2.2
   have noWrap : p.buffer.toNat + 7 < 2 ^ 64 := by omega
   have mask (b : BitVec 64) : b &&& 0xfffffffffffffff8#64 = (b >>> 3) <<< 3 := by
-    bv_decide
+    apply BitVec.eq_of_getElem_eq
+    intro i bound
+    have constant : (0xfffffffffffffff8#64)[i] = decide (3 ≤ i) := by
+      simpa only [BitVec.getLsbD_eq_getElem (h := bound)] using alignmentMaskBit ⟨i, bound⟩
+    rw [BitVec.getElem_and, constant, BitVec.getElem_shiftLeft]
+    by_cases large : 3 ≤ i
+    · have indexBound : i - 3 < 64 := by omega
+      rw [← BitVec.getLsbD_eq_getElem (h := indexBound), BitVec.getLsbD_ushiftRight]
+      simp [large, Nat.not_lt.mpr large, BitVec.getLsbD_eq_getElem (h := bound)]
+    · simp [large, Nat.lt_of_not_ge large]
   have round : (p.buffer + 7#64) &&& 0xfffffffffffffff8#64 =
       BitVec.ofNat 64 (8 * ((p.buffer.toNat + 7) / 8)) := by
     rw [mask]

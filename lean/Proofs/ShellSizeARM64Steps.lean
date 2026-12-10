@@ -34,7 +34,14 @@ theorem compare_zero (x y : BitVec 64) : (compareFlags x y).z = (x == y) := by
   change (((1#65 + ((~~~y).setWidth 65 + x.setWidth 65)).setWidth 64 : BitVec 64) == 0) = (x == y)
   rw [BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_add _ _ (by decide)]
   simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65)]
-  bv_decide
+  rw [BitVec.setWidth_not (by decide), BitVec.setWidth_eq]
+  change (1#64 + (~~~y + x) == 0#64) = (x == y)
+  have identity : 1#64 + (~~~y + x) = x - y := calc
+    _ = x + (~~~y + 1#64) := by ac_rfl
+    _ = x - y := by rw [← BitVec.neg_eq_not_add, BitVec.sub_eq_add_neg]
+  rw [identity]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, BitVec.sub_eq_iff_eq_add, BitVec.zero_add]
 
 @[simp] theorem branch_hi (base : BitVec 64) (s : State) (x y d : BitVec 64)
     (flags : s.pstate = compareFlags x y) :

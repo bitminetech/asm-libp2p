@@ -7,12 +7,18 @@ open X86
 
 @[simp] theorem trunc_quad (a : Val) : Value.trunc .q a = a := by
   change a &&& 0xffffffffffffffff#64 = a
-  bv_decide
+  apply BitVec.eq_of_getElem_eq
+  intro i bound
+  have maskBit : ∀ i : Fin 64, (0xffffffffffffffff#64).getLsbD i.val = true := by
+    decide +revert +kernel
+  have constant : (0xffffffffffffffff#64)[i] = true := by
+    simpa only [BitVec.getLsbD_eq_getElem (h := bound)] using maskBit ⟨i, bound⟩
+  simp only [BitVec.getElem_and, constant, Bool.and_true]
 
 theorem imul_low (a b : Val) : (Value.imulPair .q a b).1 = a * b := by
   have signed (x : Val) : Value.sval .q x = x.toInt := by
     rw [BitVec.toInt_eq_msb_cond]
-    have sign : x[63] = x.getMsbD 0 := by bv_decide
+    have sign : x[63] = x.getMsbD 0 := by simp [BitVec.getMsbD, BitVec.getLsbD_eq_getElem]
     simp [Value.sval, Value.uval, Value.msb, Size.signBit, Size.bits, BitVec.msb, sign]
   simp only [Value.imulPair, signed]
   have low (n : Int) : BitVec.ofNat 64 ((n % (2 ^ 128)).toNat % (2 ^ 64)) = BitVec.ofInt 64 n := by
@@ -61,7 +67,9 @@ def compare (s : Cpu) (r : GPR) (value : Val) (width : Nat) : Cpu :=
 
 @[simp] theorem condition_above (f : Flags) (a b : Val) :
     Cc.eval .a (Flags.sub .q a b f) = decide (b.toNat < a.toNat) := by
-  have sub_eq (x y : BitVec 64) : (x - y == 0#64) = (x == y) := by bv_decide
+  have sub_eq (x y : BitVec 64) : (x - y == 0#64) = (x == y) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq, BitVec.sub_eq_iff_eq_add, BitVec.zero_add]
   simp only [Cc.eval, Flags.sub, Flags.fromResult, Flags.subCF, Value.uval, trunc_quad,
     Value.isZero, Flags.subResult]
   change (!decide (a.toNat < b.toNat) && !((a : BitVec 64) - b == 0#64)) = _
