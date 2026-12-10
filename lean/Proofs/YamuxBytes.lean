@@ -6,6 +6,14 @@ namespace Libp2p.YamuxHeader.Bytes
 
 open EthLib.Base
 
+theorem byteAt_eq_extract (word : BitVec 64) (n : Nat) :
+    byteAt word n = word.extractLsb' (8 * n) 8 := by
+  unfold byteAt BitVec.extractLsb'
+  congr 1
+  rw [Nat.shiftRight_eq_div_pow]
+  congr 1
+  rw [show 256 = 2 ^ 8 by decide, ← Nat.pow_mul]
+
 private theorem storeBE_div {word : BitVec 64} (i : Nat) :
     byteAt (BitVec.ofNat 64 (word.toNat / 256)) i =
       byteAt word (i+1) := by
