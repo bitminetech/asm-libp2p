@@ -16,4 +16,33 @@ theorem program_at (base : BitVec 64) (i : Fin 14) :
   rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst i
   all_goals simp [program, Program.at?, offsets, instructions]
 
+/-- Execute a decoded prefix; program lookup is established separately. -/
+def executePrefix (s : Cpu) : Nat → Cpu
+  | 0 => s
+  | n + 1 => step (instructions[n]?.getD ⟨.ret, 1⟩) (executePrefix s n)
+
+def PrefixReady (base : BitVec 64) (s : Cpu) (n : Nat) : Prop :=
+  ∀ k, k < n → (executePrefix s k).ms = none ∧
+    (executePrefix s k).rip = base + BitVec.ofNat 64 (offsets[k]?.getD 0)
+
+theorem replayPrefix {base : BitVec 64} {s : Cpu} {n : Nat}
+    (bound : n ≤ 14) (ready : PrefixReady base s n) :
+    runP (program base) n s = executePrefix s n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have boundN : n < 14 := by omega
+    have prior : PrefixReady base s n := fun k hk => ready k (by omega)
+    obtain ⟨running, pc⟩ := ready n (by omega)
+    rw [runP_add, runP_succ, runP_zero, ih (by omega) prior]
+    have fetched := program_at base ⟨n, boundN⟩
+    have hi : n < instructions.length := by simpa [instructions] using boundN
+    have ho : n < offsets.length := by simpa [offsets] using boundN
+    change (program base).at? (base + BitVec.ofNat 64 (offsets[n]'(ho))) = some (instructions[n]'(hi)) at fetched
+    simp only [List.getElem?_eq_getElem ho, Option.getD_some] at pc
+    simp only [executePrefix, List.getElem?_eq_getElem hi, Option.getD_some]
+    simp only [stepP, Cpu.stopped, running, Option.isSome_none, Bool.false_eq_true, if_false, pc, fetched]
+
+theorem executePrefix_complete (s : Cpu) : executePrefix s 14 = executeCall s := by rfl
+
 end Libp2p.YamuxHeader.X86_64
