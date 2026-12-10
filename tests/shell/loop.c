@@ -356,10 +356,53 @@ static void round_(int number, uint64_t muxers, uint64_t key_a, uint64_t key_b, 
     free_node(&nb);
 }
 
+/* The internal leaf uses the core calling convention on every target. */
+LIBP2P_ABI uint64_t libp2p_shell_entry_probe(const void *context, const uint64_t *handle, uint64_t *offset);
+
+static void check_shell_entry(void) {
+    const libp2p_shell_params configs[] = {{1, 4096}, {7, 4099}};
+    for (size_t i = 0; i < sizeof configs / sizeof configs[0]; ++i) {
+        const libp2p_shell_params *params = &configs[i];
+        const uint64_t entries = 264 + 16 * (24 + params->capacity);
+        const uint64_t stride = 32 + 8 * ((params->buffer + 7) / 8);
+        uint64_t size = 0;
+        if (libp2p_shell_size(params, &size) || size != entries + params->capacity * stride)
+            fail("shell-entry extent");
+        uint64_t *context = calloc(1, size);
+        void *original = malloc(size);
+        if (!context || !original) fail("memory");
+        context[0] = size;
+        if (libp2p_shell_init(params, context)) fail("shell-entry init");
+        memcpy(original, context, size);
+        const uint32_t indexes[] = {0, (uint32_t)params->capacity - 1, (uint32_t)params->capacity, UINT32_MAX};
+        const uint64_t generations[] = {0, 1, UINT32_MAX};
+        for (size_t j = 0; j < sizeof indexes / sizeof indexes[0]; ++j) {
+            const uint64_t expected = indexes[j] < params->capacity ? entries + indexes[j] * stride : 0;
+            for (size_t k = 0; k < sizeof generations / sizeof generations[0]; ++k) {
+                const uint64_t handle = (generations[k] << 32) | indexes[j];
+                uint64_t output[] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};
+                if (libp2p_shell_entry_probe(context, &handle, &output[1]) || output[1] != expected ||
+                    output[0] != UINT64_MAX || output[2] != UINT64_MAX)
+                    fail("shell-entry offset or output frame");
+            }
+        }
+        if (memcmp(original, context, size)) fail("shell-entry context frame");
+        if (libp2p_shell_close(context)) fail("shell-entry close");
+        free(original);
+        free(context);
+    }
+    puts("FUNCTION libp2p_shell_entry PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--entry-only") == 0) {
+        check_shell_entry();
+        return 0;
+    }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only]");
+    check_shell_entry();
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

@@ -426,21 +426,27 @@ FUNCTION libp2p_shell_init
 9:  SLEAVE  0
 END_FUNCTION libp2p_shell_init
 
-/* libp2p_shell_entry(context, handle) -> the entry of the connection slot of the handle, or 0 past the capacity. A leaf. */
+/* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */
 LOCAL_FUNCTION libp2p_shell_entry
     UNWIND_END_PROLOGUE
-    mov     w1, w1
-    ldr     x2, [x0, #LIBP2P_SH_CAPACITY]
-    cmp     x1, x2
+    ldr     x1, [x1]
+    and     x1, x1, #0xffffffff
+    mov     x5, #0
+    ldr     x3, [x0, #LIBP2P_SH_CAPACITY]
+    cmp     x1, x3
     b.hs    8f
-    ldr     x2, [x0, #LIBP2P_SH_ENTRIES]
-    add     x2, x0, x2
-    ldr     x3, [x0, #LIBP2P_SH_STRIDE]
-    madd    x0, x1, x3, x2
-    ret
-8:  mov     x0, #0
+    ldr     x3, [x0, #LIBP2P_SH_ENTRIES]
+    ldr     x4, [x0, #LIBP2P_SH_STRIDE]
+    madd    x5, x1, x4, x3
+8:  str     x5, [x2]
+    mov     x0, #LIBP2P_OK
     ret
 END_FUNCTION libp2p_shell_entry
+
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_entry_probe
+    .set libp2p_shell_entry_probe, libp2p_shell_entry
+.endif
 
 /* ---------------------------------------------------------------- Event list */
 
@@ -817,10 +823,12 @@ FUNCTION libp2p_shell_perform
 
     /* DIAL */
     mov     x0, x19
-    ldr     x1, [x21, #LIBP2P_ACT_CONN]
+    add     x1, x21, #LIBP2P_ACT_CONN
+    add     x2, sp, #96
     bl      libp2p_shell_entry
+    ldr     x0, [sp, #96]
     cbz     x0, 80f
-    mov     x23, x0
+    add     x23, x19, x0
     ldr     x9, [x23, #LIBP2P_SE_STATE]
     cbz     x9, 11f
     ldr     x0, [x23, #LIBP2P_SE_SOCKET]    /* a stale socket in the slot */
@@ -898,10 +906,12 @@ FUNCTION libp2p_shell_perform
     cmp     x9, #LIBP2P_ACTION_REFUSE
     b.eq    24f
     mov     x0, x19
-    ldr     x1, [x21, #LIBP2P_ACT_ADOPT_CONN]
+    add     x1, x21, #LIBP2P_ACT_ADOPT_CONN
+    add     x2, sp, #96
     bl      libp2p_shell_entry
+    ldr     x0, [sp, #96]
     cbz     x0, 24f
-    mov     x23, x0
+    add     x23, x19, x0
     ldr     x9, [x23, #LIBP2P_SE_STATE]
     cbz     x9, 25f
     ldr     x0, [x23, #LIBP2P_SE_SOCKET]
@@ -921,10 +931,12 @@ FUNCTION libp2p_shell_perform
 30: cmp     x9, #LIBP2P_ACTION_SEND
     b.ne    40f
     mov     x0, x19
-    ldr     x1, [x21, #LIBP2P_ACT_CONN]
+    add     x1, x21, #LIBP2P_ACT_CONN
+    add     x2, sp, #96
     bl      libp2p_shell_entry
+    ldr     x0, [sp, #96]
     cbz     x0, 80f
-    mov     x23, x0
+    add     x23, x19, x0
     ldr     x9, [x23, #LIBP2P_SE_STATE]
     cmp     x9, #2
     b.ne    80f
@@ -960,10 +972,12 @@ FUNCTION libp2p_shell_perform
 40: cmp     x9, #LIBP2P_ACTION_CLOSE
     b.ne    50f
     mov     x0, x19
-    ldr     x1, [x21, #LIBP2P_ACT_CONN]
+    add     x1, x21, #LIBP2P_ACT_CONN
+    add     x2, sp, #96
     bl      libp2p_shell_entry
+    ldr     x0, [sp, #96]
     cbz     x0, 80f
-    mov     x23, x0
+    add     x23, x19, x0
     ldr     x9, [x23, #LIBP2P_SE_STATE]
     cbz     x9, 41f
     ldr     x9, [x23, #LIBP2P_SE_HANDLE]

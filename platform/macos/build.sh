@@ -21,6 +21,8 @@ clang --target=$target -I"$root/include" -I"$crypto/include" -I"$quic/include" -
     -c "$root/asm/core/$isa/libp2p.s" -o "$out/libp2p.o"
 clang --target=$target -I"$root/include" -I"$root/platform/macos" \
     -c "$root/asm/shell/macos/$isa/shell.s" -o "$out/shell.o"
+clang --target=$target -Wa,-defsym,LIBP2P_TEST_SHELL_ENTRY=1 -I"$root/include" -I"$root/platform/macos" \
+    -c "$root/asm/shell/macos/$isa/shell.s" -o "$out/shell-test.o"
 rm -f "$out/libasm-libp2p.a"
 llvm-ar --format=darwin rcs "$out/libasm-libp2p.a" "$out/libp2p.o" "$out/shell.o"
 for name in sha256 hmac chacha20 aes x25519 p256 secp256k1 sha512 ed25519; do

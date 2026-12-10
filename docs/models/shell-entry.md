@@ -1,0 +1,15 @@
+# Shell handle lookup
+
+The [shell requirements](../reference/shell.md#function-libp2p_shell_entry) define the lookup and the initialized context layout. [ShellEntry.lean](../../lean/Reference/ShellEntry.lean) defines the reference calculation and [ShellEntryReference.lean](../../lean/Proofs/ShellEntryReference.lean) proves the extent, alignment and generation independence properties. The allocation reserves sixteen bytes per poll position on every target. Linux and macOS fit an eight-byte record inside that reservation, and Windows uses a sixteen-byte record. Every selected slot lies fully within the allocation established by the shell requirements.
+
+The caller supplies an initialized and open context with nonwrapping native extent and stable layout metadata, an aligned handle word, and an aligned exclusive output word. The model reads the initialized capacity, entries and stride and writes one status-independent output word. A positive result locates a full slot but grants no right to use or close a socket. The shell caller reconstructs the native address and applies its existing generation and socket-state checks. An absent slot produces zero and leaves ownership with the caller.
+
+The scalar traces record fetched addresses and accessed locations. The context and buffer addresses, low 32 bits of the handle, layout and caller return address are public. The generation and existing contents of the slot and output word do not select a branch or an address. The routine reaches no OS boundary and performs no resource operation.
+
+## Executable models
+
+- [ARM64 instruction image](../../lean/Models/ShellEntryARM64.lean) and [equal statement](../../lean/Requirements/ShellEntryARM64Equal.lean) for Linux, macOS and Windows.
+- [x86-64 instruction image](../../lean/Models/ShellEntryX86_64.lean) and [equal statement](../../lean/Requirements/ShellEntryX86_64Equal.lean) for Linux, macOS and Windows. The core convention applies on all three targets. The modeled return reads one protected eight-byte return word.
+- [RV64 instruction image](../../lean/Models/ShellEntryRISCV64.lean), [Linux RAM boundary](../../lean/Models/ShellEntryRISCV64Call.lean) and [equal statement](../../lean/Requirements/ShellEntryRISCV64Equal.lean). The instruction fetch proof uses the linked compressed and base encodings and their access granules. Peer writes can fall between any two instructions and must stay outside the fetched code, borrowed data and output bytes.
+
+The timing claims use the scalar model profile, which assumes data-independent latency for the listed integer arithmetic and records generation-independent control flow and addresses. The [receipt workflow](../../.github/workflows/shell-entry-equal.yml) checks the candidate theorem against an independently pinned statement and dependency closure, replays it in a fresh kernel, compares the exact linked instruction bytes, and exercises the corresponding runner. The runner compares the complete context byte-for-byte after lookup and checks guard words around the output.

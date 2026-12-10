@@ -22,6 +22,8 @@ clang --target=$target $march -I"$root/include" -I"$crypto/include" -I"$quic/inc
     -c "$root/asm/core/$isa/libp2p.s" -o "$out/libp2p.o"
 clang --target=$target $march -I"$root/include" -I"$root/platform/windows" \
     -c "$root/asm/shell/windows/$isa/shell.s" -o "$out/shell.o"
+clang --target=$target $march -Wa,-defsym,LIBP2P_TEST_SHELL_ENTRY=1 -I"$root/include" -I"$root/platform/windows" \
+    -c "$root/asm/shell/windows/$isa/shell.s" -o "$out/shell-test.o"
 rm -f "$out/libasm-libp2p.a"
 llvm-ar rcs "$out/libasm-libp2p.a" "$out/libp2p.o" "$out/shell.o"
 deps=""
@@ -38,4 +40,4 @@ deps="$deps $out/quic.o"
     "$root/tests/runner/runner.c" -I"$root/platform/windows" "$root/tests/runner/abi_$isa.s" \
     "$out/libasm-libp2p.a" $deps -o "$out/runner.exe"
 /opt/llvm-mingw/bin/$mingw-clang $march -std=c11 -O2 -Wall -Wextra -Werror -static \
-    "$root/tests/shell/loop.c" "$out/libasm-libp2p.a" $deps -lws2_32 -lbcrypt -o "$out/loop.exe"
+    "$root/tests/shell/loop.c" "$out/shell-test.o" "$out/libasm-libp2p.a" $deps -lws2_32 -lbcrypt -o "$out/loop.exe"

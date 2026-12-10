@@ -45,9 +45,8 @@ globs = ["EthLib.Networking.Libp2p.Yamux", "EthLib.Base.ByteOrder"]
 [[lean_lib]]
 name = "Reference"
 srcDir = "lean"
-# Observed uses the immutable leanp2p sources with its separate compatibility build.
-roots = ["Reference"]
-globs = ["Reference.VarintLength", "Reference.VarintPut", "Reference.YamuxBytes", "Reference.YamuxHeader"]
+# MplexHeader and Observed build their pinned upstream closures in their dedicated checkers.
+globs = ["Reference.ShellEntry", "Reference.ShellSize", "Reference.VarintLength", "Reference.VarintPut", "Reference.YamuxBytes", "Reference.YamuxHeader"]
 
 [[lean_lib]]
 name = "Models"
