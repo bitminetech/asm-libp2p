@@ -325,4 +325,23 @@ theorem reverse32_clean (word : BitVec 64) :
     · by_cases c : i - 8 - 8 < 8
       · simp [a, b, c, bound, show 8+(i-8-8) < 32 by omega, show i < 64 by omega, show 8+(i-8-8) < 64 by omega]
       · simp [a, b, c, bound, show i - 8 - 8 - 8 < 8 by omega, show i < 64 by omega, show i-8-8-8 < 64 by omega, show i-8-8-8 < 32 by omega]
+def expectedBytes (s : State) : List (BitVec 8) :=
+  let typ := s.mem.read64 (s.readReg64 .x0)
+  let flags := s.mem.read64 (s.readReg64 .x1)
+  let ident := s.mem.read64 (s.readReg64 .x2)
+  let length := s.mem.read64 (s.readReg64 .x3)
+  [0, typ.truncate 8, flags.extractLsb' 8 8, flags.extractLsb' 0 8,
+   ident.extractLsb' 24 8, ident.extractLsb' 16 8, ident.extractLsb' 8 8, ident.extractLsb' 0 8,
+   length.extractLsb' 24 8, length.extractLsb' 16 8, length.extractLsb' 8 8, length.extractLsb' 0 8]
+
+theorem extract_clean (word : BitVec 64) (offset : Nat) (bound : offset ≤ 24) :
+    ((word.truncate 32).zeroExtend 64).extractLsb' offset 8 = word.extractLsb' offset 8 := by
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i hi
+  simp only [BitVec.getLsbD_extractLsb', BitVec.truncate, BitVec.zeroExtend, BitVec.getLsbD_setWidth]
+  simp [hi, show offset + i < 32 by omega, show offset + i < 64 by omega]
+
+theorem outputMemory_eq (s : State) :
+    outputMemory s = s.mem.writeBytes (s.readReg64 .x4) (expectedBytes s) := by
+  simp [outputMemory, expectedBytes, store_reversed16, store_reversed32, extract_clean, Memory.writeBytes, BitVec.add_assoc]
 end Libp2p.YamuxHeader.ARM64
