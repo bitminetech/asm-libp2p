@@ -14,7 +14,7 @@ theorem enter {p : Placement} {s : Machine} {base address : Address}
     (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
     (pc : s.regs.get? .PC = some (sitePC base 0)) (addressReg : s.regs.get? .x10 = some address)
     (aligned : address.toNat % 8 = 0) (loan : ∃ r ∈ inputs, Span r address 8) :
-    ∃ t trace, Replay base s trace t ∧ Frame p output s t ∧
+    ∃ t trace, Replay base s trace t ∧ trace.length = 3 ∧ Frame p output s t ∧
       t.regs.get? .x5 = some (mappedBytes (p.view s) address 8) ∧
       t.regs.get? .x6 = some 1#64 ∧ t.regs.get? .x7 = some 128#64 ∧
       t.regs.get? .PC = some (sitePC base 3) ∧ t.mem = s.mem := by
@@ -30,7 +30,7 @@ theorem enter {p : Placement} {s : Machine} {base address : Address}
     simp [s2, s1, writeAdvanced, prepared, put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc]
   obtain ⟨h2, f2⟩ := f1.threshold boundary valid loaded even pc2
   let s3 := writeAdvanced base 2 s2 .x7 128#64
-  refine ⟨s3, _, (h0.trans h1).trans h2, f2, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s3, _, (h0.trans h1).trans h2, by simp, f2, ?_, ?_, ?_, ?_, ?_⟩
   all_goals simp [s3, s2, s1, writeAdvanced, prepared, put, Discv5.RISCV64.LinuxRAM.put, Placement.view,
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
 
@@ -42,7 +42,7 @@ theorem Frame.iteration {p : Placement} {s t : Machine} {base : Address}
     (pc : t.regs.get? .PC = some (sitePC base 3)) (v : t.regs.get? .x5 = some value)
     (c : t.regs.get? .x6 = some count) (threshold : t.regs.get? .x7 = some 128#64)
     (continued : 128 ≤ value.toNat) :
-    ∃ u trace, Replay base t trace u ∧ Frame p output s u ∧
+    ∃ u trace, Replay base t trace u ∧ trace.length = 4 ∧ Frame p output s u ∧
       u.regs.get? .x5 = some (value >>> 7) ∧ u.regs.get? .x6 = some (count + 1#64) ∧
       u.regs.get? .x7 = some 128#64 ∧ u.regs.get? .PC = some (sitePC base 3) ∧ u.mem = t.mem := by
   have notDone : ¬value.toNat < 128 := by omega
@@ -73,7 +73,7 @@ theorem Frame.iteration {p : Placement} {s t : Machine} {base : Address}
       sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
   obtain ⟨h4, f4⟩ := f3.back boundary valid loaded even pc6 alignBack
   let u := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.prepared base 6 t3) .nextPC (sitePC base 6 - 10#64)) .PC (sitePC base 6 - 10#64)
-  refine ⟨u, _, ((h1.trans h2).trans h3).trans h4, f4, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨u, _, ((h1.trans h2).trans h3).trans h4, by simp, f4, ?_, ?_, ?_, ?_, ?_⟩
   all_goals simp [u, t3, t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put,
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width,
     BitVec.sub_eq_add_neg, BitVec.add_assoc, v, c, threshold] <;> decide +kernel
@@ -99,7 +99,7 @@ theorem Frame.finish {p : Placement} {s t : Machine} {base outputAddr target : A
     (outReg : s.regs.get? .x11 = some outputAddr) (linkReg : s.regs.get? .x1 = some target)
     (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
     (inside : Span output outputAddr 8) (done : value.toNat < 128) :
-    ∃ u trace, Replay base t trace u ∧ Frame p output s u ∧
+    ∃ u trace, Replay base t trace u ∧ trace.length = 4 ∧ Frame p output s u ∧
       u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
       u.mem = (Libp2p.VarintLength.RISCV64.patchWord t (p.physical outputAddr) count).mem := by
   have alignBranch : Sail.BitVec.access (sitePC base 3 + 12#64) 0 = 0#1 := by
@@ -134,7 +134,7 @@ theorem Frame.finish {p : Placement} {s t : Machine} {base outputAddr target : A
   obtain ⟨h4, f4⟩ := f3.return_ boundary valid loaded even target pc9 link3 alignedLink
   let u := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put
     (Libp2p.VarintLength.RISCV64.prepared base 9 t3) .nextPC target) .PC target
-  refine ⟨u, _, ((h1.trans h2).trans h3).trans h4, f4, ?_, ?_, ?_⟩
+  refine ⟨u, _, ((h1.trans h2).trans h3).trans h4, by simp, f4, ?_, ?_, ?_⟩
   · simp [u, t3, t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.patchWord, patchByte,
       Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put,
       Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
@@ -157,7 +157,7 @@ theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base outputAddr
     (outReg : s.regs.get? .x11 = some outputAddr) (linkReg : s.regs.get? .x1 = some target)
     (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
     (inside : Span output outputAddr 8) :
-    ∃ u trace, Replay base t trace u ∧ Frame p output s u ∧
+    ∃ u trace, Replay base t trace u ∧ trace.length ≤ 4 * fuel ∧ Frame p output s u ∧
       u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
       u.mem = (Libp2p.VarintLength.RISCV64.patchWord t (p.physical outputAddr)
         (count + BitVec.ofNat 64 (lengthAux value.toNat fuel - 1))).mem := by
@@ -165,12 +165,12 @@ theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base outputAddr
   | zero => omega
   | succ fuel ih =>
     by_cases done : value.toNat < 128
-    · obtain ⟨u, trace, replay, result, status, ret, memory⟩ :=
+    · obtain ⟨u, trace, replay, size, result, status, ret, memory⟩ :=
         frame.finish boundary valid loaded even value count pc v c threshold outReg linkReg alignedOut alignedLink inside done
-      refine ⟨u, trace, replay, result, status, ret, ?_⟩
+      refine ⟨u, trace, replay, by omega, result, status, ret, ?_⟩
       simpa [lengthAux, done] using memory
     · have more : 128 ≤ value.toNat := by omega
-      obtain ⟨next, firstTrace, first, nextFrame, nextV, nextC, nextThreshold, nextPC, nextMem⟩ :=
+      obtain ⟨next, firstTrace, first, firstSize, nextFrame, nextV, nextC, nextThreshold, nextPC, nextMem⟩ :=
         frame.iteration boundary valid loaded even value count pc v c threshold more
       have reduced : (value >>> 7).toNat = value.toNat / 128 := by
         simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
@@ -182,9 +182,9 @@ theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base outputAddr
         rw [reduced]
         apply (Nat.div_lt_iff_lt_mul (by decide : 0 < 128)).2
         simpa [Nat.pow_succ, Nat.mul_comm] using bound
-      obtain ⟨u, tailTrace, tail, finalFrame, status, ret, memory⟩ :=
+      obtain ⟨u, tailTrace, tail, tailSize, finalFrame, status, ret, memory⟩ :=
         ih nextFrame (value >>> 7) (count + 1#64) positiveFuel smaller nextPC nextV nextC nextThreshold
-      refine ⟨u, firstTrace ++ tailTrace, first.trans tail, finalFrame, status, ret, ?_⟩
+      refine ⟨u, firstTrace ++ tailTrace, first.trans tail, by simp [firstSize]; omega, finalFrame, status, ret, ?_⟩
       rw [memory]
       have pos := lengthAux_pos fuel (value.toNat / 128) positiveFuel
       have arith : 1 + lengthAux (value.toNat / 128) fuel - 1 =
@@ -207,7 +207,7 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
     (linkReg : s.regs.get? .x1 = some target) (alignedInput : input.toNat % 8 = 0)
     (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
     (loan : ∃ r ∈ inputs, Span r input 8) (inside : Span output outputAddr 8) :
-    ∃ u trace, Replay base s trace u ∧ Frame p output s u ∧
+    ∃ u trace, Replay base s trace u ∧ trace.length ≤ 43 ∧ Frame p output s u ∧
       u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
       u.mem = (patchWord s (p.physical outputAddr) (BitVec.ofNat 64
         (reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))))).mem := by
@@ -215,12 +215,12 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
   have bound : value.toNat < 128 ^ 10 := by
     have range := value.isLt
     omega
-  obtain ⟨t, headTrace, entryRun, frame, v, c, threshold, loopPC, mem⟩ :=
+  obtain ⟨t, headTrace, entryRun, headSize, frame, v, c, threshold, loopPC, mem⟩ :=
     enter boundary valid loaded even pc inputReg alignedInput loan
-  obtain ⟨u, tail, body, finalFrame, status, ret, result⟩ :=
+  obtain ⟨u, tail, body, tailSize, finalFrame, status, ret, result⟩ :=
     frame.loop 10 boundary valid loaded even value 1#64 (by decide) bound loopPC v c threshold
       outReg linkReg alignedOut alignedLink inside
-  refine ⟨u, headTrace ++ tail, entryRun.trans body, finalFrame, status, ret, ?_⟩
+  refine ⟨u, headTrace ++ tail, entryRun.trans body, by simp [headSize]; omega, finalFrame, status, ret, ?_⟩
   rw [result]
   rw [reference_eq_lengthAux]
   have pos := lengthAux_pos 10 value.toNat (by decide)
