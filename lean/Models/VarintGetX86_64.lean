@@ -86,4 +86,46 @@ theorem fetch_site (base : Val) (s : Cpu) (i : Nat) (endImage : i < offsets.leng
   rw [byteOffset, if_pos member, loaded]
   simpa [getElem!_pos, fit] using Option.some.inj decoded
 
+structure Observation where
+  pc : Val
+  width : Nat
+  read : Option (Val × Nat)
+  write : Option (Val × Nat)
+  deriving DecidableEq
+
+def observe (s : Cpu) (i : Instr) : Observation :=
+  let next := s.rip + BitVec.ofNat 64 i.len
+  match i.op with
+  | .mov width (.reg _) (.mem ea)
+  | .movx _ _ width _ (.mem ea) => ⟨s.rip, i.len, some (ea.addr s next, width.bytes), none⟩
+  | .mov width (.mem ea) _ => ⟨s.rip, i.len, none, some (ea.addr s next, width.bytes)⟩
+  | .ret => ⟨s.rip, i.len, some (s.regs.rsp, 8), none⟩
+  | _ => ⟨s.rip, i.len, none, none⟩
+
+abbrev Site := Fin 35
+
+def stepAt (site : Site) (s : Cpu) : Cpu := step instructions[site.val] s
+
+def eventAt (site : Site) (s : Cpu) : Observation := observe s instructions[site.val]
+
+inductive Run (base : Val) : Cpu → List Observation → Cpu → Prop
+  | done (s : Cpu) : Run base s [] s
+  | next {s final : Cpu} {inst : Instr} {events : List Observation}
+      (running : s.ms = none) (fetched : fetch base s = some inst)
+      (rest : Run base (step inst s) events final) :
+      Run base s (observe s inst :: events) final
+
+def ValidAt (base : Val) (site : Site) (s : Cpu) : Prop :=
+  ImageLoaded base s.mem ∧ s.ms = none ∧ s.rip = base + BitVec.ofNat 64 offsets[site.val]
+
+def ValidPath (base : Val) : List Site → Cpu → Prop
+  | [], _ => True
+  | site :: rest, s => ValidAt base site s ∧ ValidPath base rest (stepAt site s)
+
+def replay : List Site → Cpu → Cpu × List Observation
+  | [], s => (s, [])
+  | site :: rest, s =>
+    let tail := replay rest (stepAt site s)
+    (tail.1, eventAt site s :: tail.2)
+
 end Libp2p.VarintGet.X86_64
