@@ -513,4 +513,36 @@ theorem prepared_peers (base : Address) (site : Fin 10) (s : Machine)
     prepared base site (applyPeerWrites s writes) = applyPeerWrites (prepared base site s) writes := by
   simp only [prepared, put_peers]
 
+/-- The caller permits ordinary peer writes disjoint from code, input and output. -/
+def PeerSafe (p : Placement) (base input out peer : Address) : Prop :=
+  p.ordinary peer ∧
+  (∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer) ∧
+  (∀ i < 8, p.physical (input + BitVec.ofNat 64 i) ≠ peer) ∧
+  (∀ i < 8, peer ≠ p.physical out + BitVec.ofNat 64 i)
+
+theorem peer_context {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (loaded : ImageMapped (p.view s) base) (writes : List (Address × BitVec 8))
+    (safe : ∀ w ∈ writes, PeerSafe p base input out w.1) :
+    Boundary p (applyPeerWrites s writes) base inputs output ∧
+      ImageMapped (p.view (applyPeerWrites s writes)) base ∧
+      mappedBytes (p.view (applyPeerWrites s writes)) input 8 = mappedBytes (p.view s) input 8 := by
+  refine ⟨boundary.rebase (stable_peers p s writes (by intro w hw; exact (safe w hw).1)), ?_, ?_⟩
+  · exact imageMapped_peers p s base writes loaded (by intro w hw; exact (safe w hw).2.1)
+  · exact mappedBytes_peers p s input 8 writes (by intro w hw; exact (safe w hw).2.2.1)
+
+/-- Initialization is local after every permitted peer-write prefix. -/
+theorem initialize_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 1)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 1) s]
+      (writeAdvanced base 1 s .x6 1#64) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).initialize b valid im even (by
+    simpa [applyPeerWrites_regs] using pc)
+  simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
+
 end Libp2p.VarintLength.RISCV64
