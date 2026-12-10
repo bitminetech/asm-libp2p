@@ -184,4 +184,80 @@ theorem store_length_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : B
   rw [commutes]
   rfl
 
+/-- Observation records the actual width of each memory instruction. -/
+abbrev Access := BitVec 64 × Option (BitVec 64 × Nat)
+
+def observe (s : State) (i : Instr) : Access :=
+  (s.pc, match i with
+    | .ldr _ _ _ _ mode => some ((evalAddrMode s mode).1, 8)
+    | .str .B8 _ mode => some ((evalAddrMode s mode).1, 1)
+    | .str .H16 _ mode => some ((evalAddrMode s mode).1, 2)
+    | .str .W32 _ mode => some ((evalAddrMode s mode).1, 4)
+    | _ => none)
+
+def accessGranted (s : State) (i : Instr) : Prop :=
+  match i with
+  | .ldr _ _ _ _ mode => s.mem.canRead (evalAddrMode s mode).1 8 = true
+  | .str .B8 _ mode => s.mem.canWrite (evalAddrMode s mode).1 1 = true
+  | .str .H16 _ mode => s.mem.canWrite (evalAddrMode s mode).1 2 = true
+  | .str .W32 _ mode => s.mem.canWrite (evalAddrMode s mode).1 4 = true
+  | _ => True
+
+/-- Each modeled instruction commutes with a peer byte write outside its
+    actual memory footprint. -/
+theorem instruction_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (inst : Instr) (leaf : inst ∈ instructions) (grant : accessGranted s inst)
+    (apart : ∀ p n, (observe s inst).2 = some (p, n) → ∀ i : Fin n,
+      p + BitVec.ofNat 64 i.val ≠ a) :
+    (program base).evalInst inst (patchState s a b) =
+      patchState ((program base).evalInst inst s) a b := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · apply load_type_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · apply apart (s.readReg64 .x0) 8
+      simp [observe, evalAddrMode]
+  · apply load_flags_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · apply apart (s.readReg64 .x1) 8
+      simp [observe, evalAddrMode]
+  · apply load_id_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · apply apart (s.readReg64 .x2) 8
+      simp [observe, evalAddrMode]
+  · apply load_length_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · apply apart (s.readReg64 .x3) 8
+      simp [observe, evalAddrMode]
+  · apply store_zero_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · intro i equal
+      have separate := apart (s.readReg64 .x4) 1 (by simp [observe, evalAddrMode]) i
+      exact separate equal.symm
+  · apply store_type_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · intro i equal
+      have separate := apart (s.readReg64 .x4 + 1) 1 (by simp [observe, evalAddrMode]) i
+      exact separate equal.symm
+  · exact reverse_flags_patch base s a b
+  · apply store_flags_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · intro i equal
+      have separate := apart (s.readReg64 .x4 + 2) 2 (by simp [observe, evalAddrMode]) i
+      exact separate equal.symm
+  · exact reverse_id_patch base s a b
+  · apply store_id_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · intro i equal
+      have separate := apart (s.readReg64 .x4 + 4) 4 (by simp [observe, evalAddrMode]) i
+      exact separate equal.symm
+  · exact reverse_length_patch base s a b
+  · apply store_length_patch base s a b
+    · simpa [accessGranted, evalAddrMode] using grant
+    · intro i equal
+      have separate := apart (s.readReg64 .x4 + 8) 4 (by simp [observe, evalAddrMode]) i
+      exact separate equal.symm
+  · exact status_patch base s a b
+  · exact return_patch base s a b
+
 end Libp2p.YamuxHeader.ARM64
