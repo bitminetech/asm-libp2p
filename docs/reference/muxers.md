@@ -517,9 +517,10 @@ The reference adapter [`Libp2p.YamuxHeader.fromWords`](../../lean/Reference/Yamu
 handles all input words. For the four defined frame kinds, its typed header
 is the prefix of the pinned [EthLib frame encoder](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Libp2p/Yamux.lean).
 Preliminary ISA-model invocation refinements establish the reference bytes for
-ARM64 and RISC-V; x86-64 uses a candidate instruction mapping whose decoder
-correspondence remains to be established. These are not section 8 `equal`
-claims, which also require independent closure and target artifact validation.
+ARM64, RISC-V and x86-64. The x86-64 proof fetches live bytes using a candidate
+instruction mapping whose decoder correspondence remains to be established.
+These are not section 8 `equal` claims, which also require independent closure
+and target artifact validation.
 
 ### Limits
 
