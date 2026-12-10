@@ -35,3 +35,4 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.ARM64.retires_schedule
 #print axioms Libp2p.VarintPut.RISCV64.Frame.patchWord
 #print axioms Libp2p.VarintPut.RISCV64.fetch_site
+#print axioms Libp2p.VarintPut.RISCV64.fetched_step

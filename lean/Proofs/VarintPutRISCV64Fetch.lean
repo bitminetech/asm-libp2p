@@ -156,4 +156,33 @@ theorem fetch_site {mapping : LinuxMapping} {s : Machine} {base : Address}
 
 
 
+/-- A sequence of actual Sail fetch, decode and retirement steps. -/
+inductive Replay (base : BitVec 64) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : Replay base s [] s
+  | next {before after final : Machine} {tail : List Site} (site : Site)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok site.encoding.fetchResult before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : Replay base after tail final) : Replay base before (site :: tail) final
+
+/-- A mapped fetch and successful scalar handler constitute one Sail replay step. -/
+theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run before = .ok true before)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run before = .ok false before)
+    {site : Site} (listed : site ∈ sites)
+    (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (word : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset + 2#64) 2 (.InstructionFetch ()))
+    (handler : (executeScalar (Libp2p.VarintPut.RISCV64.lower site.instr)).run
+      (put before .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) written)
+    (target : Address) (next : written.regs.get? .nextPC = some target) :
+    Replay base before [site] (put written .PC target) := by
+  refine .next site listed atPC (fetch_site image even compressed listed atPC word lower higher)
+    (decoded_site before compressed landing listed) ?_ (.done _)
+  exact retire_site site _ _ atPC handler next
+
 end Libp2p.VarintPut.RISCV64

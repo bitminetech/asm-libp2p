@@ -37,6 +37,7 @@ EXPECTED = {
     'Libp2p.VarintPut.RISCV64.execute_clear_from_RAM',
     'Libp2p.VarintPut.RISCV64.Frame.patchWord',
     'Libp2p.VarintPut.RISCV64.fetch_site',
+    'Libp2p.VarintPut.RISCV64.fetched_step',
     'Libp2p.VarintPut.RISCV64.execute_store_byte_from_RAM',
 }
 ALLOWED = {'propext', 'Classical.choice', 'Quot.sound'}
