@@ -17,12 +17,21 @@ HERE = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
 CHECKED_MPLEX = "3bcea042b5190e74d13bbb551053438ac692067f"
 INTEGRATED_BASE = "ac752b4ec61dfc63d8e5cbbb54450a8886d1c80d"
+VERIFIED_PBVARINT = "7d82aa64afe4096edd095327e30b57a0fec2cd22"
 PROTOBUF = HERE / "lean/Imports/EthLib/Networking/Encoding/Protobuf.lean"
 PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682"
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"PBVarint{isa}Equal" for isa in ARCHITECTURES)
+# Later type-2 header modules do not supply any earlier theorem or model.
+# Entries may be added but any edits to prior modules still fail the pin check.
+LENGTH_HEADER_ADDITIONS = (
+    "lean/Models/PBHead.lean",
+    "lean/Reference/PBHead.lean",
+    *(f"lean/{directory}/PBHead{isa}Equal.lean"
+      for directory in ("Requirements", "Proofs") for isa in ARCHITECTURES),
+)
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
 
@@ -30,7 +39,9 @@ open Lean
 
 def main (args : List String) : IO Unit := do
   let forbidden := ["Proofs.PBVarintARM64Equal", "Proofs.PBVarintX86_64Equal",
-    "Proofs.PBVarintRISCV64Equal"].map String.toName
+    "Proofs.PBVarintRISCV64Equal", "Models.PBHead", "Reference.PBHead",
+    "Requirements.PBHeadARM64Equal", "Requirements.PBHeadX86_64Equal", "Requirements.PBHeadRISCV64Equal",
+    "Proofs.PBHeadARM64Equal", "Proofs.PBHeadX86_64Equal", "Proofs.PBHeadRISCV64Equal"].map String.toName
   initSearchPath (← findSysroot)
   let roots := args.toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
@@ -91,6 +102,11 @@ def validate(args):
         ".gitmodules", "lean-toolchain", "lakefile.toml", "lake-manifest.json",
         ":(exclude)lean/Models/PBVarint.lean", ":(exclude)lean/Reference/PBVarint.lean",
         *(f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS), *allowed,
+        *(f":(exclude){path}" for path in LENGTH_HEADER_ADDITIONS),
+    ])
+    SHARED["unchanged"](args.trusted, VERIFIED_PBVARINT, args.revision, [
+        ":(glob)lean/*/PBVarint*.lean", str(HERE),
+        f":(exclude){HERE / 'check.py'}",
     ])
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"

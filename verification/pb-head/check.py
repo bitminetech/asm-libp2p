@@ -18,6 +18,7 @@ PB_VARINT = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
 CHECKED_MPLEX = "3bcea042b5190e74d13bbb551053438ac692067f"
 INTEGRATED_BASE = "7d82aa64afe4096edd095327e30b57a0fec2cd22"
+PB_VARINT_COMPAT_SHA256 = "733bd7af70b69471fa2083074c97b18e5eae2098857ceb113bf9efe76340f9a7"
 PROTOBUF = PB_VARINT / "lean/Imports/EthLib/Networking/Encoding/Protobuf.lean"
 PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682"
 CHECKS = Path("tests/verification")
@@ -90,9 +91,13 @@ def validate(args):
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision, [
         "lean", str(MPLEX), str(PB_VARINT), "tests/verification",
         ".gitmodules", "lean-toolchain", "lakefile.toml", "lake-manifest.json",
+        f":(exclude){PB_VARINT / 'check.py'}",
         ":(exclude)lean/Models/PBHead.lean", ":(exclude)lean/Reference/PBHead.lean",
         *(f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS), *allowed,
     ])
+    prior_checker = args.trusted / PB_VARINT / "check.py"
+    if sha256(prior_checker.read_bytes()).hexdigest() != PB_VARINT_COMPAT_SHA256:
+        raise SystemExit("protobuf varint checker differs from the reviewed integration variant")
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
         if (args.trusted / source).exists():
