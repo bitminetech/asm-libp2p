@@ -254,4 +254,40 @@ theorem callTrace_footprint (base : Val) (s : Cpu) (event : Observation)
   · simp only [finishTrace, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl | rfl | rfl <;> simp
 
+/-- An invocation remains valid and retains its exact trace under a peer byte
+write outside code, input, output, and return-slot footprints. -/
+theorem invocation_peer (base : Val) (s final : Cpu) (run : invoke s = some final)
+    (loaded : ImageLoaded base s.mem) (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (codeSeparate : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (a : Val) (b : BitVec 8)
+    (code : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ a)
+    (input : ∀ i < 8, s.regs.rdi + BitVec.ofNat 64 i ≠ a)
+    (stack : ∀ i < 8, s.regs.rsp + BitVec.ofNat 64 i ≠ a)
+    (output : ∀ i < 8, a ≠ s.regs.rsi + BitVec.ofNat 64 i) :
+    ∃ patchedFinal, Retires base {s with mem := s.mem.write a b} (callTrace base s) patchedFinal ∧
+      RelatedPatch final patchedFinal a b := by
+  have trace := invoke_trace base s final run loaded running entry loopTarget exitTarget codeSeparate
+  apply retires_patch trace loaded a b code
+  · intro e member p n write i hi j hj
+    have foot := (callTrace_footprint base s e member).2
+    rcases foot with absent | present
+    · rw [absent] at write; contradiction
+    · rw [present] at write
+      cases write
+      exact codeSeparate i hi j hj
+  · intro e member p n read i hi
+    have foot := (callTrace_footprint base s e member).1
+    rcases foot with absent | here | here
+    · rw [absent] at read; contradiction
+    · rw [here] at read; cases read; exact input i hi
+    · rw [here] at read; cases read; exact stack i hi
+  · intro e member p n write i hi
+    have foot := (callTrace_footprint base s e member).2
+    rcases foot with absent | here
+    · rw [absent] at write; contradiction
+    · rw [here] at write; cases write; exact output i hi
+  · exact ⟨rfl, fun _ => rfl⟩
+
 end Libp2p.VarintLength.X86_64
