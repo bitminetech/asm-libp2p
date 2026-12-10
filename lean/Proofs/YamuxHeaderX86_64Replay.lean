@@ -131,4 +131,27 @@ theorem indexed_invocation_refines_disjoint {base : BitVec 64} {s : Cpu}
   rw [executeCall_runP running pc]
   exact invocation_refines_disjoint s running apart target
 
+/-- Indexed execution preserves ABI callee-saved integer registers. -/
+theorem indexed_callee_saved {base : BitVec 64} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base)
+    (target : canonical ((outputMemory s).readSize .q s.regs.rsp) = true) :
+    let t := runP (program base) 14 s
+    t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
+    t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
+    t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
+    t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi := by
+  rw [executeCall_runP running pc]
+  exact executeCall_callee_saved s running target
+
+/-- Indexed execution does not write any byte outside the output extent. -/
+theorem indexed_memory_frame {base : BitVec 64} {s : Cpu} (a : BitVec 64)
+    (running : s.ms = none) (pc : s.rip = base)
+    (target : canonical ((outputMemory s).readSize .q s.regs.rsp) = true)
+    (outside : ∀ i, i < 12 → a ≠ s.regs.r8 + BitVec.ofNat 64 i) :
+    (runP (program base) 14 s).mem.read a = s.mem.read a := by
+  rw [executeCall_runP running pc]
+  obtain ⟨_, _, _, memory, _⟩ := executeCall_effect s running target
+  rw [memory]
+  exact outputMemory_outside s running a outside
+
 end Libp2p.YamuxHeader.X86_64
