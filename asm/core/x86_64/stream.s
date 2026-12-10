@@ -960,15 +960,19 @@ LOCAL_FUNCTION libp2p_stream_append
 END_FUNCTION libp2p_stream_append
 
 /*
- * libp2p_observed(dst, addr, quic) -> the length of the binary multiaddr of
- * the address: /ip4 (code 4, 4 bytes) or /ip6 (code 41, 16 bytes), then
- * /tcp (code 6, the port big endian), or with quic nonzero /udp (code 273,
- * the port big endian) and /quic-v1 (code 0x01cc). A leaf.
+ * libp2p_observed(addr*, quic*, encoded*) -> status 0.
+ * The output holds the u64 length and 24 bytes of storage. The first length
+ * bytes encode the IP and port, followed by /quic-v1 on QUIC.
  */
 LOCAL_FUNCTION libp2p_observed
     UNWIND_END_PROLOGUE
-    mov     %rdx, %r8
-    mov     %rdi, %rdx
+    mov     (%rsi), %r8
+    mov     %rdi, %rsi
+    mov     %rdx, %rdi
+    movq    $0, 8(%rdi)
+    movq    $0, 16(%rdi)
+    movq    $0, 24(%rdi)
+    add     $8, %rdx
     cmpq    $6, LIBP2P_ADDR_FAMILY(%rsi)
     je      1f
     movb    $4, (%rdx)
@@ -998,11 +1002,13 @@ LOCAL_FUNCTION libp2p_observed
     add     $2, %rdx
     test    %r8, %r8
     jz      5f
-    movb    $0xcc, (%rdx)                   /* 0x01cc as a varint */
+    movb    $0xcd, (%rdx)                   /* 461 (/quic-v1) as a varint */
     movb    $0x03, 1(%rdx)
     add     $2, %rdx
-5:  mov     %rdx, %rax
-    sub     %rdi, %rax
+5:  sub     %rdi, %rdx
+    sub     $8, %rdx
+    mov     %rdx, (%rdi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_observed
 
@@ -1031,10 +1037,12 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_stream_conn
     mov     C_FLAGS(%rax), %rdx
     and     $CF_QUIC, %edx
-    lea     C_ADDR(%rax), %rsi
-    lea     80(%rsp), %rdi
+    mov     %rdx, 112(%rsp)
+    lea     C_ADDR(%rax), %rdi
+    lea     112(%rsp), %rsi
+    lea     80(%rsp), %rdx
     call    libp2p_observed
-    mov     %rax, %r13
+    mov     80(%rsp), %r13
     mov     $1, %edi                        /* the size */
     mov     %r12, %rsi
     call    libp2p_pb_size
@@ -1098,7 +1106,7 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_pb_bytes
     mov     %rax, %rdi
     mov     $4, %esi
-    lea     80(%rsp), %rdx
+    lea     88(%rsp), %rdx
     mov     %r13, %rcx
     call    libp2p_pb_bytes
     mov     %rax, %rdi
