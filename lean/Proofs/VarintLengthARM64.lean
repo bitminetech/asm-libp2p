@@ -1,4 +1,5 @@
 import Models.VarintLengthARM64
+import Std.Tactic.BVDecide
 
 namespace Libp2p.VarintLength.ARM64
 
@@ -82,5 +83,31 @@ theorem zero_effect (base : BitVec 64) (s : State) :
 theorem return_effect (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by
   rfl
+
+/-- Machine-model loop body starting at the compare instruction. -/
+def iteration (base : BitVec 64) (s : State) : State :=
+  [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 16,
+   .bitfield .W64 .UBFM .x2 .x2 7 63, .addSubImm .W64 .ADD .x3 .x3 1 false,
+   .b 0xfffffffffffffff0].foldl (fun state instruction => (program base).evalInst instruction state) s
+
+theorem iteration_effect (base : BitVec 64) (s : State)
+    (continued : 128 ≤ (s.readReg64 .x2).toNat) :
+    let t := iteration base s
+    t.readReg64 .x2 = s.readReg64 .x2 >>> 7 ∧
+    t.readReg64 .x3 = s.readReg64 .x3 + 1 ∧
+    t.readReg64 .x0 = s.readReg64 .x0 ∧ t.readReg64 .x1 = s.readReg64 .x1 ∧
+    t.readReg64 .lr = s.readReg64 .lr ∧ t.mem = s.mem ∧ t.pc = s.pc ∧
+    t.sp = s.sp ∧ t.status = s.status := by
+  unfold iteration
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [compare_effect]
+  have flags : ((s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC).pstate =
+      compareFlags (s.readReg64 .x2) 128 := rfl
+  rw [branch_effect _ _ (s.readReg64 .x2) flags]
+  simp only [show ¬ (s.readReg64 .x2).toNat < 128 by omega, if_false]
+  rw [shift_effect, increment_effect, jump_effect]
+  simp [State.readReg64, State.writeReg64, State.setPState, State.advancePC, State.setPC,
+    RegFile.read, RegFile.write]
+  bv_decide
 
 end Libp2p.VarintLength.ARM64
