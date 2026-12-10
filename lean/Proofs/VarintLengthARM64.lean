@@ -237,4 +237,28 @@ theorem invoke_effect (base : BitVec 64) (s : State)
   · simpa [regs.2.2.2.2.2.1] using sp
   · simpa [regs.2.2.2.2.2.2] using state
 
+/-- Number of instructions evaluated by the fuelled loop, excluding the two
+    entry instructions. The exhausted case performs no further instruction. -/
+def loopInstructionCount (base : BitVec 64) : Nat → State → Nat
+  | 0, _ => 0
+  | fuel + 1, s =>
+    if (s.readReg64 .x2).toNat < 128 then 5
+    else 5 + loopInstructionCount base fuel (iteration base s)
+
+theorem loopInstructionCount_bound (base : BitVec 64) (fuel : Nat) (s : State) :
+    loopInstructionCount base fuel s ≤ 5 * fuel := by
+  induction fuel generalizing s with
+  | zero => simp [loopInstructionCount]
+  | succ fuel ih =>
+    simp only [loopInstructionCount]
+    split
+    · omega
+    · have bound := ih (iteration base s)
+      omega
+
+theorem invoke_instruction_bound (base : BitVec 64) (s : State) :
+    2 + loopInstructionCount base 10 s ≤ 52 := by
+  have bound := loopInstructionCount_bound base 10 s
+  omega
+
 end Libp2p.VarintLength.ARM64
