@@ -1,0 +1,16 @@
+{
+  "libp2p_ns_nonce": {
+    "x86_64": {
+      "instructions": "488b17 4889d1 48c1e120 48890e 48c1ea20 48895608 31c0 c3",
+      "relocations": []
+    },
+    "arm64": {
+      "instructions": "f9400002 d3607c43 f9000023 d360fc42 f9000422 d2800000 d65f03c0",
+      "relocations": []
+    },
+    "riscv64": {
+      "instructions": "00053283 02029313 0065b023 0202d293 0055b423 4501 8082",
+      "relocations": []
+    }
+  }
+}

@@ -121,3 +121,24 @@
     UNWIND_END_EPILOGUE
     ret
 .endm
+
+/* Aligned fixed-size arguments in the caller's frame; copy the wire bytes. */
+.macro VARINT_PUT off
+    sd      a1, \off(sp)
+    sd      a0, (\off + 32)(sp)
+    sd      a4, (\off + 40)(sp)
+    addi    a0, sp, \off
+    addi    a1, sp, (\off + 8)
+    call    libp2p_varint_put
+    ld      a1, (\off + 8)(sp)
+    addi    a2, sp, (\off + 16)
+    ld      a0, (\off + 32)(sp)
+99:
+    lbu     a3, 0(a2)
+    sb      a3, 0(a0)
+    addi    a2, a2, 1
+    addi    a0, a0, 1
+    addi    a1, a1, -1
+    bnez    a1, 99b
+    ld      a4, (\off + 40)(sp)
+.endm

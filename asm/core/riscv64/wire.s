@@ -37,18 +37,26 @@
 
 /* ---------------------------------------------------------------- Varints */
 
-/* libp2p_varint_put(dst, value) -> dst after the varint. A leaf. */
+/* libp2p_varint_put(value, out) -> status; out: length then 16 bytes. */
 LOCAL_FUNCTION libp2p_varint_put
     UNWIND_END_PROLOGUE
-    li      a2, 0x80
-1:  bltu    a1, a2, 2f
-    ori     a3, a1, 0x80
-    sb      a3, 0(a0)
-    addi    a0, a0, 1
-    srli    a1, a1, 7
+    ld      a2, 0(a0)
+    sd      zero, 8(a1)
+    sd      zero, 16(a1)
+    addi    a3, a1, 8
+    li      a4, 0x80
+1:  bltu    a2, a4, 2f
+    ori     a0, a2, 0x80
+    sb      a0, 0(a3)
+    addi    a3, a3, 1
+    srli    a2, a2, 7
     j       1b
-2:  sb      a1, 0(a0)
-    addi    a0, a0, 1
+2:  sb      a2, 0(a3)
+    addi    a3, a3, 1
+    sub     a3, a3, a1
+    addi    a3, a3, -8
+    sd      a3, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_varint_put
 
@@ -178,29 +186,29 @@ END_FUNCTION libp2p_pb_next
 
 /* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
 LOCAL_FUNCTION libp2p_pb_bytes
-    ENTER   0
+    ENTER   48
     mv      s1, a2
     mv      s2, a3
     slli    a1, a1, 3
     ori     a1, a1, 2
-    call    libp2p_varint_put
+    VARINT_PUT 112
     mv      a1, s2
-    call    libp2p_varint_put
+    VARINT_PUT 112
     mv      a1, s1
     mv      a2, s2
     call    libp2p_copy
-    LEAVE   0
+    LEAVE   48
 END_FUNCTION libp2p_pb_bytes
 
 /* libp2p_pb_varint(dst, field, value) -> dst after: the key of field with type 0, then the value. */
 LOCAL_FUNCTION libp2p_pb_varint
-    ENTER   0
+    ENTER   48
     mv      s1, a2
     slli    a1, a1, 3
-    call    libp2p_varint_put
+    VARINT_PUT 112
     mv      a1, s1
-    call    libp2p_varint_put
-    LEAVE   0
+    VARINT_PUT 112
+    LEAVE   48
 END_FUNCTION libp2p_pb_varint
 
 /* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */

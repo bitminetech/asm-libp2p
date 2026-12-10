@@ -87,3 +87,22 @@
     mov     x17, #LIBP2P_BL_FIXED
     str     x17, [\base, #(\off) + 8]
 .endm
+
+/* Aligned fixed-size arguments in the caller's frame; copy the wire bytes. */
+.macro VARINT_PUT off
+    str     x1, [sp, #\off]
+    str     x0, [sp, #(\off + 32)]
+    str     x3, [sp, #(\off + 40)]
+    add     x0, sp, #\off
+    add     x1, sp, #(\off + 8)
+    bl      libp2p_varint_put
+    ldr     x1, [sp, #(\off + 8)]
+    add     x3, sp, #(\off + 16)
+    ldr     x0, [sp, #(\off + 32)]
+99:
+    ldrb    w2, [x3], #1
+    strb    w2, [x0], #1
+    subs    x1, x1, #1
+    b.ne    99b
+    ldr     x3, [sp, #(\off + 40)]
+.endm

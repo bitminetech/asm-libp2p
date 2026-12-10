@@ -522,12 +522,12 @@ END_FUNCTION libp2p_yamux_header
 
 /* libp2p_mplex_header(dst, header, length) -> dst after the two varints. */
 LOCAL_FUNCTION libp2p_mplex_header
-    ENTER   0
+    ENTER   48
     mv      s1, a2
-    call    libp2p_varint_put
+    VARINT_PUT 112
     mv      a1, s1
-    call    libp2p_varint_put
-    LEAVE   0
+    VARINT_PUT 112
+    LEAVE   48
 END_FUNCTION libp2p_mplex_header
 
 /*

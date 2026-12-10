@@ -1,0 +1,32 @@
+# Preliminary lemmas only; this workflow does not assert an equal result.
+name: lean preliminary varint put
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  preliminary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Check pinned EthLib reference sources
+        run: |
+          set -eu
+          for module in Varint Uvarint; do
+            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/ethereum/EthLib/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/$module.lean" -o "$RUNNER_TEMP/$module.lean"
+            cmp "$RUNNER_TEMP/$module.lean" "lean/Imports/ethlib/EthLib/Networking/Encoding/$module.lean"
+          done
+      - uses: leanprover/lean-action@498ce7030982ff0e0cecd98a8f5a7c90615b4e41
+        with:
+          auto-config: false
+          build: true
+          build-args: Proofs.VarintPut Proofs.VarintPutARM64Concurrency Proofs.VarintPutRISCV64Schedule Proofs.VarintPutX86_64Concurrency
+          test: false
+          leanchecker: true
+          leanchecker-args: Proofs.VarintPut Proofs.VarintPutARM64Concurrency Proofs.VarintPutRISCV64Schedule Proofs.VarintPutX86_64Concurrency
+      - name: Audit preliminary lemma axioms
+        run: python3 -I lean/Checks/check-varint-put-axioms.py
