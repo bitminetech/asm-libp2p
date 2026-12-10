@@ -107,4 +107,18 @@ theorem decode_body_compressed (m : Machine)
     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, compressed, ↓reduceIte]
     rfl
 
+/-- Compressed instructions expand to the corresponding scalar semantics. -/
+theorem expand_compressed :
+    execute_C_LD 0 (.Cregidx 2) (.Cregidx 4) = .ExecuteAs (.LOAD (0, .Regidx 10, .Regidx 12, false, 8)) ∧
+    execute_C_ADDI 1 (.Regidx 13) = .ExecuteAs (.ITYPE (1, .Regidx 13, .Regidx 13, .ADDI)) ∧
+    execute_C_SRLI 7 (.Cregidx 4) = .ExecuteAs (.SHIFTIOP (7, .Regidx 12, .Regidx 12, .SRLI)) ∧
+    execute_C_J (-8) = .ExecuteAs (.JAL (-16, .Regidx 0)) ∧
+    execute_C_SUB (.Cregidx 5) (.Cregidx 3) = .ExecuteAs (.RTYPE (.Regidx 11, .Regidx 13, .Regidx 13, .SUB)) ∧
+    execute_C_ADDI (-8) (.Regidx 13) = .ExecuteAs (.ITYPE (-8, .Regidx 13, .Regidx 13, .ADDI)) ∧
+    execute_C_SD 0 (.Cregidx 3) (.Cregidx 5) = .ExecuteAs (.STORE (0, .Regidx 13, .Regidx 11, 8)) ∧
+    execute_C_LI 0 (.Regidx 10) = .ExecuteAs (.ITYPE (0, .Regidx 0, .Regidx 10, .ADDI)) ∧
+    execute_C_JR (.Regidx 1) = .ExecuteAs (.JALR (0, .Regidx 1, .Regidx 0)) := by
+  repeat' constructor
+  all_goals rfl
+
 end Libp2p.VarintPut.RISCV64
