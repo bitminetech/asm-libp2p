@@ -1176,7 +1176,7 @@ END_FUNCTION libp2p_gs_send_graft
  * r13 chunk, X23 backoff.
  */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   16
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, X23(%rsp)
@@ -1214,11 +1214,11 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     %rax, %rdi
     mov     $3, %esi
     mov     X23(%rsp), %rdx
-    call    libp2p_pb_varint
+    PB_VARINT_CALL 48
     mov     %rbx, %rdi
     mov     %r13, %rsi
     call    libp2p_gs_push
-9:  LEAVE   16
+9:  LEAVE   96
 END_FUNCTION libp2p_gs_send_prune
 
 /*

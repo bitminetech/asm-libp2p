@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Bind both local names, the paired writer edges and the protobuf caller adapters."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+
+sys.dont_write_bytecode = True
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+PAIR = runpy.run_path(str(HERE.parent / 'mplex-header/check-linked.py'))
+WRITER = runpy.run_path(str(ROOT / 'tests/verify/varint_put_linked_image.py'))
+ADDRESS = WRITER['linked_address']
+TEXT = WRITER['text_bytes']
+PB = 'libp2p_pb_varint'
+MPLEX = 'libp2p_mplex_header'
+
+# Each signature shifts the raw field by three, writes the two aligned input
+# words, saves the wire cursor and passes the input and output addresses.
+CALLERS = {
+    'libp2p_key_proto': ('libp2p_peer_id', {
+        'x86_64': '48c1e603 4889742420 4889542428 48897c2460 488d7c2420 488d742430',
+        'arm64': '21f07dd3 e10b06a9 e05300f9 e0830191 e1c30191',
+        'riscv64': '8e05 aef8 b2fc 2af9 8818 0c01',
+    }),
+    'libp2p_gs_send_prune': ('libp2p_gs_send_ids', {
+        'x86_64': '48c1e603 4889742430 4889542438 48897c2470 488d7c2430 488d742440',
+        'arm64': '21f07dd3 e10b07a9 e05b00f9 e0c30191 e1030291',
+        'riscv64': '8e05 2ee1 32e5 aae1 0801 0c09',
+    }),
+}
+
+
+def symbol(runner, target, name, nm):
+    ADDRESS.__globals__['SYMBOL'] = name
+    return ADDRESS(runner, target, 1, nm)
+
+
+def mac_alias(runner, address, size):
+    linkmap = runner.with_suffix('.map').read_text()
+    objects = {int(index): path for index, path in re.findall(r'^\[\s*(\d+)\]\s+(.+)$', linkmap, re.M)}
+
+    def entry(name):
+        pattern = (r'^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s+'
+                   + re.escape(name) + r'$')
+        entries = re.findall(pattern, linkmap, re.M)
+        if len(entries) != 1:
+            raise ValueError(f'{name}: expected one text entry in the macOS link map')
+        return tuple(int(item, radix) for item, radix in zip(entries[0], (16, 16, 10)))
+
+    pb, extent, pb_object = entry(PB)
+    mplex, owning_extent, mplex_object = entry(MPLEX)
+    if (pb != address or mplex != pb or extent not in (0, owning_extent) or owning_extent < size
+            or pb_object != mplex_object
+            or not objects.get(pb_object, '').endswith('libasm-libp2p.a(libp2p.o)')):
+        raise ValueError('the two link-map names must share the text extent owned by the core object')
+    return pb
+
+
+def verify(target, build, model, objdump, nm):
+    record = PAIR['verify'](target, build, model, objdump, nm)
+    os_name, isa = target.split('-', 1)
+    runner = build / target / ('runner.exe' if os_name == 'windows' else 'runner')
+    address = record['address']
+    if os_name == 'macos':
+        alias = mac_alias(runner, address, record['image_bytes'])
+    else:
+        alias = symbol(runner, target, PB, nm)
+    if alias != address:
+        raise ValueError('the protobuf name must have the proved paired writer entry address')
+    width = 5 if isa == 'x86_64' else 4
+    edges = {}
+    for name, (following, signatures) in CALLERS.items():
+        start = symbol(runner, target, name, nm)
+        end = symbol(runner, target, following, nm)
+        if not 0 < (end - start) <= 512:
+            raise ValueError(f'{name}: unexpected function bounds')
+        signature = bytes.fromhex(signatures[isa])
+        image = TEXT(runner, start, end - start, objdump)
+        if image.count(signature) != 1:
+            raise ValueError(f'{name}: the caller must contain one exact key adapter')
+        offset = image.index(signature) + len(signature)
+        if PAIR['call_target'](isa, start + offset, image[offset:offset + width]) != alias:
+            raise ValueError(f'{name}: the call after key preparation must reach the protobuf entry')
+        edges[name] = {'call_address': start + offset, 'target': alias}
+    return dict(record, function=PB, alias_of=MPLEX, alias_address=alias, callers=edges)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('target')
+    parser.add_argument('--model', type=Path, required=True)
+    parser.add_argument('--build', type=Path, default=ROOT / 'build')
+    parser.add_argument('--objdump', default='llvm-objdump')
+    parser.add_argument('--nm', default='llvm-nm')
+    args = parser.parse_args()
+    print(json.dumps(verify(args.target, args.build, json.loads(args.model.read_text()),
+                            args.objdump, args.nm), sort_keys=True))
+
+
+if __name__ == '__main__':
+    main()

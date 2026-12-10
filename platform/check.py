@@ -155,13 +155,69 @@ def symbols(obj, macos):
     return defined, undefined
 
 
-def unwind_starts(obj, os_name):
+def coff_unwind_starts(obj, names):
+    """Resolve a local COFF text alias to a single owning unwind record."""
+    unwind = run("llvm-readobj", "--unwind", obj)
+    start_pattern = r"^\s*(?:StartAddress|Function): (\S+) \(0x[0-9A-Fa-f]+\)$"
+    starts = set(re.findall(start_pattern, unwind, re.M))
+    aliases = names.keys() - starts
+    if not aliases:
+        return starts
+
+    # COFF symbol values are section-relative. Compare the section number too
+    # so a same-offset symbol from a different text section cannot match.
+    records = run("llvm-readobj", "--symbols", obj)
+    symbol_pattern = (
+        r"^  Symbol \{\n    Name: (\S+)\n    Value: (\d+)\n"
+        r"    Section: (\S+) \((-?\d+)\)\n"
+        r"    BaseType: [^\n]+\n    ComplexType: (\w+) "
+    )
+    symbols_by_name = {}
+    for name, value, section, number, kind in re.findall(symbol_pattern, records, re.M):
+        symbols_by_name.setdefault(name, []).append(((section, int(number), int(value)), kind))
+
+    owners = {}
+    for record in unwind.split("RuntimeFunction {")[1:]:
+        match = re.search(
+            r"^\s*(?:StartAddress|Function): (\S+)(?: \+0x([0-9A-Fa-f]+))? \(0x[0-9A-Fa-f]+\)$",
+            record, re.M,
+        )
+        if not match:
+            return starts
+        owner, addend = match.groups()
+        entries = symbols_by_name.get(owner, [])
+        if len(entries) != 1:
+            return starts
+        (section, number, value), kind = entries[0]
+        location = section, number, value + int(addend or "0", 16)
+        owners.setdefault(location, []).append((owner, kind, record))
+
+    for alias in aliases:
+        entries = symbols_by_name.get(alias, [])
+        if len(entries) != 1:
+            continue
+        location, _ = entries[0]
+        if not re.fullmatch(r"\.text(?:\$\S+)?", location[0]):
+            continue
+        matches = owners.get(location, [])
+        if len(matches) != 1 or names[alias][0] != location[2] or names[alias][1]:
+            continue
+        owner, kind, record = matches[0]
+        if kind != "Function" or owner not in names or names[owner][0] != location[2]:
+            continue
+        end = re.search(r"^\s*EndAddress: " + re.escape(owner) + r" \+0x([0-9A-Fa-f]+) \(", record, re.M)
+        length = re.search(r"^\s*FunctionLength: (\d+)$", record, re.M)
+        if ((end and int(end[1], 16) > 0 and "UnwindInfo {" in record)
+                or (length and int(length[1]) > 0 and "Fragment: Yes" not in record)):
+            starts.add(alias)
+    return starts
+
+
+def unwind_starts(obj, os_name, names):
     """Where unwind data starts: addresses, and on Windows function names."""
     starts = set()
     if os_name == "windows":
-        # x64 prints StartAddress, ARM64 prints Function. Both name the function.
-        text = run("llvm-readobj", "--unwind", obj)
-        return set(re.findall(r"(?:StartAddress|Function): (\S+) \(", text))
+        return coff_unwind_starts(obj, names)
     frames = run("llvm-objdump", "--dwarf=frames", obj)
     starts |= {int(a, 16) for a in re.findall(r"FDE cie=\S+ pc=([0-9a-f]+)\.\.\.", frames)}
     if os_name == "macos":
@@ -181,7 +237,7 @@ def check_target(os_name, isa, library, roles, deps):
             if os_name != "linux":
                 calls += scan_calls(obj, macos)
             names, imports = symbols(obj, macos)
-            starts = unwind_starts(obj, os_name)
+            starts = unwind_starts(obj, os_name, names)
             for name, (address, _) in sorted(names.items()):
                 if name in defined:
                     fail(target, f"function {name} is in two objects")
