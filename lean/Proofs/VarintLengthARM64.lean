@@ -238,6 +238,46 @@ def finish (base : BitVec 64) (s : State) : State :=
    .str .X64 .x3 (.Offset .x1 0), .moveWide .W64 .MOVZ .x0 0 0,
    .ret .lr].foldl (fun state instruction => (program base).evalInst instruction state) s
 
+/-- The terminating branch, store and return retire from the resident image. -/
+theorem finish_steps {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 8) (done : (s.readReg64 .x2).toNat < 128)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    Steps (program base) s (finish base s) := by
+  let a := (program base).evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
+  let b := (program base).evalInst (.bCond .CC 16) a
+  let c := (program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) b
+  let d := (program base).evalInst (.moveWide .W64 .MOVZ .x0 0 0) c
+  have ea : a = (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC := compare_effect base s
+  have eb : b = a.setPC (a.pc + 16) := by
+    rw [show b = (program base).evalInst (.bCond .CC 16) a from rfl]
+    rw [branch_effect _ _ (s.readReg64 .x2)]
+    · simp [done]
+    · simp [ea, State.advancePC, State.setPState]
+  have writeB : b.mem.canWrite (b.readReg64 .x1) 8 = true := by
+    simpa [eb, ea, State.setPC, State.advancePC, State.setPState, State.readReg64] using writable
+  have ec : c = (b.setMem (b.mem.write64 (b.readReg64 .x1) (b.readReg64 .x3))).advancePC := store_effect base b writeB
+  have ed : d = (c.writeReg64 .x0 0).advancePC := zero_effect base c
+  have imageB : ImageLoaded base b.mem := by simpa [eb, ea, State.setPC, State.advancePC, State.setPState] using loaded
+  have disjointB : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠ b.readReg64 .x1 + BitVec.ofNat 64 k.val := by
+    simpa [eb, ea, State.setPC, State.advancePC, State.setPState, State.readReg64] using disjoint
+  have imageC : ImageLoaded base c.mem := by
+    simpa [ec, State.advancePC, State.setMem] using image_after_write64 (b.readReg64 .x3) imageB disjointB
+  have one := step_instruction loaded running 2 (by simpa using pc)
+  have two := step_instruction (base := base) (s := a) (by simpa [ea, State.advancePC, State.setPState] using loaded)
+    (by simpa [ea, State.advancePC, State.setPState] using running) 3 (by simp [ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+  have three := step_instruction (base := base) (s := b) imageB
+    (by simpa [eb, ea, State.setPC, State.advancePC, State.setPState] using running) 7 (by simp [eb, ea, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+  have four := step_instruction (base := base) (s := c) imageC
+    (by simpa [ec, eb, ea, State.setMem, State.setPC, State.advancePC, State.setPState] using running) 8 (by simp [ec, eb, ea, State.setMem, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+  have five := step_instruction (base := base) (s := d) (by simpa [ed, State.advancePC, State.writeReg64] using imageC)
+    (by simpa [ed, ec, eb, ea, State.writeReg64, State.setMem, State.setPC, State.advancePC, State.setPState] using running) 9 (by simp [ed, ec, eb, ea, State.writeReg64, State.setMem, State.setPC, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+  exact .step one (.step two (.step three (.step four (.step five (.refl _)))))
+
 theorem finish_effect (base : BitVec 64) (s : State)
     (done : (s.readReg64 .x2).toNat < 128)
     (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
