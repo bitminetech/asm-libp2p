@@ -52,7 +52,7 @@ bytes are zero. Length is between 1 and 10 inclusive.
   input, executable code, constants, the callee stack and return address.
 - Preserve the return address and satisfy the core calling convention. On
   x86-64 the entry stack contains a readable return address.
-- Treat `value`, the destination address and the encoded length as public:
+- Treat `value`, both buffer addresses and the encoded length as public:
   loop count, branches and written addresses depend on them. The caller owns
   confidentiality of preparation, invocation timing and use of the result.
 
@@ -87,7 +87,11 @@ which covers all 64-bit values. EthLib's
 uses that encoder; its documented unsigned-varint domain is below 2^63,
 whereas this helper also accepts values needing a tenth byte. The
 [adapter](../../lean/Reference/VarintPut.lean) proves equality to that encoder.
-No machine-code `equal` proof is registered yet.
+ARM64 proof ID `equal` is registered for Armv8.0-A on Linux, Windows and
+macOS with [the expected statement](../../lean/Requirements/VarintPutARM64.lean)
+and theorem `Libp2p.VarintPut.ARM64.equal`. Each target requires an independent
+checkpoint and linked runner record before its verification status changes.
+See [the model and loader boundary](../models/varint-put.md).
 
 ## Function `libp2p_varint_len`
 

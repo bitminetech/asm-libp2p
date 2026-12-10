@@ -19,7 +19,7 @@ for name in sha256 hmac chacha20 aes x25519 p256 secp256k1 sha512 ed25519; do de
 deps="$deps $out/quic.o"
 clang -arch $arch -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
     "$root/tests/runner/runner.c" -I"$root/platform/macos" "$root/tests/runner/abi_$isa.s" \
-    "$out/libasm-libp2p.a" $deps -o "$out/runner"
+    "$out/libasm-libp2p.a" $deps -Wl,-map,"$out/runner.map" -o "$out/runner"
 clang -arch $arch -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
     "$root/tests/shell/loop.c" "$out/libasm-libp2p.a" $deps -o "$out/loop"
 clang -arch $arch -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \

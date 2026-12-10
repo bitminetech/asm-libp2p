@@ -587,6 +587,27 @@ theorem TraceFootprint.append {base : BitVec 64} {data : BitVec 64 → Prop} {xs
   rw [List.mem_append] at h
   exact h.elim (first e) (rest e)
 
+def setupEvents (base input out : BitVec 64) : List Access :=
+  [(base, some (input, 8)), (base + 4, some (out + 8, 16)), (base + 8, none)]
+
+def continuedEvents (base cursor : BitVec 64) : List Access :=
+  [(base + 12, none), (base + 16, none), (base + 20, none),
+   (base + 24, some (cursor, 1)), (base + 28, none), (base + 32, none)]
+
+def terminalEvents (base cursor out : BitVec 64) : List Access :=
+  [(base + 12, none), (base + 16, none), (base + 36, some (cursor, 1)),
+   (base + 40, none), (base + 44, none), (base + 48, some (out, 8)),
+   (base + 52, none), (base + 56, none)]
+
+def loopEvents (base : BitVec 64) : Nat → BitVec 64 → BitVec 64 → BitVec 64 → List Access
+  | 0, _, cursor, out => terminalEvents base cursor out
+  | fuel + 1, value, cursor, out =>
+    if value.toNat < 128 then terminalEvents base cursor out
+    else continuedEvents base cursor ++ loopEvents base fuel (value >>> 7) (cursor + 1) out
+
+def publicEvents (base input out value : BitVec 64) : List Access :=
+  setupEvents base input out ++ loopEvents base 9 value (out + 8) out
+
 theorem enter_retires (base : BitVec 64) (s : State)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
     (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
@@ -597,7 +618,7 @@ theorem enter_retires (base : BitVec 64) (s : State)
     {data : BitVec 64 → Prop}
     (inputData : ∀ i, i < 8 → data (s.readReg64 .x0 + BitVec.ofNat 64 i))
     (clearData : ∀ i, i < 16 → data (s.readReg64 .x1 + 8#64 + BitVec.ofNat 64 i)) :
-    ∃ trace, trace.length = 3 ∧ Retires (program base) trace s (enter base s) ∧ TraceFootprint base data trace := by
+    ∃ trace, trace.length = 3 ∧ Retires (program base) trace s (enter base s) ∧ TraceFootprint base data trace ∧ trace = setupEvents base (s.readReg64 .x0) (s.readReg64 .x1) := by
   let one := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
   let two := (program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one
   let three := (program base).evalInst (.addSubImm .W64 .ADD .x3 .x1 8 false) two
@@ -639,23 +660,24 @@ theorem enter_retires (base : BitVec 64) (s : State)
   have step2 : ObservedStep (program base) two three (observe two (.addSubImm .W64 .ADD .x3 .x1 8 false)) := by
     apply observedAt ⟨2, by decide⟩ (by rwa [twoMem]) twoRun (by simpa using twoPC)
     trivial
-  change ∃ trace, trace.length = 3 ∧ Retires (program base) trace s three ∧ TraceFootprint base data trace
-  refine ⟨_, rfl, .next step0 (.next step1 (.next step2 (.done _))), ?_⟩
-  intro event membership
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at membership
-  rcases membership with rfl | rfl | rfl
-  · refine ⟨⟨0, by decide, by simpa [observe] using entry⟩, ?_⟩
-    intro a n h j hj
-    simp [observe, evalAddrMode] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact inputData j hj
-  · refine ⟨⟨4, by decide, onePC⟩, ?_⟩
-    intro a n h j hj
-    simp [observe, evalAddrMode] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simpa [oneOutput] using clearData j hj
-  · refine ⟨⟨8, by decide, twoPC⟩, ?_⟩
-    simp [observe]
+  change ∃ trace, trace.length = 3 ∧ Retires (program base) trace s three ∧ TraceFootprint base data trace ∧ trace = setupEvents base (s.readReg64 .x0) (s.readReg64 .x1)
+  refine ⟨_, rfl, .next step0 (.next step1 (.next step2 (.done _))), ?_, ?_⟩
+  · intro event membership
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at membership
+    rcases membership with rfl | rfl | rfl
+    · refine ⟨⟨0, by decide, by simpa [observe] using entry⟩, ?_⟩
+      intro a n h j hj
+      simp [observe, evalAddrMode] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact inputData j hj
+    · refine ⟨⟨4, by decide, onePC⟩, ?_⟩
+      intro a n h j hj
+      simp [observe, evalAddrMode] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simpa [oneOutput] using clearData j hj
+    · refine ⟨⟨8, by decide, twoPC⟩, ?_⟩
+      simp [observe]
+  · simp [observe, evalAddrMode, setupEvents, entry, onePC, twoPC, oneOutput]
 
 theorem iteration_retires (base : BitVec 64) (s : State)
     (loaded : HasImage base s.mem) (running : s.status = .Running)
@@ -664,7 +686,7 @@ theorem iteration_retires (base : BitVec 64) (s : State)
     (writable : s.mem.canWrite (s.readReg64 .x3) 1 = true)
     (apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j)
     {data : BitVec 64 → Prop} (byteData : data (s.readReg64 .x3)) :
-    ∃ trace, trace.length = 6 ∧ Retires (program base) trace s (iteration base s) ∧ TraceFootprint base data trace := by
+    ∃ trace, trace.length = 6 ∧ Retires (program base) trace s (iteration base s) ∧ TraceFootprint base data trace ∧ trace = continuedEvents base (s.readReg64 .x3) := by
   let p := program base
   let a := p.evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
   let b := p.evalInst (.bCond .CC 20) a
@@ -719,27 +741,28 @@ theorem iteration_retires (base : BitVec 64) (s : State)
   have s5 : ObservedStep p e f (observe e (.b (-20))) := by
     apply observedAt ⟨8, by decide⟩ (by rwa [eMem]) eRun (by simpa using ePC)
     trivial
-  change ∃ trace, trace.length = 6 ∧ Retires p trace s f ∧ TraceFootprint base data trace
-  refine ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.done _)))))), ?_⟩
-  intro event membership
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at membership
-  rcases membership with rfl | rfl | rfl | rfl | rfl | rfl
-  · refine ⟨⟨12, by decide, head⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨16, by decide, aPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨20, by decide, bPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨24, by decide, cPC⟩, ?_⟩
-    intro a n h j hj
-    simp [observe, evalAddrMode] at h
-    obtain ⟨rfl, rfl⟩ := h
-    have zero : j = 0 := by omega
-    simpa [zero, cCursor] using byteData
-  · refine ⟨⟨28, by decide, dPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨32, by decide, ePC⟩, ?_⟩
-    simp [observe]
+  change ∃ trace, trace.length = 6 ∧ Retires p trace s f ∧ TraceFootprint base data trace ∧ trace = continuedEvents base (s.readReg64 .x3)
+  refine ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.done _)))))), ?_, ?_⟩
+  · intro event membership
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at membership
+    rcases membership with rfl | rfl | rfl | rfl | rfl | rfl
+    · refine ⟨⟨12, by decide, head⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨16, by decide, aPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨20, by decide, bPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨24, by decide, cPC⟩, ?_⟩
+      intro a n h j hj
+      simp [observe, evalAddrMode] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have zero : j = 0 := by omega
+      simpa [zero, cCursor] using byteData
+    · refine ⟨⟨28, by decide, dPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨32, by decide, ePC⟩, ?_⟩
+      simp [observe]
+  · simp [observe, evalAddrMode, continuedEvents, head, aPC, bPC, cPC, dPC, ePC, cCursor]
 
 set_option maxHeartbeats 1000000 in
 theorem finish_retires (base : BitVec 64) (s : State)
@@ -752,7 +775,7 @@ theorem finish_retires (base : BitVec 64) (s : State)
       s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
     {data : BitVec 64 → Prop} (byteData : data (s.readReg64 .x3))
     (lengthData : ∀ i, i < 8 → data (s.readReg64 .x1 + BitVec.ofNat 64 i)) :
-    ∃ trace, trace.length = 8 ∧ Retires (program base) trace s (finish base s) ∧ TraceFootprint base data trace := by
+    ∃ trace, trace.length = 8 ∧ Retires (program base) trace s (finish base s) ∧ TraceFootprint base data trace ∧ trace = terminalEvents base (s.readReg64 .x3) (s.readReg64 .x1) := by
   let p := program base
   let a := p.evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
   let b := p.evalInst (.bCond .CC 20) a
@@ -834,34 +857,35 @@ theorem finish_retires (base : BitVec 64) (s : State)
   have s7 : ObservedStep p g h (observe g (.ret .lr)) := by
     apply observedAt ⟨14, by decide⟩ (by rwa [gMem]) gRun (by simpa using gPC)
     trivial
-  change ∃ trace, trace.length = 8 ∧ Retires p trace s h ∧ TraceFootprint base data trace
-  refine ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.next s6 (.next s7 (.done _)))))))), ?_⟩
-  intro event membership
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at membership
-  rcases membership with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · refine ⟨⟨12, by decide, head⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨16, by decide, aPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨36, by decide, bPC⟩, ?_⟩
-    intro a n h j hj
-    simp [observe, evalAddrMode] at h
-    obtain ⟨rfl, rfl⟩ := h
-    have zero : j = 0 := by omega
-    simpa [zero, bCursor] using byteData
-  · refine ⟨⟨40, by decide, cPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨44, by decide, dPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨48, by decide, ePC⟩, ?_⟩
-    intro a n h j hj
-    simp [observe, evalAddrMode] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simpa [eOutput] using lengthData j hj
-  · refine ⟨⟨52, by decide, fPC⟩, ?_⟩
-    simp [observe]
-  · refine ⟨⟨56, by decide, gPC⟩, ?_⟩
-    simp [observe]
+  change ∃ trace, trace.length = 8 ∧ Retires p trace s h ∧ TraceFootprint base data trace ∧ trace = terminalEvents base (s.readReg64 .x3) (s.readReg64 .x1)
+  refine ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.next s6 (.next s7 (.done _)))))))), ?_, ?_⟩
+  · intro event membership
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at membership
+    rcases membership with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · refine ⟨⟨12, by decide, head⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨16, by decide, aPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨36, by decide, bPC⟩, ?_⟩
+      intro a n h j hj
+      simp [observe, evalAddrMode] at h
+      obtain ⟨rfl, rfl⟩ := h
+      have zero : j = 0 := by omega
+      simpa [zero, bCursor] using byteData
+    · refine ⟨⟨40, by decide, cPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨44, by decide, dPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨48, by decide, ePC⟩, ?_⟩
+      intro a n h j hj
+      simp [observe, evalAddrMode] at h
+      obtain ⟨rfl, rfl⟩ := h
+      simpa [eOutput] using lengthData j hj
+    · refine ⟨⟨52, by decide, fPC⟩, ?_⟩
+      simp [observe]
+    · refine ⟨⟨56, by decide, gPC⟩, ?_⟩
+      simp [observe]
+  · simp [observe, evalAddrMode, terminalEvents, head, aPC, bPC, cPC, dPC, ePC, fPC, gPC, bCursor, eOutput]
 
 private theorem write8_canWrite (m : Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat) :
     (m.write8 p b).canWrite q n = m.canWrite q n := by
@@ -887,7 +911,8 @@ theorem executeLoop_retires (base : BitVec 64) (fuel : Nat) (s : State)
     {data : BitVec 64 → Prop}
     (bytesData : ∀ i, i ≤ fuel → data (s.readReg64 .x3 + BitVec.ofNat 64 i))
     (lengthData : ∀ i, i < 8 → data (s.readReg64 .x1 + BitVec.ofNat 64 i)) :
-    ∃ trace, trace.length ≤ 6 * fuel + 8 ∧ Retires (program base) trace s (executeLoop base fuel s) ∧ TraceFootprint base data trace := by
+    ∃ trace, trace.length ≤ 6 * fuel + 8 ∧ Retires (program base) trace s (executeLoop base fuel s) ∧ TraceFootprint base data trace ∧
+      trace = loopEvents base fuel (s.readReg64 .x2) (s.readReg64 .x3) (s.readReg64 .x1) := by
   induction fuel generalizing s with
   | zero =>
     have last : (s.readReg64 .x2).toNat < 128 := by simpa using enough
@@ -895,16 +920,16 @@ theorem executeLoop_retires (base : BitVec 64) (fuel : Nat) (s : State)
     have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
       intro j hj
       simpa using bytesApart 0 (by omega) j hj
-    obtain ⟨trace, len, run, footprint⟩ := finish_retires base s loaded running head last byte lengthWritable apart lengthApart (by simpa using bytesData 0 (by omega)) lengthData
-    exact ⟨trace, by omega, run, footprint⟩
+    obtain ⟨trace, len, run, footprint, events⟩ := finish_retires base s loaded running head last byte lengthWritable apart lengthApart (by simpa using bytesData 0 (by omega)) lengthData
+    exact ⟨trace, by omega, run, footprint, events⟩
   | succ fuel ih =>
     by_cases last : (s.readReg64 .x2).toNat < 128
     · have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
       have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
         intro j hj
         simpa using bytesApart 0 (by omega) j hj
-      obtain ⟨trace, len, run, footprint⟩ := finish_retires base s loaded running head last byte lengthWritable apart lengthApart (by simpa using bytesData 0 (by omega)) lengthData
-      exact ⟨trace, by omega, by simpa [executeLoop, last] using run, footprint⟩
+      obtain ⟨trace, len, run, footprint, events⟩ := finish_retires base s loaded running head last byte lengthWritable apart lengthApart (by simpa using bytesData 0 (by omega)) lengthData
+      exact ⟨trace, by omega, by simpa [executeLoop, last] using run, footprint, by simpa [loopEvents, last] using events⟩
     · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
       have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
       have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
@@ -914,7 +939,7 @@ theorem executeLoop_retires (base : BitVec 64) (fuel : Nat) (s : State)
       have effect := iteration_effect base s more byte
       rw [hmid] at effect
       obtain ⟨mem, cursor, value, output, link, pc, stack, status⟩ := effect
-      obtain ⟨firstTrace, firstLen, steps, firstFootprint⟩ := iteration_retires base s loaded running head more byte apart (by simpa using bytesData 0 (by omega))
+      obtain ⟨firstTrace, firstLen, steps, firstFootprint, firstEvents⟩ := iteration_retires base s loaded running head more byte apart (by simpa using bytesData 0 (by omega))
       rw [hmid] at steps
       have loaded' : HasImage base mid.mem := by rw [mem]; exact preserve_image_byte loaded apart _
       have running' : mid.status = .Running := by rwa [status]
@@ -946,10 +971,11 @@ theorem executeLoop_retires (base : BitVec 64) (fuel : Nat) (s : State)
         simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm] using h
       have lengthData' : ∀ i, i < 8 → data (mid.readReg64 .x1 + BitVec.ofNat 64 i) := by
         simpa only [output] using lengthData
-      obtain ⟨n, bound, rest, footprint⟩ := ih mid loaded' running' head' enough' bytes' length' apart' lengthApart' bytesData' lengthData'
-      refine ⟨firstTrace ++ n, by simp only [List.length_append]; omega, ?_, firstFootprint.append footprint⟩
-      simp only [executeLoop, last, if_false, hmid]
-      exact Retires.append steps rest
+      obtain ⟨n, bound, rest, footprint, events⟩ := ih mid loaded' running' head' enough' bytes' length' apart' lengthApart' bytesData' lengthData'
+      refine ⟨firstTrace ++ n, by simp only [List.length_append]; omega, ?_, firstFootprint.append footprint, ?_⟩
+      · simp only [executeLoop, last, if_false, hmid]
+        exact Retires.append steps rest
+      · rw [loopEvents, if_neg last, firstEvents, events, value, cursor, output]
 
 private theorem write64_canWrite (m : Memory) (p q : BitVec 64) (v : BitVec 64) (n : Nat) :
     (m.write64 p v).canWrite q n = m.canWrite q n := by
@@ -966,7 +992,8 @@ theorem decoded_execution_retires (base : BitVec 64) (s : State)
     (apart : ∀ i, i < 24 → ∀ j, j < 60 →
       s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
     ∃ trace, trace.length ≤ 65 ∧ Retires (program base) trace s (executeLoop base 9 (enter base s)) ∧
-      TraceFootprint base (fun a => InBuffer (s.readReg64 .x0) 8 a ∨ InBuffer (s.readReg64 .x1) 24 a) trace := by
+      TraceFootprint base (fun a => InBuffer (s.readReg64 .x0) 8 a ∨ InBuffer (s.readReg64 .x1) 24 a) trace ∧
+      trace = publicEvents base (s.readReg64 .x0) (s.readReg64 .x1) (s.mem.read64 (s.readReg64 .x0)) := by
   generalize he : enter base s = entered
   have effect := enter_effect base s readable writeFirst writeSecond
   rw [he] at effect
@@ -978,7 +1005,7 @@ theorem decoded_execution_retires (base : BitVec 64) (s : State)
     Or.inr ⟨i, hi, rfl⟩
   have payloadData (i : Nat) (hi : i < 16) : data (s.readReg64 .x1 + 8#64 + BitVec.ofNat 64 i) := by
     simpa [BitVec.ofNat_add, BitVec.add_assoc] using outputData (8 + i) (by omega)
-  obtain ⟨firstTrace, firstLen, first, firstFootprint⟩ :=
+  obtain ⟨firstTrace, firstLen, first, firstFootprint, firstEvents⟩ :=
     enter_retires base s loaded running entry readable writeFirst writeSecond
       (preserve_image_cleared loaded apart) inputData payloadData
   rw [he] at first
@@ -1005,11 +1032,12 @@ theorem decoded_execution_retires (base : BitVec 64) (s : State)
     intro i hi j hj
     rw [output]
     exact apart i (by omega) j hj
-  obtain ⟨n, bound, rest, restFootprint⟩ := executeLoop_retires base 9 entered loaded' running' head' enough
+  obtain ⟨n, bound, rest, restFootprint, events⟩ := executeLoop_retires base 9 entered loaded' running' head' enough
     bytes' length' bytesApart lengthApart
     (by intro i hi; rw [cursor]; exact payloadData i (by omega))
     (by intro i hi; rw [output]; exact outputData i (by omega))
-  exact ⟨firstTrace ++ n, by simp only [List.length_append]; omega, Retires.append first rest, firstFootprint.append restFootprint⟩
+  refine ⟨firstTrace ++ n, by simp only [List.length_append]; omega, Retires.append first rest, firstFootprint.append restFootprint, ?_⟩
+  rw [publicEvents, firstEvents, events, value, cursor, output]
 
 theorem actual_observed_reference (base : BitVec 64) (s : State)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
@@ -1029,12 +1057,13 @@ theorem actual_observed_reference (base : BitVec 64) (s : State)
       t.mem = (cleared.writeBytes (s.readReg64 .x1 + 8) bytes).write64
         (s.readReg64 .x1) (BitVec.ofNat 64 bytes.length) ∧
       t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status ∧
-      TraceFootprint base (fun a => InBuffer (s.readReg64 .x0) 8 a ∨ InBuffer (s.readReg64 .x1) 24 a) steps := by
-  obtain ⟨steps, bound, run, footprint⟩ := decoded_execution_retires base s loaded running entry
+      TraceFootprint base (fun a => InBuffer (s.readReg64 .x0) 8 a ∨ InBuffer (s.readReg64 .x1) 24 a) steps ∧
+      steps = publicEvents base (s.readReg64 .x0) (s.readReg64 .x1) (s.mem.read64 (s.readReg64 .x0)) := by
+  obtain ⟨steps, bound, run, footprint, publics⟩ := decoded_execution_retires base s loaded running entry
     readable writeFirst writeSecond bytesWritable lengthWritable apart
   obtain ⟨memory, status, ret, stack, running'⟩ := decoded_execution_reference base s readable writeFirst writeSecond
     bytesWritable lengthWritable
-  exact ⟨steps, bound, run, memory, status, ret, stack, running', footprint⟩
+  exact ⟨steps, bound, run, memory, status, ret, stack, running', footprint, publics⟩
 
 theorem actual_scheduled_reference (base : BitVec 64) (s : State)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
@@ -1061,7 +1090,7 @@ theorem actual_scheduled_reference (base : BitVec 64) (s : State)
           ∀ i, i < n → p + BitVec.ofNat 64 i ≠ w.1) →
         Interleaves (program base) steps s (applyStateWrites t slots.flatten)) ∧
       t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
-  obtain ⟨steps, bound, run, memory, status, pc, stack, running', _⟩ :=
+  obtain ⟨steps, bound, run, memory, status, pc, stack, running', _, _⟩ :=
     actual_observed_reference base s loaded running entry readable writeFirst writeSecond
       bytesWritable lengthWritable apart
   refine ⟨steps, bound, run, memory, ?_, status, pc, stack, running'⟩
@@ -1134,6 +1163,87 @@ theorem FirstReturnSchedule.preserves_reg {base stop : BitVec 64} {s t : State} 
     | exec _ _ leaf grant => exact evalInst_preserves_reg base _ _ leaf grant q keep0 keep2 keep3
   | peer _ _ _ _ _ _ ih => exact ih
 
+/-- State outside the declared GPR, flags, PC and memory frame. -/
+def ambient (s : State) : State :=
+  { s with regs := RegFile.empty, pc := 0, pstate := PState.zero, mem := Memory.empty }
+
+private theorem evalInst_preserves_ambient (base : BitVec 64) (s : State) (inst : Instr)
+    (leaf : inst ∈ instructions) (grant : accessGranted s inst) :
+    ambient ((program base).evalInst inst s) = ambient s := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · have readable : s.mem.canRead (s.readReg64 .x0) 8 = true := by simpa [accessGranted, evalAddrMode] using grant
+    rw [eval_load_input _ _ readable]
+    rfl
+  · have grants : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true ∧ s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true := by
+      simpa [accessGranted, evalAddrMode] using grant
+    rw [eval_zero_output _ _ grants.1 grants.2]
+    rfl
+  · rw [eval_output_cursor]
+    rfl
+  · rw [eval_compare_value]
+    rfl
+  · change ambient (if !s.pstate.c then s.setPC (s.pc + 20) else s.advancePC) = _
+    split <;> rfl
+  · rw [eval_continuation_bit]
+    rfl
+  · have writable : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa [accessGranted, evalAddrMode] using grant
+    rw [eval_store_byte _ _ _ writable]
+    rfl
+  · rw [eval_shift_value]
+    rfl
+  · have jump : (program base).evalInst (.b (-20)) s = s.setPC (s.pc + 0xffffffffffffffec#64) := rfl
+    have ambientPC (pc : BitVec 64) : ambient (s.setPC pc) = ambient s := rfl
+    exact (congrArg ambient jump).trans (ambientPC _)
+  · have writable : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa [accessGranted, evalAddrMode] using grant
+    rw [eval_store_byte _ _ _ writable]
+    rfl
+  · rw [eval_sub_gpr]
+    rfl
+  · rw [eval_sub_eight]
+    rfl
+  · have writable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true := by simpa [accessGranted, evalAddrMode] using grant
+    rw [eval_store_length _ _ writable]
+    rfl
+  · rfl
+  · rfl
+
+theorem Retires.preserves_ambient {base : BitVec 64} {s t : State} {events : List Access}
+    (run : Retires (program base) events s t) : ambient t = ambient s := by
+  induction run with
+  | done _ => rfl
+  | next step _ ih =>
+    rw [ih]
+    cases step with
+    | exec _ _ leaf grant => exact evalInst_preserves_ambient base _ _ leaf grant
+
+theorem Retires.toRuns {base : BitVec 64} {s t : State} {events : List Access}
+    (run : Retires (program base) events s t) : Runs (program base) events.length s t := by
+  induction run with
+  | done _ => exact .refl _
+  | next step _ ih =>
+    cases step with
+    | exec running fetched _ _ =>
+      exact .step (.exec running fetched) ih
+
+set_option linter.unusedSimpArgs false in
+private theorem step_deterministic (base : BitVec 64) {initial left right : State}
+    (first : Step (program base) initial left) (second : Step (program base) initial right) :
+    left = right := by
+  have noHooks (pc : BitVec 64) : (program base).externAt? pc = none := rfl
+  cases first <;> cases second <;> simp_all [noHooks]
+
+theorem Runs.deterministic {base : BitVec 64} {s t u : State} {n : Nat}
+    (left : Runs (program base) n s t) (right : Runs (program base) n s u) : t = u := by
+  induction left generalizing u with
+  | refl _ => cases right; rfl
+  | step head _ ih =>
+    cases right with
+    | step other rest =>
+      have same := step_deterministic base head other
+      subst same
+      exact ih rest
+
 theorem actual_first_return_output (base : BitVec 64) (s : State)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
     (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
@@ -1152,6 +1262,7 @@ theorem actual_first_return_output (base : BitVec 64) (s : State)
       (s.readReg64 .x1) (BitVec.ofNat 64 bytes.length)
     let t := executeLoop base 9 (enter base s)
     ∃ steps, steps.length ≤ 65 ∧ Retires (program base) steps s t ∧
+      steps = publicEvents base (s.readReg64 .x0) (s.readReg64 .x1) (s.mem.read64 (s.readReg64 .x0)) ∧
       ∀ slots : List (List (BitVec 64 × BitVec 8)), slots.length = steps.length →
         (∀ w ∈ slots.flatten, ¬ InBuffer base 60 w.1 ∧
           ¬ InBuffer (s.readReg64 .x0) 8 w.1 ∧ ¬ InBuffer (s.readReg64 .x1) 24 w.1) →
@@ -1162,10 +1273,10 @@ theorem actual_first_return_output (base : BitVec 64) (s : State)
         (∀ r, Reg.x0 ≠ r → Reg.x2 ≠ r → Reg.x3 ≠ r → scheduled.readReg64 r = s.readReg64 r) ∧
         ∀ i, i < 24 → scheduled.mem.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i) =
           expected.read8 (s.readReg64 .x1 + BitVec.ofNat 64 i) := by
-  obtain ⟨steps, bound, run, memory, status, ret, stack, running', footprint⟩ :=
+  obtain ⟨steps, bound, run, memory, status, ret, stack, running', footprint, publics⟩ :=
     actual_observed_reference base s loaded running entry readable writeFirst writeSecond
       bytesWritable lengthWritable apart
-  refine ⟨steps, bound, run, ?_⟩
+  refine ⟨steps, bound, run, publics, ?_⟩
   intro slots size allowed
   have outside : ∀ event ∈ steps, event.1 ≠ s.readReg64 .lr := by
     intro event member hit

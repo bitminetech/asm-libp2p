@@ -38,8 +38,33 @@ ARM64 `actual_first_return_output` proves first return under arbitrary finite
 peer writes disjoint from the full public code, input and output extents.
 It observes all 24 output bytes against the reference memory and preserves SP
 and every general-purpose register except x0, x2 and x3.
-Per-target independently pinned closure checks and the remaining ABI and
-concurrency obligations are required before an `equal` claim.
+The ARM64 [expected baseline](../../lean/Requirements/VarintPutARM64.lean)
+binds the same entry contract, reference, 15 instruction words and retirement
+model to the reference, memory, ABI, termination, concurrency, confidentiality,
+timing and effects claims. All three ARM64 targets use the same byte image and
+AAPCS64 leaf convention. The public trace includes instruction addresses and
+data-access addresses and widths. The timing scope is the stated ISA
+instruction model. Cache, speculation and caller invocation timing are
+outside that model.
+
+The loader boundary requires the audited image at the mapped entry address
+with four-byte instruction alignment and executable permissions. The routine
+is local to `libp2p.o`, uses relative in-image branch targets, and returns via
+the caller's aligned link register outside the image. The caller establishes
+ordinary memory permissions and lifetime for the two independent extents.
+The archive checks reject ARM64 object relocations within the image. The
+[linked-image checker](../../tests/verify/varint_put_linked_image.py) records
+the mapped entry, image digest and exact runner digest. macOS uses the linker
+map to locate the local archive member. The extraction trust inventory is
+LLVM `llvm-ar`, `llvm-nm`, `llvm-objdump` and the native macOS linker map,
+plus the pinned build scripts and toolchains.
+
+The [pinned ARM64 workflow](../../.github/workflows/varint-put-arm64-equal.yml)
+uses a separate immutable checkout for the statement and semantic dependencies,
+checks the candidate theorem's type, audits transitive axioms, replays the
+closure in a fresh kernel and checks the actual ARM64 Linux, Windows and macOS
+linked images. x86-64 and RISC-V still require their complete pinned baseline
+proofs before a target verification claim.
 
 ## C QUIC interop investigation
 

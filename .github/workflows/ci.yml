@@ -30,12 +30,17 @@ jobs:
           fi
       - name: Build and check all targets
         run: |
+          set -o pipefail
           docker build -t asm-libp2p-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build platform/build-all.sh
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build tests/runner/varint-put-linux.sh
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_arm64_image.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_x86_image.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_riscv64_image.py
+          for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do
+            docker run --rm --network none -v "$PWD:/src:ro" -w /src asm-libp2p-build \
+              python3 -I tests/verify/varint_put_linked_image.py "$target" | tee "build/$target/varint-put-linked.json"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: build
@@ -122,11 +127,18 @@ jobs:
         run: |
           set -o pipefail
           tests/runner/macos.sh | tee results-macos-${{ matrix.isa }}.txt
+      - name: Check the linked varint writer
+        run: |
+          set -o pipefail
+          python3 -I tests/verify/varint_put_linked_image.py "macos-${{ matrix.isa }}" \
+            --objdump "$(xcrun --find llvm-objdump)" | tee varint-put-linked-macos-${{ matrix.isa }}.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: results-macos-${{ matrix.isa }}
-          path: results-macos-${{ matrix.isa }}.txt
+          path: |
+            results-macos-${{ matrix.isa }}.txt
+            varint-put-linked-macos-${{ matrix.isa }}.json
 
   # transport-interop of libp2p/test-plans over TCP: the node of each Linux ISA
   # against each of the 16 implementations that offer TCP with Noise, with
