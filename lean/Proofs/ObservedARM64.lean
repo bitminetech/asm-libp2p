@@ -172,7 +172,7 @@ private theorem eval_branch_family (base : BitVec 64) (s : State) :
     (program base).evalInst (.bCond .EQ 20) s =
       if s.pstate.z then s.setPC (s.pc + 20) else s.advancePC := rfl
 
-private theorem eval_cbz (base : BitVec 64) (s : State) (nonzero : Bool) (off : BitVec 64) :
+theorem eval_cbz (base : BitVec 64) (s : State) (nonzero : Bool) (off : BitVec 64) :
     (program base).evalInst (.cbz .W64 nonzero .x6 off) s =
       if ((s.readReg64 .x6 == 0) != nonzero) then s.setPC (s.pc + off) else s.advancePC := by
   cases nonzero <;> simp [Program.evalInst, execInstWithSvc, State.readReg]
