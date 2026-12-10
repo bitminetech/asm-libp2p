@@ -304,6 +304,43 @@ def runLoop (base : BitVec 64) : Nat → State → Option State
     if (s.readReg64 .x2).toNat < 128 then some (finish base s)
     else runLoop base fuel (iteration base s)
 
+theorem steps_trans {p : Program} {a b c : State} (first : Steps p a b) (second : Steps p b c) :
+    Steps p a c := by
+  induction first with
+  | refl => exact second
+  | step one rest ih => exact .step one (ih second)
+
+/-- Any successful bounded loop execution is a real sequence of fetched steps. -/
+theorem runLoop_steps {base : BitVec 64} {s final : State} (fuel : Nat)
+    (run : runLoop base fuel s = some final) (loaded : ImageLoaded base s.mem)
+    (running : s.status = .Running) (pc : s.pc = base + 8)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    Steps (program base) s final := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : (s.readReg64 .x2).toNat < 128
+    · have result : finish base s = final := by simpa [runLoop, done] using run
+      rw [← result]
+      exact finish_steps loaded running pc done writable disjoint
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have effect := iteration_effect base s more
+      have nextRun : runLoop base fuel (iteration base s) = some final := by simpa [runLoop, done] using run
+      have nextLoaded : ImageLoaded base (iteration base s).mem := by simpa [effect.2.2.2.2.2.1] using loaded
+      have nextRunning : (iteration base s).status = .Running := by simpa [effect.2.2.2.2.2.2.2.2] using running
+      have nextPC : (iteration base s).pc = base + 8 := by simpa [effect.2.2.2.2.2.2.1] using pc
+      have nextWritable : (iteration base s).mem.canWrite ((iteration base s).readReg64 .x1) 8 = true := by
+        simpa [effect.2.2.2.1, effect.2.2.2.2.2.1] using writable
+      have nextDisjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+          base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+            (iteration base s).readReg64 .x1 + BitVec.ofNat 64 k.val := by
+        simpa [effect.2.2.2.1] using disjoint
+      exact steps_trans (iteration_steps loaded running pc more)
+        (ih nextRun nextLoaded nextRunning nextPC nextWritable nextDisjoint)
+
 theorem runLoop_effect (base : BitVec 64) (fuel : Nat) (s : State)
     (positive : 0 < fuel) (bound : (s.readReg64 .x2).toNat < 128 ^ fuel)
     (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
@@ -397,6 +434,49 @@ theorem invoke_effect (base : BitVec 64) (s : State)
   · simpa [regs.2.2.2.1] using pc
   · simpa [regs.2.2.2.2.2.1] using sp
   · simpa [regs.2.2.2.2.2.2] using state
+
+/-- Connect a successful invocation to fetched execution of the exact resident image. -/
+theorem invoke_steps {base : BitVec 64} {s final : State}
+    (run : invoke base s = some final) (loaded : ImageLoaded base s.mem)
+    (running : s.status = .Running) (pc : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    Steps (program base) s final := by
+  let initial := (program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0)
+    ((program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s)
+  have initialEq : initial = ((s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC.writeReg64 .x3 1).advancePC := by
+    simp only [initial, load_effect base s readable, initialize_effect]
+  have loadedNext : ImageLoaded base initial.mem := by simpa [initialEq, State.writeReg64, State.advancePC] using loaded
+  have runningNext : initial.status = .Running := by simpa [initialEq, State.writeReg64, State.advancePC] using running
+  have pcNext : initial.pc = base + 8 := by simp [initialEq, State.writeReg64, State.advancePC, pc, BitVec.add_assoc]
+  have writeNext : initial.mem.canWrite (initial.readReg64 .x1) 8 = true := by
+    simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using writable
+  have disjointNext : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        initial.readReg64 .x1 + BitVec.ofNat 64 k.val := by
+    simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using disjoint
+  have tail := runLoop_steps 10 (show runLoop base 10 initial = some final from run)
+    loadedNext runningNext pcNext writeNext disjointNext
+  exact steps_trans (entry_steps loaded running pc readable) tail
+
+/-- Fetched ARM64 execution returns the pinned EthLib reference length. -/
+theorem invoke_refinement {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    ∃ final, Steps (program base) s final ∧
+      final.mem = s.mem.write64 (s.readReg64 .x1)
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))))) ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = s.status := by
+  obtain ⟨final, run, output, status, ret, sp, state⟩ := invoke_effect base s readable writable
+  exact ⟨final, invoke_steps run loaded running pc readable writable disjoint, output, status, ret, sp, state⟩
 
 /-- Number of instructions evaluated by the fuelled loop, excluding the two
     entry instructions. The exhausted case performs no further instruction. -/
