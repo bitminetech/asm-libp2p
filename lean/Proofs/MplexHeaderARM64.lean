@@ -732,13 +732,16 @@ theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
       final.readReg64 .x29 = s.readReg64 .x29 ∧ final.readReg64 .lr = s.readReg64 .lr ∧
       final.readReg64 .x0 = 0 ∧ VarintPut.ARM64.Output c1 final.mem ∧
       VarintPut.ARM64.Output c2 final.mem ∧
+      (∀ a, ¬Span (enterStack s) 32 a → ¬Span (s.readReg64 .x1) 48 a → final.mem.cells a = s.mem.cells a) ∧
+      VarintPut.ARM64.value c1 = UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0)) ∧
+      VarintPut.ARM64.value c2 = UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0 + 8#64)) ∧
       (VarintPut.ARM64.trace (writer base) c1).length +
         (VarintPut.ARM64.trace (writer base) c2).length + 10 ≤ 140 := by
   let c1 := firstCall base s
   obtain ⟨f1, run1, ret1, sp1, status1, _, _, _, out1, _, frame1, bound1, _⟩ :=
     Writer.call (writer base) c1 (first_call_entry base s entry)
   let c2 := secondCall base f1
-  obtain ⟨spC2, _, memC2, _, outC2, entry2⟩ :=
+  obtain ⟨spC2, _, memC2, inC2, outC2, entry2⟩ :=
     second_call_facts base s f1 entry ret1 sp1 status1 frame1
   obtain ⟨f2, run2, _, sp2, _, _, _, zero2, out2, _, frame2, bound2, _⟩ :=
     Writer.call (writer base) c2 entry2
@@ -770,8 +773,45 @@ theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
       have same := fromFirst.atByte ⟨8 + i, by omega⟩
       simp only [BitVec.ofNat_add, BitVec.add_assoc] at same ⊢
       exact same.trans (by simpa only [BitVec.add_assoc] using out1.2 i hi)
+  obtain ⟨_, _, _, inC1, outC1, memC1⟩ := first_call_regs base s entry
+  have sFrame (a : BitVec 64) (stackOutside : ¬Span (enterStack s) 32 a) :
+      (prologue base s).mem.cells a = s.mem.cells a := by
+    have one : Disjoint a 1 (enterStack s) 32 := by
+      intro addr ⟨i, hi, atAddr⟩
+      have eq : addr = a := by
+        have zero : i = 0 := by omega
+        simpa [zero] using atAddr
+      rwa [eq]
+    exact prologue_frame base s entry.stack one a ⟨0, by decide, (BitVec.add_zero _).symm⟩
+  have fullFrame (a : BitVec 64) (stackOutside : ¬Span (enterStack s) 32 a)
+      (outOutside : ¬Span (s.readReg64 .x1) 48 a) : final.mem.cells a = s.mem.cells a := by
+    have notSecond : ¬Span (c2.readReg64 .x1) 24 a := by
+      rw [outC2]
+      exact fun part => outOutside (subspan (offset := 24) (by decide) part)
+    have notFirst : ¬Span (c1.readReg64 .x1) 24 a := by
+      rw [outC1]
+      exact fun ⟨i, hi, eq⟩ => outOutside ⟨i, by omega, eq⟩
+    rw [finalMem, frame2 _ notSecond, memC2, frame1 _ notFirst, memC1, sFrame a stackOutside]
+  have firstValue : VarintPut.ARM64.value c1 = UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0)) := by
+    unfold VarintPut.ARM64.value
+    rw [inC1, memC1]
+    apply congrArg UInt64.ofBitVec
+    apply Memory.Agree.read64
+    intro a input
+    exact sFrame a fun stack => entry.inputStack a (by obtain ⟨i, hi, addr⟩ := input; exact ⟨i, by omega, addr⟩) stack
+  have secondValue : VarintPut.ARM64.value c2 = UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0 + 8#64)) := by
+    unfold VarintPut.ARM64.value
+    rw [inC2, memC2]
+    apply congrArg UInt64.ofBitVec
+    apply Memory.Agree.read64
+    intro a part
+    have input := subspan (extent := 16) (offset := 8) (by decide) part
+    have noFirstOut : ¬Span (c1.readReg64 .x1) 24 a := by
+      rw [outC1]
+      exact fun ⟨i, hi, eq⟩ => entry.inputOutput a input ⟨i, by omega, eq⟩
+    rw [frame1 a noFirstOut, memC1, sFrame a (entry.inputStack a input)]
   refine ⟨f1, f2, final, run1, run2, rfl, ?_, ?_, ?_, ?_, ?_, finalOut1,
-    finalMem.symm ▸ out2, ?_⟩
+    finalMem.symm ▸ out2, fullFrame, firstValue, secondValue, ?_⟩
   · simp [final, result, State.setPC]
   · simp [final, result, State.setPC, State.writeReg64]
   · simp [final, result, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]

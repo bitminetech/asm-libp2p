@@ -305,6 +305,14 @@ theorem Agree.readWord {m n : Mem} {p : Val} (h : Agree m n p 8) :
     m.readSize .q p = n.readSize .q p :=
   Mem.readN_congr _ _ _ 8 (fun i hi => h _ ⟨i, hi, rfl⟩)
 
+theorem Agree.wrapperImage {m n : Mem} {p : Val}
+    (h : Agree m n p 45) (image : loaded p n) : loaded p m := by
+  unfold X86_64.loaded X86_64.memoryImage at *
+  refine Eq.trans ?_ image
+  apply List.map_congr_left
+  intro i hi
+  rw [h _ ⟨i, by simpa using hi, rfl⟩]
+
 theorem Agree.writerImage {m n : Mem} {p : Val}
     (h : Agree m n p 68) (loaded : VarintPut.X86_64.ImageLoaded p n) :
     VarintPut.X86_64.ImageLoaded p m := by
@@ -522,23 +530,176 @@ theorem epilogue_effect (s f : Cpu) (running : f.ms = none)
     rw [ret.2.2.1, stack, adjust.1]
     rfl
 
+def fetchedStep (base : Val) (index : Nat) (s final : Cpu) : Prop :=
+  s.ms = none ∧ fetch base s = some instructions[index]! ∧ final = step instructions[index]! s
+
+theorem fetched_step (base : Val) (index : Nat) (s : Cpu) (site : index < offsets.length)
+    (loaded : loaded base s.mem) (running : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 offsets[index]) :
+    fetchedStep base index s (step instructions[index]! s) :=
+  ⟨running, fetch_site base s index site loaded pc, rfl⟩
+
+theorem first_call_fetched (base : Val) (s : Cpu) (entry : Entry base s) :
+    ∃ a b c,
+      fetchedStep base 0 s a ∧ fetchedStep base 1 a b ∧
+      fetchedStep base 2 b c ∧ fetchedStep base 3 c (firstCall s) := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  have aEffect := sub_stack s entry.running
+  have am : a.mem = s.mem := aEffect.2.1
+  have ap : a.rip = s.rip + 4#64 := aEffect.2.2.1
+  have ar : a.regs.rsp = s.regs.rsp - 24#64 := by
+    change (step instructions[0]! s).regs.rsp = _
+    rw [aEffect.1]
+  have aImage : loaded base a.mem := by rw [am]; exact entry.wrapperImage
+  have bEffect := spill_input a aEffect.2.2.2
+  have bm : b.mem = a.mem.writeSize .q a.regs.rsp a.regs.rdi := bEffect.1
+  have br : b.regs.rsp = a.regs.rsp := congrArg Regs.rsp bEffect.2.1
+  have br' : Disjoint base 45 a.regs.rsp 8 := by
+    have offset := stack_offset s 0#64
+    simp only [BitVec.add_zero] at offset
+    rw [ar, offset]
+    exact fun addr code slot => entry.stackWrapper addr code (subspan (offset := 8) (by decide) slot)
+  have bImage : loaded base b.mem := by
+    rw [bm]
+    have ref : Memory.Agree a.mem a.mem base 45 := fun _ _ => rfl
+    exact (ref.writeWord br').wrapperImage aImage
+  have cEffect := spill_output b bEffect.2.2.2
+  have cm : c.mem = b.mem.writeSize .q (b.regs.rsp + 8#64) b.regs.rsi := cEffect.1
+  have cr' : Disjoint base 45 (b.regs.rsp + 8#64) 8 := by
+    rw [br, ar, stack_offset s 8#64, BitVec.add_assoc (privateStack s), show 8#64 + 8#64 = 16#64 by decide]
+    exact fun addr code slot => entry.stackWrapper addr code (subspan (offset := 16) (by decide) slot)
+  have cImage : loaded base c.mem := by
+    rw [cm]
+    have ref : Memory.Agree b.mem b.mem base 45 := fun _ _ => rfl
+    exact (ref.writeWord cr').wrapperImage bImage
+  refine ⟨a, b, c, fetched_step base 0 s (by decide) entry.wrapperImage entry.running ?_,
+    fetched_step base 1 a (by decide) aImage aEffect.2.2.2 ?_,
+    fetched_step base 2 b (by decide) bImage bEffect.2.2.2 ?_,
+    fetched_step base 3 c (by decide) cImage cEffect.2.2.2 ?_⟩
+  · change s.rip = base + 0#64
+    rw [BitVec.add_zero]
+    exact entry.pc
+  · rw [ap, entry.pc]
+    rfl
+  · change (step instructions[1]! a).rip = _
+    rw [bEffect.2.2.1, ap, entry.pc, BitVec.add_assoc]
+    rfl
+  · change (step instructions[2]! b).rip = _
+    rw [cEffect.2.2.1, bEffect.2.2.1, ap, entry.pc]
+    simp only [BitVec.add_assoc]
+    rfl
+
+theorem second_call_fetched (base : Val) (f : Cpu)
+    (image : loaded base f.mem) (running : f.ms = none) (ret : f.rip = base + 18#64) :
+    ∃ a b c d, fetchedStep base 4 f a ∧ fetchedStep base 5 a b ∧
+      fetchedStep base 6 b c ∧ fetchedStep base 7 c d ∧ fetchedStep base 8 d (secondCall f) := by
+  let a := step instructions[4]! f
+  let b := step instructions[5]! a
+  let c := step instructions[6]! b
+  let d := step instructions[7]! c
+  have ha := reload_input f running
+  have hb := reload_output a ha.2.2.2
+  have hc := advance_input b hb.2.2.2
+  have hd := advance_output c hc.2.2.2
+  have ma : a.mem = f.mem := ha.2.1
+  have mb : b.mem = a.mem := hb.2.1
+  have mc : c.mem = b.mem := hc.2.1
+  have md : d.mem = c.mem := hd.2.1
+  have pa : a.rip = base + 22#64 := by
+    change (step instructions[4]! f).rip = _
+    rw [ha.2.2.1, ret, BitVec.add_assoc]
+    rfl
+  have pb : b.rip = base + 27#64 := by
+    change (step instructions[5]! a).rip = _
+    rw [hb.2.2.1, pa, BitVec.add_assoc]
+    rfl
+  have pc : c.rip = base + 31#64 := by
+    change (step instructions[6]! b).rip = _
+    rw [hc.2.2.1, pb, BitVec.add_assoc]
+    rfl
+  have pd : d.rip = base + 35#64 := by
+    change (step instructions[7]! c).rip = _
+    rw [hd.2.2.1, pc, BitVec.add_assoc]
+    rfl
+  exact ⟨a, b, c, d, fetched_step base 4 f (by decide) image running ret,
+    fetched_step base 5 a (by decide) (ma.symm ▸ image) ha.2.2.2 pa,
+    fetched_step base 6 b (by decide) ((mb.trans ma).symm ▸ image) hb.2.2.2 pb,
+    fetched_step base 7 c (by decide) ((mc.trans (mb.trans ma)).symm ▸ image) hc.2.2.2 pc,
+    fetched_step base 8 d (by decide) ((md.trans (mc.trans (mb.trans ma))).symm ▸ image) hd.2.2.2 pd⟩
+
+theorem epilogue_fetched (base : Val) (f : Cpu)
+    (image : loaded base f.mem) (running : f.ms = none) (ret : f.rip = base + 40#64) :
+    ∃ a, fetchedStep base 9 f a ∧ fetchedStep base 10 a (epilogue f) := by
+  let a := step instructions[9]! f
+  have adjust := add_effect f running .rsp 24
+  have mem : a.mem = f.mem := adjust.2.1
+  have pc : a.rip = base + 44#64 := by
+    change (step ⟨.bin .add .q (.reg .rsp) (.imm 24), 4⟩ f).rip = _
+    rw [adjust.2.2.1, ret, BitVec.add_assoc]
+    rfl
+  exact ⟨a, fetched_step base 9 f (by decide) image running ret,
+    fetched_step base 10 a (by decide) (mem.symm ▸ image) adjust.2.2.2 pc⟩
+
+def PrologueFetched (base : Val) (s : Cpu) : Prop :=
+  ∃ a b c, fetchedStep base 0 s a ∧ fetchedStep base 1 a b ∧
+    fetchedStep base 2 b c ∧ fetchedStep base 3 c (firstCall s)
+
+def CallsFetched (base : Val) (f : Cpu) : Prop :=
+  ∃ a b c d, fetchedStep base 4 f a ∧ fetchedStep base 5 a b ∧
+    fetchedStep base 6 b c ∧ fetchedStep base 7 c d ∧ fetchedStep base 8 d (secondCall f)
+
+def EpilogueFetched (base : Val) (f : Cpu) : Prop :=
+  ∃ a, fetchedStep base 9 f a ∧ fetchedStep base 10 a (epilogue f)
+
+theorem first_call_wrapper_image (base : Val) (s : Cpu) (entry : Entry base s) :
+    loaded base (firstCall s).mem := by
+  obtain ⟨_, _, _, mem⟩ := first_call_effect base s entry.pc entry.running entry.target
+  have at8 : s.regs.rsp - 24#64 = privateStack s + 8#64 := by
+    simpa only [BitVec.add_zero] using stack_offset s 0#64
+  have at16 : s.regs.rsp - 24#64 + 8#64 = privateStack s + 16#64 := by
+    rw [at8, BitVec.add_assoc]
+    rfl
+  have code0 : Disjoint base 45 (privateStack s) 8 :=
+    fun addr code ⟨i, hi, eq⟩ => entry.stackWrapper addr code ⟨i, by omega, eq⟩
+  have code8 : Disjoint base 45 (privateStack s + 8#64) 8 :=
+    fun addr code stk => entry.stackWrapper addr code (subspan (offset := 8) (by decide) stk)
+  have code16 : Disjoint base 45 (privateStack s + 16#64) 8 :=
+    fun addr code stk => entry.stackWrapper addr code (subspan (offset := 16) (by decide) stk)
+  have original : Memory.Agree s.mem s.mem base 45 := fun _ _ => rfl
+  rw [mem, at16, at8]
+  exact (((original.writeWord code8).writeWord code16).writeWord code0).wrapperImage entry.wrapperImage
+
 theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
     let c1 := firstCall s
     ∃ f1 f2 final, let c2 := secondCall f1
       VarintPut.X86_64.Run (writer base) c1 f1 ∧ VarintPut.X86_64.Run (writer base) c2 f2 ∧
-      final = epilogue f2 ∧ final.rip = s.mem.readSize .q s.regs.rsp ∧
+      PrologueFetched base s ∧ CallsFetched base f1 ∧ EpilogueFetched base f2 ∧ final = epilogue f2 ∧ final.rip = s.mem.readSize .q s.regs.rsp ∧
       final.regs.rsp = s.regs.rsp + 8#64 ∧ final.regs.rax = 0 ∧
       VarintPut.X86_64.Output c1 final.mem ∧ VarintPut.X86_64.Output c2 final.mem ∧
+      (∀ a, ¬Span (privateStack s) 32 a → ¬Span s.regs.rsi 48 a → final.mem.read a = s.mem.read a) ∧
+      c1.mem.readSize .q c1.regs.rdi = s.mem.readSize .q s.regs.rdi ∧
+      c2.mem.readSize .q c2.regs.rdi = s.mem.readSize .q (s.regs.rdi + 8#64) ∧
       (VarintPut.X86_64.callTrace (writer base) c1).length +
         (VarintPut.X86_64.callTrace (writer base) c2).length + 11 ≤ 181 := by
   let c1 := firstCall s
   obtain ⟨f1, run1, _, out1, _, sp1, ret1, running1, _, frame1, bound1, _⟩ :=
     Writer.call (writer base) c1 (first_call_entry base s entry)
   let c2 := secondCall f1
-  obtain ⟨_, outC2, spC2, memC2, entry2⟩ := second_call_facts base s f1 entry ret1 sp1 running1 frame1
-  obtain ⟨f2, run2, zero2, out2, _, sp2, _, running2, _, frame2, bound2, _⟩ :=
+  obtain ⟨inC2, outC2, spC2, memC2, entry2⟩ := second_call_facts base s f1 entry ret1 sp1 running1 frame1
+  obtain ⟨f2, run2, zero2, out2, _, sp2, ret2, running2, _, frame2, bound2, _⟩ :=
     Writer.call (writer base) c2 entry2
   obtain ⟨_, _, c1Regs, c1Mem⟩ := first_call_effect base s entry.pc entry.running entry.target
+  have c1SP : c1.regs.rsp = privateStack s := congrArg Regs.rsp c1Regs
+  have ret1PC : f1.rip = base + 18#64 := by
+    rw [ret1, c1SP]
+    change (firstCall s).mem.readSize .q (privateStack s) = _
+    rw [c1Mem]
+    exact readSize_writeSize_q _ _ _
+  have ret2PC : f2.rip = base + 40#64 := by
+    rw [ret2, spC2, memC2]
+    exact readSize_writeSize_q _ _ _
   have firstOut : c1.regs.rsi = s.regs.rsi := by change (firstCall s).regs.rsi = _; rw [c1Regs]
   have atCallerStack : s.regs.rsp = privateStack s + 32#64 := by
     rw [privateStack, BitVec.sub_add_cancel]
@@ -598,7 +759,76 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       exact (survives _ ⟨i, by omega, rfl⟩).trans (out1.1 i hi)
     · intro i hi
       exact (survives _ ⟨8 + i, by omega, by simp [BitVec.ofNat_add, BitVec.add_assoc]⟩).trans (out1.2 i hi)
-  refine ⟨f1, f2, final, run1, run2, rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, ?_⟩
+  have code1 : Memory.Agree f1.mem c1.mem base 45 := by
+    intro addr code
+    apply frame1
+    rw [firstOut]
+    exact fun ⟨i, hi, eq⟩ => entry.outputWrapper addr ⟨i, by omega, eq⟩ code
+  have firstImage := code1.wrapperImage (first_call_wrapper_image base s entry)
+  have secondEntryImage : loaded base c2.mem := by
+    rw [memC2]
+    have original : Memory.Agree f1.mem f1.mem base 45 := fun _ _ => rfl
+    have apart : Disjoint base 45 (privateStack s) 8 :=
+      fun addr code ⟨i, hi, eq⟩ => entry.stackWrapper addr code ⟨i, by omega, eq⟩
+    exact (original.writeWord apart).wrapperImage firstImage
+  have code2 : Memory.Agree f2.mem c2.mem base 45 := by
+    intro addr code
+    apply frame2
+    rw [outC2]
+    exact fun part => entry.outputWrapper addr (subspan (offset := 24) (by decide) part) code
+  have secondImage := code2.wrapperImage secondEntryImage
+  have prologueFrame (addr : Val) (outside : ¬Span (privateStack s) 32 addr) :
+      c1.mem.read addr = s.mem.read addr := by
+    have eight : s.regs.rsp - 24#64 = privateStack s + 8#64 := by
+      simpa only [BitVec.add_zero] using stack_offset s 0#64
+    have sixteen : s.regs.rsp - 24#64 + 8#64 = privateStack s + 16#64 := by
+      rw [eight, BitVec.add_assoc]
+      rfl
+    change (firstCall s).mem.read addr = _
+    rw [c1Mem, sixteen, eight]
+    have w0 : ∀ i < 8, addr ≠ privateStack s + BitVec.ofNat 64 i :=
+      fun i hi eq => outside ⟨i, by omega, eq⟩
+    have w8 : ∀ i < 8, addr ≠ privateStack s + 8#64 + BitVec.ofNat 64 i :=
+      fun i hi eq => outside (subspan (offset := 8) (by decide) ⟨i, hi, eq⟩)
+    have w16 : ∀ i < 8, addr ≠ privateStack s + 16#64 + BitVec.ofNat 64 i :=
+      fun i hi eq => outside (subspan (offset := 16) (by decide) ⟨i, hi, eq⟩)
+    exact (VarintPut.X86_64.writeN_frame _ _ _ _ 8 w0).trans
+      ((VarintPut.X86_64.writeN_frame _ _ _ _ 8 w16).trans (VarintPut.X86_64.writeN_frame _ _ _ _ 8 w8))
+  have secondPush (addr : Val) (outside : ¬Span (privateStack s) 32 addr) :
+      c2.mem.read addr = f1.mem.read addr := by
+    rw [memC2]
+    exact VarintPut.X86_64.writeN_frame _ _ _ _ 8 (fun i hi eq => outside ⟨i, by omega, eq⟩)
+  have fullFrame (addr : Val) (outsideStack : ¬Span (privateStack s) 32 addr)
+      (outsideOut : ¬Span s.regs.rsi 48 addr) : final.mem.read addr = s.mem.read addr := by
+    have outsideFirst : ¬Span c1.regs.rsi 24 addr := by
+      rw [firstOut]
+      exact fun ⟨i, hi, eq⟩ => outsideOut ⟨i, by omega, eq⟩
+    have outsideSecond : ¬Span c2.regs.rsi 24 addr := by
+      rw [outC2]
+      exact fun part => outsideOut (subspan (offset := 24) (by decide) part)
+    rw [show final.mem = f2.mem from mem, frame2 addr outsideSecond, secondPush addr outsideStack,
+      frame1 addr outsideFirst, prologueFrame addr outsideStack]
+  have firstRead : c1.mem.readSize .q c1.regs.rdi = s.mem.readSize .q s.regs.rdi := by
+    have input : c1.regs.rdi = s.regs.rdi := by change (firstCall s).regs.rdi = _; rw [c1Regs]
+    rw [input]
+    apply Memory.Agree.readWord
+    intro addr ⟨i, hi, eq⟩
+    exact prologueFrame addr fun ⟨j, hj, h⟩ =>
+      entry.inputStack addr ⟨i, by omega, eq⟩ ⟨j, by omega, h⟩
+  have secondRead : c2.mem.readSize .q c2.regs.rdi = s.mem.readSize .q (s.regs.rdi + 8#64) := by
+    rw [inC2]
+    apply Memory.Agree.readWord
+    intro addr slot
+    have input := subspan (offset := 8) (by decide : 8 + 8 ≤ 16) slot
+    have outsideStack : ¬Span (privateStack s) 32 addr :=
+      fun ⟨j, hj, h⟩ => entry.inputStack addr input ⟨j, by omega, h⟩
+    have outsideOutput : ¬Span c1.regs.rsi 24 addr := by
+      rw [firstOut]
+      exact fun ⟨j, hj, h⟩ => entry.inputOutput addr input ⟨j, by omega, h⟩
+    rw [secondPush addr outsideStack, frame1 addr outsideOutput, prologueFrame addr outsideStack]
+  refine ⟨f1, f2, final, run1, run2, first_call_fetched base s entry,
+    second_call_fetched base f1 firstImage running1 ret1PC, epilogue_fetched base f2 secondImage running2 ret2PC,
+    rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, fullFrame, firstRead, secondRead, ?_⟩
   · change (epilogue f2).regs.rsp = _
     rw [regs]
   · change (epilogue f2).regs.rax = _
