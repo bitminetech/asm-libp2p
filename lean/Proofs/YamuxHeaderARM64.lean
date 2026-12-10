@@ -213,4 +213,39 @@ theorem loadInputs_effect (base : BitVec 64) (s : State)
   simp_all [loadInputs, Program.evalInst, execInstWithSvc, execLdr, checkAddrSPAligned,
     checkRegSPAligned, AddrMode.baseReg, evalAddrMode, Memory.readSized, State.writeReg,
     State.writeReg64, State.advancePC, State.readReg64, RegFile.read, RegFile.write]
+def storeFields (base : BitVec 64) (s : State) : State :=
+  let p := program base
+  let a := p.evalInst (.str .B8 .xzr (.Offset .x4 0)) s
+  let b := p.evalInst (.str .B8 .x9 (.Offset .x4 1)) a
+  let c := p.evalInst (.dataProc1 .W32 .REV16 .x10 .x10) b
+  let d := p.evalInst (.str .H16 .x10 (.Offset .x4 2)) c
+  let e := p.evalInst (.dataProc1 .W32 .REV .x11 .x11) d
+  let f := p.evalInst (.str .W32 .x11 (.Offset .x4 4)) e
+  let g := p.evalInst (.dataProc1 .W32 .REV .x12 .x12) f
+  let h := p.evalInst (.str .W32 .x12 (.Offset .x4 8)) g
+  p.evalInst (.moveWide .W64 .MOVZ .x0 0 0) h
+
+theorem storeFields_effect (base : BitVec 64) (s : State)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true) :
+    let t := storeFields base s
+    t.readReg64 .x0 = 0 ∧ t.sp = s.sp ∧ t.status = s.status ∧
+    t.mem = ((((s.mem.write8 (s.readReg64 .x4) 0).write8 (s.readReg64 .x4 + 1)
+      ((s.readReg64 .x9).truncate 8)).write16 (s.readReg64 .x4 + 2)
+      ((((rev16_64 (s.readReg .W32 .x10)).truncate 32).zeroExtend 64).truncate 16)).write32
+      (s.readReg64 .x4 + 4) ((((rev32_64 (s.readReg .W32 .x11)).truncate 32).zeroExtend 64).truncate 32)).write32
+      (s.readReg64 .x4 + 8) ((((rev32_64 (s.readReg .W32 .x12)).truncate 32).zeroExtend 64).truncate 32) := by
+  change s.mem.canWrite (s.regs.read 4#5) 1 = true at h0
+  change s.mem.canWrite (s.regs.read 4#5 + 1) 1 = true at h1
+  change s.mem.canWrite (s.regs.read 4#5 + 2) 2 = true at h2
+  change s.mem.canWrite (s.regs.read 4#5 + 4) 4 = true at h4
+  change s.mem.canWrite (s.regs.read 4#5 + 8) 4 = true at h8
+  simp_all [storeFields, Program.evalInst, execInstWithSvc, execStr, execDataProc1,
+    execMoveWide, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
+    evalAddrMode, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+    State.advancePC, State.readReg, State.readReg32, State.readReg64, RegFile.read, RegFile.write,
+    write8_canWrite, write16_canWrite, write32_canWrite]
 end Libp2p.YamuxHeader.ARM64
