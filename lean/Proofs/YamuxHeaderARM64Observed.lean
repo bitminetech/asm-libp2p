@@ -548,4 +548,21 @@ theorem invocation_disjoint_schedule {base : BitVec 64} {s : State}
   · intro i hi
     exact applyStateWrites_preserve_cell _ _ _ (fun w member => output w member i hi)
 
+/-- The observed control/data-address trace is independent of all input words. -/
+theorem callTrace_public (base : BitVec 64) (s t : State)
+    (p0 : s.readReg64 .x0 = t.readReg64 .x0) (p1 : s.readReg64 .x1 = t.readReg64 .x1)
+    (p2 : s.readReg64 .x2 = t.readReg64 .x2) (p3 : s.readReg64 .x3 = t.readReg64 .x3)
+    (p4 : s.readReg64 .x4 = t.readReg64 .x4) : callTrace base s = callTrace base t := by
+  simp [callTrace, p0, p1, p2, p3, p4]
+
+/-- Explicit timing-model allowlist; no latency claim is made outside this model. -/
+def timingSafe : Instr → Bool
+  | .ldr .W64 .X64 false _ (.Offset _ _) => true
+  | .str .B8 _ (.Offset _ _) | .str .H16 _ (.Offset _ _) | .str .W32 _ (.Offset _ _) => true
+  | .dataProc1 .W32 .REV16 _ _ | .dataProc1 .W32 .REV _ _ => true
+  | .moveWide .W64 .MOVZ _ _ _ | .ret _ => true
+  | _ => false
+
+theorem instructions_timingSafe : instructions.all timingSafe = true := by decide +kernel
+
 end Libp2p.YamuxHeader.ARM64
