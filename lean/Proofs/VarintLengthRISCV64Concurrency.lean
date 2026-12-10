@@ -661,4 +661,21 @@ theorem load_closed {p : Placement} {s : Machine} {base input out : Address}
   simpa only [applyPeerWrites_observe, inputEq, writeAdvanced_peers] using run.1
 
 
+/-- Output store is local after every permitted peer-write prefix. -/
+theorem store_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : Address) (known : s.regs.get? .x6 = some value) (aligned : out.toNat % 8 = 0) (inside : Span output out 8) (pointer : (prepared base 7 s).regs.get? .x11 = some out) (pc : s.regs.get? .PC = some (sitePC base 7)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 7) s]
+      (put (patchWord (prepared base 7 s) (p.physical out) value) .PC (sequentialTarget base 7)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).store b valid im even value (by
+    simpa [applyPeerWrites_regs] using pc) (by simpa [applyPeerWrites_regs] using known) aligned inside (by simpa [prepared_peers, applyPeerWrites_regs] using pointer)
+  have apart : ∀ w ∈ writes, ∀ i < 8, w.1 ≠ p.physical out + BitVec.ofNat 64 i := by
+    intro w member; exact (safe w member).2.2.2
+  simpa only [applyPeerWrites_observe, prepared_peers, patchWord_commute_peers _ _ _ writes apart, put_peers] using run.1
+
+
 end Libp2p.VarintLength.RISCV64
