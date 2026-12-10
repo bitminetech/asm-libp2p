@@ -1198,4 +1198,47 @@ theorem output_memory_frame (s : Cpu) (a : Val)
     have h := apart (8 + j) (by simp only [List.length_map] at hj; omega)
     simpa [BitVec.ofNat_add, BitVec.add_assoc] using h
 
+/-- Fetched first-return refinement, including the register and memory frame. -/
+theorem actual_trace_reference_frame (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (base + 23#64) = true)
+    (exitTarget : canonical (base + 50#64) = true)
+    (codeApart : ∀ i < image.length, ∀ j < 24,
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (stackApart : ∀ i < 8, ∀ j < 24,
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (returnCanonical : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (returnOutside : ((s.mem.readSize .q s.regs.rsp) - base).toNat ∉ offsets) :
+    let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+    let memory := (writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+      (BitVec.ofNat 64 bytes.length)
+    let t := executeLoop 9 (enter s)
+    ∃ trace, trace.length ≤ 85 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace t ∧
+      t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+      preservedRegs t.regs = preservedRegs s.regs ∧
+      (∀ a, (∀ j < 24, a ≠ s.regs.rsi + BitVec.ofNat 64 j) → t.mem.read a = s.mem.read a) := by
+  obtain ⟨trace, bound, replay, mem, status, stack, pc, running'⟩ :=
+    actual_trace_reference base s loaded running entry loopTarget exitTarget codeApart stackApart
+      returnCanonical returnOutside
+  have preserved := return_address_preserved s stackApart
+  have target :
+      let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+      let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+      let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+      canonical (((writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 bytes.length)).readSize .q s.regs.rsp) = true := by
+    dsimp only
+    rw [preserved]
+    exact returnCanonical
+  have loop' : canonical (s.rip + 23#64) = true := by simpa [entry] using loopTarget
+  have exit' : canonical (s.rip + 50#64) = true := by simpa [entry] using exitTarget
+  have regs := invocation_preserved s running loop' exit' target
+  refine ⟨trace, bound, replay, mem, status, stack, pc, running', regs, ?_⟩
+  intro a apart
+  rw [mem]
+  exact output_memory_frame s a apart
+
 end Libp2p.VarintPut.X86_64

@@ -24,3 +24,4 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.execute_subtract
 #print axioms Libp2p.VarintPut.RISCV64.execute_subtract_prefix
 #print axioms Libp2p.VarintPut.RISCV64.retire_site
+#print axioms Libp2p.VarintPut.X86_64.actual_trace_reference_frame

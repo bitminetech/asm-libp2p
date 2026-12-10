@@ -9,6 +9,7 @@ EXPECTED = {
     'Libp2p.VarintPut.reference_length_le',
     'Libp2p.VarintPut.ARM64.actual_execution_reference',
     'Libp2p.VarintPut.X86_64.actual_trace_reference',
+    'Libp2p.VarintPut.X86_64.actual_trace_reference_frame',
     'Libp2p.VarintPut.X86_64.invocation_preserved',
     'Libp2p.VarintPut.X86_64.output_memory_frame',
     'Libp2p.VarintPut.RISCV64.execute_load',
