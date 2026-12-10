@@ -77,6 +77,8 @@ import Proofs.VarintLengthRISCV64
 #print axioms Libp2p.VarintLength.RISCV64.execute_load
 #print axioms Libp2p.VarintLength.RISCV64.execute_shift
 #print axioms Libp2p.VarintLength.RISCV64.execute_increment
+#print axioms Libp2p.VarintLength.RISCV64.execute_scalar_of_site
+#print axioms Libp2p.VarintLength.RISCV64.retire_site
 #print axioms Libp2p.VarintLength.RISCV64.image_bytes
 #print axioms Libp2p.VarintLength.RISCV64.decoded_at
 #print axioms Libp2p.VarintLength.RISCV64.scalar_at

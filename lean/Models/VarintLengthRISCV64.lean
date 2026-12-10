@@ -88,4 +88,30 @@ def expand : instruction → Option ExecutionResult
   | .C_JR src => some (execute_C_JR src)
   | _ => none
 
+/-- Only the pinned Sail handlers used by the leaf are selected. -/
+def executeScalar : instruction → SailM ExecutionResult
+  | .ITYPE (imm, rs, dst, op) => execute_ITYPE imm rs dst op
+  | .BTYPE (imm, rs2, rs1, op) => execute_BTYPE imm rs2 rs1 op
+  | .LOAD (imm, rs, dst, unsigned, width) => execute_LOAD imm rs dst unsigned width
+  | .STORE (imm, src, rs, width) => execute_STORE imm src rs width
+  | .SHIFTIOP (amount, rs, dst, op) => execute_SHIFTIOP amount rs dst op
+  | .JAL (imm, dst) => execute_JAL imm dst
+  | .JALR (imm, rs, dst) => execute_JALR imm rs dst
+  | _ => pure (.Illegal_Instruction ())
+
+def executeLeaf (i : instruction) : SailM ExecutionResult :=
+  match expand i with
+  | some (.ExecuteAs scalar) => executeScalar scalar
+  | _ => executeScalar i
+
+/-- Retire a decoded instruction, using its original encoded width. -/
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← executeLeaf i with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
+
 end Libp2p.VarintLength.RISCV64
