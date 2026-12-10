@@ -1,3 +1,5 @@
+import Models.RISCV64LinuxRAM
+import Models.VarintPutRISCV64
 import LeanRV64D.InstsEnd
 import LeanRV64D.Fetch
 
@@ -378,5 +380,55 @@ theorem decoded_site (m : Machine)
   · exact decode29 m compressed
   · exact decode30 m compressed
   · exact decode31 m compressed
+
+abbrev Index := Fin 32
+
+def siteAt (i : Index) : Site := sites[i.val]
+
+theorem siteAt_mem (i : Index) : siteAt i ∈ sites := List.getElem_mem i.isLt
+
+def Encoding.width : Encoding → Nat
+  | .compressed _ => 2
+  | .base _ => 4
+
+def Encoding.fetchResult : Encoding → FetchResult
+  | .compressed word => .F_RVC word
+  | .base word => .F_Base word
+
+def lower (inst : instruction) : instruction :=
+  match inst with
+  | .C_ADD (dest, src) =>
+    match execute_C_ADD dest src with
+    | .ExecuteAs scalar => scalar
+    | _ => inst
+  | _ => VarintPut.RISCV64.lower inst
+
+def retireDecoded (width : Nat) (inst : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← VarintPut.RISCV64.executeScalar (lower inst) with
+  | .Retire_Success () => tick_pc (); pure true
+  | _ => pure false
+
+def sitePC (base : BitVec 64) (i : Index) : BitVec 64 :=
+  base + BitVec.ofNat 64 (siteAt i).offset
+
+def sequential (base : BitVec 64) (i : Index) : BitVec 64 :=
+  sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
+
+abbrev put := Discv5.RISCV64.LinuxRAM.put
+
+def prepared (base : BitVec 64) (i : Index) (s : Machine) : Machine :=
+  put s .nextPC (sequential base i)
+
+def registerStep (base : BitVec 64) (i : Index) (s : Machine)
+    (reg : Register) (value : RegisterType reg) : Machine :=
+  put (put (prepared base i s) reg value) .PC (sequential base i)
+
+def branchStep (base : BitVec 64) (i : Index) (s : Machine) (target : BitVec 64) : Machine :=
+  put (put (prepared base i s) .nextPC target) .PC target
+
+def retireNext (base : BitVec 64) (i : Index) (s : Machine) : Machine :=
+  put (prepared base i s) .PC (sequential base i)
 
 end Libp2p.VarintGet.RISCV64
