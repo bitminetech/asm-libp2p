@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Audit exactly the listed preliminary lemmas; this does not establish equal."""
+import re
+import subprocess
+import sys
+
+expected = {
+    'Libp2p.VarintLength.reference_eq_lengthAux',
+    'Libp2p.VarintLength.reference_pos',
+    *(f'Libp2p.VarintLength.X86_64.{name}' for name in (
+        'image_decode', 'load_effect', 'initialize_effect', 'compare_effect',
+        'branch_effect', 'shift_effect', 'increment_effect', 'jump_effect',
+        'store_effect', 'zero_effect', 'return_effect')),
+}
+allowed = {'propext', 'Classical.choice', 'Quot.sound'}
+run = subprocess.run(['lake', 'env', 'lean', 'lean/Checks/VarintLengthAxioms.lean'],
+                     text=True, capture_output=True, check=True)
+print(run.stdout, end='')
+if run.stderr:
+    print(run.stderr, file=sys.stderr, end='')
+seen = set()
+for line in run.stdout.splitlines():
+    match = re.fullmatch(r"'([^']+)' (?:depends on axioms: \[(.*)\]|does not depend on any axioms)", line)
+    if not match or match.group(1) not in expected or match.group(1) in seen:
+        raise SystemExit(f'unexpected axiom-audit output: {line}')
+    seen.add(match.group(1))
+    axioms = set(match.group(2).split(', ')) if match.group(2) else set()
+    if axioms - allowed:
+        raise SystemExit(f'unapproved axioms: {axioms - allowed}')
+if seen != expected:
+    raise SystemExit(f'missing axiom results: {expected - seen}')
