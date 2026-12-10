@@ -1,12 +1,10 @@
+import Models.YamuxHeaderARM64Trace
 import Proofs.YamuxHeaderARM64Invocation
 import Proofs.VarintLengthARM64Concurrency
 
 namespace Libp2p.YamuxHeader.ARM64
 open Arm64
 
-/-- The peer-store operation and generic memory lemmas are shared with the
-    varint-length schedule, rather than defining another concurrent machine. -/
-abbrev patchState := Libp2p.VarintLength.ARM64.patchState
 
 theorem reverse_flags_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8) :
     (program base).evalInst (.dataProc1 .W32 .REV16 .x10 .x10) (patchState s a b) =
@@ -184,25 +182,6 @@ theorem store_length_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : B
   rw [commutes]
   rfl
 
-/-- Observation records the actual width of each memory instruction. -/
-abbrev Access := BitVec 64 × Option (BitVec 64 × Nat)
-
-def observe (s : State) (i : Instr) : Access :=
-  (s.pc, match i with
-    | .ldr _ _ _ _ mode => some ((evalAddrMode s mode).1, 8)
-    | .str .B8 _ mode => some ((evalAddrMode s mode).1, 1)
-    | .str .H16 _ mode => some ((evalAddrMode s mode).1, 2)
-    | .str .W32 _ mode => some ((evalAddrMode s mode).1, 4)
-    | _ => none)
-
-def accessGranted (s : State) (i : Instr) : Prop :=
-  match i with
-  | .ldr _ _ _ _ mode => s.mem.canRead (evalAddrMode s mode).1 8 = true
-  | .str .B8 _ mode => s.mem.canWrite (evalAddrMode s mode).1 1 = true
-  | .str .H16 _ mode => s.mem.canWrite (evalAddrMode s mode).1 2 = true
-  | .str .W32 _ mode => s.mem.canWrite (evalAddrMode s mode).1 4 = true
-  | _ => True
-
 /-- Each modeled instruction commutes with a peer byte write outside its
     actual memory footprint. -/
 theorem instruction_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
@@ -337,27 +316,6 @@ theorem fetch_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8
   change (program base).fetchMem (s.mem.write8 a b) s.pc = _
   simp only [Program.fetchMem, Memory.canExec, Libp2p.VarintLength.ARM64.write8_allPerm,
     Memory.read32, Memory.read8, h0, h1, h2, h3]
-
-/-- Observed CPU transitions retain the exact decoded footprint width. -/
-inductive ObservedStep (p : Program) : State → State → Access → Prop
-  | exec {s : State} {i : Instr} (running : s.status = .Running)
-      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions)
-      (grant : accessGranted s i) : ObservedStep p s (p.evalInst i s) (observe s i)
-
-inductive ObservedRetires (p : Program) : List Access → State → State → Prop
-  | done (s : State) : ObservedRetires p [] s s
-  | next {event trace initial after final} : ObservedStep p initial after event →
-      ObservedRetires p trace after final → ObservedRetires p (event :: trace) initial final
-
-inductive Interleaves (p : Program) : List Access → State → State → Prop
-  | done (s : State) : Interleaves p [] s s
-  | cpu {event trace initial after final} : ObservedStep p initial after event →
-      Interleaves p trace after final → Interleaves p (event :: trace) initial final
-  | peer {trace initial final} (a : BitVec 64) (b : BitVec 8)
-      (code : ∀ event ∈ trace, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
-      (data : ∀ event ∈ trace, ∀ p n, event.2 = some (p, n) →
-        ∀ i : Fin n, p + BitVec.ofNat 64 i.val ≠ a) :
-      Interleaves p trace (patchState initial a b) final → Interleaves p trace initial final
 
 theorem observed_patch {base : BitVec 64} {s t : State} {event : Access}
     (step : ObservedStep (program base) s t event) (a : BitVec 64) (b : BitVec 8)

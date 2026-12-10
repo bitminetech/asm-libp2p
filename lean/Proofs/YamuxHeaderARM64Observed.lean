@@ -288,15 +288,6 @@ theorem invocation_trace {base : BitVec 64} {s : State}
 
 
 
-/-- Public code and buffer addresses determine the complete observation trace. -/
-def callTrace (base : BitVec 64) (s : State) : List Access :=
-  [(base + 0, some (s.readReg64 .x0, 8)), (base + 4, some (s.readReg64 .x1, 8)),
-   (base + 8, some (s.readReg64 .x2, 8)), (base + 12, some (s.readReg64 .x3, 8)),
-   (base + 16, some (s.readReg64 .x4, 1)), (base + 20, some (s.readReg64 .x4 + 1, 1)),
-   (base + 24, none), (base + 28, some (s.readReg64 .x4 + 2, 2)), (base + 32, none),
-   (base + 36, some (s.readReg64 .x4 + 4, 4)), (base + 40, none),
-   (base + 44, some (s.readReg64 .x4 + 8, 4)), (base + 48, none), (base + 52, none)]
-
 set_option maxHeartbeats 2000000 in
 theorem trace_eq {base : BitVec 64} {s : State} (ready : PrefixReady base s 14)
     (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
@@ -555,14 +546,6 @@ theorem callTrace_public (base : BitVec 64) (s t : State)
     (p2 : s.readReg64 .x2 = t.readReg64 .x2) (p3 : s.readReg64 .x3 = t.readReg64 .x3)
     (p4 : s.readReg64 .x4 = t.readReg64 .x4) : callTrace base s = callTrace base t := by
   simp [callTrace, p0, p1, p2, p3, p4]
-
-/-- Explicit timing-model allowlist; no latency claim is made outside this model. -/
-def timingSafe : Instr → Bool
-  | .ldr .W64 .X64 false _ (.Offset _ _) => true
-  | .str .B8 _ (.Offset _ _) | .str .H16 _ (.Offset _ _) | .str .W32 _ (.Offset _ _) => true
-  | .dataProc1 .W32 .REV16 _ _ | .dataProc1 .W32 .REV _ _ => true
-  | .moveWide .W64 .MOVZ _ _ _ | .ret _ => true
-  | _ => false
 
 theorem instructions_timingSafe : instructions.all timingSafe = true := by decide +kernel
 
