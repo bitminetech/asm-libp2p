@@ -72,7 +72,7 @@ def main() -> None:
     supporting_proofs = (
         ["Path", "Interleavings"] if args.architecture == "riscv64" else ["Concurrency"]
     )
-    subprocess.run(["lake", "build", *prerequisites, *(f"Requirements.ShellPollSet{isa}Equal" for isa in TARGETS.values()),
+    subprocess.run(["lake", "build", *prerequisites, "Proofs.ShellPollSetReference", *(f"Requirements.ShellPollSet{isa}Equal" for isa in TARGETS.values()),
                     *(f"Proofs.ShellPollSet{architecture}{suffix}" for suffix in supporting_proofs)], cwd=args.trusted, check=True)
     lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"],
                                        cwd=args.trusted, text=True).strip()
