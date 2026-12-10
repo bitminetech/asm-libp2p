@@ -1,8 +1,10 @@
-import Proofs.YamuxHeaderARM64Invocation
+import Proofs.YamuxHeaderARM64Observed
 import Proofs.YamuxHeaderARM64Registers
 import Proofs.YamuxHeaderX86_64Replay
 import Proofs.YamuxHeaderRISCV64Output
 
+#print axioms Libp2p.YamuxHeader.ARM64.invocation_disjoint_schedule
+#print axioms Libp2p.YamuxHeader.ARM64.trace_eq
 #print axioms Libp2p.YamuxHeader.ARM64.invocation_refines
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_preserves_register
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_auxiliary_state
