@@ -563,4 +563,18 @@ theorem enter_steps_safe (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem
     simpa [BitVec.ofNat_add, BitVec.add_assoc] using separate
   exact enter_steps base s loaded running entry first second
 
+/-- A continuing iteration preserves the loaded code image when its byte is separate. -/
+theorem iteration_image (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (continued : 128 ≤ s.regs.rdx.toNat)
+    (loopTarget : canonical s.rip = true) (exitTarget : canonical (s.rip + 27#64) = true)
+    (apart : ∀ i < image.length, base + BitVec.ofNat 64 i ≠ s.regs.rcx) :
+    ImageLoaded base (iteration s).mem := by
+  have effect := iteration_effect s running continued loopTarget exitTarget
+  rw [effect.2.2.1]
+  apply preserve_image_writeN loaded s.regs.rcx (Value.trunc .b (s.regs.rdx ||| 128#64)) 1
+  intro i hi j hj
+  have z : j = 0 := by omega
+  subst j
+  simpa using apart i hi
+
 end Libp2p.VarintPut.X86_64
