@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Check an ARM64 preliminary statement against a separate pinned checkout.
+
+This deliberately does not issue an equal receipt. It has no confidentiality,
+complete target coverage, or independently checked section 8 baseline.
+"""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--candidate', type=lambda p: Path(p).resolve(), required=True)
+parser.add_argument('--commit', required=True)
+parser.add_argument('--trusted', type=lambda p: Path(p).resolve(), required=True)
+parser.add_argument('--revision', required=True)
+args = parser.parse_args()
+
+def run(command, **kwargs):
+    return subprocess.run(command, check=True, text=True, **kwargs)
+
+def git(repo, *command):
+    return subprocess.check_output(['git', '-C', str(repo), *command], text=True).strip()
+
+for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
+    if not re.fullmatch(r'[0-9a-f]{40}', revision) or git(repo, 'rev-parse', 'HEAD') != revision:
+        raise SystemExit(f'{repo}: wrong recorded revision')
+if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+    raise SystemExit('expected checkout must be separate')
+if Path(__file__).resolve() != args.trusted / 'tests/verification/check-preliminary-pinned.py':
+    raise SystemExit('run the verifier from the pinned checkout')
+if git(args.trusted, 'status', '--porcelain', '--untracked-files=all'):
+    raise SystemExit('expected checkout must be clean')
+fixed = ['.gitmodules', 'lean/Imports', 'lean/Models/SailPlatform', 'lean-toolchain',
+         'lakefile.toml', 'lake-manifest.json', 'tests/verification',
+         '.github/workflows/lean-preliminary.yml', 'docs/reference/peer-ids.md']
+run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *fixed])
+if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
+    raise SystemExit('unexpected toolchain')
+run(['lake', 'build', 'Requirements.VarintLengthARM64'], cwd=args.trusted)
+lean_path = subprocess.check_output(['lake', 'env', 'printenv', 'LEAN_PATH'], cwd=args.trusted, text=True).strip()
+with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
+    root = Path(temp)
+    source = root / 'Proofs/VarintLengthARM64.lean'
+    source.parent.mkdir()
+    source.write_text(git(args.candidate, 'show', f'{args.commit}:lean/Proofs/VarintLengthARM64.lean') + '\n')
+    env = dict(os.environ, LEAN_PATH=lean_path)
+    run(['lean', '-DwarningAsError=true', '-R', str(root), '-o', str(source.with_suffix('.olean')), str(source)], cwd=root, env=env)
+    env['LEAN_PATH'] = f'{root}:{lean_path}'
+    theorem = 'Libp2p.VarintLength.ARM64.invoke_refinement_deterministic'
+    expected = 'Libp2p.VarintLength.ARM64.ExpectedInvocation'
+    result = subprocess.check_output(['lean', '--run', str(args.trusted / 'tests/verification/lean/CheckPreliminary.lean'),
+        'Proofs.VarintLengthARM64', 'Requirements.VarintLengthARM64', theorem, expected], cwd=root, env=env, text=True)
+    paths = []
+    for name in re.findall(r'^DEPENDENCY ([A-Za-z0-9_.]+)$', result, re.M):
+        if name == 'Proofs.VarintLengthARM64':
+            continue
+        if name.split('.')[0] in ('Proofs', 'Requirements', 'Models'):
+            path = Path('lean') / Path(*name.split('.')).with_suffix('.lean')
+            if not (args.trusted / path).is_file():
+                raise SystemExit(f'missing pinned source {path}')
+            paths.append(str(path))
+    if not paths:
+        raise SystemExit('empty semantic dependency closure')
+    run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *paths])
+    print(result, end='')
+    run(['lean', '--run', str(args.trusted / 'tests/verification/lean/ReplayPreliminary.lean'),
+        'Proofs.VarintLengthARM64', theorem], cwd=root, env=env)
+print('Preliminary pinned statement passed; no equal claim or receipt issued.')
