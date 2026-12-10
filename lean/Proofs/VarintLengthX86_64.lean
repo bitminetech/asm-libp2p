@@ -106,6 +106,28 @@ theorem enter_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
   have two := fetch_site base a 1 (by decide) live atA
   exact .step running one (.step effect.2.2.2 two (.refl _))
 
+/-- Exact input-read and instruction-fetch observations at entry. -/
+theorem enter_trace (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base) :
+    Retires base s [⟨base, 3, some (s.regs.rdi, 8), none⟩, ⟨base + 3, 5, none, none⟩]
+      (step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩
+        (step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s)) := by
+  let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
+  have effect := load_effect s running
+  change a.regs = _ ∧ a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at effect
+  have live : ImageLoaded base a.mem := (congrArg (ImageLoaded base) effect.2.2.1).mpr loaded
+  have atA : a.rip = base + BitVec.ofNat 64 offsets[1] := by simp [effect.2.1, entry, offsets]
+  have one := fetch_site base s 0 (by decide) loaded (by simp [offsets, entry])
+  have two := fetch_site base a 1 (by decide) live atA
+  have result := Retires.next running one (Retires.next effect.2.2.2 two (Retires.done _))
+  change Retires base s [observe s ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩,
+    observe a ⟨.mov .d (.reg .rax) (.imm 1), 5⟩] _ at result
+  have firstObs : observe s ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ =
+      ⟨base, 3, some (s.regs.rdi, 8), none⟩ := by simp [observe, Ea.addr, Ea.offset, Regs.get, entry]
+  have secondObs : observe a ⟨.mov .d (.reg .rax) (.imm 1), 5⟩ = ⟨base + 3, 5, none, none⟩ := by
+    simp [observe, effect.2.1, entry]
+  simpa only [firstObs, secondObs] using result
+
 /-- The continued loop executes compare, conditional branch, shift, increment and jump. -/
 def iteration (s : Cpu) : Cpu :=
   [⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩, ⟨.jcc .b 9, 2⟩,

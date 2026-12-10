@@ -103,4 +103,12 @@ inductive Runs (base : Val) : Nat → Cpu → Cpu → Prop where
       s.ms = none → fetch base s = some i → Runs base n (step i s) final →
       Runs base (n + 1) s final
 
+/-- An exact finite fetched trace; unlike Replay, this permits intermediate prefixes. -/
+inductive Retires (base : Val) : Cpu → List Observation → Cpu → Prop where
+  | done (s : Cpu) : Retires base s [] s
+  | next {s final : Cpu} {i : Instr} {trace : List Observation} :
+      s.ms = none → fetch base s = some i →
+      Retires base (step i s) trace final →
+      Retires base s (observe s i :: trace) final
+
 end Libp2p.VarintLength.X86_64
