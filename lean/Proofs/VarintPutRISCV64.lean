@@ -86,4 +86,23 @@ theorem execute_continued_byte (s : Machine) (a : BitVec 64) (known : s.regs.get
   simp only [execute_ITYPE, run_bind, read, run_pure]
   rfl
 
+/-- A granted eight-byte store writes the length selected by x13. -/
+theorem execute_store (s after : Machine) (word : BitVec 64)
+    (known : s.regs.get? .x13 = some word)
+    (write : (vmem_write (.Regidx 11) 0#64 8 word (.Store .Data) false false false).run s =
+      .ok (.Ok true) after) :
+    (execute_STORE 0 (.Regidx 13) (.Regidx 11) 8).run s =
+      .ok (.Retire_Success ()) after := by
+  have read : (rX_bits (.Regidx 13)).run s = .ok word s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 word known]
+  have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb word ((Int.ofNat (8 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 8) = word := by
+    change (word.extractLsb' 0 64).setWidth 64 = word
+    rw [BitVec.setWidth_eq, BitVec.extractLsb'_eq_self]
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [low, write]
+  rfl
+
+
 end Libp2p.VarintPut.RISCV64
