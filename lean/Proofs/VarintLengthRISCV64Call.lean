@@ -1,5 +1,5 @@
 import Proofs.VarintLengthRISCV64Boundary
-import Proofs.VarintLength
+import Models.VarintLengthRISCV64Trace
 
 set_option linter.unusedSimpArgs false
 
@@ -14,7 +14,7 @@ theorem enter {p : Placement} {s : Machine} {base address : Address}
     (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
     (pc : s.regs.get? .PC = some (sitePC base 0)) (addressReg : s.regs.get? .x10 = some address)
     (aligned : address.toNat % 8 = 0) (loan : ∃ r ∈ inputs, Span r address 8) :
-    ∃ t trace, Replay base s trace t ∧ trace.length = 3 ∧ Frame p output s t ∧
+    ∃ t trace, Replay base s trace t ∧ trace = entryTrace base address ∧ trace.length = 3 ∧ Frame p output s t ∧
       t.regs.get? .x5 = some (mappedBytes (p.view s) address 8) ∧
       t.regs.get? .x6 = some 1#64 ∧ t.regs.get? .x7 = some 128#64 ∧
       t.regs.get? .PC = some (sitePC base 3) ∧ t.mem = s.mem := by
@@ -30,7 +30,9 @@ theorem enter {p : Placement} {s : Machine} {base address : Address}
     simp [s2, s1, writeAdvanced, prepared, put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc]
   obtain ⟨h2, f2⟩ := f1.threshold boundary valid loaded even pc2
   let s3 := writeAdvanced base 2 s2 .x7 128#64
-  refine ⟨s3, _, (h0.trans h1).trans h2, by simp, f2, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s3, _, (h0.trans h1).trans h2, ?_, by simp, f2, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [entryTrace, event, observe, addressReg, s1, s2, writeAdvanced, prepared, put,
+      Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert, sitePC, siteAt, sites]
   all_goals simp [s3, s2, s1, writeAdvanced, prepared, put, Discv5.RISCV64.LinuxRAM.put, Placement.view,
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
 
@@ -215,7 +217,7 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
   have bound : value.toNat < 128 ^ 10 := by
     have range := value.isLt
     omega
-  obtain ⟨t, headTrace, entryRun, headSize, frame, v, c, threshold, loopPC, mem⟩ :=
+  obtain ⟨t, headTrace, entryRun, headEq, headSize, frame, v, c, threshold, loopPC, mem⟩ :=
     enter boundary valid loaded even pc inputReg alignedInput loan
   obtain ⟨u, tail, body, tailSize, finalFrame, status, ret, result⟩ :=
     frame.loop 10 boundary valid loaded even value 1#64 (by decide) bound loopPC v c threshold
