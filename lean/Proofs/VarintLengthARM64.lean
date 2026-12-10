@@ -139,6 +139,51 @@ def iteration (base : BitVec 64) (s : State) : State :=
    .bitfield .W64 .UBFM .x2 .x2 7 63, .addSubImm .W64 .ADD .x3 .x3 1 false,
    .b 0xfffffffffffffff0].foldl (fun state instruction => (program base).evalInst instruction state) s
 
+/-- An eight-byte output store leaves every disjoint byte unchanged. -/
+theorem write64_outside (m : Memory) (p a : BitVec 64) (v : BitVec 64)
+    (outside : ∀ i : Fin 8, a ≠ p + BitVec.ofNat 64 i.val) :
+    (m.write64 p v).cells a = m.cells a := by
+  have h0 := outside 0
+  have h1 := outside 1
+  have h2 := outside 2
+  have h3 := outside 3
+  have h4 := outside 4
+  have h5 := outside 5
+  have h6 := outside 6
+  have h7 := outside 7
+  change a ≠ p + 0#64 at h0
+  change a ≠ p + 1#64 at h1
+  change a ≠ p + 2#64 at h2
+  change a ≠ p + 3#64 at h3
+  change a ≠ p + 4#64 at h4
+  change a ≠ p + 5#64 at h5
+  change a ≠ p + 6#64 at h6
+  change a ≠ p + 7#64 at h7
+  simp only [Memory.write64, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7, if_false]
+
+/-- A store disjoint from the code keeps every instruction executable and unchanged. -/
+theorem image_after_write64 {base p : BitVec 64} {m : Memory} (v : BitVec 64)
+    (loaded : ImageLoaded base m)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠ p + BitVec.ofNat 64 k.val) :
+    ImageLoaded base (m.write64 p v) := by
+  intro i
+  obtain ⟨aligned, executable, word⟩ := loaded i
+  have cell (j : Fin 4) := write64_outside m p
+    (base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val) v (disjoint i j)
+  have h0 := cell 0
+  have h1 := cell 1
+  have h2 := cell 2
+  have h3 := cell 3
+  change (m.write64 p v).cells (base + BitVec.ofNat 64 (4 * i.val) + 0#64) = m.cells (base + BitVec.ofNat 64 (4 * i.val) + 0#64) at h0
+  change (m.write64 p v).cells (base + BitVec.ofNat 64 (4 * i.val) + 1#64) = m.cells (base + BitVec.ofNat 64 (4 * i.val) + 1#64) at h1
+  change (m.write64 p v).cells (base + BitVec.ofNat 64 (4 * i.val) + 2#64) = m.cells (base + BitVec.ofNat 64 (4 * i.val) + 2#64) at h2
+  change (m.write64 p v).cells (base + BitVec.ofNat 64 (4 * i.val) + 3#64) = m.cells (base + BitVec.ofNat 64 (4 * i.val) + 3#64) at h3
+  simp only [BitVec.add_zero, BitVec.add_assoc] at h0 h1 h2 h3
+  refine ⟨aligned, ?_, ?_⟩
+  · simpa [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc, h0, h1, h2, h3] using executable
+  · simpa [Memory.read32, Memory.read8, BitVec.add_assoc, h0, h1, h2, h3] using word
+
 /-- A continued loop iteration consists of five fetched model steps. -/
 theorem iteration_steps {base : BitVec 64} {s : State}
     (loaded : ImageLoaded base s.mem) (running : s.status = .Running)

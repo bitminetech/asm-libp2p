@@ -17,6 +17,8 @@ import Proofs.VarintLengthRISCV64
 #print axioms Libp2p.VarintLength.X86_64.zero_effect
 #print axioms Libp2p.VarintLength.X86_64.return_effect
 
+#print axioms Libp2p.VarintLength.ARM64.write64_outside
+#print axioms Libp2p.VarintLength.ARM64.image_after_write64
 #print axioms Libp2p.VarintLength.ARM64.iteration_steps
 #print axioms Libp2p.VarintLength.ARM64.entry_steps
 #print axioms Libp2p.VarintLength.ARM64.step_instruction
