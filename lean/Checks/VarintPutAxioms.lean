@@ -1,5 +1,5 @@
 import Proofs.VarintPutARM64Concurrency
-import Proofs.VarintPutRISCV64Concurrency
+import Proofs.VarintPutRISCV64Schedule
 import Proofs.VarintPutX86_64
 
 #print axioms Libp2p.VarintPut.machineBytes_eq_reference
@@ -87,3 +87,6 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.store_continued_peer
 #print axioms Libp2p.VarintPut.RISCV64.store_terminal_peer
 #print axioms Libp2p.VarintPut.RISCV64.store_length_peer
+#print axioms Libp2p.VarintPut.RISCV64.actual_execution_reference_closed
+#print axioms Libp2p.VarintPut.RISCV64.ClosedReplay.schedule_first_return
+#print axioms Libp2p.VarintPut.RISCV64.actual_scheduled_fixed_output

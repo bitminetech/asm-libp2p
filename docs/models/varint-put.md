@@ -31,7 +31,10 @@ The RISC-V boundary requires ordinary RAM mapping and stable read, write and
 fetch grants, a non-aliasing physical output mapping, aligned word accesses,
 and the stated code/output separation. The first-return result includes the entire fixed output observed through the
 virtual mapping: the little-endian length, encoded bytes and zero-filled tail.
-Concurrent execution guarantees remain open. ARM64 `actual_scheduled_reference` combines
+RISC-V `actual_scheduled_fixed_output` extends this result to arbitrary finite
+ordinary RAM peer writes before each instruction, disjoint from the physical
+code, input and full 24-byte output footprints.
+ARM64 `actual_scheduled_reference` combines
 the full fetched invocation and reference result with arbitrary finite peer
 write schedules disjoint from the actual recorded instruction and data
 footprints. Deriving those trace-specific premises from the platform contract,
