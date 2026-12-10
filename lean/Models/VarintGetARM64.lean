@@ -1,4 +1,5 @@
 import Arm64.Trusted.ISA.Semantics
+import Models.VarintGet
 
 namespace Libp2p.VarintGet.ARM64
 
@@ -55,5 +56,54 @@ def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
   ∀ index : Fin image.length,
     let pc := base + BitVec.ofNat 64 (4 * index.val)
     pc.toNat % 4 = 0 ∧ memory.canExec pc 4 = true ∧ memory.read32 pc = image[index.val]
+
+/-- A data access includes its address, size and write direction. -/
+structure Access where
+  address : BitVec 64
+  size : Nat
+  write : Bool
+  deriving DecidableEq
+
+abbrev Event := BitVec 64 × List Access
+
+def dataAccesses (s : State) : Instr → List Access
+  | .ldr _ .X64 _ _ mode => [⟨(evalAddrMode s mode).1, 8, false⟩]
+  | .ldr _ .B8 _ _ mode => [⟨(evalAddrMode s mode).1, 1, false⟩]
+  | .stp .W64 _ _ mode => [⟨(evalAddrMode s mode).1, 16, true⟩]
+  | _ => []
+
+def accessGranted (s : State) (access : Access) : Prop :=
+  if access.write then s.mem.canWrite access.address 8 = true ∧
+    s.mem.canWrite (access.address + 8) 8 = true
+  else s.mem.canRead access.address access.size = true
+
+inductive ObservedStep (p : Program) : State → State → Event → Prop
+  | exec {state : State} {inst : Instr} (running : state.status = .Running)
+      (fetched : p.fetchMem state.mem state.pc = some inst)
+      (leaf : inst ∈ instructions)
+      (grants : ∀ access ∈ dataAccesses state inst, accessGranted state access) :
+      ObservedStep p state (p.evalInst inst state) (state.pc, dataAccesses state inst)
+
+inductive Run (p : Program) : State → List Event → State → Prop
+  | done (state : State) : Run p state [] state
+  | next {s t u event trace} : ObservedStep p s t event → Run p t trace u →
+      Run p s (event :: trace) u
+
+/-- Instruction offsets from the loop head to the common result store. -/
+def loopSites : Nat → Nat → List UInt8 → List Nat
+  | _, _, [] => [20, 24, 104, 108]
+  | 0, extent, b :: _ =>
+    [20, 24, 28, 32, 36, 40, 68] ++
+      if b = 0 then []
+      else [72, 76, 80] ++
+        (if b = 128 ∨ b = 129 then
+          [84, 88] ++ if extent = 1 then [104, 108] else [92, 96, 100]
+        else [92, 96, 100])
+  | slots + 1, extent, b :: rest =>
+    [20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60] ++
+      if b.toNat < 128 then [64] else loopSites slots (extent - 1) rest
+
+def callSites (input : List UInt8) : List Nat :=
+  [0, 4, 8, 12, 16] ++ loopSites 9 input.length (staged input) ++ [112, 116, 120]
 
 end Libp2p.VarintGet.ARM64
