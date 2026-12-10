@@ -35,20 +35,33 @@ if Path(__file__).resolve() != args.trusted / 'tests/verification/check-prelimin
 if git(args.trusted, 'status', '--porcelain', '--untracked-files=all'):
     raise SystemExit('expected checkout must be clean')
 fixed = ['.gitmodules', 'lean/Imports', 'lean/Models/SailPlatform', 'lean-toolchain',
-         'lakefile.toml', 'lake-manifest.json', 'tests/verification',
+         'lakefile.toml', 'lake-manifest.json', 'platform/linux', 'tests/verification',
          '.github/workflows/lean-preliminary.yml', 'docs/reference/peer-ids.md']
 run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *fixed])
 if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
     raise SystemExit('unexpected toolchain')
 run(['lake', 'build', 'Requirements.VarintLengthARM64'], cwd=args.trusted)
 lean_path = subprocess.check_output(['lake', 'env', 'printenv', 'LEAN_PATH'], cwd=args.trusted, text=True).strip()
+lean = Path(shutil.which('lean')).resolve()
+version = subprocess.check_output([str(lean), '--version'], text=True)
+if not version.startswith('Lean (version 4.29.1,'):
+    raise SystemExit('unexpected Lean binary')
+image = subprocess.check_output(['docker', 'build', '--quiet', str(args.trusted / 'platform/linux')], text=True).strip().splitlines()[-1]
+if not re.fullmatch(r'sha256:[0-9a-f]{64}', image):
+    raise SystemExit('unexpected sandbox image identity')
 with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
     root = Path(temp)
     source = root / 'Proofs/VarintLengthARM64.lean'
     source.parent.mkdir()
     source.write_text(git(args.candidate, 'show', f'{args.commit}:lean/Proofs/VarintLengthARM64.lean') + '\n')
-    env = dict(os.environ, LEAN_PATH=lean_path)
-    run(['lean', '-DwarningAsError=true', '-R', str(root), '-o', str(source.with_suffix('.olean')), str(source)], cwd=root, env=env)
+    def sandbox(lean_path):
+        return ['docker', 'run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp:mode=1777',
+                '--user', f'{os.getuid()}:{os.getgid()}', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+                '--workdir', str(root), '-v', f'{root}:{root}:rw', '-v', f'{args.trusted}:{args.trusted}:ro',
+                '-v', f'{lean.parent.parent}:{lean.parent.parent}:ro', image, 'env', f'LEAN_PATH={lean_path}',
+                f'PATH={lean.parent}:/usr/bin:/bin']
+    run(sandbox(lean_path) + [str(lean), '--tstack=400000', '-DwarningAsError=true', '-R', str(root),
+        '-o', str(source.with_suffix('.olean')), str(source)])
     # Lean resolves each top-level module directory in one root. Put the
     # independently compiled reference proof next to the candidate module.
     pinned = args.trusted / '.lake/build/lib/lean/Proofs/VarintLength.olean'
@@ -56,11 +69,11 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
         artifact = pinned.with_name(pinned.name + suffix)
         if artifact.is_file():
             shutil.copyfile(artifact, source.parent / artifact.name)
-    env['LEAN_PATH'] = f'{root}:{lean_path}'
+    audit = sandbox(f'{root}:{lean_path}')
     theorem = 'Libp2p.VarintLength.ARM64.invoke_refinement_deterministic'
     expected = 'Libp2p.VarintLength.ARM64.ExpectedInvocation'
-    result = subprocess.check_output(['lean', '--run', str(args.trusted / 'tests/verification/lean/CheckPreliminary.lean'),
-        'Proofs.VarintLengthARM64', 'Requirements.VarintLengthARM64', theorem, expected], cwd=root, env=env, text=True)
+    result = subprocess.check_output(audit + [str(lean), '--tstack=400000', '--run', str(args.trusted / 'tests/verification/lean/CheckPreliminary.lean'),
+        'Proofs.VarintLengthARM64', 'Requirements.VarintLengthARM64', theorem, expected], text=True)
     paths = []
     for name in re.findall(r'^DEPENDENCY ([A-Za-z0-9_.]+)$', result, re.M):
         if name == 'Proofs.VarintLengthARM64':
@@ -76,6 +89,6 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
         raise SystemExit('empty semantic dependency closure')
     run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *paths])
     print(next(line for line in result.splitlines() if line.startswith('AXIOMS PASS ')), flush=True)
-    run(['lean', '--run', str(args.trusted / 'tests/verification/lean/ReplayPreliminary.lean'),
-        'Proofs.VarintLengthARM64', theorem], cwd=root, env=env)
+    run(audit + [str(lean), '--tstack=400000', '--run', str(args.trusted / 'tests/verification/lean/ReplayPreliminary.lean'),
+        'Proofs.VarintLengthARM64', theorem])
 print('Preliminary pinned statement passed; no equal claim or receipt issued.')
