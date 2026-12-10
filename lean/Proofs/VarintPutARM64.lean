@@ -690,4 +690,149 @@ theorem finish_steps (base : BitVec 64) (s : State)
   change Runs p 8 s h
   exact .step s0 (.step s1 (.step s2 (.step s3 (.step s4 (.step s5 (.step s6 (.step s7 (.refl _))))))))
 
+theorem Runs.append {prog : Program} {s t u : State} {n m : Nat}
+    (first : Runs prog n s t) (second : Runs prog m t u) : Runs prog (m + n) s u := by
+  induction first with
+  | refl => exact second
+  | step transition _ ih => exact .step transition (ih second)
+
+set_option maxHeartbeats 1000000 in
+/-- The bounded decoded loop is a genuine finite ISA execution, assuming the
+    output write addresses are disjoint from the loaded instruction image. -/
+theorem executeLoop_steps (base : BitVec 64) (fuel : Nat) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (head : s.pc = base + 12#64)
+    (enough : ((s.readReg64 .x2) >>> (7 * fuel)).toNat < 128)
+    (bytesWritable : ∀ i, i ≤ fuel → s.mem.canWrite (s.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (bytesApart : ∀ i, i ≤ fuel → ∀ j, j < 60 →
+      s.readReg64 .x3 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (lengthApart : ∀ i, i < 8 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∃ steps, steps ≤ 6 * fuel + 8 ∧ Runs (program base) steps s (executeLoop base fuel s) := by
+  induction fuel generalizing s with
+  | zero =>
+    have last : (s.readReg64 .x2).toNat < 128 := by simpa using enough
+    have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+    have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
+      intro j hj
+      simpa using bytesApart 0 (by omega) j hj
+    exact ⟨8, by omega, finish_steps base s loaded running head last byte lengthWritable apart lengthApart⟩
+  | succ fuel ih =>
+    by_cases last : (s.readReg64 .x2).toNat < 128
+    · have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+      have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
+        intro j hj
+        simpa using bytesApart 0 (by omega) j hj
+      refine ⟨8, by omega, ?_⟩
+      simpa [executeLoop, last] using finish_steps base s loaded running head last byte lengthWritable apart lengthApart
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+      have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
+        intro j hj
+        simpa using bytesApart 0 (by omega) j hj
+      generalize hmid : iteration base s = mid
+      have effect := iteration_effect base s more byte
+      rw [hmid] at effect
+      obtain ⟨mem, cursor, value, output, link, pc, stack, status⟩ := effect
+      have steps := iteration_steps base s loaded running head more byte apart
+      rw [hmid] at steps
+      have loaded' : HasImage base mid.mem := by rw [mem]; exact preserve_image_byte loaded apart _
+      have running' : mid.status = .Running := by rwa [status]
+      have head' : mid.pc = base + 12#64 := by rwa [pc]
+      have enough' : ((mid.readReg64 .x2) >>> (7 * fuel)).toNat < 128 := by
+        rw [value, ← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have bytes' : ∀ i, i ≤ fuel → mid.mem.canWrite (mid.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
+        intro i hi
+        rw [mem, cursor, write8_canWrite]
+        have grant := bytesWritable (i + 1) (by omega)
+        simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm] using grant
+      have length' : mid.mem.canWrite (mid.readReg64 .x1 + 0#64) 8 = true := by
+        rw [mem, output, write8_canWrite]
+        exact lengthWritable
+      have apart' : ∀ i, i ≤ fuel → ∀ j, j < 60 →
+          mid.readReg64 .x3 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+        intro i hi j hj
+        rw [cursor]
+        have grant := bytesApart (i + 1) (by omega) j hj
+        simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm] using grant
+      have lengthApart' : ∀ i, i < 8 → ∀ j, j < 60 →
+          mid.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+        simpa only [output] using lengthApart
+      obtain ⟨n, bound, rest⟩ := ih mid loaded' running' head' enough' bytes' length' apart' lengthApart'
+      refine ⟨n + 6, by omega, ?_⟩
+      simp only [executeLoop, last, if_false, hmid]
+      exact Runs.append steps rest
+
+/-- Setup and the bounded loop execute from the loaded image to the caller's
+    return PC in at most 65 modeled ISA steps. -/
+theorem decoded_execution_steps (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x1 + 8 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∃ steps, steps ≤ 65 ∧ Runs (program base) steps s (executeLoop base 9 (enter base s)) := by
+  generalize he : enter base s = entered
+  have effect := enter_effect base s readable writeFirst writeSecond
+  rw [he] at effect
+  obtain ⟨mem, value, cursor, output, link, pc, stack, status⟩ := effect
+  have first := enter_steps_safe base s loaded running entry readable writeFirst writeSecond apart
+  rw [he] at first
+  have loaded' : HasImage base entered.mem := by rw [mem]; exact preserve_image_cleared loaded apart
+  have running' : entered.status = .Running := by rwa [status]
+  have head' : entered.pc = base + 12#64 := by rw [pc, entry]
+  have enough : ((entered.readReg64 .x2) >>> (7 * 9)).toNat < 128 := by
+    exact Libp2p.VarintPut.terminal_after_nine_shifts _
+  have bytes' : ∀ i, i ≤ 9 → entered.mem.canWrite (entered.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
+    intro i hi
+    rw [mem, cursor, write64_canWrite, write64_canWrite]
+    exact bytesWritable i hi
+  have length' : entered.mem.canWrite (entered.readReg64 .x1 + 0#64) 8 = true := by
+    rw [mem, output, write64_canWrite, write64_canWrite]
+    exact lengthWritable
+  have bytesApart : ∀ i, i ≤ 9 → ∀ j, j < 60 →
+      entered.readReg64 .x3 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    rw [cursor]
+    have disjoint := apart (8 + i) (by omega) j hj
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using disjoint
+  have lengthApart : ∀ i, i < 8 → ∀ j, j < 60 →
+      entered.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    rw [output]
+    exact apart i (by omega) j hj
+  obtain ⟨n, bound, rest⟩ := executeLoop_steps base 9 entered loaded' running' head' enough
+    bytes' length' bytesApart lengthApart
+  exact ⟨n + 3, by omega, Runs.append first rest⟩
+
+/-- The actual decoded instruction steps reach the EthLib encoding result. -/
+theorem actual_execution_reference (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x1 + 8 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apart : ∀ i, i < 24 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    let value := UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0
+    let t := executeLoop base 9 (enter base s)
+    ∃ steps, steps ≤ 65 ∧ Runs (program base) steps s t ∧
+      t.mem = (cleared.writeBytes (s.readReg64 .x1 + 8) bytes).write64
+        (s.readReg64 .x1) (BitVec.ofNat 64 bytes.length) ∧
+      t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  obtain ⟨steps, bound, run⟩ := decoded_execution_steps base s loaded running entry
+    readable writeFirst writeSecond bytesWritable lengthWritable apart
+  exact ⟨steps, bound, run, decoded_execution_reference base s readable writeFirst writeSecond
+    bytesWritable lengthWritable⟩
+
 end Libp2p.VarintPut.ARM64
