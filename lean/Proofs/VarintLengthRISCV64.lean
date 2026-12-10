@@ -104,14 +104,7 @@ theorem execute_increment (s : Machine) (a : BitVec 64) (known : s.regs.get? .x6
   rfl
 
 private theorem zca_enabled (m : Machine) (profile : DecodeProfile m) :
-    (currentlyEnabled .Ext_Zca).run m = .ok true m := by
-  have cEnabled : (currentlyEnabled .Ext_C).run m = .ok true m := by
-    rw [currentlyEnabled.eq_def]
-    have cBit : _get_Misa_C 0x800000000014112d#64 = 1#1 := rfl
-    simp [run_map, run_read m .misa _ profile.misa, cBit, hartSupports,
-      LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
-  rw [currentlyEnabled.eq_def]
-  simp [run_map, cEnabled, hartSupports]
+    (currentlyEnabled .Ext_Zca).run m = .ok true m := profile.compressed
 
 private theorem permit_jump (s : Machine) (target : BitVec 64)
     (aligned : Sail.BitVec.access target 0 = 0#1)
@@ -144,16 +137,7 @@ theorem execute_branch (s : Machine) (pc value : BitVec 64)
       RETIRE_SUCCESS, take, immediate, branch, zopz0zI_u, Sail.BitVec.toNatInt, BitVec.ult]
 
 private theorem landing_pads_disabled (m : Machine) (profile : DecodeProfile m) :
-    (currentlyEnabled .Ext_Zicfilp).run m = .ok false m := by
-  have csr : (currentlyEnabled .Ext_Zicsr).run m = .ok true m := by
-    rw [currentlyEnabled.eq_def]
-    simp [hartSupports]
-  have mlpe : (get_xLPE .Machine).run m = .ok false m := by
-    rw [get_xLPE.eq_def]
-    simp only [run_bind, run_read m .mseccfg 0 profile.security, run_pure]
-    rfl
-  rw [currentlyEnabled.eq_def]
-  simp [run_map, csr, mlpe, run_read m .cur_privilege .Machine profile.privilege, hartSupports]
+    (currentlyEnabled .Ext_Zicfilp).run m = .ok false m := profile.noLandingPads
 
 /-- Scalar relative jumps follow the sign-extended immediate from the current PC. -/
 theorem execute_relative_jump (s : Machine) (current next target : BitVec 64) (imm : BitVec 21)

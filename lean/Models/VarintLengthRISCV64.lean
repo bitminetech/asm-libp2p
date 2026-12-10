@@ -74,11 +74,11 @@ def image : List (BitVec 8) :=
    0x63,0xe6,0x72,0x00,0x93,0xd2,0x72,0x00,0x05,0x03,
    0xdd,0xbf,0x23,0xb0,0x65,0x00,0x01,0x45,0x82,0x80]
 
-/-- Sequential Sail decode uses a machine-mode profile with C enabled and landing pads disabled. -/
+/-- Decoder features supplied by the OS/CPU execution profile. This is independent of
+privilege mode, so a Linux user-mode caller can establish it from its CPU configuration. -/
 structure DecodeProfile (m : Machine) : Prop where
-  misa : m.regs.get? .misa = some 0x800000000014112d
-  privilege : m.regs.get? .cur_privilege = some .Machine
-  security : m.regs.get? .mseccfg = some 0
+  compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m
+  noLandingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m
 
 /-- The compressed forms in this leaf expand without reading or writing machine state. -/
 def expand : instruction → Option ExecutionResult
