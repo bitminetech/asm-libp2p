@@ -1,0 +1,71 @@
+import Models.VarintPutRISCV64
+
+namespace Libp2p.VarintPut.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
+
+def put (s : Machine) (r : Register) (v : RegisterType r) : Machine :=
+  { s with regs := s.regs.insert r v }
+
+private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
+    ((a >>= k : SailM β).run m) = match a.run m with
+    | .ok v m' => (k v).run m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Bind.bind, EStateM.bind]
+  cases a m <;> rfl
+
+private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machine) :
+    ((f <$> a : SailM β).run m) = match a.run m with
+    | .ok v m' => .ok (f v) m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Functor.map, EStateM.map]
+  cases a m <;> rfl
+
+private theorem run_pure {α : Type} (a : α) (m : Machine) :
+    (pure a : SailM α).run m = .ok a m := rfl
+
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+/-- A granted eight-byte little-endian load supplies the input value. -/
+theorem execute_load (s : Machine) (word : BitVec 64)
+    (read : (vmem_read (.Regidx 10) 0#64 8 (.Load .Data) false false false).run s = .ok (.Ok word) s) :
+    (execute_LOAD 0 (.Regidx 10) (.Regidx 12) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x12 word) := by
+  have granted : (vmem_read (.Regidx 10) (sign_extend (m := 64) (0 : BitVec 12))
+      8 (.Load .Data) false false false).run s = .ok (.Ok word) s := read
+  have asserted : ((LeanRV64D.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, asserted, granted]
+  have extension : extend_value false word = word := by
+    change word.signExtend 64 = word
+    simp
+  rw [extension]
+  rfl
+
+/-- A continued loop shifts the value right by seven bits. -/
+theorem execute_shift (s : Machine) (a : BitVec 64) (known : s.regs.get? .x12 = some a) :
+    (execute_SHIFTIOP 7 (.Regidx 12) (.Regidx 12) .SRLI).run s =
+      .ok (.Retire_Success ()) (put s .x12 (a >>> 7)) := by
+  have read : (rX_bits (.Regidx 12)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 a known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+theorem execute_threshold (s : Machine) :
+    (execute_ITYPE 128 (.Regidx 0) (.Regidx 14) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x14 128#64) := rfl
+
+theorem execute_zero (s : Machine) :
+    (execute_ITYPE 0 (.Regidx 0) (.Regidx 10) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x10 0#64) := rfl
+
+end Libp2p.VarintPut.RISCV64
