@@ -14,5 +14,6 @@ import Proofs.YamuxHeaderRISCV64Reference
 #print axioms Libp2p.YamuxHeader.RISCV64.fetch_site
 #print axioms Libp2p.YamuxHeader.RISCV64.return_fetched
 #print axioms Libp2p.YamuxHeader.RISCV64.input_vmem_from_RAM_10
+#print axioms Libp2p.YamuxHeader.RISCV64.load_from_RAM_0
 #print axioms Libp2p.YamuxHeader.RISCV64.output_vmem_from_RAM
 #print axioms Libp2p.YamuxHeader.RISCV64.store_from_RAM_22

@@ -11,7 +11,7 @@ expected = {
         'indexed_invocation_refines_disjoint', 'indexed_callee_saved', 'indexed_memory_frame')),
     *(f'Libp2p.YamuxHeader.RISCV64.{name}' for name in (
         'expectedBytes_eq_reference', 'decode_image_profile', 'fetch_site', 'return_fetched', 'input_vmem_from_RAM_10',
-        'output_vmem_from_RAM', 'store_from_RAM_22')),
+        'load_from_RAM_0', 'output_vmem_from_RAM', 'store_from_RAM_22')),
 }
 allowed = {'propext', 'Classical.choice', 'Quot.sound'}
 run = subprocess.run(['lake', 'env', 'lean', 'lean/Checks/YamuxHeaderAxioms.lean'],
