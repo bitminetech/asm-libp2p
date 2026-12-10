@@ -490,9 +490,12 @@ Outputs: header
   overlap each other. All buffers remain valid throughout the call.
 - Pass input and output pointers in the ISA's core calling convention, keep
   the stack aligned, and provide a valid return address outside the helper's instruction interval. The caller and loader establish this boundary.
-  The in-repository `YAMUX_HEADER_CALL` sites resume in their caller after
-  the helper call; linked-artifact verification must establish that those
-  continuations remain outside the helper interval.
+  The seven in-repository `YAMUX_HEADER_CALL` sites resume in their callers.
+  `tests/runner/check_yamux_linked_images.py` checks the helper interval and
+  all seven direct-call continuations in each linked Linux and Windows runner
+  and in a synthetic macOS dylib. The loader must preserve the relative
+  placement of caller and helper, and any other linked artifact or caller
+  must establish the same condition independently.
 - Prevent concurrent access that conflicts with the destination writes.
 
 ### Function does

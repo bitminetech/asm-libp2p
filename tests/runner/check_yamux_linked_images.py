@@ -55,7 +55,25 @@ def check(os_name: str, isa: str) -> None:
             actual.append((''.join(match.group(2).split()), match.group(3)))
     if [word for word, _ in actual] != expected or not actual or actual[-1][1] not in ('ret', 'retq'):
         raise ValueError(f'{output}: linked helper image differs: {actual}')
-    print(f'{os_name}-{isa}: linked helper matches at {start:#x} ({output.name})')
+    # Direct calls to this private helper must resume outside its instruction
+    # interval. On AArch64 and RISC-V the link register receives PC + 4;
+    # x86 CALL pushes the address following its encoded instruction.
+    calls = []
+    for line in run('llvm-objdump', '-d', str(output)).splitlines():
+        match = re.match(r'\s*([0-9a-f]+):\s+([0-9a-f ]+)\s+\t'
+                         r'(callq?|bl|jal)\s+0x([0-9a-f]+)\b', line)
+        if match and int(match.group(4), 16) == start:
+            address = int(match.group(1), 16)
+            size = len(''.join(match.group(2).split())) // 2
+            expected_size = 5 if isa == 'x86_64' else 4
+            if size != expected_size or start <= address + size < start + byte_count:
+                raise ValueError(f'{output}: invalid helper call continuation: {line}')
+            calls.append((address, address + size))
+    if len(calls) != 7:
+        raise ValueError(f'{output}: expected seven direct helper calls, found {calls}')
+    print(f'{os_name}-{isa}: linked helper at {start:#x}, '
+          f'{len(calls)} call continuations outside [{start:#x}, {start + byte_count:#x}) '
+          f'({output.name})')
 
 
 if __name__ == '__main__':
