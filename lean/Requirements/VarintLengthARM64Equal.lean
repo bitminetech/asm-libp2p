@@ -44,6 +44,10 @@ def TerminationClaim : Prop := ∀ base s, Entry base s → ∃ final n, Run bas
 
 def AmbientClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧ ambient final = ambient s
 
+/-- Peer stores retain their order and are restricted by the ownership contract. -/
+def applyWrites (m : Memory) (writes : List (BitVec 64 × BitVec 8)) : Memory :=
+  writes.foldl (fun memory write => memory.write8 write.1 write.2) m
+
 /-- Disjoint writable buffers may be updated in either order, and peer
 writes outside an input leave its public value intact. These conditions apply
 per byte and allow any number of calls to share a read-only input. -/
@@ -53,7 +57,13 @@ def ConcurrencyClaim : Prop := AmbientClaim ∧
     (m.write64 p v).write64 q w = (m.write64 q w).write64 p v) ∧
   (∀ (m : Memory) (p q : BitVec 64) (v : BitVec 64),
     (∀ i j : Fin 8, p + BitVec.ofNat 64 i.val ≠ q + BitVec.ofNat 64 j.val) →
-    (m.write64 q v).read64 p = m.read64 p)
+    (m.write64 q v).read64 p = m.read64 p) ∧
+  (∀ (m : Memory) (p : BitVec 64) (v : BitVec 64) writes,
+    (∀ w ∈ writes, ∀ i : Fin 8, w.1 ≠ p + BitVec.ofNat 64 i.val) →
+    (applyWrites m writes).write64 p v = applyWrites (m.write64 p v) writes) ∧
+  (∀ (m : Memory) (p : BitVec 64) writes,
+    (∀ w ∈ writes, ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1) →
+    (applyWrites m writes).read64 p = m.read64 p)
 
 /-- The value and both buffer addresses are public. The trace includes every
 instruction fetch and every data access start; the only data instructions use
