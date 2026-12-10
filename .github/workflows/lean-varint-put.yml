@@ -24,9 +24,9 @@ jobs:
         with:
           auto-config: false
           build: true
-          build-args: Proofs.VarintPut Proofs.VarintPutARM64Concurrency Proofs.VarintPutRISCV64Fetch Proofs.VarintPutX86_64
+          build-args: Proofs.VarintPut Proofs.VarintPutARM64Concurrency Proofs.VarintPutRISCV64Replay Proofs.VarintPutX86_64
           test: false
           leanchecker: true
-          leanchecker-args: Proofs.VarintPut Proofs.VarintPutARM64Concurrency Proofs.VarintPutRISCV64Fetch Proofs.VarintPutX86_64
+          leanchecker-args: Proofs.VarintPut Proofs.VarintPutARM64Concurrency Proofs.VarintPutRISCV64Replay Proofs.VarintPutX86_64
       - name: Audit preliminary lemma axioms
         run: python3 -I lean/Checks/check-varint-put-axioms.py

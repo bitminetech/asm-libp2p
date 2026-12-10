@@ -1,5 +1,5 @@
 import Proofs.VarintPutARM64Concurrency
-import Proofs.VarintPutRISCV64Fetch
+import Proofs.VarintPutRISCV64Replay
 import Proofs.VarintPutX86_64
 
 #print axioms Libp2p.VarintPut.machineBytes_eq_reference
@@ -36,3 +36,8 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.Frame.patchWord
 #print axioms Libp2p.VarintPut.RISCV64.fetch_site
 #print axioms Libp2p.VarintPut.RISCV64.fetched_step
+#print axioms Libp2p.VarintPut.RISCV64.Frame.clear_first
+#print axioms Libp2p.VarintPut.RISCV64.Frame.clear_second
+#print axioms Libp2p.VarintPut.RISCV64.Frame.store_continued
+#print axioms Libp2p.VarintPut.RISCV64.Frame.store_terminal
+#print axioms Libp2p.VarintPut.RISCV64.Frame.store_length

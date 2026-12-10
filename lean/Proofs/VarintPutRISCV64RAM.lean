@@ -42,6 +42,17 @@ def patchWord (s : Machine) (physical value : BitVec 64) : Machine :=
   (List.range 8).foldl
     (fun m i => patchByte m (physical + BitVec.ofNat 64 i) ((value >>> (8 * i)).setWidth 8)) s
 
+theorem patchWord_regs (s : Machine) (physical value : BitVec 64) :
+    (patchWord s physical value).regs = s.regs := by
+  unfold patchWord
+  generalize hi : List.range 8 = indices
+  clear hi
+  induction indices generalizing s with
+  | nil => rfl
+  | cons head tail ih =>
+    simp only [List.foldl_cons]
+    exact ih _
+
 /-- Stable ordinary RAM, translation and permission grants for one output word. -/
 structure OrdinaryWordWrite (s : Machine) (address physical : BitVec 64) : Prop where
   trans : (translateAddr (.Virtaddr address) (.Store .Data)).run s =
