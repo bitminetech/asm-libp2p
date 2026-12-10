@@ -64,4 +64,63 @@ theorem read64_patch (m : Memory) (p a : BitVec 64) (b : BitVec 8)
   change (m.write8 a b).cells (p + 7#64) = m.cells (p + 7#64) at h7
   simp only [Memory.read64, Memory.read8]
   rw [h0, h1, h2, h3, h4, h5, h6, h7]
+/-- Disjoint outputs commute, including their permission metadata. -/
+theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
+    (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :
+    (m.write64 p v).write64 q w = (m.write64 q w).write64 p v := by
+  have h0 : ∀ j : Fin 8, q + 0#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 0
+  have h1 : ∀ j : Fin 8, q + 1#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 1
+  have h2 : ∀ j : Fin 8, q + 2#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 2
+  have h3 : ∀ j : Fin 8, q + 3#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 3
+  have h4 : ∀ j : Fin 8, q + 4#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 4
+  have h5 : ∀ j : Fin 8, q + 5#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 5
+  have h6 : ∀ j : Fin 8, q + 6#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 6
+  have h7 : ∀ j : Fin 8, q + 7#64 ≠ p + BitVec.ofNat 64 j.val := by simpa using apart 7
+  change ((((((((m.write64 p v).write8 (q + 0#64) (w.extractLsb' 0 8)).write8 (q + 1#64) (w.extractLsb' 8 8)).write8 (q + 2#64) (w.extractLsb' 16 8)).write8 (q + 3#64) (w.extractLsb' 24 8)).write8 (q + 4#64) (w.extractLsb' 32 8)).write8 (q + 5#64) (w.extractLsb' 40 8)).write8 (q + 6#64) (w.extractLsb' 48 8)).write8 (q + 7#64) (w.extractLsb' 56 8) = (((((((((m).write8 (q + 0#64) (w.extractLsb' 0 8)).write8 (q + 1#64) (w.extractLsb' 8 8)).write8 (q + 2#64) (w.extractLsb' 16 8)).write8 (q + 3#64) (w.extractLsb' 24 8)).write8 (q + 4#64) (w.extractLsb' 32 8)).write8 (q + 5#64) (w.extractLsb' 40 8)).write8 (q + 6#64) (w.extractLsb' 48 8)).write8 (q + 7#64) (w.extractLsb' 56 8)).write64 p v
+  simp only [← write64_commute_patch _ p (q + 0#64) v _ h0,
+    ← write64_commute_patch _ p (q + 1#64) v _ h1,
+    ← write64_commute_patch _ p (q + 2#64) v _ h2,
+    ← write64_commute_patch _ p (q + 3#64) v _ h3,
+    ← write64_commute_patch _ p (q + 4#64) v _ h4,
+    ← write64_commute_patch _ p (q + 5#64) v _ h5,
+    ← write64_commute_patch _ p (q + 6#64) v _ h6,
+    ← write64_commute_patch _ p (q + 7#64) v _ h7]
+
+/-- A disjoint eight-byte peer output leaves the input value unchanged. -/
+theorem read64_write64_disjoint (m : Memory) (p q : BitVec 64) (v : BitVec 64)
+    (apart : ∀ i j : Fin 8, p + BitVec.ofNat 64 i.val ≠ q + BitVec.ofNat 64 j.val) :
+    (m.write64 q v).read64 p = m.read64 p := by
+  have h0 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 0#64 := by
+    intro j
+    simpa using apart j 0
+  have h1 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 1#64 := by
+    intro j
+    simpa using apart j 1
+  have h2 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 2#64 := by
+    intro j
+    simpa using apart j 2
+  have h3 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 3#64 := by
+    intro j
+    simpa using apart j 3
+  have h4 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 4#64 := by
+    intro j
+    simpa using apart j 4
+  have h5 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 5#64 := by
+    intro j
+    simpa using apart j 5
+  have h6 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 6#64 := by
+    intro j
+    simpa using apart j 6
+  have h7 : ∀ j : Fin 8, p + BitVec.ofNat 64 j.val ≠ q + 7#64 := by
+    intro j
+    simpa using apart j 7
+  simp only [Memory.write64, read64_patch _ p (q + 0#64) _ h0,
+    read64_patch _ p (q + 1#64) _ h1,
+    read64_patch _ p (q + 2#64) _ h2,
+    read64_patch _ p (q + 3#64) _ h3,
+    read64_patch _ p (q + 4#64) _ h4,
+    read64_patch _ p (q + 5#64) _ h5,
+    read64_patch _ p (q + 6#64) _ h6,
+    read64_patch _ p (q + 7#64) _ h7]
+
 end Libp2p.VarintLength.ARM64
