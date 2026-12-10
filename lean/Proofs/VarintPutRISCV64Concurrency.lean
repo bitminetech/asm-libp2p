@@ -1001,4 +1001,23 @@ theorem branch_closed {p : Placement} {s : Machine} {base input out : Address}
   by_cases done : value.toNat < 128 <;>
     simpa only [done, if_true, if_false, prepared_peers, put_peers] using run.1
 
+theorem load_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
+    (pointer : (prepared base 0 s).regs.get? .x10 = some input)
+    (loan : ∃ r ∈ inputs, Span r input 8) (aligned : input.toNat % 8 = 0) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 0]
+      (writeAdvanced base 0 s .x12 (mappedBytes (p.view (prepared base 0 s)) input 8)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).load_input b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using pointer) loan aligned
+  have inputApart : ∀ w ∈ writes, ∀ i < 8, p.physical (input + BitVec.ofNat 64 i) ≠ w.1 := by
+    intro w hw; exact (safe w hw).2.2.1
+  have same := mappedBytes_peers p (prepared base 0 s) input 8 writes inputApart
+  simpa only [prepared_peers, same, writeAdvanced_peers] using run.1
+
 end Libp2p.VarintPut.RISCV64
