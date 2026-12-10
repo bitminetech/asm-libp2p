@@ -938,4 +938,67 @@ theorem clear_second_closed {p : Placement} {s : Machine} {base input out : Addr
     simp [BitVec.ofNat_add, BitVec.add_assoc]) writes safe
   simpa only [prepared_peers, patchWord_commute_peers _ _ _ _ apart, put_peers] using run.1
 
+theorem subtract_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 13))
+    (cursor value : Address) (atCursor : (prepared base 13 s).regs.get? .x13 = some cursor)
+    (atOut : (prepared base 13 s).regs.get? .x11 = some value) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 13]
+      (writeAdvanced base 13 s .x13 (cursor - value)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).subtract b valid im even
+    (by simpa [applyPeerWrites_regs] using pc) cursor value
+    (by simpa [prepared_peers, applyPeerWrites_regs] using atCursor)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using atOut)
+  simpa only [writeAdvanced_peers] using run.1
+
+theorem jump_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 10)) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 10]
+      (put (put (prepared base 10 s) .nextPC (sitePC base 5)) .PC (sitePC base 5)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).loop_jump b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+  simpa only [prepared_peers, put_peers] using run.1
+
+theorem return_closed {p : Placement} {s : Machine} {base input out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 17))
+    (link : s.regs.get? .x1 = some target) (aligned : Sail.BitVec.access target 0 = 0#1) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 17]
+      (put (put (prepared base 17 s) .nextPC target) .PC target) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).return_ b valid im even target
+    (by simpa [applyPeerWrites_regs] using pc) (by simpa [applyPeerWrites_regs] using link) aligned
+  simpa only [prepared_peers, put_peers] using run.1
+
+theorem branch_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 5)) (value : Address)
+    (known : (prepared base 5 s).regs.get? .x12 = some value)
+    (threshold : (prepared base 5 s).regs.get? .x14 = some 128#64) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 5]
+      (put (if value.toNat < 128 then put (prepared base 5 s) .nextPC (sitePC base 11) else prepared base 5 s)
+        .PC (if value.toNat < 128 then sitePC base 11 else sequentialTarget base 5)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).branch b valid im even
+    (by simpa [applyPeerWrites_regs] using pc) value
+    (by simpa [prepared_peers, applyPeerWrites_regs] using known)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using threshold)
+  by_cases done : value.toNat < 128 <;>
+    simpa only [done, if_true, if_false, prepared_peers, put_peers] using run.1
+
 end Libp2p.VarintPut.RISCV64
