@@ -1,9 +1,11 @@
 import Proofs.YamuxHeaderRISCV64Decode
+import Proofs.YamuxHeaderRISCV64Steps
 import Proofs.Discv5IPLANRISCV64RAM
 
 namespace Libp2p.YamuxHeader.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
 
@@ -155,5 +157,126 @@ theorem fetch_site {mapping : LinuxMapping} {s : Machine} {base : Address}
   rw [decoded] at fetched
   exact fetched
 
+
+/-- Only the pinned Sail handlers used by the leaf are selected. -/
+def executeScalar : instruction → SailM ExecutionResult
+  | .ITYPE (imm, rs, dst, op) => execute_ITYPE imm rs dst op
+  | .BTYPE (imm, rs2, rs1, op) => execute_BTYPE imm rs2 rs1 op
+  | .LOAD (imm, rs, dst, unsigned, width) => execute_LOAD imm rs dst unsigned width
+  | .STORE (imm, src, rs, width) => execute_STORE imm src rs width
+  | .SHIFTIOP (amount, rs, dst, op) => execute_SHIFTIOP amount rs dst op
+  | .JAL (imm, dst) => execute_JAL imm dst
+  | .JALR (imm, rs, dst) => execute_JALR imm rs dst
+  | _ => pure (.Illegal_Instruction ())
+
+def executeLeaf (i : instruction) : SailM ExecutionResult :=
+  match expand i with
+  | some (.ExecuteAs scalar) => executeScalar scalar
+  | _ => executeScalar i
+
+/-- Retire a decoded instruction, using its original encoded width. -/
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← executeLeaf i with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
+
+private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
+    ((a >>= k : SailM β).run m) = match a.run m with
+    | .ok v m' => (k v).run m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Bind.bind, EStateM.bind]
+  cases a m <;> rfl
+
+private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machine) :
+    ((f <$> a : SailM β).run m) = match a.run m with
+    | .ok v m' => .ok (f v) m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Functor.map, EStateM.map]
+  cases a m <;> rfl
+
+private theorem run_pure {α : Type} (a : α) (m : Machine) :
+    (pure a : SailM α).run m = .ok a m := rfl
+
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+theorem execute_scalar_of_site {site : Site} (member : site ∈ sites) :
+    executeLeaf site.instr = executeScalar site.scalar := by
+  have shape := scalar_at member
+  cases kind : site.encoding with
+  | compressed word =>
+    rw [kind] at shape
+    simp only [executeLeaf, shape]
+  | base word =>
+    simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      first | contradiction | rfl
+
+private theorem read_put (m : Machine) (r : Register) (v : RegisterType r) :
+    (put m r v).regs.get? r = some v := Discv5.RISCV64.LinuxRAM.read_put m r v
+
+private theorem run_tick (s : Machine) (pc : BitVec 64) (known : s.regs.get? .nextPC = some pc) :
+    (tick_pc ()).run s = .ok () (put s .PC pc) := by
+  simp only [tick_pc, run_bind, run_read _ .nextPC _ known]
+  have write : (LeanRV64D.writeReg .PC pc).run s = .ok () (put s .PC pc) := rfl
+  rw [write]
+  simp only
+  rw [run_read _ .PC _ (read_put s .PC pc)]
+  rfl
+
+/-- A decoded site retires with its actual instruction width. -/
+theorem retire_site {s updated : Machine} {site : Site} (member : site ∈ sites)
+    (current target : BitVec 64) (atPC : s.regs.get? .PC = some current)
+    (effect : (executeScalar site.scalar).run
+      (put s .nextPC (current + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) updated)
+    (atNext : updated.regs.get? .nextPC = some target) :
+    (retireDecoded site.encoding.width site.instr).run s = .ok true (put updated .PC target) := by
+  have readPC : (get_arch_pc ()).run s = .ok current s := run_read s .PC current atPC
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [retireDecoded, run_bind, readPC, next, execute_scalar_of_site member,
+    effect, run_tick _ _ atNext, run_pure]
+
+
+/-- A sequence of actual Sail fetch, decode and retirement steps. -/
+inductive Replay (base : BitVec 64) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : Replay base s [] s
+  | next {before after final : Machine} {tail : List Site} (site : Site)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok site.encoding.fetchResult before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : Replay base after tail final) : Replay base before (site :: tail) final
+
+/-- A mapped fetch and successful scalar handler constitute one Sail replay step. -/
+theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run before = .ok true before)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run before = .ok false before)
+    {site : Site} (listed : site ∈ sites)
+    (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (word : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset + 2#64) 2 (.InstructionFetch ()))
+    (handler : (executeScalar site.scalar).run
+      (put before .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) written)
+    (target : Address) (next : written.regs.get? .nextPC = some target) :
+    Replay base before [site] (put written .PC target) := by
+  refine .next site listed atPC (fetch_site image even compressed listed atPC word lower higher)
+    (decoded_with_extensions before compressed landing listed) ?_ (.done _)
+  exact retire_site listed _ _ atPC handler next
 
 end Libp2p.YamuxHeader.RISCV64
