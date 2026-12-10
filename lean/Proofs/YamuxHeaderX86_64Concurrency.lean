@@ -2,6 +2,7 @@ import Proofs.YamuxHeaderX86_64Live
 import Proofs.VarintLengthX86_64Concurrency
 
 set_option linter.unusedSimpArgs false
+set_option linter.unnecessarySimpa false
 
 namespace Libp2p.YamuxHeader.X86_64
 open X86
@@ -370,5 +371,104 @@ theorem step_peer {s t : Cpu} {a : Val} {b : BitVec 8} (k : Nat) (bound : k < 14
       apply noRead s.regs.rsp 8
       simp [candidateDataAccess, operandAccess, instructions, Ea.addr, Ea.offset, Cpu.getReg, Regs.get, Size.bytes]
     simpa [instructions] using return_peer related running away
+
+theorem loaded_related {base : Val} {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (loaded : ImageLoaded base s.mem)
+    (outside : ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ a) :
+    ImageLoaded base t.mem := by
+  intro site
+  have same : codeBytes t.mem (sitePC base site) instructions[site.val]!.len =
+      codeBytes s.mem (sitePC base site) instructions[site.val]!.len := by
+    unfold codeBytes
+    apply List.map_congr_left
+    intro i member
+    have inside : i < instructions[site.val]!.len := by simpa using member
+    have idx := site_bounds site i inside
+    have apart : sitePC base site + BitVec.ofNat 64 i ≠ a := by
+      have h := outside (offsets[site.val]! + i) idx
+      simpa [sitePC, BitVec.add_assoc, ← BitVec.ofNat_add] using h
+    rw [related.2, Mem.read_write_ne _ _ _ _ apart]
+  exact same.trans (loaded site)
+
+/-- A decoded live prefix with its operand-derived data observations. -/
+inductive IndexedRun (base : Val) (start : Cpu) : List (List (Bool × Val × Nat)) → Cpu → Prop
+  | done : IndexedRun base start [] start
+  | next {events : List (List (Bool × Val × Nat))} {s : Cpu} (site : Fin 14) :
+      IndexedRun base start events s → s.ms = none → ImageLoaded base s.mem →
+      s.rip = sitePC base site →
+      IndexedRun base start (events ++ [candidateDataAccess (instructionAt site) s])
+        (step (instructionAt site) s)
+
+theorem indexed_run_prefix {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip = base)
+    (loaded : ImageLoaded base s.mem)
+    (apart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (n : Nat) (bound : n ≤ 14) :
+    IndexedRun base s ((List.range n).map (expectedDataAccess s)) (executePrefix s n) := by
+  induction n with
+  | zero => exact IndexedRun.done
+  | succ n ih =>
+    have b : n < 14 := by omega
+    let site : Fin 14 := ⟨n, b⟩
+    have ready := all_ready running pc n b
+    have imageLoaded := prefix_image running pc loaded apart n b
+    have pcSite : (executePrefix s n).rip = sitePC base site := by
+      simpa [sitePC, site, offsets] using ready.2
+    have run := IndexedRun.next site (ih (by omega)) ready.1 imageLoaded pcSite
+    have hi : n < instructions.length := by simpa [instructions] using b
+    have obs := candidate_data_addresses running pc n b
+    have eqInst : instructionAt site = instructions[n]?.getD ⟨.ret, 1⟩ := by
+      simp [instructionAt, site, getElem!_pos instructions n hi, List.getElem?_eq_getElem hi]
+    rw [eqInst, obs] at run
+    simpa [List.range_succ, executePrefix] using run
+
+theorem candidate_access_mem (s : Cpu) (m : Mem) (site : Fin 14) :
+    candidateDataAccess (instructionAt site) {s with mem := m} =
+      candidateDataAccess (instructionAt site) s := by
+  obtain ⟨i, bound⟩ := site
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨
+      i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst i <;>
+    simp [candidateDataAccess, instructionAt, instructions, operandAccess, Ea.addr, Ea.offset, Cpu.getReg, Regs.get]
+
+/-- One peer write outside code and all observed data spans can move across
+an entire live prefix, preserving its observations and bytewise final state. -/
+theorem indexed_run_patch {base : Val} {start finish : Cpu} {events : List (List (Bool × Val × Nat))}
+    (run : IndexedRun base start events finish) (a : Val) (b : BitVec 8)
+    (code : ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ a)
+    (noRead : ∀ e ∈ events, ∀ addr count, (false, addr, count) ∈ e →
+      ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ a)
+    (noWrite : ∀ e ∈ events, ∀ addr count, (true, addr, count) ∈ e →
+      ∀ i, i < count → a ≠ addr + BitVec.ofNat 64 i)
+    (patchedStart : Cpu) (initial : RelatedPatch start patchedStart a b) :
+    ∃ patchedFinish, IndexedRun base patchedStart events patchedFinish ∧ RelatedPatch finish patchedFinish a b := by
+  induction run generalizing patchedStart with
+  | done => exact ⟨patchedStart, IndexedRun.done, initial⟩
+  | @next events s site prior running loaded pc ih =>
+    have priorRead : ∀ e ∈ events, ∀ addr count, (false, addr, count) ∈ e →
+        ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ a := by
+      intro e mem; exact noRead e (List.mem_append_left _ mem)
+    have priorWrite : ∀ e ∈ events, ∀ addr count, (true, addr, count) ∈ e →
+        ∀ i, i < count → a ≠ addr + BitVec.ofNat 64 i := by
+      intro e mem; exact noWrite e (List.mem_append_left _ mem)
+    obtain ⟨middle, replay, related⟩ := ih priorRead priorWrite patchedStart initial
+    have member : candidateDataAccess (instructionAt site) s ∈
+        events ++ [candidateDataAccess (instructionAt site) s] := by simp
+    have r := noRead _ member
+    have w := noWrite _ member
+    have instr : instructionAt site = instructions[site.val]?.getD ⟨.ret, 1⟩ := by
+      have hi : site.val < instructions.length := by simpa [instructions] using site.isLt
+      simp [instructionAt, getElem!_pos instructions site.val hi, List.getElem?_eq_getElem hi]
+    rw [instr] at r w
+    have stepped := step_peer site.val site.isLt related running r w
+    rw [← instr] at stepped
+    have live : middle.ms = none := (congrArg Cpu.ms related.1).trans running
+    have mapped : ImageLoaded base middle.mem := loaded_related related loaded code
+    have nextPC : middle.rip = sitePC base site := (congrArg Cpu.rip related.1).trans pc
+    have obs : candidateDataAccess (instructionAt site) middle = candidateDataAccess (instructionAt site) s := by
+      rw [related.1]
+      exact candidate_access_mem s middle.mem site
+    refine ⟨step (instructionAt site) middle, ?_, stepped⟩
+    simpa only [obs] using IndexedRun.next site replay live mapped nextPC
 
 end Libp2p.YamuxHeader.X86_64
