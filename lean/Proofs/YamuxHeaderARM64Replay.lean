@@ -95,6 +95,34 @@ theorem preserveImage {base pointer : BitVec 64} {m : Memory}
     rw [p0, p1, p2, p3]
   exact ⟨align, execSame.trans execute, wordSame.trans word⟩
 
+theorem preserveImage_write16 {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ i, i < 2 → ∀ j, j < 56 →
+      pointer + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (word : BitVec 16) : HasImage base (m.write16 pointer word) := by
+  unfold Memory.write16
+  apply preserveImage
+  · apply preserveImage
+    · exact loaded
+    · simpa using apart 0 (by omega)
+  · simpa using apart 1 (by omega)
+
+theorem preserveImage_write32 {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ i, i < 4 → ∀ j, j < 56 →
+      pointer + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (word : BitVec 32) : HasImage base (m.write32 pointer word) := by
+  unfold Memory.write32
+  apply preserveImage
+  · apply preserveImage
+    · apply preserveImage
+      · apply preserveImage
+        · exact loaded
+        · simpa using apart 0 (by omega)
+      · simpa using apart 1 (by omega)
+    · simpa using apart 2 (by omega)
+  · simpa using apart 3 (by omega)
+
 /-- A disjoint contiguous write preserves every fetched instruction. -/
 theorem preserveImage_writeBytes {base pointer : BitVec 64} {m : Memory}
     (loaded : HasImage base m) (bytes : List (BitVec 8))
