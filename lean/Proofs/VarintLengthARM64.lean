@@ -546,6 +546,25 @@ theorem invoke_refinement {base : BitVec 64} {s : State}
   obtain ⟨final, run, output, status, ret, sp, state⟩ := invoke_effect base s readable writable
   exact ⟨final, invoke_steps run loaded running pc readable writable disjoint, output, status, ret, sp, state⟩
 
+/-- Fetched execution, functional result, exact memory and register frame together. -/
+theorem invoke_refinement_frame {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    ∃ final, Steps (program base) s final ∧
+      final.mem = s.mem.write64 (s.readReg64 .x1)
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))))) ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = s.status ∧
+      (∀ i : BitVec 5, i ≠ 0#5 → i ≠ 2#5 → i ≠ 3#5 → final.regs.read i = s.regs.read i) := by
+  obtain ⟨final, run, output, status, ret, sp, state⟩ := invoke_effect base s readable writable
+  refine ⟨final, invoke_steps run loaded running pc readable writable disjoint, output, status, ret, sp, state, ?_⟩
+  intro i not0 not2 not3
+  exact invoke_register i not0 not2 not3 run readable writable
+
 /-- Number of instructions evaluated by the fuelled loop, excluding the two
     entry instructions. The exhausted case performs no further instruction. -/
 def loopInstructionCount (base : BitVec 64) : Nat → State → Nat
