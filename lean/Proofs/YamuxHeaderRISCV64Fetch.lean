@@ -429,4 +429,60 @@ theorem shift_fetched_20 {mapping : LinuxMapping} {s : Machine} {base : Address}
   rw [read_put_other _ _ _ _ (by decide)]
   exact known
 
+theorem load_fetched_0 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 0))
+    (word : OrdinaryRead mapping s (sitePC base 0) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 0) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 0 + 2#64) 2 (.InstructionFetch ()))
+    (read : (vmem_read (.Regidx 10) 0#64 8 (.Load .Data) false false false).run (prepared base 0 s) =
+      .ok (.Ok value) (prepared base 0 s)) :
+    Replay base s [siteAt 0] (writeAdvanced base 0 s .x5 value) := by
+  apply write_step image even compressed landing 0 atPC word lower higher .x5 value (by decide)
+  exact execute_load_10 (prepared base 0 s) value read
+
+theorem load_fetched_1 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 1))
+    (word : OrdinaryRead mapping s (sitePC base 1) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 1) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 1 + 2#64) 2 (.InstructionFetch ()))
+    (read : (vmem_read (.Regidx 11) 0#64 8 (.Load .Data) false false false).run (prepared base 1 s) =
+      .ok (.Ok value) (prepared base 1 s)) :
+    Replay base s [siteAt 1] (writeAdvanced base 1 s .x6 value) := by
+  apply write_step image even compressed landing 1 atPC word lower higher .x6 value (by decide)
+  exact execute_load_11 (prepared base 1 s) value read
+
+theorem load_fetched_2 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 2))
+    (word : OrdinaryRead mapping s (sitePC base 2) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 2) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 2 + 2#64) 2 (.InstructionFetch ()))
+    (read : (vmem_read (.Regidx 12) 0#64 8 (.Load .Data) false false false).run (prepared base 2 s) =
+      .ok (.Ok value) (prepared base 2 s)) :
+    Replay base s [siteAt 2] (writeAdvanced base 2 s .x7 value) := by
+  apply write_step image even compressed landing 2 atPC word lower higher .x7 value (by decide)
+  exact execute_load_12 (prepared base 2 s) value read
+
+theorem load_fetched_3 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 3))
+    (word : OrdinaryRead mapping s (sitePC base 3) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 3) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 3 + 2#64) 2 (.InstructionFetch ()))
+    (read : (vmem_read (.Regidx 13) 0#64 8 (.Load .Data) false false false).run (prepared base 3 s) =
+      .ok (.Ok value) (prepared base 3 s)) :
+    Replay base s [siteAt 3] (writeAdvanced base 3 s .x28 value) := by
+  apply write_step image even compressed landing 3 atPC word lower higher .x28 value (by decide)
+  exact execute_load_13 (prepared base 3 s) value read
+
 end Libp2p.YamuxHeader.RISCV64
