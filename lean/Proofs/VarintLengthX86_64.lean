@@ -529,4 +529,41 @@ theorem invoke_refinement (base : Val) (s : Cpu) (loaded : ImageLoaded base s.me
   obtain ⟨n, bound, steps⟩ := invoke_steps base s final run loaded running entry loopTarget exitTarget codeSeparate
   exact ⟨final, n, bound, steps, output, status, stack, ret, fault⟩
 
+/-- A fetched run ending outside the instruction image stops on its first return. -/
+theorem Runs.toReplay {base stop : Val} {n : Nat} {s t : Cpu} (run : Runs base n s t)
+    (outside : (stop - base).toNat ∉ offsets) (returned : t.rip = stop) :
+    ∃ trace, trace.length = n ∧ Replay base stop s trace t := by
+  induction run with
+  | refl state => exact ⟨[], rfl, .done state returned⟩
+  | @step state final instr count running fetched rest ih =>
+    have before : state.rip ≠ stop := by
+      intro hit
+      have impossible : fetch base state = none := by
+        unfold fetch
+        rw [hit, if_neg outside]
+      rw [impossible] at fetched
+      contradiction
+    obtain ⟨trace, length, replay⟩ := ih returned
+    refine ⟨observe state instr :: trace, ?_, .next running before fetched replay⟩
+    simp [length]
+
+/-- Fetched execution reaches the return address for the first time within 52 steps. -/
+theorem invoke_refinement_trace (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (returnSeparate : ReturnDisjoint s)
+    (codeSeparate : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (returnOutside : (s.mem.readSize .q s.regs.rsp - base).toNat ∉ offsets) :
+    ∃ final trace, trace.length ≤ 52 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace final ∧
+      final.mem = s.mem.writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)))) ∧
+      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+  obtain ⟨final, n, bound, steps, output, status, stack, ret, fault⟩ :=
+    invoke_refinement base s loaded running entry loopTarget exitTarget returnTarget returnSeparate codeSeparate
+  obtain ⟨trace, length, replay⟩ := steps.toReplay returnOutside ret
+  exact ⟨final, trace, by omega, replay, output, status, stack, ret, fault⟩
+
 end Libp2p.VarintLength.X86_64
