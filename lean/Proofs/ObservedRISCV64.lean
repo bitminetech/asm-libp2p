@@ -253,6 +253,342 @@ theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base :
     (decoded_site before compressed landing listed) ?_ (.done _)
   exact retire_site site _ _ atPC handler next
 
+set_option maxHeartbeats 4500000 in
+set_option maxRecDepth 20000 in
+theorem byte_vmem_from_RAM {mapping : LinuxMapping} {s : RAMMachine} {address : Address}
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run s = .ok mode s)
+    (ram : OrdinaryRead mapping s address 1 (.Load .Data)) :
+    (vmem_read_addr (.Virtaddr address) 1 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes mapping address 1)) s := by
+  obtain ⟨physical, addr, read⟩ := ram.mapped
+  have permission : (translate_and_read_value (.Virtaddr address) 1 (.Load .Data) false false false).run s =
+      .ok (.Ok (.Physaddr physical, mappedBytes mapping address 1)) s := by
+    simp [translate_and_read_value, addr, read]
+  have effective : (effectivePrivilege (.Load .Data) status .User).run s = .ok .User s := by
+    simp [effectivePrivilege, mp]
+  have stepPage := Libp2p.VarintPut.RISCV64.byte_single_page s address
+  have align := Libp2p.VarintPut.RISCV64.byte_aligned address
+  have hStatus := run_read s .mstatus status atStatus
+  have hUser := run_read s .cur_privilege .User user
+  simp only [EStateM.run] at permission effective stepPage hStatus hUser translateMode
+  simp [vmem_read_addr, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
+    ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
+    pure, EStateM.pure, align, stepPage, hStatus, hUser, effective, translateMode, permission,
+    Functions.not, sys_misaligned_order_decreasing, bits_of_virtaddr, zeros,
+    Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', BitVec.zeroExtend]
+
+
+/-- Ordinary Linux RAM grants produce a single-byte Sail load. -/
+theorem input_vmem_byte_from_RAM {mapping : LinuxMapping} {s : Machine} {address : Address}
+    (src : regidx) (base imm : Address)
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run s = .ok mode s)
+    (ram : OrdinaryRead mapping s address 1 (.Load .Data))
+    (reads : (rX_bits src).run s = .ok base s) (pointer : base + imm = address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run s = .ok (.Virtaddr address) s) :
+    (vmem_read src imm 1 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes mapping address 1)) s := by
+  have source : (get_transformed_data_addr src imm (.Load .Data) 1).run s =
+      .ok (.Ext_DataAddr_OK (.Virtaddr address)) s := by
+    simp only [get_transformed_data_addr, ext_data_get_addr, run_bind, run_pure, reads,
+      pointer, unmasked]
+  have mappedRead := byte_vmem_from_RAM status mode atStatus mp user translateMode ram
+  simp only [EStateM.run] at source mappedRead
+  simp [vmem_read, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
+    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
+    pure, EStateM.pure, source, mappedRead]
+
+/-- Ordinary Linux RAM grants produce a aligned word Sail load. -/
+theorem input_vmem_word_from_RAM {mapping : LinuxMapping} {s : Machine} {address : Address}
+    (src : regidx) (base imm : Address)
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run s = .ok mode s)
+    (ram : OrdinaryRead mapping s address 8 (.Load .Data)) (aligned : address.toNat % 8 = 0)
+    (reads : (rX_bits src).run s = .ok base s) (pointer : base + imm = address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run s = .ok (.Virtaddr address) s) :
+    (vmem_read src imm 8 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes mapping address 8)) s := by
+  have source : (get_transformed_data_addr src imm (.Load .Data) 8).run s =
+      .ok (.Ext_DataAddr_OK (.Virtaddr address)) s := by
+    simp only [get_transformed_data_addr, ext_data_get_addr, run_bind, run_pure, reads,
+      pointer, unmasked]
+  have mappedRead := Discv5.IPLAN.RISCV64.word_vmem_from_RAM status mode atStatus mp user translateMode ram aligned
+  simp only [EStateM.run] at source mappedRead
+  simp [vmem_read, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
+    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
+    pure, EStateM.pure, source, mappedRead]
+
+theorem execute_read_selector (s : Machine) (byte : BitVec 64)
+    (read : (vmem_read (.Regidx 11) 0#64 8 (.Load .Data) false false false).run s =
+      .ok (.Ok byte) s) :
+    (execute_LOAD 0 (.Regidx 11) (.Regidx 17) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x17 (byte)) := by
+  have granted : (vmem_read (.Regidx 11) (sign_extend (m := 64) (0 : BitVec 12))
+      8 (.Load .Data) false false false).run s = .ok (.Ok byte) s := read
+  have asserted : ((LeanRV64D.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, asserted, granted]
+  have extension : extend_value false byte = byte := by
+    change byte.signExtend 64 = byte
+    simp
+  rw [extension]
+  rfl
+
+theorem execute_read_family (s : Machine) (byte : BitVec 64)
+    (read : (vmem_read (.Regidx 11) 0#64 8 (.Load .Data) false false false).run s =
+      .ok (.Ok byte) s) :
+    (execute_LOAD 0 (.Regidx 11) (.Regidx 13) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x13 (byte)) := by
+  have granted : (vmem_read (.Regidx 11) (sign_extend (m := 64) (0 : BitVec 12))
+      8 (.Load .Data) false false false).run s = .ok (.Ok byte) s := read
+  have asserted : ((LeanRV64D.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, asserted, granted]
+  have extension : extend_value false byte = byte := by
+    change byte.signExtend 64 = byte
+    simp
+  rw [extension]
+  rfl
+
+theorem execute_read_port (s : Machine) (byte : BitVec 64)
+    (read : (vmem_read (.Regidx 11) 8#64 8 (.Load .Data) false false false).run s =
+      .ok (.Ok byte) s) :
+    (execute_LOAD 8 (.Regidx 11) (.Regidx 14) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x14 (byte)) := by
+  have granted : (vmem_read (.Regidx 11) (sign_extend (m := 64) (8 : BitVec 12))
+      8 (.Load .Data) false false false).run s = .ok (.Ok byte) s := read
+  have asserted : ((LeanRV64D.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, asserted, granted]
+  have extension : extend_value false byte = byte := by
+    change byte.signExtend 64 = byte
+    simp
+  rw [extension]
+  rfl
+
+theorem execute_read_octet (s : Machine) (byte : BitVec 8)
+    (read : (vmem_read (.Regidx 13) 0#64 1 (.Load .Data) false false false).run s =
+      .ok (.Ok byte) s) :
+    (execute_LOAD 0 (.Regidx 13) (.Regidx 14) true 1).run s =
+      .ok (.Retire_Success ()) (put s .x14 (byte.zeroExtend 64)) := by
+  have granted : (vmem_read (.Regidx 13) (sign_extend (m := 64) (0 : BitVec 12))
+      1 (.Load .Data) false false false).run s = .ok (.Ok byte) s := read
+  have asserted : ((LeanRV64D.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, asserted, granted]
+  have extension : extend_value true byte = byte.zeroExtend 64 := by
+    rfl
+  rw [extension]
+  rfl
+
+/-- A base pointer, offset and ordinary RAM grant produce one Sail byte write. -/
+theorem output_byte_vmem_from_RAM {s : Machine} {base offset address physical : Address} {byte : BitVec 8}
+    (ram : Libp2p.VarintPut.RISCV64.OrdinaryByteWrite s address physical)
+    (read : (rX_bits (.Regidx 12#5)).run s = .ok base s) (effective : base + offset = address) :
+    (vmem_write (.Regidx 12#5) offset 1 byte (.Store .Data) false false false).run s =
+      .ok (.Ok true) (Libp2p.VarintPut.RISCV64.patchByte s physical byte) := by
+  have unmasked := ram.unmasked
+  have writes := Libp2p.VarintPut.RISCV64.virtualByteWrite ram byte
+  simp only [EStateM.run] at read unmasked writes
+  simp [vmem_write, get_transformed_data_addr, ext_data_get_addr, read, effective, unmasked, writes,
+    SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind, ExceptT.bindCont,
+    ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
+    Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
+
+/-- Output-word grants cover a fixed displacement from the output pointer. -/
+theorem output_vmem_offset_from_RAM {s : Machine} {base physical : Address} (offset : BitVec 12)
+    (ram : Libp2p.VarintPut.RISCV64.OrdinaryWordWrite s (base + sign_extend (m := 64) offset) physical)
+    (aligned : (base + sign_extend (m := 64) offset).toNat % 8 = 0)
+    (pointer : s.regs.get? .x10 = some base) (word : Address) :
+    (vmem_write (.Regidx 10#5) (sign_extend (m := 64) offset) 8 word (.Store .Data) false false false).run s =
+      .ok (.Ok true) (Libp2p.VarintPut.RISCV64.patchWord s physical word) := by
+  have read : (rX_bits (.Regidx 10#5)).run s = .ok base s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 base pointer]
+  have unmasked := ram.unmasked
+  have writes := Libp2p.VarintPut.RISCV64.virtualWordWrite ram aligned word
+  simp only [EStateM.run] at read unmasked writes
+  simp [vmem_write, get_transformed_data_addr, ext_data_get_addr, read, unmasked, writes,
+    SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind, ExceptT.bindCont,
+    ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
+    Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
+
+/-- A granted eight-byte store writes the length selected by x12. -/
+theorem execute_store_length (s after : Machine) (word : BitVec 64)
+    (known : s.regs.get? .x12 = some word)
+    (write : (vmem_write (.Regidx 10) 0#64 8 word (.Store .Data) false false false).run s =
+      .ok (.Ok true) after) :
+    (execute_STORE 0 (.Regidx 12) (.Regidx 10) 8).run s =
+      .ok (.Retire_Success ()) after := by
+  have read : (rX_bits (.Regidx 12)).run s = .ok word s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 word known]
+  have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb word ((Int.ofNat (8 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 8) = word := by
+    change (word.extractLsb' 0 64).setWidth 64 = word
+    rw [BitVec.setWidth_eq, BitVec.extractLsb'_eq_self]
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [low, write]
+  rfl
+
+
+/-- A granted byte write stores the low eight bits of the selected register. -/
+theorem execute_store_byte (s after : Machine) (src : regidx) (word : BitVec 64)
+    (offset : BitVec 12) (read : (rX_bits src).run s = .ok word s)
+    (write : (vmem_write (.Regidx 12) (sign_extend (m := 64) offset) 1 (word.truncate 8) (.Store .Data) false false false).run s =
+      .ok (.Ok true) after) :
+    (execute_STORE offset src (.Regidx 12) 1).run s = .ok (.Retire_Success ()) after := by
+  have width : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb word ((Int.ofNat (1 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 1) =
+      word.truncate 8 := by
+    change (word.extractLsb' 0 8).setWidth 8 = word.setWidth 8
+    rw [BitVec.setWidth_eq, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [low, write]
+  rfl
+
+/-- Each prologue clear writes one eight-byte zero word at its fixed offset. -/
+theorem execute_clear (s after : Machine) (offset : BitVec 12)
+    (write : (vmem_write (.Regidx 10) (sign_extend (m := 64) offset) 8 0#64
+      (.Store .Data) false false false).run s = .ok (.Ok true) after) :
+    (execute_STORE offset (.Regidx 0) (.Regidx 10) 8).run s = .ok (.Retire_Success ()) after := by
+  have read : (rX_bits (.Regidx 0)).run s = .ok 0#64 s := rfl
+  have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [write]
+  rfl
+
+private theorem permit_jump (s : Machine) (target : BitVec 64)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (jump_to target).run s = .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have lift_sail {α β : Type} (a : SailM α) :
+      (monadLift a : SailME β α) = ExceptT.lift a := rfl
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [jump_to, ext_control_check_pc, aligned, PreSail.assert, SailME.run,
+    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true, ExceptT.run_bind,
+    ExceptT.run_pure, ExceptT.run_lift, run_map, run_bind, run_pure, next, compressed,
+    LeanRV64D.Functions.not, RETIRE_SUCCESS, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+
+set_option linter.unusedSimpArgs false in
+/-- The unsigned comparison branches to the output when the value is below 128. -/
+theorem execute_conditional (s : Machine) (imm : BitVec 13) (src rhs : regidx)
+    (left right current target : BitVec 64) (equal : Bool)
+    (readSrc : (rX_bits src).run s = .ok left s) (readRhs : (rX_bits rhs).run s = .ok right s)
+    (pc : s.regs.get? .PC = some current) (dest : current + sign_extend (m := 64) imm = target)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (execute_BTYPE imm rhs src (if equal then .BEQ else .BNE)).run s =
+      .ok (.Retire_Success ()) (if (left == right) == equal then put s .nextPC target else s) := by
+  have jump := permit_jump s target aligned compressed
+  cases equal <;> by_cases same : left = right <;>
+    simp [execute_BTYPE, run_bind, run_pure, readSrc, readRhs, run_read s .PC current pc, dest,
+      same, jump, RETIRE_SUCCESS]
+
+theorem execute_add (s after : Machine) (rs2 rs1 dst : regidx) (x y : BitVec 64)
+    (first : (rX_bits rs1).run s = .ok x s) (second : (rX_bits rs2).run s = .ok y s)
+    (write : (wX_bits dst (x + y)).run s = .ok () after) :
+    (execute_RTYPE rs2 rs1 dst .ADD).run s = .ok (.Retire_Success ()) after := by
+  simp only [execute_RTYPE, run_bind, run_pure, first, second, write, RETIRE_SUCCESS]
+
+theorem execute_addi (s after : Machine) (src dst : regidx) (imm : BitVec 12) (x : BitVec 64)
+    (read : (rX_bits src).run s = .ok x s)
+    (write : (wX_bits dst (x + sign_extend (m := 64) imm)).run s = .ok () after) :
+    (execute_ITYPE imm src dst .ADDI).run s = .ok (.Retire_Success ()) after := by
+  simp only [execute_ITYPE, run_bind, run_pure, read, write, RETIRE_SUCCESS]
+
+theorem execute_sub (s after : Machine) (rs2 rs1 dst : regidx) (x y : BitVec 64)
+    (first : (rX_bits rs1).run s = .ok x s) (second : (rX_bits rs2).run s = .ok y s)
+    (write : (wX_bits dst (x - y)).run s = .ok () after) :
+    (execute_RTYPE rs2 rs1 dst .SUB).run s = .ok (.Retire_Success ()) after := by
+  simp only [execute_RTYPE, run_bind, run_pure, first, second, write, RETIRE_SUCCESS]
+
+theorem execute_port_shift (s : Machine) (word : BitVec 64)
+    (known : s.regs.get? .x14 = some word) :
+    (execute_SHIFTIOP 8 (.Regidx 14) (.Regidx 15) .SRLI).run s =
+      .ok (.Retire_Success ()) (put s .x15 (word >>> 8)) := by
+  have read : (rX_bits (.Regidx 14)).run s = .ok word s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x14 word known]
+  simp only [execute_SHIFTIOP, run_bind, run_pure, read]
+  rfl
+
+inductive ArgumentReg where
+  | x10
+  | x11
+  | x12
+  | x13
+  | x14
+  | x15
+  | x16
+  | x17
+
+def ArgumentReg.index : ArgumentReg → regidx
+  | .x10 => .Regidx 10
+  | .x11 => .Regidx 11
+  | .x12 => .Regidx 12
+  | .x13 => .Regidx 13
+  | .x14 => .Regidx 14
+  | .x15 => .Regidx 15
+  | .x16 => .Regidx 16
+  | .x17 => .Regidx 17
+
+def ArgumentReg.read (s : Machine) (r : ArgumentReg) : Option (BitVec 64) :=
+  match r with
+  | .x10 => s.regs.get? .x10
+  | .x11 => s.regs.get? .x11
+  | .x12 => s.regs.get? .x12
+  | .x13 => s.regs.get? .x13
+  | .x14 => s.regs.get? .x14
+  | .x15 => s.regs.get? .x15
+  | .x16 => s.regs.get? .x16
+  | .x17 => s.regs.get? .x17
+
+def ArgumentReg.write (s : Machine) (r : ArgumentReg) (value : BitVec 64) : Machine :=
+  match r with
+  | .x10 => put s .x10 value
+  | .x11 => put s .x11 value
+  | .x12 => put s .x12 value
+  | .x13 => put s .x13 value
+  | .x14 => put s .x14 value
+  | .x15 => put s .x15 value
+  | .x16 => put s .x16 value
+  | .x17 => put s .x17 value
+
+theorem read_argument (s : Machine) (r : ArgumentReg) (v : BitVec 64) (known : r.read s = some v) :
+    (rX_bits r.index).run s = .ok v s := by
+  cases r <;> simp only [ArgumentReg.read] at known
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x14 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x15 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x16 v known]
+  · simp [ArgumentReg.index, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x17 v known]
+
+theorem write_argument (s : Machine) (r : ArgumentReg) (v : BitVec 64) :
+    (wX_bits r.index v).run s = .ok () (r.write s v) := by
+  cases r <;> rfl
+
 #print axioms fetched_step
+#print axioms input_vmem_byte_from_RAM
+#print axioms execute_read_octet
+#print axioms output_byte_vmem_from_RAM
+#print axioms output_vmem_offset_from_RAM
+#print axioms execute_conditional
+#print axioms execute_port_shift
+#print axioms read_argument
+#print axioms write_argument
 
 end Libp2p.Observed.RISCV64
