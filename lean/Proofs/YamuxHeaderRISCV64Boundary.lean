@@ -416,4 +416,107 @@ theorem Frame.store_22 {p : Placement} {s t : Machine} {base out : Address}
   exact ((frame.prepared base 22).patch (out + 11#64) (value.truncate 8) inside
     (boundary.ordinaryOutput _ inside)).put .PC _ rfl
 
+theorem Frame.shift_6 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 6)) (known : t.regs.get? .x6 = some value) :
+    Replay base t [siteAt 6] (writeAdvanced base 6 t .x29 (value >>> 8)) ∧
+    Frame p output s (writeAdvanced base 6 t .x29 (value >>> 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 6
+  refine ⟨shift_fetched_6 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 6).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.shift_9 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 9)) (known : t.regs.get? .x7 = some value) :
+    Replay base t [siteAt 9] (writeAdvanced base 9 t .x29 (value >>> 24)) ∧
+    Frame p output s (writeAdvanced base 9 t .x29 (value >>> 24)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 9
+  refine ⟨shift_fetched_9 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 9).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.shift_11 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 11)) (known : t.regs.get? .x7 = some value) :
+    Replay base t [siteAt 11] (writeAdvanced base 11 t .x29 (value >>> 16)) ∧
+    Frame p output s (writeAdvanced base 11 t .x29 (value >>> 16)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 11
+  refine ⟨shift_fetched_11 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 11).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.shift_13 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 13)) (known : t.regs.get? .x7 = some value) :
+    Replay base t [siteAt 13] (writeAdvanced base 13 t .x29 (value >>> 8)) ∧
+    Frame p output s (writeAdvanced base 13 t .x29 (value >>> 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 13
+  refine ⟨shift_fetched_13 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 13).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.shift_16 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 16)) (known : t.regs.get? .x28 = some value) :
+    Replay base t [siteAt 16] (writeAdvanced base 16 t .x29 (value >>> 24)) ∧
+    Frame p output s (writeAdvanced base 16 t .x29 (value >>> 24)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 16
+  refine ⟨shift_fetched_16 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 16).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.shift_18 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 18)) (known : t.regs.get? .x28 = some value) :
+    Replay base t [siteAt 18] (writeAdvanced base 18 t .x29 (value >>> 16)) ∧
+    Frame p output s (writeAdvanced base 18 t .x29 (value >>> 16)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 18
+  refine ⟨shift_fetched_18 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 18).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.shift_20 {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : t.regs.get? .PC = some (sitePC base 20)) (known : t.regs.get? .x28 = some value) :
+    Replay base t [siteAt 20] (writeAdvanced base 20 t .x29 (value >>> 8)) ∧
+    Frame p output s (writeAdvanced base 20 t .x29 (value >>> 8)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 20
+  refine ⟨shift_fetched_20 value (frame.image_preserved boundary loaded) even comp landing pc known
+    word lower higher, ?_⟩
+  exact (((frame.prepared base 20).put .x29 _ rfl).put .PC _ rfl)
+
+theorem Frame.zero {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 23)) :
+    Replay base t [siteAt 23] (writeAdvanced base 23 t .x10 0#64) ∧
+    Frame p output s (writeAdvanced base 23 t .x10 0#64) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 23
+  refine ⟨zero_fetched (frame.image_preserved boundary loaded) even comp landing pc word lower higher, ?_⟩
+  exact (((frame.prepared base 23).put .x10 _ rfl).put .PC _ rfl)
+
 end Libp2p.YamuxHeader.RISCV64
