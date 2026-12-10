@@ -27,7 +27,7 @@ theorem equal : Discv5.Baseline.Equal requirements := by
   constructor
   · intro base s entry
     obtain ⟨f, trace, run, bound, replay, output, status, rest⟩ := witness base s entry
-    exact ⟨f, run, output, status⟩
+    exact ⟨f, run, output, by rw [output, read_write_word], status⟩
   · intro base s entry
     obtain ⟨f, trace, run, bound, replay, output, status, stack, regs, ret, fault, env⟩ := witness base s entry
     exact ⟨f, run, regs, stack, ret, fault⟩
