@@ -170,6 +170,17 @@ theorem execute_relative_jump (s : Machine) (current next target : BitVec 64) (i
   simp only [execute_JAL, run_bind, run_pure, nr, run_read s .PC current atPC, jump]
   rfl
 
+/-- The compressed jump returns from offset 20 to the comparison at offset 10. -/
+theorem execute_back (s : Machine) (current next : BitVec 64)
+    (atPC : s.regs.get? .PC = some current) (atNext : s.regs.get? .nextPC = some next)
+    (aligned : Sail.BitVec.access (current - 10#64) 0 = 0#1) (profile : DecodeProfile s) :
+    (execute_JAL 2097142#21 (.Regidx 0)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC (current - 10#64)) := by
+  have immediate : sign_extend (m := 64) 2097142#21 = -10#64 := by decide +kernel
+  have destination : current + sign_extend (m := 64) 2097142#21 = current - 10#64 := by
+    rw [immediate, BitVec.sub_eq_add_neg]
+  exact execute_relative_jump s current next (current - 10#64) 2097142#21 atPC atNext destination aligned profile
+
 /-- The compressed return follows the aligned link register. -/
 theorem execute_return (s : Machine) (target next : BitVec 64)
     (atLink : s.regs.get? .x1 = some target) (atNext : s.regs.get? .nextPC = some next)
