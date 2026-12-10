@@ -50,7 +50,7 @@ def observe (s : State) (i : Instr) : Access :=
 
 inductive ObservedStep (p : Program) : State → State → Access → Prop
   | exec {s : State} {i : Instr} (running : s.status = .Running)
-      (fetched : p.fetchMem s.mem s.pc = some i) :
+      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions) :
       ObservedStep p s (p.evalInst i s) (observe s i)
 
 inductive Retires (p : Program) : List Access → State → State → Prop

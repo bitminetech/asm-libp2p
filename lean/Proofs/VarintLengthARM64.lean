@@ -40,8 +40,9 @@ theorem observed_instruction {base : BitVec 64} {s : State}
     ObservedStep (program base) s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s)
       (observe s (instructions[i.val]'(by exact i.isLt))) := by
   apply ObservedStep.exec running
-  rw [pc]
-  exact fetch_instruction loaded i
+  · rw [pc]
+    exact fetch_instruction loaded i
+  · exact List.getElem_mem (by exact i.isLt)
 
 theorem Retires.trans {p : Program} {a b c : State} {x y : List Access}
     (first : Retires p x a b) (second : Retires p y b c) : Retires p (x ++ y) a c := by
@@ -55,7 +56,7 @@ theorem Retires.toSteps {p : Program} {a b : State} {trace : List Access}
   | done => exact .refl _
   | next one rest ih =>
     cases one with
-    | exec running fetched => exact .step (.exec running fetched) ih
+    | exec running fetched leaf => exact .step (.exec running fetched) ih
 
 theorem load_effect (base : BitVec 64) (s : State)
     (grant : s.mem.canRead (s.readReg64 .x0) 8 = true) :
