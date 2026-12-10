@@ -112,6 +112,15 @@ def verify(args, root):
                             '--user', f'{os.getuid()}:{os.getgid()}', '--cap-drop', 'ALL',
                             '--security-opt', 'no-new-privileges']
     modules = root / 'modules'
+    # Lean resolves module prefixes at the first matching search root.
+    # Give overlapping prefixes one directory containing pinned baseline
+    # artifacts and the nonce artifacts compiled below from source.
+    project_artifacts = args.trusted / '.lake/build/lib/lean'
+    for prefix in ('Models', 'Proofs', 'Reference', 'Requirements', 'EthLib'):
+        source = project_artifacts / prefix
+        target = modules / prefix
+        if source.is_dir():
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns('NoiseNonce*'))
     candidate_source = root / 'candidate'
     work = sandbox + ['-w', str(root), '-v', f'{root}:{root}:rw', '-v', f'{args.trusted}:{args.trusted}:ro',
                       '-v', f'{lean.parent.parent}:{lean.parent.parent}:ro', image, 'env',
