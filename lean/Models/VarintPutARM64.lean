@@ -35,4 +35,11 @@ theorem image_decodes : image.map decode = instructions.map some := by
 def program (base : BitVec 64) : Program :=
   Program.ofWords base image [] noSyscalls
 
+/-- Loader assumption for the executable image, at its mapped address. -/
+def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ i : Fin image.length,
+    let address := base + BitVec.ofNat 64 (4 * i.val)
+    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
+    memory.read32 address = image[i.val]
+
 end Libp2p.VarintPut.ARM64
