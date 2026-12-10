@@ -324,4 +324,109 @@ theorem zero_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
   apply write_step image even compressed landing 23 atPC word lower higher .x10 0#64 (by decide)
   exact execute_zero (prepared base 23 s)
 
+theorem shift_fetched_6 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 6)) (known : s.regs.get? .x6 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 6) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 6) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 6 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 6] (writeAdvanced base 6 s .x29 (value >>> 8)) := by
+  apply write_step image even compressed landing 6 atPC word lower higher .x29 (value >>> 8) (by decide)
+  apply execute_shift_6_8
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 6)).regs.get? .x6 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
+theorem shift_fetched_9 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 9)) (known : s.regs.get? .x7 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 9) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 9) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 9 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 9] (writeAdvanced base 9 s .x29 (value >>> 24)) := by
+  apply write_step image even compressed landing 9 atPC word lower higher .x29 (value >>> 24) (by decide)
+  apply execute_shift_7_24
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 9)).regs.get? .x7 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
+theorem shift_fetched_11 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 11)) (known : s.regs.get? .x7 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 11) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 11) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 11 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 11] (writeAdvanced base 11 s .x29 (value >>> 16)) := by
+  apply write_step image even compressed landing 11 atPC word lower higher .x29 (value >>> 16) (by decide)
+  apply execute_shift_7_16
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 11)).regs.get? .x7 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
+theorem shift_fetched_13 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 13)) (known : s.regs.get? .x7 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 13) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 13) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 13 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 13] (writeAdvanced base 13 s .x29 (value >>> 8)) := by
+  apply write_step image even compressed landing 13 atPC word lower higher .x29 (value >>> 8) (by decide)
+  apply execute_shift_7_8
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 13)).regs.get? .x7 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
+theorem shift_fetched_16 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 16)) (known : s.regs.get? .x28 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 16) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 16) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 16 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 16] (writeAdvanced base 16 s .x29 (value >>> 24)) := by
+  apply write_step image even compressed landing 16 atPC word lower higher .x29 (value >>> 24) (by decide)
+  apply execute_shift_28_24
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 16)).regs.get? .x28 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
+theorem shift_fetched_18 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 18)) (known : s.regs.get? .x28 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 18) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 18) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 18 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 18] (writeAdvanced base 18 s .x29 (value >>> 16)) := by
+  apply write_step image even compressed landing 18 atPC word lower higher .x29 (value >>> 16) (by decide)
+  apply execute_shift_28_16
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 18)).regs.get? .x28 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
+theorem shift_fetched_20 {mapping : LinuxMapping} {s : Machine} {base : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 20)) (known : s.regs.get? .x28 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 20) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 20) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 20 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 20] (writeAdvanced base 20 s .x29 (value >>> 8)) := by
+  apply write_step image even compressed landing 20 atPC word lower higher .x29 (value >>> 8) (by decide)
+  apply execute_shift_28_8
+  change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 20)).regs.get? .x28 = _
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact known
+
 end Libp2p.YamuxHeader.RISCV64
