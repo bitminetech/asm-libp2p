@@ -22,6 +22,9 @@ PB_VARINT_COMPAT_SHA256 = "733bd7af70b69471fa2083074c97b18e5eae2098857ceb113bf9e
 PB_VARINT_POLL_EVENTS_SHA256 = "a05462679093a31dd3b2668f4092878a3aeb1bd88a4f8751858319f6aa3261f0"
 POLL_EVENTS_BASE = "65e73f6f91affeba0806f97b7d31243254b2ceca"
 POLL_EVENTS_CHECKPOINT = "e910f5c9474763418bc6933088e1e57d7370b22d"
+PB_VARINT_POLL_SET_SHA256 = "3c77fb1cd42f799cc96b35cf7d1bb128d80bef04644a9c5ab27ef50eb8603ec5"
+POLL_SET_BASE = "cf641c5474a5a743ec2598ea9e9227985241fe96"
+POLL_SET_CHECKPOINT = "7a3934f40bc5dd87438bfa9463cf6134168fd41c"
 PROTOBUF = PB_VARINT / "lean/Imports/EthLib/Networking/Encoding/Protobuf.lean"
 PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682"
 CHECKS = Path("tests/verification")
@@ -44,8 +47,8 @@ def main (args : List String) : IO Unit := do
       throw (IO.userError s!"unexpected candidate proof in reviewed closure: {provider}")
   for module in env.header.moduleNames do
     let leaf := (module.toString.splitOn ".").getD 1 ""
-    if leaf.startsWith "ShellPollEvents" then
-      throw (IO.userError s!"unexpected poll-events module in reviewed protobuf closure: {module}")
+    if leaf.startsWith "ShellPollEvents" || leaf.startsWith "ShellPollSet" then
+      throw (IO.userError s!"unexpected shell poll module in reviewed protobuf closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
 MODULES = {
@@ -86,8 +89,23 @@ def poll_events_exclusions(repo, revision):
     original = SHARED["git"](repo, "show", f"{INTEGRATED_BASE}:lakefile.toml")
     registered = original.replace('"Reference.ShellEntry",',
                                   '"Reference.ShellEntry", "Reference.ShellPollEvents",', 1)
+    if (repo / "lean/Reference/ShellPollSet.lean").is_file():
+        poll_set_files = SHARED["git"](repo, "diff", "--name-only", "--diff-filter=A",
+                                        POLL_SET_BASE, POLL_SET_CHECKPOINT,
+                                        "--", "lean", "tests/verification").splitlines()
+        if not poll_set_files or any(
+            not re.fullmatch(r"lean/(?:Models|Proofs|Reference|Requirements)/ShellPollSet[A-Za-z0-9_]*\.lean", path)
+            and path not in ("tests/verification/check-shell-poll-set-pinned.py",
+                             "tests/verification/shell-poll-set/ExportImage.lean")
+            for path in poll_set_files
+        ):
+            raise SystemExit("unexpected module in the reviewed poll-set registration")
+        SHARED["unchanged"](repo, POLL_SET_CHECKPOINT, revision, poll_set_files)
+        files.extend(poll_set_files)
+        registered = registered.replace('"Reference.ShellPollEvents",',
+                                        '"Reference.ShellPollEvents", "Reference.ShellPollSet",', 1)
     if SHARED["git"](repo, "show", f"{revision}:lakefile.toml") != registered:
-        raise SystemExit("Lake manifest differs from the reviewed poll-events registration")
+        raise SystemExit("Lake manifest differs from the reviewed shell poll registrations")
     return [f":(exclude){path}" for path in [*files, "lakefile.toml"]]
 
 
@@ -119,8 +137,11 @@ def validate(args):
         *poll_events_exclusions(args.trusted, args.revision),
     ])
     prior_checker = args.trusted / PB_VARINT / "check.py"
-    approved_checker = (PB_VARINT_POLL_EVENTS_SHA256 if (args.trusted / "lean/Reference/ShellPollEvents.lean").is_file()
-                        else PB_VARINT_COMPAT_SHA256)
+    approved_checker = PB_VARINT_COMPAT_SHA256
+    if (args.trusted / "lean/Reference/ShellPollSet.lean").is_file():
+        approved_checker = PB_VARINT_POLL_SET_SHA256
+    elif (args.trusted / "lean/Reference/ShellPollEvents.lean").is_file():
+        approved_checker = PB_VARINT_POLL_EVENTS_SHA256
     if sha256(prior_checker.read_bytes()).hexdigest() != approved_checker:
         raise SystemExit("protobuf varint checker differs from the reviewed integration variant")
     for name in PROVIDERS:
