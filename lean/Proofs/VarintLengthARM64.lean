@@ -113,11 +113,6 @@ theorem return_effect (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by
   rfl
 
-/-- Exact-length version of the pinned model's reflexive-transitive step relation. -/
-inductive StepsN (p : Program) : Nat → State → State → Prop
-  | refl (state) : StepsN p 0 state state
-  | step {n a b c} : Step p a b → StepsN p n b c → StepsN p (n + 1) a c
-
 theorem StepsN.toSteps {p : Program} {n : Nat} {a b : State}
     (steps : StepsN p n a b) : Steps p a b := by
   induction steps with

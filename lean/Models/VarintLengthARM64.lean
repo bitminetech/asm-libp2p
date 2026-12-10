@@ -29,6 +29,11 @@ def ImageLoaded (base : BitVec 64) (memory : Memory) : Prop :=
     let pc := base + BitVec.ofNat 64 (4 * index.val)
     pc.toNat % 4 = 0 ∧ memory.canExec pc 4 = true ∧ memory.read32 pc = words[index.val]!
 
+/-- Exact-length version of the pinned model's reflexive-transitive step relation. -/
+inductive StepsN (p : Program) : Nat → State → State → Prop
+  | refl (state) : StepsN p 0 state state
+  | step {n a b c} : Step p a b → StepsN p n b c → StepsN p (n + 1) a c
+
 theorem image_decode : words.map decode = instructions.map some := by
   decide +kernel
 
