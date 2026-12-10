@@ -223,7 +223,9 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
     (linkReg : s.regs.get? .x1 = some target) (alignedInput : input.toNat % 8 = 0)
     (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
     (loan : ∃ r ∈ inputs, Span r input 8) (inside : Span output outputAddr 8) :
-    ∃ u trace, Replay base s trace u ∧ trace.length ≤ 43 ∧ Frame p output s u ∧
+    ∃ u trace, Replay base s trace u ∧
+      trace = callTrace base input outputAddr (mappedBytes (p.view s) input 8) ∧
+      trace.length ≤ 43 ∧ Frame p output s u ∧
       u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
       u.mem = (patchWord s (p.physical outputAddr) (BitVec.ofNat 64
         (reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))))).mem := by
@@ -236,7 +238,9 @@ theorem invoke_refinement {p : Placement} {s : Machine} {base input outputAddr t
   obtain ⟨u, tail, body, tailEq, tailSize, finalFrame, status, ret, result⟩ :=
     frame.loop 10 boundary valid loaded even value 1#64 (by decide) bound loopPC v c threshold
       outReg linkReg alignedOut alignedLink inside
-  refine ⟨u, headTrace ++ tail, entryRun.trans body, by simp [headSize]; omega, finalFrame, status, ret, ?_⟩
+  refine ⟨u, headTrace ++ tail, entryRun.trans body, ?_, by simp [headSize]; omega, finalFrame, status, ret, ?_⟩
+  · rw [headEq, tailEq]
+    simp [callTrace, reference_eq_lengthAux, value, List.append_assoc]
   rw [result]
   rw [reference_eq_lengthAux]
   have pos := lengthAux_pos 10 value.toNat (by decide)
@@ -270,12 +274,14 @@ theorem invoke_first_return {p : Placement} {s : Machine} {base input outputAddr
     (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
     (loan : ∃ r ∈ inputs, Span r input 8) (inside : Span output outputAddr 8)
     (outside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ target) :
-    ∃ u trace, FirstReturn base target s trace u ∧ trace.length ≤ 43 ∧ Frame p output s u ∧
+    ∃ u trace, FirstReturn base target s trace u ∧
+      trace = callTrace base input outputAddr (mappedBytes (p.view s) input 8) ∧
+      trace.length ≤ 43 ∧ Frame p output s u ∧
       u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
       u.mem = (patchWord s (p.physical outputAddr) (BitVec.ofNat 64
         (reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))))).mem := by
-  obtain ⟨u, trace, run, bound, frame, status, ret, output⟩ :=
+  obtain ⟨u, trace, run, traceEq, bound, frame, status, ret, output⟩ :=
     invoke_refinement boundary valid loaded even pc inputReg outReg linkReg alignedInput alignedOut alignedLink loan inside
-  exact ⟨u, trace, run.toFirstReturn ret outside, bound, frame, status, ret, output⟩
+  exact ⟨u, trace, run.toFirstReturn ret outside, traceEq, bound, frame, status, ret, output⟩
 
 end Libp2p.VarintLength.RISCV64
