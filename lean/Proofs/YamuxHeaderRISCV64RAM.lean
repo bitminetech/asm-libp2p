@@ -173,4 +173,243 @@ theorem output_vmem_from_RAM {s : Machine} {base offset address physical : Addre
     ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
     Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
 
+theorem store_from_RAM_4 {mapping : LinuxMapping} {s : Machine} {base address physical : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 4))
+    (word : OrdinaryRead mapping s (sitePC base 4) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 4) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 4 + 2#64) 2 (.InstructionFetch ()))
+    (ram : OrdinaryByteWrite (prepared base 4 s) (address + 0#64) physical)
+    (pointer : (prepared base 4 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 4]
+      (put (patchByte (prepared base 4 s) physical (0#8)) .PC (sequentialTarget base 4)) := by
+  have write := output_vmem_from_RAM (byte := 0#8) ram pointer rfl
+  have next : (patchByte (prepared base 4 s) physical (0#8)).regs.get? .nextPC =
+      some (sequentialTarget base 4) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 4)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_4 image even compressed landing atPC word lower higher write next
+
+theorem store_from_RAM_5 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 5))
+    (word : OrdinaryRead mapping s (sitePC base 5) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 5) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 5 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 5 s).regs.get? .x5 = some value)
+    (ram : OrdinaryByteWrite (prepared base 5 s) (address + 1#64) physical)
+    (pointer : (prepared base 5 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 5]
+      (put (patchByte (prepared base 5 s) physical (value.truncate 8)) .PC (sequentialTarget base 5)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 5 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 5) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 5)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_5 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_7 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 7))
+    (word : OrdinaryRead mapping s (sitePC base 7) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 7) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 7 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 7 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 7 s) (address + 2#64) physical)
+    (pointer : (prepared base 7 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 7]
+      (put (patchByte (prepared base 7 s) physical (value.truncate 8)) .PC (sequentialTarget base 7)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 7 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 7) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 7)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_7 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_8 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 8))
+    (word : OrdinaryRead mapping s (sitePC base 8) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 8) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 8 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 8 s).regs.get? .x6 = some value)
+    (ram : OrdinaryByteWrite (prepared base 8 s) (address + 3#64) physical)
+    (pointer : (prepared base 8 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 8]
+      (put (patchByte (prepared base 8 s) physical (value.truncate 8)) .PC (sequentialTarget base 8)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 8 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 8) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 8)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_8 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_10 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 10))
+    (word : OrdinaryRead mapping s (sitePC base 10) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 10) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 10 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 10 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 10 s) (address + 4#64) physical)
+    (pointer : (prepared base 10 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 10]
+      (put (patchByte (prepared base 10 s) physical (value.truncate 8)) .PC (sequentialTarget base 10)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 10 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 10) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 10)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_10 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_12 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 12))
+    (word : OrdinaryRead mapping s (sitePC base 12) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 12) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 12 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 12 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 12 s) (address + 5#64) physical)
+    (pointer : (prepared base 12 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 12]
+      (put (patchByte (prepared base 12 s) physical (value.truncate 8)) .PC (sequentialTarget base 12)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 12 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 12) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 12)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_12 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_14 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 14))
+    (word : OrdinaryRead mapping s (sitePC base 14) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 14) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 14 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 14 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 14 s) (address + 6#64) physical)
+    (pointer : (prepared base 14 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 14]
+      (put (patchByte (prepared base 14 s) physical (value.truncate 8)) .PC (sequentialTarget base 14)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 14 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 14) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 14)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_14 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_15 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 15))
+    (word : OrdinaryRead mapping s (sitePC base 15) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 15) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 15 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 15 s).regs.get? .x7 = some value)
+    (ram : OrdinaryByteWrite (prepared base 15 s) (address + 7#64) physical)
+    (pointer : (prepared base 15 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 15]
+      (put (patchByte (prepared base 15 s) physical (value.truncate 8)) .PC (sequentialTarget base 15)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 15 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 15) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 15)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_15 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_17 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 17))
+    (word : OrdinaryRead mapping s (sitePC base 17) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 17) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 17 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 17 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 17 s) (address + 8#64) physical)
+    (pointer : (prepared base 17 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 17]
+      (put (patchByte (prepared base 17 s) physical (value.truncate 8)) .PC (sequentialTarget base 17)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 17 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 17) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 17)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_17 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_19 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 19))
+    (word : OrdinaryRead mapping s (sitePC base 19) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 19) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 19 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 19 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 19 s) (address + 9#64) physical)
+    (pointer : (prepared base 19 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 19]
+      (put (patchByte (prepared base 19 s) physical (value.truncate 8)) .PC (sequentialTarget base 19)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 19 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 19) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 19)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_19 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_21 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 21))
+    (word : OrdinaryRead mapping s (sitePC base 21) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 21) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 21 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 21 s).regs.get? .x29 = some value)
+    (ram : OrdinaryByteWrite (prepared base 21 s) (address + 10#64) physical)
+    (pointer : (prepared base 21 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 21]
+      (put (patchByte (prepared base 21 s) physical (value.truncate 8)) .PC (sequentialTarget base 21)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 21 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 21) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 21)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_21 value image even compressed landing atPC word lower higher known write next
+
+theorem store_from_RAM_22 {mapping : LinuxMapping} {s : Machine} {base address physical : Address} (value : BitVec 64)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 22))
+    (word : OrdinaryRead mapping s (sitePC base 22) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 22) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 22 + 2#64) 2 (.InstructionFetch ()))
+    (known : (prepared base 22 s).regs.get? .x28 = some value)
+    (ram : OrdinaryByteWrite (prepared base 22 s) (address + 11#64) physical)
+    (pointer : (prepared base 22 s).regs.get? .x14 = some address) :
+    Replay base s [siteAt 22]
+      (put (patchByte (prepared base 22 s) physical (value.truncate 8)) .PC (sequentialTarget base 22)) := by
+  have write := output_vmem_from_RAM (byte := value.truncate 8) ram pointer rfl
+  have next : (patchByte (prepared base 22 s) physical (value.truncate 8)).regs.get? .nextPC =
+      some (sequentialTarget base 22) := by
+    change (Discv5.RISCV64.LinuxRAM.put s .nextPC (sequentialTarget base 22)).regs.get? .nextPC = _
+    exact read_put s .nextPC _
+  exact store_fetched_22 value image even compressed landing atPC word lower higher known write next
+
 end Libp2p.YamuxHeader.RISCV64
