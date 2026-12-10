@@ -7,17 +7,17 @@ open X86
 
 /-- Exact byte sequences of the core ABI leaf linked on Linux, macOS and Windows. -/
 def sites : List (List UInt8 × Instr) :=
-  [([0x48,0x8b,0x36], ⟨.mov .q (.reg .rsi) (.mem {base := some .rsi}), 3⟩),
-   ([0x89,0xf6], ⟨.mov .d (.reg .rsi) (.reg .rsi), 2⟩),
+  [([0x48,0x8b,0x0e], ⟨.mov .q (.reg .rcx) (.mem {base := some .rsi}), 3⟩),
+   ([0x89,0xc9], ⟨.mov .d (.reg .rcx) (.reg .rcx), 2⟩),
    ([0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
-   ([0x48,0x8b,0x4f,0x08], ⟨.mov .q (.reg .rcx) (.mem {base := some .rdi, disp := 8}), 4⟩),
-   ([0x48,0x39,0xce], ⟨.bin .cmp .q (.reg .rsi) (.reg .rcx), 3⟩),
+   ([0x4c,0x8b,0x47,0x08], ⟨.mov .q (.reg .r8) (.mem {base := some .rdi, disp := 8}), 4⟩),
+   ([0x4c,0x39,0xc1], ⟨.bin .cmp .q (.reg .rcx) (.reg .r8), 3⟩),
    ([0x73,0x0f], ⟨.jcc .ae 15, 2⟩),
    ([0x48,0x8b,0x47,0x18], ⟨.mov .q (.reg .rax) (.mem {base := some .rdi, disp := 24}), 4⟩),
-   ([0x48,0x0f,0xaf,0xc6], ⟨.imulr .q .rax (.reg .rsi) none, 4⟩),
+   ([0x48,0x0f,0xaf,0xc1], ⟨.imulr .q .rax (.reg .rcx) none, 4⟩),
    ([0x48,0x8b,0x4f,0x58], ⟨.mov .q (.reg .rcx) (.mem {base := some .rdi, disp := 88}), 4⟩),
    ([0x48,0x01,0xc8], ⟨.bin .add .q (.reg .rax) (.reg .rcx), 3⟩),
-   ([0x48,0x89,0x02], ⟨.mov .q (.mem {base := some .rdx}) (.reg .rax), 3⟩),
+   ([0x48,0x89,0x02], ⟨.mov .q (.mem {base := some .rdx, disp := 0#64}) (.reg .rax), 3⟩),
    ([0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
    ([0xc3], ⟨.ret, 1⟩)]
 

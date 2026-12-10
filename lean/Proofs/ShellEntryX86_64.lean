@@ -95,14 +95,14 @@ private theorem preserve_code (base : Val) (s : Cpu) (entry : Entry base s) (v :
       if src = dst then v &&& 0xffffffff#64 else s.regs.get src := by
   cases dst <;> cases src <;> simp [Cpu.setReg, Regs.get, Regs.set, Value.writeView, Value.trunc, Size.mask]
 
-@[simp] private theorem mov_reg32 (s : Cpu) (dst src : GPR) (width : Nat) (running : s.ms = none) :
+@[simp] theorem mov_reg32 (s : Cpu) (dst src : GPR) (width : Nat) (running : s.ms = none) :
     step ⟨.mov .d (.reg dst) (.reg src), width⟩ s =
       (s.setReg .d dst (s.regs.get src)).setRip (s.rip + BitVec.ofNat 64 width) := by
   simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Value.trunc, Size.mask]
   cases dst <;> simp [Cpu.setReg, Regs.set, Value.writeView, Value.trunc, Size.mask, BitVec.and_assoc]
 
-@[simp] private theorem compare_reg (s : Cpu) (dst src : GPR) (width : Nat) (running : s.ms = none) :
+@[simp] theorem compare_reg (s : Cpu) (dst src : GPR) (width : Nat) (running : s.ms = none) :
     step ⟨.bin .cmp .q (.reg dst) (.reg src), width⟩ s = compare s dst (s.regs.get src) width := by
   simp [step, ShellSize.X86_64.compare, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.getReg]

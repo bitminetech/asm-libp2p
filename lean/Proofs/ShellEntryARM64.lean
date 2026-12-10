@@ -80,13 +80,13 @@ theorem Ready.observed {base context input output : BitVec 64} {s : State} {indi
       simpa only [getElem!_pos instructions i bound'] using fetch_instruction loaded ⟨i, bound⟩
     exact .next (.exec running fetched leaf grant) ih
 
-@[simp] private theorem read_advance (s : State) (r : Reg) :
+@[simp] theorem read_advance (s : State) (r : Reg) :
     s.advancePC.readReg64 r = s.readReg64 r := rfl
 
-@[simp] private theorem read_flags (s : State) (r : Reg) (flags : PState) :
+@[simp] theorem read_flags (s : State) (r : Reg) (flags : PState) :
     (s.setPState flags).readReg64 r = s.readReg64 r := rfl
 
-@[simp] private theorem read_write_gpr (s : State) (x y : BitVec 5) (value : BitVec 64) :
+@[simp] theorem read_write_gpr (s : State) (x y : BitVec 5) (value : BitVec 64) :
     (s.writeReg64 (.gpr x) value).readReg64 (.gpr y) =
       if x = y ∧ x ≠ 31#5 then value else s.readReg64 (.gpr y) := by
   by_cases e : x = y
@@ -125,12 +125,12 @@ theorem Ready.observed {base context input output : BitVec 64} {s : State} {indi
 @[simp] private theorem pc_setPC (s : State) (pc : BitVec 64) : (s.setPC pc).pc = pc := rfl
 @[simp] private theorem mem_setPC (s : State) (pc : BitVec 64) : (s.setPC pc).mem = s.mem := rfl
 @[simp] private theorem status_setPC (s : State) (pc : BitVec 64) : (s.setPC pc).status = s.status := rfl
-@[simp] private theorem read_setPC (s : State) (pc : BitVec 64) (r : Reg) :
+@[simp] theorem read_setPC (s : State) (pc : BitVec 64) (r : Reg) :
     (s.setPC pc).readReg64 r = s.readReg64 r := rfl
 @[simp] private theorem pc_setMem (s : State) (m : Memory) : (s.setMem m).pc = s.pc := rfl
 @[simp] private theorem mem_setMem (s : State) (m : Memory) : (s.setMem m).mem = m := rfl
 @[simp] private theorem status_setMem (s : State) (m : Memory) : (s.setMem m).status = s.status := rfl
-@[simp] private theorem read_setMem (s : State) (m : Memory) (r : Reg) :
+@[simp] theorem read_setMem (s : State) (m : Memory) (r : Reg) :
     (s.setMem m).readReg64 r = s.readReg64 r := rfl
 
 private theorem preserve_code (base : BitVec 64) (s : State) (entry : Entry base s) (v : BitVec 64) :
@@ -259,5 +259,23 @@ theorem refinement (base : BitVec 64) (s : State) (entry : Entry base s) :
     unfold referenceMemory output
     rw [reference_absent (params s) (handle s) branch]
     rfl
+
+set_option linter.unusedSimpArgs false in
+theorem step_deterministic (base : BitVec 64) {s left right : State}
+    (a : Step (program base) s left) (b : Step (program base) s right) : left = right := by
+  have noHooks (pc : BitVec 64) : (program base).externAt? pc = none := rfl
+  cases a <;> cases b <;> simp_all [noHooks]
+
+theorem steps_deterministic (base : BitVec 64) {n : Nat} {s left right : State}
+    (a : StepsN (program base) n s left) (b : StepsN (program base) n s right) :
+    left = right := by
+  induction a generalizing right with
+  | refl => cases b; rfl
+  | step one rest ih =>
+    cases b with
+    | step other tail =>
+      have same := step_deterministic base one other
+      subst same
+      exact ih tail
 
 end Libp2p.ShellEntry.ARM64

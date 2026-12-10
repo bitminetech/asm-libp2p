@@ -643,14 +643,14 @@ END_FUNCTION libp2p_shell_init
 /* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */
 LOCAL_FUNCTION libp2p_shell_entry
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %rsi
-    mov     %esi, %esi
+    mov     (%rsi), %rcx
+    mov     %ecx, %ecx
     xor     %eax, %eax
-    mov     LIBP2P_SH_CAPACITY(%rdi), %rcx
-    cmp     %rcx, %rsi
+    mov     LIBP2P_SH_CAPACITY(%rdi), %r8
+    cmp     %r8, %rcx
     jae     8f
     mov     LIBP2P_SH_STRIDE(%rdi), %rax
-    imul    %rsi, %rax
+    imul    %rcx, %rax
     mov     LIBP2P_SH_ENTRIES(%rdi), %rcx
     add     %rcx, %rax
 8:  mov     %rax, (%rdx)
