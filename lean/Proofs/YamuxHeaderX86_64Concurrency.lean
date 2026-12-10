@@ -538,4 +538,168 @@ theorem invocation_one_peer_refines {base : Val} {s : Cpu} {a : Val} {b : BitVec
     (congrArg Cpu.rip state).trans result.2.2.1,
     (congrArg Cpu.ms state).trans result.2.2.2.1, mem⟩
 
+theorem IndexedRun.empty {base : Val} {s t : Cpu} {events : List (List (Bool × Val × Nat))}
+    (run : IndexedRun base s events t) (empty : events = []) : t = s := by
+  induction run with
+  | done => rfl
+  | next site prior running loaded pc ih => simp at empty
+
+theorem IndexedRun.uncons {base : Val} {s t : Cpu} {events : List (List (Bool × Val × Nat))}
+    (run : IndexedRun base s events t) : ∀ e rest, events = e :: rest →
+    ∃ site : Fin 14, s.ms = none ∧ ImageLoaded base s.mem ∧ s.rip = sitePC base site ∧
+      candidateDataAccess (instructionAt site) s = e ∧
+      IndexedRun base (step (instructionAt site) s) rest t := by
+  induction run with
+  | done => intro e rest eq; contradiction
+  | @next events state site prior running loaded pc ih =>
+    intro e rest eq
+    cases events with
+    | nil =>
+      have sameState := prior.empty rfl
+      subst state
+      simp only [List.nil_append, List.cons.injEq, List.nil_eq] at eq
+      obtain ⟨same, tail⟩ := eq
+      subst e
+      subst rest
+      exact ⟨site, running, loaded, pc, rfl, IndexedRun.done⟩
+    | cons first tail =>
+      simp only [List.cons_append, List.cons.injEq] at eq
+      obtain ⟨same, remainder⟩ := eq
+      subst e
+      subst rest
+      obtain ⟨firstSite, firstRunning, firstLoaded, firstPC, observed, later⟩ := ih first tail rfl
+      exact ⟨firstSite, firstRunning, firstLoaded, firstPC, observed,
+        IndexedRun.next site later running loaded pc⟩
+
+/-- Concrete CPU steps and peer byte writes interleaved at instruction boundaries. -/
+inductive Interleaves (base : Val) : Cpu → List (List (Bool × Val × Nat)) → Cpu → Prop
+  | done (s : Cpu) : Interleaves base s [] s
+  | cpu {s final : Cpu} {events : List (List (Bool × Val × Nat))} (site : Fin 14) :
+      s.ms = none → ImageLoaded base s.mem → s.rip = sitePC base site →
+      liveFetch base s = some (instructionAt site) →
+      Interleaves base (step (instructionAt site) s) events final →
+      Interleaves base s (candidateDataAccess (instructionAt site) s :: events) final
+  | peer {s final : Cpu} {events : List (List (Bool × Val × Nat))} (a : Val) (b : BitVec 8) :
+      Interleaves base {s with mem := s.mem.write a b} events final → Interleaves base s events final
+
+theorem peers_before {base : Val} {s t : Cpu} {events : List (List (Bool × Val × Nat))}
+    (writes : List (Val × BitVec 8))
+    (run : Interleaves base (applyStateWrites s writes) events t) : Interleaves base s events t := by
+  induction writes generalizing s with
+  | nil => exact run
+  | cons w tail ih => exact Interleaves.peer w.1 w.2 (ih run)
+
+/-- Any finite peer-write schedule disjoint from code and observed data spans
+is realized at instruction boundaries with bytewise equivalent final state. -/
+theorem indexed_run_schedule {base : Val} {s t : Cpu} {events : List (List (Bool × Val × Nat))}
+    (run : IndexedRun base s events t) (slots : List (List (Val × BitVec 8)))
+    (size : slots.length = events.length + 1)
+    (code : ∀ w ∈ slots.flatten, ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ w.1)
+    (noRead : ∀ w ∈ slots.flatten, ∀ e ∈ events, ∀ addr count, (false, addr, count) ∈ e →
+      ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ w.1)
+    (noWrite : ∀ w ∈ slots.flatten, ∀ e ∈ events, ∀ addr count, (true, addr, count) ∈ e →
+      ∀ i, i < count → w.1 ≠ addr + BitVec.ofNat 64 i) :
+    ∃ final, Interleaves base s events final ∧ StateEq (applyStateWrites t slots.flatten) final := by
+  induction events generalizing s t slots with
+  | nil =>
+    have eq := run.empty rfl
+    subst t
+    cases slots with
+    | nil => simp at size
+    | cons first tail =>
+      have tailNil : tail = [] := by
+        cases tail with
+        | nil => rfl
+        | cons x xs => simp at size
+      subst tail
+      simp only [List.flatten_cons, List.flatten_nil, List.append_nil]
+      exact ⟨applyStateWrites s first, peers_before first (.done _),
+        Libp2p.VarintLength.X86_64.StateEq.refl _⟩
+  | cons event rest ih =>
+    cases slots with
+    | nil => simp at size
+    | cons first later =>
+      have laterSize : later.length = rest.length + 1 := by simpa using size
+      have firstCode : ∀ w ∈ first, ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ w.1 := by
+        intro w member; apply code w; simp [member]
+      have firstRead : ∀ w ∈ first, ∀ e ∈ event :: rest, ∀ addr count, (false, addr, count) ∈ e →
+          ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ w.1 := by
+        intro w member; apply noRead w; simp [member]
+      have firstWrite : ∀ w ∈ first, ∀ e ∈ event :: rest, ∀ addr count, (true, addr, count) ∈ e →
+          ∀ i, i < count → w.1 ≠ addr + BitVec.ofNat 64 i := by
+        intro w member; apply noWrite w; simp [member]
+      have laterCode : ∀ w ∈ later.flatten, ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ w.1 := by
+        intro w member; apply code w; simp [member]
+      have laterRead : ∀ w ∈ later.flatten, ∀ e ∈ rest, ∀ addr count, (false, addr, count) ∈ e →
+          ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ w.1 := by
+        intro w member e emem; apply noRead w <;> simp [member, emem]
+      have laterWrite : ∀ w ∈ later.flatten, ∀ e ∈ rest, ∀ addr count, (true, addr, count) ∈ e →
+          ∀ i, i < count → w.1 ≠ addr + BitVec.ofNat 64 i := by
+        intro w member e emem; apply noWrite w <;> simp [member, emem]
+      obtain ⟨middle, replay, middleEq⟩ := indexed_run_patches run first firstCode firstRead firstWrite
+      obtain ⟨site, live, loaded, pc, observed, restSteps⟩ := replay.uncons event rest rfl
+      obtain ⟨scheduled, scheduledRun, scheduledEq⟩ := ih restSteps later laterSize laterCode laterRead laterWrite
+      have fetched := liveFetch_site site loaded pc
+      have all := Interleaves.cpu site live loaded pc fetched scheduledRun
+      rw [observed] at all
+      have combined := peers_before first all
+      have finalEq := Libp2p.VarintLength.X86_64.StateEq.trans
+        (Libp2p.VarintLength.X86_64.StateEq.writes middleEq later.flatten) scheduledEq
+      refine ⟨scheduled, combined, ?_⟩
+      simpa [List.flatten_cons, Libp2p.VarintLength.X86_64.applyStateWrites_append] using finalEq
+
+theorem apply_writes_state (s : Cpu) (writes : List (Val × BitVec 8)) :
+    applyStateWrites s writes = {s with mem := (applyStateWrites s writes).mem} := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change applyStateWrites {s with mem := s.mem.write w.1 w.2} rest = _
+    rw [ih]
+    rfl
+
+def referenceMemory (s : Cpu) : Mem :=
+  writeBytes s.mem s.regs.r8
+    ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+      (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+      (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+      (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec)
+
+def referenceState (s : Cpu) : Cpu := {(executeCall s) with mem := referenceMemory s}
+
+/-- Actual instruction-boundary peer interleavings refine the EthLib result,
+up to byte observations of the peer writes outside the call footprint. -/
+theorem invocation_concurrent_refines {base : Val} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base) (loaded : ImageLoaded base s.mem)
+    (codeApart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (stackApart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (slots : List (List (Val × BitVec 8))) (size : slots.length = 15)
+    (code : ∀ w ∈ slots.flatten, ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ w.1)
+    (noRead : ∀ w ∈ slots.flatten, ∀ e ∈ (List.range 14).map (expectedDataAccess s), ∀ addr count,
+      (false, addr, count) ∈ e → ∀ i, i < count → addr + BitVec.ofNat 64 i ≠ w.1)
+    (noWrite : ∀ w ∈ slots.flatten, ∀ e ∈ (List.range 14).map (expectedDataAccess s), ∀ addr count,
+      (true, addr, count) ∈ e → ∀ i, i < count → w.1 ≠ addr + BitVec.ofNat 64 i) :
+    ∃ t, Interleaves base s ((List.range 14).map (expectedDataAccess s)) t ∧
+      t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+      ReadEq t.mem (applyStateWrites (referenceState s) slots.flatten).mem := by
+  have run := indexed_run_prefix running pc loaded codeApart 14 (by omega)
+  rw [executePrefix_complete] at run
+  have count : slots.length = ((List.range 14).map (expectedDataAccess s)).length + 1 := by simpa using size
+  obtain ⟨t, interleaved, related⟩ := indexed_run_schedule run slots count code noRead noWrite
+  have result := invocation_refines_disjoint s running stackApart target
+  have initialState := apply_writes_state (executeCall s) slots.flatten
+  have state := related.1.trans (congrArg (fun x : Cpu => {x with mem := t.mem}) initialState)
+  have memory := related.2
+  have same : referenceState s = executeCall s := by
+    unfold referenceState referenceMemory
+    rw [← result.2.2.2.2]
+  rw [same]
+  exact ⟨t, interleaved, (congrArg (fun x => x.regs.rax) state).trans result.1,
+    (congrArg (fun x => x.regs.rsp) state).trans result.2.1,
+    (congrArg Cpu.rip state).trans result.2.2.1,
+    (congrArg Cpu.ms state).trans result.2.2.2.1, memory⟩
+
 end Libp2p.YamuxHeader.X86_64

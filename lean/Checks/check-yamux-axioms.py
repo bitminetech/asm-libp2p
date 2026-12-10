@@ -8,7 +8,7 @@ expected = {
     *(f'Libp2p.YamuxHeader.ARM64.{name}' for name in (
         'invocation_concurrent_refines', 'executeCall_ambient', 'callTrace_public', 'instructions_timingSafe', 'invocation_disjoint_schedule', 'trace_eq', 'invocation_refines', 'executeCall_preserves_register', 'executeCall_auxiliary_state')),
     *(f'Libp2p.YamuxHeader.X86_64.{name}' for name in (
-        'invocation_one_peer_refines', 'candidate_data_addresses_public', 'public_instruction_addresses', 'every_live_invocation_refines', 'live_invocation_frame', 'live_invocation_refines', 'indexed_invocation_refines_disjoint', 'indexed_callee_saved', 'indexed_memory_frame')),
+        'invocation_concurrent_refines', 'invocation_one_peer_refines', 'candidate_data_addresses_public', 'public_instruction_addresses', 'every_live_invocation_refines', 'live_invocation_frame', 'live_invocation_refines', 'indexed_invocation_refines_disjoint', 'indexed_callee_saved', 'indexed_memory_frame')),
     *(f'Libp2p.YamuxHeader.RISCV64.{name}' for name in (
         'invocation_refines', 'expectedBytes_eq_reference', 'decode_image_profile', 'fetch_site', 'return_fetched', 'input_vmem_from_RAM_10',
         'load_from_RAM_0', 'output_vmem_from_RAM', 'store_from_RAM_22')),
