@@ -267,6 +267,83 @@ theorem every_live_invocation_refines {base : Val} {s t : Cpu}
   have eq := live_retires_deterministic retired execution
   simpa [eq] using result
 
+/-- Pre-return steps preserve the public base pointers and return stack pointer. -/
+theorem step_public_registers (s : Cpu) (k : Nat) (bound : k < 13) (running : s.ms = none) :
+    let t := step (instructions[k]?.getD ⟨.ret, 1⟩) s
+    t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi ∧
+    t.regs.rdx = s.regs.rdx ∧ t.regs.r8 = s.regs.r8 ∧ t.regs.rsp = s.regs.rsp := by
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨
+      k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst k
+  · have effect := load_r9_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := load_r10_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := load_r11_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := load_rcx_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := store_version_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.2.2.1]
+    simp
+  · have effect := store_type_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.2.2.1]
+    simp
+  · have effect := rotate_flags_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := store_flags_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.2.2.1]
+    simp
+  · have effect := bswap_id_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := store_id_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.2.2.1]
+    simp
+  · have effect := bswap_length_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+  · have effect := store_length_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.2.2.1]
+    simp
+  · have effect := zero_effect s running
+    simp only [instructions, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+    rw [effect.1]
+    simp
+
+theorem prefix_public_registers {base : Val} {s : Cpu} (running : s.ms = none)
+    (pc : s.rip = base) (k : Nat) (bound : k < 14) :
+    let t := executePrefix s k
+    t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi ∧
+    t.regs.rdx = s.regs.rdx ∧ t.regs.r8 = s.regs.r8 ∧ t.regs.rsp = s.regs.rsp := by
+  induction k with
+  | zero => simp [executePrefix]
+  | succ k ih =>
+    have prior := ih (by omega)
+    have current := step_public_registers (executePrefix s k) k (by omega)
+      ((all_ready running pc k (by omega)).1)
+    simp only [executePrefix]
+    exact ⟨current.1.trans prior.1, current.2.1.trans prior.2.1,
+      current.2.2.1.trans prior.2.2.1, current.2.2.2.1.trans prior.2.2.2.1,
+      current.2.2.2.2.trans prior.2.2.2.2⟩
+
 /-- At every fetched boundary, the modeled instruction address depends only
 on the public code base, even when the input values differ. This statement
 covers control flow; data-access traces require a separate model. -/
