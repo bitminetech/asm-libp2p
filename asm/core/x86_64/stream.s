@@ -376,12 +376,12 @@ LOCAL_FUNCTION libp2p_gs_proposal
     lea     435b(%rip), %rax
     cmp     %rdx, %rcx
     jae     1f
-    lea     437b(%rip), %rax
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %rax
     test    %rcx, %rcx
     jnz     1f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      1f
-    lea     438b(%rip), %rax
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %rax
 1:  ret
 END_FUNCTION libp2p_gs_proposal
 
@@ -695,19 +695,19 @@ LOCAL_FUNCTION libp2p_stream_ms
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
     je      50f
     lea     S_MS_STATE(%rbx), %rdi
-    lea     437b(%rip), %rsi
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %rsi
     mov     $15, %edx
     call    libp2p_ms_is
-    lea     437b(%rip), %r12
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %r12
     test    %rax, %rax
     jnz     41f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      50f
     lea     S_MS_STATE(%rbx), %rdi
-    lea     438b(%rip), %rsi
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %rsi
     mov     $15, %edx
     call    libp2p_ms_is
-    lea     438b(%rip), %r12
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %r12
     test    %rax, %rax
     jz      50f
 41: mov     %rbx, %rdi                      /* gossipsub: echo the version */
@@ -960,27 +960,31 @@ LOCAL_FUNCTION libp2p_stream_append
 END_FUNCTION libp2p_stream_append
 
 /*
- * libp2p_observed(dst, addr, quic) -> the length of the binary multiaddr of
- * the address: /ip4 (code 4, 4 bytes) or /ip6 (code 41, 16 bytes), then
- * /tcp (code 6, the port big endian), or with quic nonzero /udp (code 273,
- * the port big endian) and /quic-v1 (code 0x01cc). A leaf.
+ * libp2p_observed(addr*, quic*, encoded*) -> status 0.
+ * The output holds the u64 length and 24 bytes of storage. The first length
+ * bytes encode the IP and port, followed by /quic-v1 on QUIC.
  */
 LOCAL_FUNCTION libp2p_observed
     UNWIND_END_PROLOGUE
-    mov     %rdx, %r8
-    mov     %rdi, %rdx
-    cmpq    $6, LIBP2P_ADDR_FAMILY(%rsi)
+    mov     (%rsi), %r8
+    mov     LIBP2P_ADDR_FAMILY(%rdi), %r9
+    mov     LIBP2P_ADDR_PORT(%rdi), %r10
+    mov     LIBP2P_ADDR_IP(%rdi), %rax
+    mov     (LIBP2P_ADDR_IP + 8)(%rdi), %r11
+    mov     %rdx, %rdi
+    movq    $0, 8(%rdi)
+    movq    $0, 16(%rdi)
+    movq    $0, 24(%rdi)
+    add     $8, %rdx
+    cmp     $6, %r9
     je      1f
     movb    $4, (%rdx)
-    movl    LIBP2P_ADDR_IP(%rsi), %eax
     movl    %eax, 1(%rdx)
     add     $5, %rdx
     jmp     2f
 1:  movb    $41, (%rdx)
-    mov     LIBP2P_ADDR_IP(%rsi), %rax
     mov     %rax, 1(%rdx)
-    mov     (LIBP2P_ADDR_IP + 8)(%rsi), %rax
-    mov     %rax, 9(%rdx)
+    mov     %r11, 9(%rdx)
     add     $17, %rdx
 2:  test    %r8, %r8
     jnz     3f
@@ -990,7 +994,7 @@ LOCAL_FUNCTION libp2p_observed
 3:  movb    $0x91, (%rdx)                   /* 273 as a varint */
     movb    $0x02, 1(%rdx)
     add     $2, %rdx
-4:  mov     LIBP2P_ADDR_PORT(%rsi), %rax
+4:  mov     %r10, %rax
     mov     %eax, %ecx
     shr     $8, %ecx
     movb    %cl, (%rdx)
@@ -998,11 +1002,13 @@ LOCAL_FUNCTION libp2p_observed
     add     $2, %rdx
     test    %r8, %r8
     jz      5f
-    movb    $0xcc, (%rdx)                   /* 0x01cc as a varint */
+    movb    $0xcd, (%rdx)                   /* 461 (/quic-v1) as a varint */
     movb    $0x03, 1(%rdx)
     add     $2, %rdx
-5:  mov     %rdx, %rax
-    sub     %rdi, %rax
+5:  sub     %rdi, %rdx
+    sub     $8, %rdx
+    mov     %rdx, (%rdi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_observed
 
@@ -1031,10 +1037,12 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_stream_conn
     mov     C_FLAGS(%rax), %rdx
     and     $CF_QUIC, %edx
-    lea     C_ADDR(%rax), %rsi
-    lea     80(%rsp), %rdi
+    mov     %rdx, 112(%rsp)
+    lea     C_ADDR(%rax), %rdi
+    lea     112(%rsp), %rsi
+    lea     80(%rsp), %rdx
     call    libp2p_observed
-    mov     %rax, %r13
+    mov     80(%rsp), %r13
     mov     $1, %edi                        /* the size */
     mov     %r12, %rsi
     call    libp2p_pb_size
@@ -1098,7 +1106,7 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_pb_bytes
     mov     %rax, %rdi
     mov     $4, %esi
-    lea     80(%rsp), %rdx
+    lea     88(%rsp), %rdx
     mov     %r13, %rcx
     call    libp2p_pb_bytes
     mov     %rax, %rdi
@@ -1110,14 +1118,14 @@ LOCAL_FUNCTION libp2p_identify
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      40f
     mov     $3, %esi
-    lea     438b(%rip), %rdx
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %rdx
     mov     $14, %ecx
     call    libp2p_pb_bytes
     mov     %rax, %rdi
 40: cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
     je      41f
     mov     $3, %esi
-    lea     437b(%rip), %rdx
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %rdx
     mov     $14, %ecx
     call    libp2p_pb_bytes
     mov     %rax, %rdi

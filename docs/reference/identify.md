@@ -16,31 +16,38 @@ The identify protocol.
 
 ## Function `libp2p_observed`
 
-Writes the binary multiaddr of a TCP or QUIC address.
+Writes the binary multiaddr of a TCP or QUIC address. See the [model and reference provenance](../models/observed.md).
 
 ### Signature
 
 ```
-libp2p_observed(dst, addr, quic) -> length
+libp2p_observed(addr*, quic*, encoded*) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | up to 23 bytes |
-| `addr` | input | [`Address`](node.md#type-address) |
-| `quic` | input | u64: nonzero for a QUIC connection |
+| `addr` | input | 32-byte [`Address`](node.md#type-address) |
+| `quic` | input | 8-byte little-endian selector, zero for TCP and nonzero for QUIC |
+| `encoded` | output | 8-byte little-endian length followed by a 24-byte byte array |
+
+### Caller must
+
+- Provide three disjoint buffers with the declared sizes and 8-byte alignment.
+- Keep the address record and selector readable and the output writable for the duration of the call. Concurrent calls may share read-only inputs and use distinct output buffers.
+- Treat the family, port, address and transport selector as public, including the timing and use of the call.
 
 ### Function does
 
-- Writes /ip4 (code 4, 4 bytes) or /ip6 (code 41, 16 bytes), one byte at a time.
-- Then for TCP: /tcp (code 6, the port big endian).
-- Then for QUIC: /udp (code 273, the port big endian) and /quic-v1 (code 0x01cc).
+- Encodes `/ip4` (code 4, four address bytes) or `/ip6` (code 41, sixteen address bytes).
+- Appends `/tcp` (code 6) or `/udp` (code 273), followed by the port in big-endian order.
+- Appends `/quic-v1` (code 461, encoded as `cd 03`) for QUIC. This is the RFC 9000 protocol used by asm-quic.
+- Stores the wire length and zero-fills the rest of the output byte array. Returns status 0.
 
 ### Function never
 
-- Writes more than the multiaddr.
+- Writes outside the fixed output buffer.
 - Makes an OS call.
 
 ### Limits
@@ -51,8 +58,23 @@ libp2p_observed(dst, addr, quic) -> length
 
 - Role: L0.
 - Symbol: `libp2p_observed`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the length, not a status.
-- Argument order: `dst`, `addr`, `quic`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Returns status 0.
+- Argument order: `addr`, `quic`, `encoded`.
+
+### Reference
+
+The Lean adapter uses `Multiformats.Multiaddr.toBytes` from
+`etheorem/leanp2p@f7ea7f1969a086f0ff0e77dc05e269d08cc42043` for the wire bytes
+in the fixed output. See the [reference adapter](../../lean/Reference/Observed.lean).
+
+### Proof
+
+The Section 8 proof ID is `equal`. The target profiles are Linux, Windows and
+macOS on [ARM64](../../lean/Requirements/ObservedARM64Equal.lean) and
+[x86-64](../../lean/Requirements/ObservedX86_64Equal.lean), and ordinary user
+RAM on Linux [RISC-V](../../lean/Requirements/ObservedRISCV64Equal.lean).
+The common core entry uses the platform loader and calling convention.
+The [model inventory](../models/observed.md) records the trusted boundary.
 
 ## Function `libp2p_identify`
 
@@ -72,7 +94,7 @@ libp2p_identify(stream)
 
 ### Function does
 
-- Queues one Identify protobuf with its varint length: publicKey (1), observedAddr (4, the address of the connection, with /udp and /quic-v1 on QUIC), protocols (3: "/ipfs/id/1.0.0", "/meshsub/1.3.0" when `gossipsub_v13` is on, "/meshsub/1.2.0" when `gossipsub_v12` is on, "/meshsub/1.1.0" and the protocols of the config), then protocolVersion (5) and agentVersion (6) when the config sets them.
+- Queues one Identify protobuf with its varint length: publicKey (1), observedAddr (4, the address of the connection, with `/udp` and `/quic-v1` on QUIC), protocols (3: "/ipfs/id/1.0.0", "/meshsub/1.3.0" when `gossipsub_v13` is on, "/meshsub/1.2.0" when `gossipsub_v12` is on, "/meshsub/1.1.0" and the protocols of the config), then protocolVersion (5) and agentVersion (6) when the config sets them.
 - Then marks the stream to close after the message.
 - Closes the stream without a message when the heap has no block for it.
 

@@ -26,12 +26,14 @@ def expected_image(isa):
                     for word in re.findall(r'0x[0-9a-fA-F]+', match.group(1)))
 
 
-def linked_address(runner, target, size, nm):
+def linked_address(runner, target, size, nm, symbol=None):
+    if symbol is None:
+        symbol = SYMBOL
     if target.startswith('macos-'):
         linkmap = runner.with_suffix('.map').read_text()
         objects = {int(index): path for index, path in re.findall(r'^\[\s*(\d+)\]\s+(.+)$', linkmap, re.M)}
         symbols = re.findall(
-            r'^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s+' + SYMBOL + r'$', linkmap, re.M)
+            r'^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s+' + re.escape(symbol) + r'$', linkmap, re.M)
         if len(symbols) != 1:
             raise ValueError(f'{target}: missing or duplicate link-map symbol')
         address, extent, index = (int(value, radix) for value, radix in zip(symbols[0], (16, 16, 10)))
@@ -39,7 +41,7 @@ def linked_address(runner, target, size, nm):
             raise ValueError(f'{target}: symbol does not name the linked archive member and extent')
         return address
     symbols = subprocess.check_output([nm, '--defined-only', str(runner)], text=True)
-    addresses = re.findall(r'^([0-9a-fA-F]+)\s+[tT]\s+' + SYMBOL + r'$', symbols, re.M)
+    addresses = re.findall(r'^([0-9a-fA-F]+)\s+[tT]\s+' + re.escape(symbol) + r'$', symbols, re.M)
     if len(addresses) != 1:
         raise ValueError(f'{target}: missing or duplicate linked text symbol')
     return int(addresses[0], 16)
@@ -83,7 +85,7 @@ X86_INSTRUCTIONS = (
 )
 
 
-def check_x86_disassembly(runner, address, size, objdump):
+def check_x86_disassembly(runner, address, size, objdump, expected=X86_INSTRUCTIONS):
     listing = subprocess.check_output(
         [objdump, '-d', '--x86-asm-syntax=intel', f'--start-address={address:#x}',
          f'--stop-address={address + size:#x}', str(runner)], text=True)
@@ -96,11 +98,11 @@ def check_x86_disassembly(runner, address, size, objdump):
         if not 0 <= offset < size:
             continue
         operation = ' '.join(match[3].split())
-        branch = re.match(r'^(jb|jmp) (0x[0-9a-f]+)(?: |$)', operation)
+        branch = re.match(r'^(jb|je|jne|jmp) (0x[0-9a-f]+)(?: |$)', operation)
         if branch:
             operation = f'{branch[1]} +{int(branch[2], 16) - address}'
         decoded.append((offset, len(bytes.fromhex(match[2])), operation))
-    if tuple(decoded) != X86_INSTRUCTIONS:
+    if tuple(decoded) != expected:
         raise ValueError(f'{runner}: x86 instruction decode differs: {decoded}')
     return len(decoded)
 

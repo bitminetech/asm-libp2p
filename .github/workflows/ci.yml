@@ -35,6 +35,7 @@ jobs:
           docker build -t asm-libp2p-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build platform/build-all.sh
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build tests/runner/varint-put-linux.sh
+          docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build tests/runner/observed-linux.sh
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_arm64_image.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_x86_image.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_riscv64_image.py

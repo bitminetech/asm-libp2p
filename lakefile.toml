@@ -45,7 +45,7 @@ globs = ["EthLib.Networking.Libp2p.Yamux", "EthLib.Base.ByteOrder"]
 [[lean_lib]]
 name = "Reference"
 srcDir = "lean"
-# MplexHeader replays its upstream module setup in the dedicated checker.
+# MplexHeader and Observed build their pinned upstream closures in their dedicated checkers.
 globs = ["Reference.ShellEntry", "Reference.ShellPollEvents", "Reference.ShellSize", "Reference.VarintLength", "Reference.VarintPut", "Reference.YamuxBytes", "Reference.YamuxHeader"]
 
 [[lean_lib]]

@@ -25,10 +25,6 @@
     .ascii  "/ipfs/id/1.0.0\n"
 437:
     .ascii  "/meshsub/1.2.0\n"
-438:
-    .ascii  "/meshsub/1.3.0\n"
-    .zero   5                           /* 120 bytes in all: code after it needs no padding */
-    .p2align 3
 
 /* libp2p_ms_put(dst, str, n) -> dst after one multistream message: varint(n), then the n bytes (the newline included). */
 LOCAL_FUNCTION libp2p_ms_put

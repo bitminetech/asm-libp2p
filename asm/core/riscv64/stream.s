@@ -382,7 +382,7 @@ LOCAL_FUNCTION libp2p_gs_proposal
     lla     a0, 437b
     bnez    t0, 1f
     beqz    t2, 1f
-    lla     a0, 438b
+    lla     a0, .Llibp2p_ms_meshsub_v13
 1:  ret
 END_FUNCTION libp2p_gs_proposal
 
@@ -689,10 +689,10 @@ LOCAL_FUNCTION libp2p_stream_ms
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V13
     beqz    t0, 50f
     addi    a0, s1, S_MS_STATE
-    lla     a1, 438b
+    lla     a1, .Llibp2p_ms_meshsub_v13
     li      a2, 15
     call    libp2p_ms_is
-    lla     s3, 438b
+    lla     s3, .Llibp2p_ms_meshsub_v13
     beqz    a0, 50f
 41: mv      a0, s1                          # gossipsub: echo the version
     mv      a1, s3
@@ -952,16 +952,19 @@ LOCAL_FUNCTION libp2p_stream_append
 END_FUNCTION libp2p_stream_append
 
 /*
- * libp2p_observed(dst, addr, quic) -> the length of the binary multiaddr of
- * the address: /ip4 (code 4, 4 bytes) or /ip6 (code 41, 16 bytes), then
- * /tcp (code 6, the port big endian), or with quic nonzero /udp (code 273,
- * the port big endian) and /quic-v1 (code 0x01cc). A leaf. dst may be
- * unaligned: bytes only.
+ * libp2p_observed(addr*, quic*, encoded*) -> status 0.
+ * The output holds the u64 length and 24 bytes of storage. The first length
+ * bytes encode the IP and port, followed by /quic-v1 on QUIC.
  */
 LOCAL_FUNCTION libp2p_observed
     UNWIND_END_PROLOGUE
-    mv      a7, a2
-    mv      a2, a0
+    ld      a7, 0(a1)
+    mv      a1, a0
+    mv      a0, a2
+    sd      zero, 8(a0)
+    sd      zero, 16(a0)
+    sd      zero, 24(a0)
+    addi    a2, a0, 8
     ld      a3, LIBP2P_ADDR_FAMILY(a1)
     li      a4, 4                           # /ip4: 4 bytes
     li      a5, 4
@@ -994,12 +997,15 @@ LOCAL_FUNCTION libp2p_observed
     sb      a4, 1(a2)
     addi    a2, a2, 2
     beqz    a7, 5f
-    li      a4, 0xcc                        # 0x01cc as a varint
+    li      a4, 0xcd                        # 461 (/quic-v1) as a varint
     sb      a4, 0(a2)
     li      a4, 0x03
     sb      a4, 1(a2)
     addi    a2, a2, 2
-5:  sub     a0, a2, a0
+5:  sub     a2, a2, a0
+    addi    a2, a2, -8
+    sd      a2, 0(a0)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_observed
 
@@ -1024,12 +1030,14 @@ LOCAL_FUNCTION libp2p_identify
     sub     s3, a0, t0
     mv      a0, s1
     call    libp2p_stream_conn
-    ld      a2, C_FLAGS(a0)
-    andi    a2, a2, CF_QUIC
-    addi    a1, a0, C_ADDR
-    addi    a0, sp, (FL + 48)
+    ld      a3, C_FLAGS(a0)
+    andi    a3, a3, CF_QUIC
+    sd      a3, 192(sp)
+    addi    a0, a0, C_ADDR
+    addi    a1, sp, 192
+    addi    a2, sp, (FL + 48)
     call    libp2p_observed
-    mv      s4, a0
+    ld      s4, (FL + 48)(sp)
     li      a0, 1                           # the size
     mv      a1, s3
     call    libp2p_pb_size
@@ -1085,7 +1093,7 @@ LOCAL_FUNCTION libp2p_identify
     mv      a3, s3
     call    libp2p_pb_bytes
     li      a1, 4
-    addi    a2, sp, (FL + 48)
+    addi    a2, sp, (FL + 56)
     mv      a3, s4
     call    libp2p_pb_bytes
     li      a1, 3
@@ -1095,7 +1103,7 @@ LOCAL_FUNCTION libp2p_identify
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V13
     beqz    t0, 40f
     li      a1, 3
-    lla     a2, 438b
+    lla     a2, .Llibp2p_ms_meshsub_v13
     li      a3, 14
     call    libp2p_pb_bytes
 40: CFG     t0, LIBP2P_CFG_GOSSIPSUB_V12

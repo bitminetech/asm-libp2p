@@ -276,41 +276,55 @@ libp2p_pb_bytes(dst, field, src, n) -> dst after the field
 
 ## Function `libp2p_pb_varint`
 
-Writes a protobuf field of wire type 0.
+Writes the canonical type-0 protobuf key and value as two fixed writer records.
 
 ### Signature
 
 ```
-libp2p_pb_varint(dst, field, value) -> dst after the field
+libp2p_pb_varint(input, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | the field bytes |
-| `field` | input | u64: the field number |
-| `value` | input | u64 |
+| `input` | input | 16 bytes, aligned to 8 bytes. The little-endian u64 key at offset 0 and little-endian u64 value at offset 8 |
+| `output` | output | 48 bytes, aligned to 8 bytes. Key record at offset 0 and value record at offset 24 |
+
+Each output record holds a little-endian u64 byte count followed by 16 bytes containing the canonical varint and zero padding.
+
+### Returns
+
+- `0` after both records are written.
+
+### Caller must
+
+- Supply both complete buffers in disjoint accessible regions, disjoint from the callee's stack and code.
+- Compute the type-0 key as `field << 3` in a u64. Copy only each record's counted bytes to the wire.
 
 ### Function does
 
-- Writes the key (field << 3), then the value as a varint.
+- Writes the two canonical varints and preserves both input words.
+- Uses the same linked instruction image as `libp2p_mplex_header`. Both names resolve to the paired writer entry.
 
-### Function never
+### Effects
 
-- Writes more than the field.
-- Makes an OS call.
+- Writes only the 48-byte result and its private stack. Makes no OS call.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Each varint uses at most 10 bytes.
+- At most 32 private stack bytes, including a nested return address on x86-64. The incoming return address is read on x86-64.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_pb_varint`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the field, not a status.
-- Argument order: `dst`, `field`, `value`.
+- Convention: The core ABI passes the input pointer first and the output pointer second and returns an unsigned 8-byte status.
+
+### Reference
+
+- [Pinned EthLib protobuf reference and adapter](../../lean/Reference/PBVarint.lean)
+- [Assembly model and receipt checks](../models/pb-varint.md)
 
 ## Function `libp2p_pb_size`
 
