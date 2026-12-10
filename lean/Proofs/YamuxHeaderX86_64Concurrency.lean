@@ -1,3 +1,4 @@
+import Models.YamuxHeaderX86_64Trace
 import Proofs.YamuxHeaderX86_64Live
 import Proofs.VarintLengthX86_64Concurrency
 
@@ -390,15 +391,6 @@ theorem loaded_related {base : Val} {s t : Cpu} {a : Val} {b : BitVec 8}
     rw [related.2, Mem.read_write_ne _ _ _ _ apart]
   exact same.trans (loaded site)
 
-/-- A decoded live prefix with its operand-derived data observations. -/
-inductive IndexedRun (base : Val) (start : Cpu) : List (List (Bool × Val × Nat)) → Cpu → Prop
-  | done : IndexedRun base start [] start
-  | next {events : List (List (Bool × Val × Nat))} {s : Cpu} (site : Fin 14) :
-      IndexedRun base start events s → s.ms = none → ImageLoaded base s.mem →
-      s.rip = sitePC base site →
-      IndexedRun base start (events ++ [candidateDataAccess (instructionAt site) s])
-        (step (instructionAt site) s)
-
 theorem indexed_run_prefix {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip = base)
     (loaded : ImageLoaded base s.mem)
     (apart : ∀ i, i < 12 → ∀ j, j < image.length →
@@ -572,16 +564,6 @@ theorem IndexedRun.uncons {base : Val} {s t : Cpu} {events : List (List (Bool ×
         IndexedRun.next site later running loaded pc⟩
 
 /-- Concrete CPU steps and peer byte writes interleaved at instruction boundaries. -/
-inductive Interleaves (base : Val) : Cpu → List (List (Bool × Val × Nat)) → Cpu → Prop
-  | done (s : Cpu) : Interleaves base s [] s
-  | cpu {s final : Cpu} {events : List (List (Bool × Val × Nat))} (site : Fin 14) :
-      s.ms = none → ImageLoaded base s.mem → s.rip = sitePC base site →
-      liveFetch base s = some (instructionAt site) →
-      Interleaves base (step (instructionAt site) s) events final →
-      Interleaves base s (candidateDataAccess (instructionAt site) s :: events) final
-  | peer {s final : Cpu} {events : List (List (Bool × Val × Nat))} (a : Val) (b : BitVec 8) :
-      Interleaves base {s with mem := s.mem.write a b} events final → Interleaves base s events final
-
 theorem peers_before {base : Val} {s t : Cpu} {events : List (List (Bool × Val × Nat))}
     (writes : List (Val × BitVec 8))
     (run : Interleaves base (applyStateWrites s writes) events t) : Interleaves base s events t := by
@@ -656,13 +638,6 @@ theorem apply_writes_state (s : Cpu) (writes : List (Val × BitVec 8)) :
     change applyStateWrites {s with mem := s.mem.write w.1 w.2} rest = _
     rw [ih]
     rfl
-
-def referenceMemory (s : Cpu) : Mem :=
-  writeBytes s.mem s.regs.r8
-    ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
-      (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
-      (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
-      (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec)
 
 def referenceState (s : Cpu) : Cpu := {(executeCall s) with mem := referenceMemory s}
 

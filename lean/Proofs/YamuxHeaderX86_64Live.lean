@@ -1,4 +1,5 @@
-import Models.YamuxHeaderX86_64Live
+import Models.YamuxHeaderX86_64Trace
+import Proofs.YamuxHeaderX86_64Replay
 
 set_option linter.unusedSimpArgs false
 
@@ -154,13 +155,6 @@ theorem prefix_image {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip 
       simpa [BitVec.add_assoc, ← BitVec.ofNat_add] using e
     rw [frame _ outside]
   exact bytes.trans (loaded site)
-
-/-- Retire instructions fetched from the current byte memory at each boundary. -/
-inductive LiveRetires (base : Val) : Nat → Cpu → Cpu → Prop
-  | zero (s : Cpu) : LiveRetires base 0 s s
-  | next {n : Nat} {s t : Cpu} (inst : Instr) :
-      LiveRetires base n s t → t.ms = none → liveFetch base t = some inst →
-      LiveRetires base (n + 1) s (step inst t)
 
 theorem live_prefix {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip = base)
     (loaded : ImageLoaded base s.mem)
@@ -359,32 +353,6 @@ theorem fourth_input_pointer {base : Val} {s : Cpu} (running : s.ms = none)
     change (step ⟨.mov .q (.reg .r11) (.mem { base := some .rdx }), 3⟩ (executePrefix s 2)).regs.rcx = _
     rw [h2]
   exact e3.trans (e2.trans e1)
-
-/-- Data accesses extracted from the candidate instruction operands. The
-underlying x86 model has total memory and does not provide a native trace. -/
-def operandAccess (write : Bool) (size : Size) (s : Cpu) (nextRip : Val) : Operand → List (Bool × Val × Nat)
-  | .mem ea => [(write, ea.addr s nextRip, size.bytes)]
-  | _ => []
-
-def candidateDataAccess (inst : Instr) (s : Cpu) : List (Bool × Val × Nat) :=
-  match inst.op with
-  | .mov size dst src => operandAccess false size s (s.rip + BitVec.ofNat 64 inst.len) src ++
-      operandAccess true size s (s.rip + BitVec.ofNat 64 inst.len) dst
-  | .ret => [(false, s.regs.rsp, 8)]
-  | _ => []
-
-def expectedDataAccess (s : Cpu) : Nat → List (Bool × Val × Nat)
-  | 0 => [(false, s.regs.rdi, 8)]
-  | 1 => [(false, s.regs.rsi, 8)]
-  | 2 => [(false, s.regs.rdx, 8)]
-  | 3 => [(false, s.regs.rcx, 8)]
-  | 4 => [(true, s.regs.r8, 1)]
-  | 5 => [(true, s.regs.r8 + 1, 1)]
-  | 7 => [(true, s.regs.r8 + 2, 2)]
-  | 9 => [(true, s.regs.r8 + 4, 4)]
-  | 11 => [(true, s.regs.r8 + 8, 4)]
-  | 13 => [(false, s.regs.rsp, 8)]
-  | _ => []
 
 theorem candidate_data_addresses {base : Val} {s : Cpu} (running : s.ms = none)
     (pc : s.rip = base) (k : Nat) (bound : k < 14) :

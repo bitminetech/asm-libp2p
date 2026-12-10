@@ -1,4 +1,4 @@
-import Proofs.YamuxHeaderX86_64Replay
+import Models.YamuxHeaderX86_64
 
 namespace Libp2p.YamuxHeader.X86_64
 open X86

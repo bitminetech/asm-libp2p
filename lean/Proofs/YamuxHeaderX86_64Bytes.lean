@@ -1,3 +1,4 @@
+import Models.YamuxHeaderX86_64Trace
 import Proofs.YamuxHeaderX86_64Invocation
 import Proofs.YamuxHeaderReference
 
@@ -148,10 +149,6 @@ theorem stored_rotate_byte_8 (v : BitVec 64) (cf : Bool) :
   rcases cases with h | h | h | h | h | h | h | h <;> subst i
   all_goals simp [Flags.rotResult, Value.trunc, Size.bits, Size.mask,
     hi]
-
-def writeBytes (m : Mem) (p : BitVec 64) : List (BitVec 8) → Mem
-  | [] => m
-  | b :: rest => writeBytes (m.write p b) (p + 1) rest
 
 def expectedBytes (pre : Cpu) : List (BitVec 8) :=
   [0, pre.regs.r9.extractLsb' 0 8, pre.regs.r10.extractLsb' 8 8,
