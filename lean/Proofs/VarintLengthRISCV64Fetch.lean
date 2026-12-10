@@ -250,6 +250,23 @@ theorem zero_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
   apply write_step image even profile 8 atPC word lower higher .x10 0#64 (by decide)
   exact execute_zero (prepared base 8 s)
 
+/-- The fetched output store retires through the granted eight-byte write. -/
+theorem store_fetched {mapping : LinuxMapping} {s written : Machine} {base : Address} (value : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 7)) (known : s.regs.get? .x6 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 7) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 7) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 7 + 2#64) 2 (.InstructionFetch ()))
+    (write : (vmem_write (.Regidx 11) 0#64 8 value (.Store .Data) false false false).run (prepared base 7 s) =
+      .ok (.Ok true) written)
+    (next : written.regs.get? .nextPC = some (sequentialTarget base 7)) :
+    Replay base s [observe base (siteAt 7) s] (put written .PC (sequentialTarget base 7)) := by
+  have member : siteAt 7 ∈ sites := List.getElem_mem (show (7 : Fin 10).val < sites.length from (7 : Fin 10).isLt)
+  apply fetched_step image even profile member atPC word lower higher ?_ _ next
+  apply execute_store
+  · simpa [prepared, read_put_other] using known
+  · exact write
+
 theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Observation}
     (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
   induction first with
