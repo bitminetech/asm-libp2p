@@ -4,6 +4,26 @@ namespace Libp2p.Observed.X86_64
 
 open X86
 
+structure Access where
+  write : Bool
+  address : Val
+  width : Nat
+
+def accesses (s : Cpu) (inst : Instr) : List Access :=
+  let next := s.rip + BitVec.ofNat 64 inst.len
+  match inst.op with
+  | .mov size (.mem dst) _ => [⟨true, dst.addr s next, size.bytes⟩]
+  | .mov size _ (.mem src) => [⟨false, src.addr s next, size.bytes⟩]
+  | .ret => [⟨false, s.regs.rsp, 8⟩]
+  | _ => []
+
+def Access.At (base : Val) (capacity : Nat) (access : Access) : Prop :=
+  ∃ off, off + access.width ≤ capacity ∧ access.address = base + BitVec.ofNat 64 off
+
+def Scope (entry : Cpu) (access : Access) : Prop :=
+  if access.write then access.At entry.regs.rdx 32
+  else access.At entry.regs.rdi 32 ∨ access.At entry.regs.rsi 8 ∨ access.At entry.regs.rsp 8
+
 def image : List UInt8 :=
   [0x4c, 0x8b, 0x06, 0x4c, 0x8b, 0x0f, 0x4c, 0x8b, 0x57, 0x08, 0x48, 0x8b, 0x47, 0x10, 0x4c, 0x8b,
    0x5f, 0x18, 0x48, 0x89, 0xd7, 0x48, 0xc7, 0x47, 0x08, 0x00, 0x00, 0x00, 0x00, 0x48, 0xc7, 0x47,
