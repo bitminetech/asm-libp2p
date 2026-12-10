@@ -128,4 +128,34 @@ theorem store_reversed16 (memory : Memory) (address word : BitVec 64) :
     simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
     simp [bound, show ¬(8 + i < 8) by omega]
   simp [Memory.write16, b0, b1]
+theorem store_reversed32 (memory : Memory) (address word : BitVec 64) :
+    memory.write32 address ((rev32_64 word).truncate 32) =
+      (((memory.write8 address (word.extractLsb' 24 8)).write8 (address + 1) (word.extractLsb' 16 8)).write8
+        (address + 2) (word.extractLsb' 8 8)).write8 (address + 3) (word.extractLsb' 0 8) := by
+  rw [reverse32_low_bytes]
+  let packed := word.extractLsb' 0 8 ++ word.extractLsb' 8 8 ++ word.extractLsb' 16 8 ++ word.extractLsb' 24 8
+  have b0 : packed.extractLsb' 0 8 = word.extractLsb' 24 8 := by
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr
+    intro i bound
+    simp only [packed, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+    simp [bound]
+  have b1 : packed.extractLsb' 8 8 = word.extractLsb' 16 8 := by
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr
+    intro i bound
+    simp only [packed, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+    simp [bound, show ¬(8 + i < 8) by omega]
+  have b2 : packed.extractLsb' 16 8 = word.extractLsb' 8 8 := by
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr
+    intro i bound
+    simp only [packed, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+    simp [bound, show ¬(16 + i < 8) by omega, show ¬(16 + i - 8 < 8) by omega,
+      show 16 + i - 8 - 8 = i by omega]
+  have b3 : packed.extractLsb' 24 8 = word.extractLsb' 0 8 := by
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr
+    intro i bound
+    simp only [packed, BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+    simp [bound, show ¬(24 + i < 8) by omega, show ¬(24 + i - 8 < 8) by omega,
+      show ¬(24 + i - 8 - 8 < 8) by omega, show 24 + i - 8 - 8 - 8 = i by omega]
+  change memory.write32 address packed = _
+  simp [Memory.write32, b0, b1, b2, b3]
 end Libp2p.YamuxHeader.ARM64
