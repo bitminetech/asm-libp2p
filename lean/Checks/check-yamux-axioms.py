@@ -6,7 +6,7 @@ import sys
 
 expected = {
     *(f'Libp2p.YamuxHeader.ARM64.{name}' for name in (
-        'invocation_disjoint_schedule', 'trace_eq', 'invocation_refines', 'executeCall_preserves_register', 'executeCall_auxiliary_state')),
+        'executeCall_ambient', 'callTrace_public', 'instructions_timingSafe', 'invocation_disjoint_schedule', 'trace_eq', 'invocation_refines', 'executeCall_preserves_register', 'executeCall_auxiliary_state')),
     *(f'Libp2p.YamuxHeader.X86_64.{name}' for name in (
         'indexed_invocation_refines_disjoint', 'indexed_callee_saved', 'indexed_memory_frame')),
     *(f'Libp2p.YamuxHeader.RISCV64.{name}' for name in (
