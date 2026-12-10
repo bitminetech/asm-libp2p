@@ -14,7 +14,6 @@ ROOT, TARGETS = shared["ROOT"], shared["TARGETS"]
 linked_address, text_bytes = shared["linked_address"], shared["text_bytes"]
 check_x86_disassembly = shared["check_x86_disassembly"]
 LEAF = "libp2p_pb_size"
-ADAPTER = "libp2p_pb_size_values"
 
 X86_INSTRUCTIONS = (
     (0, 3, "mov r8, qword ptr [rdi]"),
@@ -64,21 +63,16 @@ def model_image(root, isa):
                     for word in re.findall(r"0x[0-9a-fA-F]+", match[1]))
 
 
-def direct_calls(runner, objdump, leaf, adapter, adapter_size):
+def direct_calls(runner, objdump, leaf):
     listing = subprocess.check_output([objdump, "-d", str(runner)], text=True)
-    calls = {leaf: [], adapter: []}
     pattern = re.compile(
         r"^\s*([0-9a-f]+):\s+(?:[0-9a-f]{2,8}\s+)+(?:callq?|bl|jal)\s+"
         r"(?:ra,\s*)?(0x[0-9a-f]+)(?:\s|$)", re.MULTILINE)
-    for source, target in pattern.findall(listing):
-        address = int(target, 16)
-        if address in calls:
-            calls[address].append(int(source, 16))
-    if len(calls[leaf]) != 1 or not adapter <= calls[leaf][0] < adapter + adapter_size:
-        raise ValueError(f"{runner}: expected one checked-leaf call from the adapter")
-    if len(calls[adapter]) != 21:
-        raise ValueError(f"{runner}: expected 21 calls to the scalar adapter, got {len(calls[adapter])}")
-    return calls[leaf][0] - adapter, [address - adapter for address in calls[adapter]]
+    calls = [int(source, 16) - leaf for source, target in pattern.findall(listing)
+             if int(target, 16) == leaf]
+    if len(calls) != 21:
+        raise ValueError(f"{runner}: expected 21 direct pointer-ABI calls, got {len(calls)}")
+    return calls
 
 
 def main():
@@ -104,9 +98,6 @@ def main():
     actual = text_bytes(runner, leaf, len(expected), args.objdump)
     if actual != expected:
         raise ValueError(f"{args.target}: linked bytes differ at {leaf:#x}")
-    adapter = linked_address(runner, args.target, 1, args.nm, ADAPTER)
-    adapter_size = {"arm64": 120, "x86_64": 98, "riscv64": 94}[isa]
-    pointer_call, callers = direct_calls(runner, args.objdump, leaf, adapter, adapter_size)
     result = {
         "target": args.target,
         "entry": LEAF,
@@ -114,9 +105,7 @@ def main():
         "image_bytes": len(actual),
         "image_sha256": hashlib.sha256(actual).hexdigest(),
         "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
-        "adapter": adapter,
-        "adapter_call_offset": pointer_call,
-        "adapter_caller_offsets": callers,
+        "caller_offsets": direct_calls(runner, args.objdump, leaf),
     }
     if isa == "x86_64":
         result["decoded_instructions"] = check_x86_disassembly(

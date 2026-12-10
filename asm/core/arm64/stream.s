@@ -1019,7 +1019,7 @@ END_FUNCTION libp2p_observed
  * x24 chunk, x25 protocol, x26 protocols left. Key at sp, observed at sp + 48.
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   64, 80
+    ENTER   96, 80
     mov     x19, x0
     mov     x0, sp
     ldr     x1, [x27, #ST_KEY_TYPE]
@@ -1040,15 +1040,15 @@ LOCAL_FUNCTION libp2p_identify
     ldr     x22, [sp, #48]
     mov     x0, #1                          /* the size */
     mov     x1, x21
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 240, 256, 0, 9f
     mov     x20, x0
     mov     x0, #4
     mov     x1, x22
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 240, 256, 0, 9f
     add     x20, x20, x0
     mov     x0, #3
     mov     x1, #14
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 240, 256, 0, 9f
     add     x20, x20, x0, lsl #1            /* identify and gossipsub: 14 bytes each */
     CFG     x9, LIBP2P_CFG_GOSSIPSUB_V12    /* and /meshsub/1.2.0 */
     CFG     x10, LIBP2P_CFG_GOSSIPSUB_V13   /* and /meshsub/1.3.0 */
@@ -1059,7 +1059,7 @@ LOCAL_FUNCTION libp2p_identify
 1:  cbz     x26, 2f
     mov     x0, #3
     ldr     x1, [x25, #LIBP2P_PROTO_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 240, 256, 0, 9f
     add     x20, x20, x0
     add     x25, x25, #LIBP2P_PROTO_SIZE
     sub     x26, x26, #1
@@ -1067,12 +1067,12 @@ LOCAL_FUNCTION libp2p_identify
 2:  CFG     x1, LIBP2P_CFG_PV_LEN
     cbz     x1, 3f
     mov     x0, #5
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 240, 256, 0, 9f
     add     x20, x20, x0
 3:  CFG     x1, LIBP2P_CFG_AGENT_LEN
     cbz     x1, 4f
     mov     x0, #6
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 240, 256, 0, 9f
     add     x20, x20, x0
 4:  mov     x0, x20
     str     x0, [sp, #176]
@@ -1140,5 +1140,5 @@ LOCAL_FUNCTION libp2p_identify
 9:  ldr     x9, [x19, #S_FLAGS]             /* then FIN */
     orr     x9, x9, #SF_FIN
     str     x9, [x19, #S_FLAGS]
-    LEAVE   64, 80
+    LEAVE   96, 80
 END_FUNCTION libp2p_identify

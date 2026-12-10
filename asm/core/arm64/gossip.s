@@ -855,14 +855,14 @@ END_FUNCTION libp2p_gs_push
  * 10) of inner size bytes.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   96
+    ENTER   128
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
     mov     x0, x22
     mov     x1, x21
-    bl      libp2p_pb_size_values                      /* the RPC */
+    PB_SIZE_CALL 192, 208, 1                      /* the RPC */
     mov     x23, x0
     str     x0, [sp, #96]
     add     x0, sp, #96
@@ -879,7 +879,7 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     x2, x21
     PB_HEAD_CALL 112
     mov     x1, x24
-9:  LEAVE   96
+9:  LEAVE   128
 END_FUNCTION libp2p_gs_rpc
 
 /*
@@ -889,7 +889,7 @@ END_FUNCTION libp2p_gs_rpc
  * x19 peer, x20 topic, x21 subscribe, x22 inner size, x23 chunk, x24 flags.
  */
 LOCAL_FUNCTION libp2p_gs_send_sub
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -899,7 +899,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     ubfx    x24, x9, #2, #2                 /* LIBP2P_PARTIAL_* */
 1:  mov     x0, #2
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     add     x22, x0, #2                     /* subscribe (field 1, a varint 0 or 1), topicid (field 2) */
     and     x9, x24, #1                     /* 2 bytes for each partial field */
     add     x22, x22, x9, lsl #1
@@ -931,7 +931,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
 3:  mov     x0, x19
     mov     x1, x23
     bl      libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_send_sub
 
 /*
@@ -974,7 +974,7 @@ END_FUNCTION libp2p_gs_send_ext
  * x24 topic, x25 group, x26 metadata.
  */
 LOCAL_FUNCTION libp2p_gs_send_partial
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -992,21 +992,21 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     add     x26, x25, x9
     mov     x0, #1                          /* the inner size */
     ldr     x1, [x20, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     mov     x22, x0
     mov     x0, #2
     ldr     x1, [x20, #LIBP2P_EV_PSEND_GROUP_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     add     x22, x22, x0
     ldr     x1, [x20, #LIBP2P_EV_PSEND_META_LEN]
     cbz     x1, 1f
     mov     x0, #4
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     add     x22, x22, x0
 1:  cbz     x21, 2f
     mov     x0, #3
     ldr     x1, [x20, #LIBP2P_EV_PSEND_MSG_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     add     x22, x22, x0
 2:  mov     x0, x19
     mov     x2, x22
@@ -1038,23 +1038,23 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 4:  mov     x0, x19
     mov     x1, x23
     bl      libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_send_partial
 
 /* libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message: data (field 2) and topic (field 4). */
 LOCAL_FUNCTION libp2p_gs_send_msg
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
     mov     x0, #2
     mov     x1, x22
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     mov     x23, x0
     mov     x0, #4
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 96, 112, 1
     add     x23, x23, x0
     mov     x0, x19
     mov     x1, x19
@@ -1074,21 +1074,21 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mov     x0, x19
     mov     x1, x24
     bl      libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_send_msg
 
 /* libp2p_gs_send_graft(peer, topic): control with one GRAFT. */
 LOCAL_FUNCTION libp2p_gs_send_graft
-    ENTER   80
+    ENTER   112
     mov     x19, x0
     mov     x20, x1
     mov     x0, #1
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 176, 192, 1
     mov     x21, x0                         /* ControlGraft */
     mov     x0, #3
     mov     x1, x21
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 176, 192, 1
     mov     x2, x0                          /* ControlMessage */
     mov     x0, x19
     mov     x3, #3
@@ -1105,18 +1105,18 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     x0, x19
     mov     x1, x22
     bl      libp2p_gs_push
-9:  LEAVE   80
+9:  LEAVE   112
 END_FUNCTION libp2p_gs_send_graft
 
 /* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   96
+    ENTER   128
     mov     x19, x0
     mov     x20, x1
     mov     x23, x2
     mov     x0, #1
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 192, 208, 1
     mov     x21, x0
     mov     x0, x23
     str     x0, [sp, #96]
@@ -1128,7 +1128,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     add     x21, x21, #1                    /* ControlPrune */
     mov     x0, #4
     mov     x1, x21
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 192, 208, 1
     mov     x2, x0
     mov     x0, x19
     mov     x3, #3
@@ -1148,7 +1148,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     x0, x19
     mov     x1, x22
     bl      libp2p_gs_push
-9:  LEAVE   96
+9:  LEAVE   128
 END_FUNCTION libp2p_gs_send_prune
 
 /*
@@ -1160,7 +1160,7 @@ END_FUNCTION libp2p_gs_send_prune
  * x19 peer, x20 topic, x21 list, x22 count, x23 kind, x24 inner size.
  */
 LOCAL_FUNCTION libp2p_gs_send_ids
-    ENTER   80
+    ENTER   112
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -1171,7 +1171,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     b.ne    1f
     mov     x0, #1
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 176, 192, 1
     mov     x24, x0
 1:  mov     x25, #0
 2:  cmp     x25, x22
@@ -1182,13 +1182,13 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     cmp     x23, #1
     mov     x10, #2
     csel    x0, x10, x0, eq
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 176, 192, 1
     add     x24, x24, x0
     add     x25, x25, #1
     b       2b
 3:  mov     x0, x23
     mov     x1, x24
-    bl      libp2p_pb_size_values
+    PB_SIZE_CALL 176, 192, 1
     mov     x2, x0
     mov     x0, x19
     mov     x3, #3
@@ -1220,7 +1220,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
 6:  mov     x0, x19
     mov     x1, x26
     bl      libp2p_gs_push
-9:  LEAVE   80
+9:  LEAVE   112
 END_FUNCTION libp2p_gs_send_ids
 
 /*

@@ -365,26 +365,6 @@ if the sum exceeds the result range. The key argument is computed modulo
 - [Pinned EthLib size reference](../../lean/Reference/PBSize.lean)
 - [Instruction models and trust inventory](../models/pb-size.md)
 
-## Function `libp2p_pb_size_values`
-
-Private adapter for the Identify and GossipSub encoding routines.
-
-### Signature
-
-```
-libp2p_pb_size_values(field, n) -> bytes
-```
-
-Takes two scalar u64 values. Passes aligned local words to `libp2p_pb_size`
-and returns the byte count modulo 2^64. For lengths in the top 20 u64 values,
-it subtracts 128 before calling the checked entry and adds it back afterward.
-The adjusted length still uses ten varint bytes, and the adjusted sum fits in
-the result word.
-
-- Role: L0. The symbol is local to its object.
-- Own stack use is 128 bytes on x86-64 (return address included), 128 bytes on
-  ARM64, and 144 bytes on RISC-V.
-
 ## Function `libp2p_key_proto`
 
 Writes the PublicKey protobuf of the peer-ids spec.

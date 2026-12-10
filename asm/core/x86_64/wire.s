@@ -116,30 +116,34 @@ END_FUNCTION libp2p_pb_bytes
     PB_PAIR_CALL \off, libp2p_pb_varint
 .endm
 
-/* Pack the existing scalar caller values into disjoint u64 buffers.
- * For lengths within 19 bytes of UINT64_MAX, subtracting 128 leaves the
- * length varint at 10 bytes and makes room for the header. Add it back
- * modulo 2^64 to preserve the original scalar result for all words. */
-LOCAL_FUNCTION libp2p_pb_size_values
-    ENTER   32
-    xor     %ebp, %ebp
-    cmp     $-21, %rsi
-    seta    %bpl
-    shl     $7, %rbp
-    sub     %rbp, %rsi
-    mov     %rdi, 32(%rsp)
-    mov     %rsi, 40(%rsp)
-    lea     32(%rsp), %rdi
-    lea     40(%rsp), %rsi
-    lea     48(%rsp), %rdx
+/* Store the scalar operands in aligned caller slots and pass their addresses.
+ * GossipSub uses modular length arithmetic. Subtract 128 when n > UINT64_MAX-20:
+ * the varint width stays 10, the checked call succeeds, and adding back 128 gives
+ * the original modular result. Identify sends FIN without data on size failure. */
+.macro PB_SIZE_CALL off, out, wrap, failure=0
+    .if \wrap
+    xor     %ecx, %ecx
+    cmp     $(-21), %rsi
+    seta    %cl
+    shl     $(7), %rcx
+    sub     %rcx, %rsi
+    mov     %rcx, (\out + 8)(%rsp)
+    .endif
+    mov     %rdi, \off(%rsp)
+    mov     %rsi, (\off + 8)(%rsp)
+    lea     \off(%rsp), %rdi
+    lea     (\off + 8)(%rsp), %rsi
+    lea     \out(%rsp), %rdx
     call    libp2p_pb_size
-    mov     48(%rsp), %rax
-    add     %rbp, %rax
-    LEAVE   32
-END_FUNCTION libp2p_pb_size_values
-
-/* Keep the existing wire-helper extent for the verified Mplex calls. */
-    .org libp2p_pb_size_values + 98
+    .if !\wrap
+    test    %eax, %eax
+    jnz     \failure
+    .endif
+    mov     \out(%rsp), %rax
+    .if \wrap
+    add     (\out + 8)(%rsp), %rax
+    .endif
+.endm
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
@@ -163,8 +167,8 @@ LOCAL_FUNCTION libp2p_key_proto
 END_FUNCTION libp2p_key_proto
 
 /* Keep the already-proved Mplex-to-writer call displacements fixed after
- * replacing the scalar protobuf helper and expanding this caller. */
-.space 304
+ * retain the reviewed instruction image across the getter and size migrations. */
+.space 180
 
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
