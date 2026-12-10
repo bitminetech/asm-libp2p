@@ -133,6 +133,50 @@ theorem preserveImage_write32 {base pointer : BitVec 64} {m : Memory}
     · simpa using apart 2 (by omega)
   · simpa using apart 3 (by omega)
 
+theorem firstStore_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (apart : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 6 := by
+  intro k hk
+  by_cases small : k < 5
+  · exact loads_ready running loaded pc r0 r1 r2 r3 k small
+  · have : k = 5 := by omega
+    subst k
+    have image := preserveImage loaded apart 0
+    simp_all [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+      execLdr, execStr, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.readSized, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+      State.advancePC, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
+
+theorem secondStore_ready {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (apart0 : ∀ j, j < 56 → s.readReg64 .x4 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 56 → s.readReg64 .x4 + 1 ≠ base + BitVec.ofNat 64 j) :
+    PrefixReady base s 7 := by
+  intro k hk
+  by_cases small : k < 6
+  · exact firstStore_ready running loaded pc r0 r1 r2 r3 h0 apart0 k small
+  · have : k = 6 := by omega
+    subst k
+    have image := preserveImage (preserveImage loaded apart0 0) apart1
+      ((s.mem.read64 (s.readReg64 .x0)).truncate 8)
+    simp_all [executePrefix, instructions, Program.evalInst, execInstWithSvc,
+      execLdr, execStr, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.readSized, Memory.writeSized, State.writeReg, State.writeReg64, State.setMem,
+      State.advancePC, State.readReg64, RegFile.read, RegFile.write, BitVec.add_assoc,
+      write8_canWrite]
+
 /-- A disjoint contiguous write preserves every fetched instruction. -/
 theorem preserveImage_writeBytes {base pointer : BitVec 64} {m : Memory}
     (loaded : HasImage base m) (bytes : List (BitVec 8))
