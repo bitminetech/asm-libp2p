@@ -506,6 +506,51 @@ theorem Runs.append {base : Val} {s t u : Cpu} {a b : Nat}
   | step running fetched rest ih =>
     simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using (Runs.step running fetched (ih second))
 
+theorem Retires.append {base : Val} {s t u : Cpu} {a b : List Observation}
+    (first : Retires base s a t) (second : Retires base t b u) : Retires base s (a ++ b) u := by
+  induction first with
+  | done => simpa using second
+  | next running fetched rest ih => exact .next running fetched (ih second)
+
+/-- Exact fetched trace of the loop and final output and return accesses. -/
+theorem runLoop_trace (base : Val) (fuel : Nat) (s final : Cpu)
+    (run : runLoop fuel s = some final) (loaded : ImageLoaded base s.mem) (running : s.ms = none)
+    (atLoop : s.rip = base + 8#64) (loopTarget : canonical s.rip = true)
+    (exitTarget : canonical (s.rip + 18#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    Retires base s ((List.replicate (lengthAux s.regs.rdx.toNat fuel - 1) (iterationTrace base)).flatten ++
+      finishTrace base s.regs.rsi s.regs.rsp) final := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : s.regs.rdx.toNat < 128
+    · have eq : finish s = final := by simpa [runLoop, done] using run
+      rw [← eq]
+      simpa [lengthAux, done] using finish_trace base s loaded running atLoop done exitTarget apart
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      have effect := iteration_effect s running more loopTarget exitTarget
+      have nextRun : runLoop fuel (iteration s) = some final := by simpa [runLoop, done] using run
+      have nextLoaded : ImageLoaded base (iteration s).mem := by simpa [effect.2.2.1] using loaded
+      have nextPC : (iteration s).rip = base + 8#64 := by simpa [effect.2.1] using atLoop
+      have nextLoop : canonical (iteration s).rip = true := by simpa [effect.2.1] using loopTarget
+      have nextExit : canonical ((iteration s).rip + 18#64) = true := by simpa [effect.2.1] using exitTarget
+      have nextApart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ (iteration s).regs.rsi + BitVec.ofNat 64 j := by
+        simpa [effect.1] using apart
+      have reduced : (iteration s).regs.rdx.toNat = s.regs.rdx.toNat / 128 := by
+        rw [effect.1]
+        simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+      have positive : 0 < fuel := by
+        cases fuel with
+        | zero => simp [runLoop] at nextRun
+        | succ n => omega
+      have pos := lengthAux_pos fuel (s.regs.rdx.toNat / 128) positive
+      have tail := ih (iteration s) nextRun nextLoaded effect.2.2.2 nextPC nextLoop nextExit nextApart
+      rw [reduced, effect.1] at tail
+      have joined := (iteration_trace base s loaded running atLoop more exitTarget).append tail
+      have arith : 1 + lengthAux (s.regs.rdx.toNat / 128) fuel - 1 =
+          Nat.succ (lengthAux (s.regs.rdx.toNat / 128) fuel - 1) := by omega
+      simpa [lengthAux, done, arith, List.replicate_succ, List.flatten_cons, List.append_assoc] using joined
+
 /-- A successful bounded x86 loop is a fetched execution from the image. -/
 theorem runLoop_steps (base : Val) (fuel : Nat) (s final : Cpu)
     (run : runLoop fuel s = some final) (loaded : ImageLoaded base s.mem) (running : s.ms = none)
