@@ -516,8 +516,10 @@ address traces, not unmodeled physical side channels.
 The reference adapter [`Libp2p.YamuxHeader.fromWords`](../../lean/Reference/YamuxHeader.lean)
 handles all input words. For the four defined frame kinds, its typed header
 is the prefix of the pinned [EthLib frame encoder](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Libp2p/Yamux.lean).
-The reference adapter and the assembly implementations have not yet been
-verified against each other.
+Preliminary ISA-model invocation refinements establish the reference bytes for
+ARM64 and RISC-V; x86-64 uses a candidate instruction mapping whose decoder
+correspondence remains to be established. These are not section 8 `equal`
+claims, which also require independent closure and target artifact validation.
 
 ### Limits
 
