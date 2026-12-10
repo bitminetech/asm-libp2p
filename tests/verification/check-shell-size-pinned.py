@@ -64,7 +64,8 @@ def main() -> None:
     if ((args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1" or
             not subprocess.check_output([str(lean), "--version"], text=True).startswith("Lean (version 4.29.1,")):
         raise SystemExit("unexpected Lean toolchain")
-    subprocess.run(["lake", "build", *(f"Requirements.ShellSize{isa}Equal" for isa in TARGETS.values()),
+    prerequisites = ["+X86.Effects"] if args.architecture == "x86_64" else []
+    subprocess.run(["lake", "build", *prerequisites, *(f"Requirements.ShellSize{isa}Equal" for isa in TARGETS.values()),
                     f"Proofs.ShellSize{architecture}Concurrency"], cwd=args.trusted, check=True)
     lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"],
                                        cwd=args.trusted, text=True).strip()
