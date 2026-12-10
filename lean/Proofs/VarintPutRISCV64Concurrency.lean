@@ -611,4 +611,28 @@ theorem store_terminal_peer {p : Placement} {s : Machine} {base peer out value :
     (read_x12 _ _ reg) inside
   simpa only [prepared_patch_commute, patchByte_commute _ _ _ _ _ apart, put_patch_commute] using result.1
 
+theorem store_length_peer {p : Placement} {s : Machine} {base peer out value : Address} {byte : BitVec 8}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (ordinary : p.ordinary peer) (separate : ∀ i < imageBytes.length, p.physical (base + BitVec.ofNat 64 i) ≠ peer)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 15))
+    (pointer : (prepared base 15 s).regs.get? .x11 = some out)
+    (known : (prepared base 15 s).regs.get? .x13 = some value)
+    (inside : Span output out 8) (aligned : out.toNat % 8 = 0)
+    (apart : ∀ i < 8, peer ≠ p.physical out + BitVec.ofNat 64 i) :
+    Replay base (patchByte s peer byte) [siteAt 15]
+      (patchByte (put (patchWord (prepared base 15 s) (p.physical out) value)
+        .PC (sequentialTarget base 15)) peer byte) := by
+  have stable : Stable p s (patchByte s peer byte) :=
+    ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.insert ordinary byte⟩
+  have image : ImageMapped (p.view (patchByte s peer byte)) base := by
+    intro i hi
+    rw [view_patch_peer p s peer _ byte (separate i hi)]
+    exact loaded i hi
+  have result := (Frame.refl p output (patchByte s peer byte)).store_length (boundary.rebase stable)
+    valid image even (by simpa [patchByte] using pc)
+    (by simpa [prepared_patch_commute, patchByte] using pointer)
+    (by simpa [prepared_patch_commute, patchByte] using known) inside aligned
+  simpa only [prepared_patch_commute, patchWord_commute_peer _ _ _ _ _ apart, put_patch_commute] using result.1
+
 end Libp2p.VarintPut.RISCV64
