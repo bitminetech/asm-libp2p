@@ -68,10 +68,13 @@ theorem equal : Discv5.Baseline.Equal requirements := by
       scheduled_baseline base s entry.pc entry.code entry.running entry.codeOutside entry.canBranch
         entry.returnCanonical entry.stack entry.returnOutside slots count allowed
     exact ⟨serial, final, run, schedule, same, pc, sp, active, saved, ⟨status, bytes⟩⟩
-  · intro base s t es et family transport
+  · intro base s t es et family transport input selector output stack _
     obtain ⟨sf, hs, _⟩ := serial base s es
     obtain ⟨tf, ht, _⟩ := serial base t et
-    exact ⟨sf, tf, hs, ht, by rw [family, transport]⟩
+    refine ⟨sf, tf, hs, ht, by rw [family, transport], ?_⟩
+    rw [memoryTrace_public base s es.pc es.running es.canBranch,
+      memoryTrace_public base t et.pc et.running et.canBranch]
+    exact publicMemoryTrace_eq s t family transport input selector output stack
   · intro base s entry
     obtain ⟨final, run, output, _, _, _, _, _, context, _⟩ := serial base s entry
     exact ⟨final, run, output, context⟩

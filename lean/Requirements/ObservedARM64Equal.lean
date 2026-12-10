@@ -45,8 +45,11 @@ def ConcurrencyClaim : Prop := ∀ base s, Entry base s →
 
 def PublicTraceClaim : Prop := ∀ base s t, Entry base s → Entry base t →
   ipv6 s = ipv6 t → quic s = quic t →
+  s.readReg64 .x0 = t.readReg64 .x0 → s.readReg64 .x1 = t.readReg64 .x1 →
+  s.readReg64 .x2 = t.readReg64 .x2 → s.readReg64 .lr = t.readReg64 .lr →
   ∃ sf tf, Run base s sf ∧ Run base t tf ∧
-    path (ipv6 s) (quic s) = path (ipv6 t) (quic t)
+    path (ipv6 s) (quic s) = path (ipv6 t) (quic t) ∧
+    memoryTrace base (path (ipv6 s) (quic s)) s = memoryTrace base (path (ipv6 t) (quic t)) t
 
 def DisclosureClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧
   Output s final ∧ ambient final = ambient s

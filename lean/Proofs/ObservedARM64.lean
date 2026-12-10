@@ -1530,6 +1530,134 @@ theorem fetchTrace_until_return {scope : Access → Prop} {base caller : BitVec 
     simpa only [getElem!_pos instructions i (show i < instructions.length from within)] using
       fetch_instruction loaded ⟨i, within⟩
 
+
+def memoryTrace (base : BitVec 64) : List Nat → State → List Access
+  | [], _ => []
+  | i :: rest, s => accesses s instructions[i]! ++
+      memoryTrace base rest ((program base).evalInst instructions[i]! s)
+
+private theorem memoryTrace_append (base : BitVec 64) (left right : List Nat) (s : State) :
+    memoryTrace base (left ++ right) s =
+      memoryTrace base left s ++ memoryTrace base right (run base left s) := by
+  induction left generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp [memoryTrace, run, ih, List.append_assoc]
+
+/-- Access order and addresses are functions of the public buffer pointers and selectors. -/
+def publicMemoryTrace (s : State) : List Access :=
+  let input := s.readReg64 .x0
+  let selector := s.readReg64 .x1
+  let out := s.readReg64 .x2
+  let v6 := ipv6 s
+  let q := quic s
+  let transport := out + (if v6 then 25 else 13)
+  let port := transport + (if q then 2 else 1)
+  [⟨false, selector, 8⟩, ⟨false, input, 8⟩, ⟨false, input + 8, 8⟩,
+    ⟨false, input + 16, 8⟩, ⟨false, input + 24, 8⟩,
+    ⟨true, out + 8, 8⟩, ⟨true, out + 16, 8⟩, ⟨true, out + 24, 8⟩,
+    ⟨true, out + 8, 1⟩] ++
+    (if v6 then [⟨true, out + 9, 8⟩, ⟨true, out + 17, 8⟩] else [⟨true, out + 9, 4⟩]) ++
+    (if q then [⟨true, transport, 1⟩, ⟨true, transport + 1, 1⟩] else [⟨true, transport, 1⟩]) ++
+    [⟨true, port, 1⟩, ⟨true, port + 1, 1⟩] ++
+    (if q then [⟨true, port + 2, 1⟩, ⟨true, port + 3, 1⟩] else []) ++ [⟨true, out, 8⟩]
+
+private theorem eval_compare_word (base : BitVec 64) (s : State) :
+    (program base).evalInst (.addSubImm .W64 .SUBS .xzr .x3 6#12 false) s =
+      (s.setPState (AddWithCarry64 (s.readReg64 .x3) (~~~(6#64)) true).2).advancePC :=
+  eval_compare base s
+
+private theorem eval_branch_word (base : BitVec 64) (s : State) :
+    (program base).evalInst (.bCond .EQ 20#64) s =
+      if s.pstate.z then s.setPC (s.pc + 20#64) else s.advancePC :=
+  eval_branch_family base s
+
+private theorem public_eq_flag (a : BitVec 64) :
+    (AddWithCarry64 a 18446744073709551609#64 true).2.z = (a == 6#64) :=
+  eq_flag a
+
+private theorem eval_byte_word (base : BitVec 64) (s : State) (source : Reg)
+    (writable : s.mem.canWrite (s.readReg64 .x2) 1 = true) :
+    (program base).evalInst (.str .B8 source (.PostIndex .x2 1#64)) s =
+      ((s.setMem (s.mem.write8 (s.readReg64 .x2) ((s.readReg64 source).truncate 8))).writeReg64
+        .x2 (s.readReg64 .x2 + 1#64)).advancePC :=
+  eval_store_byte base s source writable
+
+private theorem eval_ipv4_word (base : BitVec 64) (s : State)
+    (writable : s.mem.canWrite (s.readReg64 .x2) 4 = true) :
+    (program base).evalInst (.str .W32 .x8 (.PostIndex .x2 4#64)) s =
+      ((s.setMem (s.mem.write32 (s.readReg64 .x2) ((s.readReg64 .x8).truncate 32))).writeReg64
+        .x2 (s.readReg64 .x2 + 4#64)).advancePC :=
+  eval_store_ipv4 base s writable
+
+private theorem eval_sub_word (base : BitVec 64) (s : State) :
+    (program base).evalInst (.addSubImm .W64 .SUB .x2 .x2 8#12 false) s =
+      (s.writeReg64 .x2 (s.readReg64 .x2 - 8#64)).advancePC :=
+  eval_sub_eight base s
+
+private theorem eval_clear_pair (base : BitVec 64) (s : State)
+    (first : s.mem.canWrite (s.readReg64 .x0 + 8#64) 8 = true)
+    (second : s.mem.canWrite (s.readReg64 .x0 + 16#64) 8 = true) :
+    (program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x0 8#64)) s =
+      (s.setMem ((s.mem.write64 (s.readReg64 .x0 + 8#64) 0).write64
+        (s.readReg64 .x0 + 16#64) 0)).advancePC := by
+  simpa [BitVec.add_assoc] using eval_zero_output base s first
+    (by simpa [BitVec.add_assoc] using second)
+
+set_option linter.unusedSimpArgs false in
+set_option maxHeartbeats 12000000 in
+set_option maxRecDepth 12000 in
+theorem memoryTrace_public (base : BitVec 64) (s : State) (read : Readable s) (write : Writable s) :
+    memoryTrace base (path (ipv6 s) (quic s)) s = publicMemoryTrace s := by
+  have read0 := read.2 0
+  have read1 := read.2 1
+  have read2 := read.2 2
+  have read3 := read.2 3
+  change s.mem.canRead (s.readReg64 .x0 + 24#64) 8 = true at read3
+  have readSelector := read.1
+  have w0 := write 0 8 (by decide)
+  have w8 := write 8 1 (by decide)
+  have w9a := write 9 4 (by decide)
+  have w9b := write 9 8 (by decide)
+  have w13 := write 13 1 (by decide)
+  have w14 := write 14 1 (by decide)
+  have w15 := write 15 1 (by decide)
+  have w16 := write 16 1 (by decide)
+  have w17a := write 17 1 (by decide)
+  have w17b := write 17 8 (by decide)
+  have w18 := write 18 1 (by decide)
+  have w25 := write 25 1 (by decide)
+  have w26 := write 26 1 (by decide)
+  have w27 := write 27 1 (by decide)
+  have w28 := write 28 1 (by decide)
+  have w29 := write 29 1 (by decide)
+  have w30 := write 30 1 (by decide)
+  have w8wide := write 8 8 (by decide)
+  have w16wide := write 16 8 (by decide)
+  have w24wide := write 24 8 (by decide)
+  simp only [publicMemoryTrace, path_segments, memoryTrace_append, run_append, start base s read write]
+  by_cases ipv6Test : ipv6 s <;> by_cases quicTest : quic s
+  all_goals simp only [ipv6Test, quicTest, if_true, if_false, Bool.false_eq_true, not_false_eq_true]
+  all_goals first | rw [ip6_effect] | rw [ip4_effect]
+  all_goals try first | rw [tcp_effect] | rw [udp_effect]
+  all_goals try rw [port_effect]
+  all_goals try first | rw [end_tcp_effect] | rw [end_quic_effect]
+  all_goals simp [ipv6, quic, ipMem, zeroField, Reg.x0, Reg.x1, Reg.x2, Reg.x3, Reg.x6, Reg.x7,
+    Reg.x8, Reg.x9, write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc, ipv6Test, quicTest] at *
+  all_goals try simp_all
+  all_goals
+    simp_all [show List.range 8 = [0,1,2,3,4,5,6,7] from rfl, ipv4Sites, ipv6Sites, tcpSites, udpSites,
+      portSites, endTcpSites, endQuicSites, returnSites, memoryTrace, instructions, accesses,
+      eval_load_x0, eval_load_x1, eval_load_pair, eval_move_output, eval_clear_pair, eval_store_word,
+      eval_advance, eval_compare_word, public_eq_flag, eval_branch_word, eval_literal32, eval_byte_word, eval_ipv4_word,
+      eval_store_ipv6, eval_branch, eval_cbz, eval_shift_port, eval_difference, eval_sub_word,
+      ipv6, quic, ipMem, zeroField, Reg.x0, Reg.x1, Reg.x2, Reg.x3, Reg.x6, Reg.x7, Reg.x8, Reg.x9,
+      write8_canWrite, write32_canWrite, write64_canWrite, BitVec.add_assoc]
+
+theorem publicMemoryTrace_eq (s t : State) (family : ipv6 s = ipv6 t) (transport : quic s = quic t)
+    (input : s.readReg64 .x0 = t.readReg64 .x0) (selector : s.readReg64 .x1 = t.readReg64 .x1)
+    (output : s.readReg64 .x2 = t.readReg64 .x2) : publicMemoryTrace s = publicMemoryTrace t := by
+  simp [publicMemoryTrace, family, transport, input, selector, output]
+
 theorem path_bound (v6 q : Bool) : (path v6 q).length ≤ 32 := by
   cases v6 <;> cases q <;> decide +kernel
 

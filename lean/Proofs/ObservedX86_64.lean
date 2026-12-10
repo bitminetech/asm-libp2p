@@ -992,6 +992,154 @@ theorem fetched_path (base : Val) (s : Cpu) (entry : s.rip = base) (loaded : Ima
   exact (((((aTrace.1.append bTrace.1).append cTrace.1).append dTrace.1).append eTrace.1).append
     fTrace.1).append (ret_fetched base f fPC fs fTrace.2 returnScope)
 
+
+def memoryTrace : List Nat → Cpu → List Access
+  | [], _ => []
+  | i :: rest, s => accesses s instructions[i]! ++ memoryTrace rest (step instructions[i]! s)
+
+private theorem memoryTrace_append (left right : List Nat) (s : Cpu) :
+    memoryTrace (left ++ right) s = memoryTrace left s ++ memoryTrace right (run left s) := by
+  induction left generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp [memoryTrace, run, ih, List.append_assoc]
+
+private def inputAccess (s : Cpu) : List Access :=
+  [⟨false, s.regs.rsi, 8⟩, ⟨false, s.regs.rdi, 8⟩, ⟨false, s.regs.rdi + 8, 8⟩,
+   ⟨false, s.regs.rdi + 16, 8⟩, ⟨false, s.regs.rdi + 24, 8⟩]
+
+private def clearAccess (out : Val) : List Access :=
+  [⟨true, out + 8, 8⟩, ⟨true, out + 16, 8⟩, ⟨true, out + 24, 8⟩]
+
+private def ipAccess (cursor : Val) (family : Bool) : List Access :=
+  if family then [⟨true, cursor, 1⟩, ⟨true, cursor + 1, 8⟩, ⟨true, cursor + 9, 8⟩]
+  else [⟨true, cursor, 1⟩, ⟨true, cursor + 1, 4⟩]
+
+private def portAccess (cursor : Val) : List Access :=
+  [⟨true, cursor, 1⟩, ⟨true, cursor + 1, 1⟩]
+
+private def transportAccess (cursor : Val) (q : Bool) : List Access :=
+  if q then portAccess cursor else [⟨true, cursor, 1⟩]
+
+private def suffixAccess (cursor : Val) (q : Bool) : List Access :=
+  if q then portAccess cursor else []
+
+private def finishAccess (s : Cpu) : List Access :=
+  [⟨true, s.regs.rdx, 8⟩, ⟨false, s.regs.rsp, 8⟩]
+
+def publicMemoryTrace (s : Cpu) : List Access :=
+  let transport := s.regs.rdx + (if ipv6 s then 25 else 13)
+  let port := transport + (if quic s then 2 else 1)
+  inputAccess s ++ clearAccess s.regs.rdx ++ ipAccess (s.regs.rdx + 8) (ipv6 s) ++
+    transportAccess transport (quic s) ++ portAccess port ++
+    suffixAccess (port + 2) (quic s) ++ finishAccess s
+
+local macro "observe_segment" "[" extra:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic|
+    simp [memoryTrace, accesses, Size.bytes, instructions, step, Cpu.stopped, Op.lockIllegal,
+      wellFormed2, Operand.isMem, Cpu.setRip, Cpu.setRipChecked, Cc.eval, Cpu.readOperand,
+      Cpu.writeOperand, Cpu.readMem, Cpu.writeMem, Cpu.getReg, Cpu.setReg, Regs.get, Regs.set,
+      Ea.addr, Ea.offset, Value.writeView, Cpu.setFlags, Cpu.undefBit, Flags.logic, Flags.fromResult,
+      Flags.sub, Flags.subResult, Flags.add, Flags.addResult, Flags.shiftCount, Value.isZero,
+      Value.trunc, Size.mask, mask_word, BitVec.add_assoc, BitVec.reduceAdd, $extra,*])
+
+set_option linter.unusedSimpArgs false in
+set_option maxHeartbeats 5000000 in
+theorem memoryTrace_public (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none)
+    (can : ∀ i : Val, i ∈ ([67, 82, 95, 106, 139] : List Val) → canonical (s.rip + i) = true) :
+    memoryTrace (path (ipv6 s) (quic s)) s = publicMemoryTrace s := by
+  have splitPath (v6 q : Bool) : path v6 q = decodedBody v6 q ++ returnSites := by
+    cases v6 <;> cases q <;> rfl
+  rw [splitPath]
+  simp only [decodedBody, memoryTrace_append, run_append]
+  let a := run (List.range 11) s
+  let b := run (ipSites (ipv6 s)) a
+  let c := run (transportSites (quic s)) b
+  let d := run portSites c
+  let e := run (endSites (quic s)) d
+  let f := run headerSites e
+  change memoryTrace (List.range 11) s ++ memoryTrace (ipSites (ipv6 s)) a ++
+    memoryTrace (transportSites (quic s)) b ++ memoryTrace portSites c ++
+    memoryTrace (endSites (quic s)) d ++ memoryTrace headerSites e ++ memoryTrace returnSites f =
+    publicMemoryTrace s
+  have baseCan (i : Val) (hi : i ∈ ([67, 82, 95, 106, 139] : List Val)) : canonical (base + i) = true := by
+    rw [← entry]
+    exact can i hi
+  have ⟨ar, _, ap, as, az⟩ := start_effect s running
+  change a.ms = none at as
+  change a.flags.zf = ipv6 s at az
+  have aPC : a.rip = base + 53#64 := ap.trans (congrArg (fun pc => pc + 53) entry)
+  have aCur : a.regs.rdx = s.regs.rdx + 8#64 := congrArg Regs.rdx ar
+  have aDone : memoryTrace (List.range 11) s = inputAccess s ++ clearAccess s.regs.rdx := by
+    change memoryTrace [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] s = _
+    observe_segment [running, inputAccess, clearAccess]
+  have canA6 : canonical (a.rip + 14#64) = true := by
+    rw [aPC, BitVec.add_assoc]; apply baseCan; decide
+  have canA4 : canonical (a.rip + 29#64) = true := by
+    rw [aPC, BitVec.add_assoc]; apply baseCan; decide
+  have bDone : memoryTrace (ipSites (ipv6 s)) a = ipAccess (s.regs.rdx + 8) (ipv6 s) := by
+    cases hv : ipv6 s
+    · have flag := az.trans hv
+      observe_segment [ipSites, ipAccess, as, flag, aCur, hv, canA4]
+    · have flag := az.trans hv
+      observe_segment [ipSites, ipAccess, as, flag, aCur, hv, canA6]
+  have ⟨br, _, bp, bs⟩ := ip_effect a (ipv6 s) as az canA6 canA4
+  change b.ms = none at bs
+  have bPC : b.rip = base + 82#64 := by rw [bp, aPC, BitVec.add_assoc]; rfl
+  have bSel : (b.regs.r8 != 0) = quic s := by rw [br, ar]; rfl
+  have bCur : b.regs.rdx = s.regs.rdx + (if ipv6 s then 25 else 13) := by
+    rw [br]
+    change a.regs.rdx + (if ipv6 s then 17 else 5) = _
+    rw [aCur]
+    cases ipv6 s <;> simp [BitVec.add_assoc]
+  have canBQ : canonical (b.rip + 13#64) = true := by
+    rw [bPC, BitVec.add_assoc]; apply baseCan; decide
+  have canBT : canonical (b.rip + 24#64) = true := by
+    rw [bPC, BitVec.add_assoc]; apply baseCan; decide
+  have cDone : memoryTrace (transportSites (quic s)) b = transportAccess b.regs.rdx (quic s) := by
+    cases hq : quic s
+    · have selector : b.regs.r8 = 0 := by simpa using bSel.trans hq
+      observe_segment [transportSites, transportAccess, portAccess, bs, selector, hq, canBT]
+    · have selector : b.regs.r8 ≠ 0#64 := by simpa using bSel.trans hq
+      observe_segment [transportSites, transportAccess, portAccess, bs, selector, hq, canBQ]
+  have ⟨cr, _, cp, cs⟩ := transport_effect b (quic s) bs bSel canBQ canBT
+  change c.ms = none at cs
+  have cPC : c.rip = base + 106#64 := by rw [cp, bPC, BitVec.add_assoc]; rfl
+  have cCur : c.regs.rdx = b.regs.rdx + (if quic s then 2 else 1) := congrArg Regs.rdx cr
+  have dDone : memoryTrace portSites c = portAccess c.regs.rdx := by
+    observe_segment [portSites, portAccess, cs]
+  have ⟨dr, _, dp, ds⟩ := port_effect c cs
+  change d.ms = none at ds
+  have dPC : d.rip = base + 123#64 := by rw [dp, cPC, BitVec.add_assoc]; rfl
+  have dCur : d.regs.rdx = c.regs.rdx + 2 := congrArg Regs.rdx dr
+  have dSel : (d.regs.r8 != 0) = quic s := by rw [dr, cr, br, ar]; rfl
+  have canDT : canonical (d.rip + 16#64) = true := by
+    rw [dPC, BitVec.add_assoc]; apply baseCan; decide
+  have eDone : memoryTrace (endSites (quic s)) d = suffixAccess d.regs.rdx (quic s) := by
+    cases hq : quic s
+    · have selector : d.regs.r8 = 0 := by simpa using dSel.trans hq
+      observe_segment [endSites, suffixAccess, ds, selector, hq, canDT]
+    · have selector : d.regs.r8 ≠ 0#64 := by simpa using dSel.trans hq
+      observe_segment [endSites, suffixAccess, portAccess, ds, selector, hq]
+  have ⟨er, _, _, es⟩ := end_effect d (quic s) ds dSel canDT
+  change e.ms = none at es
+  have eOut : e.regs.rdi = s.regs.rdx := by rw [er, dr, cr, br, ar]
+  have fDone : memoryTrace headerSites e = [⟨true, s.regs.rdx, 8⟩] := by
+    observe_segment [headerSites, es, eOut]
+  have ⟨fr, _, _, _⟩ := header_effect e es
+  have retDone : memoryTrace returnSites f = [⟨false, s.regs.rsp, 8⟩] := by
+    have rsp : f.regs.rsp = s.regs.rsp := by rw [fr, er, dr, cr, br, ar]
+    simp [memoryTrace, returnSites, instructions, accesses, rsp]
+  simp only [aDone, bDone, cDone, dDone, eDone, fDone, retDone, publicMemoryTrace,
+    finishAccess, dCur, cCur, bCur, List.append_assoc, List.cons_append, List.nil_append]
+
+theorem publicMemoryTrace_eq (s t : Cpu) (family : ipv6 s = ipv6 t)
+    (transport : quic s = quic t) (input : s.regs.rdi = t.regs.rdi)
+    (selector : s.regs.rsi = t.regs.rsi) (output : s.regs.rdx = t.regs.rdx)
+    (stack : s.regs.rsp = t.regs.rsp) :
+    publicMemoryTrace s = publicMemoryTrace t := by
+  simp [publicMemoryTrace, inputAccess, finishAccess, family, transport, input, selector, output, stack]
+
 theorem path_bound (v6 q : Bool) : (path v6 q).length ≤ 37 := by
   cases v6 <;> cases q <;> decide +kernel
 

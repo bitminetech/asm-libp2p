@@ -40,10 +40,13 @@ theorem equal : Discv5.Baseline.Equal requirements := by
       scheduled_baseline base s entry.readable entry.code entry.running entry.pc entry.writable
         entry.returnOutside slots count allowed
     exact ⟨serial, final, run, schedule, same, pc, active, sp, ⟨status, bytes⟩⟩
-  · intro base s t es et family transport
+  · intro base s t es et family transport input selector output _
     obtain ⟨sf, hs, _⟩ := serial base s es
     obtain ⟨tf, ht, _⟩ := serial base t et
-    exact ⟨sf, tf, hs, ht, public_path s t family transport⟩
+    refine ⟨sf, tf, hs, ht, public_path s t family transport, ?_⟩
+    rw [memoryTrace_public base s es.readable es.writable,
+      memoryTrace_public base t et.readable et.writable]
+    exact publicMemoryTrace_eq s t family transport input selector output
   · intro base s entry
     obtain ⟨final, run, output, _, _, _, _, _, context, _⟩ := serial base s entry
     exact ⟨final, run, output, context⟩
