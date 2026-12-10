@@ -243,4 +243,92 @@ theorem finish_effect (base : BitVec 64) (s : State)
   · simpa [compared, State.readReg64, State.writeReg64, State.setPState, State.advancePC,
       State.setPC, RegFile.read, RegFile.write] using writableByte
 
+/-- Execute a bounded number of continuation iterations and the final path. -/
+def executeLoop (base : BitVec 64) : Nat → State → State
+  | 0, s => finish base s
+  | fuel + 1, s =>
+      if (s.readReg64 .x2).toNat < 128 then finish base s
+      else executeLoop base fuel (iteration base s)
+
+set_option maxHeartbeats 200000 in
+theorem executeLoop_effect (base : BitVec 64) (fuel : Nat) (s : State)
+    (enough : ((s.readReg64 .x2) >>> (7 * fuel)).toNat < 128)
+    (bytesWritable : ∀ i, i ≤ fuel →
+      s.mem.canWrite (s.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true) :
+    let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) (s.readReg64 .x2)
+    let t := executeLoop base fuel s
+    t.mem = (s.mem.writeBytes (s.readReg64 .x3) bytes).write64 (s.readReg64 .x1)
+      (s.readReg64 .x3 + BitVec.ofNat 64 bytes.length - s.readReg64 .x1 - 8#64) ∧
+    t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  induction fuel generalizing s with
+  | zero =>
+    have last : (s.readReg64 .x2).toNat < 128 := by simpa using enough
+    have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+    simpa [executeLoop, Libp2p.VarintPut.machineBytes, last, Memory.writeBytes] using
+      finish_effect base s last byte lengthWritable
+  | succ fuel ih =>
+    by_cases last : (s.readReg64 .x2).toNat < 128
+    · have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+      simpa [executeLoop, Libp2p.VarintPut.machineBytes, last, Memory.writeBytes] using
+        finish_effect base s last byte lengthWritable
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+      generalize hmid : iteration base s = mid
+      have effect := iteration_effect base s more byte
+      rw [hmid] at effect
+      obtain ⟨mem, cursor, value, output, link, pc, stack, status⟩ := effect
+      have enough' : ((mid.readReg64 .x2) >>> (7 * fuel)).toNat < 128 := by
+        rw [show mid.readReg64 .x2 = s.readReg64 .x2 >>> 7 from value,
+          ← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have bytes' : ∀ i, i ≤ fuel → mid.mem.canWrite (mid.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
+        intro i hi
+        rw [show mid.mem = _ from mem, show mid.readReg64 .x3 = _ from cursor, write8_canWrite]
+        have grant := bytesWritable (i + 1) (by omega)
+        simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm] using grant
+      have length' : mid.mem.canWrite (mid.readReg64 .x1 + 0#64) 8 = true := by
+        rw [show mid.mem = _ from mem, show mid.readReg64 .x1 = _ from output, write8_canWrite]
+        exact lengthWritable
+      have result := ih mid enough' bytes' length'
+      change mid.mem = _ at mem
+      change mid.readReg64 .x3 = _ at cursor
+      change mid.readReg64 .x2 = _ at value
+      change mid.readReg64 .x1 = _ at output
+      change mid.readReg64 .lr = _ at link
+      change mid.sp = _ at stack
+      change mid.status = _ at status
+      rw [mem, cursor, value, output, link, stack, status] at result
+      simp only [executeLoop, last, if_false, Libp2p.VarintPut.machineBytes, List.length_cons,
+        Memory.writeBytes]
+      rw [hmid]
+      have count (n : Nat) : s.readReg64 .x3 + BitVec.ofNat 64 (n + 1) =
+          s.readReg64 .x3 + 1 + BitVec.ofNat 64 n := by
+        simp only [BitVec.ofNat_add]
+        rw [BitVec.add_comm (BitVec.ofNat 64 n), ← BitVec.add_assoc]
+        rfl
+      have count' := count (Libp2p.VarintPut.machineBytes (fuel + 1) (s.readReg64 .x2 >>> 7)).length
+      simp only [Libp2p.VarintPut.machineBytes] at count'
+      rw [count']
+      simp only [Libp2p.VarintPut.machineBytes] at result
+      exact result
+
+/-- The bounded decoded-instruction loop produces the complete EthLib byte
+    reference and length for every u64. This theorem concerns `evalInst`;
+    instruction-fetch replay and the full callable contract are separate. -/
+theorem executeLoop_reference (base : BitVec 64) (s : State)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true) :
+    let bytes := (Libp2p.VarintPut.reference (UInt64.ofBitVec (s.readReg64 .x2))).map UInt8.toBitVec
+    let t := executeLoop base 9 s
+    t.mem = (s.mem.writeBytes (s.readReg64 .x3) bytes).write64 (s.readReg64 .x1)
+      (s.readReg64 .x3 + BitVec.ofNat 64 bytes.length - s.readReg64 .x1 - 8#64) ∧
+    t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  have enough : ((s.readReg64 .x2) >>> (7 * 9)).toNat < 128 := by
+    exact Libp2p.VarintPut.terminal_after_nine_shifts _
+  have result := executeLoop_effect base 9 s enough bytesWritable lengthWritable
+  rw [Libp2p.VarintPut.machineBytes_eq_reference (UInt64.ofBitVec (s.readReg64 .x2))] at result
+  exact result
+
 end Libp2p.VarintPut.ARM64
