@@ -268,4 +268,25 @@ theorem actual_virtual_output {p : Placement} {s : Machine} {base input out targ
   rw [mem]
   exact view
 
+theorem Boundary.encoder_slot_inside {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (_boundary : Boundary p s base inputs output)
+    (first : Span output (out + 8#64) 8) (second : Span output (out + 16#64) 8)
+    (i : Nat) (hi : i < 16) : output.Contains (out + 8#64 + BitVec.ofNat 64 i) := by
+  by_cases small : i < 8
+  · exact first i small
+  · have h := second (i - 8) (by omega)
+    have eq : i = 8 + (i - 8) := by omega
+    rw [eq, BitVec.ofNat_add, BitVec.add_assoc]
+    rw [← BitVec.add_assoc 8#64 8#64, ← BitVec.add_assoc]
+    exact h
+
+theorem Boundary.encoder_physical_apart {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (i j : Nat) (hi : i < 24) (hj : j < 24) (hne : i ≠ j)
+    (left : output.Contains (out + BitVec.ofNat 64 i))
+    (right : output.Contains (out + BitVec.ofNat 64 j)) :
+    p.physical (out + BitVec.ofNat 64 i) ≠ p.physical (out + BitVec.ofNat 64 j) := by
+  intro eq
+  exact address_offset_injective out i j hi hj hne (boundary.distinctOutput _ _ left right eq)
+
 end Libp2p.VarintPut.RISCV64
