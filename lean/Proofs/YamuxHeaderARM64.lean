@@ -92,4 +92,40 @@ theorem eval_status (base : BitVec 64) (s : State) :
 theorem eval_return (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := rfl
 
+theorem reverse16_low_bytes (word : BitVec 64) :
+    (rev16_64 word).truncate 16 = word.extractLsb' 0 8 ++ word.extractLsb' 8 8 := by
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i bound
+  simp only [rev16_64, BitVec.getLsbD_append, BitVec.truncate, BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb']
+  by_cases first : i < 8
+  · simp [first, bound]
+  · simp [first, bound, show i - 8 < 8 by omega]
+theorem reverse32_low_bytes (word : BitVec 64) :
+    (rev32_64 word).truncate 32 = word.extractLsb' 0 8 ++ word.extractLsb' 8 8 ++
+      word.extractLsb' 16 8 ++ word.extractLsb' 24 8 := by
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro i bound
+  simp only [rev32_64, BitVec.getLsbD_append, BitVec.truncate, BitVec.getLsbD_setWidth, BitVec.getLsbD_extractLsb']
+  by_cases a : i < 8
+  · simp [a, bound]
+  · by_cases b : i - 8 < 8
+    · simp [a, b, bound]
+    · by_cases c : i - 8 - 8 < 8
+      · simp [a, b, c, bound]
+      · simp [a, b, c, bound, show i - 8 - 8 - 8 < 8 by omega]
+theorem store_reversed16 (memory : Memory) (address word : BitVec 64) :
+    memory.write16 address ((rev16_64 word).truncate 16) =
+      (memory.write8 address (word.extractLsb' 8 8)).write8 (address + 1) (word.extractLsb' 0 8) := by
+  rw [reverse16_low_bytes]
+  have b0 : (word.extractLsb' 0 8 ++ word.extractLsb' 8 8).extractLsb' 0 8 = word.extractLsb' 8 8 := by
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr
+    intro i bound
+    simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+    simp [bound]
+  have b1 : (word.extractLsb' 0 8 ++ word.extractLsb' 8 8).extractLsb' 8 8 = word.extractLsb' 0 8 := by
+    apply BitVec.eq_of_getLsbD_eq_iff.mpr
+    intro i bound
+    simp only [BitVec.getLsbD_extractLsb', BitVec.getLsbD_append]
+    simp [bound, show ¬(8 + i < 8) by omega]
+  simp [Memory.write16, b0, b1]
 end Libp2p.YamuxHeader.ARM64
