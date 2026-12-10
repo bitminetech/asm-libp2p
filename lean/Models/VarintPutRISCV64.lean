@@ -20,6 +20,7 @@ theorem image_length : image.length = 52 := by decide +kernel
 inductive Encoding where
   | compressed (word : BitVec 16)
   | base (word : BitVec 32)
+  deriving DecidableEq
 
 def Encoding.bytes : Encoding → List UInt8
   | .compressed word => (List.range 2).map (fun i => UInt8.ofBitVec ((word >>> (8 * i)).setWidth 8))
@@ -120,5 +121,52 @@ theorem expand_compressed :
     execute_C_JR (.Regidx 1) = .ExecuteAs (.JALR (0, .Regidx 1, .Regidx 0)) := by
   repeat' constructor
   all_goals rfl
+
+def Encoding.decode : Encoding → SailM instruction
+  | .compressed word => encdec_compressed_backwards word
+  | .base word => encdec_backwards word
+
+structure Site where
+  offset : Nat
+  encoding : Encoding
+  instr : instruction
+
+def sites : List Site :=
+  [⟨0, .compressed 0x6110, .C_LD (0, .Cregidx 2, .Cregidx 4)⟩,
+   ⟨2, .base 0x0005b423, .STORE (8, .Regidx 0, .Regidx 11, 8)⟩,
+   ⟨6, .base 0x0005b823, .STORE (16, .Regidx 0, .Regidx 11, 8)⟩,
+   ⟨10, .base 0x00858693, .ITYPE (8, .Regidx 11, .Regidx 13, .ADDI)⟩,
+   ⟨14, .base 0x08000713, .ITYPE (128, .Regidx 0, .Regidx 14, .ADDI)⟩,
+   ⟨18, .base 0x00e66963, .BTYPE (18, .Regidx 14, .Regidx 12, .BLTU)⟩,
+   ⟨22, .base 0x08066513, .ITYPE (128, .Regidx 12, .Regidx 10, .ORI)⟩,
+   ⟨26, .base 0x00a68023, .STORE (0, .Regidx 10, .Regidx 13, 1)⟩,
+   ⟨30, .compressed 0x0685, .C_ADDI (1, .Regidx 13)⟩,
+   ⟨32, .compressed 0x821d, .C_SRLI (7, .Cregidx 4)⟩,
+   ⟨34, .compressed 0xbfc5, .C_J (-8)⟩,
+   ⟨36, .base 0x00c68023, .STORE (0, .Regidx 12, .Regidx 13, 1)⟩,
+   ⟨40, .compressed 0x0685, .C_ADDI (1, .Regidx 13)⟩,
+   ⟨42, .compressed 0x8e8d, .C_SUB (.Cregidx 5, .Cregidx 3)⟩,
+   ⟨44, .compressed 0x16e1, .C_ADDI (-8, .Regidx 13)⟩,
+   ⟨46, .compressed 0xe194, .C_SD (0, .Cregidx 3, .Cregidx 5)⟩,
+   ⟨48, .compressed 0x4501, .C_LI (0, .Regidx 10)⟩,
+   ⟨50, .compressed 0x8082, .C_JR (.Regidx 1)⟩]
+
+theorem sites_encodings : sites.map Site.encoding = encodings := by decide +kernel
+
+theorem decoded_site (m : Machine)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m)
+    {site : Site} (member : site ∈ sites) :
+    site.encoding.decode.run m = .ok site.instr m := by
+  have input := decode_input m compressed
+  have clear := decode_clear m landingPads
+  have base := decode_body_base m landingPads
+  have rest := decode_body_compressed m compressed
+  obtain ⟨clear1, clear2⟩ := clear
+  obtain ⟨base1, base2, base3, base4, base5, base6⟩ := base
+  obtain ⟨rest1, rest2, rest3, rest4, rest5, rest6, rest7, rest8⟩ := rest
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [Encoding.decode] <;> assumption
 
 end Libp2p.VarintPut.RISCV64
