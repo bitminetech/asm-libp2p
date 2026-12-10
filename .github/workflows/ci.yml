@@ -172,8 +172,10 @@ jobs:
             --trusted "$RUNNER_TEMP/libp2p-expected" --revision "$LIBP2P_EXPECTED_COMMIT" | tee "$RUNNER_TEMP/varint-arm64-receipt.txt"
           docker build -q -t libp2p-equal-artifacts "$RUNNER_TEMP/libp2p-expected/platform/linux"
           for target in linux-arm64 windows-arm64 macos-arm64; do
-            docker run --rm --network none -v "$GITHUB_WORKSPACE:/src:ro" \
-              -v "$RUNNER_TEMP/libp2p-expected:/expected:ro" -w /src libp2p-equal-artifacts \
+            docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP/libp2p-expected:/expected:ro" \
+              -w /src libp2p-equal-artifacts \
               python3 -I /expected/tests/verification/check-linked-images.py "$target" | tee -a "$RUNNER_TEMP/varint-arm64-receipt.txt"
           done
           printf 'candidate %s\nexpected %s\n' "$LIBP2P_CANDIDATE_COMMIT" "$LIBP2P_EXPECTED_COMMIT" >> "$RUNNER_TEMP/varint-arm64-receipt.txt"
