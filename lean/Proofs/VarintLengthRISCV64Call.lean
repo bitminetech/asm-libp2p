@@ -78,4 +78,72 @@ theorem Frame.iteration {p : Placement} {s t : Machine} {base : Address}
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width,
     BitVec.sub_eq_add_neg, BitVec.add_assoc, v, c, threshold] <;> decide +kernel
 
+theorem patchWord_mem_congr (left right : Machine) (physical value : Address)
+    (same : left.mem = right.mem) : (patchWord left physical value).mem = (patchWord right physical value).mem := by
+  unfold patchWord
+  generalize List.range 8 = indices
+  induction indices generalizing left right with
+  | nil => exact same
+  | cons i rest ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    simp [patchByte, same]
+
+/-- The terminating branch writes the count, clears status and returns. -/
+theorem Frame.finish {p : Placement} {s t : Machine} {base outputAddr target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value count : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 3)) (v : t.regs.get? .x5 = some value)
+    (c : t.regs.get? .x6 = some count) (threshold : t.regs.get? .x7 = some 128#64)
+    (outReg : s.regs.get? .x11 = some outputAddr) (linkReg : s.regs.get? .x1 = some target)
+    (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
+    (inside : Span output outputAddr 8) (done : value.toNat < 128) :
+    ∃ u trace, Replay base t trace u ∧ Frame p output s u ∧
+      u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
+      u.mem = (Libp2p.VarintLength.RISCV64.patchWord t (p.physical outputAddr) count).mem := by
+  have alignBranch : Sail.BitVec.access (sitePC base 3 + 12#64) 0 = 0#1 := by
+    simpa [sitePC, siteAt, sites, BitVec.add_assoc] using aligned_offset base even 22 (by decide)
+  let t1 := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put
+    (Libp2p.VarintLength.RISCV64.prepared base 3 t) .nextPC (sitePC base 3 + 12#64)) .PC (sitePC base 3 + 12#64)
+  have step1 := frame.branch boundary valid loaded even value pc v threshold alignBranch
+  simp only [done, if_true] at step1
+  obtain ⟨h1, f1⟩ := step1
+  have pc7 : t1.regs.get? .PC = some (sitePC base 7) := by
+    simp [t1, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put,
+      Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert, sitePC, siteAt, sites, BitVec.add_assoc] <;> decide +kernel
+  have c1 : t1.regs.get? .x6 = some count := by
+    simpa [t1, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put,
+      Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert] using c
+  have out1 : t1.regs.get? .x11 = some outputAddr := by rw [f1.stable.1.registers .x11 rfl, outReg]
+  have ptr : (Libp2p.VarintLength.RISCV64.prepared base 7 t1).regs.get? .x11 = some outputAddr := by
+    simpa [Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put,
+      Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert] using out1
+  obtain ⟨h2, f2⟩ := f1.store boundary valid loaded even count pc7 c1 alignedOut inside ptr
+  let t2 := Libp2p.VarintLength.RISCV64.put
+    (Libp2p.VarintLength.RISCV64.patchWord (Libp2p.VarintLength.RISCV64.prepared base 7 t1) (p.physical outputAddr) count) .PC (sequentialTarget base 7)
+  have pc8 : t2.regs.get? .PC = some (sitePC base 8) := by
+    simp [t2, Libp2p.VarintLength.RISCV64.patchWord, patchByte, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put,
+      Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  obtain ⟨h3, f3⟩ := f2.zero boundary valid loaded even pc8
+  let t3 := writeAdvanced base 8 t2 .x10 0#64
+  have pc9 : t3.regs.get? .PC = some (sitePC base 9) := by
+    simp [t3, t2, writeAdvanced, Libp2p.VarintLength.RISCV64.patchWord, patchByte, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put,
+      Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  have link3 : t3.regs.get? .x1 = some target := by rw [f3.stable.1.registers .x1 rfl, linkReg]
+  obtain ⟨h4, f4⟩ := f3.return_ boundary valid loaded even target pc9 link3 alignedLink
+  let u := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put
+    (Libp2p.VarintLength.RISCV64.prepared base 9 t3) .nextPC target) .PC target
+  refine ⟨u, _, ((h1.trans h2).trans h3).trans h4, f4, ?_, ?_, ?_⟩
+  · simp [u, t3, t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.patchWord, patchByte,
+      Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put,
+      Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  · simp [u, t3, t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.patchWord, patchByte,
+      Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put,
+      Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  · have same := patchWord_mem_congr (Libp2p.VarintLength.RISCV64.prepared base 7 t1) t (p.physical outputAddr) count (by
+      simp [t1, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put])
+    simpa [u, t3, t2, writeAdvanced, Libp2p.VarintLength.RISCV64.prepared,
+      Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put] using same
+
 end Libp2p.VarintLength.RISCV64
