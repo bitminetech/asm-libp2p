@@ -54,6 +54,7 @@ EXPECTED = {
     'Libp2p.VarintPut.RISCV64.Frame.branch',
     'Libp2p.VarintPut.RISCV64.Frame.loop_jump',
     'Libp2p.VarintPut.RISCV64.Frame.return_',
+    'Libp2p.VarintPut.RISCV64.Frame.setup',
     'Libp2p.VarintPut.RISCV64.fetch_site',
     'Libp2p.VarintPut.RISCV64.fetched_step',
     'Libp2p.VarintPut.RISCV64.execute_store_byte_from_RAM',
