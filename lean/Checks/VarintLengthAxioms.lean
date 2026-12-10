@@ -1,6 +1,7 @@
 import Proofs.VarintLength
 import Proofs.VarintLengthX86_64
 import Proofs.VarintLengthARM64
+import Proofs.VarintLengthRISCV64
 
 #print axioms Libp2p.VarintLength.reference_eq_lengthAux
 #print axioms Libp2p.VarintLength.reference_pos
@@ -41,3 +42,9 @@ import Proofs.VarintLengthARM64
 #print axioms Libp2p.VarintLength.X86_64.writeN_outside
 #print axioms Libp2p.VarintLength.X86_64.stableReturn_of_disjoint
 #print axioms Libp2p.VarintLength.X86_64.invoke_effect_disjoint
+
+#print axioms Libp2p.VarintLength.RISCV64.image_bytes
+#print axioms Libp2p.VarintLength.RISCV64.decoded_at
+#print axioms Libp2p.VarintLength.RISCV64.scalar_at
+#print axioms Libp2p.VarintLength.RISCV64.decode_linked
+#print axioms Libp2p.VarintLength.RISCV64.compressed_expansion

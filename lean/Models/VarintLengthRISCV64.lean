@@ -1,0 +1,87 @@
+import LeanRV64D.InstsEnd
+import LeanRV64D.Fetch
+
+noncomputable section
+
+namespace Libp2p.VarintLength.RISCV64
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+
+abbrev Machine := SequentialState RegisterType trivialChoiceSource
+
+inductive Encoding where
+  | compressed (word : BitVec 16)
+  | base (word : BitVec 32)
+  deriving DecidableEq
+
+def Encoding.width : Encoding → Nat
+  | .compressed _ => 2
+  | .base _ => 4
+
+private def wordBytes {w : Nat} (word : BitVec w) (size : Nat) : List (BitVec 8) :=
+  (List.range size).map (fun i => (word >>> (8 * i)).setWidth 8)
+
+def Encoding.bytes : Encoding → List (BitVec 8)
+  | .compressed word => wordBytes word 2
+  | .base word => wordBytes word 4
+
+def Encoding.decode : Encoding → SailM instruction
+  | .compressed word => encdec_compressed_backwards word
+  | .base word => encdec_backwards word
+
+/-- Read the next little-endian instruction encoding from the mapped byte extent.
+Sail's width classifier selects compressed or 32-bit decoding. -/
+def encodingAt (bytes : List (BitVec 8)) (offset : Nat) : Option Encoding := do
+  let lo := (← bytes[offset + 1]?) ++ (← bytes[offset]?)
+  if isRVC lo then
+    return .compressed lo
+  else
+    return .base ((← bytes[offset + 3]?) ++ (← bytes[offset + 2]?) ++ lo)
+
+def decodeAt (bytes : List (BitVec 8)) (offset : Nat) (m : Machine) :
+    Option (Nat × EStateM.Result (Sail.Error exception) Machine instruction) :=
+  (encodingAt bytes offset).map (fun i => (i.width, i.decode.run m))
+
+structure Site where
+  offset : Nat
+  encoding : Encoding
+  instr : instruction
+  scalar : instruction
+
+private abbrev r : BitVec 5 → regidx := .Regidx
+private abbrev c : BitVec 3 → cregidx := .Cregidx
+
+/-- The final linked image has already resolved the two compressed branch relocations. -/
+def sites : List Site :=
+  [⟨0, .base 0x00053283, .LOAD (0, r 10, r 5, false, 8), .LOAD (0, r 10, r 5, false, 8)⟩,
+   ⟨4, .compressed 0x4305, .C_LI (1, r 6), .ITYPE (1, r 0, r 6, .ADDI)⟩,
+   ⟨6, .base 0x08000393, .ITYPE (128, r 0, r 7, .ADDI), .ITYPE (128, r 0, r 7, .ADDI)⟩,
+   ⟨10, .base 0x0072e663, .BTYPE (12, r 7, r 5, .BLTU), .BTYPE (12, r 7, r 5, .BLTU)⟩,
+   ⟨14, .base 0x0072d293, .SHIFTIOP (7, r 5, r 5, .SRLI), .SHIFTIOP (7, r 5, r 5, .SRLI)⟩,
+   ⟨18, .compressed 0x0305, .C_ADDI (1, r 6), .ITYPE (1, r 6, r 6, .ADDI)⟩,
+   ⟨20, .compressed 0xbfdd, .C_J (2043), .JAL (2097142, r 0)⟩,
+   ⟨22, .base 0x0065b023, .STORE (0, r 6, r 11, 8), .STORE (0, r 6, r 11, 8)⟩,
+   ⟨26, .compressed 0x4501, .C_LI (0, r 10), .ITYPE (0, r 0, r 10, .ADDI)⟩,
+   ⟨28, .compressed 0x8082, .C_JR (r 1), .JALR (0, r 1, r 0)⟩]
+
+/-- Linked image, with branch relocations resolved. -/
+def image : List (BitVec 8) :=
+  [0x83,0x32,0x05,0x00,0x05,0x43,0x93,0x03,0x00,0x08,
+   0x63,0xe6,0x72,0x00,0x93,0xd2,0x72,0x00,0x05,0x03,
+   0xdd,0xbf,0x23,0xb0,0x65,0x00,0x01,0x45,0x82,0x80]
+
+/-- Sequential Sail decode uses a machine-mode profile with C enabled and landing pads disabled. -/
+structure DecodeProfile (m : Machine) : Prop where
+  misa : m.regs.get? .misa = some 0x800000000014112d
+  privilege : m.regs.get? .cur_privilege = some .Machine
+  security : m.regs.get? .mseccfg = some 0
+
+/-- The compressed forms in this leaf expand without reading or writing machine state. -/
+def expand : instruction → Option ExecutionResult
+  | .C_LI (imm, dst) => some (execute_C_LI imm dst)
+  | .C_ADDI (imm, reg) => some (execute_C_ADDI imm reg)
+  | .C_J imm => some (execute_C_J imm)
+  | .C_JR src => some (execute_C_JR src)
+  | _ => none
+
+end Libp2p.VarintLength.RISCV64

@@ -7,6 +7,8 @@ import sys
 expected = {
     'Libp2p.VarintLength.reference_eq_lengthAux',
     'Libp2p.VarintLength.reference_pos',
+    *(f'Libp2p.VarintLength.RISCV64.{name}' for name in (
+        'image_bytes', 'decoded_at', 'scalar_at', 'decode_linked', 'compressed_expansion')),
     *(f'Libp2p.VarintLength.ARM64.{name}' for name in (
         'image_decode', 'load_effect', 'shift_effect', 'store_effect',
         'initialize_effect', 'zero_effect', 'return_effect', 'compare_carry',
