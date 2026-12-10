@@ -88,4 +88,100 @@ theorem load_length_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : Bi
   rw [same]
   rfl
 
+theorem write16_commute_patch (m : Memory) (p a : BitVec 64) (v : BitVec 16) (b : BitVec 8)
+    (apart : ∀ i : Fin 2, a ≠ p + BitVec.ofNat 64 i.val) :
+    (m.write8 a b).write16 p v = (m.write16 p v).write8 a b := by
+  have h0 := apart 0
+  change a ≠ p + 0#64 at h0
+  have h1 := apart 1
+  change a ≠ p + 1#64 at h1
+  simp only [Memory.write16, Libp2p.VarintLength.ARM64.write8_commute _ a (p + 0#64) b _ h0,
+    Libp2p.VarintLength.ARM64.write8_commute _ a (p + 1#64) b _ h1]
+
+theorem write32_commute_patch (m : Memory) (p a : BitVec 64) (v : BitVec 32) (b : BitVec 8)
+    (apart : ∀ i : Fin 4, a ≠ p + BitVec.ofNat 64 i.val) :
+    (m.write8 a b).write32 p v = (m.write32 p v).write8 a b := by
+  have h0 := apart 0
+  change a ≠ p + 0#64 at h0
+  have h1 := apart 1
+  change a ≠ p + 1#64 at h1
+  have h2 := apart 2
+  change a ≠ p + 2#64 at h2
+  have h3 := apart 3
+  change a ≠ p + 3#64 at h3
+  simp only [Memory.write32, Libp2p.VarintLength.ARM64.write8_commute _ a (p + 0#64) b _ h0,
+    Libp2p.VarintLength.ARM64.write8_commute _ a (p + 1#64) b _ h1,
+    Libp2p.VarintLength.ARM64.write8_commute _ a (p + 2#64) b _ h2,
+    Libp2p.VarintLength.ARM64.write8_commute _ a (p + 3#64) b _ h3]
+
+theorem store_zero_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (writable : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (apart : ∀ i : Fin 1, a ≠ (s.readReg64 .x4) + BitVec.ofNat 64 i.val) :
+    (program base).evalInst (.str .B8 .xzr (.Offset .x4 0)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .B8 .xzr (.Offset .x4 0)) s) a b := by
+  have writablePatch : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x4 + 0) 1 = true := by
+    change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 0) 1 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm] using writable
+  rw [eval_store_zero _ _ (by simpa using writablePatch), eval_store_zero _ _ writable]
+  have commutes := Libp2p.VarintLength.ARM64.write8_commute s.mem a (s.readReg64 .x4) b 0 (by simpa using apart 0)
+  change (s.setMem ((s.mem.write8 a b).write8 (s.readReg64 .x4) 0)).advancePC = _
+  rw [commutes]
+  rfl
+
+theorem store_type_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (apart : ∀ i : Fin 1, a ≠ (s.readReg64 .x4 + 1) + BitVec.ofNat 64 i.val) :
+    (program base).evalInst (.str .B8 .x9 (.Offset .x4 1)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .B8 .x9 (.Offset .x4 1)) s) a b := by
+  have writablePatch : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x4 + 1) 1 = true := by
+    change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 1) 1 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm] using writable
+  rw [eval_store_type _ _ (by simpa using writablePatch), eval_store_type _ _ writable]
+  have commutes := Libp2p.VarintLength.ARM64.write8_commute s.mem a (s.readReg64 .x4 + 1) b ((s.readReg64 .x9).truncate 8) (by simpa using apart 0)
+  change (s.setMem ((s.mem.write8 a b).write8 (s.readReg64 .x4 + 1) ((s.readReg64 .x9).truncate 8))).advancePC = _
+  rw [commutes]
+  rfl
+
+theorem store_flags_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (apart : ∀ i : Fin 2, a ≠ (s.readReg64 .x4 + 2) + BitVec.ofNat 64 i.val) :
+    (program base).evalInst (.str .H16 .x10 (.Offset .x4 2)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .H16 .x10 (.Offset .x4 2)) s) a b := by
+  have writablePatch : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x4 + 2) 2 = true := by
+    change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 2) 2 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm] using writable
+  rw [eval_store_flags _ _ (by simpa using writablePatch), eval_store_flags _ _ writable]
+  have commutes := write16_commute_patch s.mem (s.readReg64 .x4 + 2) a ((s.readReg64 .x10).truncate 16) b apart
+  change (s.setMem ((s.mem.write8 a b).write16 (s.readReg64 .x4 + 2) ((s.readReg64 .x10).truncate 16))).advancePC = _
+  rw [commutes]
+  rfl
+
+theorem store_id_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (apart : ∀ i : Fin 4, a ≠ (s.readReg64 .x4 + 4) + BitVec.ofNat 64 i.val) :
+    (program base).evalInst (.str .W32 .x11 (.Offset .x4 4)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .W32 .x11 (.Offset .x4 4)) s) a b := by
+  have writablePatch : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x4 + 4) 4 = true := by
+    change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 4) 4 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm] using writable
+  rw [eval_store_id _ _ (by simpa using writablePatch), eval_store_id _ _ writable]
+  have commutes := write32_commute_patch s.mem (s.readReg64 .x4 + 4) a ((s.readReg64 .x11).truncate 32) b apart
+  change (s.setMem ((s.mem.write8 a b).write32 (s.readReg64 .x4 + 4) ((s.readReg64 .x11).truncate 32))).advancePC = _
+  rw [commutes]
+  rfl
+
+theorem store_length_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true)
+    (apart : ∀ i : Fin 4, a ≠ (s.readReg64 .x4 + 8) + BitVec.ofNat 64 i.val) :
+    (program base).evalInst (.str .W32 .x12 (.Offset .x4 8)) (patchState s a b) =
+      patchState ((program base).evalInst (.str .W32 .x12 (.Offset .x4 8)) s) a b := by
+  have writablePatch : (patchState s a b).mem.canWrite ((patchState s a b).readReg64 .x4 + 8) 4 = true := by
+    change (s.mem.write8 a b).canWrite (s.readReg64 .x4 + 8) 4 = true
+    simpa [Memory.canWrite, Libp2p.VarintLength.ARM64.write8_allPerm] using writable
+  rw [eval_store_length _ _ (by simpa using writablePatch), eval_store_length _ _ writable]
+  have commutes := write32_commute_patch s.mem (s.readReg64 .x4 + 8) a ((s.readReg64 .x12).truncate 32) b apart
+  change (s.setMem ((s.mem.write8 a b).write32 (s.readReg64 .x4 + 8) ((s.readReg64 .x12).truncate 32))).advancePC = _
+  rw [commutes]
+  rfl
+
 end Libp2p.YamuxHeader.ARM64
