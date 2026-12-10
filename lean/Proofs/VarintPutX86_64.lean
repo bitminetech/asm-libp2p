@@ -102,4 +102,23 @@ theorem cursor_effect (s : Cpu) (running : s.ms = none) :
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.setReg, Cpu.setRip,
     Regs.get, Regs.set, Ea.addr, Ea.offset, Value.writeView]
 
+set_option linter.unusedSimpArgs false in
+/-- Copy the low 32 bits before setting the continuation bit. -/
+theorem copy_low_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.mov .d (.reg .rax) (.reg .rdx), 2⟩ s
+    after.regs = { s.regs with rax := Value.trunc .d s.regs.rdx } ∧
+    after.rip = s.rip + 2#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.setRip, Cpu.setReg, Regs.get, Regs.set, Value.writeView,
+    Value.trunc, Size.mask, BitVec.and_assoc]
+
+set_option linter.unusedSimpArgs false in
+/-- Write the selected register's low byte at the cursor. -/
+theorem byte_store_effect (s : Cpu) (running : s.ms = none) (src : GPR) :
+    let after := step ⟨.mov .b (.mem {base := some .rcx}) (.reg src), 2⟩ s
+    after.mem = s.mem.writeSize .b s.regs.rcx (s.getReg .b src) ∧
+    after.rip = s.rip + 2#64 ∧ after.regs = s.regs ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset]
+
 end Libp2p.VarintPut.X86_64
