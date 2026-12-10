@@ -7,14 +7,14 @@ namespace Libp2p.VarintGet.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Sail.ConcurrencyInterfaceV1.PreSail
 
-private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
+theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
     ((a >>= k : SailM β).run m) = match a.run m with
     | .ok v m' => (k v).run m'
     | .error e m' => .error e m' := by
   simp only [EStateM.run, Bind.bind, EStateM.bind]
   cases a m <;> rfl
 
-private theorem run_pure {α : Type} (a : α) (m : Machine) :
+theorem run_pure {α : Type} (a : α) (m : Machine) :
     (pure a : SailM α).run m = .ok a m := rfl
 
 private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machine) :
@@ -24,7 +24,7 @@ private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machi
   simp only [EStateM.run, Functor.map, EStateM.map]
   cases a m <;> rfl
 
-private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
     (h : m.regs.get? r = some v) :
     (LeanRV64D.readReg r).run m = .ok v m := by
   unfold LeanRV64D.readReg PreSail.readReg
@@ -160,5 +160,81 @@ theorem execute_bgeu (s : Machine) (pc x y : BitVec 64) (left right : regidx)
   · have lt : x.toNat < y.toNat := by omega
     simp [execute_BTYPE, run_bind, run_pure, run_read s .PC pc atPC, leftRead, rightRead,
       RETIRE_SUCCESS, take, lt, destination, branch, zopz0zKzJ_u, Sail.BitVec.toNatInt, BitVec.ule]
+
+theorem read_put_other (s : Machine) (r q : Register) (v : RegisterType r) (apart : q ≠ r) :
+    (put s r v).regs.get? q = s.regs.get? q := Discv5.RISCV64.LinuxRAM.read_put_other s r q v apart
+
+theorem put_mem (s : Machine) (r : Register) (v : RegisterType r) : (put s r v).mem = s.mem := rfl
+
+theorem read_x1 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x1 = some word) :
+    (rX_bits (.Regidx 1)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x1 word known]
+
+theorem read_x5 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x5 = some word) :
+    (rX_bits (.Regidx 5)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 word known]
+
+theorem read_x6 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x6 = some word) :
+    (rX_bits (.Regidx 6)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x6 word known]
+
+theorem read_x10 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x10 = some word) :
+    (rX_bits (.Regidx 10)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 word known]
+
+theorem read_x11 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x11 = some word) :
+    (rX_bits (.Regidx 11)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 word known]
+
+theorem read_x12 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x12 = some word) :
+    (rX_bits (.Regidx 12)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 word known]
+
+theorem read_x13 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x13 = some word) :
+    (rX_bits (.Regidx 13)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 word known]
+
+theorem read_x14 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x14 = some word) :
+    (rX_bits (.Regidx 14)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x14 word known]
+
+theorem read_x15 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x15 = some word) :
+    (rX_bits (.Regidx 15)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x15 word known]
+
+theorem read_x16 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x16 = some word) :
+    (rX_bits (.Regidx 16)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x16 word known]
+
+theorem read_x17 (s : Machine) (word : BitVec 64) (known : s.regs.get? .x17 = some word) :
+    (rX_bits (.Regidx 17)).run s = .ok word s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x17 word known]
+
+theorem write_x5 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 5) word).run s = .ok () (put s .x5 word) := rfl
+
+theorem write_x6 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 6) word).run s = .ok () (put s .x6 word) := rfl
+
+theorem write_x10 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 10) word).run s = .ok () (put s .x10 word) := rfl
+
+theorem write_x11 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 11) word).run s = .ok () (put s .x11 word) := rfl
+
+theorem write_x13 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 13) word).run s = .ok () (put s .x13 word) := rfl
+
+theorem write_x14 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 14) word).run s = .ok () (put s .x14 word) := rfl
+
+theorem write_x15 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 15) word).run s = .ok () (put s .x15 word) := rfl
+
+theorem write_x16 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 16) word).run s = .ok () (put s .x16 word) := rfl
+
+theorem write_x17 (s : Machine) (word : BitVec 64) :
+    (wX_bits (.Regidx 17) word).run s = .ok () (put s .x17 word) := rfl
 
 end Libp2p.VarintGet.RISCV64
