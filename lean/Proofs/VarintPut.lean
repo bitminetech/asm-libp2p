@@ -60,4 +60,46 @@ theorem continued_store_ethlib (value : BitVec 64) :
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   omega
 
+/-- The machine's seven-bit shift computes EthLib's next radix-128 value. -/
+theorem shift_ethlib (value : BitVec 64) :
+    (value >>> 7).toNat = value.toNat / 128 := by
+  simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+
+/-- Nine seven-bit shifts always leave a value below the terminal threshold. -/
+theorem terminal_after_nine_shifts (value : BitVec 64) :
+    (value >>> 63).toNat < 128 := by
+  have bound := value.isLt
+  simp only [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+  omega
+
+/-- Bounded byte recurrence using the machine operations. -/
+def machineBytes : Nat → BitVec 64 → List (BitVec 8)
+  | 0, _ => []
+  | fuel + 1, value =>
+      if value.toNat < 128 then [value.truncate 8]
+      else ((value ||| 128).truncate 8) :: machineBytes fuel (value >>> 7)
+
+/-- Each byte of the machine recurrence agrees with pinned EthLib, for every
+    value and fuel budget. -/
+theorem machineBytes_eq_encodeAux (fuel : Nat) (value : BitVec 64) :
+    machineBytes fuel value =
+      (EthLib.Networking.Encoding.Varint.encodeAux value.toNat fuel).map UInt8.toBitVec := by
+  induction fuel generalizing value with
+  | zero => rfl
+  | succ fuel ih =>
+    simp only [machineBytes, EthLib.Networking.Encoding.Varint.encodeAux,
+      EthLib.Networking.Encoding.Varint.groupSize,
+      EthLib.Networking.Encoding.Varint.payloadBits,
+      EthLib.Networking.Encoding.Varint.continuation]
+    split
+    · rfl
+    · simp only [List.map_cons]
+      rw [continued_store_ethlib, ih, shift_ethlib]
+      rfl
+
+theorem machineBytes_eq_reference (value : UInt64) :
+    machineBytes 10 value.toBitVec = (reference value).map UInt8.toBitVec := by
+  simpa [reference, EthLib.Networking.Encoding.Varint.encode,
+    EthLib.Networking.Encoding.Varint.maxLength] using machineBytes_eq_encodeAux 10 value.toBitVec
+
 end Libp2p.VarintPut
