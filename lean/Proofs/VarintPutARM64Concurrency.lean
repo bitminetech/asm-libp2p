@@ -583,4 +583,98 @@ theorem iteration_retires (base : BitVec 64) (s : State)
   change ∃ trace, trace.length = 6 ∧ Retires p trace s f
   exact ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.done _))))))⟩
 
+set_option maxHeartbeats 1000000 in
+theorem finish_retires (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (head : s.pc = base + 12#64) (last : (s.readReg64 .x2).toNat < 128)
+    (writableByte : s.mem.canWrite (s.readReg64 .x3) 1 = true)
+    (writableLength : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (apartByte : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j)
+    (apartLength : ∀ i, i < 8 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∃ trace, trace.length = 8 ∧ Retires (program base) trace s (finish base s) := by
+  let p := program base
+  let a := p.evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
+  let b := p.evalInst (.bCond .CC 20) a
+  let c := p.evalInst (.str .B8 .x2 (.PostIndex .x3 1)) b
+  let d := p.evalInst (.addSubShift .W64 .SUB .x3 .x3 .x1 .LSL 0) c
+  let e := p.evalInst (.addSubImm .W64 .SUB .x3 .x3 8 false) d
+  let f := p.evalInst (.str .X64 .x3 (.Offset .x1 0)) e
+  let g := p.evalInst (.moveWide .W64 .MOVZ .x0 0 0) f
+  let h := p.evalInst (.ret .lr) g
+  have aEq : a = (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC := eval_compare_value base s
+  have bEq : b = a.setPC (a.pc + 20) := by
+    change (program base).evalInst (.bCond .CC 20) a = _
+    rw [eval_branch_low _ _ (s.readReg64 .x2) (by rw [aEq]; rfl)]
+    simp [last]
+  have aPC : a.pc = base + 16#64 := by rw [aEq]; change s.pc + 4#64 = _; rw [head, BitVec.add_assoc]; rfl
+  have bPC : b.pc = base + 36#64 := by rw [bEq]; change a.pc + 20#64 = _; rw [aPC, BitVec.add_assoc]; rfl
+  have aMem : a.mem = s.mem := by rw [aEq]; rfl
+  have bMem : b.mem = s.mem := by rw [bEq]; exact aMem
+  have aRun : a.status = .Running := by rw [aEq]; exact running
+  have bRun : b.status = .Running := by rw [bEq]; exact aRun
+  have bCursor : b.readReg64 .x3 = s.readReg64 .x3 := by rw [bEq, aEq]; rfl
+  have bOutput : b.readReg64 .x1 = s.readReg64 .x1 := by rw [bEq, aEq]; rfl
+  have bWritable : b.mem.canWrite (b.readReg64 .x3) 1 = true := by rwa [bMem, bCursor]
+  have cEq : c = ((b.setMem (b.mem.write8 (b.readReg64 .x3)
+      ((b.readReg64 .x2).truncate 8))).writeReg64 .x3 (b.readReg64 .x3 + 1)).advancePC :=
+    eval_store_byte base b .x2 bWritable
+  have cPC : c.pc = base + 40#64 := by rw [cEq]; change b.pc + 4#64 = _; rw [bPC, BitVec.add_assoc]; rfl
+  have cMem : c.mem = s.mem.write8 (s.readReg64 .x3) ((b.readReg64 .x2).truncate 8) := by
+    rw [cEq]; change b.mem.write8 (b.readReg64 .x3) _ = _; rw [bMem, bCursor]
+  have cOutput : c.readReg64 .x1 = s.readReg64 .x1 := by rw [cEq]; exact bOutput
+  have cRun : c.status = .Running := by rw [cEq]; exact bRun
+  have cLoaded : HasImage base c.mem := by rw [cMem]; exact preserve_image_byte loaded apartByte _
+  have dEq : d = (c.writeReg64 .x3 (c.readReg64 .x3 - c.readReg64 .x1)).advancePC := eval_sub_gpr base c
+  have dPC : d.pc = base + 44#64 := by rw [dEq]; change c.pc + 4#64 = _; rw [cPC, BitVec.add_assoc]; rfl
+  have dMem : d.mem = c.mem := by rw [dEq]; rfl
+  have dOutput : d.readReg64 .x1 = s.readReg64 .x1 := by rw [dEq]; exact cOutput
+  have dRun : d.status = .Running := by rw [dEq]; exact cRun
+  have eEq : e = (d.writeReg64 .x3 (d.readReg64 .x3 - 8#64)).advancePC := eval_sub_eight base d
+  have ePC : e.pc = base + 48#64 := by rw [eEq]; change d.pc + 4#64 = _; rw [dPC, BitVec.add_assoc]; rfl
+  have eMem : e.mem = c.mem := by rw [eEq]; exact dMem
+  have eOutput : e.readReg64 .x1 = s.readReg64 .x1 := by rw [eEq]; exact dOutput
+  have eRun : e.status = .Running := by rw [eEq]; exact dRun
+  have eWritable : e.mem.canWrite (e.readReg64 .x1 + 0#64) 8 = true := by
+    rw [eMem, cMem, eOutput]
+    simpa [Memory.canWrite, write8_allPerm] using writableLength
+  have fEq : f = (e.setMem (e.mem.write64 (e.readReg64 .x1 + 0#64) (e.readReg64 .x3))).advancePC :=
+    eval_store_length base e eWritable
+  have fPC : f.pc = base + 52#64 := by rw [fEq]; change e.pc + 4#64 = _; rw [ePC, BitVec.add_assoc]; rfl
+  have fMem : f.mem = c.mem.write64 (s.readReg64 .x1 + 0#64) (e.readReg64 .x3) := by
+    rw [fEq]; change e.mem.write64 (e.readReg64 .x1 + 0#64) _ = _; rw [eMem, eOutput]
+  have fRun : f.status = .Running := by rw [fEq]; exact eRun
+  have fLoaded : HasImage base f.mem := by
+    rw [fMem, BitVec.add_zero]
+    exact preserve_image_word cLoaded apartLength _
+  have gPC : g.pc = base + 56#64 := by change f.pc + 4#64 = _; rw [fPC, BitVec.add_assoc]; rfl
+  have gMem : g.mem = f.mem := rfl
+  have gRun : g.status = .Running := fRun
+  have s0 : ObservedStep p s a (observe s (.addSubImm .W64 .SUBS .xzr .x2 128 false)) := by
+    apply observedAt ⟨3, by decide⟩ loaded running (by simpa using head)
+    trivial
+  have s1 : ObservedStep p a b (observe a (.bCond .CC 20)) := by
+    apply observedAt ⟨4, by decide⟩ (by rwa [aMem]) aRun (by simpa using aPC)
+    trivial
+  have s2 : ObservedStep p b c (observe b (.str .B8 .x2 (.PostIndex .x3 1))) := by
+    apply observedAt ⟨9, by decide⟩ (by rwa [bMem]) bRun (by simpa using bPC)
+    simpa [instructions, accessGranted, evalAddrMode] using bWritable
+  have s3 : ObservedStep p c d (observe c (.addSubShift .W64 .SUB .x3 .x3 .x1 .LSL 0)) := by
+    apply observedAt ⟨10, by decide⟩ cLoaded cRun (by simpa using cPC)
+    trivial
+  have s4 : ObservedStep p d e (observe d (.addSubImm .W64 .SUB .x3 .x3 8 false)) := by
+    apply observedAt ⟨11, by decide⟩ (by rwa [dMem]) dRun (by simpa using dPC)
+    trivial
+  have s5 : ObservedStep p e f (observe e (.str .X64 .x3 (.Offset .x1 0))) := by
+    apply observedAt ⟨12, by decide⟩ (by rwa [eMem]) eRun (by simpa using ePC)
+    simpa [instructions, accessGranted, evalAddrMode] using eWritable
+  have s6 : ObservedStep p f g (observe f (.moveWide .W64 .MOVZ .x0 0 0)) := by
+    apply observedAt ⟨13, by decide⟩ fLoaded fRun (by simpa using fPC)
+    trivial
+  have s7 : ObservedStep p g h (observe g (.ret .lr)) := by
+    apply observedAt ⟨14, by decide⟩ (by rwa [gMem]) gRun (by simpa using gPC)
+    trivial
+  change ∃ trace, trace.length = 8 ∧ Retires p trace s h
+  exact ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.next s6 (.next s7 (.done _))))))))⟩
+
 end Libp2p.VarintPut.ARM64
