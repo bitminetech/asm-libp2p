@@ -332,4 +332,85 @@ theorem execute_zero (s : Machine) :
     (execute_ITYPE 0 (.Regidx 0) (.Regidx 10) .ADDI).run s =
       .ok (.Retire_Success ()) (put s .x10 0#64) := rfl
 
+private theorem zca_enabled (m : Machine) (profile : DecodeProfile m) :
+    (currentlyEnabled .Ext_Zca).run m = .ok true m := by
+  have cEnabled : (currentlyEnabled .Ext_C).run m = .ok true m := by
+    rw [currentlyEnabled.eq_def]
+    have cBit : _get_Misa_C 0x800000000014112d#64 = 1#1 := rfl
+    simp [run_map, run_read m .misa _ profile.misa, cBit, hartSupports,
+      LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
+  rw [currentlyEnabled.eq_def]
+  simp [run_map, cEnabled, hartSupports]
+
+private theorem permit_jump (s : Machine) (target : BitVec 64)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (jump_to target).run s = .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have lift_sail {α β : Type} (a : SailM α) :
+      (monadLift a : SailME β α) = ExceptT.lift a := rfl
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [jump_to, ext_control_check_pc, aligned, PreSail.assert, SailME.run,
+    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true, ExceptT.run_bind,
+    ExceptT.run_pure, ExceptT.run_lift, run_map, run_bind, run_pure, next, compressed,
+    LeanRV64D.Functions.not, RETIRE_SUCCESS, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+
+private theorem landing_pads_disabled (m : Machine) (profile : DecodeProfile m) :
+    (currentlyEnabled .Ext_Zicfilp).run m = .ok false m := by
+  have csr : (currentlyEnabled .Ext_Zicsr).run m = .ok true m := by
+    rw [currentlyEnabled.eq_def]
+    simp [hartSupports]
+  have mlpe : (get_xLPE .Machine).run m = .ok false m := by
+    rw [get_xLPE.eq_def]
+    simp only [run_bind, run_read m .mseccfg 0 profile.security, run_pure]
+    rfl
+  rw [currentlyEnabled.eq_def]
+  simp [run_map, csr, mlpe, run_read m .cur_privilege .Machine profile.privilege, hartSupports]
+
+/-- Scalar relative jumps follow the sign-extended immediate from the current PC. -/
+theorem execute_relative_jump (s : Machine) (current next target : BitVec 64) (imm : BitVec 21)
+    (atPC : s.regs.get? .PC = some current) (atNext : s.regs.get? .nextPC = some next)
+    (destination : current + sign_extend (m := 64) imm = target)
+    (aligned : Sail.BitVec.access target 0 = 0#1) (profile : DecodeProfile s) :
+    (execute_JAL imm (.Regidx 0)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have nr : (get_next_pc ()).run s = .ok next s := run_read s .nextPC next atNext
+  have jump : (jump_to (current + sign_extend (m := 64) imm)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC target) := by
+    rw [destination]
+    exact permit_jump s target aligned (zca_enabled s profile)
+  simp only [execute_JAL, run_bind, run_pure, nr, run_read s .PC current atPC, jump]
+  rfl
+
+/-- The compressed return follows the aligned link register. -/
+theorem execute_return (s : Machine) (target next : BitVec 64)
+    (atLink : s.regs.get? .x1 = some target) (atNext : s.regs.get? .nextPC = some next)
+    (aligned : Sail.BitVec.access target 0 = 0#1) (profile : DecodeProfile s) :
+    (execute_JALR 0 (.Regidx 1) (.Regidx 0)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have nr : (get_next_pc ()).run s = .ok next s := run_read s .nextPC next atNext
+  have rd : (rX_bits (.Regidx 1)).run s = .ok target s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x1 target atLink]
+  have elp : (update_elp_state (.Regidx 1)).run s = .ok () s := by
+    simp [update_elp_state, landing_pads_disabled s profile]
+  have zeroOffset : (sign_extend (m := 64) (0 : BitVec 12)) = 0#64 := rfl
+  have mask : Sail.BitVec.update target 0 0#1 = target := by
+    have hMask : Sail.BitVec.update target 0 0#1 = target &&& ~~~1#64 := by
+      simp [Sail.BitVec.update, Sail.BitVec.updateSubrange', BitVec.and_comm]
+    rw [hMask]
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    have lsb : target.getLsbD 0 = false := by
+      change BitVec.ofBool (target.getLsbD 0) = 0#1 at aligned
+      cases h : target.getLsbD 0 <;> simp_all
+    rw [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_one]
+    by_cases zero : i = 0
+    · subst i
+      rw [lsb]
+      rfl
+    · simp [zero, hi]
+  simp only [execute_JALR, run_bind, run_pure, elp, nr, rd, zeroOffset, BitVec.add_zero, mask,
+    permit_jump s target aligned (zca_enabled s profile)]
+  rfl
+
+
 end Libp2p.YamuxHeader.RISCV64
