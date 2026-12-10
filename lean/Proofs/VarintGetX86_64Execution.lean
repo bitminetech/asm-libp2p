@@ -233,4 +233,86 @@ theorem tenth_result (base : Val) (s : Cpu) (original : Nat) (byte : UInt8)
           exact stack.trans read.stack
       exact ⟨_, append_ready pre nextPath finish⟩
 
+private theorem next_head (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) : ValidAt base 5 (s.setRip (base + 15)) :=
+  ⟨loaded, running, rfl⟩
+
+set_option maxHeartbeats 500000 in
+theorem execute_loop (base : Val) (slots index original : Nat) (bytes : List UInt8) (s : Cpu)
+    (bound : index + slots = 9) (call : LoopInput base s index original bytes)
+    (targets : BranchTargets base) :
+    ∃ sites, ValidPath base sites s ∧ Ready base s (replay sites s).1
+      (stagedLoop slots index (s.regs.get .r8) (original - index) bytes) := by
+  induction slots generalizing index bytes s with
+  | zero =>
+    have final : index = 9 := by omega
+    subst index
+    cases bytes with
+    | nil => exact ⟨_, exhausted_path base s 9 original call targets⟩
+    | cons byte rest => exact tenth_result base s original byte rest call targets
+  | succ slots ih =>
+    cases bytes with
+    | nil => exact ⟨_, exhausted_path base s index original call targets⟩
+    | cons byte rest =>
+      have fit : index < 9 := by omega
+      obtain ⟨front, read⟩ := read_loop_byte base s index original byte rest call targets
+      let t := (replay byteSites s).1
+      have valid : ValidAt base 11 t := by
+        have pc := read.pc
+        rw [if_neg (by omega : index ≠ 9)] at pc
+        exact pc
+      let payload := if byte.toNat < 128 then payloadSites ++ [18] else payloadSites
+      obtain ⟨payloadPath, effect⟩ := payload_replay base t valid byte read.fetchedByte targets.loop targets.finish
+      obtain ⟨value, shift, count, extent, origin, source, out, stack, mem, running⟩ :=
+        payload_fields t byte index fit read.fetchedByte (read.shift.trans call.shift)
+      generalize payloadState t = p at value shift count extent origin source out stack mem running effect
+      have loaded : ImageLoaded base p.mem := (mem.trans read.mem) ▸ call.head.1
+      have run : p.ms = none := running.trans valid.2.1
+      have path := (validPath_append base byteSites payload s).mpr ⟨front, payloadPath⟩
+      have replay_eq : (replay (byteSites ++ payload) s).1 =
+          p.setRip (if byte.toNat < 128 then base + 105 else base + 15) := by
+        rw [replay_append]
+        exact effect
+      have value' : p.regs.get .r8 = addGroup byte index (s.regs.get .r8) :=
+        value.trans (congrArg (addGroup byte index) read.value)
+      by_cases done : byte.toNat < 128
+      · refine ⟨byteSites ++ payload, path, ?_⟩
+        rw [replay_eq, if_pos done]
+        simp only [stagedLoop, if_pos done]
+        exact Ready.retarget loaded run value' (count.trans read.count)
+          (mem.trans read.mem) (out.trans read.output) (stack.trans read.stack)
+      · let next := p.setRip (base + 15)
+        have linked : (replay (byteSites ++ payload) s).1 = next :=
+          replay_eq.trans (congrArg p.setRip (if_neg done))
+        have nextCall : LoopInput base next (index + 1) original rest := by
+          have same : index + (byte :: rest).length = index + 1 + rest.length := by simp; omega
+          refine ⟨next_head base p loaded run, count.trans read.count, shift, ?_,
+            origin.trans (read.original.trans call.originalWord), call.fits, ?_, ?_, ?_⟩
+          · exact (extent.trans (read.extent.trans call.extent)).trans (congrArg (BitVec.ofNat 64) same)
+          · rw [← same]
+            exact call.logical
+          · rw [← same]
+            exact call.staged
+          · intro i
+            have addr : index + 1 + i.val = index + (i.val + 1) := by omega
+            have h := call.readable ⟨i.val + 1, by simp⟩
+            change p.mem.read (p.regs.get .rdi + BitVec.ofNat 64 (index + 1 + i.val)) = _
+            rw [mem, read.mem, source, read.source, addr]
+            exact h
+        obtain ⟨tail, tailPath, ready⟩ := ih (index + 1) rest next (by omega) nextCall
+        have nextPath : ValidPath base tail (replay (byteSites ++ payload) s).1 :=
+          (congrArg (ValidPath base tail) linked).mpr tailPath
+        have result : Ready base s (replay tail (replay (byteSites ++ payload) s).1).1
+            (stagedLoop (slots + 1) index (s.regs.get .r8) (original - index) (byte :: rest)) := by
+          rw [linked]
+          simp only [stagedLoop, if_neg done]
+          have countDown : original - index - 1 = original - (index + 1) := by omega
+          rw [countDown]
+          have adapted := ready.start (mem.trans read.mem) (out.trans read.output) (stack.trans read.stack)
+          change Ready base s (replay tail next).1 (stagedLoop slots (index + 1) (p.regs.get .r8)
+            (original - (index + 1)) rest) at adapted
+          rw [value'] at adapted
+          exact adapted
+        exact ⟨_, append_ready path nextPath result⟩
+
 end Libp2p.VarintGet.X86_64
