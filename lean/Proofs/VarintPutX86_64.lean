@@ -545,4 +545,22 @@ theorem enter_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
   exact .step running f0 (.step loadedInput.2.2.2 f1 (.step first.2.2.2 f2
     (.step second.2.2.2 f3 (.refl _))))
 
+/-- Output/code separation discharges both image-preservation premises. -/
+theorem enter_steps_safe (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (apart : ∀ i < image.length, ∀ j < 24,
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    Runs base 4 s (enter s) := by
+  have first : ImageLoaded base (s.mem.writeSize .q (s.regs.rsi + 8) 0) := by
+    apply preserve_image_writeN loaded (s.regs.rsi + 8) 0 8
+    intro i hi j hj
+    have separate := apart i hi (8 + j) (by omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using separate
+  have second : ImageLoaded base ((s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0) := by
+    apply preserve_image_writeN first (s.regs.rsi + 16) 0 8
+    intro i hi j hj
+    have separate := apart i hi (16 + j) (by omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using separate
+  exact enter_steps base s loaded running entry first second
+
 end Libp2p.VarintPut.X86_64
