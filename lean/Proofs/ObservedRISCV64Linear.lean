@@ -19,7 +19,7 @@ theorem Preserves.trans {a b c : Machine} {except₁ except₂ : List ArgumentRe
   simp only [List.mem_append, not_or] at h
   exact (second r h.2).trans (first r h.1)
 
-private theorem prepared_read_argument {base : Address} {t : Machine} (idx : Fin sites.length)
+theorem prepared_read_argument {base : Address} {t : Machine} (idx : Fin sites.length)
     (r : ArgumentReg) (value : Address) (known : r.read t = some value) :
     r.read (prepared base idx t) = some value := by
   cases r <;> simp only [ArgumentReg.read, prepared] at * <;>
