@@ -279,4 +279,49 @@ theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base :
     (decoded_with_extensions before compressed landing listed) ?_ (.done _)
   exact retire_site listed _ _ atPC handler next
 
+def siteAt (index : Fin 25) : Site := sites[index.val]'(by exact index.isLt)
+def sitePC (base : BitVec 64) (index : Fin 25) : BitVec 64 :=
+  base + BitVec.ofNat 64 (siteAt index).offset
+def sequentialTarget (base : BitVec 64) (index : Fin 25) : BitVec 64 :=
+  sitePC base index + BitVec.ofNat 64 (siteAt index).encoding.width
+def prepared (base : BitVec 64) (index : Fin 25) (s : Machine) : Machine :=
+  put s .nextPC (sequentialTarget base index)
+def writeAdvanced (base : BitVec 64) (index : Fin 25) (s : Machine)
+    (register : Register) (value : RegisterType register) : Machine :=
+  put (put (prepared base index s) register value) .PC (sequentialTarget base index)
+
+/-- A scalar register write advances one fetched site. -/
+theorem write_step {mapping : LinuxMapping} {before : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run before = .ok true before)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run before = .ok false before)
+    (index : Fin 25) (atPC : before.regs.get? .PC = some (sitePC base index))
+    (word : OrdinaryRead mapping before (sitePC base index) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping before (sitePC base index) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping before (sitePC base index + 2#64) 2 (.InstructionFetch ()))
+    (register : Register) (value : RegisterType register) (notPC : .nextPC ≠ register)
+    (handler : (executeScalar (siteAt index).scalar).run (prepared base index before) =
+      .ok (.Retire_Success ()) (put (prepared base index before) register value)) :
+    Replay base before [siteAt index] (writeAdvanced base index before register value) := by
+  have member : siteAt index ∈ sites := List.getElem_mem index.isLt
+  have next : (put (prepared base index before) register value).regs.get? .nextPC =
+      some (sequentialTarget base index) := by
+    change (Discv5.RISCV64.LinuxRAM.put (prepared base index before) register value).regs.get? .nextPC = _
+    rw [read_put_other _ _ _ _ notPC]
+    exact read_put before .nextPC _
+  exact fetched_step image even compressed landing member atPC word lower higher handler _ next
+
+/-- The compressed zero initializer is fetched and retired from mapped code. -/
+theorem zero_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (atPC : s.regs.get? .PC = some (sitePC base 23))
+    (word : OrdinaryRead mapping s (sitePC base 23) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 23) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 23 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [siteAt 23] (writeAdvanced base 23 s .x10 0#64) := by
+  apply write_step image even compressed landing 23 atPC word lower higher .x10 0#64 (by decide)
+  exact execute_zero (prepared base 23 s)
+
 end Libp2p.YamuxHeader.RISCV64
