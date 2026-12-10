@@ -1147,4 +1147,53 @@ theorem actual_execution_reference {p : Placement} {s : Machine} {base input out
   apply patchOutput_mem_congr
   rfl
 
+/-- A replay ends at its first visit to the caller's return PC. -/
+inductive FirstReturn (base stop : Address) : Machine → List Site → Machine → Prop
+  | done (state : Machine) (returned : state.regs.get? .PC = some stop) : FirstReturn base stop state [] state
+  | next {before after final : Machine} {tail : List Site} (site : Site)
+      (beforeReturn : before.regs.get? .PC ≠ some stop)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok site.encoding.fetchResult before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : FirstReturn base stop after tail final) : FirstReturn base stop before (site :: tail) final
+
+theorem Replay.toFirstReturn {base stop : Address} {s t : Machine} {trace : List Site}
+    (run : Replay base s trace t) (returned : t.regs.get? .PC = some stop)
+    (outside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ stop) :
+    FirstReturn base stop s trace t := by
+  induction run with
+  | done state => exact .done state returned
+  | next site member atPC fetched decoded retired rest ih =>
+    apply FirstReturn.next site ?_ member atPC fetched decoded retired (ih returned)
+    rw [atPC]
+    intro hit
+    exact outside site member (Option.some.inj hit)
+
+/-- Full RISC-V refinement with a first-return trace in the reachable submodel. -/
+theorem actual_trace_reference {p : Placement} {s : Machine} {base input out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inPtr : s.regs.get? .x10 = some input) (outPtr : s.regs.get? .x11 = some out)
+    (link : s.regs.get? .x1 = some target) (readable : ∃ r ∈ inputs, Span r input 8)
+    (inAligned : input.toNat % 8 = 0) (first : Span output (out + 8#64) 8)
+    (firstAligned : (out + 8#64).toNat % 8 = 0) (second : Span output (out + 16#64) 8)
+    (secondAligned : (out + 16#64).toNat % 8 = 0)
+    (byteInside : ∀ i, i ≤ 9 → output.Contains (out + 8#64 + BitVec.ofNat 64 i))
+    (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1)
+    (returnOutside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ target) :
+    let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
+    ∃ trace final, trace.length ≤ 67 ∧ FirstReturn base target s trace final ∧ Frame p output s final ∧
+      final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (patchWord (patchBytes p cleared (out + 8#64) bytes) (p.physical out)
+        (BitVec.ofNat 64 bytes.length)).mem := by
+  obtain ⟨trace, final, bound, replay, framed, ret, status, mem⟩ :=
+    actual_execution_reference boundary valid loaded even pc inPtr outPtr link readable inAligned first firstAligned
+      second secondAligned byteInside lengthInside alignedOut alignedReturn
+  exact ⟨trace, final, bound, replay.toFirstReturn ret returnOutside, framed, ret, status, mem⟩
+
 end Libp2p.VarintPut.RISCV64

@@ -57,3 +57,4 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.Frame.setup
 #print axioms Libp2p.VarintPut.RISCV64.Frame.continued_iteration
 #print axioms Libp2p.VarintPut.RISCV64.actual_execution_reference
+#print axioms Libp2p.VarintPut.RISCV64.actual_trace_reference
