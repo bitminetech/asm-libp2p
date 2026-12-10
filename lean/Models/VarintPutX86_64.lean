@@ -104,4 +104,11 @@ inductive Replay (base stop : Val) : Cpu → List Observation → Cpu → Prop w
       Replay base stop (step i s) trace final →
       Replay base stop s (observe s i :: trace) final
 
+/-- A finite fetched execution prefix with an exact instruction count. -/
+inductive Runs (base : Val) : Nat → Cpu → Cpu → Prop where
+  | refl (s : Cpu) : Runs base 0 s s
+  | step {s final : Cpu} {i : Instr} {n : Nat} :
+      s.ms = none → fetch base s = some i → Runs base n (step i s) final →
+      Runs base (n + 1) s final
+
 end Libp2p.VarintPut.X86_64
