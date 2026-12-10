@@ -9,6 +9,10 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
 abbrev Machine := SequentialState RegisterType trivialChoiceSource
 
+/-- A single architectural register update in the pinned sequential model. -/
+def put (s : Machine) (r : Register) (v : RegisterType r) : Machine :=
+  { s with regs := s.regs.insert r v }
+
 inductive Encoding where
   | compressed (word : BitVec 16)
   | base (word : BitVec 32)

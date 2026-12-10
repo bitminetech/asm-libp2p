@@ -4,6 +4,21 @@ namespace Libp2p.VarintLength.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
+/-- The decoded compressed count initializer executes as its scalar ADDI expansion. -/
+theorem execute_initialize (s : Machine) :
+    (execute_ITYPE 1 (.Regidx 0) (.Regidx 6) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x6 1#64) := rfl
+
+/-- The constant threshold instruction establishes 128. -/
+theorem execute_threshold (s : Machine) :
+    (execute_ITYPE 128 (.Regidx 0) (.Regidx 7) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x7 128#64) := rfl
+
+/-- The compressed return status initializer establishes zero. -/
+theorem execute_zero (s : Machine) :
+    (execute_ITYPE 0 (.Regidx 0) (.Regidx 10) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x10 0#64) := rfl
+
 theorem image_bytes : sites.flatMap (·.encoding.bytes) = image := by
   decide +kernel
 
@@ -33,6 +48,40 @@ private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
   rw [hg]
   simp only
   rw [h]
+  rfl
+
+/-- A granted eight-byte little-endian load supplies the input value. -/
+theorem execute_load (s : Machine) (word : BitVec 64)
+    (read : (vmem_read (.Regidx 10) 0#64 8 (.Load .Data) false false false).run s = .ok (.Ok word) s) :
+    (execute_LOAD 0 (.Regidx 10) (.Regidx 5) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x5 word) := by
+  have granted : (vmem_read (.Regidx 10) (sign_extend (m := 64) (0 : BitVec 12))
+      8 (.Load .Data) false false false).run s = .ok (.Ok word) s := read
+  have asserted : ((assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, asserted, granted]
+  have extension : extend_value false word = word := by
+    change word.signExtend 64 = word
+    simp
+  rw [extension]
+  rfl
+
+/-- A continued loop shifts the value right by seven bits. -/
+theorem execute_shift (s : Machine) (a : BitVec 64) (known : s.regs.get? .x5 = some a) :
+    (execute_SHIFTIOP 7 (.Regidx 5) (.Regidx 5) .SRLI).run s =
+      .ok (.Retire_Success ()) (put s .x5 (a >>> 7)) := by
+  have read : (rX_bits (.Regidx 5)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 a known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+/-- A continued loop increments the encoded length. -/
+theorem execute_increment (s : Machine) (a : BitVec 64) (known : s.regs.get? .x6 = some a) :
+    (execute_ITYPE 1 (.Regidx 6) (.Regidx 6) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x6 (a + 1#64)) := by
+  have read : (rX_bits (.Regidx 6)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x6 a known]
+  simp only [execute_ITYPE, run_bind, read, run_pure]
   rfl
 
 private theorem zca_enabled (m : Machine) (profile : DecodeProfile m) :

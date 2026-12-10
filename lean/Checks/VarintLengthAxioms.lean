@@ -67,6 +67,12 @@ import Proofs.VarintLengthRISCV64
 #print axioms Libp2p.VarintLength.X86_64.stableReturn_of_disjoint
 #print axioms Libp2p.VarintLength.X86_64.invoke_effect_disjoint
 
+#print axioms Libp2p.VarintLength.RISCV64.execute_initialize
+#print axioms Libp2p.VarintLength.RISCV64.execute_threshold
+#print axioms Libp2p.VarintLength.RISCV64.execute_zero
+#print axioms Libp2p.VarintLength.RISCV64.execute_load
+#print axioms Libp2p.VarintLength.RISCV64.execute_shift
+#print axioms Libp2p.VarintLength.RISCV64.execute_increment
 #print axioms Libp2p.VarintLength.RISCV64.image_bytes
 #print axioms Libp2p.VarintLength.RISCV64.decoded_at
 #print axioms Libp2p.VarintLength.RISCV64.scalar_at
