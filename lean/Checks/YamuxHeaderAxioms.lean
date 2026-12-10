@@ -12,6 +12,7 @@ import Proofs.YamuxHeaderRISCV64Output
 #print axioms Libp2p.YamuxHeader.ARM64.invocation_refines
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_preserves_register
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_auxiliary_state
+#print axioms Libp2p.YamuxHeader.X86_64.live_invocation_frame
 #print axioms Libp2p.YamuxHeader.X86_64.live_invocation_refines
 #print axioms Libp2p.YamuxHeader.X86_64.indexed_invocation_refines_disjoint
 #print axioms Libp2p.YamuxHeader.X86_64.indexed_callee_saved

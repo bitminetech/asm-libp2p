@@ -203,4 +203,33 @@ theorem live_invocation_refines {base : Val} {s : Cpu}
   refine ⟨executeCall s, ?_, invocation_refines_disjoint s running stackApart target⟩
   simpa only [executePrefix_complete] using live_prefix running pc loaded codeApart 14 (by omega)
 
+/-- The same live execution preserves the modeled callee-saved registers and
+all memory outside the output buffer. -/
+theorem live_invocation_frame {base : Val} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base)
+    (loaded : ImageLoaded base s.mem)
+    (codeApart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (stackApart : ∀ i, i < 8 → ∀ j, j < 12 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    ∃ t, LiveRetires base 14 s t ∧
+      t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
+      t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
+      t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
+      t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi ∧
+      ∀ a, (∀ i, i < 12 → a ≠ s.regs.r8 + BitVec.ofNat 64 i) →
+        t.mem.read a = s.mem.read a := by
+  have valid : canonical ((outputMemory s).readSize .q s.regs.rsp) = true := by
+    rw [outputMemory_return_address s running stackApart]
+    exact target
+  refine ⟨executeCall s, ?_, ?_⟩
+  · simpa only [executePrefix_complete] using live_prefix running pc loaded codeApart 14 (by omega)
+  · have regs := executeCall_callee_saved s running valid
+    refine ⟨regs.1, regs.2.1, regs.2.2.1, regs.2.2.2.1, regs.2.2.2.2.1,
+      regs.2.2.2.2.2.1, regs.2.2.2.2.2.2.1, regs.2.2.2.2.2.2.2, ?_⟩
+    intro a outside
+    have h := indexed_memory_frame a running pc valid outside
+    simpa only [executeCall_runP running pc] using h
+
 end Libp2p.YamuxHeader.X86_64
