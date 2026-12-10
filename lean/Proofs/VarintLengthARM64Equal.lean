@@ -39,7 +39,7 @@ theorem equal : Discv5.Baseline.Equal requirements := by
   · intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, rest⟩ := witness base s entry
     exact ⟨f, n, run, bound, steps, deterministic⟩
-  · refine ⟨?_, write64_commute, read64_write64_disjoint⟩
+  · refine ⟨?_, write64_commute, read64_write64_disjoint, writes_commute, read64_writes_disjoint⟩
     intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, output, status, ret, sp, state, environment, regs⟩ := witness base s entry
     exact ⟨f, run, environment⟩

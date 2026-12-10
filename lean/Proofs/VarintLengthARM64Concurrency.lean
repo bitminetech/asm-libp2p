@@ -1,4 +1,5 @@
 import Proofs.VarintLengthARM64
+import Requirements.VarintLengthARM64Equal
 namespace Libp2p.VarintLength.ARM64
 open Arm64
 /-- Independent byte stores commute (adapted from asm-discv5). -/
@@ -122,5 +123,35 @@ theorem read64_write64_disjoint (m : Memory) (p q : BitVec 64) (v : BitVec 64)
     read64_patch _ p (q + 5#64) _ h5,
     read64_patch _ p (q + 6#64) _ h6,
     read64_patch _ p (q + 7#64) _ h7]
+
+/-- Any finite schedule of peer stores outside the output can be moved
+across the leaf's output write without changing memory. -/
+theorem writes_commute (m : Memory) (p : BitVec 64) (v : BitVec 64)
+    (writes : List (BitVec 64 × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i : Fin 8, w.1 ≠ p + BitVec.ofNat 64 i.val) :
+    (applyWrites m writes).write64 p v = applyWrites (m.write64 p v) writes := by
+  induction writes generalizing m with
+  | nil => rfl
+  | cons w tail ih =>
+    have first : ∀ i : Fin 8, w.1 ≠ p + BitVec.ofNat 64 i.val := apart w (by simp)
+    have rest : ∀ z ∈ tail, ∀ i : Fin 8, z.1 ≠ p + BitVec.ofNat 64 i.val :=
+      fun z member => apart z (by simp [member])
+    change (applyWrites (m.write8 w.1 w.2) tail).write64 p v =
+      applyWrites ((m.write64 p v).write8 w.1 w.2) tail
+    rw [ih _ rest, write64_commute_patch m p w.1 v w.2 first]
+
+/-- Any finite schedule of stores outside the input preserves its value. -/
+theorem read64_writes_disjoint (m : Memory) (p : BitVec 64)
+    (writes : List (BitVec 64 × BitVec 8))
+    (apart : ∀ w ∈ writes, ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1) :
+    (applyWrites m writes).read64 p = m.read64 p := by
+  induction writes generalizing m with
+  | nil => rfl
+  | cons w tail ih =>
+    have first : ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1 := apart w (by simp)
+    have rest : ∀ z ∈ tail, ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ z.1 :=
+      fun z member => apart z (by simp [member])
+    change (applyWrites (m.write8 w.1 w.2) tail).read64 p = m.read64 p
+    rw [ih _ rest, read64_patch m p w.1 w.2 first]
 
 end Libp2p.VarintLength.ARM64
