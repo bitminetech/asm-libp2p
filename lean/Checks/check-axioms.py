@@ -8,7 +8,7 @@ expected = {
     'Libp2p.VarintLength.reference_eq_lengthAux',
     'Libp2p.VarintLength.reference_pos',
     *(f'Libp2p.VarintLength.RISCV64.{name}' for name in (
-        'image_bytes', 'decoded_at', 'scalar_at', 'decode_linked', 'compressed_expansion', 'fetch_site', 'execute_scalar_of_site', 'retire_site',
+        'image_bytes', 'decoded_at', 'scalar_at', 'decode_linked', 'compressed_expansion', 'fetch_site', 'fetched_step', 'Replay.trans', 'execute_scalar_of_site', 'retire_site',
         'execute_initialize', 'execute_threshold', 'execute_zero', 'execute_load', 'execute_store', 'execute_branch', 'execute_relative_jump', 'execute_back', 'execute_return', 'execute_shift', 'execute_increment')),
     *(f'Libp2p.VarintLength.ARM64.{name}' for name in (
         'image_decode', 'fetch_instruction', 'step_instruction', 'entry_steps', 'iteration_steps', 'finish_steps', 'iteration_register', 'finish_register', 'runLoop_register', 'invoke_register', 'step_deterministic', 'stepsN_deterministic', 'steps_trans', 'StepsN.toSteps', 'StepsN.trans', 'runLoop_steps', 'runLoop_steps_bound', 'invoke_steps', 'invoke_steps_bound', 'invoke_refinement', 'invoke_refinement_frame', 'invoke_refinement_bounded', 'invoke_refinement_deterministic', 'write64_outside', 'image_after_write64', 'load_effect', 'shift_effect', 'store_effect',

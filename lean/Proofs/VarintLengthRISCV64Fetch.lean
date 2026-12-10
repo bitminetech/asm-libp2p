@@ -145,4 +145,28 @@ theorem fetch_site {mapping : LinuxMapping} {s : Machine} {base : Address}
   rw [decoded] at fetched
   exact fetched
 
+/-- A granted mapped fetch and successful scalar handler form one observed replay step. -/
+theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile before)
+    {site : Site} (listed : site ∈ sites)
+    (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (word : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset + 2#64) 2 (.InstructionFetch ()))
+    (handler : (executeScalar site.scalar).run
+      (put before .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) written)
+    (target : Address) (next : written.regs.get? .nextPC = some target) :
+    Replay base before [observe base site before] (put written .PC target) := by
+  refine .next site listed atPC (fetch_site image even profile listed atPC word lower higher)
+    (decoded_at before profile listed) ?_ (.done _)
+  exact retire_site listed _ _ atPC handler next
+
+theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Observation}
+    (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
+  induction first with
+  | done => exact next
+  | next site member atPC fetched decoded retired _ ih =>
+    exact .next site member atPC fetched decoded retired (ih next)
+
 end Libp2p.VarintLength.RISCV64

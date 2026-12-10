@@ -124,4 +124,35 @@ def executableExtent : Nat := 32
 def ImageMapped (mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping) (base : BitVec 64) : Prop :=
   ∀ i, i < image.length → mapping.byteAt (base + BitVec.ofNat 64 i) = image[i]!
 
+/-- Fetch granules and optional data address observed at one instruction. -/
+structure Observation where
+  pc : BitVec 64
+  granules : List (BitVec 64 × Nat)
+  data : Option (BitVec 64)
+
+def granulesAt (pc : BitVec 64) (encoding : Encoding) : List (BitVec 64 × Nat) :=
+  if is_aligned_vaddr (.Virtaddr pc) 4 then [(pc, 4)]
+  else match encoding with
+    | .compressed _ => [(pc, 2)]
+    | .base _ => [(pc, 2), (pc + 2#64, 2)]
+
+def observe (base : BitVec 64) (site : Site) (s : Machine) : Observation :=
+  let address := base + BitVec.ofNat 64 site.offset
+  ⟨address, granulesAt address site.encoding,
+    match site.scalar with
+    | .LOAD _ => s.regs.get? .x10
+    | .STORE _ => s.regs.get? .x11
+    | _ => none⟩
+
+/-- Each replay step records actual Sail fetch, decode and retirement. -/
+inductive Replay (base : BitVec 64) : Machine → List Observation → Machine → Prop
+  | done (s : Machine) : Replay base s [] s
+  | next {before after final : Machine} {tail : List Observation} (site : Site)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok site.encoding.fetchResult before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : Replay base after tail final) :
+      Replay base before (observe base site before :: tail) final
+
 end Libp2p.VarintLength.RISCV64
