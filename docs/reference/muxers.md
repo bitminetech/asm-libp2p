@@ -492,10 +492,10 @@ Outputs: header
   the stack aligned, and provide a valid return address outside the helper's instruction interval. The caller and loader establish this boundary.
   The seven in-repository `YAMUX_HEADER_CALL` sites resume in their callers.
   `tests/runner/check_yamux_linked_images.py` checks the helper interval and
-  all seven direct-call continuations in each linked Linux and Windows runner
-  and in a synthetic macOS dylib. The loader must preserve the relative
-  placement of caller and helper, and any other linked artifact or caller
-  must establish the same condition independently.
+  all seven direct-call continuations in each final Linux, Windows, and
+  native macOS runner. The loader must preserve the relative placement of
+  caller and helper. Each other linked artifact or caller establishes the
+  same condition for its own boundary.
 - Prevent concurrent access that conflicts with the destination writes.
 
 ### Function does
@@ -511,25 +511,33 @@ Outputs: header
 - Makes an OS call.
 - Reads the previous destination contents or calls another function.
 
-The buffer addresses and return address are public. The four input words
-may be secret; the 12 written bytes disclose their indicated low bits. The
-caller is responsible for confidentiality of call timing and of its use of
-the output. The intended timing claim concerns architectural instruction and
-address traces, not unmodeled physical side channels.
+The code and buffer addresses and return address are public. The four input
+words may be secret. The 12 written bytes disclose their indicated low bits.
+Caller-saved registers and flags are private to the caller across this core
+boundary and may retain input data. The caller is responsible for preparation,
+invocation timing, the use of the result, and clearing volatile state before
+an external confidentiality boundary. The timing claim covers architectural
+instruction and address traces and the declared scalar timing model.
 
 ### Lean reference
 
 The reference adapter [`Libp2p.YamuxHeader.fromWords`](../../lean/Reference/YamuxHeader.lean)
 handles all input words. For the four defined frame kinds, its typed header
 is the prefix of the pinned [EthLib frame encoder](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Libp2p/Yamux.lean).
-Preliminary ISA-model invocation refinements establish the reference bytes for
-ARM64, RISC-V and x86-64. The x86-64 proof fetches live bytes using a candidate
-instruction mapping whose decoder correspondence remains to be established.
-These are not section 8 `equal` claims, which also require independent closure
-and target artifact validation.
+### Proofs
+
+| ID | Targets | Registered requirement |
+|---|---|---|
+| `equal` | ARM64 Linux, Windows, macOS | [ARM64 baseline](../../lean/Requirements/YamuxHeaderARM64Equal.lean) |
+| `equal` | RISC-V Linux with Zca, without Zicfilp landing pads | [RISC-V baseline](../../lean/Requirements/YamuxHeaderRISCV64Equal.lean) |
+| `equal` | x86-64 Linux, Windows, macOS | [x86-64 baseline](../../lean/Requirements/YamuxHeaderX86_64Equal.lean) |
+
+The model assumptions, loader boundary and receipt format are recorded in
+[Yamux header models](../models/yamux-header.md).
 
 ### Limits
 
+- Retires 14 instructions on ARM64 and x86-64, and 25 on RISC-V.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI

@@ -1,7 +1,11 @@
-import Proofs.YamuxHeaderARM64Ambient
-import Proofs.YamuxHeaderARM64Registers
-import Proofs.YamuxHeaderX86_64Timing
-import Proofs.YamuxHeaderRISCV64Timing
+import Proofs.YamuxHeaderARM64Equal
+import Proofs.YamuxHeaderRISCV64Equal
+import Proofs.YamuxHeaderX86_64Equal
+
+#print axioms Libp2p.YamuxHeader.frame_encode_words
+#print axioms Libp2p.YamuxHeader.ARM64.equal
+#print axioms Libp2p.YamuxHeader.RISCV64.equal
+#print axioms Libp2p.YamuxHeader.X86_64.equal
 
 #print axioms Libp2p.YamuxHeader.ARM64.invocation_concurrent_refines
 #print axioms Libp2p.YamuxHeader.ARM64.executeCall_ambient

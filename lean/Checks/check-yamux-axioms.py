@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Audit preliminary Yamux theorems; this does not establish an equal claim."""
+"""Audit the registered Yamux baseline and the supporting proof axioms."""
 import re
 import subprocess
 import sys
 
 expected = {
+    'Libp2p.YamuxHeader.frame_encode_words',
+    *(f'Libp2p.YamuxHeader.{isa}.equal' for isa in ("ARM64", "RISCV64", "X86_64")),
     *(f'Libp2p.YamuxHeader.ARM64.{name}' for name in (
         'invocation_concurrent_refines', 'executeCall_ambient', 'callTrace_public', 'instructions_timingSafe', 'invocation_disjoint_schedule', 'trace_eq', 'invocation_refines', 'executeCall_preserves_register', 'executeCall_auxiliary_state')),
     *(f'Libp2p.YamuxHeader.X86_64.{name}' for name in (

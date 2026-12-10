@@ -1,5 +1,5 @@
-# Preliminary ISA and reference lemmas only. This does not claim section 8 equal.
-name: lean preliminary yamux header
+# Lean regression build for the Yamux reference and target theorems.
+name: lean yamux header
 on:
   push:
   pull_request:
@@ -24,9 +24,9 @@ jobs:
         with:
           auto-config: false
           build: true
-          build-args: Proofs.YamuxHeaderARM64Ambient Proofs.YamuxHeaderARM64Registers Proofs.YamuxHeaderX86_64Timing Proofs.YamuxHeaderRISCV64Timing
+          build-args: Proofs.YamuxHeaderARM64Equal Proofs.YamuxHeaderX86_64Equal Proofs.YamuxHeaderRISCV64Equal
           test: false
           leanchecker: true
-          leanchecker-args: Proofs.YamuxHeaderARM64Ambient Proofs.YamuxHeaderARM64Registers Proofs.YamuxHeaderX86_64Timing Proofs.YamuxHeaderRISCV64Timing
-      - name: Audit preliminary theorem axioms
+          leanchecker-args: Proofs.YamuxHeaderARM64Equal Proofs.YamuxHeaderX86_64Equal Proofs.YamuxHeaderRISCV64Equal
+      - name: Audit theorem axioms
         run: python3 -I lean/Checks/check-yamux-axioms.py
