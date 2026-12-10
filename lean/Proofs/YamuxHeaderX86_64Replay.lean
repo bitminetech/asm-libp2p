@@ -45,4 +45,74 @@ theorem replayPrefix {base : BitVec 64} {s : Cpu} {n : Nat}
 
 theorem executePrefix_complete (s : Cpu) : executePrefix s 14 = executeCall s := by rfl
 
+/-- Every pre-return instruction advances to the next indexed site. -/
+theorem step_ready (base : BitVec 64) (s : Cpu) (k : Nat) (bound : k < 13)
+    (running : s.ms = none) (pc : s.rip = base + BitVec.ofNat 64 (offsets[k]?.getD 0)) :
+    let t := step (instructions[k]?.getD ⟨.ret, 1⟩) s
+    t.ms = none ∧ t.rip = base + BitVec.ofNat 64 (offsets[k+1]?.getD 0) := by
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst k
+  · have effect := load_r9_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := load_r10_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := load_r11_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := load_rcx_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := store_version_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := store_type_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := rotate_flags_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := store_flags_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := bswap_id_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := store_id_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := bswap_length_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := store_length_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+  · have effect := zero_effect s running
+    simpa [instructions, offsets, pc, BitVec.add_assoc] using And.intro effect.2.2.2 effect.2.1
+
+/-- The x86 program counter reaches every pre-return site in order. -/
+theorem all_ready {base : BitVec 64} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base) : PrefixReady base s 14 := by
+  intro k
+  induction k with
+  | zero =>
+    intro _
+    simpa [executePrefix, offsets] using And.intro running pc
+  | succ k ih =>
+    intro bound
+    have prior := ih (by omega)
+    have next := step_ready base (executePrefix s k) k (by omega) prior.1 prior.2
+    simpa only [executePrefix] using next
+
+/-- The indexed x86 model fetches the complete decoded call from its program. -/
+theorem executeCall_runP {base : BitVec 64} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base) :
+    runP (program base) 14 s = executeCall s := by
+  rw [replayPrefix (by omega) (all_ready running pc), executePrefix_complete]
+
+/-- The indexed x86 execution refines the EthLib adapter. The indexed program
+is candidate-defined and still requires an independent byte-decoder binding. -/
+theorem indexed_invocation_refines {base : BitVec 64} {s : Cpu}
+    (running : s.ms = none) (pc : s.rip = base)
+    (target : canonical ((outputMemory s).readSize .q s.regs.rsp) = true) :
+    let t := runP (program base) 14 s
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = (outputMemory s).readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = writeBytes s.mem s.regs.r8
+      ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec) := by
+  rw [executeCall_runP running pc]
+  exact invocation_refines s running target
+
 end Libp2p.YamuxHeader.X86_64
