@@ -767,4 +767,235 @@ theorem load_3_peers {p : Placement} {s : Machine} {base address : Address}
   have input := mappedBytes_peers p s address 8 writes (fun w h => (safe w h).input address loan)
   simpa only [input, writeAdvanced_peers_commute] using result.1
 
+theorem store_5_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 5))
+    (known : (prepared base 5 s).regs.get? .x5 = some value)
+    (pointer : (prepared base 5 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 1#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 5]
+      (applyPeerWrites (put (patchByte (prepared base 5 s) (p.physical (out + 1#64)) (value.truncate 8))
+        .PC (sequentialTarget base 5)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_5 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 1#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_7_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 7))
+    (known : (prepared base 7 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 7 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 2#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 7]
+      (applyPeerWrites (put (patchByte (prepared base 7 s) (p.physical (out + 2#64)) (value.truncate 8))
+        .PC (sequentialTarget base 7)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_7 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 2#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_8_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 8))
+    (known : (prepared base 8 s).regs.get? .x6 = some value)
+    (pointer : (prepared base 8 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 3#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 8]
+      (applyPeerWrites (put (patchByte (prepared base 8 s) (p.physical (out + 3#64)) (value.truncate 8))
+        .PC (sequentialTarget base 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_8 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 3#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_10_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 10))
+    (known : (prepared base 10 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 10 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 4#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 10]
+      (applyPeerWrites (put (patchByte (prepared base 10 s) (p.physical (out + 4#64)) (value.truncate 8))
+        .PC (sequentialTarget base 10)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_10 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 4#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_12_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 12))
+    (known : (prepared base 12 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 12 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 5#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 12]
+      (applyPeerWrites (put (patchByte (prepared base 12 s) (p.physical (out + 5#64)) (value.truncate 8))
+        .PC (sequentialTarget base 12)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_12 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 5#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_14_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 14))
+    (known : (prepared base 14 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 14 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 6#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 14]
+      (applyPeerWrites (put (patchByte (prepared base 14 s) (p.physical (out + 6#64)) (value.truncate 8))
+        .PC (sequentialTarget base 14)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_14 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 6#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_15_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 15))
+    (known : (prepared base 15 s).regs.get? .x7 = some value)
+    (pointer : (prepared base 15 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 7#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 15]
+      (applyPeerWrites (put (patchByte (prepared base 15 s) (p.physical (out + 7#64)) (value.truncate 8))
+        .PC (sequentialTarget base 15)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_15 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 7#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_17_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 17))
+    (known : (prepared base 17 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 17 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 8#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 17]
+      (applyPeerWrites (put (patchByte (prepared base 17 s) (p.physical (out + 8#64)) (value.truncate 8))
+        .PC (sequentialTarget base 17)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_17 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 8#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_19_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 19))
+    (known : (prepared base 19 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 19 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 9#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 19]
+      (applyPeerWrites (put (patchByte (prepared base 19 s) (p.physical (out + 9#64)) (value.truncate 8))
+        .PC (sequentialTarget base 19)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_19 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 9#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_21_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 21))
+    (known : (prepared base 21 s).regs.get? .x29 = some value)
+    (pointer : (prepared base 21 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 10#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 21]
+      (applyPeerWrites (put (patchByte (prepared base 21 s) (p.physical (out + 10#64)) (value.truncate 8))
+        .PC (sequentialTarget base 21)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_21 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 10#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
+theorem store_22_peers {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : BitVec 64)
+    (pc : s.regs.get? .PC = some (sitePC base 22))
+    (known : (prepared base 22 s).regs.get? .x28 = some value)
+    (pointer : (prepared base 22 s).regs.get? .x14 = some out)
+    (inside : output.Contains (out + 11#64)) :
+    Replay base (applyPeerWrites s writes) [siteAt 22]
+      (applyPeerWrites (put (patchByte (prepared base 22 s) (p.physical (out + 11#64)) (value.truncate 8))
+        .PC (sequentialTarget base 22)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).store_22 (boundary.rebase stable)
+    valid image even value (by simpa [apply_peers_registers] using pc)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using known)
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer) inside
+  have apart : ∀ w ∈ writes, w.1 ≠ p.physical (out + 11#64) := fun w h => (safe w h).output _ inside
+  simpa only [prepared_peers_commute, patchByte_peers_commute _ _ _ _ apart, put_peers_commute] using result.1
+
 end Libp2p.YamuxHeader.RISCV64
