@@ -258,4 +258,73 @@ theorem Frame.zero {p : Placement} {s t : Machine} {base : Address}
   exact ⟨zero_fetched (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc word lower higher,
     ((frame.prepared base 8).put .x10 _ rfl).put .PC _ rfl⟩
 
+theorem Frame.store {p : Placement} {s t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 7)) (known : t.regs.get? .x6 = some value)
+    (aligned : address.toNat % 8 = 0) (inside : Span output address 8)
+    (pointer : (Libp2p.VarintLength.RISCV64.prepared base 7 t).regs.get? .x11 = some address) :
+    Replay base t [observe base (siteAt 7) t]
+      (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.patchWord (Libp2p.VarintLength.RISCV64.prepared base 7 t) (p.physical address) value) .PC (sequentialTarget base 7)) ∧
+    Frame p output s
+      (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.patchWord (Libp2p.VarintLength.RISCV64.prepared base 7 t) (p.physical address) value) .PC (sequentialTarget base 7)) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 7
+  have grant := frame.prepared_write_grant boundary 7 address inside aligned
+  refine ⟨store_from_RAM value (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ pc known
+    word lower higher grant aligned pointer, ?_⟩
+  exact (((frame.prepared base 7).patchWord boundary address value inside).put .PC _ rfl)
+
+theorem Frame.branch {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 3)) (known : t.regs.get? .x5 = some value)
+    (threshold : t.regs.get? .x7 = some 128#64)
+    (aligned : Sail.BitVec.access (sitePC base 3 + 12#64) 0 = 0#1) :
+    let target := if value.toNat < 128 then sitePC base 3 + 12#64 else sequentialTarget base 3
+    let q := Libp2p.VarintLength.RISCV64.prepared base 3 t
+    let written := if value.toNat < 128 then Libp2p.VarintLength.RISCV64.put q .nextPC target else q
+    Replay base t [observe base (siteAt 3) t] (Libp2p.VarintLength.RISCV64.put written .PC target) ∧ Frame p output s (Libp2p.VarintLength.RISCV64.put written .PC target) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compQ, landingQ⟩ := boundary.profile _ (frame.prepared base 3).stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 3
+  refine ⟨branch_fetched value (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ ⟨compQ, landingQ⟩
+    pc known threshold aligned word lower higher, ?_⟩
+  by_cases done : value.toNat < 128
+  · simp only [done, if_true]
+    exact (((frame.prepared base 3).put .nextPC _ rfl).put .PC _ rfl)
+  · simp only [done, if_false]
+    exact ((frame.prepared base 3).put .PC _ rfl)
+
+theorem Frame.back {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 6))
+    (aligned : Sail.BitVec.access (sitePC base 6 - 10#64) 0 = 0#1) :
+    let target := sitePC base 6 - 10#64
+    let written := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.prepared base 6 t) .nextPC target
+    Replay base t [observe base (siteAt 6) t] (Libp2p.VarintLength.RISCV64.put written .PC target) ∧ Frame p output s (Libp2p.VarintLength.RISCV64.put written .PC target) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compQ, landingQ⟩ := boundary.profile _ (frame.prepared base 6).stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 6
+  exact ⟨back_fetched (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ ⟨compQ, landingQ⟩
+    pc aligned word lower higher, ((frame.prepared base 6).put .nextPC _ rfl).put .PC _ rfl⟩
+
+theorem Frame.return_ {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (target : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 9)) (link : t.regs.get? .x1 = some target)
+    (aligned : Sail.BitVec.access target 0 = 0#1) :
+    Replay base t [observe base (siteAt 9) t] (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.prepared base 9 t) .nextPC target) .PC target) ∧
+    Frame p output s (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.prepared base 9 t) .nextPC target) .PC target) := by
+  obtain ⟨comp, landing⟩ := boundary.profile t frame.stable
+  obtain ⟨compQ, landingQ⟩ := boundary.profile _ (frame.prepared base 9).stable
+  obtain ⟨word, lower, higher⟩ := frame.site_grants boundary valid 9
+  exact ⟨return_fetched target (frame.image_preserved boundary loaded) even ⟨comp, landing⟩ ⟨compQ, landingQ⟩
+    pc link aligned word lower higher, ((frame.prepared base 9).put .nextPC _ rfl).put .PC _ rfl⟩
+
 end Libp2p.VarintLength.RISCV64
