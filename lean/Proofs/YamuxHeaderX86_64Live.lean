@@ -232,6 +232,20 @@ theorem live_invocation_frame {base : Val} {s : Cpu}
     have h := indexed_memory_frame a running pc valid outside
     simpa only [executeCall_runP running pc] using h
 
+/-- The fetch-and-step relation is deterministic for a fixed code base. -/
+theorem live_retires_deterministic {base : Val} {n : Nat} {s t u : Cpu}
+    (h : LiveRetires base n s t) (h' : LiveRetires base n s u) : t = u := by
+  induction h generalizing u with
+  | zero => cases h'; rfl
+  | @next n s t inst prior running fetched ih =>
+    cases h' with
+    | next inst' prior' running' fetched' =>
+      have same := ih prior'
+      subst same
+      have eqInst : inst = inst' := Option.some.inj (fetched.symm.trans fetched')
+      subst eqInst
+      rfl
+
 /-- At every fetched boundary, the modeled instruction address depends only
 on the public code base, even when the input values differ. This statement
 covers control flow; data-access traces require a separate model. -/
