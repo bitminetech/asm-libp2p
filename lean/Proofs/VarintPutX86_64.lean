@@ -407,4 +407,61 @@ theorem enter_effect (s : Cpu) (running : s.ms = none) :
       cursor.2.1, cleared2.2.1, cleared1.2.1, loaded.2.1, cursor.2.2.2]
   simp [BitVec.add_assoc, cleared1.2.2.1, loaded.1]
 
+private theorem encoded_length_address (output length : BitVec 64) :
+    output + 8 + length - output - 8#64 = length := by
+  change output + 8#64 + length - output - 8#64 = length
+  rw [BitVec.sub_sub, BitVec.add_comm (output + 8#64) length, BitVec.add_sub_cancel]
+
+set_option maxHeartbeats 500000 in
+/-- The decoded x86-64 invocation writes the EthLib reference encoding.
+    Artifact fetch, ABI framing and full trace obligations remain separate. -/
+theorem decoded_execution_reference (s : Cpu) (running : s.ms = none)
+    (loopTarget : canonical (s.rip + 23#64) = true)
+    (exitTarget : canonical (s.rip + 50#64) = true)
+    (returnTarget :
+      let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+      let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+      let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+      canonical (((writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 bytes.length)).readSize .q s.regs.rsp) = true) :
+    let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+    let memory := (writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+      (BitVec.ofNat 64 bytes.length)
+    let t := executeLoop 9 (enter s)
+    t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      t.rip = memory.readSize .q s.regs.rsp ∧ t.ms = none := by
+  generalize he : enter s = entered
+  have effect := enter_effect s running
+  rw [he] at effect
+  obtain ⟨regs, mem, pc, status⟩ := effect
+  have enough : (entered.regs.rdx >>> (7 * 9)).toNat < 128 := by
+    rw [regs]
+    exact Libp2p.VarintPut.terminal_after_nine_shifts _
+  have loop' : canonical entered.rip = true := by rwa [pc]
+  have exit' : canonical (entered.rip + 27#64) = true := by
+    simpa [pc, BitVec.add_assoc] using exitTarget
+  have target' :
+      let bytes := Libp2p.VarintPut.machineBytes 10 entered.regs.rdx
+      canonical (((writeBytes entered.mem entered.regs.rcx bytes).writeSize .q entered.regs.rsi
+        (entered.regs.rcx + BitVec.ofNat 64 bytes.length - entered.regs.rsi - 8)).readSize .q entered.regs.rsp) = true := by
+    rw [regs, mem]
+    dsimp only
+    rw [Libp2p.VarintPut.machineBytes_eq_reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))]
+    have address := encoded_length_address s.regs.rsi
+      (BitVec.ofNat 64 ((Libp2p.VarintPut.reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))).map UInt8.toBitVec).length)
+    change s.regs.rsi + 8 + _ - s.regs.rsi - 8 = _ at address
+    rw [address]
+    exact returnTarget
+  have result := executeLoop_effect 9 entered status enough loop' exit' target'
+  rw [regs, mem] at result
+  dsimp only at result ⊢
+  rw [Libp2p.VarintPut.machineBytes_eq_reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))] at result
+  have address := encoded_length_address s.regs.rsi
+    (BitVec.ofNat 64 ((Libp2p.VarintPut.reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))).map UInt8.toBitVec).length)
+  change s.regs.rsi + 8 + _ - s.regs.rsi - 8 = _ at address
+  rw [address] at result
+  exact result
+
 end Libp2p.VarintPut.X86_64
