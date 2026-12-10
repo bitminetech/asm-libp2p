@@ -1,0 +1,16 @@
+{
+  "libp2p_varint_len": {
+    "x86_64": {
+      "instructions": "488b17 b801000000 4881fa80000000 7209 48c1ea07 48ffc0 ebee 488906 31c0 c3",
+      "relocations": []
+    },
+    "arm64": {
+      "instructions": "f9400002 d2800023 f102005f 54000083 d347fc42 91000463 17fffffc f9000023 d2800000 d65f03c0",
+      "relocations": []
+    },
+    "riscv64": {
+      "instructions": "00053283 4305 08000393 0072e063 0072d293 0305 a001 0065b023 4501 8082",
+      "relocations": [[10, "R_RISCV_BRANCH", 22], [20, "R_RISCV_RVC_JUMP", 10]]
+    }
+  }
+}
