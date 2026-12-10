@@ -224,6 +224,176 @@ theorem body_effect (s : Cpu) (running : s.ms = none)
     simp only [BitVec.add_assoc]
     rfl
 
+private def readBytes (m : Mem) (p : Val) : Nat → List (BitVec 8)
+  | 0 => []
+  | n + 1 => m.read p :: readBytes m (p + 1) n
+
+private theorem readBytes_length (m : Mem) (p : Val) (n : Nat) :
+    (readBytes m p n).length = n := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih => simp [readBytes, ih]
+
+def entryIP (s : Cpu) : List UInt8 :=
+  (readBytes s.mem (s.regs.rdi + 16) (ipWidth (ipv6 s))).map UInt8.ofBitVec
+
+private theorem entryIP_width (s : Cpu) : (entryIP s).length = ipWidth (ipv6 s) := by
+  simp [entryIP, readBytes_length]
+
+def entryPort (s : Cpu) : UInt16 :=
+  UInt16.ofBitVec ((s.mem.readSize .q (s.regs.rdi + 8)).truncate 16)
+
+def referenceOutput (s : Cpu) : List Nat :=
+  let bytes := Multiformats.Multiaddr.toBytes
+    (address (ipv6 s) (quic s) (entryIP s) (entryPort s) (entryIP_width s))
+  bytes.length :: (List.replicate 7 0 ++ bytes ++ List.replicate (24 - bytes.length) 0)
+
+private theorem read_store_byte (m : Mem) (p q : Val) (v : BitVec 8) :
+    (m.write p v).read q = if q = p then v else m.read q := by
+  split
+  · rename_i yes
+    subst q
+    exact Mem.read_write_same _ _ _
+  · exact Mem.read_write_ne _ _ _ _ ‹_›
+
+private theorem addressEq (p a b : Val) : p + a = p + b ↔ a = b := BitVec.add_right_inj p
+
+private theorem remove_base (p n : Val) : p + n - p - 8#64 = n - 8#64 := by
+  rw [BitVec.add_comm p n, BitVec.add_sub_cancel]
+
+private theorem extract_readN (m : Mem) (p : Val) (n i : Nat) (hi : i < n) (width : i < 8) :
+    (m.readN p n).extractLsb' (8*i) 8 = m.read (p + BitVec.ofNat 64 i) := by
+  induction n generalizing p i with
+  | zero => omega
+  | succ n ih =>
+    cases i with
+    | zero =>
+      apply BitVec.eq_of_getLsbD_eq_iff.mpr
+      intro j hj
+      simp [Mem.readN, hj, show j < 64 by omega]
+    | succ i =>
+      have next := ih (p + 1) i (by omega) (by omega)
+      apply BitVec.eq_of_getLsbD_eq_iff.mpr
+      intro j hj
+      have tail := BitVec.eq_of_getLsbD_eq_iff.mp next j hj
+      have address : p + 1 + BitVec.ofNat 64 i = p + BitVec.ofNat 64 (i + 1) := by
+        rw [BitVec.ofNat_add, BitVec.add_assoc]
+        apply congrArg
+        exact BitVec.add_comm ..
+      have start : 8 * (i+1) + j - 8 = 8 * i + j := by omega
+      have below : 8 * (i+1) + j < 64 := by omega
+      have above : ¬8 * (i+1) + j < 8 := by omega
+      have zero : (m.read p).getLsbD (8 * (i+1) + j) = false := BitVec.getLsbD_of_ge _ _ (by omega)
+      rw [address] at tail
+      have small : 8 * i + j < 64 := by omega
+      simpa [Mem.readN, hj, above, below, zero, start, small] using tail
+
+private theorem read64_byte0 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 0 8 = m.read (p + 0#64) :=
+  extract_readN m p 8 0 (by decide) (by decide)
+
+private theorem read64_byte1 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 8 8 = m.read (p + 1#64) :=
+  extract_readN m p 8 1 (by decide) (by decide)
+
+private theorem read64_byte2 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 16 8 = m.read (p + 2#64) :=
+  extract_readN m p 8 2 (by decide) (by decide)
+
+private theorem read64_byte3 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 24 8 = m.read (p + 3#64) :=
+  extract_readN m p 8 3 (by decide) (by decide)
+
+private theorem read64_byte4 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 32 8 = m.read (p + 4#64) :=
+  extract_readN m p 8 4 (by decide) (by decide)
+
+private theorem read64_byte5 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 40 8 = m.read (p + 5#64) :=
+  extract_readN m p 8 5 (by decide) (by decide)
+
+private theorem read64_byte6 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 48 8 = m.read (p + 6#64) :=
+  extract_readN m p 8 6 (by decide) (by decide)
+
+private theorem read64_byte7 (m : Mem) (p : Val) :
+    (m.readSize .q p).extractLsb' 56 8 = m.read (p + 7#64) :=
+  extract_readN m p 8 7 (by decide) (by decide)
+
+private theorem read32_byte0 (m : Mem) (p : Val) :
+    (((m.readSize .q p) &&& 4294967295#64).extractLsb' 0 8) = m.read (p + 0#64) := by
+  have mask (x : Val) : (x &&& 4294967295#64).extractLsb' 0 8 = x.extractLsb' 0 8 := by
+    bv_decide
+  rw [mask]
+  exact read64_byte0 m p
+
+private theorem read32_byte1 (m : Mem) (p : Val) :
+    (((m.readSize .q p) &&& 4294967295#64).extractLsb' 8 8) = m.read (p + 1#64) := by
+  have mask (x : Val) : (x &&& 4294967295#64).extractLsb' 8 8 = x.extractLsb' 8 8 := by
+    bv_decide
+  rw [mask]
+  exact read64_byte1 m p
+
+private theorem read32_byte2 (m : Mem) (p : Val) :
+    (((m.readSize .q p) &&& 4294967295#64).extractLsb' 16 8) = m.read (p + 2#64) := by
+  have mask (x : Val) : (x &&& 4294967295#64).extractLsb' 16 8 = x.extractLsb' 16 8 := by
+    bv_decide
+  rw [mask]
+  exact read64_byte2 m p
+
+private theorem read32_byte3 (m : Mem) (p : Val) :
+    (((m.readSize .q p) &&& 4294967295#64).extractLsb' 24 8) = m.read (p + 3#64) := by
+  have mask (x : Val) : (x &&& 4294967295#64).extractLsb' 24 8 = x.extractLsb' 24 8 := by
+    bv_decide
+  rw [mask]
+  exact read64_byte3 m p
+
+private theorem port_hi_matches (p : BitVec 64) :
+    ((p >>> 8).truncate 8).toNat = ((UInt16.ofBitVec (p.truncate 16) >>> 8).toUInt8).toNat := by
+  apply congrArg BitVec.toNat
+  change (p >>> 8).setWidth 8 = ((p.setWidth 16) >>> 8).setWidth 8
+  simp only [BitVec.setWidth_ushiftRight_eq_extractLsb]
+  rw [BitVec.extractLsb'_setWidth_of_le (by decide : 8 + 8 ≤ 16)]
+
+private theorem port_lo_matches (p : BitVec 64) :
+    (p.truncate 8).toNat = (UInt16.ofBitVec (p.truncate 16)).toUInt8.toNat := by
+  apply congrArg BitVec.toNat
+  change p.truncate 8 = (p.truncate 16).truncate 8
+  bv_decide
+
+private theorem maskNat (x : Nat) : x &&& 255 = x % 256 := Nat.and_two_pow_sub_one_eq_mod x 8
+
+private theorem lowNat (m : Mem) (p : Val) :
+    (m.readSize .q p).toNat % 256 = (m.read p).toNat := by
+  have h := congrArg BitVec.toNat (read64_byte0 m p)
+  simpa using h
+
+private theorem highNat (m : Mem) (p : Val) :
+    (m.read (p + 1#64)).toNat = ((m.readSize .q p).toNat % 65536) >>> 8 % 256 := by
+  have first := port_hi_matches (m.readSize .q p)
+  change ((m.readSize .q p >>> (8 : Nat)).setWidth 8).toNat = _ at first
+  rw [BitVec.setWidth_ushiftRight_eq_extractLsb, read64_byte1] at first
+  exact first
+
+set_option maxHeartbeats 5000000 in
+set_option maxRecDepth 4000 in
+set_option linter.unusedSimpArgs false in
+theorem body_bytes (s : Cpu) :
+    (readBytes (bodyMemory s) s.regs.rdx 32).map BitVec.toNat = referenceOutput s := by
+  unfold referenceOutput
+  rw [← wire_eq_toBytes]
+  cases hv : ipv6 s <;> cases hq : quic s <;>
+    simp [bodyMemory, clear, ipMem, transportMem, portMem, endMem, entryIP, entryPort,
+      ipWidth, portBytes, wire, hv, hq, readBytes, Mem.writeSize, Mem.writeN, Size.bytes,
+      read_store_byte, BitVec.add_assoc, BitVec.reduceAdd, BitVec.reduceSub, addressEq,
+      remove_base, Value.trunc, Size.mask, BitVec.setWidth_ushiftRight_eq_extractLsb,
+      port_hi_matches, port_lo_matches,
+      read64_byte0, read64_byte1, read64_byte2, read64_byte3,
+      read64_byte4, read64_byte5, read64_byte6, read64_byte7,
+      read32_byte0, read32_byte1, read32_byte2, read32_byte3, maskNat, lowNat, highNat,
+      Nat.mod_eq_of_lt (BitVec.isLt (_ : BitVec 8))]
+  all_goals simpa only [BitVec.add_assoc, BitVec.reduceAdd] using highNat s.mem (s.regs.rdi + 8#64)
+
 private theorem frame_write (m : Mem) (out a v : Val) (sz : Size) (off : Nat)
     (bound : off + sz.bytes ≤ 32)
     (apart : ∀ j < 32, a ≠ out + BitVec.ofNat 64 j) :
@@ -312,6 +482,58 @@ theorem decoded_return (s : Cpu) (running : s.ms = none)
     (step ⟨.ret, 1⟩ f).mem = bodyMemory s ∧ (step ⟨.ret, 1⟩ f).ms = none
   exact ⟨pc.trans saved, by rw [regs]; exact status, by rw [regs, stack], retMem.trans mem, retActive⟩
 
+/-- Each executed instruction is decoded from the current loaded image. -/
+inductive FetchTrace (base : Val) : List Nat → Cpu → Cpu → Prop where
+  | done (s : Cpu) : FetchTrace base [] s s
+  | next {i : Nat} {rest : List Nat} {s final : Cpu}
+      (within : i < offsets.length)
+      (running : s.ms = none)
+      (pc : s.rip = base + BitVec.ofNat 64 offsets[i])
+      (loaded : ImageLoaded base s.mem)
+      (tail : FetchTrace base rest (step instructions[i]! s) final) :
+      FetchTrace base (i :: rest) s final
+
+def StepFrom (base : Val) (s t : Cpu) : Prop :=
+  s.ms = none ∧ ∃ inst, fetch base s = some inst ∧ t = step inst s
+
+inductive FirstReturn (base target : Val) : Nat → Cpu → Cpu → Prop where
+  | done (s : Cpu) (returned : s.rip = target) : FirstReturn base target 0 s s
+  | next {n : Nat} {s t final : Cpu}
+      (inside : s.rip ≠ target) (step : StepFrom base s t)
+      (tail : FirstReturn base target n t final) : FirstReturn base target (n + 1) s final
+
+theorem FetchTrace.firstReturn {base target : Val} {sites : List Nat} {s final : Cpu}
+    (trace : FetchTrace base sites s final)
+    (separate : ∀ i (hi : i < offsets.length), base + BitVec.ofNat 64 offsets[i] ≠ target)
+    (returned : final.rip = target) : FirstReturn base target sites.length s final := by
+  induction trace with
+  | done => exact .done _ returned
+  | next hit running pc loaded _ ih =>
+    exact .next (pc ▸ separate _ hit) ⟨running, _, fetch_site _ _ _ hit loaded pc, rfl⟩ (ih returned)
+
+theorem FetchTrace.result {base : Val} {sites : List Nat} {s final : Cpu}
+    (trace : FetchTrace base sites s final) : final = run sites s := by
+  induction trace with
+  | done => rfl
+  | next _ _ _ _ _ ih => exact ih
+
+def CodeSeparate (base out : Val) : Prop :=
+  ∀ i < image.length, ∀ j < 32, base + BitVec.ofNat 64 i ≠ out + BitVec.ofNat 64 j
+
+private theorem image_after_write (m : Mem) (base out : Val) (v : Val) (sz : Size) (off : Nat)
+    (fits : off + sz.bytes ≤ 32) (apart : CodeSeparate base out) :
+    ImageLoaded base (m.writeSize sz (out + BitVec.ofNat 64 off) v) ↔ ImageLoaded base m := by
+  unfold ImageLoaded memoryImage
+  have preserved :
+      (List.range image.length).map (fun i =>
+        UInt8.ofBitVec ((m.writeSize sz (out + BitVec.ofNat 64 off) v).read (base + BitVec.ofNat 64 i))) =
+      (List.range image.length).map (fun i => UInt8.ofBitVec (m.read (base + BitVec.ofNat 64 i))) := by
+    apply List.map_congr_left
+    intro i hi
+    rw [frame_write _ _ _ _ _ _ fits (apart i (List.mem_range.mp hi))]
+  rw [preserved]
+
 #print axioms decoded_return
+#print axioms body_bytes
 
 end Libp2p.Observed.X86_64

@@ -540,12 +540,41 @@ def expectedMem (s : State) : Memory :=
 private theorem remove_base (p n : BitVec 64) : p + n - p - 8#64 = n - 8#64 := by
   rw [BitVec.add_comm p n, BitVec.add_sub_cancel]
 
+private theorem writeReg64_read_other (s : State) (r q : Reg) (v : BitVec 64) (apart : r ≠ q) :
+    (s.writeReg64 r v).readReg64 q = s.readReg64 q := by
+  cases r <;> cases q <;> simp_all [State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+  case gpr.gpr a b =>
+    by_cases ha : a = 31#5 <;> by_cases hb : b = 31#5 <;> simp [ha, hb, Ne.symm apart]
+
+private theorem setMem_readReg64 (s : State) (m : Memory) (q : Reg) :
+    (s.setMem m).readReg64 q = s.readReg64 q := by
+  cases q <;> rfl
+
+private theorem setPState_readReg64 (s : State) (p : PState) (q : Reg) :
+    (s.setPState p).readReg64 q = s.readReg64 q := by
+  cases q <;> rfl
+
+private theorem advancePC_readReg64 (s : State) (q : Reg) :
+    s.advancePC.readReg64 q = s.readReg64 q := by
+  cases q <;> rfl
+
+private theorem setPC_readReg64 (s : State) (pc : BitVec 64) (q : Reg) :
+    (s.setPC pc).readReg64 q = s.readReg64 q := by
+  cases q <;> rfl
+
+def ambient (s : State) : State :=
+  { s with regs := RegFile.empty, pc := 0, pstate := PState.zero, mem := Memory.empty }
+
+def clobbered : List Reg := [.x0, .x2, .x3, .x4, .x5, .x6, .x7, .x8, .x9]
+
 set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 1000000 in
 theorem replay_effect (base : BitVec 64) (s : State) (read : Readable s) (write : Writable s) :
     let final := run base (path (ipv6 s) (quic s)) s
     final.mem = expectedMem s ∧ final.pc = s.readReg64 .lr ∧ final.readReg64 .x0 = 0 ∧
-    final.sp = s.sp ∧ final.status = s.status := by
+    final.sp = s.sp ∧ final.status = s.status ∧
+    (∀ r, r ∉ clobbered → final.readReg64 r = s.readReg64 r) ∧
+    ambient final = ambient s := by
   have w0 := write 0 8 (by decide)
   have w8 := write 8 1 (by decide)
   have w9a := write 9 4 (by decide)
@@ -576,6 +605,24 @@ theorem replay_effect (base : BitVec 64) (s : State) (read : Readable s) (write 
     Reg.x6, Reg.x7, Reg.x8, Reg.x9, write8_canWrite, write32_canWrite, write64_canWrite,
     BitVec.add_assoc, remove_base, ipv6Test, quicTest] at *
   all_goals simp_all [remove_base]
+  all_goals
+    constructor
+    · intro r preserved
+      have apart (q : Reg) (hq : q ∈ clobbered) : q ≠ r := by
+        intro eq
+        subst q
+        exact preserved hq
+      simp (config := {failIfUnchanged := false}) only [setPC_readReg64, setMem_readReg64, setPState_readReg64, advancePC_readReg64,
+        writeReg64_read_other _ .x4 r _ (apart .x4 (by simp [clobbered])),
+        writeReg64_read_other _ .x5 r _ (apart .x5 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 0#5) r _ (apart .x0 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 2#5) r _ (apart .x2 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 3#5) r _ (apart .x3 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 6#5) r _ (apart .x6 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 7#5) r _ (apart .x7 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 8#5) r _ (apart .x8 (by simp [clobbered])),
+        writeReg64_read_other _ (.gpr 9#5) r _ (apart .x9 (by simp [clobbered]))]
+    · rfl
 
 private theorem read_store_byte (m : Memory) (p q : BitVec 64) (v : BitVec 8) :
     (m.write8 p v).read8 q = if q = p then v else m.read8 q := by
@@ -1411,11 +1458,13 @@ theorem baseline (base : BitVec 64) (s : State) (read : Readable s)
       final.readReg64 .x0 = 0 ∧
       (final.mem.readBytes (s.readReg64 .x2) 32).map BitVec.toNat = referenceOutput s ∧
       (∀ a, (∀ i < 32, a ≠ s.readReg64 .x2 + BitVec.ofNat 64 i) →
-        final.mem.cells a = s.mem.cells a) := by
+        final.mem.cells a = s.mem.cells a) ∧
+      (∀ r, r ∉ clobbered → final.readReg64 r = s.readReg64 r) ∧
+      ambient final = ambient s := by
   let final := run base (path (ipv6 s) (quic s)) s
   have trace := fetched_replay base s read loaded running entry write
-  obtain ⟨mem, pc, value, sp, status⟩ := replay_effect base s read write
-  refine ⟨final, fetchTrace_until_return trace returnSeparate, pc, status.trans running, sp, value, ?_, ?_⟩
+  obtain ⟨mem, pc, value, sp, status, saved, context⟩ := replay_effect base s read write
+  refine ⟨final, fetchTrace_until_return trace returnSeparate, pc, status.trans running, sp, value, ?_, ?_, saved, context⟩
   · rw [show final.mem = expectedMem s from mem]
     exact expected_bytes s
   · intro a apart

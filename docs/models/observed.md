@@ -20,14 +20,16 @@ wire format](../reference/identify.md#function-libp2p_observed).
   [ARM64 proof](../../lean/Proofs/ObservedARM64.lean).
   The proof fetches the inspected image through the pinned ARM64 model and
   proves the first return, equality of all 32 result bytes, and the memory
-  frame outside those bytes. Its entry
+  frame outside those bytes and preservation of registers outside the declared
+  clobber list. Its entry
   assumptions include executable image bytes, readable inputs, a writable
   output, and a return address outside the function.
 - [x86-64 model](../../lean/Models/ObservedX86_64.lean) and
   [x86-64 proof](../../lean/Proofs/ObservedX86_64.lean).
   The model checks the finite instruction decoder against the inspected image.
   The current execution proof covers all decoded paths, return through the
-  saved stack word, status, and memory outside the output. It assumes canonical
+  saved stack word, status, all 32 reference output bytes, and memory outside
+  the output. It assumes canonical
   branch targets and a return word disjoint from the output.
 - [RISC-V model](../../lean/Models/ObservedRISCV64.lean). The model connects the
   linked byte encodings to the pinned Sail decoder. RISC-V execution refinement
