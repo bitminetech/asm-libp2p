@@ -257,4 +257,12 @@ theorem execute_store_byte_from_RAM {s : Machine} {address physical word : Addre
   apply execute_store_byte s _ src word read
   exact output_byte_vmem_from_RAM ram pointer (by simp)
 
+theorem read_x10 (s : Machine) (value : BitVec 64) (known : s.regs.get? .x10 = some value) :
+    (rX_bits (.Regidx 10)).run s = .ok value s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 value known]
+
+theorem read_x12 (s : Machine) (value : BitVec 64) (known : s.regs.get? .x12 = some value) :
+    (rX_bits (.Regidx 12)).run s = .ok value s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 value known]
+
 end Libp2p.VarintPut.RISCV64

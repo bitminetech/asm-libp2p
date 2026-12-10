@@ -55,3 +55,4 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.Frame.loop_jump
 #print axioms Libp2p.VarintPut.RISCV64.Frame.return_
 #print axioms Libp2p.VarintPut.RISCV64.Frame.setup
+#print axioms Libp2p.VarintPut.RISCV64.Frame.continued_iteration

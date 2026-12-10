@@ -676,4 +676,166 @@ theorem Frame.setup {p : Placement} {s : Machine} {base input out : Address}
       writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), out3]
   exact ⟨r0.trans (r3.trans r4), f4, pc5, v5, cursor5, threshold5, output5⟩
 
+def advanceOnly (base : Address) (index : Fin 18) (s : Machine) : Machine :=
+  put (prepared base index s) .PC (sequentialTarget base index)
+
+def byteState (base : Address) (index : Fin 18) (s : Machine) (physical : Address) (value : BitVec 8) : Machine :=
+  put (patchByte (prepared base index s) physical value) .PC (sequentialTarget base index)
+
+theorem advanceOnly_read (base : Address) (index : Fin 18) (s : Machine) (q : Register)
+    (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (advanceOnly base index s).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (prepared base index s) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, prepared_read_other _ _ _ _ notNext]
+
+theorem advanceOnly_pc (base : Address) (index : Fin 18) (s : Machine) :
+    (advanceOnly base index s).regs.get? .PC = some (sequentialTarget base index) := read_put _ .PC _
+
+theorem byteState_read (base : Address) (index : Fin 18) (s : Machine) (physical : Address) (value : BitVec 8)
+    (q : Register) (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (byteState base index s physical value).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (patchByte (prepared base index s) physical value) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC]
+  exact prepared_read_other _ _ _ _ notNext
+
+theorem byteState_pc (base : Address) (index : Fin 18) (s : Machine) (physical : Address) (value : BitVec 8) :
+    (byteState base index s physical value).regs.get? .PC = some (sequentialTarget base index) := read_put _ .PC _
+
+/-- A continuing iteration fetches the branch, continuation bit, and byte store. -/
+theorem Frame.continued_store_prefix {p : Placement} {s t : Machine} {base cursor value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (more : 128 ≤ value.toNat)
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) (inside : output.Contains cursor) :
+    let one := advanceOnly base 5 t
+    let two := writeAdvanced base 6 one .x10 (value ||| 128#64)
+    let three := byteState base 7 two (p.physical cursor) ((value ||| 128#64).truncate 8)
+    Replay base t [siteAt 5, siteAt 6, siteAt 7] three ∧ Frame p output s three ∧
+      three.regs.get? .PC = some (sitePC base 8) ∧ three.regs.get? .x12 = some value ∧
+      three.regs.get? .x13 = some cursor ∧ three.regs.get? .x14 = some 128#64 := by
+  dsimp only
+  let one := advanceOnly base 5 t
+  let two := writeAdvanced base 6 one .x10 (value ||| 128#64)
+  let three := byteState base 7 two (p.physical cursor) ((value ||| 128#64).truncate 8)
+  have vq : (Libp2p.VarintPut.RISCV64.prepared base 5 t).regs.get? .x12 = some value := by
+    rw [prepared_read_other _ _ _ _ (by decide), atValue]
+  have tq : (Libp2p.VarintPut.RISCV64.prepared base 5 t).regs.get? .x14 = some 128#64 := by
+    rw [prepared_read_other _ _ _ _ (by decide), atThreshold]
+  have branch := frame.branch boundary valid loaded even pc value vq tq
+  have notLast : ¬ value.toNat < 128 := by omega
+  have first : Replay base t [siteAt 5] one ∧ Frame p output s one := by
+    simpa [notLast, one, advanceOnly] using branch
+  have pc6 : one.regs.get? .PC = some (sitePC base 6) := by
+    have h := advanceOnly_pc base 5 t
+    simpa [one, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have v6 : (Libp2p.VarintPut.RISCV64.prepared base 6 one).regs.get? .x12 = some value := by
+    rw [prepared_read_other _ _ _ _ (by decide), advanceOnly_read _ _ _ _ (by decide) (by decide), atValue]
+  obtain ⟨r6, f6⟩ := first.2.continue_byte boundary valid loaded even pc6 value v6
+  have pc7 : two.regs.get? .PC = some (sitePC base 7) := by
+    have h := writeAdvanced_pc base 6 one .x10 (value ||| 128#64)
+    simpa [two, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have cursor7 : (Libp2p.VarintPut.RISCV64.prepared base 7 two).regs.get? .x13 = some cursor := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      advanceOnly_read _ _ _ _ (by decide) (by decide), atCursor]
+  have x10 : (Libp2p.VarintPut.RISCV64.prepared base 7 two).regs.get? .x10 = some (value ||| 128#64) := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  have read := read_x10 _ _ x10
+  obtain ⟨r7, f7⟩ := f6.store_continued boundary valid loaded even pc7 cursor7 read inside
+  have pc8 : three.regs.get? .PC = some (sitePC base 8) := by
+    have h := byteState_pc base 7 two (p.physical cursor) ((value ||| 128#64).truncate 8)
+    simpa [three, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have v8 : three.regs.get? .x12 = some value := by
+    rw [byteState_read _ _ _ _ _ _ (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      advanceOnly_read _ _ _ _ (by decide) (by decide), atValue]
+  have cursor8 : three.regs.get? .x13 = some cursor := by
+    rw [byteState_read _ _ _ _ _ _ (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      advanceOnly_read _ _ _ _ (by decide) (by decide), atCursor]
+  have thresh8 : three.regs.get? .x14 = some 128#64 := by
+    rw [byteState_read _ _ _ _ _ _ (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      advanceOnly_read _ _ _ _ (by decide) (by decide), atThreshold]
+  exact ⟨first.1.trans (r6.trans r7), f7, pc8, v8, cursor8, thresh8⟩
+
+def jumpState (base : Address) (s : Machine) : Machine :=
+  put (put (prepared base 10 s) .nextPC (sitePC base 5)) .PC (sitePC base 5)
+
+theorem jumpState_read (base : Address) (s : Machine) (q : Register)
+    (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (jumpState base s).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put (prepared base 10 s) .nextPC _) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ notNext,
+    prepared_read_other _ _ _ _ notNext]
+
+theorem jumpState_pc (base : Address) (s : Machine) :
+    (jumpState base s).regs.get? .PC = some (sitePC base 5) := read_put _ .PC _
+
+/-- A continuation advances the cursor, shifts the value, and jumps back. -/
+theorem Frame.continued_suffix {p : Placement} {s t : Machine} {base cursor value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 8))
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) :
+    let one := writeAdvanced base 8 t .x13 (cursor + 1#64)
+    let two := writeAdvanced base 9 one .x12 (value >>> 7)
+    let three := jumpState base two
+    Replay base t [siteAt 8, siteAt 9, siteAt 10] three ∧ Frame p output s three ∧
+      three.regs.get? .PC = some (sitePC base 5) ∧ three.regs.get? .x12 = some (value >>> 7) ∧
+      three.regs.get? .x13 = some (cursor + 1#64) ∧ three.regs.get? .x14 = some 128#64 ∧
+      three.mem = t.mem := by
+  dsimp only
+  let one := writeAdvanced base 8 t .x13 (cursor + 1#64)
+  let two := writeAdvanced base 9 one .x12 (value >>> 7)
+  let three := jumpState base two
+  have cursorQ : (Libp2p.VarintPut.RISCV64.prepared base 8 t).regs.get? .x13 = some cursor := by
+    rw [prepared_read_other _ _ _ _ (by decide), atCursor]
+  obtain ⟨r8, f8⟩ := frame.increment_continued boundary valid loaded even pc cursor cursorQ
+  have pc9 : one.regs.get? .PC = some (sitePC base 9) := by
+    have h := writeAdvanced_pc base 8 t .x13 (cursor + 1#64)
+    simpa [one, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have valueQ : (Libp2p.VarintPut.RISCV64.prepared base 9 one).regs.get? .x12 = some value := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atValue]
+  obtain ⟨r9, f9⟩ := f8.shift boundary valid loaded even pc9 value valueQ
+  have pc10 : two.regs.get? .PC = some (sitePC base 10) := by
+    have h := writeAdvanced_pc base 9 one .x12 (value >>> 7)
+    simpa [two, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  obtain ⟨r10, f10⟩ := f9.loop_jump boundary valid loaded even pc10
+  have pc5 : three.regs.get? .PC = some (sitePC base 5) := jumpState_pc _ _
+  have value5 : three.regs.get? .x12 = some (value >>> 7) := by
+    rw [jumpState_read _ _ _ (by decide) (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  have cursor5 : three.regs.get? .x13 = some (cursor + 1#64) := by
+    rw [jumpState_read _ _ _ (by decide) (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  have threshold5 : three.regs.get? .x14 = some 128#64 := by
+    rw [jumpState_read _ _ _ (by decide) (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atThreshold]
+  exact ⟨r8.trans (r9.trans r10), f10, pc5, value5, cursor5, threshold5, rfl⟩
+
+/-- One complete continuing iteration stores one byte and returns to the loop head. -/
+theorem Frame.continued_iteration {p : Placement} {s t : Machine} {base cursor value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (more : 128 ≤ value.toNat)
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) (inside : output.Contains cursor) :
+    ∃ final, Replay base t [siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10] final ∧
+      Frame p output s final ∧ final.regs.get? .PC = some (sitePC base 5) ∧
+      final.regs.get? .x12 = some (value >>> 7) ∧ final.regs.get? .x13 = some (cursor + 1#64) ∧
+      final.regs.get? .x14 = some 128#64 ∧
+      final.mem = (patchByte t (p.physical cursor) ((value ||| 128#64).truncate 8)).mem := by
+  let one := advanceOnly base 5 t
+  let two := writeAdvanced base 6 one .x10 (value ||| 128#64)
+  let three := byteState base 7 two (p.physical cursor) ((value ||| 128#64).truncate 8)
+  obtain ⟨r1, f1, pc1, v1, c1, t1⟩ := frame.continued_store_prefix boundary valid loaded even pc more
+    atValue atCursor atThreshold inside
+  obtain ⟨r2, f2, pc2, v2, c2, t2, mem2⟩ := f1.continued_suffix boundary valid loaded even pc1 v1 c1 t1
+  refine ⟨_, r1.trans r2, f2, pc2, v2, c2, t2, ?_⟩
+  exact mem2
+
 end Libp2p.VarintPut.RISCV64
