@@ -468,38 +468,84 @@ Writes a 12-byte yamux header.
 ### Signature
 
 ```
-libp2p_yamux_header(dst, type, flags, id, length) -> dst + 12
+libp2p_yamux_header(type, flags, id, length) -> status
+Outputs: header
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 12 bytes |
 | `type` | input | u64 |
 | `flags` | input | u64 |
 | `id` | input | u64 |
 | `length` | input | u64 |
+| `header` | output | fixed 12-byte buffer |
+
+### Caller must
+
+- Provide independently valid, 8-byte-aligned readable input buffers of
+  8 bytes each, and a writable, 8-byte-aligned 12-byte output buffer. The
+  output is disjoint from inputs, code and the callee's stack. Inputs may
+  overlap each other. All buffers remain valid throughout the call.
+- Pass input and output pointers in the ISA's core calling convention, keep
+  the stack aligned, and provide a valid return address outside the helper's instruction interval. The caller and loader establish this boundary.
+  The seven in-repository `YAMUX_HEADER_CALL` sites resume in their callers.
+  `tests/runner/check_yamux_linked_images.py` checks the helper interval and
+  all seven direct-call continuations in each final Linux, Windows, and
+  native macOS runner. The loader must preserve the relative placement of
+  caller and helper. Each other linked artifact or caller establishes the
+  same condition for its own boundary.
+- Prevent concurrent access that conflicts with the destination writes.
 
 ### Function does
 
-- Writes version 0, the type, the 16-bit flags, the 32-bit ID and the 32-bit length, big endian.
+- Writes version 0, the low 8 bits of `type`, the low 16 bits of `flags`,
+  the low 32 bits of `id` and the low 32 bits of `length`, big endian.
+  Every input word is accepted, including type bytes outside the four yamux
+  frame kinds. Returns status zero.
 
 ### Function never
 
 - Writes more than 12 bytes.
 - Makes an OS call.
+- Reads the previous destination contents or calls another function.
+
+The code and buffer addresses and return address are public. The four input
+words may be secret. The 12 written bytes disclose their indicated low bits.
+Caller-saved registers and flags are private to the caller across this core
+boundary and may retain input data. The caller is responsible for preparation,
+invocation timing, the use of the result, and clearing volatile state before
+an external confidentiality boundary. The timing claim covers architectural
+instruction and address traces and the declared scalar timing model.
+
+### Lean reference
+
+The reference adapter [`Libp2p.YamuxHeader.fromWords`](../../lean/Reference/YamuxHeader.lean)
+handles all input words. For the four defined frame kinds, its typed header
+is the prefix of the pinned [EthLib frame encoder](https://github.com/ethereum/EthLib/blob/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/EthLib/Networking/Libp2p/Yamux.lean).
+### Proofs
+
+| ID | Targets | Registered requirement |
+|---|---|---|
+| `equal` | ARM64 Linux, Windows, macOS | [ARM64 baseline](../../lean/Requirements/YamuxHeaderARM64Equal.lean) |
+| `equal` | RISC-V Linux with Zca, without Zicfilp landing pads | [RISC-V baseline](../../lean/Requirements/YamuxHeaderRISCV64Equal.lean) |
+| `equal` | x86-64 Linux, Windows, macOS | [x86-64 baseline](../../lean/Requirements/YamuxHeaderX86_64Equal.lean) |
+
+The model assumptions, loader boundary and receipt format are recorded in
+[Yamux header models](../models/yamux-header.md).
 
 ### Limits
 
+- Retires 14 instructions on ARM64 and x86-64, and 25 on RISC-V.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_yamux_header`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns `dst` + 12, not a status.
-- Argument order: `dst`, `type`, `flags`, `id`, `length`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Pointer order: `type`, `flags`, `id`, `length`, `header`.
 
 ## Function `libp2p_mplex_header`
 
@@ -612,7 +658,7 @@ libp2p_yamux_emit(conn, stream, dst, room) -> dst after the frames
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 
@@ -696,7 +742,7 @@ libp2p_mux_gather(conn, dst, room) -> bytes
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 

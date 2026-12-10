@@ -1,0 +1,32 @@
+# Lean regression build for the Yamux reference and target theorems.
+name: lean yamux header
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  preliminary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          submodules: true
+      - name: Check pinned EthLib Yamux sources
+        run: |
+          set -eu
+          for path in EthLib/Networking/Libp2p/Yamux.lean EthLib/Base/ByteOrder.lean; do
+            curl --fail --silent --show-error --location "https://raw.githubusercontent.com/ethereum/EthLib/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/$path" -o "$RUNNER_TEMP/ethlib-source.lean"
+            cmp "$RUNNER_TEMP/ethlib-source.lean" "lean/Imports/ethlib-yamux/$path"
+          done
+      - uses: leanprover/lean-action@498ce7030982ff0e0cecd98a8f5a7c90615b4e41
+        with:
+          auto-config: false
+          build: true
+          build-args: Proofs.YamuxHeaderARM64Equal Proofs.YamuxHeaderX86_64Equal Proofs.YamuxHeaderRISCV64Equal
+          test: false
+          leanchecker: true
+          leanchecker-args: Proofs.YamuxHeaderARM64Equal Proofs.YamuxHeaderX86_64Equal Proofs.YamuxHeaderRISCV64Equal
+      - name: Audit theorem axioms
+        run: python3 -I lean/Checks/check-yamux-axioms.py

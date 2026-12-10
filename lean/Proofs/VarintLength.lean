@@ -27,4 +27,17 @@ theorem reference_eq_lengthAux (value : UInt64) :
     EthLib.Networking.Encoding.Varint.maxLength] using
     (lengthAux_eq_encodeAux_length value.toNat 10).symm
 
+/-- A positive byte budget produces at least one byte. -/
+theorem lengthAux_pos (fuel n : Nat) (h : 0 < fuel) :
+    0 < lengthAux n fuel := by
+  cases fuel with
+  | zero => omega
+  | succ fuel =>
+      simp only [lengthAux]
+      split <;> omega
+
+theorem reference_pos (value : UInt64) : 0 < reference value := by
+  rw [reference_eq_lengthAux]
+  exact lengthAux_pos 10 value.toNat (by decide)
+
 end Libp2p.VarintLength

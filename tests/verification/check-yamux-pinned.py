@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Kernel-check Yamux baselines using independently pinned semantic dependencies."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+PROFILES = {
+    'arm64': ('ARM64', ('invocation_call_trace', 'executeCall_refines', 'invocation_concurrent_refines')),
+    'riscv64': ('RISCV64', ('invocation_refines', 'invocation_concurrent_refines', 'interleaving_first_return')),
+    'x86_64': ('X86_64', ('live_prefix', 'indexed_run_prefix', 'invocation_concurrent_refines')),
+}
+ETHLIB_REVISION = '24f2ccdaeb9fb79a4af73c794f856c17c84a16db'
+ETHLIB_SOURCES = {
+    'EthLib/Networking/Libp2p/Yamux.lean': '19843f050691f0c9cfb6f971daa9f11a83c458224723729ccbefe27af6237cd6',
+    'EthLib/Base/ByteOrder.lean': '911e52f5193eed274fc1e798fc5961e4e897fd4222a77967d32f392375dcfd87',
+}
+PINNED = [
+    '.gitmodules', 'lean/Imports', 'lean/Models/SailPlatform', 'lean-toolchain',
+    'lakefile.toml', 'lake-manifest.json', 'platform/linux',
+    '.github/workflows/lean-yamux-preliminary.yml', 'docs/models/yamux-header.md',
+    'platform/build-all.sh', 'platform/deps.sh', 'platform/macos/link-runner.sh',
+    'tests/runner/check_yamux_linked_images.py', 'tests/verification/check-yamux-pinned.py',
+    'tests/verification/lean/CheckARM64Equal.lean', 'tests/verification/lean/ReplayPreliminary.lean',
+    'tests/verification/lean/ExportYamuxHeader.lean', '.github/workflows/ci.yml',
+]
+
+
+def git(repo: Path, *command: str) -> str:
+    return subprocess.check_output(['git', '-C', str(repo), *command], text=True).strip()
+
+
+def check_revision(repo: Path, revision: str) -> None:
+    if not re.fullmatch(r'[0-9a-f]{40}', revision) or git(repo, 'rev-parse', 'HEAD') != revision:
+        raise SystemExit(f'{repo}: wrong recorded revision')
+
+
+def unchanged(candidate: Path, trusted: str, commit: str, paths: list[str]) -> None:
+    subprocess.run(['git', '-C', str(candidate), 'diff', '--exit-code', '--name-only', trusted, commit,
+                    '--', *paths], check=True)
+
+
+def requirements_doc(repo: Path, revision: str) -> str:
+    document = git(repo, 'show', f'{revision}:docs/reference/muxers.md')
+    section = re.search(r'^## Function `libp2p_yamux_header`\n.*?(?=^## Function `|\Z)', document, re.M | re.S)
+    if not section:
+        raise SystemExit('missing Yamux header requirements')
+    return section[0]
+
+
+def sandbox(root: Path, proof_path: str, trusted: Path, lean: Path, image: str) -> list[str]:
+    return ['docker', 'run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp:mode=1777',
+            '--user', f'{os.getuid()}:{os.getgid()}', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+            '--workdir', str(root), '-v', f'{root}:{root}:rw', '-v', f'{trusted}:{trusted}:ro',
+            '-v', f'{lean.parent.parent}:{lean.parent.parent}:ro', image, 'env', f'LEAN_PATH={proof_path}',
+            f'PATH={lean.parent}:/usr/bin:/bin']
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--candidate', type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument('--commit', required=True)
+    parser.add_argument('--trusted', type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument('--revision', required=True)
+    parser.add_argument('--export-dir', type=lambda p: Path(p).resolve(), required=True)
+    args = parser.parse_args()
+    check_revision(args.candidate, args.commit)
+    check_revision(args.trusted, args.revision)
+    if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+        raise SystemExit('expected checkout must be separate')
+    if Path(__file__).resolve() != args.trusted / 'tests/verification/check-yamux-pinned.py':
+        raise SystemExit('run the verifier from the pinned checkout')
+    if git(args.trusted, 'status', '--porcelain', '--untracked-files=all'):
+        raise SystemExit('expected checkout must be clean')
+    unchanged(args.candidate, args.revision, args.commit, PINNED)
+    if requirements_doc(args.trusted, args.revision) != requirements_doc(args.candidate, args.commit):
+        raise SystemExit('Yamux header requirements differ from the pinned checkpoint')
+    if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
+        raise SystemExit('unexpected toolchain registration')
+    ethlib = args.trusted / 'lean/Imports/ethlib-yamux'
+    for name, digest in ETHLIB_SOURCES.items():
+        if hashlib.sha256((ethlib / name).read_bytes()).hexdigest() != digest:
+            raise SystemExit(f'{name}: expected EthLib source at {ETHLIB_REVISION}')
+    print(f'ETHLIB PASS {ETHLIB_REVISION}', flush=True)
+    lean = Path(shutil.which('lean')).resolve()
+    if not subprocess.check_output([str(lean), '--version'], text=True).startswith('Lean (version 4.29.1,'):
+        raise SystemExit('unexpected Lean binary')
+    prereqs = [f'Requirements.YamuxHeader{isa}Equal' for isa, _ in PROFILES.values()]
+    prereqs += ['Proofs.YamuxHeaderARM64Ambient', 'Proofs.YamuxHeaderARM64Invocation',
+                'Proofs.YamuxHeaderRISCV64Timing', 'Proofs.YamuxHeaderX86_64Timing']
+    subprocess.run(['lake', 'build', *prereqs], cwd=args.trusted, check=True)
+    lean_path = subprocess.check_output(['lake', 'env', 'printenv', 'LEAN_PATH'], cwd=args.trusted, text=True).strip()
+    image = subprocess.check_output(['docker', 'build', '--quiet', str(args.trusted / 'platform/linux')],
+                                    text=True).strip().splitlines()[-1]
+    if not re.fullmatch(r'sha256:[0-9a-f]{64}', image):
+        raise SystemExit('unexpected artifact verifier image identity')
+    args.export_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='libp2p-yamux-') as data:
+        root = Path(data)
+        proofs = root / 'Proofs'
+        proofs.mkdir()
+        # Lean resolves a module-prefix directory in one search root. The
+        # candidate contains one isolated source per target. Imported proof
+        # dependencies are copied exclusively from the pinned build.
+        pinned_proofs = args.trusted / '.lake/build/lib/lean/Proofs'
+        candidate_modules = {f'YamuxHeader{isa}Equal' for isa, _ in PROFILES.values()}
+        for artifact in pinned_proofs.iterdir():
+            if (artifact.is_file() and '.olean' in artifact.name and
+                    artifact.name.split('.olean', 1)[0] not in candidate_modules):
+                shutil.copyfile(artifact, proofs / artifact.name)
+        trusted_audit = sandbox(root, lean_path, args.trusted, lean, image) + [str(lean), '--tstack=400000']
+        audit = sandbox(root, f'{root}:{lean_path}', args.trusted, lean, image) + [str(lean), '--tstack=400000']
+        lean_checks = args.trusted / 'tests/verification/lean'
+        for target, (isa, lemmas) in PROFILES.items():
+            proof_module = f'Proofs.YamuxHeader{isa}Equal'
+            expected = f'Requirements.YamuxHeader{isa}Equal'
+            prefix = f'Libp2p.YamuxHeader.{isa}'
+            theorem = f'{prefix}.equal'
+            source = proofs / f'YamuxHeader{isa}Equal.lean'
+            source.write_text(git(args.candidate, 'show', f'{args.commit}:lean/{proof_module.replace(".", "/")}.lean') + '\n')
+            subprocess.run(audit + ['-DwarningAsError=true', '-R', str(root),
+                                    '-o', str(source.with_suffix('.olean')), str(source)], check=True)
+            checked = subprocess.check_output(audit + ['--run', str(lean_checks / 'CheckARM64Equal.lean'),
+                proof_module, expected, theorem, f'{prefix}.requirements', *(f'{prefix}.{name}' for name in lemmas)],
+                text=True)
+            dependencies = []
+            for module in re.findall(r'^DEPENDENCY ([A-Za-z0-9_.]+)$', checked, re.M):
+                if module == proof_module:
+                    continue
+                if module.removeprefix('Proofs.') in candidate_modules:
+                    raise SystemExit(f'unregistered candidate proof dependency {module}')
+                if module.split('.')[0] in ('Proofs', 'Requirements', 'Models', 'Reference'):
+                    file = Path('lean') / Path(*module.split('.')).with_suffix('.lean')
+                    if not (args.trusted / file).is_file():
+                        raise SystemExit(f'missing pinned module source {file}')
+                    dependencies.append(str(file))
+            if not dependencies:
+                raise SystemExit(f'{isa}: empty semantic dependency closure')
+            unchanged(args.candidate, args.revision, args.commit, dependencies)
+            print(next(line for line in checked.splitlines() if line.startswith('AXIOMS PASS ')), flush=True)
+            subprocess.run(audit + ['--run', str(lean_checks / 'ReplayPreliminary.lean'),
+                                    'Reference.YamuxHeader', 'Libp2p.YamuxHeader.frame_encode_words',
+                                    proof_module, theorem], check=True)
+            exported = subprocess.check_output(trusted_audit + ['--run', str(lean_checks / 'ExportYamuxHeader.lean'),
+                                                               target], text=True)
+            (args.export_dir / f'yamux-{target}-model.json').write_text(json.dumps(json.loads(exported)) + '\n')
+            print(f'PINNED MODEL PASS {prefix}.requirements ({len(dependencies)} modules)', flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -438,18 +438,41 @@ END_FUNCTION libp2p_mplex_frame
 
 /* ---------------------------------------------------------------- Frame output */
 
-/* libp2p_yamux_header(dst, type, flags, id, length) -> dst + 12. A leaf. */
+/* Marshal aligned u64 inputs and a fixed-size output in the caller's frame. */
+.macro YAMUX_HEADER_CALL off
+    stp     x1, x2, [sp, #(\off)]
+    stp     x3, x4, [sp, #(\off + 16)]
+    str     x0, [sp, #(\off + 48)]
+    add     x0, sp, #(\off)
+    add     x1, sp, #(\off + 8)
+    add     x2, sp, #(\off + 16)
+    add     x3, sp, #(\off + 24)
+    add     x4, sp, #(\off + 32)
+    bl      libp2p_yamux_header
+    ldr     x0, [sp, #(\off + 48)]
+    ldr     x9, [sp, #(\off + 32)]
+    str     x9, [x0]
+    ldr     w9, [sp, #(\off + 40)]
+    str     w9, [x0, #8]
+    add     x0, x0, #12
+.endm
+
+/* Aligned u64 inputs; writes a fixed 12-byte header and returns status zero. */
 LOCAL_FUNCTION libp2p_yamux_header
     UNWIND_END_PROLOGUE
-    strb    wzr, [x0]
-    strb    w1, [x0, #1]
-    rev16   w2, w2
-    strh    w2, [x0, #2]
-    rev     w3, w3
-    str     w3, [x0, #4]
-    rev     w4, w4
-    str     w4, [x0, #8]
-    add     x0, x0, #12
+    ldr     x9, [x0]
+    ldr     x10, [x1]
+    ldr     x11, [x2]
+    ldr     x12, [x3]
+    strb    wzr, [x4]
+    strb    w9, [x4, #1]
+    rev16   w10, w10
+    strh    w10, [x4, #2]
+    rev     w11, w11
+    str     w11, [x4, #4]
+    rev     w12, w12
+    str     w12, [x4, #8]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_yamux_header
 
@@ -512,7 +535,7 @@ END_FUNCTION libp2p_chunk_take
  * x19 conn, x20 stream, x21 position, x22 end, x23 flags, x24 ID.
  */
 LOCAL_FUNCTION libp2p_yamux_emit
-    ENTER   0
+    ENTER   0, 64
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -529,7 +552,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x2, #YF_RST
     mov     x3, x24
     mov     x4, #0
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 0
     mov     x21, x0
     orr     x23, x23, #SF_DEAD
     b       90f
@@ -547,7 +570,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x1, #YT_WINDOW
     mov     x3, x24
     mov     x4, #0
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 0
     mov     x21, x0
     tst     x23, #SF_ACK
     b.eq    11f
@@ -566,7 +589,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x2, #0
     mov     x3, x24
     mov     x4, x9
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 0
     mov     x21, x0
     ldr     x9, [x20, #S_RECV_PEND]
     ldr     x10, [x20, #S_RECV_WIN]
@@ -593,7 +616,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x1, #YT_DATA
     mov     x2, #0
     mov     x3, x24
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 0
     add     x21, x0, x25
     ldr     x9, [x20, #S_SEND_WIN]
     sub     x9, x9, x25
@@ -611,7 +634,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x2, #YF_FIN
     mov     x3, x24
     mov     x4, #0
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 0
     mov     x21, x0
     orr     x23, x23, #SF_FIN_SENT
 5:  mov     x10, #(SF_FIN_SENT | SF_REMOTE_FIN)
@@ -621,7 +644,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     orr     x23, x23, #SF_DEAD
 90: str     x23, [x20, #S_FLAGS]
     mov     x0, x21
-    LEAVE   0
+    LEAVE   0, 64
 END_FUNCTION libp2p_yamux_emit
 
 /*
@@ -741,7 +764,7 @@ END_FUNCTION libp2p_mplex_emit
  * x19 conn, x20 position, x21 end, x22 stream index, x23 streams visited.
  */
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   0, 16
+    ENTER   0, 80
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -762,7 +785,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     mov     x1, #YT_PING
     mov     x2, #YF_ACK
     mov     x3, #0
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 16
     mov     x20, x0
     b       1b
 2:  ldr     x9, [x19, #C_RSTS]              /* yamux resets */
@@ -778,7 +801,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     mov     x1, #YT_WINDOW
     mov     x2, #YF_RST
     mov     x4, #0
-    bl      libp2p_yamux_header
+    YAMUX_HEADER_CALL 16
     mov     x20, x0
     b       2b
 3:  ldr     x9, [x19, #C_RSTS]              /* mplex resets: the header is stored */
@@ -844,7 +867,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     str     x9, [x19, #C_CURSOR]
 9:  ldr     x9, [sp]
     sub     x0, x20, x9
-    LEAVE   0, 16
+    LEAVE   0, 80
 END_FUNCTION libp2p_mux_gather
 
 /* ---------------------------------------------------------------- Drain */
