@@ -497,4 +497,26 @@ theorem return_peer {p : Placement} {s : Machine} {base peer target : Address} {
     valid image even target (by simpa [patchByte] using pc) (by simpa [patchByte] using link) aligned
   simpa only [prepared_patch_commute, put_patch_commute] using result.1
 
+/-- Each retirement records a separately proved peer-locality property. -/
+inductive LocalReplay (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : LocalReplay base safe s [] s
+  | next {s t u : Machine} {event : Site} {events : List Site}
+      (step : Replay base s [event] t)
+      (locality : ∀ peer byte, safe peer → Replay base (patchByte s peer byte) [event] (patchByte t peer byte))
+      (rest : LocalReplay base safe t events u) : LocalReplay base safe s (event :: events) u
+
+theorem LocalReplay.trans {base : Address} {safe : Address → Prop} {s t u : Machine}
+    {xs ys : List Site} (left : LocalReplay base safe s xs t)
+    (right : LocalReplay base safe t ys u) : LocalReplay base safe s (xs ++ ys) u := by
+  induction left with
+  | done _ => exact right
+  | next step locality rest ih => exact .next step locality (ih right)
+
+theorem LocalReplay.patch {base peer : Address} {byte : BitVec 8} {safe : Address → Prop}
+    {s t : Machine} {events : List Site} (run : LocalReplay base safe s events t)
+    (allowed : safe peer) : Replay base (patchByte s peer byte) events (patchByte t peer byte) := by
+  induction run with
+  | done _ => exact .done _
+  | next step locality rest ih => exact (locality peer byte allowed).trans ih
+
 end Libp2p.YamuxHeader.RISCV64
