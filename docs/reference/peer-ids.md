@@ -42,14 +42,30 @@ libp2p_varint_put(dst, value) -> dst after the varint
 | `dst` | output | up to 10 bytes |
 | `value` | input | u64 |
 
+### Caller must
+
+- Supply an exclusively writable, stable `dst` region with at least as many
+  bytes as the encoding of `value` requires (one to ten). The address after
+  that region must be representable without wrapping. The region must not
+  overlap executable code or the live return address.
+- Preserve the return address and satisfy the core calling convention. On
+  x86-64, the return address must be readable from the entry stack.
+- Treat `value`, the destination address and the encoded length as public:
+  the loop count, branches and written addresses depend on them. The caller
+  is responsible for its own preparation, invocation timing and use of the
+  result under this disclosure policy.
+
 ### Function does
 
 - Writes 7 bits in each byte, the lowest first, with the top bit set on every byte but the last.
+- Returns the address immediately after the last byte. Output contents before
+  the call do not affect the encoded bytes.
 
 ### Function never
 
 - Writes more than the varint.
 - Makes an OS call.
+- Retains the destination or initiates a later access to it.
 
 ### Limits
 
@@ -61,6 +77,18 @@ libp2p_varint_put(dst, value) -> dst after the varint
 - Symbol: `libp2p_varint_put`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the varint, not a status.
 - Argument order: `dst`, `value`.
+
+### Reference and verification status
+
+The intended byte reference is [`Varint.encode`](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean),
+which covers all 64-bit values. EthLib's
+[`Uvarint.encode`](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Uvarint.lean)
+uses that encoder; its documented unsigned-varint domain is below 2^63,
+whereas this helper also accepts values needing a tenth byte. No `equal`
+proof is registered for this function yet. Its current scalar-argument,
+pointer-return ABI differs from the status-returning interface specified by
+section 6 of the architecture standard; that mismatch remains to be resolved
+before claiming the standard's baseline.
 
 ## Function `libp2p_varint_len`
 
