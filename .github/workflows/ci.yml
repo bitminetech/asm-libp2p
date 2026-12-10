@@ -33,6 +33,7 @@ jobs:
           docker build -t asm-libp2p-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build platform/build-all.sh
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verification/check-object-images.py
+          docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build sh -c 'for t in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do python3 -I tests/verification/check-linked-images.py "$t" || exit $?; done'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: build
@@ -119,6 +120,13 @@ jobs:
         run: |
           set -o pipefail
           tests/runner/macos.sh | tee results-macos-${{ matrix.isa }}.txt
+          python3 -I tests/verification/check-linked-images.py macos-${{ matrix.isa }} --objdump "$(xcrun --find llvm-objdump)" | tee -a results-macos-${{ matrix.isa }}.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-linked-${{ matrix.isa }}
+          path: |
+            build/macos-${{ matrix.isa }}/runner
+            build/macos-${{ matrix.isa }}/runner.map
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
