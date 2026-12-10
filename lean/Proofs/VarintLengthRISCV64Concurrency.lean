@@ -630,4 +630,20 @@ theorem return_closed {p : Placement} {s : Machine} {base input out : Address}
   simpa only [applyPeerWrites_observe, prepared_peers, put_peers] using run.1
 
 
+/-- Branch is local after every permitted peer-write prefix. -/
+theorem branch_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : Address) (known : s.regs.get? .x5 = some value) (threshold : s.regs.get? .x7 = some 128#64) (aligned : Sail.BitVec.access (sitePC base 3 + 12#64) 0 = 0#1) (pc : s.regs.get? .PC = some (sitePC base 3)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 3) s]
+      (put (if value.toNat < 128 then put (prepared base 3 s) .nextPC (sitePC base 3 + 12#64) else prepared base 3 s) .PC (if value.toNat < 128 then sitePC base 3 + 12#64 else sequentialTarget base 3)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).branch b valid im even value (by
+    simpa [applyPeerWrites_regs] using pc) (by simpa [applyPeerWrites_regs] using known) (by simpa [applyPeerWrites_regs] using threshold) aligned
+  by_cases done : value.toNat < 128 <;>
+    simpa only [done, if_true, if_false, applyPeerWrites_observe, prepared_peers, put_peers] using run.1
+
+
 end Libp2p.VarintLength.RISCV64
