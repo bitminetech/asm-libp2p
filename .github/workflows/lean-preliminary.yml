@@ -25,9 +25,9 @@ jobs:
         with:
           auto-config: false
           build: true
-          build-args: Proofs.VarintLength Proofs.VarintLengthX86_64 Proofs.VarintLengthARM64 Proofs.VarintLengthRISCV64
+          build-args: Proofs.VarintLength Proofs.VarintLengthX86_64 Proofs.VarintLengthARM64 Proofs.VarintLengthRISCV64 Proofs.VarintLengthRISCV64Fetch
           test: false
           leanchecker: true
-          leanchecker-args: Proofs.VarintLength Proofs.VarintLengthX86_64 Proofs.VarintLengthARM64 Proofs.VarintLengthRISCV64
+          leanchecker-args: Proofs.VarintLength Proofs.VarintLengthX86_64 Proofs.VarintLengthARM64 Proofs.VarintLengthRISCV64 Proofs.VarintLengthRISCV64Fetch
       - name: Audit preliminary lemma axioms
         run: python3 -I lean/Checks/check-axioms.py

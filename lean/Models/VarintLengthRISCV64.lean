@@ -114,4 +114,14 @@ def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
     pure true
   | _ => pure false
 
+def Encoding.fetchResult : Encoding → FetchResult
+  | .compressed word => .F_RVC word
+  | .base word => .F_Base word
+
+/-- The aligned return fetch may read the two executable bytes after the image. -/
+def executableExtent : Nat := 32
+
+def ImageMapped (mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping) (base : BitVec 64) : Prop :=
+  ∀ i, i < image.length → mapping.byteAt (base + BitVec.ofNat 64 i) = image[i]!
+
 end Libp2p.VarintLength.RISCV64
