@@ -39,12 +39,14 @@ theorem equal : Discv5.Baseline.Equal requirements := by
   · intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, rest⟩ := witness base s entry
     exact ⟨f, n, run, bound, steps, deterministic⟩
-  · refine ⟨?_, write64_commute, read64_write64_disjoint, writes_commute, read64_writes_disjoint, ?_⟩
+  · refine ⟨?_, write64_commute, read64_write64_disjoint, writes_commute, read64_writes_disjoint, ?_, ?_⟩
     intro base s entry
     obtain ⟨f, n, run, bound, steps, deterministic, output, status, ret, sp, state, environment, regs⟩ := witness base s entry
     exact ⟨f, run, environment⟩
     · intro base s t events a b run code data
       exact retires_patch run a b code data
+    · intro base s mid t before after a b frontRun tailRun code data
+      exact retires_insert_peer frontRun tailRun a b code data
   · intro base s t es et input output contents
     obtain ⟨sf, ns, sr, rest⟩ := witness base s es
     obtain ⟨tf, nt, tr, rest⟩ := witness base t et

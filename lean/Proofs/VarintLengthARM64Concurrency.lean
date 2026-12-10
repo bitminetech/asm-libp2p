@@ -232,6 +232,25 @@ theorem retires_patch {base : BitVec 64} {s t : State} {trace : List Access}
       (ih (fun event member => code event (by simp [member]))
         (fun event member => data event (by simp [member])))
 
+theorem Retires.toInterleaves {p : Program} {s t : State} {trace : List Access}
+    (run : Retires p trace s t) : Interleaves p trace s t := by
+  induction run with
+  | done => exact .done _
+  | next one rest ih => exact .cpu one ih
+
+/-- Insert a disjoint peer store at any chosen instruction boundary in the
+actual fetched execution; all subsequent accesses and observations agree. -/
+theorem retires_insert_peer {base : BitVec 64} {s mid t : State} {before after : List Access}
+    (frontRun : Retires (program base) before s mid) (tailRun : Retires (program base) after mid t)
+    (a : BitVec 64) (b : BitVec 8)
+    (code : ∀ event ∈ after, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+    (data : ∀ event ∈ after, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+    Interleaves (program base) (before ++ after) s (patchState t a b) := by
+  induction frontRun with
+  | done =>
+    exact .peer a b code data (retires_patch tailRun a b code data).toInterleaves
+  | next one rest ih => exact .cpu one (ih tailRun)
+
 /-- Disjoint outputs commute, including their permission metadata. -/
 theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
     (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :
