@@ -83,4 +83,23 @@ theorem return_effect (s : Cpu) (running : s.ms = none)
     target, Value.writeView]
 
 
+set_option linter.unusedSimpArgs false in
+/-- Clear one output word at an eight-bit displacement. -/
+theorem clear_effect (s : Cpu) (running : s.ms = none) (d : BitVec 64) :
+    let after := step ⟨.mov .q (.mem {base := some .rsi, disp := d}) (.imm 0), 8⟩ s
+    after.mem = s.mem.writeSize .q (s.regs.rsi + d) 0 ∧
+    after.rip = s.rip + 8#64 ∧ after.regs = s.regs ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Value.trunc, Size.mask, and_full]
+
+set_option linter.unusedSimpArgs false in
+/-- Set the output cursor immediately after the length field. -/
+theorem cursor_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.lea .q .rcx {base := some .rsi, disp := 8}, 4⟩ s
+    after.regs = { s.regs with rcx := s.regs.rsi + 8 } ∧
+    after.rip = s.rip + 4#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.setReg, Cpu.setRip,
+    Regs.get, Regs.set, Ea.addr, Ea.offset, Value.writeView]
+
 end Libp2p.VarintPut.X86_64
