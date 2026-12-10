@@ -30,4 +30,16 @@ theorem reference_nonempty (value : UInt64) : reference value ≠ [] := by
   simpa [reference, EthLib.Networking.Encoding.Varint.encode,
     EthLib.Networking.Encoding.Varint.maxLength] using encodeAux_nonempty value.toNat 9
 
+/-- The low byte stored by the continuing loop is its low seven payload bits
+    with the continuation bit set, independently of all higher bits. -/
+theorem continued_store (value : BitVec 64) :
+    ((value ||| 128).extractLsb' 0 8) =
+      ((value.extractLsb' 0 8 &&& 127) ||| 128) := by
+  bv_decide
+
+/-- A terminating value is exactly represented by the stored low byte. -/
+theorem final_store (value : BitVec 64) (h : value < 128) :
+    (value.extractLsb' 0 8).zeroExtend 64 = value := by
+  bv_decide
+
 end Libp2p.VarintPut
