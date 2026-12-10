@@ -364,6 +364,20 @@ theorem iteration_register (base : BitVec 64) (s : State) (i : BitVec 5)
   rw [shift_effect, increment_effect, jump_effect]
   simp [State.writeReg64, State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, not2, not3]
 
+theorem iteration_ambient (base : BitVec 64) (s : State)
+    (continued : 128 ≤ (s.readReg64 .x2).toNat) :
+    ambient (iteration base s) = ambient s := by
+  unfold iteration
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [compare_effect]
+  have flags : ((s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC).pstate =
+      compareFlags (s.readReg64 .x2) 128 := rfl
+  rw [branch_effect _ _ (s.readReg64 .x2) flags]
+  simp only [show ¬ (s.readReg64 .x2).toNat < 128 by omega, if_false]
+  rw [shift_effect, increment_effect, jump_effect]
+  simp [ambient, State.writeReg64, State.setPState, State.advancePC, State.setPC]
+
+
 /-- Return path from the loop head, with an output store and zero status. -/
 def finish (base : BitVec 64) (s : State) : State :=
   [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 16,
@@ -490,6 +504,23 @@ theorem finish_register (base : BitVec 64) (s : State) (i : BitVec 5)
     simp [State.writeReg64, State.setPState, State.advancePC, State.setPC, State.setMem,
       RegFile.read, RegFile.write, not0]
   · simpa [State.readReg64, State.setPState, State.advancePC, State.setPC] using writable
+
+theorem finish_ambient (base : BitVec 64) (s : State)
+    (done : (s.readReg64 .x2).toNat < 128)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    ambient (finish base s) = ambient s := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [compare_effect]
+  have flags : ((s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC).pstate =
+      compareFlags (s.readReg64 .x2) 128 := rfl
+  rw [branch_effect _ _ (s.readReg64 .x2) flags]
+  simp only [done, if_true]
+  rw [store_effect]
+  · rw [zero_effect, return_effect]
+    simp [ambient, State.writeReg64, State.setPState, State.advancePC, State.setPC, State.setMem]
+  · simpa [State.readReg64, State.setPState, State.advancePC, State.setPC] using writable
+
 
 /-- Fuelled machine execution from a loop head. Exhaustion is observable as none. -/
 def runLoop (base : BitVec 64) : Nat → State → Option State
@@ -627,6 +658,24 @@ theorem runLoop_register {base : BitVec 64} {s final : State} (fuel : Nat) (i : 
       have nextWritable : (iteration base s).mem.canWrite ((iteration base s).readReg64 .x1) 8 = true := by
         simpa [effect.2.2.2.1, effect.2.2.2.2.2.1] using writable
       exact (ih nextRun nextWritable).trans (iteration_register base s i not2 not3 more)
+
+theorem runLoop_ambient {base : BitVec 64} {s final : State} (fuel : Nat)
+    (run : runLoop base fuel s = some final)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    ambient final = ambient s := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : (s.readReg64 .x2).toNat < 128
+    · have result : finish base s = final := by simpa [runLoop, done] using run
+      rw [← result]
+      exact finish_ambient base s done writable
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have effect := iteration_effect base s more
+      have nextRun : runLoop base fuel (iteration base s) = some final := by simpa [runLoop, done] using run
+      have nextWritable : (iteration base s).mem.canWrite ((iteration base s).readReg64 .x1) 8 = true := by
+        simpa [effect.2.2.2.1, effect.2.2.2.2.2.1] using writable
+      exact (ih nextRun nextWritable).trans (iteration_ambient base s more)
 
 theorem runLoop_effect (base : BitVec 64) (fuel : Nat) (s : State)
     (positive : 0 < fuel) (bound : (s.readReg64 .x2).toNat < 128 ^ fuel)
@@ -821,6 +870,20 @@ theorem invoke_register {base : BitVec 64} {s final : State} (i : BitVec 5)
   have result := runLoop_register 10 i not0 not2 not3 (show runLoop base 10 initial = some final from run) writeNext
   simpa [initialEq, State.writeReg64, State.advancePC, RegFile.read, RegFile.write, not2, not3] using result
 
+theorem invoke_ambient {base : BitVec 64} {s final : State}
+    (run : invoke base s = some final)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    ambient final = ambient s := by
+  let initial := (program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0)
+    ((program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s)
+  have initialEq : initial = ((s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC.writeReg64 .x3 1).advancePC := by
+    simp only [initial, load_effect base s readable, initialize_effect]
+  have writeNext : initial.mem.canWrite (initial.readReg64 .x1) 8 = true := by
+    simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using writable
+  have result := runLoop_ambient 10 (show runLoop base 10 initial = some final from run) writeNext
+  simpa [initialEq, ambient, State.writeReg64, State.advancePC] using result
+
 /-- Fetched ARM64 execution returns the pinned EthLib reference length. -/
 theorem invoke_refinement {base : BitVec 64} {s : State}
     (loaded : ImageLoaded base s.mem) (running : s.status = .Running) (pc : s.pc = base)
@@ -912,12 +975,12 @@ theorem invoke_refinement_traced {base : BitVec 64} {s : State}
       final.mem = s.mem.write64 (s.readReg64 .x1)
         (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))))) ∧
       final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
-      final.sp = s.sp ∧ final.status = s.status ∧
+      final.sp = s.sp ∧ final.status = s.status ∧ ambient final = ambient s ∧
       (∀ i : BitVec 5, i ≠ 0#5 → i ≠ 2#5 → i ≠ 3#5 → final.regs.read i = s.regs.read i) := by
   obtain ⟨final, run, output, status, ret, sp, state⟩ := invoke_effect base s readable writable
   obtain ⟨n, bound, steps⟩ := invoke_steps_bound run loaded running pc readable writable disjoint
   refine ⟨final, n, bound, steps, ?_, invoke_trace run loaded running pc readable writable disjoint,
-    output, status, ret, sp, state, ?_⟩
+    output, status, ret, sp, state, invoke_ambient run readable writable, ?_⟩
   · intro other otherSteps
     exact stepsN_deterministic base otherSteps steps
   · intro i not0 not2 not3

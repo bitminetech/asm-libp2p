@@ -34,6 +34,10 @@ inductive StepsN (p : Program) : Nat → State → State → Prop
   | refl (state) : StepsN p 0 state state
   | step {n a b c} : Step p a b → StepsN p n b c → StepsN p (n + 1) a c
 
+/-- Everything other than the documented scalar, flags, PC and memory frame. -/
+def ambient (s : State) : State :=
+  { s with regs := RegFile.empty, pc := 0, pstate := PState.zero, mem := Memory.empty }
+
 /-- A fetched instruction address and any data address it accesses. Both data
 instructions in this leaf access eight bytes at the reported address. -/
 abbrev Access := BitVec 64 × Option (BitVec 64)
