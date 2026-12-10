@@ -16,7 +16,7 @@ The identify protocol.
 
 ## Function `libp2p_observed`
 
-Writes the binary multiaddr of a TCP or QUIC address.
+Writes the binary multiaddr of a TCP or QUIC address. See the [model and reference provenance](../models/observed.md).
 
 ### Signature
 
