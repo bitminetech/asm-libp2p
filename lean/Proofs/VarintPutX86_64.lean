@@ -227,4 +227,71 @@ theorem iteration_effect (s : Cpu) (running : s.ms = none)
       prepared.2.2.1, branch.2.2.1, compared.2.2.1, jumped.2.2.2]
   simp [Cpu.getReg, Regs.get, prepared.1, branch.2.1, compared.1, prepared_low_byte]
 
+/-- The terminal path stores the final byte and length before returning. -/
+def finish (s : Cpu) : Cpu :=
+  [⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩, ⟨.jcc .b 18, 2⟩,
+   ⟨.mov .b (.mem {base := some .rcx}) (.reg .rdx), 2⟩, ⟨.un .inc .q (.reg .rcx), 3⟩,
+   ⟨.bin .sub .q (.reg .rcx) (.reg .rsi), 3⟩, ⟨.bin .sub .q (.reg .rcx) (.imm 8), 4⟩,
+   ⟨.mov .q (.mem {base := some .rsi}) (.reg .rcx), 3⟩,
+   ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩, ⟨.ret, 1⟩].foldl
+     (fun state instruction => step instruction state) s
+
+set_option linter.unusedSimpArgs false in
+theorem finish_effect (s : Cpu) (running : s.ms = none) (doneValue : s.regs.rdx.toNat < 128)
+    (exitTarget : canonical (s.rip + 27#64) = true)
+    (returnTarget : canonical (((s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+      s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true) :
+    let t := finish s
+    let memory := (s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+      s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)
+    t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = memory.readSize .q s.regs.rsp ∧ t.ms = none := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have validBranch : canonical (a.rip + 20#64) = true := by simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 validBranch
+  have flagTrue : a.flags.cf = true := by simp [compared.2.2.2.2, doneValue]
+  simp only [flagTrue, if_true] at branch
+  let b := step ⟨.jcc .b 18, 2⟩ a
+  change b.rip = a.rip + 20#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  let c := step ⟨.mov .b (.mem {base := some .rcx}) (.reg .rdx), 2⟩ b
+  have storedByte := byte_store_effect b branch.2.2.2 .rdx
+  change c.mem = b.mem.writeSize .b b.regs.rcx (b.getReg .b .rdx) ∧ c.rip = b.rip + 2#64 ∧
+    c.regs = b.regs ∧ c.ms = none at storedByte
+  let d := step ⟨.un .inc .q (.reg .rcx), 3⟩ c
+  have inc := increment_effect c storedByte.2.2.2
+  change d.regs = {c.regs with rcx := c.regs.rcx + 1} ∧ d.rip = c.rip + 3#64 ∧
+    d.mem = c.mem ∧ d.ms = none at inc
+  let e := step ⟨.bin .sub .q (.reg .rcx) (.reg .rsi), 3⟩ d
+  have sub := subtract_effect d inc.2.2.2
+  change e.regs = {d.regs with rcx := d.regs.rcx - d.regs.rsi} ∧ e.rip = d.rip + 3#64 ∧
+    e.mem = d.mem ∧ e.ms = none at sub
+  let f := step ⟨.bin .sub .q (.reg .rcx) (.imm 8), 4⟩ e
+  have pref :=  subtract_prefix_effect e sub.2.2.2
+  change f.regs = {e.regs with rcx := e.regs.rcx - 8#64} ∧ f.rip = e.rip + 4#64 ∧
+    f.mem = e.mem ∧ f.ms = none at pref
+  let g := step ⟨.mov .q (.mem {base := some .rsi}) (.reg .rcx), 3⟩ f
+  have storedLength := store_effect f pref.2.2.2
+  change g.mem = f.mem.writeSize .q f.regs.rsi f.regs.rcx ∧ g.rip = f.rip + 3#64 ∧
+    g.regs = f.regs ∧ g.ms = none at storedLength
+  let h := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ g
+  have zero := zero_effect g storedLength.2.2.2
+  change h.regs = {g.regs with rax := 0} ∧ h.rip = g.rip + 2#64 ∧ h.mem = g.mem ∧ h.ms = none at zero
+  have returnValid : canonical (h.mem.readSize .q h.regs.rsp) = true := by
+    simpa [zero.2.2.1, zero.1, storedLength.1, storedLength.2.2.1, pref.1, pref.2.2.1,
+      sub.1, sub.2.2.1, inc.1, inc.2.2.1, storedByte.1, storedByte.2.2.1,
+      branch.2.1, branch.2.2.1, compared.1, compared.2.2.1, Cpu.getReg, Regs.get] using returnTarget
+  have returned := return_effect h zero.2.2.2 returnValid
+  change (step ⟨.ret, 1⟩ h).rip = _ ∧ _ at returned
+  rw [returned.2.1, returned.1, returned.2.2.1, returned.2.2.2,
+      zero.2.2.1, zero.1, storedLength.1, storedLength.2.2.1, pref.1, pref.2.2.1,
+      sub.1, sub.2.2.1, inc.1, inc.2.2.1, storedByte.1, storedByte.2.2.1,
+      branch.2.1, branch.2.2.1, compared.1, compared.2.2.1]
+  simp [Cpu.getReg, Regs.get, zero.1, storedLength.2.2.1, pref.1, sub.1, inc.1,
+    storedByte.2.2.1, branch.2.1, compared.1]
+
 end Libp2p.VarintPut.X86_64
