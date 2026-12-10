@@ -488,8 +488,11 @@ Outputs: header
   8 bytes each, and a writable, 8-byte-aligned 12-byte output buffer. The
   output is disjoint from inputs, code and the callee's stack. Inputs may
   overlap each other. All buffers remain valid throughout the call.
-- Pass input and output pointers in the ISA's core calling convention and
-  establish its stack and return-address requirements.
+- Pass input and output pointers in the ISA's core calling convention, keep
+  the stack aligned, and provide a valid return address outside the helper's instruction interval. The caller and loader establish this boundary.
+  The in-repository `YAMUX_HEADER_CALL` sites resume in their caller after
+  the helper call; linked-artifact verification must establish that those
+  continuations remain outside the helper interval.
 - Prevent concurrent access that conflicts with the destination writes.
 
 ### Function does
