@@ -236,4 +236,22 @@ theorem retires_patch {base : Val} {start finish : Cpu} {trace : List Observatio
       (congrArg (fun state => observe state i) initial.1).trans (observe_mem _ _ _)
     exact ⟨later, observed ▸ Retires.next live mapped remaining, related⟩
 
+/-- The trace reads only the input word and the caller return word, and writes
+only the output word. This fact supplies the concurrent ownership footprint. -/
+theorem callTrace_footprint (base : Val) (s : Cpu) (event : Observation)
+    (member : event ∈ callTrace base s) :
+    (event.read = none ∨ event.read = some (s.regs.rdi, 8) ∨ event.read = some (s.regs.rsp, 8)) ∧
+    (event.write = none ∨ event.write = some (s.regs.rsi, 8)) := by
+  simp only [callTrace, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
+    List.mem_flatten] at member
+  rcases member with ((rfl | rfl) | ⟨xs, xsMember, h⟩) | h
+  · simp
+  · simp
+  · have eq : xs = iterationTrace base := List.eq_of_mem_replicate xsMember
+    subst xs
+    simp only [iterationTrace, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl <;> simp
+  · simp only [finishTrace, List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl <;> simp
+
 end Libp2p.VarintLength.X86_64
