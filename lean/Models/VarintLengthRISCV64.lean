@@ -1,5 +1,6 @@
 import LeanRV64D.InstsEnd
 import LeanRV64D.Fetch
+import Models.RISCV64LinuxRAM
 
 noncomputable section
 
@@ -10,8 +11,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 abbrev Machine := SequentialState RegisterType trivialChoiceSource
 
 /-- A single architectural register update in the pinned sequential model. -/
-def put (s : Machine) (r : Register) (v : RegisterType r) : Machine :=
-  { s with regs := s.regs.insert r v }
+abbrev put := Discv5.RISCV64.LinuxRAM.put
 
 inductive Encoding where
   | compressed (word : BitVec 16)

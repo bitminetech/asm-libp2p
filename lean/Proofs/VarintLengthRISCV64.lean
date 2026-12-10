@@ -1,4 +1,5 @@
 import Models.VarintLengthRISCV64
+import Proofs.RISCV64LinuxRAM
 
 namespace Libp2p.VarintLength.RISCV64
 
@@ -254,7 +255,7 @@ theorem execute_scalar_of_site {site : Site} (member : site ∈ sites) :
       first | contradiction | rfl
 
 private theorem read_put (m : Machine) (r : Register) (v : RegisterType r) :
-    (put m r v).regs.get? r = some v := by simp [put]
+    (put m r v).regs.get? r = some v := Discv5.RISCV64.LinuxRAM.read_put m r v
 
 private theorem run_tick (s : Machine) (pc : BitVec 64) (known : s.regs.get? .nextPC = some pc) :
     (tick_pc ()).run s = .ok () (put s .PC pc) := by
