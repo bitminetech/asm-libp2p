@@ -295,6 +295,59 @@ theorem finish_effect (s : Cpu) (running : s.ms = none) (doneValue : s.regs.rdx.
   simp [Cpu.getReg, Regs.get, zero.1, storedLength.2.2.1, pref.1, sub.1, inc.1,
     storedByte.2.2.1, branch.2.1, compared.1]
 
+/-- Preserve every general register except the three scratch registers and stack pointer. -/
+def preservedRegs (r : Regs) : Regs := {r with rax := 0, rcx := 0, rdx := 0, rsp := 0}
+
+theorem finish_preserved (s : Cpu) (running : s.ms = none) (doneValue : s.regs.rdx.toNat < 128)
+    (exitTarget : canonical (s.rip + 27#64) = true)
+    (returnTarget : canonical (((s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+      s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true) :
+    preservedRegs (finish s).regs = preservedRegs s.regs := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+    a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have validBranch : canonical (a.rip + 20#64) = true := by simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 validBranch
+  have flagTrue : a.flags.cf = true := by simp [compared.2.2.2.2, doneValue]
+  simp only [flagTrue, if_true] at branch
+  let b := step ⟨.jcc .b 18, 2⟩ a
+  change b.rip = a.rip + 20#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  let c := step ⟨.mov .b (.mem {base := some .rcx}) (.reg .rdx), 2⟩ b
+  have storedByte := byte_store_effect b branch.2.2.2 .rdx
+  change c.mem = b.mem.writeSize .b b.regs.rcx (b.getReg .b .rdx) ∧ c.rip = b.rip + 2#64 ∧
+    c.regs = b.regs ∧ c.ms = none at storedByte
+  let d := step ⟨.un .inc .q (.reg .rcx), 3⟩ c
+  have inc := increment_effect c storedByte.2.2.2
+  change d.regs = {c.regs with rcx := c.regs.rcx + 1} ∧ d.rip = c.rip + 3#64 ∧
+    d.mem = c.mem ∧ d.ms = none at inc
+  let e := step ⟨.bin .sub .q (.reg .rcx) (.reg .rsi), 3⟩ d
+  have sub := subtract_effect d inc.2.2.2
+  change e.regs = {d.regs with rcx := d.regs.rcx - d.regs.rsi} ∧ e.rip = d.rip + 3#64 ∧
+    e.mem = d.mem ∧ e.ms = none at sub
+  let f := step ⟨.bin .sub .q (.reg .rcx) (.imm 8), 4⟩ e
+  have pref :=  subtract_prefix_effect e sub.2.2.2
+  change f.regs = {e.regs with rcx := e.regs.rcx - 8#64} ∧ f.rip = e.rip + 4#64 ∧
+    f.mem = e.mem ∧ f.ms = none at pref
+  let g := step ⟨.mov .q (.mem {base := some .rsi}) (.reg .rcx), 3⟩ f
+  have storedLength := store_effect f pref.2.2.2
+  change g.mem = f.mem.writeSize .q f.regs.rsi f.regs.rcx ∧ g.rip = f.rip + 3#64 ∧
+    g.regs = f.regs ∧ g.ms = none at storedLength
+  let h := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ g
+  have zero := zero_effect g storedLength.2.2.2
+  change h.regs = {g.regs with rax := 0} ∧ h.rip = g.rip + 2#64 ∧ h.mem = g.mem ∧ h.ms = none at zero
+  have returnValid : canonical (h.mem.readSize .q h.regs.rsp) = true := by
+    simpa [zero.2.2.1, zero.1, storedLength.1, storedLength.2.2.1, pref.1, pref.2.2.1,
+      sub.1, sub.2.2.1, inc.1, inc.2.2.1, storedByte.1, storedByte.2.2.1,
+      branch.2.1, branch.2.2.1, compared.1, compared.2.2.1, Cpu.getReg, Regs.get] using returnTarget
+  have returned := return_effect h zero.2.2.2 returnValid
+  change (step ⟨.ret, 1⟩ h).rip = _ ∧ _ at returned
+  rw [returned.2.2.1, zero.1, storedLength.2.2.1, pref.1, sub.1, inc.1,
+      storedByte.2.2.1, branch.2.1, compared.1]
+  rfl
+
 /-- Sequential bytes written by the varint loop. -/
 def writeBytes (memory : Mem) (address : BitVec 64) : List (BitVec 8) → Mem
   | [] => memory
@@ -372,6 +425,54 @@ theorem executeLoop_effect (fuel : Nat) (s : Cpu)
       simp only [write_byte, Libp2p.VarintPut.machineBytes] at result
       simp only [BitVec.add_zero, count]
       exact result
+
+set_option maxHeartbeats 600000 in
+/-- The bounded loop preserves every non-scratch general register. -/
+theorem executeLoop_preserved (fuel : Nat) (s : Cpu)
+    (running : s.ms = none) (enough : (s.regs.rdx >>> (7 * fuel)).toNat < 128)
+    (loopTarget : canonical s.rip = true) (exitTarget : canonical (s.rip + 27#64) = true)
+    (returnTarget :
+      let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) s.regs.rdx
+      canonical (((writeBytes s.mem s.regs.rcx bytes).writeSize .q s.regs.rsi
+        (s.regs.rcx + BitVec.ofNat 64 bytes.length - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true) :
+    preservedRegs (executeLoop fuel s).regs = preservedRegs s.regs := by
+  induction fuel generalizing s with
+  | zero =>
+    have last : s.regs.rdx.toNat < 128 := by simpa using enough
+    have valid : canonical (((s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+      s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true := by
+      simpa [Libp2p.VarintPut.machineBytes, last, writeBytes, write_byte] using returnTarget
+    simpa [executeLoop] using
+      finish_preserved s running last exitTarget valid
+  | succ fuel ih =>
+    by_cases last : s.regs.rdx.toNat < 128
+    · have valid : canonical (((s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+        s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true := by
+        simpa [Libp2p.VarintPut.machineBytes, last, writeBytes, write_byte] using returnTarget
+      simpa [executeLoop, last] using
+        finish_preserved s running last exitTarget valid
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      generalize hm : iteration s = mid
+      have effect := iteration_effect s running more loopTarget exitTarget
+      rw [hm] at effect
+      obtain ⟨regs, pc, mem, status⟩ := effect
+      have enough' : (mid.regs.rdx >>> (7 * fuel)).toNat < 128 := by
+        rw [regs, ← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have loop' : canonical mid.rip = true := by rwa [pc]
+      have exit' : canonical (mid.rip + 27#64) = true := by rwa [pc]
+      have target' :
+          let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) mid.regs.rdx
+          canonical (((writeBytes mid.mem mid.regs.rcx bytes).writeSize .q mid.regs.rsi
+            (mid.regs.rcx + BitVec.ofNat 64 bytes.length - mid.regs.rsi - 8)).readSize .q mid.regs.rsp) = true := by
+        simp only [regs, mem, write_byte]
+        simpa [Libp2p.VarintPut.machineBytes, last, writeBytes, BitVec.ofNat_add, BitVec.add_assoc,
+          BitVec.add_comm] using returnTarget
+      have result := ih mid status enough' loop' exit' target'
+      have saved : preservedRegs mid.regs = preservedRegs s.regs := by
+        rw [regs]
+        rfl
+      simpa [executeLoop, last, hm] using result.trans saved
 
 /-- Load the value, clear the fixed output bytes, and establish the cursor. -/
 def enter (s : Cpu) : Cpu :=
@@ -463,6 +564,45 @@ theorem decoded_execution_reference (s : Cpu) (running : s.ms = none)
   change s.regs.rsi + 8 + _ - s.regs.rsi - 8 = _ at address
   rw [address] at result
   exact result
+
+/-- The entire decoded invocation preserves the non-scratch general registers. -/
+theorem invocation_preserved (s : Cpu) (running : s.ms = none)
+    (loopTarget : canonical (s.rip + 23#64) = true)
+    (exitTarget : canonical (s.rip + 50#64) = true)
+    (returnTarget :
+      let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+      let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+      let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+      canonical (((writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 bytes.length)).readSize .q s.regs.rsp) = true) :
+    preservedRegs (executeLoop 9 (enter s)).regs = preservedRegs s.regs := by
+  generalize he : enter s = entered
+  have effect := enter_effect s running
+  rw [he] at effect
+  obtain ⟨regs, mem, pc, status⟩ := effect
+  have enough : (entered.regs.rdx >>> (7 * 9)).toNat < 128 := by
+    rw [regs]
+    exact Libp2p.VarintPut.terminal_after_nine_shifts _
+  have loop' : canonical entered.rip = true := by rwa [pc]
+  have exit' : canonical (entered.rip + 27#64) = true := by
+    simpa [pc, BitVec.add_assoc] using exitTarget
+  have target' :
+      let bytes := Libp2p.VarintPut.machineBytes 10 entered.regs.rdx
+      canonical (((writeBytes entered.mem entered.regs.rcx bytes).writeSize .q entered.regs.rsi
+        (entered.regs.rcx + BitVec.ofNat 64 bytes.length - entered.regs.rsi - 8)).readSize .q entered.regs.rsp) = true := by
+    rw [regs, mem]
+    dsimp only
+    rw [Libp2p.VarintPut.machineBytes_eq_reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))]
+    have address := encoded_length_address s.regs.rsi
+      (BitVec.ofNat 64 ((Libp2p.VarintPut.reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))).map UInt8.toBitVec).length)
+    change s.regs.rsi + 8 + _ - s.regs.rsi - 8 = _ at address
+    rw [address]
+    exact returnTarget
+  have result := executeLoop_preserved 9 entered status enough loop' exit' target'
+  have saved : preservedRegs entered.regs = preservedRegs s.regs := by
+    rw [regs]
+    rfl
+  simpa [he] using result.trans saved
 
 private theorem writeN_frame (m : Mem) (p a v : Val) (n : Nat)
     (away : ∀ j < n, a ≠ p + BitVec.ofNat 64 j) :
