@@ -320,4 +320,59 @@ theorem grant_patch (s : State) (a : BitVec 64) (b : BitVec 8) (inst : Instr)
   · trivial
   · trivial
 
+theorem fetch_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
+    (stable : ∀ j : Fin 4, s.pc + BitVec.ofNat 64 j.val ≠ a) :
+    (program base).fetchMem (patchState s a b).mem (patchState s a b).pc =
+      (program base).fetchMem s.mem s.pc := by
+  have cell (j : Fin 4) : (s.mem.write8 a b).cells (s.pc + BitVec.ofNat 64 j.val) =
+      s.mem.cells (s.pc + BitVec.ofNat 64 j.val) := by simp [Memory.write8, stable j]
+  have h0 := cell 0
+  have h1 := cell 1
+  have h2 := cell 2
+  have h3 := cell 3
+  change (s.mem.write8 a b).cells (s.pc + 0#64) = s.mem.cells (s.pc + 0#64) at h0
+  change (s.mem.write8 a b).cells (s.pc + 1#64) = s.mem.cells (s.pc + 1#64) at h1
+  change (s.mem.write8 a b).cells (s.pc + 2#64) = s.mem.cells (s.pc + 2#64) at h2
+  change (s.mem.write8 a b).cells (s.pc + 3#64) = s.mem.cells (s.pc + 3#64) at h3
+  change (program base).fetchMem (s.mem.write8 a b) s.pc = _
+  simp only [Program.fetchMem, Memory.canExec, Libp2p.VarintLength.ARM64.write8_allPerm,
+    Memory.read32, Memory.read8, h0, h1, h2, h3]
+
+/-- Observed CPU transitions retain the exact decoded footprint width. -/
+inductive ObservedStep (p : Program) : State → State → Access → Prop
+  | exec {s : State} {i : Instr} (running : s.status = .Running)
+      (fetched : p.fetchMem s.mem s.pc = some i) (leaf : i ∈ instructions)
+      (grant : accessGranted s i) : ObservedStep p s (p.evalInst i s) (observe s i)
+
+inductive ObservedRetires (p : Program) : List Access → State → State → Prop
+  | done (s : State) : ObservedRetires p [] s s
+  | next {event trace initial after final} : ObservedStep p initial after event →
+      ObservedRetires p trace after final → ObservedRetires p (event :: trace) initial final
+
+inductive Interleaves (p : Program) : List Access → State → State → Prop
+  | done (s : State) : Interleaves p [] s s
+  | cpu {event trace initial after final} : ObservedStep p initial after event →
+      Interleaves p trace after final → Interleaves p (event :: trace) initial final
+  | peer {trace initial final} (a : BitVec 64) (b : BitVec 8)
+      (code : ∀ event ∈ trace, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+      (data : ∀ event ∈ trace, ∀ p n, event.2 = some (p, n) →
+        ∀ i : Fin n, p + BitVec.ofNat 64 i.val ≠ a) :
+      Interleaves p trace (patchState initial a b) final → Interleaves p trace initial final
+
+theorem observed_patch {base : BitVec 64} {s t : State} {event : Access}
+    (step : ObservedStep (program base) s t event) (a : BitVec 64) (b : BitVec 8)
+    (code : ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+    (data : ∀ p n, event.2 = some (p, n) → ∀ i : Fin n, p + BitVec.ofNat 64 i.val ≠ a) :
+    ObservedStep (program base) (patchState s a b) (patchState t a b) event := by
+  cases step with
+  | exec running fetched leaf grant =>
+    have fetchedPatch : (program base).fetchMem (patchState s a b).mem (patchState s a b).pc = some _ :=
+      (fetch_patch base s a b code).trans fetched
+    have allowed := grant_patch s a b _ leaf grant data
+    have commute := instruction_patch base s a b _ leaf grant data
+    rw [← commute]
+    change ObservedStep (program base) (patchState s a b)
+      ((program base).evalInst _ (patchState s a b)) (observe (patchState s a b) _)
+    exact .exec running fetchedPatch leaf allowed
+
 end Libp2p.YamuxHeader.ARM64
