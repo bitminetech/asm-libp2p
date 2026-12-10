@@ -408,4 +408,95 @@ theorem retires_patches {base : Val} {s t : Cpu} {events : List Observation}
     have finalEq := (middleEq.writes rest).trans same
     exact ⟨final, later, finalEq⟩
 
+theorem applyStateWrites_append (s : Cpu) (left right : List (Val × BitVec 8)) :
+    applyStateWrites s (left ++ right) = applyStateWrites (applyStateWrites s left) right := by
+  simp [applyStateWrites, List.foldl_append]
+
+theorem peers_before {base : Val} {s t : Cpu} {events : List Observation}
+    (writes : List (Val × BitVec 8))
+    (run : Interleaves base (applyStateWrites s writes) events t) : Interleaves base s events t := by
+  induction writes generalizing s with
+  | nil => exact run
+  | cons w tail ih => exact .peer w.1 w.2 (ih run)
+
+theorem loaded_writes {base : Val} {s : Cpu} (loaded : ImageLoaded base s.mem)
+    (writes : List (Val × BitVec 8))
+    (code : ∀ w ∈ writes, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1) :
+    ImageLoaded base (applyStateWrites s writes).mem := by
+  induction writes generalizing s with
+  | nil => exact loaded
+  | cons w rest ih =>
+    apply ih (loaded_peer (b := w.2) loaded (code w (by simp)))
+    intro z member; exact code z (by simp [member])
+
+theorem Retires.uncons {base : Val} {s t : Cpu} {event : Observation} {rest : List Observation}
+    (run : Retires base s (event :: rest) t) :
+    ∃ i, s.ms = none ∧ fetch base s = some i ∧ observe s i = event ∧ Retires base (step i s) rest t := by
+  cases run with
+  | next running fetched tail => exact ⟨_, running, fetched, rfl, tail⟩
+
+/-- Every finite schedule of disjoint peer writes at instruction boundaries is
+realized by actual fetched steps, with the same trace and bytewise final memory. -/
+theorem retires_schedule {base : Val} {s t : Cpu} {events : List Observation}
+    (run : Retires base s events t) (loaded : ImageLoaded base s.mem)
+    (slots : List (List (Val × BitVec 8))) (size : slots.length = events.length + 1)
+    (code : ∀ w ∈ slots.flatten, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1)
+    (frame : ∀ e ∈ events, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j)
+    (read : ∀ w ∈ slots.flatten, ∀ e ∈ events, ∀ p n, e.read = some (p,n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ w.1)
+    (write : ∀ w ∈ slots.flatten, ∀ e ∈ events, ∀ p n, e.write = some (p,n) → ∀ i < n, w.1 ≠ p + BitVec.ofNat 64 i) :
+    ∃ final, Interleaves base s events final ∧ StateEq (applyStateWrites t slots.flatten) final := by
+  induction events generalizing s t slots with
+  | nil =>
+    cases run with
+    | done state =>
+      cases slots with
+      | nil => simp at size
+      | cons first tail =>
+        have tailNil : tail = [] := by
+          cases tail with
+          | nil => rfl
+          | cons x xs => simp at size
+        subst tail
+        simp only [List.flatten_cons, List.flatten_nil, List.append_nil]
+        exact ⟨applyStateWrites s first, peers_before first (.done _), StateEq.refl _⟩
+  | cons event rest ih =>
+    cases run with
+    | @next initial final inst remaining running fetched tail =>
+      cases slots with
+      | nil => simp at size
+      | cons first later =>
+        have laterSize : later.length = rest.length + 1 := by simpa using size
+        have firstCode : ∀ w ∈ first, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1 := by
+          intro w member; apply code w; simp [member]
+        have firstRead : ∀ w ∈ first, ∀ e ∈ observe s inst :: rest, ∀ p n, e.read = some (p,n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ w.1 := by
+          intro w member; apply read w; simp [member]
+        have firstWrite : ∀ w ∈ first, ∀ e ∈ observe s inst :: rest, ∀ p n, e.write = some (p,n) → ∀ i < n, w.1 ≠ p + BitVec.ofNat 64 i := by
+          intro w member; apply write w; simp [member]
+        have laterCode : ∀ w ∈ later.flatten, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1 := by
+          intro w member; apply code w; simp [member]
+        have laterRead : ∀ w ∈ later.flatten, ∀ e ∈ rest, ∀ p n, e.read = some (p,n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ w.1 := by
+          intro w member e eMember; apply read w <;> simp [member, eMember]
+        have laterWrite : ∀ w ∈ later.flatten, ∀ e ∈ rest, ∀ p n, e.write = some (p,n) → ∀ i < n, w.1 ≠ p + BitVec.ofNat 64 i := by
+          intro w member e eMember; apply write w <;> simp [member, eMember]
+        have tailFrame : ∀ e ∈ rest, ∀ p n, e.write = some (p,n) →
+          ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j := by
+          intro e member; exact frame e (List.mem_cons_of_mem _ member)
+        obtain ⟨middle, replay, middleEq⟩ := retires_patches (Retires.next running fetched tail) loaded first firstCode frame firstRead firstWrite
+        have firstLoaded := loaded_writes loaded first firstCode
+        obtain ⟨i, running', fetched', observed, restSteps⟩ := replay.uncons
+        have leaf := fetch_member firstLoaded fetched'
+        have currentFrame : ∀ p n, (observe (applyStateWrites s first) i).write = some (p,n) →
+            ∀ j < image.length, ∀ k < n, base + BitVec.ofNat 64 j ≠ p + BitVec.ofNat 64 k := by
+          rw [observed]
+          exact frame _ List.mem_cons_self
+        have afterLoaded := step_image base _ _ firstLoaded running' leaf currentFrame
+        obtain ⟨scheduled, scheduledRun, scheduledEq⟩ := ih restSteps afterLoaded later laterSize laterCode tailFrame laterRead laterWrite
+        have all := Interleaves.cpu running' fetched' scheduledRun
+        rw [observed] at all
+        have combined := peers_before first all
+        have finalEq := (middleEq.writes later.flatten).trans scheduledEq
+        refine ⟨scheduled, combined, ?_⟩
+        simpa [List.flatten_cons, applyStateWrites_append] using finalEq
+
 end Libp2p.VarintLength.X86_64
