@@ -161,41 +161,44 @@ The value and buffer addresses are public; unrelated memory and machine resource
 
 ## Function `libp2p_varint_get`
 
-Reads an unsigned varint.
+Reads a protobuf-compatible unsigned varint with a value below 2^63.
 
 ### Signature
 
 ```
-libp2p_varint_get(src, end) -> value, bytes
+libp2p_varint_get(prefix, extents, result) -> status
 ```
 
 ### Arguments
 
-| Name | Role | Type |
+| Name | Role | Layout |
 |---|---|---|
-| `src` | input | the bytes up to `end` |
-| `end` | input | u64: the address after the bytes |
+| `prefix` | input | First `staged` bytes of the original input |
+| `extents` | input | 16 bytes with little-endian u64 words `staged` at offset 0 and `original` at offset 8 |
+| `result` | output | 16 bytes with little-endian u64 words `value` at offset 0 and `bytes` at offset 8 |
+
+Each buffer begins at an address divisible by eight. The result is disjoint from the inputs, executable image and return state. The staged extent is `min(10, original)`. Callers with arbitrary wire cursors copy that many accessible bytes to the aligned prefix buffer.
 
 ### Function does
 
-- Gives the value and the bytes the varint takes.
-- Gives bytes 0 when the bytes end before the varint does.
-- Gives bytes `NONE` when the varint passes 64 bits or its value is 2^63 or more.
-
-### Function never
-
-- Makes an OS call.
+- Returns status zero and writes both result words. A complete value has a byte count from 1 through 10, including accepted non-minimal encodings.
+- Writes zero for both words on an incomplete prefix. A tenth byte of `0x80` or `0x81` counts as incomplete only when the original input ends there.
+- Writes zero value and `NONE` byte count (all ones) on malformed input. This includes a terminal tenth byte above zero, a tenth continuation whose payload exceeds one, and a continuation at byte ten when more input exists.
+- Reads the two descriptor words, then at most ten prefix bytes in order within the staged extent. The first terminating byte ends the read sequence. The original extent decides the ten-byte continuation case.
 
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The function makes no calls and retains no buffers.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_varint_get`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the value in x0, rax or a0 and the bytes in x1, rdx or a1.
-- Argument order: `src`, `end`.
+- The three pointer arguments and status use the register convention in ARCHITECTURE.md section 6.
+- The input bytes, extents and addresses are public. Peer writes may avoid the executable image, input, output and return footprints. Peers may share reads of input buffers.
+
+See the [reference and model notes](../models/varint-get.md).
 
 ## Function `libp2p_pb_next`
 
@@ -226,7 +229,7 @@ libp2p_pb_next(p, end) -> found, field, type, value, length, next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

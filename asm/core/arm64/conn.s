@@ -69,7 +69,7 @@ END_FUNCTION libp2p_ms_put_proto
 .set MS_NEED, 16
 .set MS_BUF, 24
 LOCAL_FUNCTION libp2p_ms_take
-    ENTER   0
+    ENTER   48
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -88,7 +88,7 @@ LOCAL_FUNCTION libp2p_ms_take
     add     x23, x23, #1
     add     x0, x19, #MS_BUF
     add     x1, x0, x24
-    bl      libp2p_varint_get
+    VARINT_GET
     cmn     x1, #1
     b.eq    8f
     cbz     x1, 1b
@@ -113,7 +113,7 @@ LOCAL_FUNCTION libp2p_ms_take
     b       9f
 8:  mov     x0, x23
     mov     x1, #2
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_ms_take
 
 /* libp2p_ms_is(ms, str, n) -> 1 when the message in ms is the n bytes at str, else 0. */
