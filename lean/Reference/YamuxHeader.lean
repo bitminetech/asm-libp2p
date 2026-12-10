@@ -21,6 +21,14 @@ theorem frame_encode (frame : Yamux.Frame) :
       encode frame.kind.toUInt8 frame.flags frame.streamId frame.length ++ frame.data.data.toList := by
   simp only [Yamux.encode, encode, List.append_assoc]
 
+/-- The word-level adapter agrees with EthLib for every typed frame. -/
+theorem frame_encode_words (frame : Yamux.Frame) :
+    Yamux.encode frame =
+      fromWords (UInt64.ofNat frame.kind.toUInt8.toNat) (UInt64.ofNat frame.flags.toNat)
+        (UInt64.ofNat frame.streamId.toNat) (UInt64.ofNat frame.length.toNat) ++
+      frame.data.data.toList := by
+  simp [fromWords, frame_encode]
+
 theorem length_eq (kind : UInt8) (flags : UInt16) (streamId length : UInt32) :
     (encode kind flags streamId length).length = 12 := by
   simp [encode]
