@@ -5,12 +5,23 @@ set -eu
 vectors=${1:-tests/runner/pb-size.c}
 for isa in x86_64 arm64 riscv64; do
     case "$isa" in
-        x86_64) target=x86_64-linux-gnu; flags='-march=x86-64'; jump='jmp libp2p_pb_size'; qemu=qemu-x86_64 ;;
-        arm64) target=aarch64-linux-gnu; flags='-march=armv8-a'; jump='b libp2p_pb_size'; qemu=qemu-aarch64 ;;
-        riscv64) target=riscv64-linux-gnu; flags='-march=rv64gc -mabi=lp64d'; jump='j libp2p_pb_size'; qemu=qemu-riscv64 ;;
+        x86_64) target=x86_64-linux-gnu; flags='-march=x86-64'; jump='jmp libp2p_pb_size'; qemu=qemu-x86_64; slots="32, 48" ;;
+        arm64) target=aarch64-linux-gnu; flags='-march=armv8-a'; jump='b libp2p_pb_size'; qemu=qemu-aarch64; slots="96, 112" ;;
+        riscv64) target=riscv64-linux-gnu; flags='-march=rv64gc -mabi=lp64d'; jump='j libp2p_pb_size'; qemu=qemu-riscv64; slots="112, 128" ;;
     esac
     out="build/linux-$isa"
-    printf '.include "libp2p.s"\n.text\n.globl test_pb_size\ntest_pb_size:\n%s\n.globl test_pb_size_values\ntest_pb_size_values:\n%s_values\n' "$jump" "$jump" > "$out/pb-size-test.s"
+    cat > "$out/pb-size-test.s" <<EOF
+.include "libp2p.s"
+.text
+.globl test_pb_size
+test_pb_size:
+    $jump
+FUNCTION test_pb_size_wrapped
+    ENTER 32
+    PB_SIZE_CALL $slots, 1
+    LEAVE 32
+END_FUNCTION test_pb_size_wrapped
+EOF
     # flags is a fixed list of compiler options from the case statement.
     # shellcheck disable=SC2086
     clang --target="$target" $flags -Iinclude -Ibuild/deps/asm-crypto/include -Ibuild/deps/asm-quic/include \

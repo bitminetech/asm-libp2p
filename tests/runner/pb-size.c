@@ -3,7 +3,7 @@
 #include <stdlib.h>
 
 extern uint64_t test_pb_size(const uint64_t *, const uint64_t *, uint64_t *);
-extern uint64_t test_pb_size_values(uint64_t, uint64_t);
+extern uint64_t test_pb_size_wrapped(uint64_t, uint64_t);
 
 static unsigned varint_bytes(uint64_t word) {
     unsigned bytes = 1;
@@ -22,7 +22,7 @@ static void check(uint64_t field, uint64_t len) {
     const uint64_t expected = overflow ? marker : len + overhead;
     if (test_pb_size(&field, &len, &out[1]) != (overflow ? 5 : 0) ||
         out[0] != marker || out[1] != expected || out[2] != marker ||
-        test_pb_size_values(field, len) != len + overhead) {
+        test_pb_size_wrapped(field, len) != len + overhead) {
         fprintf(stderr, "protobuf size mismatch at field=%llu length=%llu\n",
                 (unsigned long long)field, (unsigned long long)len);
         exit(1);
@@ -52,5 +52,5 @@ int main(void) {
         for (unsigned near_max = 0; near_max <= 24; ++near_max)
             check(fields[i], UINT64_MAX - near_max);
     }
-    puts("protobuf size pointer ABI and scalar adapter vectors passed");
+    puts("protobuf size pointer ABI and inline caller vectors passed");
 }

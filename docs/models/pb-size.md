@@ -12,12 +12,12 @@ fits the argument word.
 
 The [scalar arithmetic proof](../../lean/Proofs/PBSize.lean) relates the exact
 wire key to the old scalar helper's key calculation. Adding the wire bits
-changes neither the first 128 threshold nor any higher seven-bit group. The
-compatibility adapter preserves that helper's modular result. Near the end
-of the u64 range its call uses a length reduced by 128. Both lengths have ten
-encoded bytes, so the caller can restore the original modular total after the
-checked call. The scalar adapter is private to the assembled Identify and
-GossipSub paths.
+changes neither the first 128 threshold nor any higher seven-bit group. Identify passes the aligned input and output slots directly and ends the
+stream on size failure. GossipSub also calls the leaf directly through inline
+assembly. It preserves the original modular sum by reducing lengths greater
+than `UINT64_MAX - 20` by 128 before the checked call. The length keeps its
+ten-byte varint width, so the checked addition succeeds and the caller restores
+the original modular total by adding 128 back.
 
 - [ARM64 instruction model](../../lean/Models/PBSizeARM64.lean) and
   [fetched replay](../../lean/Proofs/PBSizeARM64.lean)
@@ -50,8 +50,7 @@ at these boundaries.
 ## Artifact checks
 
 The [linked checker](../../tests/verify/pb_size_linked_image.py) compares the
-instruction image and checks the private adapter's call and all 21 linked calls
-into that adapter. It resolves Mach-O symbols through the native link map and
+instruction image and checks all 21 direct linked calls to the pointer-ABI leaf. It resolves Mach-O symbols through the native link map and
 ELF and PE symbols through LLVM. The
 [direct vectors](../../tests/runner/pb-size.c) exercise varint thresholds,
 aliased inputs, and checked overflow with output canaries.
