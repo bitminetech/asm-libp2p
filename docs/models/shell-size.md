@@ -80,3 +80,36 @@ output. The scalar timing profile assumes data-independent ALU latency,
 including integer multiplication, under the same disclosure policy as
 ARM64. The width and byte extraction used by the receipt have the same
 tool and loader trust assumptions as the ARM64 checks.
+
+## RV64 on Linux
+
+The [RV64 instruction image](../../lean/Models/ShellSizeRISCV64.lean)
+contains the linked instructions with their resolved branch displacements.
+The examined Linux ABI passes input in a0 and output in a1, returns the
+status in a0, and returns through ra. The leaf performs two aligned
+64-bit parameter loads and writes a single aligned 64-bit output on
+success. It requires zero stack bytes.
+
+The [expected statement](../../lean/Requirements/ShellSizeRISCV64Equal.lean)
+requires ordinary Linux user RAM, stable page metadata, aligned and
+nonwrapping input and output extents, the mapped image, and an aligned
+executable return target outside the leaf. The
+[platform boundary](../../lean/Models/ShellSizeRISCV64Call.lean) expresses
+stable Sail translation, access and privilege grants. The CPU has the
+Zca, M and Zmmul extensions enabled and Zicfilp disabled. The core may
+fetch four bytes from an aligned instruction address, so the executable
+extent includes the two bytes after the final compressed return. Those
+two bytes may have arbitrary values. Physical alias separation protects
+the parameters and executable image from the output store.
+
+The [proof](../../lean/Proofs/ShellSizeRISCV64Equal.lean) uses the pinned
+Sail model to decode and retire at most 22 instructions, with a unique
+first return. It proves the status, exact output bytes, memory and
+register preservation, and public instruction-fetch and data-address
+traces. The [per-instruction locality proof](../../lean/Proofs/ShellSizeRISCV64Locality.lean)
+permits arbitrary finite ordinary RAM writes by peers between
+instructions when the writes are physically disjoint from the code,
+parameters and output. The scalar timing profile assumes
+data-independent latency, including MUL. Memory-system and hardware
+timing are outside that profile. The artifact check binds the exported
+model bytes and instruction widths to the Linux ELF shell-loop image.

@@ -15,7 +15,7 @@ check_revision = shared["check_revision"]
 unchanged = shared["unchanged"]
 sandbox = shared["sandbox"]
 
-TARGETS = {"arm64": "ARM64", "x86_64": "X86_64"}
+TARGETS = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}
 FIXED = [
     ".gitmodules", "lean/Imports", "lean/Models/SailPlatform", "lean-toolchain",
     "lakefile.toml", "lake-manifest.json", "platform/linux", "platform/build-all.sh",
@@ -65,8 +65,9 @@ def main() -> None:
             not subprocess.check_output([str(lean), "--version"], text=True).startswith("Lean (version 4.29.1,")):
         raise SystemExit("unexpected Lean toolchain")
     prerequisites = ["+X86.Effects"] if args.architecture == "x86_64" else []
+    supporting_proof = "Path" if args.architecture == "riscv64" else "Concurrency"
     subprocess.run(["lake", "build", *prerequisites, *(f"Requirements.ShellSize{isa}Equal" for isa in TARGETS.values()),
-                    f"Proofs.ShellSize{architecture}Concurrency"], cwd=args.trusted, check=True)
+                    f"Proofs.ShellSize{architecture}{supporting_proof}"], cwd=args.trusted, check=True)
     lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"],
                                        cwd=args.trusted, text=True).strip()
     image = subprocess.check_output(["docker", "build", "--quiet", str(args.trusted / "platform/linux")],

@@ -122,29 +122,6 @@ theorem fetch_site {mapping : LinuxMapping} {s : Machine} {base : Address}
   rw [decoded] at fetched
   exact fetched
 
-/-- A granted mapped fetch and successful scalar handler form one observed replay step. -/
-theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base stop : Address}
-    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (compressed : (currentlyEnabled .Ext_Zca).run before = .ok true before)
-    (landingPads : (currentlyEnabled .Ext_Zicfilp).run before = .ok false before)
-    (mulEnabled : (currentlyEnabled .Ext_M).run before = .ok true before)
-    (zmmul : (currentlyEnabled .Ext_Zmmul).run before = .ok true before)
-    {site : Site} (listed : site ∈ sites)
-    (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
-    (word : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 4 (.InstructionFetch ()))
-    (lower : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 2 (.InstructionFetch ()))
-    (higher : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset + 2#64) 2 (.InstructionFetch ()))
-    (handler : (executeScalar site.scalar).run
-      (put before .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
-        .ok (.Retire_Success ()) written)
-    (target : Address) (next : written.regs.get? .nextPC = some target) (beforeReturn : before.regs.get? .PC ≠ some stop)
-    {tail : List Observation} {final : Machine}
-    (rest : FirstReturn base stop (put written .PC target) tail final) :
-    FirstReturn base stop before (observe base site before :: tail) final := by
-  exact .next site beforeReturn listed atPC
-    (fetch_site image even compressed listed atPC word lower higher)
-    (decoded_with_extensions before compressed landingPads mulEnabled zmmul listed)
-    (retire_site listed _ _ atPC handler next) rest
-
 theorem siteAt_mem (index : Fin 24) : siteAt index ∈ sites := by
   exact List.getElem_mem index.isLt
 

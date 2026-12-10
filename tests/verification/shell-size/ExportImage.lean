@@ -1,5 +1,6 @@
 import Requirements.ShellSizeARM64Equal
 import Requirements.ShellSizeX86_64Equal
+import Requirements.ShellSizeRISCV64Equal
 import Lean.Data.Json
 
 private def emit (target : String) (bytes : List UInt8) (widths : List Nat) : IO Unit := do
@@ -13,4 +14,6 @@ def main (args : List String) : IO Unit :=
       (List.replicate Libp2p.ShellSize.ARM64.words.length 4)
   | ["x86_64"] => emit "x86_64" Libp2p.ShellSize.X86_64.requirements.image
       (Libp2p.ShellSize.X86_64.instructions.map (·.len))
-  | _ => throw (IO.userError "expected architecture arm64 or x86_64")
+  | ["riscv64"] => emit "riscv64" Libp2p.ShellSize.RISCV64.requirements.image
+      (Libp2p.ShellSize.RISCV64.sites.map (fun site => site.encoding.width))
+  | _ => throw (IO.userError "expected architecture arm64, x86_64 or riscv64")

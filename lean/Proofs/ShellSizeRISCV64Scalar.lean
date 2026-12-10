@@ -123,4 +123,66 @@ theorem scalar_22 (s : Machine) :
   · rfl
   · rfl
 
+theorem scalar_2 (s : Machine) (base x : BitVec 64)
+    (atPC : s.regs.get? .PC = some (base + 4#64))
+    (at₁ : s.regs.get? .x12 = some x)
+    (aligned : Sail.BitVec.access (base + 64#64) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (executeScalar (siteAt 2).scalar).run s =
+      .ok (.Retire_Success ()) (if x = 0#64 then put s .nextPC (base + 64#64) else s) := by
+  apply execute_beqz s _ x _ 60 _ atPC
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 x at₁]
+  · rw [BitVec.add_assoc]
+    rfl
+  · exact aligned
+  · exact compressed
+
+theorem scalar_4 (s : Machine) (base x y : BitVec 64)
+    (atPC : s.regs.get? .PC = some (base + 8#64))
+    (at₁ : s.regs.get? .x5 = some x)
+    (at₂ : s.regs.get? .x12 = some y)
+    (aligned : Sail.BitVec.access (base + 64#64) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (executeScalar (siteAt 4).scalar).run s =
+      .ok (.Retire_Success ()) (if x.toNat < y.toNat then put s .nextPC (base + 64#64) else s) := by
+  apply execute_bltu s _ x y _ _ 56 _ atPC
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 x at₁]
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 y at₂]
+  · rw [BitVec.add_assoc]
+    rfl
+  · exact aligned
+  · exact compressed
+
+theorem scalar_6 (s : Machine) (base x y : BitVec 64)
+    (atPC : s.regs.get? .PC = some (base + 14#64))
+    (at₁ : s.regs.get? .x13 = some x)
+    (at₂ : s.regs.get? .x5 = some y)
+    (aligned : Sail.BitVec.access (base + 64#64) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (executeScalar (siteAt 6).scalar).run s =
+      .ok (.Retire_Success ()) (if x.toNat < y.toNat then put s .nextPC (base + 64#64) else s) := by
+  apply execute_bltu s _ x y _ _ 50 _ atPC
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 x at₁]
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 y at₂]
+  · rw [BitVec.add_assoc]
+    rfl
+  · exact aligned
+  · exact compressed
+
+theorem scalar_8 (s : Machine) (base x y : BitVec 64)
+    (atPC : s.regs.get? .PC = some (base + 22#64))
+    (at₁ : s.regs.get? .x5 = some x)
+    (at₂ : s.regs.get? .x13 = some y)
+    (aligned : Sail.BitVec.access (base + 64#64) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (executeScalar (siteAt 8).scalar).run s =
+      .ok (.Retire_Success ()) (if x.toNat < y.toNat then put s .nextPC (base + 64#64) else s) := by
+  apply execute_bltu s _ x y _ _ 42 _ atPC
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 x at₁]
+  · simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 y at₂]
+  · rw [BitVec.add_assoc]
+    rfl
+  · exact aligned
+  · exact compressed
+
 end Libp2p.ShellSize.RISCV64

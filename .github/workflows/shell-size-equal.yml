@@ -50,7 +50,7 @@ jobs:
         if: steps.expected.outputs.registered == 'true'
         run: |
           set -o pipefail
-          for isa in arm64 x86_64; do
+          for isa in arm64 x86_64 riscv64; do
             python3 -I "$RUNNER_TEMP/expected/tests/verification/check-shell-size-pinned.py" \
               --architecture "$isa" --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
               --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
@@ -66,10 +66,14 @@ jobs:
         if: steps.expected.outputs.registered == 'true'
         run: |
           set -o pipefail
-          for isa in arm64 x86_64; do
-            theorem_isa=ARM64
-            if [[ "$isa" == x86_64 ]]; then theorem_isa=X86_64; fi
-            for system in linux windows; do
+          for isa in arm64 x86_64 riscv64; do
+            systems=(linux windows)
+            case "$isa" in
+              arm64) theorem_isa=ARM64 ;;
+              x86_64) theorem_isa=X86_64 ;;
+              riscv64) theorem_isa=RISCV64; systems=(linux) ;;
+            esac
+            for system in "${systems[@]}"; do
               target="$system-$isa"
               executable="build/$target/loop"
               if [[ "$system" == windows ]]; then executable="$executable.exe"; fi
@@ -85,6 +89,13 @@ jobs:
                 >> "$RUNNER_TEMP/shell-size-$target-equal.txt"
             done
           done
+      - name: Build and execute RV64 behavior vectors
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          sudo apt-get update
+          sudo apt-get install -y qemu-user
+          qemu-riscv64 build/linux-riscv64/loop --size-only | tee -a "$RUNNER_TEMP/shell-size-linux-riscv64-equal.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.expected.outputs.registered == 'true'
         with:
