@@ -226,6 +226,30 @@ theorem increment_fetched {mapping : LinuxMapping} {s : Machine} {base : Address
   apply execute_increment
   simpa [prepared, read_put_other] using known
 
+/-- The fetched input load reads an eight-byte value from the granted mapping. -/
+theorem load_fetched {mapping : LinuxMapping} {s : Machine} {base : Address} (value : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 0))
+    (word : OrdinaryRead mapping s (sitePC base 0) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 0) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 0 + 2#64) 2 (.InstructionFetch ()))
+    (read : (vmem_read (.Regidx 10) 0#64 8 (.Load .Data) false false false).run (prepared base 0 s) =
+      .ok (.Ok value) (prepared base 0 s)) :
+    Replay base s [observe base (siteAt 0) s] (writeAdvanced base 0 s .x5 value) := by
+  apply write_step image even profile 0 atPC word lower higher .x5 value (by decide)
+  exact execute_load (prepared base 0 s) value read
+
+/-- The fetched compressed initializer returns a zero status. -/
+theorem zero_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 8))
+    (word : OrdinaryRead mapping s (sitePC base 8) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 8) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 8 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [observe base (siteAt 8) s] (writeAdvanced base 8 s .x10 0#64) := by
+  apply write_step image even profile 8 atPC word lower higher .x10 0#64 (by decide)
+  exact execute_zero (prepared base 8 s)
+
 theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Observation}
     (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
   induction first with
