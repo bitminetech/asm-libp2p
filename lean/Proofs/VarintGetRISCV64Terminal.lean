@@ -10,7 +10,7 @@ theorem truncate_path {p : Placement} {initial s : Machine} {base source extent 
     (ctx : Context p initial s base) (pc : atPC base 26 s)
     (out : s.regs.get? .x12 = some output) (ret : s.regs.get? .x1 = some stop) :
     ∃ events final, Path p base stop s final events ∧ Finish final base output stop (0, 0) ∧
-      events.length = 2 ∧ accesses events = [] := by
+      events.length = 2 ∧ accesses events = [] ∧ fetches events = fetchTrace base [26, 27] := by
   let t := registerStep base 26 s .x15 0
   have first := register_path boundary ctx.stable ctx.image 26 .x15 0 rfl pc (retire26 base s pc)
   have middle : Context p initial t base := ctx.after first
@@ -18,7 +18,7 @@ theorem truncate_path {p : Placement} {initial s : Machine} {base source extent 
   let final := registerStep base 27 t .x13 0
   have second := register_path boundary middle.stable middle.image 27 .x13 0 rfl pcT (retire27 base t pcT)
   refine ⟨_, final, first.append second, ⟨packed_pc base 27 28 t .x13 0 (by decide +kernel),
-    ?_, ?_, ?_, register_read _ _ _ _ _ (by decide)⟩, rfl, rfl⟩
+    ?_, ?_, ?_, register_read _ _ _ _ _ (by decide)⟩, rfl, rfl, rfl⟩
   · dsimp only [final, t]
     rw [register_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
       register_other _ _ _ _ _ _ (by decide) (by decide) (by decide)]
@@ -35,7 +35,7 @@ theorem malformed_path {p : Placement} {initial s : Machine} {base source extent
     (ctx : Context p initial s base) (pc : atPC base 23 s)
     (out : s.regs.get? .x12 = some output) (ret : s.regs.get? .x1 = some stop) :
     ∃ events final, Path p base stop s final events ∧ Finish final base output stop (0, -1) ∧
-      events.length = 3 ∧ accesses events = [] := by
+      events.length = 3 ∧ accesses events = [] ∧ fetches events = fetchTrace base [23, 24, 25] := by
   let t := registerStep base 23 s .x15 0
   have first := register_path boundary ctx.stable ctx.image 23 .x15 0 rfl pc (retire23 base s pc)
   have middle : Context p initial t base := ctx.after first
@@ -46,7 +46,7 @@ theorem malformed_path {p : Placement} {initial s : Machine} {base source extent
   have pcU : atPC base 25 u := packed_pc base 24 25 t .x13 (-1) (by decide +kernel)
   have jump := branch_path boundary ctxU.stable ctxU.image 25 (sitePC base 28) pcU
     (retire25 base u pcU (boundary.profile _ (ctxU.stable.prepare base 25)).1 (jump_aligned boundary 28))
-  refine ⟨_, _, first.append (second.append jump), ⟨branchPC base 25 28 u, ?_, ?_, ?_, ?_⟩, rfl, rfl⟩
+  refine ⟨_, _, first.append (second.append jump), ⟨branchPC base 25 28 u, ?_, ?_, ?_, ?_⟩, rfl, rfl, rfl⟩
   · rw [branch_other _ _ _ _ _ (by decide) (by decide)]
     dsimp only [u, t]
     rw [register_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
@@ -71,6 +71,12 @@ private theorem tenth_mask (b : BitVec 8) : (b.zeroExtend 64 &&& 254 = 128) ↔ 
 private theorem eighth_eq (b a : UInt8) : b.toBitVec = a.toBitVec ↔ b = a :=
   ⟨congrArg UInt8.ofBitVec, congrArg UInt8.toBitVec⟩
 
+def tenthSites (remaining : Nat) (byte : UInt8) : List Index :=
+  if byte = 0 then [18]
+  else if byte = 128 ∨ byte = 129 then
+    [18, 19, 20, 21, 22] ++ if remaining = 1 then [26, 27] else [23, 24, 25]
+  else [18, 19, 20, 21, 23, 24, 25]
+
 set_option maxHeartbeats 500000 in
 theorem tenth_path {p : Placement} {initial s : Machine} {base source extent output stop : Address} {len : Nat}
     (boundary : Boundary p initial base source extent output stop len) (ctx : Context p initial s base)
@@ -81,14 +87,14 @@ theorem tenth_path {p : Placement} {initial s : Machine} {base source extent out
     (out : s.regs.get? .x12 = some output) (ret : s.regs.get? .x1 = some stop) (rest : List UInt8) :
     ∃ events final, Path p base stop s final events ∧
       Finish final base output stop (stagedLoop 0 9 acc remaining (byte :: rest)) ∧
-        events.length ≤ 9 ∧ accesses events = [] := by
+        events.length ≤ 9 ∧ accesses events = [] ∧ fetches events = fetchTrace base (tenthSites remaining byte) := by
   have branch := retire18 base s _ byteIn pc
     (boundary.profile _ (ctx.stable.prepare base 18)).1 (jump_aligned boundary 28)
   have nz : (byte.toBitVec.zeroExtend 64 = 0) ↔ byte = 0 := (zero_bit _).trans (eighth_eq byte 0)
   by_cases zero : byte = 0
   · have tail := branch_path boundary ctx.stable ctx.image 18 (sitePC base 28) pc
       (by simpa only [if_pos (nz.mpr zero)] using branch)
-    refine ⟨_, _, tail, ?_, by simp, rfl⟩
+    refine ⟨_, _, tail, ?_, by simp, rfl, by simp [tenthSites, zero]; rfl⟩
     simp only [stagedLoop, if_pos zero]
     exact ⟨branchPC base 18 28 s, (branch_other _ _ _ _ _ (by decide) (by decide)).trans out,
       (branch_other _ _ _ _ _ (by decide) (by decide)).trans ret,
@@ -144,13 +150,15 @@ theorem tenth_path {p : Placement} {initial s : Machine} {base source extent out
         have retQ : q.regs.get? .x1 = some stop :=
           (branch_other _ _ _ _ _ (by decide) (by decide)).trans
             ((keptW .x1 ⟨by decide, by decide⟩ (by decide) (by decide)).trans ret)
-        obtain ⟨tail, final, path, finish, length, trace⟩ :=
+        obtain ⟨tail, final, path, finish, length, trace, code⟩ :=
           truncate_path boundary (ctxW.after jump) (branchPC base 22 26 w) outQ retQ
         have finish' : Finish final base output stop (stagedLoop 0 9 acc remaining (byte :: rest)) := by
           simpa only [stagedLoop, zero, if_false, kind, only, and_self, if_true] using finish
-        refine ⟨_, final, (pre.append (skipBad.append jump)).append path, finish', ?_, ?_⟩
+        refine ⟨_, final, (pre.append (skipBad.append jump)).append path, finish', ?_, ?_, ?_⟩
         · simp [length]
         · rw [accesses_append, trace]
+          rfl
+        · rw [fetches_append, code, tenthSites, if_neg zero, if_pos kind, if_pos only, fetchTrace_append]
           rfl
       · let q := retireNext base 22 w
         have jump := next_path boundary ctxW.stable ctxW.image 22 pcW
@@ -161,13 +169,15 @@ theorem tenth_path {p : Placement} {initial s : Machine} {base source extent out
         have retQ : q.regs.get? .x1 = some stop :=
           (next_other _ _ _ _ (by decide) (by decide)).trans
             ((keptW .x1 ⟨by decide, by decide⟩ (by decide) (by decide)).trans ret)
-        obtain ⟨tail, final, path, finish, length, trace⟩ := malformed_path boundary (ctxW.after jump)
+        obtain ⟨tail, final, path, finish, length, trace, code⟩ := malformed_path boundary (ctxW.after jump)
           (nextPC base 22 23 w (sequential_next base 22 23 (by decide +kernel))) outQ retQ
         have finish' : Finish final base output stop (stagedLoop 0 9 acc remaining (byte :: rest)) := by
           simpa only [stagedLoop, zero, if_false, kind, only, and_false] using finish
-        refine ⟨_, final, (pre.append (skipBad.append jump)).append path, finish', ?_, ?_⟩
+        refine ⟨_, final, (pre.append (skipBad.append jump)).append path, finish', ?_, ?_, ?_⟩
         · simp [length]
         · rw [accesses_append, trace]
+          rfl
+        · rw [fetches_append, code, tenthSites, if_neg zero, if_pos kind, if_neg only, fetchTrace_append]
           rfl
     · let w := branchStep base 21 v (sitePC base 23)
       have jump := branch_path boundary ctxV.stable ctxV.image 21 (sitePC base 23) pcV
@@ -178,13 +188,15 @@ theorem tenth_path {p : Placement} {initial s : Machine} {base source extent out
       have retW : w.regs.get? .x1 = some stop :=
         (branch_other _ _ _ _ _ (by decide) (by decide)).trans
           ((keptV .x1 ⟨by decide, by decide⟩ (by decide) (by decide)).trans ret)
-      obtain ⟨tail, final, path, finish, length, trace⟩ :=
+      obtain ⟨tail, final, path, finish, length, trace, code⟩ :=
         malformed_path boundary (ctxV.after jump) (branchPC base 21 23 v) outW retW
       have finish' : Finish final base output stop (stagedLoop 0 9 acc remaining (byte :: rest)) := by
         simpa only [stagedLoop, zero, if_false, kind, false_and] using finish
-      refine ⟨_, final, (pre.append jump).append path, finish', ?_, ?_⟩
+      refine ⟨_, final, (pre.append jump).append path, finish', ?_, ?_, ?_⟩
       · simp [length]
       · rw [accesses_append, trace]
+        rfl
+      · rw [fetches_append, code, tenthSites, if_neg zero, if_neg kind]
         rfl
 
 end Libp2p.VarintGet.RISCV64

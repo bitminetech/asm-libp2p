@@ -156,10 +156,6 @@ LOCAL_FUNCTION libp2p_key_proto
     LEAVE   80
 END_FUNCTION libp2p_key_proto
 
-/* Keep the already-proved Mplex-to-writer call displacements fixed after
- * replacing the scalar protobuf helper and expanding this caller. */
-.space 352
-
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
  * the identity multihash (0x00, length, the PublicKey protobuf). The
@@ -177,6 +173,10 @@ LOCAL_FUNCTION libp2p_peer_id
     sub     x0, x0, x19
     LEAVE   0
 END_FUNCTION libp2p_peer_id
+
+/* Preserve the reviewed Mplex writer call displacements. Keep the padding
+ * outside the Protobuf key adapter’s linked scan range. */
+.space 352
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
 

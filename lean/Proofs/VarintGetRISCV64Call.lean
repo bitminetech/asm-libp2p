@@ -38,7 +38,8 @@ theorem entry_path {p : Placement} {s : Machine} {base source extent output stop
     {bytes : List UInt8} (call : CallInput p s base source extent output stop bytes) :
     ∃ events t, Path p base stop s t events ∧
       LoopInput p t base source output stop (staged bytes).length 0 bytes.length 0 (staged bytes) ∧
-      events.length = 6 ∧ accesses events = [⟨extent + 8, 8, false⟩, ⟨extent, 8, false⟩] := by
+      events.length = 6 ∧ accesses events = [⟨extent + 8, 8, false⟩, ⟨extent, 8, false⟩] ∧
+      fetches events = fetchTrace base [0, 1, 2, 3, 4, 5] := by
   let b := call.boundary
   let original := BitVec.ofNat 64 bytes.length
   let count := BitVec.ofNat 64 (staged bytes).length
@@ -76,7 +77,7 @@ theorem entry_path {p : Placement} {s : Machine} {base source extent output stop
   have pc₆ : atPC base 6 t₆ := packed_pc base 5 6 t₅ .x16 10 (by decide +kernel)
   have ctx₆ : Context p s t₆ base := ctx.after path
   refine ⟨_, t₆, path, ⟨pc₆, ?_, ?_, ?_, ?_, ?_, ?_, register_read _ _ _ _ _ (by decide), ?_, ?_, ?_,
-(Nat.zero_add _), ?_, call.fits, ?_⟩, rfl, ?_⟩
+(Nat.zero_add _), ?_, call.fits, ?_⟩, rfl, ?_, rfl⟩
   · dsimp only [t₆, t₅, t₄, t₃, t₂, t₁]
     repeat rw [register_other _ _ _ _ _ _ (by decide) (by decide) (by decide)]
     exact call.sourceReg
@@ -123,16 +124,18 @@ theorem call_loop {p : Placement} {s : Machine} {base source extent output stop 
     ∃ events final, Path p base stop s final events ∧
       Finish final base output stop (expectedWords bytes) ∧ events.length ≤ 128 ∧
       accesses events = [⟨extent + 8, 8, false⟩, ⟨extent, 8, false⟩] ++
-        prefixAccesses source 0 (reads 9 (staged bytes)) := by
-  obtain ⟨pre, start, enters, loopInput, startBound, startTrace⟩ := entry_path call
+        prefixAccesses source 0 (reads 9 (staged bytes)) ∧
+      fetches events = fetchTrace base ([0, 1, 2, 3, 4, 5] ++ loopSites 9 bytes.length (staged bytes)) := by
+  obtain ⟨pre, start, enters, loopInput, startBound, startTrace, startCode⟩ := entry_path call
   have ctx : Context p s start base := (Context.mk (Stable.refl p s) call.image).after enters
-  obtain ⟨tail, final, runs, ready, loopBound, loopTrace⟩ := execute_loop (staged bytes).length 9 0 bytes.length
+  obtain ⟨tail, final, runs, ready, loopBound, loopTrace, loopCode⟩ := execute_loop (staged bytes).length 9 0 bytes.length
     0 (staged bytes) start call.boundary ctx loopInput rfl
   rw [Nat.sub_zero, staged_reference] at ready
-  refine ⟨pre ++ tail, final, enters.append runs, ready, ?_, ?_⟩
+  refine ⟨pre ++ tail, final, enters.append runs, ready, ?_, ?_, ?_⟩
   · rw [List.length_append]
     omega
   · rw [accesses_append, startTrace, loopTrace]
+  · rw [fetches_append, startCode, loopCode, fetchTrace_append]
 
 theorem patchWord_outside (s : Machine) (physical value other : Address)
     (apart : ∀ i < 8, other ≠ physical + BitVec.ofNat 64 i) :
@@ -178,7 +181,8 @@ theorem finish_path {p : Placement} {initial s : Machine} {base source extent ou
     ∃ events final, Run base stop s events final ∧ Stable p s final ∧
       final.regs.get? .PC = some stop ∧ final.regs.get? .x10 = some 0 ∧
       final.mem = (patchWord (patchWord s (p.physical output) words.1) (p.physical (output + 8)) words.2).mem ∧
-      events.length = 4 ∧ accesses events = [⟨output, 8, true⟩, ⟨output + 8, 8, true⟩] := by
+      events.length = 4 ∧ accesses events = [⟨output, 8, true⟩, ⟨output + 8, 8, true⟩] ∧
+      fetches events = fetchTrace base [28, 29, 30, 31] := by
   let t := storeStep base (p.physical output) words.1 28 s
   have first := retire28 base (p.physical output) words.1 s finish.pc finish.value
     (output_access boundary ctx.stable false words.1 finish.out)
@@ -214,7 +218,7 @@ theorem finish_path {p : Placement} {initial s : Machine} {base source extent ou
     (.next (observed boundary ctxT.stable ctxT.image 29 pcT second)
       (.next (observed boundary ctxU.stable ctxU.image 30 pcU status)
         (.next (observed boundary ctxV.stable ctxV.image 31 pcV last) (.done _)))),
-    stableV.branchStep _ _ _, read_put _ _ _, statusOut, mem, rfl, ?_⟩
+    stableV.branchStep _ _ _, read_put _ _ _, statusOut, mem, rfl, ?_, rfl⟩
   have firstEvent : (observe base 28 s).access = some ⟨output, 8, true⟩ := by
     simp [observe, dataAt, finish.out]
   have secondEvent : (observe base 29 t).access = some ⟨output + 8, 8, true⟩ := by
@@ -231,20 +235,24 @@ theorem result_frame (p : Placement) (s : Machine) (out a : Address) (bytes : Li
   rw [patchWord_outside _ (p.physical (out + 8)) _ a (fun i hi h => apart ⟨true, i, hi, h⟩),
     patchWord_outside _ (p.physical out) _ a (fun i hi h => apart ⟨false, i, hi, h⟩)]
 
+def callSites (bytes : List UInt8) : List Index :=
+  ([0, 1, 2, 3, 4, 5] ++ loopSites 9 bytes.length (staged bytes)) ++ [28, 29, 30, 31]
+
 theorem exact_call {p : Placement} {s : Machine} {base source extent output stop : Address}
     {bytes : List UInt8} (call : CallInput p s base source extent output stop bytes) :
     ∃ events final, Run base stop s events final ∧ Kept s final ∧
       final.regs.get? .PC = some stop ∧ final.regs.get? .x10 = some 0 ∧
       final.mem = resultMemory p s output bytes ∧
       (∀ a, ¬OutputRegion p output a → final.mem[a.toNat]? = s.mem[a.toNat]?) ∧
-      events.length ≤ 132 ∧ accesses events = callAccesses source extent output bytes := by
-  obtain ⟨pre, t, path, ready, len, trace⟩ := call_loop call
+      events.length ≤ 132 ∧ accesses events = callAccesses source extent output bytes ∧
+      fetches events = fetchTrace base (callSites bytes) := by
+  obtain ⟨pre, t, path, ready, len, trace, code⟩ := call_loop call
   have ctx : Context p s t base := (Context.mk (Stable.refl p s) call.image).after path
-  obtain ⟨tail, final, follow, stable, pc, status, mem, tailLen, tailTrace⟩ :=
+  obtain ⟨tail, final, follow, stable, pc, status, mem, tailLen, tailTrace, tailCode⟩ :=
     finish_path call.boundary ctx (expectedWords bytes) ready
   have effect : final.mem = resultMemory p s output bytes := mem.trans
     (patchWord_mem_congr _ _ _ _ (patchWord_mem_congr _ _ _ _ path.memory))
-  refine ⟨pre ++ tail, final, path.run.append follow, (path.stable.trans stable).1, pc, status, effect, ?_, ?_, ?_⟩
+  refine ⟨pre ++ tail, final, path.run.append follow, (path.stable.trans stable).1, pc, status, effect, ?_, ?_, ?_, ?_⟩
   · intro a outside
     rw [effect]
     exact result_frame p s output a bytes outside
@@ -252,6 +260,8 @@ theorem exact_call {p : Placement} {s : Machine} {base source extent output stop
     omega
   · rw [accesses_append, trace, tailTrace]
     rfl
+  · rw [fetches_append, code, tailCode, callSites]
+    simp only [fetchTrace_append]
 
 #print axioms exact_call
 

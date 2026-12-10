@@ -191,7 +191,7 @@ def check(args, root):
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
         check = output(reviewed + [
-            "--run", str(args.trusted / HERE / "CheckEqual.lean"),
+            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
             proof_module, expected_module, theorem, f"{prefix}.requirements",
             "Libp2p.VarintGet.scan_eq_reference", "Libp2p.VarintGet.readVarint_lex",
         ])

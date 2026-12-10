@@ -165,10 +165,22 @@ private theorem eighth_eq (b a : UInt8) : b.toBitVec = a.toBitVec ↔ b = a := b
   · exact fun eq => congrArg UInt8.ofBitVec eq
   · exact congrArg UInt8.toBitVec
 
+def tenthPath (original : Nat) (byte : UInt8) : List Site :=
+  byteSites ++ tenthSites byte.toBitVec ++
+    if byte = 0 then [] else
+    if (byte = 128 ∨ byte = 129) ∧ original - 9 = 1 then truncateSites else malformedSites
+
+def loopSites : Nat → Nat → List UInt8 → List Site
+  | _, _, [] => headSites ++ truncateSites
+  | 0, original, byte :: _ => tenthPath original byte
+  | n + 1, original, byte :: rest =>
+    if byte.toNat < 128 then (byteSites ++ (payloadSites ++ [18]))
+    else (byteSites ++ payloadSites) ++ loopSites n original rest
+
 theorem tenth_result (base : Val) (s : Cpu) (original : Nat) (byte : UInt8)
     (rest : List UInt8) (call : LoopInput base s 9 original (byte :: rest))
     (targets : BranchTargets base) :
-    ∃ sites, ValidPath base sites s ∧ Ready base s (replay sites s).1
+    ∃ sites, sites = tenthPath original byte ∧ ValidPath base sites s ∧ Ready base s (replay sites s).1
       (stagedLoop 0 9 (s.regs.get .r8) (original - 9) (byte :: rest)) ∧
       sites.length ≤ 16 ∧
       accesses (replay sites s).2 = prefixAccesses (s.regs.get .rdi) 9 1 := by
@@ -212,7 +224,7 @@ theorem tenth_result (base : Val) (s : Cpu) (original : Nat) (byte : UInt8)
   · have zeroBits : byte.toBitVec = 0#8 := (eighth_eq byte 0).mpr zero
     have done : ValidAt base 31 u := ⟨nextImage, running, by
       simpa only [tenthBranch, if_pos (show byte.toBitVec = (0 : BitVec 8) from zeroBits)] using npc⟩
-    refine ⟨byteSites ++ tail, pre, ?_, ?_, trace⟩
+    refine ⟨byteSites ++ tail, by simp [tenthPath, tail, zero], pre, ?_, ?_, trace⟩
     · rw [joined]
       simp only [stagedLoop, zero, if_pos]
       exact ⟨done, value.trans read.value, count.trans read.count, mem.trans read.mem,
@@ -241,7 +253,7 @@ theorem tenth_result (base : Val) (s : Cpu) (original : Nat) (byte : UInt8)
         · change u.regs.get .rsp = _
           exact stack.trans read.stack
       obtain ⟨allPath, result⟩ := append_ready pre nextPath finish
-      refine ⟨_, allPath, result, ?_, ?_⟩
+      refine ⟨_, by simp [tenthPath, tail, zero, truncate, List.append_assoc], allPath, result, ?_, ?_⟩
       · have length : truncateSites.length = 2 := rfl
         simp only [List.length_append, baseLength, length]
         omega
@@ -264,7 +276,7 @@ theorem tenth_result (base : Val) (s : Cpu) (original : Nat) (byte : UInt8)
         · change u.regs.get .rsp = _
           exact stack.trans read.stack
       obtain ⟨allPath, result⟩ := append_ready pre nextPath finish
-      refine ⟨_, allPath, result, ?_, ?_⟩
+      refine ⟨_, by simp [tenthPath, tail, zero, truncate, List.append_assoc], allPath, result, ?_, ?_⟩
       · have length : malformedSites.length = 3 := rfl
         simp only [List.length_append, baseLength, length]
         omega
@@ -278,7 +290,7 @@ set_option maxHeartbeats 500000 in
 theorem execute_loop (base : Val) (slots index original : Nat) (bytes : List UInt8) (s : Cpu)
     (bound : index + slots = 9) (call : LoopInput base s index original bytes)
     (targets : BranchTargets base) :
-    ∃ sites, ValidPath base sites s ∧ Ready base s (replay sites s).1
+    ∃ sites, sites = loopSites slots original bytes ∧ ValidPath base sites s ∧ Ready base s (replay sites s).1
       (stagedLoop slots index (s.regs.get .r8) (original - index) bytes) ∧
       sites.length ≤ 16 + 14 * slots ∧
       accesses (replay sites s).2 = prefixAccesses (s.regs.get .rdi) index (reads slots bytes) := by
@@ -289,14 +301,14 @@ theorem execute_loop (base : Val) (slots index original : Nat) (bytes : List UIn
     cases bytes with
     | nil =>
       obtain ⟨path, ready⟩ := exhausted_path base s 9 original call targets
-      exact ⟨_, path, ready, by decide +kernel, quiet_replay _ _ (by decide +kernel)⟩
+      exact ⟨headSites ++ truncateSites, rfl, path, ready, by decide +kernel, quiet_replay _ _ (by decide +kernel)⟩
     | cons byte rest => exact tenth_result base s original byte rest call targets
   | succ slots ih =>
     cases bytes with
     | nil =>
       obtain ⟨path, ready⟩ := exhausted_path base s index original call targets
       have length : (headSites ++ truncateSites).length = 4 := rfl
-      exact ⟨_, path, ready, by rw [length]; omega, quiet_replay _ _ (by decide +kernel)⟩
+      exact ⟨headSites ++ truncateSites, rfl, path, ready, by rw [length]; omega, quiet_replay _ _ (by decide +kernel)⟩
     | cons byte rest =>
       have fit : index < 9 := by omega
       obtain ⟨front, read⟩ := read_loop_byte base s index original byte rest call targets
@@ -330,7 +342,7 @@ theorem execute_loop (base : Val) (slots index original : Nat) (bytes : List UIn
       have value' : p.regs.get .r8 = addGroup byte index (s.regs.get .r8) :=
         value.trans (congrArg (addGroup byte index) read.value)
       by_cases done : byte.toNat < 128
-      · refine ⟨byteSites ++ payload, path, ?_, by omega, ?_⟩
+      · refine ⟨byteSites ++ payload, by simp [loopSites, payload, done], path, ?_, by omega, ?_⟩
         · rw [replay_eq, if_pos done]
           simp only [stagedLoop, if_pos done]
           exact Ready.retarget loaded run value' (count.trans read.count)
@@ -354,7 +366,7 @@ theorem execute_loop (base : Val) (slots index original : Nat) (bytes : List UIn
             change p.mem.read (p.regs.get .rdi + BitVec.ofNat 64 (index + 1 + i.val)) = _
             rw [mem, read.mem, source, read.source, addr]
             exact h
-        obtain ⟨tail, tailPath, ready, tailLen, tailTrace⟩ := ih (index + 1) rest next (by omega) nextCall
+        obtain ⟨tail, tailSites, tailPath, ready, tailLen, tailTrace⟩ := ih (index + 1) rest next (by omega) nextCall
         have nextPath : ValidPath base tail (replay (byteSites ++ payload) s).1 :=
           (congrArg (ValidPath base tail) linked).mpr tailPath
         have result : Ready base s (replay tail (replay (byteSites ++ payload) s).1).1
@@ -369,7 +381,7 @@ theorem execute_loop (base : Val) (slots index original : Nat) (bytes : List UIn
           rw [value'] at adapted
           exact adapted
         obtain ⟨whole, final⟩ := append_ready path nextPath result
-        refine ⟨_, whole, final, ?_, ?_⟩
+        refine ⟨_, by simp [loopSites, payload, done, tailSites], whole, final, ?_, ?_⟩
         · rw [List.length_append]
           omega
         · rw [accesses_append, trace, linked, tailTrace]
