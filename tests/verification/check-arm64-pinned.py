@@ -84,6 +84,11 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
         artifact = args.trusted / ('.lake/build/lib/lean/Proofs/Baseline.olean' + suffix)
         if artifact.is_file():
             shutil.copyfile(artifact, source.parent / artifact.name)
+    concurrency_source = source.parent / 'VarintLengthARM64Concurrency.lean'
+    concurrency_source.write_text(git(args.candidate, 'show', f'{args.commit}:lean/Proofs/VarintLengthARM64Concurrency.lean') + '\n')
+    concurrency_audit = sandbox(f'{root}:{lean_path}')
+    run(concurrency_audit + [str(lean), '--tstack=400000', '-DwarningAsError=true', '-R', str(root),
+        '-o', str(concurrency_source.with_suffix('.olean')), str(concurrency_source)])
     equal_source = source.parent / 'VarintLengthARM64Equal.lean'
     equal_source.write_text(git(args.candidate, 'show', f'{args.commit}:lean/Proofs/VarintLengthARM64Equal.lean') + '\n')
     audit = sandbox(f'{root}:{lean_path}')
@@ -101,10 +106,11 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
     expected = 'Libp2p.VarintLength.ARM64.requirements'
     result = subprocess.check_output(audit + [str(lean), '--tstack=400000', '--run', str(args.trusted / 'tests/verification/lean/CheckARM64Equal.lean'),
         'Proofs.VarintLengthARM64Equal', 'Requirements.VarintLengthARM64Equal', theorem, expected,
-        'Libp2p.VarintLength.reference_eq_lengthAux'], text=True)
+        'Libp2p.VarintLength.reference_eq_lengthAux',
+        'Libp2p.VarintLength.ARM64.write64_commute', 'Libp2p.VarintLength.ARM64.read64_write64_disjoint'], text=True)
     paths = []
     for name in re.findall(r'^DEPENDENCY ([A-Za-z0-9_.]+)$', result, re.M):
-        if name in ('Proofs.VarintLengthARM64', 'Proofs.VarintLengthARM64Equal'):
+        if name in ('Proofs.VarintLengthARM64', 'Proofs.VarintLengthARM64Concurrency', 'Proofs.VarintLengthARM64Equal'):
             continue
         if name.startswith('Proofs.') and name not in ('Proofs.VarintLength', 'Proofs.Baseline'):
             raise SystemExit(f'unregistered proof dependency {name}')
