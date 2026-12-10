@@ -486,15 +486,42 @@ LOCAL_FUNCTION libp2p_yamux_header
     ret
 END_FUNCTION libp2p_yamux_header
 
-/* libp2p_mplex_header(dst, header, length) -> dst after the two varints. */
+/* Copy the two used byte prefixes from the aligned result to the wire. */
+.macro MPLEX_HEADER_CALL off
+    mov     %rsi, (\off)(%rsp)
+    mov     %rdx, (\off + 8)(%rsp)
+    mov     %rdi, (\off + 64)(%rsp)
+    lea     (\off)(%rsp), %rdi
+    lea     (\off + 16)(%rsp), %rsi
+    call    libp2p_mplex_header
+    mov     (\off + 64)(%rsp), %rdi
+    mov     (\off + 16)(%rsp), %rcx
+    lea     (\off + 24)(%rsp), %rsi
+    rep movsb
+    mov     (\off + 40)(%rsp), %rcx
+    lea     (\off + 48)(%rsp), %rsi
+    rep movsb
+    mov     %rdi, %rax
+.endm
+
+/* Input: two u64 words. Output: two aligned 24-byte varint records. */
 LOCAL_FUNCTION libp2p_mplex_header
-    ENTER   48
-    mov     %rdx, %rbx
-    VARINT_PUT 32
-    mov     %rax, %rdi
-    mov     %rbx, %rsi
-    VARINT_PUT 32
-    LEAVE   48
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    call    libp2p_varint_put
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     $8, %rdi
+    add     $24, %rsi
+    call    libp2p_varint_put
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mplex_header
 
 /*
@@ -669,7 +696,7 @@ END_FUNCTION libp2p_yamux_emit
  * X25 nonzero when we opened it, X26 a count. Extra: the name at 32(%rsp).
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   0, 32
+    ENTER   0, 112
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -695,7 +722,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     or      %rax, %rsi
     mov     %r12, %rdi
     xor     %edx, %edx
-    call    libp2p_mplex_header
+    MPLEX_HEADER_CALL 64
     mov     %rax, %r12
     orq     $SF_DEAD, X23(%rsp)
     jmp     90f
@@ -719,7 +746,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     mov     %r12, %rdi
     mov     X24(%rsp), %rsi
     mov     %r8, %rdx
-    call    libp2p_mplex_header
+    MPLEX_HEADER_CALL 64
 21: decq    X26(%rsp)
     mov     X26(%rsp), %rcx
     movzbl  32(%rsp,%rcx), %edx
@@ -748,7 +775,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     or      %rax, %rsi
     mov     %r12, %rdi
     mov     X26(%rsp), %rdx
-    call    libp2p_mplex_header
+    MPLEX_HEADER_CALL 64
     mov     %rax, %rdi
     lea     16(%r12), %rsi
     mov     X26(%rsp), %rdx
@@ -772,7 +799,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     or      %rax, %rsi
     mov     %r12, %rdi
     xor     %edx, %edx
-    call    libp2p_mplex_header
+    MPLEX_HEADER_CALL 64
     mov     %rax, %r12
     orq     $SF_FIN_SENT, X23(%rsp)
 5:  mov     X23(%rsp), %rax
@@ -783,7 +810,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
 90: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
     mov     %r12, %rax
-    LEAVE   0, 32
+    LEAVE   0, 112
 END_FUNCTION libp2p_mplex_emit
 
 /*
@@ -847,7 +874,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     movl    C_RST_IDS(%rbx,%rax,4), %esi
     mov     %rbp, %rdi
     xor     %edx, %edx
-    call    libp2p_mplex_header
+    MPLEX_HEADER_CALL 40
     mov     %rax, %rbp
     jmp     3b
 5:  mov     C_CURSOR(%rbx), %r13            /* the streams, from the cursor */
