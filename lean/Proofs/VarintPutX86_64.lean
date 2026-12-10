@@ -979,4 +979,41 @@ theorem return_address_preserved (s : Cpu)
   · intro i hi j hj
     exact apart i hi j (by omega)
 
+/-- Fetched execution has a first-return trace and preserves the caller PC. -/
+theorem actual_trace_reference (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (base + 23#64) = true)
+    (exitTarget : canonical (base + 50#64) = true)
+    (codeApart : ∀ i < image.length, ∀ j < 24,
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (stackApart : ∀ i < 8, ∀ j < 24,
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (returnCanonical : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (returnOutside : ((s.mem.readSize .q s.regs.rsp) - base).toNat ∉ offsets) :
+    let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+    let memory := (writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+      (BitVec.ofNat 64 bytes.length)
+    let t := executeLoop 9 (enter s)
+    ∃ trace, trace.length ≤ 85 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace t ∧
+      t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none := by
+  have preserved := return_address_preserved s stackApart
+  have target :
+      let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+      let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+      let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+      canonical (((writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 bytes.length)).readSize .q s.regs.rsp) = true := by
+    dsimp only
+    rw [preserved]
+    exact returnCanonical
+  obtain ⟨steps, bound, run, mem, status, stack, pc, running'⟩ :=
+    actual_execution_reference base s loaded running entry loopTarget exitTarget codeApart target
+  have returned : (executeLoop 9 (enter s)).rip = s.mem.readSize .q s.regs.rsp := by
+    rw [pc, preserved]
+  obtain ⟨trace, length, replay⟩ := run.toReplay returnOutside returned
+  exact ⟨trace, by omega, replay, mem, status, stack, returned, running'⟩
+
 end Libp2p.VarintPut.X86_64
