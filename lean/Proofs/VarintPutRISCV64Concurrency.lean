@@ -865,4 +865,35 @@ theorem store_terminal_closed {p : Placement} {s : Machine} {base input out curs
     exact (safe w hw).2.2.2 i hi
   simpa only [prepared_peers, patchByte_commute_peers _ _ _ _ apart, put_peers] using run.1
 
+theorem peer_word_apart {p : Placement} {s : Machine} {base input out address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (inside : Span output address 8)
+    (slots : ∀ i, i < 8 → ∃ j, j < 24 ∧ address + BitVec.ofNat 64 i = out + BitVec.ofNat 64 j)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base input out w.1) :
+    ∀ w ∈ writes, ∀ i < 8, w.1 ≠ p.physical address + BitVec.ofNat 64 i := by
+  intro w hw i hi
+  rw [← boundary.contiguousWord address inside i hi]
+  obtain ⟨j, hj, eq⟩ := slots i hi
+  rw [eq]
+  exact (safe w hw).2.2.2 j hj
+
+theorem store_length_closed {p : Placement} {s : Machine} {base input out value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 15))
+    (pointer : (prepared base 15 s).regs.get? .x11 = some out)
+    (known : (prepared base 15 s).regs.get? .x13 = some value)
+    (inside : Span output out 8) (aligned : out.toNat % 8 = 0) :
+    ClosedReplay base (PeerSafe p base input out) s [siteAt 15]
+      (put (patchWord (prepared base 15 s) (p.physical out) value) .PC (sequentialTarget base 15)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).store_length b valid im even
+    (by simpa [applyPeerWrites_regs] using pc)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using pointer)
+    (by simpa [prepared_peers, applyPeerWrites_regs] using known) inside aligned
+  have apart := peer_word_apart boundary inside (by intro i hi; exact ⟨i, by omega, rfl⟩) writes safe
+  simpa only [prepared_peers, patchWord_commute_peers _ _ _ _ apart, put_peers] using run.1
+
 end Libp2p.VarintPut.RISCV64
