@@ -279,4 +279,42 @@ theorem return_to_caller {mapping : LinuxMapping} {s : Machine} {base target : A
   exact ready.retire (execute_saved_return _ target (sequential base 12) atLink
     (read_put _ _ _) aligned compressed landing) target (read_put _ _ _)
 
+theorem FetchContext.store_to_RAM {mapping : LinuxMapping} {s : Machine}
+    {base sp address physical : Address} {i : Fin 13}
+    (ready : FetchContext mapping s base i) (src : regidx) (imm : BitVec 12) (word : BitVec 64)
+    (instruction : (siteAt i).scalar = .STORE (imm, src, .Regidx 2, 8))
+    (known : (rX_bits src).run (prepare base i s) = .ok word (prepare base i s))
+    (ram : Libp2p.VarintLength.RISCV64.OrdinaryWordWrite (prepare base i s) address physical)
+    (aligned : address.toNat % 8 = 0) (stack : s.regs.get? .x2 = some sp)
+    (effective : sp + imm.signExtend 64 = address) :
+    fetchedStep base i s (put (Libp2p.VarintLength.RISCV64.patchWord
+      (prepare base i s) physical word) .PC (sequential base i)) := by
+  have pointer : (prepare base i s).regs.get? .x2 = some sp := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact stack
+  have write := stack_write_from_RAM (word := word) ram aligned pointer effective
+  refine ready.store_stack src imm word instruction known write ?_
+  change (prepare base i s).regs.get? .nextPC = some (sequential base i)
+  exact read_put _ _ _
+
+theorem shift_input {mapping : LinuxMapping} {s : Machine} {base input : Address}
+    (ready : FetchContext mapping s base 7) (pointer : s.regs.get? .x10 = some input) :
+    fetchedStep base 7 s
+      (put (put (prepare base 7 s) .x10 (input + 8#64)) .PC (sequential base 7)) := by
+  apply ready.write_register .x10 _ (by decide)
+  have prepared : (prepare base 7 s).regs.get? .x10 = some input := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact pointer
+  exact execute_input_advance (prepare base 7 s) input prepared
+
+theorem shift_output {mapping : LinuxMapping} {s : Machine} {base output : Address}
+    (ready : FetchContext mapping s base 8) (pointer : s.regs.get? .x11 = some output) :
+    fetchedStep base 8 s
+      (put (put (prepare base 8 s) .x11 (output + 24#64)) .PC (sequential base 8)) := by
+  apply ready.write_register .x11 _ (by decide)
+  have prepared : (prepare base 8 s).regs.get? .x11 = some output := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact pointer
+  exact execute_output_advance (prepare base 8 s) output prepared
+
 end Libp2p.MplexHeader.RISCV64
