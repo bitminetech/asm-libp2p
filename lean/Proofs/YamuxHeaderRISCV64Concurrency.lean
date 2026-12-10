@@ -1042,4 +1042,86 @@ theorem return_peers {p : Placement} {s : Machine} {base target : Address}
     valid image even target (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using link) aligned
   simpa only [prepared_peers_commute, put_peers_commute] using result.1
 
+theorem applyPeerWrites_append (s : Machine) (a b : List (Address × BitVec 8)) :
+    applyPeerWrites s (a ++ b) = applyPeerWrites (applyPeerWrites s a) b := by
+  simp [Libp2p.VarintLength.RISCV64.applyPeerWrites, List.foldl_append]
+
+/-- Each instruction remains local after every finite prefix of permitted peer writes. -/
+inductive ClosedReplay (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : ClosedReplay base safe s [] s
+  | next {s t u : Machine} {event : Site} {events : List Site}
+      (step : ∀ writes, (∀ w ∈ writes, safe w.1) →
+        Replay base (applyPeerWrites s writes) [event] (applyPeerWrites t writes))
+      (rest : ClosedReplay base safe t events u) : ClosedReplay base safe s (event :: events) u
+
+theorem ClosedReplay.prefix {base : Address} {safe : Address → Prop} {s t : Machine}
+    {events : List Site} (run : ClosedReplay base safe s events t)
+    (writes : List (Address × BitVec 8)) (allowed : ∀ w ∈ writes, safe w.1) :
+    ClosedReplay base safe (applyPeerWrites s writes) events (applyPeerWrites t writes) := by
+  induction run with
+  | done _ => exact .done _
+  | next step rest ih =>
+    apply ClosedReplay.next ?_ ih
+    intro later permitted
+    have both : ∀ w ∈ writes ++ later, safe w.1 := by
+      intro w member
+      simp only [List.mem_append] at member
+      exact member.elim (allowed w) (permitted w)
+    simpa only [applyPeerWrites_append] using step (writes ++ later) both
+
+/-- A scheduler may insert arbitrary permitted peer byte stores between instructions. -/
+inductive Interleaves (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : Interleaves base safe s [] s
+  | cpu {s t u : Machine} {event : Site} {events : List Site}
+      (step : Replay base s [event] t) (rest : Interleaves base safe t events u) :
+      Interleaves base safe s (event :: events) u
+  | peer {s t : Machine} {events : List Site} (a : Address) (b : BitVec 8)
+      (allowed : safe a) (rest : Interleaves base safe (patchByte s a b) events t) :
+      Interleaves base safe s events t
+
+theorem Interleaves.peers_before {base : Address} {safe : Address → Prop} {s t : Machine}
+    {events : List Site} (writes : List (Address × BitVec 8))
+    (allowed : ∀ w ∈ writes, safe w.1)
+    (run : Interleaves base safe (applyPeerWrites s writes) events t) : Interleaves base safe s events t := by
+  induction writes generalizing s with
+  | nil => exact run
+  | cons w rest ih =>
+    apply Interleaves.peer w.1 w.2 (allowed w (by simp))
+    apply ih (by intro v member; exact allowed v (by simp [member]))
+    exact run
+
+/-- Given proved closed locality, all finite slots of peer stores have the serial result. -/
+theorem ClosedReplay.schedule {base : Address} {safe : Address → Prop} {s t : Machine}
+    {events : List Site} (run : ClosedReplay base safe s events t)
+    (slots : List (List (Address × BitVec 8))) (size : slots.length = events.length + 1)
+    (allowed : ∀ w ∈ slots.flatten, safe w.1) :
+    Interleaves base safe s events (applyPeerWrites t slots.flatten) := by
+  induction events generalizing s t slots with
+  | nil =>
+    cases run with
+    | done state =>
+      cases slots with
+      | nil => simp at size
+      | cons first rest =>
+        have nil : rest = [] := by cases rest <;> simp_all
+        subst rest
+        simp only [List.flatten_cons, List.flatten_nil, List.append_nil]
+        apply Interleaves.peers_before first
+        · intro w member; apply allowed w; simp [member]
+        · exact .done _
+  | cons event events ih =>
+    cases run with
+    | next step rest =>
+      cases slots with
+      | nil => simp at size
+      | cons first later =>
+        have laterSize : later.length = events.length + 1 := by simpa using size
+        have firstAllowed : ∀ w ∈ first, safe w.1 := by intro w member; apply allowed w; simp [member]
+        have laterAllowed : ∀ w ∈ later.flatten, safe w.1 := by intro w member; apply allowed w; simp [member]
+        have prefixed := rest.prefix first firstAllowed
+        have scheduled := ih prefixed later laterSize laterAllowed
+        have one := Interleaves.cpu (step first firstAllowed) scheduled
+        have all := Interleaves.peers_before first firstAllowed one
+        simpa only [List.flatten_cons, applyPeerWrites_append] using all
+
 end Libp2p.YamuxHeader.RISCV64
