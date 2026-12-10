@@ -545,4 +545,31 @@ theorem initialize_closed {p : Placement} {s : Machine} {base input out : Addres
     simpa [applyPeerWrites_regs] using pc)
   simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
 
+/-- Threshold is local after every permitted peer-write prefix. -/
+theorem threshold_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 2)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 2) s]
+      (writeAdvanced base 2 s .x7 128#64) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).threshold b valid im even (by
+    simpa [applyPeerWrites_regs] using pc)
+  simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
+/-- Zero is local after every permitted peer-write prefix. -/
+theorem zero_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 8)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 8) s]
+      (writeAdvanced base 8 s .x10 0#64) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).zero b valid im even (by
+    simpa [applyPeerWrites_regs] using pc)
+  simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
+
 end Libp2p.VarintLength.RISCV64
