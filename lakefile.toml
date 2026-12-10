@@ -1,0 +1,14 @@
+name = "asm-libp2p"
+version = "0.1.0"
+defaultTargets = ["Reference"]
+
+[[lean_lib]]
+name = "ImportedEthLib"
+srcDir = "lean/Imports/ethlib"
+roots = ["EthLib"]
+globs = ["EthLib.Networking.Encoding.Varint", "EthLib.Networking.Encoding.Uvarint"]
+
+[[lean_lib]]
+name = "Reference"
+srcDir = "lean"
+globs = ["Reference.+"]
