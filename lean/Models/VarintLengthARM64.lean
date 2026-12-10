@@ -23,6 +23,12 @@ def instructions : List Instr :=
 
 def program (base : BitVec 64) : Program := Program.ofWords base words
 
+/-- The linked image is executable and readable at each instruction address. -/
+def ImageLoaded (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ index : Fin 10,
+    let pc := base + BitVec.ofNat 64 (4 * index.val)
+    pc.toNat % 4 = 0 ∧ memory.canExec pc 4 = true ∧ memory.read32 pc = words[index.val]!
+
 theorem image_decode : words.map decode = instructions.map some := by
   decide +kernel
 

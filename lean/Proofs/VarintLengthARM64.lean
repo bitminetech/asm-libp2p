@@ -6,6 +6,25 @@ namespace Libp2p.VarintLength.ARM64
 
 open Arm64
 
+/-- Fetching any resident instruction decodes the corresponding linked word. -/
+theorem fetch_instruction {base : BitVec 64} {memory : Memory}
+    (loaded : ImageLoaded base memory) (i : Fin 10) :
+    (program base).fetchMem memory (base + BitVec.ofNat 64 (4 * i.val)) =
+      some (instructions[i.val]'(by exact i.isLt)) := by
+  obtain ⟨aligned, executable, word⟩ := loaded i
+  have decodes : decode words[i.val] = some (instructions[i.val]'(by exact i.isLt)) := by
+    have atSite := congrArg (fun list : List (Option Instr) => list[i.val]?) image_decode
+    dsimp only at atSite
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+      List.getElem?_eq_getElem (show i.val < instructions.length from i.isLt)] at atSite
+    exact Option.some.inj atSite
+  unfold Program.fetchMem
+  change (if false then none else if _ then none else if !_ then none else _) = _
+  simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word,
+    ne_eq, not_true_eq_false]
+  rw [getElem!_pos words i.val i.isLt]
+  exact decodes
+
 theorem load_effect (base : BitVec 64) (s : State)
     (grant : s.mem.canRead (s.readReg64 .x0) 8 = true) :
     (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s =
