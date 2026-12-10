@@ -360,6 +360,62 @@ theorem fourth_input_pointer {base : Val} {s : Cpu} (running : s.ms = none)
     rw [h2]
   exact e3.trans (e2.trans e1)
 
+/-- Data accesses extracted from the candidate instruction operands. The
+underlying x86 model has total memory and does not provide a native trace. -/
+def operandAccess (write : Bool) (size : Size) (s : Cpu) (nextRip : Val) : Operand → List (Bool × Val × Nat)
+  | .mem ea => [(write, ea.addr s nextRip, size.bytes)]
+  | _ => []
+
+def candidateDataAccess (inst : Instr) (s : Cpu) : List (Bool × Val × Nat) :=
+  match inst.op with
+  | .mov size dst src => operandAccess false size s (s.rip + BitVec.ofNat 64 inst.len) src ++
+      operandAccess true size s (s.rip + BitVec.ofNat 64 inst.len) dst
+  | .ret => [(false, s.regs.rsp, 8)]
+  | _ => []
+
+def expectedDataAccess (s : Cpu) : Nat → List (Bool × Val × Nat)
+  | 0 => [(false, s.regs.rdi, 8)]
+  | 1 => [(false, s.regs.rsi, 8)]
+  | 2 => [(false, s.regs.rdx, 8)]
+  | 3 => [(false, s.regs.rcx, 8)]
+  | 4 => [(true, s.regs.r8, 1)]
+  | 5 => [(true, s.regs.r8 + 1, 1)]
+  | 7 => [(true, s.regs.r8 + 2, 2)]
+  | 9 => [(true, s.regs.r8 + 4, 4)]
+  | 11 => [(true, s.regs.r8 + 8, 4)]
+  | 13 => [(false, s.regs.rsp, 8)]
+  | _ => []
+
+theorem candidate_data_addresses {base : Val} {s : Cpu} (running : s.ms = none)
+    (pc : s.rip = base) (k : Nat) (bound : k < 14) :
+    candidateDataAccess (instructions[k]?.getD ⟨.ret, 1⟩) (executePrefix s k) =
+      expectedDataAccess s k := by
+  have regs := prefix_public_registers running pc k bound
+  have fourth := fourth_input_pointer running pc
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨
+      k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst k <;>
+    simp [candidateDataAccess, operandAccess, expectedDataAccess, instructions, Ea.addr, Ea.offset,
+      Cpu.getReg, Regs.get, Size.bytes, regs.1, regs.2.1, regs.2.2.1, regs.2.2.2.1,
+      regs.2.2.2.2, fourth]
+
+/-- The candidate operand-based access observations depend only on public
+pointer registers. This is not a native hardware trace or a timing claim. -/
+theorem candidate_data_addresses_public {base : Val} {s t : Cpu}
+    (runS : s.ms = none) (pcS : s.rip = base)
+    (runT : t.ms = none) (pcT : t.rip = base)
+    (di : s.regs.rdi = t.regs.rdi) (si : s.regs.rsi = t.regs.rsi)
+    (dx : s.regs.rdx = t.regs.rdx) (cx : s.regs.rcx = t.regs.rcx)
+    (out : s.regs.r8 = t.regs.r8) (sp : s.regs.rsp = t.regs.rsp)
+    (k : Nat) (bound : k < 14) :
+    candidateDataAccess (instructions[k]?.getD ⟨.ret, 1⟩) (executePrefix s k) =
+      candidateDataAccess (instructions[k]?.getD ⟨.ret, 1⟩) (executePrefix t k) := by
+  rw [candidate_data_addresses runS pcS k bound, candidate_data_addresses runT pcT k bound]
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨
+      k = 7 ∨ k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst k <;>
+    simp [expectedDataAccess, di, si, dx, cx, out, sp]
+
 /-- At every fetched boundary, the modeled instruction address depends only
 on the public code base, even when the input values differ. This statement
 covers control flow; data-access traces require a separate model. -/
