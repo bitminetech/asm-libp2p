@@ -838,4 +838,50 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       (VarintPut.X86_64.callTrace (writer base) c2).length + 11 ≤ 181
     omega
 
+open VarintPut.X86_64 (Observation callTrace)
+
+inductive Invocation (base : Val) : Cpu → List Observation → Cpu → Prop where
+  | done (s : Cpu) : Invocation base s [] s
+  | localStep {s after final : Cpu} {i : Nat} {trace : List Observation} :
+      fetchedStep base i s after → Invocation base after trace final →
+      Invocation base s (observe s instructions[i]! :: trace) final
+  | writerStep {s after final : Cpu} {trace : List Observation} :
+      VarintPut.X86_64.Run (writer base) s after → Invocation base after trace final →
+      Invocation base s (callTrace (writer base) s ++ trace) final
+
+theorem combined_trace (base : Val) (s f1 f2 : Cpu)
+    (run1 : VarintPut.X86_64.Run (writer base) (firstCall s) f1)
+    (run2 : VarintPut.X86_64.Run (writer base) (secondCall f1) f2)
+    (prologue : PrologueFetched base s) (calls : CallsFetched base f1) (ending : EpilogueFetched base f2)
+    (bound : (callTrace (writer base) (firstCall s)).length +
+      (callTrace (writer base) (secondCall f1)).length + 11 ≤ 181) :
+    ∃ trace, Invocation base s trace (epilogue f2) ∧ trace.length ≤ 181 := by
+  obtain ⟨a, b, c, t0, t1, t2, t3⟩ := prologue
+  obtain ⟨d, e, f, g, t4, t5, t6, t7, t8⟩ := calls
+  obtain ⟨h, t9, t10⟩ := ending
+  let tail := Invocation.localStep t9 (Invocation.localStep t10 (.done _))
+  let second := Invocation.writerStep run2 tail
+  let middle := Invocation.localStep t4 (Invocation.localStep t5
+    (Invocation.localStep t6 (Invocation.localStep t7 (Invocation.localStep t8 second))))
+  let first := Invocation.writerStep run1 middle
+  let all := Invocation.localStep t0 (Invocation.localStep t1
+    (Invocation.localStep t2 (Invocation.localStep t3 first)))
+  refine ⟨_, all, ?_⟩
+  simp only [List.length_cons, List.length_append, List.length_nil]
+  omega
+
+theorem traced_execution (base : Val) (s : Cpu) (entry : Entry base s) :
+    ∃ intermediate final trace, Invocation base s trace final ∧ trace.length ≤ 181 ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧ final.regs.rsp = s.regs.rsp + 8#64 ∧ final.regs.rax = 0 ∧
+      VarintPut.X86_64.Output (firstCall s) final.mem ∧
+      VarintPut.X86_64.Output (secondCall intermediate) final.mem ∧
+      (∀ a, ¬Span (privateStack s) 32 a → ¬Span s.regs.rsi 48 a → final.mem.read a = s.mem.read a) ∧
+      (firstCall s).mem.readSize .q (firstCall s).regs.rdi = s.mem.readSize .q s.regs.rdi ∧
+      (secondCall intermediate).mem.readSize .q (secondCall intermediate).regs.rdi =
+        s.mem.readSize .q (s.regs.rdi + 8#64) := by
+  obtain ⟨f1, f2, final, run1, run2, prologue, calls, ending, rfl, pc, sp, status, first, second, frame,
+    input1, input2, bound⟩ := serial_execution base s entry
+  obtain ⟨trace, run, length⟩ := combined_trace base s f1 f2 run1 run2 prologue calls ending bound
+  exact ⟨f1, epilogue f2, trace, run, length, pc, sp, status, first, second, frame, input1, input2⟩
+
 end Libp2p.MplexHeader.X86_64

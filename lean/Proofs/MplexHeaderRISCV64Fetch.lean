@@ -151,4 +151,132 @@ theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base :
   exact ⟨atPC, fetch_site image even profile listed atPC word lower higher,
     decoded_at before profile listed, retire_site listed _ _ atPC handler next⟩
 
+structure FetchContext (mapping : LinuxMapping) (s : Machine) (base : Address) (i : Fin 13) : Prop where
+  image : ImageMapped mapping base
+  aligned : base.toNat % 2 = 0
+  profile : DecodeProfile s
+  pc : s.regs.get? .PC = some (sitePC base i)
+  word : OrdinaryRead mapping s (sitePC base i) 4 (.InstructionFetch ())
+  lower : OrdinaryRead mapping s (sitePC base i) 2 (.InstructionFetch ())
+  higher : OrdinaryRead mapping s (sitePC base i + 2#64) 2 (.InstructionFetch ())
+
+def sequential (base : Address) (i : Fin 13) : Address :=
+  sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
+
+def prepare (base : Address) (i : Fin 13) (s : Machine) : Machine :=
+  put s .nextPC (sequential base i)
+
+theorem FetchContext.retire {mapping : LinuxMapping} {s t : Machine} {base : Address} {i : Fin 13}
+    (ready : FetchContext mapping s base i)
+    (effect : (Libp2p.VarintLength.RISCV64.executeScalar (siteAt i).scalar).run (prepare base i s) =
+      .ok (.Retire_Success ()) t)
+    (target : Address) (next : t.regs.get? .nextPC = some target) :
+    fetchedStep base i s (put t .PC target) :=
+  fetched_step ready.image ready.aligned ready.profile i ready.pc ready.word ready.lower ready.higher effect target next
+
+theorem FetchContext.write_register {mapping : LinuxMapping} {s : Machine} {base : Address} {i : Fin 13}
+    (ready : FetchContext mapping s base i) (r : Register) (v : RegisterType r) (apart : .nextPC ≠ r)
+    (effect : (Libp2p.VarintLength.RISCV64.executeScalar (siteAt i).scalar).run (prepare base i s) =
+      .ok (.Retire_Success ()) (put (prepare base i s) r v)) :
+    fetchedStep base i s (put (put (prepare base i s) r v) .PC (sequential base i)) := by
+  refine ready.retire effect (sequential base i) ?_
+  rw [read_put_other _ _ _ _ apart]
+  exact read_put _ _ _
+
+theorem stack_enter {mapping : LinuxMapping} {s : Machine} {base sp : Address}
+    (ready : FetchContext mapping s base 0) (spReg : s.regs.get? .x2 = some sp) :
+    fetchedStep base 0 s (put (put (prepare base 0 s) .x2 (sp + (-32#64))) .PC (sequential base 0)) := by
+  apply ready.write_register .x2 _ (by decide)
+  have r : (prepare base 0 s).regs.get? .x2 = some sp := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact spReg
+  exact execute_stack_adjust (prepare base 0 s) sp (-32#12) r
+
+theorem stack_leave {mapping : LinuxMapping} {s : Machine} {base sp : Address}
+    (ready : FetchContext mapping s base 11) (spReg : s.regs.get? .x2 = some sp) :
+    fetchedStep base 11 s (put (put (prepare base 11 s) .x2 (sp + 32#64)) .PC (sequential base 11)) := by
+  apply ready.write_register .x2 _ (by decide)
+  have r : (prepare base 11 s).regs.get? .x2 = some sp := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact spReg
+  exact execute_stack_adjust (prepare base 11 s) sp 32 r
+
+theorem call_first_writer {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (ready : FetchContext mapping s base 4)
+    (compressed : (currentlyEnabled .Ext_Zca).run (prepare base 4 s) = .ok true (prepare base 4 s))
+    (aligned : Sail.BitVec.access (writer base) 0 = 0#1) :
+    fetchedStep base 4 s (put (put (put (prepare base 4 s) .nextPC (writer base)) .x1
+      (sequential base 4)) .PC (writer base)) := by
+  have current : (prepare base 4 s).regs.get? .PC = some (sitePC base 4) := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact ready.pc
+  have destination : sitePC base 4 + (-0x5508#21).signExtend 64 = writer base :=
+    (call_targets base).1
+  have grant : Sail.BitVec.access (sitePC base 4 + (-0x5508#21).signExtend 64) 0 = 0#1 :=
+    destination.symm ▸ aligned
+  have effect := execute_call (prepare base 4 s) (sitePC base 4) (sequential base 4)
+    (-0x5508#21) current (read_put _ _ _) grant compressed
+  rw [destination] at effect
+  refine ready.retire effect (writer base) ?_
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact read_put _ _ _
+
+theorem call_second_writer {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (ready : FetchContext mapping s base 9)
+    (compressed : (currentlyEnabled .Ext_Zca).run (prepare base 9 s) = .ok true (prepare base 9 s))
+    (aligned : Sail.BitVec.access (writer base) 0 = 0#1) :
+    fetchedStep base 9 s (put (put (put (prepare base 9 s) .nextPC (writer base)) .x1
+      (sequential base 9)) .PC (writer base)) := by
+  have current : (prepare base 9 s).regs.get? .PC = some (sitePC base 9) := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact ready.pc
+  have destination : sitePC base 9 + (-0x5514#21).signExtend 64 = writer base :=
+    (call_targets base).2
+  have grant : Sail.BitVec.access (sitePC base 9 + (-0x5514#21).signExtend 64) 0 = 0#1 :=
+    destination.symm ▸ aligned
+  have effect := execute_call (prepare base 9 s) (sitePC base 9) (sequential base 9)
+    (-0x5514#21) current (read_put _ _ _) grant compressed
+  rw [destination] at effect
+  refine ready.retire effect (writer base) ?_
+  rw [read_put_other _ _ _ _ (by decide)]
+  exact read_put _ _ _
+
+theorem FetchContext.store_stack {mapping : LinuxMapping} {s t : Machine}
+    {base : Address} {i : Fin 13} (ready : FetchContext mapping s base i)
+    (src : regidx) (imm : BitVec 12) (word : BitVec 64)
+    (instruction : (siteAt i).scalar = .STORE (imm, src, .Regidx 2, 8))
+    (known : (rX_bits src).run (prepare base i s) = .ok word (prepare base i s))
+    (write : (vmem_write (.Regidx 2) (imm.signExtend 64) 8 word
+      (.Store .Data) false false false).run (prepare base i s) = .ok (.Ok true) t)
+    (next : t.regs.get? .nextPC = some (sequential base i)) :
+    fetchedStep base i s (put t .PC (sequential base i)) := by
+  apply ready.retire _ (sequential base i) next
+  rw [instruction]
+  exact execute_stack_store _ _ src imm word known write
+
+theorem FetchContext.load_stack {mapping : LinuxMapping} {s t : Machine}
+    {base : Address} {i : Fin 13} (ready : FetchContext mapping s base i)
+    (dst : regidx) (imm : BitVec 12) (word : BitVec 64)
+    (instruction : (siteAt i).scalar = .LOAD (imm, .Regidx 2, dst, false, 8))
+    (read : (vmem_read (.Regidx 2) (imm.signExtend 64) 8
+      (.Load .Data) false false false).run (prepare base i s) = .ok (.Ok word) (prepare base i s))
+    (write : (wX_bits dst word).run (prepare base i s) = .ok () t)
+    (next : t.regs.get? .nextPC = some (sequential base i)) :
+    fetchedStep base i s (put t .PC (sequential base i)) := by
+  apply ready.retire _ (sequential base i) next
+  rw [instruction]
+  exact execute_stack_load _ _ dst imm word read write
+
+theorem return_to_caller {mapping : LinuxMapping} {s : Machine} {base target : Address}
+    (ready : FetchContext mapping s base 12) (link : s.regs.get? .x1 = some target)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run (prepare base 12 s) = .ok true (prepare base 12 s))
+    (landing : (currentlyEnabled .Ext_Zicfilp).run (prepare base 12 s) = .ok false (prepare base 12 s)) :
+    fetchedStep base 12 s (put (put (prepare base 12 s) .nextPC target) .PC target) := by
+  have atLink : (prepare base 12 s).regs.get? .x1 = some target := by
+    rw [prepare, read_put_other _ _ _ _ (by decide)]
+    exact link
+  exact ready.retire (execute_saved_return _ target (sequential base 12) atLink
+    (read_put _ _ _) aligned compressed landing) target (read_put _ _ _)
+
 end Libp2p.MplexHeader.RISCV64
