@@ -238,4 +238,26 @@ theorem Frame.continued_suffix_closed {p : Placement} {s t : Machine} {base curs
     (f9.image_preserved boundary loaded) even pc10
   exact ⟨c8.trans (c9.trans c10), f10, pc5, value5, cursor5, threshold5, rfl⟩
 
+theorem Frame.continued_iteration_closed {p : Placement} {s t : Machine} {base cursor value input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (more : 128 ≤ value.toNat)
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) (inside : output.Contains cursor)
+    (slot : ∃ i, i < 24 ∧ cursor = out + BitVec.ofNat 64 i) :
+    ∃ final, ClosedReplay base (PeerSafe p base input out) t [siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10] final ∧
+      Frame p output s final ∧ final.regs.get? .PC = some (sitePC base 5) ∧
+      final.regs.get? .x12 = some (value >>> 7) ∧ final.regs.get? .x13 = some (cursor + 1#64) ∧
+      final.regs.get? .x14 = some 128#64 ∧
+      final.mem = (patchByte t (p.physical cursor) ((value ||| 128#64).truncate 8)).mem := by
+  let one := advanceOnly base 5 t
+  let two := writeAdvanced base 6 one .x10 (value ||| 128#64)
+  let three := byteState base 7 two (p.physical cursor) ((value ||| 128#64).truncate 8)
+  obtain ⟨r1, f1, pc1, v1, c1, t1⟩ := frame.continued_store_prefix_closed (input := input) (out := out) boundary valid loaded even pc more
+    atValue atCursor atThreshold inside slot
+  obtain ⟨r2, f2, pc2, v2, c2, t2, mem2⟩ := f1.continued_suffix_closed (input := input) (out := out) boundary valid loaded even pc1 v1 c1 t1
+  refine ⟨_, r1.trans r2, f2, pc2, v2, c2, t2, ?_⟩
+  exact mem2
+
 end Libp2p.VarintPut.RISCV64
