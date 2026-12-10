@@ -33,6 +33,7 @@ jobs:
           docker build -t asm-libp2p-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build platform/build-all.sh
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build tests/runner/varint-put-linux.sh
+          docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_arm64_image.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: build
