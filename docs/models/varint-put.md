@@ -1,0 +1,38 @@
+# Varint encoder proof status
+
+The reference is EthLib's `Varint.encode` at commit
+`1db5572e8a2fe0b0404741f619511cb9f2a496ef`. The adapter covers every 64-bit
+input, including values outside the documented range of EthLib's unsigned
+varint wrapper. The current proof checkpoints are preliminary and do not
+register an `equal` result for any target.
+
+The ARM64 proof uses the pinned model's memory-backed fetch, decoder and
+instruction steps. The x86-64 proof uses the pinned x86 instruction semantics
+and an explicit local byte decoder; that decoder's adequacy remains an open
+obligation. Candidate instruction images are checked against the corresponding
+build artifacts. On RISC-V, the object contains branch relocations: the image
+check verifies the archive member, relocation types and targets, and the
+resolved image in the linked Linux runner.
+
+The RISC-V reachable submodel records all 18 instruction sites and their exact
+encodings. `fetch_site` uses the pinned Sail fetch and `decoded_site` proves
+that each reachable encoding is decoded by the pinned Sail decoder to its
+recorded instruction. `retire_site` sets the next PC using the decoded width,
+runs the unchanged pinned Sail instruction handler selected for that site,
+and invokes the pinned `tick_pc`. The complete invocation and first-return
+proofs use this selector and prove the reference memory result under the
+explicit `Boundary` grants. The selector is a proof boundary: it is not a
+proof of Sail's global `run_hart_active` or `try_step` dispatcher. The global
+`execute` definition includes unrelated random and floating-point axioms, so
+it is not included in the audited closure. No extra axiom is admitted for the
+reachable proof.
+
+The RISC-V boundary requires ordinary RAM mapping and stable read, write and
+fetch grants, a non-aliasing physical output mapping, aligned word accesses,
+and the stated code/output separation. The final result is currently stated as
+physical byte updates; deriving all virtual output observations and concurrent
+execution guarantees remains open. ARM64 also has a generic disjoint-peer
+scheduling proof for the encoder's instruction footprints, but connecting it
+to the complete invocation trace is still open. Per-target independently
+pinned closure checks and the remaining ABI and concurrency obligations are
+required before an `equal` claim.
