@@ -33,7 +33,9 @@ wire format](../reference/identify.md#function-libp2p_observed).
   entry assumptions include canonical control targets and separation of the
   output from the image and saved return word.
 - [RISC-V model](../../lean/Models/ObservedRISCV64.lean). The model connects the
-  linked byte encodings to the pinned Sail decoder. RISC-V execution refinement
+  linked byte encodings to the pinned Sail decoder. The [fetch and retirement
+  bridge](../../lean/Proofs/ObservedRISCV64.lean) binds each site to live memory
+  and the Sail instruction handler. Function-level RISC-V execution refinement
   is pending.
 - The [linked-image checker](../../tests/verify/observed_linked_image.py) checks
   exact symbol bytes for the seven targets and also compares all 44 x86-64

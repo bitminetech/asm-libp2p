@@ -444,8 +444,153 @@ theorem decode_8082 (m : Machine)
   unfold encdec_compressed_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, decode_register, compressed, ↓reduceIte]
   rfl
-#print axioms decode_0005b883
-#print axioms decode_01069563
-#print axioms decode_8082
+structure Site where
+  offset : Nat
+  encoding : Encoding
+  instr : instruction
+
+def sites : List Site :=
+  [⟨0, .base 0x0005b883, .LOAD (0, .Regidx 11, .Regidx 17, false, 8)⟩,
+   ⟨4, .compressed 0x85aa, .C_MV (.Regidx 11, .Regidx 10)⟩,
+   ⟨6, .compressed 0x8532, .C_MV (.Regidx 10, .Regidx 12)⟩,
+   ⟨8, .base 0x00053423, .STORE (8, .Regidx 0, .Regidx 10, 8)⟩,
+   ⟨12, .base 0x00053823, .STORE (16, .Regidx 0, .Regidx 10, 8)⟩,
+   ⟨16, .base 0x00053c23, .STORE (24, .Regidx 0, .Regidx 10, 8)⟩,
+   ⟨20, .base 0x00850613, .ITYPE (8, .Regidx 10, .Regidx 12, .ADDI)⟩,
+   ⟨24, .compressed 0x6194, .C_LD (0, .Cregidx 3, .Cregidx 5)⟩,
+   ⟨26, .compressed 0x4711, .C_LI (4, .Regidx 14)⟩,
+   ⟨28, .compressed 0x4791, .C_LI (4, .Regidx 15)⟩,
+   ⟨30, .compressed 0x4819, .C_LI (6, .Regidx 16)⟩,
+   ⟨32, .base 0x01069563, .BTYPE (10, .Regidx 16, .Regidx 13, .BNE)⟩,
+   ⟨36, .base 0x02900713, .ITYPE (41, .Regidx 0, .Regidx 14, .ADDI)⟩,
+   ⟨40, .compressed 0x47c1, .C_LI (16, .Regidx 15)⟩,
+   ⟨42, .base 0x00e60023, .STORE (0, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨46, .compressed 0x0605, .C_ADDI (1, .Regidx 12)⟩,
+   ⟨48, .base 0x01058693, .ITYPE (16, .Regidx 11, .Regidx 13, .ADDI)⟩,
+   ⟨52, .base 0x0006c703, .LOAD (0, .Regidx 13, .Regidx 14, true, 1)⟩,
+   ⟨56, .base 0x00e60023, .STORE (0, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨60, .compressed 0x0685, .C_ADDI (1, .Regidx 13)⟩,
+   ⟨62, .compressed 0x0605, .C_ADDI (1, .Regidx 12)⟩,
+   ⟨64, .compressed 0x17fd, .C_ADDI ((-1), .Regidx 15)⟩,
+   ⟨66, .compressed 0xfbed, .C_BNEZ (-7, .Cregidx 7)⟩,
+   ⟨68, .base 0x00089763, .BTYPE (14, .Regidx 0, .Regidx 17, .BNE)⟩,
+   ⟨72, .compressed 0x4719, .C_LI (6, .Regidx 14)⟩,
+   ⟨74, .base 0x00e60023, .STORE (0, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨78, .compressed 0x0605, .C_ADDI (1, .Regidx 12)⟩,
+   ⟨80, .compressed 0xa809, .C_J (9)⟩,
+   ⟨82, .base 0x09100713, .ITYPE (145, .Regidx 0, .Regidx 14, .ADDI)⟩,
+   ⟨86, .base 0x00e60023, .STORE (0, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨90, .compressed 0x4709, .C_LI (2, .Regidx 14)⟩,
+   ⟨92, .base 0x00e600a3, .STORE (1, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨96, .compressed 0x0609, .C_ADDI (2, .Regidx 12)⟩,
+   ⟨98, .compressed 0x6598, .C_LD (1, .Cregidx 3, .Cregidx 6)⟩,
+   ⟨100, .base 0x00875793, .SHIFTIOP (8, .Regidx 14, .Regidx 15, .SRLI)⟩,
+   ⟨104, .base 0x00f60023, .STORE (0, .Regidx 15, .Regidx 12, 1)⟩,
+   ⟨108, .base 0x00e600a3, .STORE (1, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨112, .compressed 0x0609, .C_ADDI (2, .Regidx 12)⟩,
+   ⟨114, .base 0x00088a63, .BTYPE (20, .Regidx 0, .Regidx 17, .BEQ)⟩,
+   ⟨118, .base 0x0cd00713, .ITYPE (205, .Regidx 0, .Regidx 14, .ADDI)⟩,
+   ⟨122, .base 0x00e60023, .STORE (0, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨126, .compressed 0x470d, .C_LI (3, .Regidx 14)⟩,
+   ⟨128, .base 0x00e600a3, .STORE (1, .Regidx 14, .Regidx 12, 1)⟩,
+   ⟨132, .compressed 0x0609, .C_ADDI (2, .Regidx 12)⟩,
+   ⟨134, .compressed 0x8e09, .C_SUB (.Cregidx 4, .Cregidx 2)⟩,
+   ⟨136, .compressed 0x1661, .C_ADDI ((-8), .Regidx 12)⟩,
+   ⟨138, .compressed 0xe110, .C_SD (0, .Cregidx 2, .Cregidx 4)⟩,
+   ⟨140, .compressed 0x4501, .C_LI (0, .Regidx 10)⟩,
+   ⟨142, .compressed 0x8082, .C_JR (.Regidx 1)⟩]
+
+theorem sites_encodings : sites.map Site.encoding = encodings := by decide +kernel
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 2000000 in
+theorem encoding_at {site : Site} (member : site ∈ sites) :
+    Libp2p.VarintPut.RISCV64.encodingAt (image.map UInt8.toBitVec) site.offset = some site.encoding := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 2000000 in
+theorem decoded_site (m : Machine)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m)
+    {site : Site} (member : site ∈ sites) :
+    site.encoding.decode.run m = .ok site.instr m := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact decode_0005b883 m landingPads
+  · exact decode_85aa m compressed
+  · exact decode_8532 m compressed
+  · exact decode_00053423 m landingPads
+  · exact decode_00053823 m landingPads
+  · exact decode_00053c23 m landingPads
+  · exact decode_00850613 m landingPads
+  · exact decode_6194 m compressed
+  · exact decode_4711 m compressed
+  · exact decode_4791 m compressed
+  · exact decode_4819 m compressed
+  · exact decode_01069563 m landingPads
+  · exact decode_02900713 m landingPads
+  · exact decode_47c1 m compressed
+  · exact decode_00e60023 m landingPads
+  · exact decode_0605 m compressed
+  · exact decode_01058693 m landingPads
+  · exact decode_0006c703 m landingPads
+  · exact decode_00e60023 m landingPads
+  · exact decode_0685 m compressed
+  · exact decode_0605 m compressed
+  · exact decode_17fd m compressed
+  · exact decode_fbed m compressed
+  · exact decode_00089763 m landingPads
+  · exact decode_4719 m compressed
+  · exact decode_00e60023 m landingPads
+  · exact decode_0605 m compressed
+  · exact decode_a809 m compressed
+  · exact decode_09100713 m landingPads
+  · exact decode_00e60023 m landingPads
+  · exact decode_4709 m compressed
+  · exact decode_00e600a3 m landingPads
+  · exact decode_0609 m compressed
+  · exact decode_6598 m compressed
+  · exact decode_00875793 m landingPads
+  · exact decode_00f60023 m landingPads
+  · exact decode_00e600a3 m landingPads
+  · exact decode_0609 m compressed
+  · exact decode_00088a63 m landingPads
+  · exact decode_0cd00713 m landingPads
+  · exact decode_00e60023 m landingPads
+  · exact decode_470d m compressed
+  · exact decode_00e600a3 m landingPads
+  · exact decode_0609 m compressed
+  · exact decode_8e09 m compressed
+  · exact decode_1661 m compressed
+  · exact decode_e110 m compressed
+  · exact decode_4501 m compressed
+  · exact decode_8082 m compressed
+
+def lower (i : instruction) : instruction :=
+  match i with
+  | .C_MV (dst, src) =>
+    match execute_C_MV dst src with
+    | .ExecuteAs scalar => scalar
+    | _ => i
+  | .C_BNEZ (imm, src) =>
+    match execute_C_BNEZ imm src with
+    | .ExecuteAs scalar => scalar
+    | _ => i
+  | _ => Libp2p.VarintPut.RISCV64.lower i
+
+#print axioms decoded_site
+#print axioms encoding_at
 
 end Libp2p.Observed.RISCV64

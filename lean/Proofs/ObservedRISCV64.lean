@@ -1,0 +1,258 @@
+import Models.ObservedRISCV64
+import Proofs.VarintPutRISCV64Fetch
+
+namespace Libp2p.Observed.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open Libp2p.VarintPut.RISCV64 (Machine Encoding executeScalar address_offset region_contains_offset aligned_offset Encoding.width)
+
+
+def imageBytes : List (BitVec 8) := image.map UInt8.toBitVec
+
+def fetchResult : Encoding → FetchResult
+  | .compressed word => .F_RVC word
+  | .base word => .F_Base word
+
+def executableExtent : Nat := 146
+
+def ImageMapped (mapping : LinuxMapping) (base : BitVec 64) : Prop :=
+  ∀ i, i < imageBytes.length → mapping.byteAt (base + BitVec.ofNat 64 i) = imageBytes[i]!
+
+private def lowBits : Encoding → BitVec 16
+  | .compressed bits => bits
+  | .base bits => bits.setWidth 16
+
+theorem code_span (base : Address) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (offset width : Nat) (bound : offset + width ≤ executableExtent) :
+    Span ⟨base, executableExtent⟩ (base + BitVec.ofNat 64 offset) width := by
+  intro i inside
+  rw [address_offset]
+  exact region_contains_offset _ valid _ (show offset + i < executableExtent by omega)
+
+set_option maxRecDepth 10000 in
+theorem site_bounds {site : Site} (listed : site ∈ sites) :
+    site.offset + 4 ≤ executableExtent ∧ site.offset % 2 = 0 ∧
+      site.offset + 2 ≤ imageBytes.length := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
+  rcases listed with 
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
+set_option maxRecDepth 10000 in
+private theorem lower_linked {site : Site} (listed : site ∈ sites) :
+    BitVec.append imageBytes[site.offset + 1]! imageBytes[site.offset]! = lowBits site.encoding := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
+  rcases listed with 
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
+set_option maxRecDepth 10000 in
+private theorem upper_linked {site : Site} (listed : site ∈ sites) {word : BitVec 32}
+    (baseForm : site.encoding = .base word) :
+    site.offset + 4 ≤ imageBytes.length ∧
+      BitVec.append (BitVec.append imageBytes[site.offset + 3]! imageBytes[site.offset + 2]!)
+        (lowBits site.encoding) = word := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
+  rcases listed with 
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    cases baseForm <;> decide +kernel
+
+set_option maxRecDepth 10000 in
+private theorem fetched_width {site : Site} (listed : site ∈ sites) (upper : BitVec 16)
+    (word : ∀ bits, site.encoding = .base bits → BitVec.append upper (lowBits site.encoding) = bits) :
+    (if isRVC (lowBits site.encoding) then .F_RVC (lowBits site.encoding)
+      else .F_Base (BitVec.append upper (lowBits site.encoding))) = fetchResult site.encoding := by
+  cases shape : site.encoding with
+  | compressed bits =>
+    have kind : isRVC bits = true := by
+      simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
+      rcases listed with 
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        cases shape <;> decide +kernel
+    simp [fetchResult, lowBits, kind]
+  | base bits =>
+    have kind : isRVC (bits.setWidth 16) = false := by
+      simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
+      rcases listed with 
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        cases shape <;> decide +kernel
+    have full := word bits shape
+    rw [shape] at full
+    simp [fetchResult, lowBits, kind, lowBits] at full ⊢
+    exact full
+
+private theorem fetch_packet {mapping : LinuxMapping} (s : Machine) (address : Address)
+    (half : BitVec 16) (atPC : s.regs.get? .PC = some address)
+    (aligned : Sail.BitVec.access address 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (word : OrdinaryRead mapping s address 4 (.InstructionFetch ()))
+    (low : OrdinaryRead mapping s address 2 (.InstructionFetch ()))
+    (upper : OrdinaryRead mapping s (address + 2#64) 2 (.InstructionFetch ()))
+    (encodedHalf : mappedBytes mapping address 2 = half) :
+    (fetch ()).run s = .ok
+      (if isRVC half then .F_RVC half else .F_Base (BitVec.append (mappedBytes mapping (address + 2#64) 2) half)) s := by
+  have wordFetch := fetch_bytes_from_RAM address word
+  have lowFetch := fetch_bytes_from_RAM address low
+  have upperFetch := fetch_bytes_from_RAM address upper
+  rw [mappedBytes_four, encodedHalf] at wordFetch
+  rw [encodedHalf] at lowFetch
+  exact fetch_from_granules s address half (mappedBytes mapping (address + 2#64) 2)
+    atPC aligned compressed (fun _ => wordFetch) (fun _ => lowFetch) (fun _ _ => upperFetch)
+
+set_option maxHeartbeats 5000000 in
+set_option maxRecDepth 25000 in
+/-- Construct the exact live Sail fetch from the reviewed bytes and the ordinary
+RAM grants. The upper half of a four-byte compressed fetch is not assumed to
+contain any particular bits, including when it follows the return instruction. -/
+theorem fetch_site {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (imageBytes : ImageMapped mapping base)
+    (baseEven : base.toNat % 2 = 0) (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    {site : Site} (listed : site ∈ sites) (atPC : s.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (word : OrdinaryRead mapping s (base + BitVec.ofNat 64 site.offset) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (base + BitVec.ofNat 64 site.offset) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (base + BitVec.ofNat 64 site.offset + 2#64) 2 (.InstructionFetch ())) :
+    (fetch ()).run s = .ok (fetchResult site.encoding) s := by
+  let address := base + BitVec.ofNat 64 site.offset
+  let upper := mappedBytes mapping (address + 2#64) 2
+  obtain ⟨_, offsetEven, lowBound⟩ := site_bounds listed
+  have aligned := aligned_offset base baseEven site.offset offsetEven
+  have low : mappedBytes mapping address 2 = lowBits site.encoding := by
+    rw [mappedBytes_two]
+    change BitVec.append (mapping.byteAt (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 1))
+      (mapping.byteAt (base + BitVec.ofNat 64 site.offset)) = lowBits site.encoding
+    rw [address_offset, imageBytes _ (by omega), imageBytes _ (by omega)]
+    exact lower_linked listed
+  have full (bits : BitVec 32) (shape : site.encoding = .base bits) :
+      BitVec.append upper (lowBits site.encoding) = bits := by
+    obtain ⟨bound, value⟩ := upper_linked listed shape
+    unfold upper
+    rw [mappedBytes_two]
+    change BitVec.append
+      (BitVec.append
+        (mapping.byteAt (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 2 + BitVec.ofNat 64 1))
+        (mapping.byteAt (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 2)))
+      (lowBits site.encoding) = bits
+    simp only [address_offset]
+    rw [imageBytes (site.offset + 3) (by omega), imageBytes (site.offset + 2) (by omega)]
+    exact value
+  have fetched := fetch_packet s address (lowBits site.encoding) atPC aligned compressed
+    word lower higher low
+  have decoded := fetched_width listed upper full
+  change (fetch ()).run s =
+    .ok (if isRVC (lowBits site.encoding) then .F_RVC (lowBits site.encoding)
+      else .F_Base (BitVec.append upper (lowBits site.encoding))) s at fetched
+  rw [decoded] at fetched
+  exact fetched
+
+
+/-- Retire a scalar instruction using its original fetch width. -/
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← executeScalar (lower i) with
+  | .Retire_Success () => tick_pc (); pure true
+  | _ => pure false
+
+private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
+    ((a >>= k : SailM β).run m) = match a.run m with
+    | .ok v m' => (k v).run m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Bind.bind, EStateM.bind]
+  cases a m <;> rfl
+
+private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machine) :
+    ((f <$> a : SailM β).run m) = match a.run m with
+    | .ok v m' => .ok (f v) m'
+    | .error e m' => .error e m' := by
+  simp only [EStateM.run, Functor.map, EStateM.map]
+  cases a m <;> rfl
+
+private theorem run_pure {α : Type} (a : α) (m : Machine) :
+    (pure a : SailM α).run m = .ok a m := rfl
+
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+private theorem read_put (m : Machine) (r : Register) (v : RegisterType r) :
+    (put m r v).regs.get? r = some v := by simp [put]
+
+private theorem run_tick (s : Machine) (pc : BitVec 64) (known : s.regs.get? .nextPC = some pc) :
+    (tick_pc ()).run s = .ok () (put s .PC pc) := by
+  simp only [tick_pc, run_bind, run_read _ .nextPC _ known]
+  have write : (LeanRV64D.writeReg .PC pc).run s = .ok () (put s .PC pc) := rfl
+  rw [write]
+  simp only
+  rw [run_read _ .PC _ (read_put s .PC pc)]
+  rfl
+
+/-- Retirement follows the Sail effect and the instruction's encoded width. -/
+theorem retire_site {s updated : Machine} (site : Site)
+    (current target : BitVec 64) (atPC : s.regs.get? .PC = some current)
+    (effect : (executeScalar (lower site.instr)).run
+      (put s .nextPC (current + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) updated)
+    (atNext : updated.regs.get? .nextPC = some target) :
+    (retireDecoded site.encoding.width site.instr).run s = .ok true (put updated .PC target) := by
+  have readPC : (get_arch_pc ()).run s = .ok current s := run_read s .PC current atPC
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [retireDecoded, run_bind, readPC, next, effect, run_tick _ _ atNext, run_pure]
+
+/-- A sequence of actual Sail fetch, decode and retirement steps. -/
+inductive Replay (base : BitVec 64) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : Replay base s [] s
+  | next {before after final : Machine} {tail : List Site} (site : Site)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok (fetchResult site.encoding) before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : Replay base after tail final) : Replay base before (site :: tail) final
+
+/-- A mapped fetch and successful scalar handler constitute one Sail replay step. -/
+theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0)
+    (compressed : (currentlyEnabled .Ext_Zca).run before = .ok true before)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run before = .ok false before)
+    {site : Site} (listed : site ∈ sites)
+    (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (word : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping before (base + BitVec.ofNat 64 site.offset + 2#64) 2 (.InstructionFetch ()))
+    (handler : (executeScalar (Libp2p.Observed.RISCV64.lower site.instr)).run
+      (put before .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) written)
+    (target : Address) (next : written.regs.get? .nextPC = some target) :
+    Replay base before [site] (put written .PC target) := by
+  refine .next site listed atPC (fetch_site image even compressed listed atPC word lower higher)
+    (decoded_site before compressed landing listed) ?_ (.done _)
+  exact retire_site site _ _ atPC handler next
+
+#print axioms fetched_step
+
+end Libp2p.Observed.RISCV64
