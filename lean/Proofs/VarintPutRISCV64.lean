@@ -68,4 +68,22 @@ theorem execute_zero (s : Machine) :
     (execute_ITYPE 0 (.Regidx 0) (.Regidx 10) .ADDI).run s =
       .ok (.Retire_Success ()) (put s .x10 0#64) := rfl
 
+/-- Advance the byte cursor by one. -/
+theorem execute_increment (s : Machine) (a : BitVec 64) (known : s.regs.get? .x13 = some a) :
+    (execute_ITYPE 1 (.Regidx 13) (.Regidx 13) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x13 (a + 1#64)) := by
+  have read : (rX_bits (.Regidx 13)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x13 a known]
+  simp only [execute_ITYPE, run_bind, read, run_pure]
+  rfl
+
+/-- Set the continuation bit in the byte to be written. -/
+theorem execute_continued_byte (s : Machine) (a : BitVec 64) (known : s.regs.get? .x12 = some a) :
+    (execute_ITYPE 128 (.Regidx 12) (.Regidx 10) .ORI).run s =
+      .ok (.Retire_Success ()) (put s .x10 (a ||| 128#64)) := by
+  have read : (rX_bits (.Regidx 12)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 a known]
+  simp only [execute_ITYPE, run_bind, read, run_pure]
+  rfl
+
 end Libp2p.VarintPut.RISCV64
