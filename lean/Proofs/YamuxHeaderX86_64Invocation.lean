@@ -44,4 +44,91 @@ theorem loadInputs_effect (s : Cpu) (running : s.ms = none) :
   · rw [dm, cm, bm, am]
   · exact dx
 
+def flagWord (s : Cpu) := Value.writeView .w s.regs.r10
+  (Flags.rotResult .rol .w (Value.trunc .w s.regs.r10) s.flags.cf 8)
+def idWord (s : Cpu) := Value.writeView .d s.regs.r11 (Value.bswap .d (Value.trunc .d s.regs.r11))
+def lengthWord (s : Cpu) := Value.writeView .d s.regs.rcx (Value.bswap .d (Value.trunc .d s.regs.rcx))
+
+def storeFields (s : Cpu) : Cpu :=
+  [⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩,
+   ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩,
+   ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩,
+   ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩,
+   ⟨.bswap .d .r11, 3⟩,
+   ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩,
+   ⟨.bswap .d .rcx, 2⟩,
+   ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩,
+   ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩].foldl (fun state instr => step instr state) s
+
+theorem storeFields_effect (s : Cpu) (running : s.ms = none) :
+    let t := storeFields s
+    t.regs = { s.regs with r10 := (flagWord s), r11 := (idWord s), rcx := (lengthWord s), rax := 0 } ∧
+    t.rip = s.rip + 33#64 ∧ t.ms = none ∧
+    t.mem = ((((s.mem.writeSize .b s.regs.r8 0).writeSize .b (s.regs.r8 + 1) (Value.trunc .b s.regs.r9)).writeSize .w
+      (s.regs.r8 + 2) (Value.trunc .w (flagWord s))).writeSize .d
+      (s.regs.r8 + 4) (Value.trunc .d (idWord s))).writeSize .d
+      (s.regs.r8 + 8) (Value.trunc .d (lengthWord s)) := by
+  let a0 := step ⟨.mov .b (.mem {base := some .r8}) (.imm 0), 4⟩ s
+  obtain ⟨m0, p0, r0, x0⟩ := store_version_effect s running
+  change a0.regs = _ at r0
+  change a0.rip = _ at p0
+  change a0.mem = _ at m0
+  change a0.ms = _ at x0
+  let a1 := step ⟨.mov .b (.mem {base := some .r8, disp := 1}) (.reg .r9), 4⟩ a0
+  obtain ⟨m1, p1, r1, x1⟩ := store_type_effect a0 x0
+  change a1.regs = _ at r1
+  change a1.rip = _ at p1
+  change a1.mem = _ at m1
+  change a1.ms = _ at x1
+  let a2 := step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ a1
+  obtain ⟨r2, p2, m2, x2⟩ := rotate_flags_effect a1 x1
+  change a2.regs = _ at r2
+  change a2.rip = _ at p2
+  change a2.mem = _ at m2
+  change a2.ms = _ at x2
+  let a3 := step ⟨.mov .w (.mem {base := some .r8, disp := 2}) (.reg .r10), 5⟩ a2
+  obtain ⟨m3, p3, r3, x3⟩ := store_flags_effect a2 x2
+  change a3.regs = _ at r3
+  change a3.rip = _ at p3
+  change a3.mem = _ at m3
+  change a3.ms = _ at x3
+  let a4 := step ⟨.bswap .d .r11, 3⟩ a3
+  obtain ⟨r4, p4, m4, x4⟩ := bswap_id_effect a3 x3
+  change a4.regs = _ at r4
+  change a4.rip = _ at p4
+  change a4.mem = _ at m4
+  change a4.ms = _ at x4
+  let a5 := step ⟨.mov .d (.mem {base := some .r8, disp := 4}) (.reg .r11), 4⟩ a4
+  obtain ⟨m5, p5, r5, x5⟩ := store_id_effect a4 x4
+  change a5.regs = _ at r5
+  change a5.rip = _ at p5
+  change a5.mem = _ at m5
+  change a5.ms = _ at x5
+  let a6 := step ⟨.bswap .d .rcx, 2⟩ a5
+  obtain ⟨r6, p6, m6, x6⟩ := bswap_length_effect a5 x5
+  change a6.regs = _ at r6
+  change a6.rip = _ at p6
+  change a6.mem = _ at m6
+  change a6.ms = _ at x6
+  let a7 := step ⟨.mov .d (.mem {base := some .r8, disp := 8}) (.reg .rcx), 4⟩ a6
+  obtain ⟨m7, p7, r7, x7⟩ := store_length_effect a6 x6
+  change a7.regs = _ at r7
+  change a7.rip = _ at p7
+  change a7.mem = _ at m7
+  change a7.ms = _ at x7
+  let a8 := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ a7
+  obtain ⟨r8, p8, m8, x8⟩ := zero_effect a7 x7
+  change a8.regs = _ at r8
+  change a8.rip = _ at p8
+  change a8.mem = _ at m8
+  change a8.ms = _ at x8
+  change a8.regs = _ ∧ a8.rip = _ ∧ a8.ms = _ ∧ a8.mem = _
+  refine ⟨?_, ?_, x8, ?_⟩
+  · rw [r8, r7, r6, r5, r4, r3, r2, r1, r0]
+    simp [flagWord, idWord, lengthWord, Flags.rotResult]
+  · rw [p8, p7, p6, p5, p4, p3, p2, p1, p0]
+    simp [BitVec.add_assoc]
+  · rw [m8, m7, m6, m5, m4, m3, m2, m1, m0]
+    simp [r6, r5, r4, r3, r2, r1, r0, flagWord, idWord, lengthWord, Flags.rotResult]
+
 end Libp2p.YamuxHeader.X86_64
