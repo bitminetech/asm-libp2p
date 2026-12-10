@@ -677,4 +677,82 @@ theorem finish_retires (base : BitVec 64) (s : State)
   change ∃ trace, trace.length = 8 ∧ Retires p trace s h
   exact ⟨_, rfl, .next s0 (.next s1 (.next s2 (.next s3 (.next s4 (.next s5 (.next s6 (.next s7 (.done _))))))))⟩
 
+private theorem write8_canWrite (m : Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat) :
+    (m.write8 p b).canWrite q n = m.canWrite q n := by
+  simp [Memory.canWrite, write8_allPerm]
+
+theorem Retires.append {prog : Program} {s t u : State} {xs ys : List Access}
+    (first : Retires prog xs s t) (second : Retires prog ys t u) : Retires prog (xs ++ ys) s u := by
+  induction first with
+  | done => exact second
+  | next step rest ih => exact .next step (ih second)
+
+set_option maxHeartbeats 1000000 in
+theorem executeLoop_retires (base : BitVec 64) (fuel : Nat) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (head : s.pc = base + 12#64)
+    (enough : ((s.readReg64 .x2) >>> (7 * fuel)).toNat < 128)
+    (bytesWritable : ∀ i, i ≤ fuel → s.mem.canWrite (s.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true)
+    (bytesApart : ∀ i, i ≤ fuel → ∀ j, j < 60 →
+      s.readReg64 .x3 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (lengthApart : ∀ i, i < 8 → ∀ j, j < 60 →
+      s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∃ trace, trace.length ≤ 6 * fuel + 8 ∧ Retires (program base) trace s (executeLoop base fuel s) := by
+  induction fuel generalizing s with
+  | zero =>
+    have last : (s.readReg64 .x2).toNat < 128 := by simpa using enough
+    have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+    have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
+      intro j hj
+      simpa using bytesApart 0 (by omega) j hj
+    obtain ⟨trace, len, run⟩ := finish_retires base s loaded running head last byte lengthWritable apart lengthApart
+    exact ⟨trace, by omega, run⟩
+  | succ fuel ih =>
+    by_cases last : (s.readReg64 .x2).toNat < 128
+    · have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+      have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
+        intro j hj
+        simpa using bytesApart 0 (by omega) j hj
+      obtain ⟨trace, len, run⟩ := finish_retires base s loaded running head last byte lengthWritable apart lengthApart
+      exact ⟨trace, by omega, by simpa [executeLoop, last] using run⟩
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have byte : s.mem.canWrite (s.readReg64 .x3) 1 = true := by simpa using bytesWritable 0 (by omega)
+      have apart : ∀ j, j < 60 → s.readReg64 .x3 ≠ base + BitVec.ofNat 64 j := by
+        intro j hj
+        simpa using bytesApart 0 (by omega) j hj
+      generalize hmid : iteration base s = mid
+      have effect := iteration_effect base s more byte
+      rw [hmid] at effect
+      obtain ⟨mem, cursor, value, output, link, pc, stack, status⟩ := effect
+      obtain ⟨firstTrace, firstLen, steps⟩ := iteration_retires base s loaded running head more byte apart
+      rw [hmid] at steps
+      have loaded' : HasImage base mid.mem := by rw [mem]; exact preserve_image_byte loaded apart _
+      have running' : mid.status = .Running := by rwa [status]
+      have head' : mid.pc = base + 12#64 := by rwa [pc]
+      have enough' : ((mid.readReg64 .x2) >>> (7 * fuel)).toNat < 128 := by
+        rw [value, ← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have bytes' : ∀ i, i ≤ fuel → mid.mem.canWrite (mid.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
+        intro i hi
+        rw [mem, cursor, write8_canWrite]
+        have grant := bytesWritable (i + 1) (by omega)
+        simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm] using grant
+      have length' : mid.mem.canWrite (mid.readReg64 .x1 + 0#64) 8 = true := by
+        rw [mem, output, write8_canWrite]
+        exact lengthWritable
+      have apart' : ∀ i, i ≤ fuel → ∀ j, j < 60 →
+          mid.readReg64 .x3 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+        intro i hi j hj
+        rw [cursor]
+        have grant := bytesApart (i + 1) (by omega) j hj
+        simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm] using grant
+      have lengthApart' : ∀ i, i < 8 → ∀ j, j < 60 →
+          mid.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+        simpa only [output] using lengthApart
+      obtain ⟨n, bound, rest⟩ := ih mid loaded' running' head' enough' bytes' length' apart' lengthApart'
+      refine ⟨firstTrace ++ n, by simp only [List.length_append]; omega, ?_⟩
+      simp only [executeLoop, last, if_false, hmid]
+      exact Retires.append steps rest
+
 end Libp2p.VarintPut.ARM64
