@@ -331,4 +331,81 @@ theorem executeLoop_reference (base : BitVec 64) (s : State)
   rw [Libp2p.VarintPut.machineBytes_eq_reference (UInt64.ofBitVec (s.readReg64 .x2))] at result
   exact result
 
+private theorem add_exact (a b : BitVec 64) : (evalAddSub .W64 .ADD a b none).1 = a + b := by
+  change (0#65 + (b.setWidth 65 + a.setWidth 65)).setWidth 64 = _
+  rw [BitVec.zero_add, BitVec.setWidth_add _ _ (by decide)]
+  simp [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65), BitVec.add_comm]
+
+theorem eval_output_cursor (base : BitVec 64) (s : State) :
+    (program base).evalInst (.addSubImm .W64 .ADD .x3 .x1 8 false) s =
+      (s.writeReg64 .x3 (s.readReg64 .x1 + 8)).advancePC := by
+  change (s.writeReg64 .x3 (evalAddSub .W64 .ADD (s.readReg64 .x1) 8 none).1).advancePC = _
+  rw [add_exact]
+
+def enter (base : BitVec 64) (s : State) : State :=
+  [.ldr .W64 .X64 false .x2 (.Offset .x0 0),
+   .stp .W64 .xzr .xzr (.Offset .x1 8),
+   .addSubImm .W64 .ADD .x3 .x1 8 false].foldl
+    (fun state instruction => (program base).evalInst instruction state) s
+
+theorem enter_effect (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true) :
+    let t := enter base s
+    t.mem = (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0 ∧
+    t.readReg64 .x2 = s.mem.read64 (s.readReg64 .x0) ∧
+    t.readReg64 .x3 = s.readReg64 .x1 + 8 ∧
+    t.readReg64 .x1 = s.readReg64 .x1 ∧ t.readReg64 .lr = s.readReg64 .lr ∧
+    t.sp = s.sp ∧ t.status = s.status := by
+  unfold enter
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [eval_load_input _ _ readable, eval_zero_output, eval_output_cursor]
+  · simp [State.readReg64, State.writeReg64, State.setMem, State.advancePC,
+      RegFile.read, RegFile.write]
+  · simpa [State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+      RegFile.read, RegFile.write] using writeFirst
+  · simpa [State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+      RegFile.read, RegFile.write] using writeSecond
+
+private theorem write64_canWrite (m : Memory) (p q : BitVec 64) (v : BitVec 64) (n : Nat) :
+    (m.write64 p v).canWrite q n = m.canWrite q n := by
+  simp only [Memory.write64, write8_canWrite]
+
+private theorem encoded_length_address (output length : BitVec 64) :
+    output + 8 + length - output - 8#64 = length := by
+  change output + 8#64 + length - output - 8#64 = length
+  rw [BitVec.sub_sub, BitVec.add_comm (output + 8#64) length, BitVec.add_sub_cancel]
+
+/-- Entry plus the bounded decoded loop produces the entire fixed-output
+    result. Fetch replay, confidentiality and frame safety remain separate. -/
+theorem decoded_execution_reference (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (bytesWritable : ∀ i, i ≤ 9 →
+      s.mem.canWrite (s.readReg64 .x1 + 8 + BitVec.ofNat 64 i) 1 = true)
+    (lengthWritable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true) :
+    let value := UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0
+    let t := executeLoop base 9 (enter base s)
+    t.mem = (cleared.writeBytes (s.readReg64 .x1 + 8) bytes).write64
+      (s.readReg64 .x1) (BitVec.ofNat 64 bytes.length) ∧
+    t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = s.status := by
+  generalize he : enter base s = entered
+  have effect := enter_effect base s readable writeFirst writeSecond
+  rw [he] at effect
+  obtain ⟨mem, value, cursor, output, link, stack, status⟩ := effect
+  have bytes' : ∀ i, i ≤ 9 → entered.mem.canWrite (entered.readReg64 .x3 + BitVec.ofNat 64 i) 1 = true := by
+    intro i hi
+    rw [mem, cursor, write64_canWrite, write64_canWrite]
+    exact bytesWritable i hi
+  have length' : entered.mem.canWrite (entered.readReg64 .x1 + 0#64) 8 = true := by
+    rw [mem, output, write64_canWrite, write64_canWrite]
+    exact lengthWritable
+  have result := executeLoop_reference base entered bytes' length'
+  rw [mem, value, cursor, output, link, stack, status] at result
+  simpa only [encoded_length_address] using result
+
 end Libp2p.VarintPut.ARM64
