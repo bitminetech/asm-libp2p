@@ -16,6 +16,8 @@ structure Entry (p : Placement) (s : Machine) (base input out target : Address)
   linkReg : s.regs.get? .x1 = some target
   inputAligned : input.toNat % 8 = 0
   outputAligned : out.toNat % 8 = 0
+  inputExtent : input.toNat + 8 ≤ 2^64
+  outputExtent : out.toNat + 8 ≤ 2^64
   linkAligned : Sail.BitVec.access target 0 = 0#1
   inputLoan : ∃ r ∈ inputs, Span r input 8
   outputLoan : Span output out 8
