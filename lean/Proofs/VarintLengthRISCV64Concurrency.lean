@@ -122,4 +122,33 @@ theorem mappedBytes_peers (p : Placement) (s : Machine) (address : Address) (n :
     change mappedBytes (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)) address n = _
     rw [ih _ tail, mappedBytes_patch_peer p s w.1 address w.2 n head]
 
+/-- Arbitrary writes to ordinary peer RAM preserve platform metadata. -/
+theorem stable_peers (p : Placement) (s : Machine) (writes : List (Address × BitVec 8))
+    (ordinary : ∀ w ∈ writes, p.ordinary w.1) : Stable p s (applyPeerWrites s writes) := by
+  induction writes generalizing s with
+  | nil => exact Stable.refl p s
+  | cons w rest ih =>
+    have head : p.ordinary w.1 := ordinary w (by simp)
+    have tail : ∀ v ∈ rest, p.ordinary v.1 := by intro v mem; exact ordinary v (by simp [mem])
+    change Stable p s (applyPeerWrites (patchByte s w.1 w.2) rest)
+    apply Stable.trans ?_ (ih _ tail)
+    exact ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.insert head w.2⟩
+
+/-- Peer writes outside the code backing preserve the loaded instruction image. -/
+theorem imageMapped_peers (p : Placement) (s : Machine) (base : Address)
+    (writes : List (Address × BitVec 8)) (loaded : ImageMapped (p.view s) base)
+    (apart : ∀ w ∈ writes, ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ w.1) :
+    ImageMapped (p.view (applyPeerWrites s writes)) base := by
+  induction writes generalizing s with
+  | nil => exact loaded
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, ∀ i < image.length, p.physical (base + BitVec.ofNat 64 i) ≠ v.1 := by
+      intro v mem; exact apart v (by simp [mem])
+    change ImageMapped (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)) base
+    apply ih _ ?_ tail
+    intro i hi
+    rw [view_patch_peer p s w.1 (base + BitVec.ofNat 64 i) w.2 (head i hi)]
+    exact loaded i hi
+
 end Libp2p.VarintLength.RISCV64
