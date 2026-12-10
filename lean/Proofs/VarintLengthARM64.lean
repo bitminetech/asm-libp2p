@@ -232,6 +232,21 @@ theorem iteration_effect (base : BitVec 64) (s : State)
     RegFile.read, RegFile.write]
   bv_decide
 
+/-- A loop iteration preserves every non-scratch general register. -/
+theorem iteration_register (base : BitVec 64) (s : State) (i : BitVec 5)
+    (not2 : i ≠ 2#5) (not3 : i ≠ 3#5)
+    (continued : 128 ≤ (s.readReg64 .x2).toNat) :
+    (iteration base s).regs.read i = s.regs.read i := by
+  unfold iteration
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [compare_effect]
+  have flags : ((s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC).pstate =
+      compareFlags (s.readReg64 .x2) 128 := rfl
+  rw [branch_effect _ _ (s.readReg64 .x2) flags]
+  simp only [show ¬ (s.readReg64 .x2).toNat < 128 by omega, if_false]
+  rw [shift_effect, increment_effect, jump_effect]
+  simp [State.writeReg64, State.setPState, State.advancePC, State.setPC, RegFile.read, RegFile.write, not2, not3]
+
 /-- Return path from the loop head, with an output store and zero status. -/
 def finish (base : BitVec 64) (s : State) : State :=
   [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 16,
@@ -297,6 +312,24 @@ theorem finish_effect (base : BitVec 64) (s : State)
       State.setPC, State.setMem, RegFile.read, RegFile.write]
   · simpa [State.readReg64, State.setPState, State.advancePC, State.setPC] using writable
 
+/-- The return path changes only the status scratch register. -/
+theorem finish_register (base : BitVec 64) (s : State) (i : BitVec 5)
+    (not0 : i ≠ 0#5) (done : (s.readReg64 .x2).toNat < 128)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    (finish base s).regs.read i = s.regs.read i := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [compare_effect]
+  have flags : ((s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC).pstate =
+      compareFlags (s.readReg64 .x2) 128 := rfl
+  rw [branch_effect _ _ (s.readReg64 .x2) flags]
+  simp only [done, if_true]
+  rw [store_effect]
+  · rw [zero_effect, return_effect]
+    simp [State.writeReg64, State.setPState, State.advancePC, State.setPC, State.setMem,
+      RegFile.read, RegFile.write, not0]
+  · simpa [State.readReg64, State.setPState, State.advancePC, State.setPC] using writable
+
 /-- Fuelled machine execution from a loop head. Exhaustion is observable as none. -/
 def runLoop (base : BitVec 64) : Nat → State → Option State
   | 0, _ => none
@@ -340,6 +373,25 @@ theorem runLoop_steps {base : BitVec 64} {s final : State} (fuel : Nat)
         simpa [effect.2.2.2.1] using disjoint
       exact steps_trans (iteration_steps loaded running pc more)
         (ih nextRun nextLoaded nextRunning nextPC nextWritable nextDisjoint)
+
+theorem runLoop_register {base : BitVec 64} {s final : State} (fuel : Nat) (i : BitVec 5)
+    (not0 : i ≠ 0#5) (not2 : i ≠ 2#5) (not3 : i ≠ 3#5)
+    (run : runLoop base fuel s = some final)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    final.regs.read i = s.regs.read i := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : (s.readReg64 .x2).toNat < 128
+    · have result : finish base s = final := by simpa [runLoop, done] using run
+      rw [← result]
+      exact finish_register base s i not0 done writable
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have effect := iteration_effect base s more
+      have nextRun : runLoop base fuel (iteration base s) = some final := by simpa [runLoop, done] using run
+      have nextWritable : (iteration base s).mem.canWrite ((iteration base s).readReg64 .x1) 8 = true := by
+        simpa [effect.2.2.2.1, effect.2.2.2.2.2.1] using writable
+      exact (ih nextRun nextWritable).trans (iteration_register base s i not2 not3 more)
 
 theorem runLoop_effect (base : BitVec 64) (fuel : Nat) (s : State)
     (positive : 0 < fuel) (bound : (s.readReg64 .x2).toNat < 128 ^ fuel)
@@ -461,6 +513,22 @@ theorem invoke_steps {base : BitVec 64} {s final : State}
   have tail := runLoop_steps 10 (show runLoop base 10 initial = some final from run)
     loadedNext runningNext pcNext writeNext disjointNext
   exact steps_trans (entry_steps loaded running pc readable) tail
+
+/-- All registers other than the three documented scratch registers are preserved. -/
+theorem invoke_register {base : BitVec 64} {s final : State} (i : BitVec 5)
+    (not0 : i ≠ 0#5) (not2 : i ≠ 2#5) (not3 : i ≠ 3#5)
+    (run : invoke base s = some final)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true) :
+    final.regs.read i = s.regs.read i := by
+  let initial := (program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0)
+    ((program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s)
+  have initialEq : initial = ((s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC.writeReg64 .x3 1).advancePC := by
+    simp only [initial, load_effect base s readable, initialize_effect]
+  have writeNext : initial.mem.canWrite (initial.readReg64 .x1) 8 = true := by
+    simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using writable
+  have result := runLoop_register 10 i not0 not2 not3 (show runLoop base 10 initial = some final from run) writeNext
+  simpa [initialEq, State.writeReg64, State.advancePC, RegFile.read, RegFile.write, not2, not3] using result
 
 /-- Fetched ARM64 execution returns the pinned EthLib reference length. -/
 theorem invoke_refinement {base : BitVec 64} {s : State}
