@@ -104,9 +104,9 @@ theorem entry_replay (base : Word) (s : State)
     entry_clear_count, entry_clear_shift, entry_clear_value, loopStart]
 
 private theorem entry_pc1 (pc : Word) : pc + 4 = pc + 4#64 := rfl
-private theorem entry_pc2 (pc : Word) : pc + 4 + 4 = pc + 8#64 := by bv_decide
-private theorem entry_pc3 (pc : Word) : pc + 4 + 4 + 4 = pc + 12#64 := by bv_decide
-private theorem entry_pc4 (pc : Word) : pc + 4 + 4 + 4 + 4 = pc + 16#64 := by bv_decide
+private theorem entry_pc2 (pc : Word) : pc + 4 + 4 = pc + 8#64 := by simp only [BitVec.add_assoc] <;> rfl
+private theorem entry_pc3 (pc : Word) : pc + 4 + 4 + 4 = pc + 12#64 := by simp only [BitVec.add_assoc] <;> rfl
+private theorem entry_pc4 (pc : Word) : pc + 4 + 4 + 4 + 4 = pc + 16#64 := by simp only [BitVec.add_assoc] <;> rfl
 
 theorem entry_valid (base : Word) (s : State)
     (loaded : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
@@ -259,7 +259,11 @@ theorem read_effect (base : Word) (s : State) (pc : s.pc = base + 20)
   rw [read_replay base s inside grant]
   unfold dispatchTenth
   have final (pos distance : Word) :
-      pos + 20 + 4 + 4 + 4 + 4 + 4 + distance = pos + (40 + distance) := by bv_decide
+      pos + 20 + 4 + 4 + 4 + 4 + 4 + distance = pos + (40 + distance) := by
+    rw [← BitVec.add_assoc pos 40 distance]
+    have h : pos + 20 + 4 + 4 + 4 + 4 + 4 = pos + 40 := by
+      simp only [BitVec.add_assoc] <;> rfl
+    rw [h]
   by_cases tenth : s.readReg64 .x3 + 1 = 10
   · rw [if_pos (show (afterIndex (prefixLoad (afterBounds s))).readReg64 .x3 = 10 from tenth)]
     refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
@@ -317,7 +321,7 @@ theorem empty_result (base : Word) (s : State) (pc : s.pc = base + 20)
       t.status = s.status ∧ t.sp = s.sp ∧ t.readReg64 .x2 = s.readReg64 .x2 ∧
       t.readReg64 .lr = s.readReg64 .lr ∧ t.pc = base + 112 := by
   rw [empty_replay base s exhausted]
-  have final (pos : Word) : pos + 20 + 4 + 80 + 4 + 4 = pos + 112 := by bv_decide
+  have final (pos : Word) : pos + 20 + 4 + 80 + 4 + 4 = pos + 112 := by simp only [BitVec.add_assoc] <;> rfl
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   change s.pc + 4 + 80 + 4 + 4 = _
   rw [pc]
@@ -379,5 +383,82 @@ theorem group_replay (base : Word) (s : State) (byte : UInt8) (index : Nat)
   have b := (accumulate_effect base s index byte value shift small).2.2.1.trans value
   change (program base).evalInst (.tbz .W32 true (.gpr 6) 7 (-40)) (accumulate base s) = _
   exact branch_group base (accumulate base s) byte b
+
+def memoryForm : Instr → Bool
+  | .ldr _ .B8 _ _ _ | .ldr _ .X64 _ _ _ | .stp .W64 _ _ _ => true
+  | _ => false
+
+private theorem dataAccesses_quiet (s : State) (instr : Instr)
+    (quiet : memoryForm instr = false) : dataAccesses s instr = [] := by
+  cases instr with
+  | ldr width size signed target mode =>
+    cases size <;> simp_all [dataAccesses, memoryForm]
+  | stp width first second mode =>
+    cases width <;> simp_all [dataAccesses, memoryForm]
+  | _ => rfl
+
+theorem site_quiet (s : State) (site : Site) (quiet : site.val ∉ [0, 1, 7, 28]) :
+    (eventAt site s).2 = [] := by
+  have exactSites : ∀ number : Site, memoryForm instructions[number.val] = true ↔
+      number.val ∈ [0, 1, 7, 28] := by decide +kernel
+  have off : memoryForm instructions[site.val] = false := by
+    have notTrue : memoryForm instructions[site.val] ≠ true := fun h => quiet ((exactSites site).mp h)
+    exact Bool.eq_false_iff.mpr notTrue
+  exact dataAccesses_quiet s _ off
+
+def accesses (trace : List Event) : List Access := trace.flatMap Prod.snd
+
+theorem accesses_append (base : Word) (front tail : List Site) (s : State) :
+    accesses (replay base (front ++ tail) s).2 =
+      accesses (replay base front s).2 ++ accesses (replay base tail (replay base front s).1).2 := by
+  rw [replay_append]
+  exact List.flatMap_append
+
+theorem quiet_replay (base : Word) (sites : List Site) (s : State)
+    (quiet : ∀ site ∈ sites, site.val ∉ [0, 1, 7, 28]) :
+    accesses (replay base sites s).2 = [] := by
+  induction sites generalizing s with
+  | nil => rfl
+  | cons site rest ih =>
+    simp only [accesses, replay, List.flatMap_cons, site_quiet s site (quiet site (by simp)),
+      List.nil_append]
+    exact ih _ (fun i h => quiet i (by simp [h]))
+
+private theorem byte_event (s : State) :
+    (eventAt 7 (afterBounds s)).2 = [⟨s.readReg64 .x0 + s.readReg64 .x3, 1, false⟩] := by
+  change ([⟨(evalAddrMode (afterBounds s) (.RegOffset .x0 .x3 .UXTX 0)).1, 1, false⟩] : List Access) = _
+  simp [evalAddrMode, extendVal]
+  rfl
+
+theorem read_accesses (base : Word) (s : State)
+    (inside : (s.readReg64 .x3).toNat < (s.readReg64 .x1).toNat) :
+    accesses (replay base readSites s).2 = [⟨s.readReg64 .x0 + s.readReg64 .x3, 1, false⟩] := by
+  have enabled : stepAt base 6 (compared s) = afterBounds s := by
+    rw [bounds_at, if_neg (by omega)]
+    rfl
+  calc
+    _ = accesses (replay base [7, 8, 9, 10] (afterBounds s)).2 := by
+      unfold accesses
+      simp only [readSites, replay, List.flatMap_cons, compare_at, enabled]
+      rfl
+    _ = [⟨s.readReg64 .x0 + s.readReg64 .x3, 1, false⟩] := by
+      change (eventAt 7 (afterBounds s)).2 ++
+        accesses (replay base [8, 9, 10] (stepAt base 7 (afterBounds s))).2 = _
+      rw [byte_event, quiet_replay]
+      · rfl
+      · decide
+
+theorem entry_accesses (base : Word) (s : State)
+    (original : s.mem.canRead (s.readReg64 .x1 + 8) 8 = true) :
+    accesses (replay base entrySites s).2 =
+      [⟨s.readReg64 .x1 + 8, 8, false⟩, ⟨s.readReg64 .x1, 8, false⟩] := by
+  have first : (eventAt 0 s).2 = [⟨s.readReg64 .x1 + 8, 8, false⟩] := rfl
+  have second : (eventAt 1 (afterOriginal s)).2 = [⟨s.readReg64 .x1 + 0#64, 8, false⟩] := rfl
+  change (eventAt 0 s).2 ++ (eventAt 1 (stepAt base 0 s)).2 ++
+    accesses (replay base [2, 3, 4] (stepAt base 1 (stepAt base 0 s))).2 = _
+  rw [entry_original _ _ original, first, second, quiet_replay]
+  · simp only [BitVec.add_zero]
+    rfl
+  · decide
 
 end Libp2p.VarintGet.ARM64

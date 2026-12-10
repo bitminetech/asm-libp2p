@@ -87,7 +87,7 @@ theorem branch_group (base : Word) (s : State) (b : UInt8)
     (program base).evalInst (.tbz .W32 true (.gpr 6) 7 (-40)) s =
       (if b.toNat < 128 then s.advancePC else s.setPC (s.pc - 40)) := by
   have high (word : BitVec 8) : (word.zeroExtend 64)[7] = !(word < 128) := by
-    bv_decide
+    decide +revert +kernel
   have below : (b.toBitVec < 128) ↔ b.toNat < 128 := by
     change b.toBitVec.toNat < 128 ↔ _
     rw [UInt8.toNat_toBitVec]
@@ -169,7 +169,7 @@ theorem branch_eq (base : Word) (s : State) (x y distance : Word)
 theorem terminal_mask (byte : UInt8) :
     (byte.toBitVec &&& 254) = 128 ↔ byte = 128 ∨ byte = 129 := by
   have classify (value : BitVec 8) : value &&& 254 = 128 ↔ value = 128 ∨ value = 129 := by
-    bv_decide
+    decide +revert +kernel
   rw [classify]
   constructor
   · intro h
@@ -203,7 +203,7 @@ theorem accumulate_effect (base : Word) (s : State) (index : Nat) (b : UInt8)
   rw [site11, site12, site13, site14]
   rw [step_mask _ _ b byte, step_shift _ _ index (lowGroup b) (by rfl) (by exact shift) bound,
     step_add_reg, step_add_imm]
-  have sequential (pc : Word) : pc + 4 + 4 + 4 + 4 = pc + 16 := by bv_decide
+  have sequential (pc : Word) : pc + 4 + 4 + 4 + 4 = pc + 16 := by simp only [BitVec.add_assoc] <;> rfl
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sequential _⟩
 
 def resultMemory (s : State) : Memory :=
