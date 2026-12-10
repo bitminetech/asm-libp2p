@@ -1,5 +1,6 @@
 import Models.MplexHeaderX86_64
 import Equal.VarintPutX86_64
+import Proofs.MplexHeader
 
 namespace Libp2p.MplexHeader.X86_64
 open X86
@@ -55,6 +56,71 @@ theorem sub_stack (s : Cpu) (running : s.ms = none) :
   simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Cpu.setFlags,
     Flags.sub, Flags.subResult, Regs.get, Regs.set, Value.writeView, Value.trunc, Size.mask, and_full]
+
+theorem spill_input (s : Cpu) (running : s.ms = none) :
+    let next := step instructions[1]! s
+    next.mem = s.mem.writeSize .q s.regs.rsp s.regs.rdi ∧
+      next.regs = s.regs ∧ next.rip = s.rip + 4#64 ∧ next.ms = none := by
+  change let next := step ⟨.mov .q (.mem {base := some .rsp, disp := 0}) (.reg .rdi), 4⟩ s
+    next.mem = s.mem.writeSize .q s.regs.rsp s.regs.rdi ∧
+      next.regs = s.regs ∧ next.rip = s.rip + 4#64 ∧ next.ms = none
+  have result := spill s running .rdi 0 4
+  refine ⟨?_, result.2⟩
+  rw [result.1]
+  change s.mem.writeSize .q (s.regs.rsp + 0#64) s.regs.rdi = _
+  rw [BitVec.add_zero]
+
+theorem spill_output (s : Cpu) (running : s.ms = none) :
+    let next := step instructions[2]! s
+    next.mem = s.mem.writeSize .q (s.regs.rsp + 8#64) s.regs.rsi ∧
+      next.regs = s.regs ∧ next.rip = s.rip + 5#64 ∧ next.ms = none :=
+  spill s running .rsi 8 5
+
+def advance (indices : List Nat) (s : Cpu) : Cpu :=
+  indices.foldl (fun current i => step instructions[i]! current) s
+
+def firstCall (s : Cpu) : Cpu := advance [0, 1, 2, 3] s
+
+def privateStack (s : Cpu) : Val := s.regs.rsp - 32#64
+
+set_option maxHeartbeats 400000 in
+set_option maxRecDepth 8192 in
+theorem first_call_effect (base : Val) (s : Cpu) (atBase : s.rip = base)
+    (running : s.ms = none) (target : canonical (writer base) = true) :
+    let c := firstCall s
+    c.rip = writer base ∧ c.ms = none ∧
+      c.regs = {s.regs with rsp := privateStack s} ∧
+      c.mem = ((s.mem.writeSize .q (s.regs.rsp - 24#64) s.regs.rdi).writeSize
+        .q (s.regs.rsp - 24#64 + 8#64) s.regs.rsi).writeSize
+        .q (privateStack s) (base + 18#64) := by
+  let a := step instructions[0]! s
+  have s0 : a.regs = {s.regs with rsp := s.regs.rsp - 24#64} ∧
+      a.mem = s.mem ∧ a.rip = s.rip + 4#64 ∧ a.ms = none := sub_stack s running
+  let b := step instructions[1]! a
+  have s1' : b.mem = a.mem.writeSize .q a.regs.rsp a.regs.rdi ∧
+      b.regs = a.regs ∧ b.rip = a.rip + 4#64 ∧ b.ms = none :=
+    spill_input a s0.2.2.2
+  let c := step instructions[2]! b
+  have s2' : c.mem = b.mem.writeSize .q (b.regs.rsp + 8#64) b.regs.rsi ∧
+      c.regs = b.regs ∧ c.rip = b.rip + 5#64 ∧ c.ms = none :=
+    spill_output b s1'.2.2.2
+  have next : c.rip + 5#64 = base + 18#64 := by
+    rw [s2'.2.2.1, s1'.2.2.1, s0.2.2.1, atBase]
+    simp only [BitVec.add_assoc]
+    rfl
+  have calleePC : c.rip + 5#64 + (-0x5f12) = writer base := by rw [next]; exact (call_targets base).1
+  have targetPC : canonical (c.rip + 5#64 + (-0x5f12)) = true := by
+    rw [calleePC]
+    exact target
+  have s3 := call_effect c s2'.2.2.2 (-0x5f12) targetPC
+  change (step instructions[3]! c).rip = writer base ∧ (step instructions[3]! c).ms = none ∧ _ ∧ _
+  refine ⟨s3.1.trans calleePC, s3.2.2.2, ?_, ?_⟩
+  · change (step ⟨.call (.rel (-0x5f12)), 5⟩ c).regs = _
+    rw [s3.2.1, s2'.2.1, s1'.2.1, s0.1]
+    simp [privateStack, BitVec.sub_sub]
+  · change (step ⟨.call (.rel (-0x5f12)), 5⟩ c).mem = _
+    rw [s3.2.2.1, s2'.1, s1'.1, s0.2.1, next, s2'.2.1, s1'.2.1, s0.1]
+    simp [privateStack, BitVec.sub_sub]
 
 namespace Writer
 open Libp2p.VarintPut.X86_64

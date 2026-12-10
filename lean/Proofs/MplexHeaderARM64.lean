@@ -1,6 +1,7 @@
 import Models.MplexHeaderARM64
 import Equal.VarintPutARM64
 import Proofs.MplexHeader
+import Proofs.VarintLengthARM64Concurrency
 
 namespace Libp2p.MplexHeader.ARM64
 open Arm64
@@ -234,7 +235,123 @@ theorem Agree.writerImage {m n : Arm64.Memory} {base : BitVec 64}
   have state := agree.subspan (offset := 4 * site.val) (size := 4) (by omega)
   exact ⟨aligned, state.canExec.trans exec, state.read32.trans word⟩
 
+theorem stack_subspan {p a : BitVec 64} (i : Fin 4)
+    (member : Span (p + BitVec.ofNat 64 (8 * i.val)) 8 a) : Span p 32 a :=
+  MplexHeader.subspan (by omega) member
+
+theorem stack_slot_disjoint (base : BitVec 64) (i j : Fin 4) (distinct : i ≠ j) :
+    Disjoint (base + BitVec.ofNat 64 (8 * i.val)) 8 (base + BitVec.ofNat 64 (8 * j.val)) 8 := by
+  rintro a ⟨x, hx, ax⟩ ⟨y, hy, ay⟩
+  have addresses : base + BitVec.ofNat 64 (8 * i.val + x) =
+      base + BitVec.ofNat 64 (8 * j.val + y) := by
+    simpa only [BitVec.ofNat_add, BitVec.add_assoc] using ax.symm.trans ay
+  have same := congrArg BitVec.toNat ((BitVec.add_right_inj base).mp addresses)
+  have hi : 8 * i.val + x < 2^64 := by omega
+  have hj : 8 * j.val + y < 2^64 := by omega
+  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at same
+  apply distinct
+  exact Fin.ext (by omega)
+
+theorem write8_canRead (m : Arm64.Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat)
+    (grant : m.canRead q n = true) : (m.write8 p b).canRead q n = true := by
+  have samePerm (a : BitVec 64) : (m.write8 p b).perm a = m.perm a := by
+    by_cases eq : a = p
+    · subst a
+      simp only [Arm64.Memory.perm, Arm64.Memory.write8, Arm64.Memory.rawPerm]
+      cases m.cells p with
+      | none => rfl
+      | some cell =>
+        obtain ⟨permission, byte⟩ := cell
+        cases permission <;> rfl
+    · simp [Arm64.Memory.perm, Arm64.Memory.write8, eq]
+  have noLazy (a : BitVec 64) (h : m.isLazyFree a = false) :
+      (m.write8 p b).isLazyFree a = false := by
+    by_cases eq : a = p
+    · subst a
+      simp [Arm64.Memory.isLazyFree, Arm64.Memory.write8, Arm64.Memory.rawPerm]
+      cases m.cells p with
+      | none => rfl
+      | some cell =>
+        obtain ⟨permission, byte⟩ := cell
+        cases permission <;> rfl
+    · simpa [Arm64.Memory.isLazyFree, Arm64.Memory.write8, eq] using h
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih =>
+    unfold Arm64.Memory.canRead at grant ⊢
+    simp only [Arm64.Memory.allPerm, Arm64.Memory.allNoLazyFree, Bool.and_eq_true,
+      Bool.not_eq_true'] at grant ⊢
+    obtain ⟨⟨rp, rtail⟩, no, ntail⟩ := grant
+    have next := ih (q + 1#64) (by simp [Arm64.Memory.canRead, rtail, ntail])
+    simp only [Arm64.Memory.canRead, Bool.and_eq_true] at next
+    exact ⟨⟨by rw [samePerm]; exact rp, next.1⟩, noLazy q no, next.2⟩
+
+theorem write64_canRead (m : Arm64.Memory) (p q : BitVec 64) (v : BitVec 64) (n : Nat)
+    (grant : m.canRead q n = true) : (m.write64 p v).canRead q n = true := by
+  unfold Arm64.Memory.write64
+  repeat apply write8_canRead
+  exact grant
+
 end Memory
+
+structure StackBoundary (s : State) : Prop where
+  aligned : s.sp.toNat % 16 = 0
+  readSlot : ∀ i : Fin 4, s.mem.canRead (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 = true
+  writeSlot : ∀ i : Fin 4, s.mem.canWrite (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 = true
+
+theorem stack_writes_frame {s : State} {m : Arm64.Memory}
+    {a : BitVec 64} {n : Nat} (separate : Disjoint a n (enterStack s) 32)
+    (v : Fin 4 → BitVec 64) :
+    Memory.Agree ((((m.write64 (enterStack s) (v 0)).write64
+      (enterStack s + 8#64) (v 1)).write64
+      (enterStack s + 16#64) (v 2)).write64
+      (enterStack s + 16#64 + 8#64) (v 3)) m a n := by
+  have slot (i : Fin 4) : Disjoint a n (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 :=
+    fun p region member => separate p region (Memory.stack_subspan i member)
+  have eq : Memory.Agree m m a n := fun _ _ => rfl
+  have s0 : Disjoint a n (enterStack s) 8 := by simpa using slot 0
+  have s1 : Disjoint a n (enterStack s + 8#64) 8 := slot 1
+  have s2 : Disjoint a n (enterStack s + 16#64) 8 := slot 2
+  have s3 : Disjoint a n (enterStack s + 16#64 + 8#64) 8 := by
+    simpa [BitVec.add_assoc] using slot 3
+  exact (((eq.write64 s0).write64 s1).write64 s2).write64 s3
+
+theorem prologue_write_permissions (s : State) (stack : StackBoundary s) (i : Fin 4)
+    (notFp : i ≠ 0) (notLr : i ≠ 1) :
+    ((s.mem.write64 (enterStack s) (s.readReg64 .x29)).write64
+      (enterStack s + 8#64) (s.readReg64 .lr)).canWrite
+        (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 = true := by
+  have fp := Memory.stack_slot_disjoint (enterStack s) i 0 notFp
+  have lr := Memory.stack_slot_disjoint (enterStack s) i 1 notLr
+  have reflexive : Memory.Agree s.mem s.mem (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 :=
+    fun _ _ => rfl
+  have first := reflexive.write64 (value := s.readReg64 .x29) fp
+  have second := first.write64 (value := s.readReg64 .lr) lr
+  have same := second.canWrite
+  simp only [Fin.val_zero, Fin.val_one, Nat.mul_zero, Nat.mul_one,
+    BitVec.add_zero] at same
+  exact same.trans (stack.writeSlot i)
+
+set_option maxRecDepth 4096 in
+theorem prologue_stack (base : BitVec 64) (s : State) (stack : StackBoundary s) :
+    let p := prologue base s
+    p.sp = enterStack s ∧ p.pc = s.pc + 12#64 ∧
+      p.status = s.status ∧ p.readReg64 .x0 = s.readReg64 .x0 ∧ p.readReg64 .x1 = s.readReg64 .x1 ∧
+      p.mem = ((((s.mem.write64 (enterStack s) (s.readReg64 .x29)).write64
+        (enterStack s + 8#64) (s.readReg64 .lr)).write64
+        (enterStack s + 16#64) (s.readReg64 .x0)).write64
+        (enterStack s + 16#64 + 8#64) (s.readReg64 .x1)) := by
+  have w0 : s.mem.canWrite (enterStack s) 8 = true := by simpa using stack.writeSlot 0
+  have w1 : s.mem.canWrite (enterStack s + 8#64) 8 = true := by simpa using stack.writeSlot 1
+  let saved := (s.mem.write64 (enterStack s) (s.readReg64 .x29)).write64
+    (enterStack s + 8#64) (s.readReg64 .lr)
+  have w2 : saved.canWrite (enterStack s + 16#64) 8 = true := by
+    simpa using prologue_write_permissions s stack 2 (by decide) (by decide)
+  have w3 : saved.canWrite (enterStack s + 16#64 + 8#64) 8 = true := by
+    simpa [BitVec.add_assoc] using prologue_write_permissions s stack 3 (by decide) (by decide)
+  rw [prefix_effect base s stack.aligned w0 w1 w2 w3]
+  simp [State.setPC, State.setMem, State.readReg64, State.writeReg64, RegFile.read, RegFile.write,
+    BitVec.add_assoc]
 
 namespace Writer
 open Libp2p.VarintPut.ARM64
@@ -309,4 +426,367 @@ theorem call (base : BitVec 64) (s : State) (entry : Entry base s) :
   exact ⟨abi, run, pc, sp, status, vectors, regs, zero, result, traceSafe, frame, bound, effects⟩
 
 end Writer
+structure Entry (base : BitVec 64) (s : State) : Prop where
+  wrapperImage : loaded base s.mem
+  writerImage : VarintPut.ARM64.HasImage (writer base) s.mem
+  pc : s.pc = base
+  running : s.status = .Running
+  stack : StackBoundary s
+  stackWrapper : Disjoint base 40 (enterStack s) 32
+  stackWriter : Disjoint (writer base) 60 (enterStack s) 32
+  writerExtent : (writer base).toNat + 60 ≤ 2^64
+  codeSeparate : Disjoint base 40 (writer base) 60
+  inputStack : Disjoint (s.readReg64 .x0) 16 (enterStack s) 32
+  outputStack : Disjoint (s.readReg64 .x1) 48 (enterStack s) 32
+  inputOutput : Disjoint (s.readReg64 .x0) 16 (s.readReg64 .x1) 48
+  outputWrapper : Disjoint (s.readReg64 .x1) 48 base 40
+  outputWriter : Disjoint (s.readReg64 .x1) 48 (writer base) 60
+  first : Writer.Loan s.mem (s.readReg64 .x0) (s.readReg64 .x1)
+  second : Writer.Loan s.mem (s.readReg64 .x0 + 8#64) (s.readReg64 .x1 + 24#64)
+
+def firstCall (base : BitVec 64) (s : State) : State :=
+  (program base).evalInst instructions[3]! (prologue base s)
+
+theorem prologue_frame (base : BitVec 64) (s : State) (stack : StackBoundary s)
+    {address : BitVec 64} {size : Nat}
+    (separate : Disjoint address size (enterStack s) 32) :
+    Memory.Agree (prologue base s).mem s.mem address size := by
+  have saved := (prologue_stack base s stack).2.2.2.2.2
+  rw [saved]
+  exact stack_writes_frame separate (fun i => s.readReg64 ([Reg.x29, Reg.lr, Reg.x0, Reg.x1][i.val]'i.isLt))
+
+theorem first_call_entry (base : BitVec 64) (s : State) (entry : Entry base s) :
+    VarintPut.ARM64.Entry (writer base) (firstCall base s) := by
+  let p := prologue base s
+  let c := firstCall base s
+  obtain ⟨sp, pc, status, input, out, _⟩ := prologue_stack base s entry.stack
+  have branchPC : p.pc = atSite base 3 := by
+    rw [pc, entry.pc]
+    rfl
+  have effect : c = (p.writeReg64 .lr (atSite base 4)).setPC (writer base) :=
+    (branch_writer base p).1 branchPC
+  have inReg : c.readReg64 .x0 = s.readReg64 .x0 := by
+    rw [effect]
+    simpa [State.readReg64, State.writeReg64, State.setPC, RegFile.read, RegFile.write] using input
+  have outReg : c.readReg64 .x1 = s.readReg64 .x1 := by
+    rw [effect]
+    simpa [State.readReg64, State.writeReg64, State.setPC, RegFile.read, RegFile.write] using out
+  have link : c.readReg64 .lr = atSite base 4 := by
+    simp [effect, State.readReg64, State.writeReg64, State.setPC, RegFile.read, RegFile.write]
+  have mem : c.mem = p.mem := by simp [effect, State.writeReg64, State.setPC]
+  have inSource : Memory.Agree c.mem s.mem (s.readReg64 .x0) 8 := by
+    rw [mem]
+    exact prologue_frame base s entry.stack fun a ⟨i, hi, addr⟩ =>
+      entry.inputStack a ⟨i, by omega, addr⟩
+  have outSource : Memory.Agree c.mem s.mem (s.readReg64 .x1) 24 := by
+    rw [mem]
+    exact prologue_frame base s entry.stack fun a ⟨i, hi, addr⟩ =>
+      entry.outputStack a ⟨i, by omega, addr⟩
+  have loan : Writer.Loan c.mem (c.readReg64 .x0) (c.readReg64 .x1) := by
+    rw [inReg, outReg]
+    exact entry.first.agree inSource outSource
+  refine loan.entry ?_ ?_ ?_ ?_ ?_ ?_ entry.writerExtent ?_
+  · rw [mem]
+    exact (prologue_frame base s entry.stack entry.stackWriter).writerImage entry.writerImage
+  · simpa [effect, State.writeReg64, State.setPC, show p.status = s.status from status] using entry.running
+  · simp [effect, State.setPC]
+  · have unchanged : c.sp = p.sp := by simp [effect, State.writeReg64, State.setPC]
+    rw [unchanged, sp]
+    exact enterStack_aligned s entry.stack.aligned
+  · rw [link]
+    exact (entry.wrapperImage 4).1
+  · rw [link]
+    intro inside
+    exact entry.codeSeparate _ ⟨16, by decide, rfl⟩ inside
+  · rw [outReg]
+    intro a ⟨i, hi, addr⟩
+    exact entry.outputWriter a ⟨i, by omega, addr⟩
+
+theorem first_call_regs (base : BitVec 64) (s : State) (entry : Entry base s) :
+    let c := firstCall base s
+    c.sp = enterStack s ∧ c.readReg64 .lr = atSite base 4 ∧ c.status = s.status ∧
+      c.readReg64 .x0 = s.readReg64 .x0 ∧ c.readReg64 .x1 = s.readReg64 .x1 ∧
+      c.mem = (prologue base s).mem := by
+  let p := prologue base s
+  obtain ⟨sp, pc, status, input, out, _⟩ := prologue_stack base s entry.stack
+  have branchPC : p.pc = atSite base 3 := by
+    rw [pc, entry.pc]
+    rfl
+  unfold firstCall
+  rw [(branch_writer base p).1 branchPC]
+  simp [State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  exact ⟨sp, status, input, out, rfl⟩
+
+theorem stack_word_read {m : Arm64.Memory} {stack : BitVec 64} (i j : Fin 4)
+    (v : BitVec 64) (distinct : i ≠ j) :
+    (m.write64 (stack + BitVec.ofNat 64 (8 * j.val)) v).read64
+      (stack + BitVec.ofNat 64 (8 * i.val)) =
+      m.read64 (stack + BitVec.ofNat 64 (8 * i.val)) := by
+  have noAlias := Memory.stack_slot_disjoint stack i j distinct
+  have same : Memory.Agree m m (stack + BitVec.ofNat 64 (8 * i.val)) 8 := fun _ _ => rfl
+  exact (same.write64 (value := v) noAlias).read64
+
+theorem prologue_args_saved (base : BitVec 64) (s : State) (boundary : StackBoundary s) :
+    (prologue base s).mem.read64 (enterStack s + 16#64) = s.readReg64 .x0 ∧
+      (prologue base s).mem.read64 (enterStack s + 16#64 + 8#64) = s.readReg64 .x1 := by
+  rw [(prologue_stack base s boundary).2.2.2.2.2]
+  constructor
+  · let m := (((s.mem.write64 (enterStack s) (s.readReg64 .x29)).write64
+      (enterStack s + 8#64) (s.readReg64 .lr)).write64
+      (enterStack s + 16#64) (s.readReg64 .x0))
+    have stable : (m.write64 (enterStack s + 16#64 + 8#64) (s.readReg64 .x1)).read64
+        (enterStack s + 16#64) = m.read64 (enterStack s + 16#64) := by
+      simpa [BitVec.add_assoc] using
+        stack_word_read (stack := enterStack s) (m := m) 2 3 (s.readReg64 .x1) (by decide)
+    exact stable.trans (VarintLength.ARM64.read64_after_write64 _ _ _)
+  · exact VarintLength.ARM64.read64_after_write64 _ _ _
+
+def secondCall (base : BitVec 64) (f : State) : State :=
+  [4, 5, 6, 7].foldl (fun state index => (program base).evalInst instructions[index]! state) f
+
+theorem second_call_effect (base : BitVec 64) (f : State)
+    (sp : f.spAligned = true) (pc : f.pc = atSite base 4)
+    (r0 : f.mem.canRead (f.sp + 16#64) 8 = true)
+    (r1 : f.mem.canRead (f.sp + 16#64 + 8#64) 8 = true) :
+    secondCall base f =
+      (((f.writeReg64 .x0 (f.mem.read64 (f.sp + 16#64) + 8#64)).writeReg64
+        .x1 (f.mem.read64 (f.sp + 16#64 + 8#64) + 24#64)).writeReg64
+        .lr (atSite base 8)).setPC (writer base) := by
+  unfold secondCall
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [restore_arguments base f sp r0 r1, (offset_arguments base _).1, (offset_arguments base _).2]
+  rw [(branch_writer base _).2]
+  · simp [State.setPC, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+    funext i
+    by_cases a : i = 30#5 <;> by_cases b : i = 1#5 <;> by_cases c : i = 0#5 <;> simp [a, b, c]
+  · simp [State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write,
+      pc, atSite, BitVec.add_assoc]
+    rfl
+
+theorem prologue_read_grant (base : BitVec 64) (s : State) (stack : StackBoundary s) (j : Fin 4) :
+    (prologue base s).mem.canRead (enterStack s + BitVec.ofNat 64 (8 * j.val)) 8 = true := by
+  rw [(prologue_stack base s stack).2.2.2.2.2]
+  repeat apply Memory.write64_canRead
+  exact stack.readSlot j
+
+theorem first_result_agree {base : BitVec 64} {s f : State} (entry : Entry base s)
+    (frame : ∀ a, ¬Span ((firstCall base s).readReg64 .x1) 24 a →
+      f.mem.cells a = (firstCall base s).mem.cells a)
+    {address : BitVec 64} {size : Nat} (separate : Disjoint address size (s.readReg64 .x1) 24) :
+    Memory.Agree f.mem (prologue base s).mem address size := by
+  obtain ⟨_, _, _, _, out, mem⟩ := first_call_regs base s entry
+  intro a region
+  rw [← mem]
+  exact frame a (fun member => separate a region (out ▸ member))
+
+theorem second_call_facts (base : BitVec 64) (s f : State) (entry : Entry base s)
+    (ret : f.pc = (firstCall base s).readReg64 .lr)
+    (sp : f.sp = (firstCall base s).sp)
+    (status : f.status = (firstCall base s).status)
+    (frame : ∀ a, ¬Span ((firstCall base s).readReg64 .x1) 24 a →
+      f.mem.cells a = (firstCall base s).mem.cells a) :
+    let c := secondCall base f
+    c.sp = enterStack s ∧ c.readReg64 .lr = atSite base 8 ∧ c.mem = f.mem ∧
+      c.readReg64 .x0 = s.readReg64 .x0 + 8#64 ∧ c.readReg64 .x1 = s.readReg64 .x1 + 24#64 ∧
+      VarintPut.ARM64.Entry (writer base) c := by
+  let p := prologue base s
+  let c := secondCall base f
+  obtain ⟨firstSp, firstRet, firstStatus, firstIn, firstOut, _⟩ := first_call_regs base s entry
+  have stack : f.sp = enterStack s := sp.trans firstSp
+  have stackAgree : Memory.Agree f.mem p.mem (enterStack s) 32 :=
+    first_result_agree entry frame fun a stk ⟨i, hi, eq⟩ => entry.outputStack a ⟨i, by omega, eq⟩ stk
+  have inSlot : Memory.Agree f.mem p.mem (f.sp + 16#64) 8 := by
+    rw [stack]
+    exact stackAgree.subspan (offset := 16) (by decide)
+  have outSlot : Memory.Agree f.mem p.mem (f.sp + 16#64 + 8#64) 8 := by
+    rw [stack, BitVec.add_assoc]
+    exact stackAgree.subspan (offset := 24) (by decide)
+  have readIn : p.mem.canRead (f.sp + 16#64) 8 = true := by
+    rw [stack]
+    exact prologue_read_grant base s entry.stack 2
+  have readOut : p.mem.canRead (f.sp + 16#64 + 8#64) 8 = true := by
+    rw [stack, BitVec.add_assoc]
+    exact prologue_read_grant base s entry.stack 3
+  obtain ⟨savedIn, savedOut⟩ := prologue_args_saved base s entry.stack
+  have input : f.mem.read64 (f.sp + 16#64) = s.readReg64 .x0 := by
+    rw [inSlot.read64, stack]
+    exact savedIn
+  have output : f.mem.read64 (f.sp + 16#64 + 8#64) = s.readReg64 .x1 := by
+    rw [outSlot.read64, stack]
+    exact savedOut
+  have aligned : f.sp.toNat % 16 = 0 := by
+    rw [stack]
+    exact enterStack_aligned s entry.stack.aligned
+  have effect : c = (((f.writeReg64 .x0 (s.readReg64 .x0 + 8#64)).writeReg64
+        .x1 (s.readReg64 .x1 + 24#64)).writeReg64 .lr (atSite base 8)).setPC (writer base) := by
+    rw [show c = secondCall base f from rfl, second_call_effect base f ((sp_alignment f).mpr aligned)
+      (ret.trans firstRet) (inSlot.canRead.trans readIn) (outSlot.canRead.trans readOut), input, output]
+  have inputReg : c.readReg64 .x0 = s.readReg64 .x0 + 8#64 := by
+    simp [effect, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have outputReg : c.readReg64 .x1 = s.readReg64 .x1 + 24#64 := by
+    simp [effect, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have link : c.readReg64 .lr = atSite base 8 := by
+    simp [effect, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have mem : c.mem = f.mem := by simp [effect, State.setPC, State.writeReg64]
+  have inAgree : Memory.Agree f.mem s.mem (s.readReg64 .x0 + 8#64) 8 := by
+    have first := first_result_agree entry frame (address := s.readReg64 .x0 + 8#64) (size := 8)
+      fun a addr ⟨i, hi, eq⟩ => entry.inputOutput a (subspan (offset := 8) (by decide) addr)
+        ⟨i, by omega, eq⟩
+    exact first.trans ((prologue_frame base s entry.stack entry.inputStack).subspan (offset := 8) (by decide))
+  have outAgree : Memory.Agree f.mem s.mem (s.readReg64 .x1 + 24#64) 24 := by
+    have first := first_result_agree entry frame (address := s.readReg64 .x1 + 24#64) (size := 24)
+      fun a right left => results_disjoint _ a left right
+    exact first.trans ((prologue_frame base s entry.stack entry.outputStack).subspan (offset := 24) (by decide))
+  have loan : Writer.Loan c.mem (c.readReg64 .x0) (c.readReg64 .x1) := by
+    rw [mem, inputReg, outputReg]
+    exact entry.second.agree inAgree outAgree
+  have stackEq : c.sp = enterStack s := by
+    simpa [effect, State.setPC, State.writeReg64] using stack
+  refine ⟨stackEq, link, mem, inputReg, outputReg, loan.entry ?_ ?_ ?_ ?_ ?_ ?_ entry.writerExtent ?_⟩
+  · rw [mem]
+    have frameAfter := first_result_agree entry frame (address := writer base) (size := 60)
+      fun a code ⟨i, hi, addr⟩ => entry.outputWriter a ⟨i, by omega, addr⟩ code
+    exact (frameAfter.trans (prologue_frame base s entry.stack entry.stackWriter)).writerImage entry.writerImage
+  · simpa [effect, State.setPC, State.writeReg64, status, firstStatus] using entry.running
+  · simp [effect, State.setPC]
+  · simpa [effect, State.setPC, State.writeReg64] using aligned
+  · rw [link]
+    exact (entry.wrapperImage 8).1
+  · rw [link]
+    intro inside
+    exact entry.codeSeparate _ ⟨32, by decide, rfl⟩ inside
+  · rw [outputReg]
+    intro a part image
+    exact entry.outputWriter a (subspan (offset := 24) (by decide) part) image
+
+theorem prologue_return_saved (base : BitVec 64) (s : State) (boundary : StackBoundary s) :
+    (prologue base s).mem.read64 (enterStack s) = s.readReg64 .x29 ∧
+      (prologue base s).mem.read64 (enterStack s + 8#64) = s.readReg64 .lr := by
+  let fp := s.mem.write64 (enterStack s) (s.readReg64 .x29)
+  let lr := fp.write64 (enterStack s + 8#64) (s.readReg64 .lr)
+  let input := lr.write64 (enterStack s + 16#64) (s.readReg64 .x0)
+  let out := input.write64 (enterStack s + 16#64 + 8#64) (s.readReg64 .x1)
+  have last : (prologue base s).mem = out := (prologue_stack base s boundary).2.2.2.2.2
+  rw [last]
+  constructor
+  · have e3 : out.read64 (enterStack s) = input.read64 (enterStack s) := by
+      simpa [out, BitVec.add_assoc] using
+        stack_word_read (stack := enterStack s) (m := input) 0 3 (s.readReg64 .x1) (by decide)
+    have e2 : input.read64 (enterStack s) = lr.read64 (enterStack s) := by
+      simpa [input] using
+        stack_word_read (stack := enterStack s) (m := lr) 0 2 (s.readReg64 .x0) (by decide)
+    have e1 : lr.read64 (enterStack s) = fp.read64 (enterStack s) := by
+      simpa [lr] using
+        stack_word_read (stack := enterStack s) (m := fp) 0 1 (s.readReg64 .lr) (by decide)
+    rw [e3, e2, e1]
+    exact VarintLength.ARM64.read64_after_write64 _ _ _
+  · have e3 : out.read64 (enterStack s + 8#64) = input.read64 (enterStack s + 8#64) := by
+      simpa [out, BitVec.add_assoc] using
+        stack_word_read (stack := enterStack s) (m := input) 1 3 (s.readReg64 .x1) (by decide)
+    have e2 : input.read64 (enterStack s + 8#64) = lr.read64 (enterStack s + 8#64) := by
+      simpa [input] using
+        stack_word_read (stack := enterStack s) (m := lr) 1 2 (s.readReg64 .x0) (by decide)
+    rw [e3, e2]
+    exact VarintLength.ARM64.read64_after_write64 _ _ _
+
+def epilogue (base : BitVec 64) (f : State) : State :=
+  (program base).evalInst instructions[9]! ((program base).evalInst instructions[8]! f)
+
+theorem epilogue_effect (base : BitVec 64) (s f : State) (stack : StackBoundary s)
+    (sp : f.sp = enterStack s) (saved : Memory.Agree f.mem (prologue base s).mem (enterStack s) 32) :
+    epilogue base f = (((f.writeReg64 .sp s.sp).writeReg64 .x29 (s.readReg64 .x29)).writeReg64
+      .lr (s.readReg64 .lr)).setPC (s.readReg64 .lr) := by
+  let p := prologue base s
+  have slot0 : Memory.Agree f.mem p.mem f.sp 8 := by
+    rw [sp]
+    exact fun a ⟨i, hi, addr⟩ => saved a ⟨i, by omega, addr⟩
+  have slot1 : Memory.Agree f.mem p.mem (f.sp + 8#64) 8 := by
+    rw [sp]
+    exact saved.subspan (offset := 8) (by decide)
+  have read0 : p.mem.canRead f.sp 8 = true := by
+    rw [sp]
+    simpa using prologue_read_grant base s stack 0
+  have read1 : p.mem.canRead (f.sp + 8#64) 8 = true := by
+    rw [sp]
+    exact prologue_read_grant base s stack 1
+  have aligned : f.spAligned = true := (sp_alignment f).mpr (sp ▸ enterStack_aligned s stack.aligned)
+  obtain ⟨fp, lr⟩ := prologue_return_saved base s stack
+  have fp' : f.mem.read64 f.sp = s.readReg64 .x29 := by
+    rw [slot0.read64, sp]
+    exact fp
+  have lr' : f.mem.read64 (f.sp + 8#64) = s.readReg64 .lr := by
+    rw [slot1.read64, sp]
+    exact lr
+  have reset : f.sp + 32#64 = s.sp := by
+    rw [sp, enterStack, BitVec.add_assoc, show 18446744073709551584#64 + 32#64 = 0#64 by decide, BitVec.add_zero]
+  unfold epilogue
+  rw [restore_return base f aligned (slot0.canRead.trans read0) (slot1.canRead.trans read1),
+    return_to_caller, fp', lr', reset]
+  simp [State.setPC, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+
+theorem serial_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
+    let c1 := firstCall base s
+    ∃ f1 f2 final, let c2 := secondCall base f1
+      VarintPut.ARM64.Run (writer base) c1 f1 ∧ VarintPut.ARM64.Run (writer base) c2 f2 ∧
+      final = epilogue base f2 ∧ final.pc = s.readReg64 .lr ∧ final.sp = s.sp ∧
+      final.readReg64 .x29 = s.readReg64 .x29 ∧ final.readReg64 .lr = s.readReg64 .lr ∧
+      final.readReg64 .x0 = 0 ∧ VarintPut.ARM64.Output c1 final.mem ∧
+      VarintPut.ARM64.Output c2 final.mem ∧
+      (VarintPut.ARM64.trace (writer base) c1).length +
+        (VarintPut.ARM64.trace (writer base) c2).length + 10 ≤ 140 := by
+  let c1 := firstCall base s
+  obtain ⟨f1, run1, ret1, sp1, status1, _, _, _, out1, _, frame1, bound1, _⟩ :=
+    Writer.call (writer base) c1 (first_call_entry base s entry)
+  let c2 := secondCall base f1
+  obtain ⟨spC2, _, memC2, _, outC2, entry2⟩ :=
+    second_call_facts base s f1 entry ret1 sp1 status1 frame1
+  obtain ⟨f2, run2, _, sp2, _, _, _, zero2, out2, _, frame2, bound2, _⟩ :=
+    Writer.call (writer base) c2 entry2
+  have stack1 : Memory.Agree f1.mem (prologue base s).mem (enterStack s) 32 :=
+    first_result_agree entry frame1
+      fun a stk ⟨i, hi, addr⟩ => entry.outputStack a ⟨i, by omega, addr⟩ stk
+  have stack2 : Memory.Agree f2.mem f1.mem (enterStack s) 32 := by
+    intro a stk
+    rw [← memC2]
+    apply frame2 a
+    rw [outC2]
+    intro member
+    exact entry.outputStack a (subspan (offset := 24) (by decide) member) stk
+  let final := epilogue base f2
+  have result := epilogue_effect base s f2 entry.stack (sp2.trans spC2) (stack2.trans stack1)
+  have finalMem : final.mem = f2.mem := by simp [final, result, State.setPC, State.writeReg64]
+  have fromFirst : Memory.Agree final.mem f1.mem (c1.readReg64 .x1) 24 := by
+    obtain ⟨_, _, _, _, firstOut, _⟩ := first_call_regs base s entry
+    intro a part
+    rw [finalMem, ← memC2]
+    apply frame2
+    rw [outC2]
+    exact fun member => results_disjoint _ a (firstOut ▸ part) member
+  have finalOut1 : VarintPut.ARM64.Output c1 final.mem := by
+    constructor
+    · intro i hi
+      exact (fromFirst.atByte ⟨i, by omega⟩).trans (out1.1 i hi)
+    · intro i hi
+      have same := fromFirst.atByte ⟨8 + i, by omega⟩
+      simp only [BitVec.ofNat_add, BitVec.add_assoc] at same ⊢
+      exact same.trans (by simpa only [BitVec.add_assoc] using out1.2 i hi)
+  refine ⟨f1, f2, final, run1, run2, rfl, ?_, ?_, ?_, ?_, ?_, finalOut1,
+    finalMem.symm ▸ out2, ?_⟩
+  · simp [final, result, State.setPC]
+  · simp [final, result, State.setPC, State.writeReg64]
+  · simp [final, result, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [final, result, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simpa [final, result, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+      using zero2
+  · change (VarintPut.ARM64.trace (writer base) c1).length +
+      (VarintPut.ARM64.trace (writer base) c2).length + 10 ≤ 140
+    omega
+
+theorem first_call_fetch (base : BitVec 64) (s : State) (entry : Entry base s) :
+    fetchedStep base 3 (prologue base s) (firstCall base s) := by
+  have grant2 := prologue_frame base s entry.stack entry.stackWrapper
+  obtain ⟨_, pc2, run2, _⟩ := prologue_stack base s entry.stack
+  exact fetched base 3 (prologue base s) (grant2.loaded entry.wrapperImage)
+    (by rw [pc2, entry.pc]; rfl) (run2.trans entry.running)
+
 end Libp2p.MplexHeader.ARM64

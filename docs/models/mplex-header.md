@@ -21,8 +21,14 @@ verified [varint writer image](varint-put.md) in each final runner. It obtains
 symbol addresses and bytes through LLVM tools and uses the linker map for
 macOS local symbols.
 
-The [ARM64 instruction lemmas](../../lean/Proofs/MplexHeaderARM64.lean) check
-the wrapper's stack and argument operations against the pinned instruction
-semantics. They also combine the verified writer's reference, ABI, frame,
-termination bound, and effects claims using determinism of retirement.
-Full wrapper composition and Section 8 receipts are pending.
+The [ARM64 proof](../../lean/Proofs/MplexHeaderARM64.lean) checks the wrapper's
+stack and argument operations against the pinned semantics. Its serial
+composition proves the two writer entries and retirements, preservation of
+the first record across the second call, restoration of the return state,
+and the zero return status. The [x86-64 instruction lemmas](../../lean/Proofs/MplexHeaderX86_64.lean)
+check the direct call and stack operations. The [RISC-V fetch proof](../../lean/Proofs/MplexHeaderRISCV64Fetch.lean)
+binds the linked bytes and the ordinary RAM grants to the pinned Sail fetch,
+decoder and instruction retirement. Each ISA proof reuses the verified
+writer theorem.
+
+Full wrapper trace and concurrency proofs and Section 8 receipts are pending.
