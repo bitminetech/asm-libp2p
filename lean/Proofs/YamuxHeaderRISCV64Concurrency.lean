@@ -699,4 +699,72 @@ theorem shift_20_peers {p : Placement} {s : Machine} {base : Address}
     valid image even value (by simpa [apply_peers_registers] using pc) (by simpa [apply_peers_registers] using known)
   simpa only [writeAdvanced_peers_commute] using result.1
 
+theorem load_0_peers {p : Placement} {s : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 0 s).regs.get? .x10 = some address)
+    (pc : s.regs.get? .PC = some (sitePC base 0)) :
+    Replay base (applyPeerWrites s writes) [siteAt 0]
+      (applyPeerWrites (writeAdvanced base 0 s .x5 (mappedBytes (p.view s) address 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).load_0 (boundary.rebase stable)
+    valid image even (by simpa [apply_peers_registers] using pc) aligned loan
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer)
+  have input := mappedBytes_peers p s address 8 writes (fun w h => (safe w h).input address loan)
+  simpa only [input, writeAdvanced_peers_commute] using result.1
+
+theorem load_1_peers {p : Placement} {s : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 1 s).regs.get? .x11 = some address)
+    (pc : s.regs.get? .PC = some (sitePC base 1)) :
+    Replay base (applyPeerWrites s writes) [siteAt 1]
+      (applyPeerWrites (writeAdvanced base 1 s .x6 (mappedBytes (p.view s) address 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).load_1 (boundary.rebase stable)
+    valid image even (by simpa [apply_peers_registers] using pc) aligned loan
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer)
+  have input := mappedBytes_peers p s address 8 writes (fun w h => (safe w h).input address loan)
+  simpa only [input, writeAdvanced_peers_commute] using result.1
+
+theorem load_2_peers {p : Placement} {s : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 2 s).regs.get? .x12 = some address)
+    (pc : s.regs.get? .PC = some (sitePC base 2)) :
+    Replay base (applyPeerWrites s writes) [siteAt 2]
+      (applyPeerWrites (writeAdvanced base 2 s .x7 (mappedBytes (p.view s) address 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).load_2 (boundary.rebase stable)
+    valid image even (by simpa [apply_peers_registers] using pc) aligned loan
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer)
+  have input := mappedBytes_peers p s address 8 writes (fun w h => (safe w h).input address loan)
+  simpa only [input, writeAdvanced_peers_commute] using result.1
+
+theorem load_3_peers {p : Placement} {s : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (writes : List (Address × BitVec 8)) (safe : ∀ w ∈ writes, PeerSafe p base inputs output w.1)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (aligned : address.toNat % 8 = 0)
+    (loan : ∃ r ∈ inputs, Span r address 8) (pointer : (prepared base 3 s).regs.get? .x13 = some address)
+    (pc : s.regs.get? .PC = some (sitePC base 3)) :
+    Replay base (applyPeerWrites s writes) [siteAt 3]
+      (applyPeerWrites (writeAdvanced base 3 s .x28 (mappedBytes (p.view s) address 8)) writes) := by
+  have stable := peer_batch_stable p s writes (fun w h => (safe w h).ordinary)
+  have image := image_peers p s base writes loaded (fun w h => (safe w h).code)
+  have result := (Frame.refl p output (applyPeerWrites s writes)).load_3 (boundary.rebase stable)
+    valid image even (by simpa [apply_peers_registers] using pc) aligned loan
+    (by simpa [prepared_peers_commute, apply_peers_registers] using pointer)
+  have input := mappedBytes_peers p s address 8 writes (fun w h => (safe w h).input address loan)
+  simpa only [input, writeAdvanced_peers_commute] using result.1
+
 end Libp2p.YamuxHeader.RISCV64
