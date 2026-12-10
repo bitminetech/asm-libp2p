@@ -186,6 +186,55 @@ theorem exec_patch (base : BitVec 64) (s : State) (a : BitVec 64) (b : BitVec 8)
   · rfl
   · rfl
 
+theorem grant_patch (s : State) (a : BitVec 64) (b : BitVec 8) (inst : Instr)
+    (leaf : inst ∈ instructions) (grant : accessGranted s inst)
+    (apart : ∀ p, (observe s inst).2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+    accessGranted (patchState s a b) inst := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · have separate : ∀ i : Fin 8, s.readReg64 .x0 + BitVec.ofNat 64 i.val ≠ a := by
+      apply apart (s.readReg64 .x0)
+      simp [observe, evalAddrMode]
+    have accessible : (s.mem.write8 a b).canRead (s.readReg64 .x0) 8 = true := by
+      rw [canRead_patch _ _ _ _ separate]
+      simpa [accessGranted, evalAddrMode] using grant
+    change (s.mem.write8 a b).canRead (s.readReg64 .x0 + 0) 8 = true
+    simpa using accessible
+  all_goals try trivial
+  · change (s.mem.write8 a b).canWrite (s.readReg64 .x1 + 0) 8 = true
+    simpa [Memory.canWrite, write8_allPerm, accessGranted, evalAddrMode] using grant
+
+theorem observed_patch {base : BitVec 64} {s t : State} {event : Access}
+    (step : ObservedStep (program base) s t event) (a : BitVec 64) (b : BitVec 8)
+    (code : ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+    (data : ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+    ObservedStep (program base) (patchState s a b) (patchState t a b) event := by
+  cases step with
+  | exec running fetched leaf grant =>
+    have stable : ∀ j : Fin 4, s.pc + BitVec.ofNat 64 j.val ≠ a := code
+    have fetchedPatch : (program base).fetchMem (patchState s a b).mem (patchState s a b).pc = some _ :=
+      (fetch_patch base s a b stable).trans fetched
+    have allowed := grant_patch s a b _ leaf grant data
+    have commute := exec_patch base s a b _ leaf grant data
+    rw [← commute]
+    change ObservedStep (program base) (patchState s a b)
+      ((program base).evalInst _ (patchState s a b)) (observe (patchState s a b) _)
+    exact .exec running fetchedPatch leaf allowed
+
+/-- Every peer byte store outside the fetched code and data footprint can be
+moved across the full actual fetched execution, preserving its trace. -/
+theorem retires_patch {base : BitVec 64} {s t : State} {trace : List Access}
+    (run : Retires (program base) trace s t) (a : BitVec 64) (b : BitVec 8)
+    (code : ∀ event ∈ trace, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ a)
+    (data : ∀ event ∈ trace, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) :
+    Retires (program base) trace (patchState s a b) (patchState t a b) := by
+  induction run with
+  | done => exact .done _
+  | next one rest ih =>
+    exact .next (observed_patch one a b (code _ (by simp)) (data _ (by simp)))
+      (ih (fun event member => code event (by simp [member]))
+        (fun event member => data event (by simp [member])))
+
 /-- Disjoint outputs commute, including their permission metadata. -/
 theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
     (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :
