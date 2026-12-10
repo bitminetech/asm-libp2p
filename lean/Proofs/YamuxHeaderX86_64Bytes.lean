@@ -223,4 +223,27 @@ theorem invocation_refines (s : Cpu) (running : s.ms = none)
   obtain ⟨rax, rsp, rip, mem, status⟩ := executeCall_effect s running target
   exact ⟨rax, rsp, rip, status, mem.trans (outputMemory_refines s running)⟩
 
+/-- Writes change no byte outside their contiguous output extent. -/
+theorem writeBytes_outside (m : Mem) (p a : BitVec 64) (bytes : List (BitVec 8))
+    (outside : ∀ i, i < bytes.length → a ≠ p + BitVec.ofNat 64 i) :
+    (writeBytes m p bytes).read a = m.read a := by
+  induction bytes generalizing m p with
+  | nil => rfl
+  | cons b rest ih =>
+    have head : a ≠ p := by simpa using outside 0 (by simp)
+    have tail (i : Nat) (valid : i < rest.length) : a ≠ p + 1 + BitVec.ofNat 64 i := by
+      rw [BitVec.add_assoc, show (1 : BitVec 64) = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
+      exact outside (1 + i) (by simp; omega)
+    rw [writeBytes, ih (m.write p b) (p + 1) tail]
+    exact Mem.read_write_ne m p a b head
+
+theorem outputMemory_outside (s : Cpu) (running : s.ms = none) (a : BitVec 64)
+    (outside : ∀ i, i < 12 → a ≠ s.regs.r8 + BitVec.ofNat 64 i) :
+    (outputMemory s).read a = s.mem.read a := by
+  obtain ⟨regs, _, memory, _⟩ := loadInputs_effect s running
+  rw [outputMemory_expected]
+  apply Eq.trans (writeBytes_outside _ _ _ _ ?_)
+  · rw [memory]
+  · simpa [expectedBytes, regs] using outside
+
 end Libp2p.YamuxHeader.X86_64
