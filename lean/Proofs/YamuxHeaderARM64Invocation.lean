@@ -47,4 +47,28 @@ theorem executeCall_memory_frame (base : BitVec 64) (s : State) (a : BitVec 64)
   rw [memory]
   exact outputMemory_outside s a outside
 
+/-- Output writes retain all memory permissions. -/
+theorem writeBytes_perm (m : Memory) (p a : BitVec 64) (bytes : List (BitVec 8)) :
+    (m.writeBytes p bytes).perm a = m.perm a := by
+  induction bytes generalizing m p with
+  | nil => rfl
+  | cons b rest ih =>
+    rw [Memory.writeBytes, ih]
+    exact write8_perm m p a b
+
+theorem executeCall_permissions (base : BitVec 64) (s : State) (a : BitVec 64)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true)
+    (h0 : s.mem.canWrite (s.readReg64 .x4) 1 = true)
+    (h1 : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true)
+    (h2 : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true)
+    (h4 : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true)
+    (h8 : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true) :
+    (executeCall base s).mem.perm a = s.mem.perm a := by
+  obtain ⟨_, _, _, _, memory⟩ := executeCall_effect base s r0 r1 r2 r3 h0 h1 h2 h4 h8
+  rw [memory, outputMemory_eq]
+  exact writeBytes_perm _ _ _ _
+
 end Libp2p.YamuxHeader.ARM64
