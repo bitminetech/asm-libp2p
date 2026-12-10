@@ -122,4 +122,16 @@ theorem execute_store_byte (s after : Machine) (src : regidx) (word : BitVec 64)
   erw [low, write]
   rfl
 
+/-- Each prologue clear writes one eight-byte zero word at its fixed offset. -/
+theorem execute_clear (s after : Machine) (offset : BitVec 12)
+    (write : (vmem_write (.Regidx 11) (sign_extend (m := 64) offset) 8 0#64
+      (.Store .Data) false false false).run s = .ok (.Ok true) after) :
+    (execute_STORE offset (.Regidx 0) (.Regidx 11) 8).run s = .ok (.Retire_Success ()) after := by
+  have read : (rX_bits (.Regidx 0)).run s = .ok 0#64 s := rfl
+  have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [write]
+  rfl
+
 end Libp2p.VarintPut.RISCV64
