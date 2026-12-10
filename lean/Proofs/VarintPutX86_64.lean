@@ -831,4 +831,49 @@ theorem executeLoop_steps (base : Val) (fuel : Nat) (s : Cpu)
       rw [hm]
       exact Runs.append first rest
 
+/-- The decoded invocation follows at most 85 fetched x86-64 steps. -/
+theorem decoded_execution_steps (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (base + 23#64) = true)
+    (exitTarget : canonical (base + 50#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 24,
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    ∃ steps, steps ≤ 85 ∧ Runs base steps s (executeLoop 9 (enter s)) := by
+  generalize he : enter s = entered
+  have effect := enter_effect s running
+  rw [he] at effect
+  obtain ⟨regs, mem, pc, status⟩ := effect
+  have first := enter_steps_safe base s loaded running entry apart
+  rw [he] at first
+  have loaded1 : ImageLoaded base (s.mem.writeSize .q (s.regs.rsi + 8) 0) := by
+    apply preserve_image_writeN loaded (s.regs.rsi + 8) 0 8
+    intro i hi j hj
+    have separate := apart i hi (8 + j) (by omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using separate
+  have loaded2 : ImageLoaded base ((s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0) := by
+    apply preserve_image_writeN loaded1 (s.regs.rsi + 16) 0 8
+    intro i hi j hj
+    have separate := apart i hi (16 + j) (by omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using separate
+  have loaded' : ImageLoaded base entered.mem := (congrArg (ImageLoaded base) mem).mpr loaded2
+  have atLoop : entered.rip = base + 23#64 := by rw [pc, entry]
+  have enough : (entered.regs.rdx >>> (7 * 9)).toNat < 128 := by
+    rw [regs]
+    exact Libp2p.VarintPut.terminal_after_nine_shifts _
+  have loop' : canonical entered.rip = true := by rwa [atLoop]
+  have exit' : canonical (entered.rip + 27#64) = true := by simpa [atLoop, BitVec.add_assoc] using exitTarget
+  have bytes' : ∀ i < image.length, ∀ j, j ≤ 9 →
+      base + BitVec.ofNat 64 i ≠ entered.regs.rcx + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    rw [regs]
+    have separate := apart i hi (8 + j) (by omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using separate
+  have word' : ∀ i < image.length, ∀ j < 8,
+      base + BitVec.ofNat 64 i ≠ entered.regs.rsi + BitVec.ofNat 64 j := by
+    intro i hi j hj
+    rw [regs]
+    exact apart i hi j (by omega)
+  obtain ⟨n, bound, rest⟩ := executeLoop_steps base 9 entered loaded' status atLoop enough loop' exit' bytes' word'
+  exact ⟨4 + n, by omega, Runs.append first rest⟩
+
 end Libp2p.VarintPut.X86_64
