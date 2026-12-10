@@ -112,12 +112,20 @@ LOCAL_FUNCTION libp2p_ns_mixkey
     LEAVE   0
 END_FUNCTION libp2p_ns_mixkey
 
-/* libp2p_ns_nonce(n): the 12-byte ChaCha20-Poly1305 nonce of Noise at the scratch: 4 zero bytes, then n little endian. A leaf. */
+/*
+ * libp2p_ns_nonce(counter, out) -> status 0.
+ * The aligned input is one little-endian u64. The disjoint aligned output
+ * holds the 12-byte Noise nonce followed by four zero padding bytes.
+ */
 LOCAL_FUNCTION libp2p_ns_nonce
     UNWIND_END_PROLOGUE
-    movl    $0, SC_NONCE(%r14)
-    mov     %rdi, (SC_NONCE + 4)(%r14)
-    movl    $0, (SC_NONCE + 12)(%r14)
+    mov     (%rdi), %rdx
+    mov     %rdx, %rcx
+    shl     $32, %rcx
+    mov     %rcx, (%rsi)
+    shr     $32, %rdx
+    mov     %rdx, 8(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_ns_nonce
 
@@ -157,10 +165,10 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     lea     C_NS_H(%rbx), %rsi
     mov     $32, %edx
     call    libp2p_copy
-    mov     C_NS_N(%rbx), %rdi
-    lea     1(%rdi), %rax
-    mov     %rax, C_NS_N(%rbx)
+    lea     C_NS_N(%rbx), %rdi
+    lea     SC_NONCE(%r14), %rsi
     call    libp2p_ns_nonce
+    addq    $1, C_NS_N(%rbx)
     lea     (LIBP2P_BL_FIXED + 16)(%r12), %rax
     mov     %rax, SC_SEAL(%r14)
     lea     C_NS_K(%rbx), %rdi
@@ -223,10 +231,10 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     lea     C_NS_H(%rbx), %rsi
     mov     $32, %edx
     call    libp2p_copy
-    mov     C_NS_N(%rbx), %rdi
-    lea     1(%rdi), %rax
-    mov     %rax, C_NS_N(%rbx)
+    lea     C_NS_N(%rbx), %rdi
+    lea     SC_NONCE(%r14), %rsi
     call    libp2p_ns_nonce
+    addq    $1, C_NS_N(%rbx)
     lea     (LIBP2P_BL_FIXED - 16)(%r12), %rax
     mov     %rax, SC_PLAIN(%r14)
     lea     C_NS_K(%rbx), %rdi
@@ -714,10 +722,10 @@ LOCAL_FUNCTION libp2p_noise_seal
     movq    $LIBP2P_BL_FIXED, SC_EMPTY(%r14)
     movq    $LIBP2P_BL_FIXED, (SC_EMPTY + 8)(%r14)
     movq    $0, (SC_EMPTY + 16)(%r14)
-    mov     C_TX_N(%rbx), %rdi
-    lea     1(%rdi), %rax
-    mov     %rax, C_TX_N(%rbx)
+    lea     C_TX_N(%rbx), %rdi
+    lea     SC_NONCE(%r14), %rsi
     call    libp2p_ns_nonce
+    addq    $1, C_TX_N(%rbx)
     lea     (LIBP2P_BL_FIXED + 16)(%r12), %rax
     mov     %rax, SC_SEAL(%r14)
     lea     C_TX_K(%rbx), %rdi
@@ -761,10 +769,10 @@ LOCAL_FUNCTION libp2p_noise_open
     movq    $LIBP2P_BL_FIXED, SC_EMPTY(%r14)
     movq    $LIBP2P_BL_FIXED, (SC_EMPTY + 8)(%r14)
     movq    $0, (SC_EMPTY + 16)(%r14)
-    mov     C_RX_N(%rbx), %rdi
-    lea     1(%rdi), %rax
-    mov     %rax, C_RX_N(%rbx)
+    lea     C_RX_N(%rbx), %rdi
+    lea     SC_NONCE(%r14), %rsi
     call    libp2p_ns_nonce
+    addq    $1, C_RX_N(%rbx)
     lea     (LIBP2P_BL_FIXED - 16)(%r12), %rax
     mov     %rax, SC_PLAIN(%r14)
     lea     C_RX_K(%rbx), %rdi
