@@ -151,4 +151,18 @@ theorem imageMapped_peers (p : Placement) (s : Machine) (base : Address)
     rw [view_patch_peer p s w.1 (base + BitVec.ofNat 64 i) w.2 (head i hi)]
     exact loaded i hi
 
+/-- Composing a proved one-step locality property yields locality for any replay.
+    This theorem deliberately leaves the instruction-specific locality obligation explicit. -/
+theorem Replay.patch_of_locality {base peer : Address} {byte : BitVec 8}
+    {s t : Machine} {trace : List Observation} (run : Replay base s trace t)
+    (locality : ∀ before after event, Replay base before [event] after →
+      Replay base (patchByte before peer byte) [event] (patchByte after peer byte)) :
+    Replay base (patchByte s peer byte) trace (patchByte t peer byte) := by
+  induction run with
+  | done state => exact .done _
+  | next site member pc fetched decoded retired rest ih =>
+    have step : Replay base _ [observe base site _] _ :=
+      .next site member pc fetched decoded retired (.done _)
+    exact (locality _ _ _ step).trans ih
+
 end Libp2p.VarintLength.RISCV64
