@@ -17,6 +17,25 @@ def image : List UInt8 :=
 
 theorem image_length : image.length = 52 := by decide +kernel
 
+inductive Encoding where
+  | compressed (word : BitVec 16)
+  | base (word : BitVec 32)
+
+def Encoding.bytes : Encoding → List UInt8
+  | .compressed word => (List.range 2).map (fun i => UInt8.ofBitVec ((word >>> (8 * i)).setWidth 8))
+  | .base word => (List.range 4).map (fun i => UInt8.ofBitVec ((word >>> (8 * i)).setWidth 8))
+
+/-- Ordered words whose Sail decodes are checked below. -/
+def encodings : List Encoding :=
+  [.compressed 0x6110, .base 0x0005b423, .base 0x0005b823,
+   .base 0x00858693, .base 0x08000713, .base 0x00e66963,
+   .base 0x08066513, .base 0x00a68023, .compressed 0x0685,
+   .compressed 0x821d, .compressed 0xbfc5, .base 0x00c68023,
+   .compressed 0x0685, .compressed 0x8e8d, .compressed 0x16e1,
+   .compressed 0xe194, .compressed 0x4501, .compressed 0x8082]
+
+theorem image_is_encodings : image = encodings.flatMap Encoding.bytes := by decide +kernel
+
 private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
     ((a >>= k : SailM β).run m) = match a.run m with
     | .ok v m' => (k v).run m'
