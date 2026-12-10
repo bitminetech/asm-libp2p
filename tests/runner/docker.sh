@@ -13,6 +13,7 @@ image=asm-libp2p-build
 docker build -q -t "$image" -f "$root/platform/linux/Dockerfile" "$root/platform/linux" >/dev/null
 docker run --rm -v "$root:/src" -w /src "$image" sh -eu -c '
     platform/build-all.sh
+    tests/runner/varint-put-linux.sh
     host=$(uname -m)
     status=0
     for isa in x86_64 arm64 riscv64; do

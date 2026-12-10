@@ -446,31 +446,55 @@ END_FUNCTION libp2p_mplex_frame
 
 /* ---------------------------------------------------------------- Frame output */
 
-/* libp2p_yamux_header(dst, type, flags, id, length) -> dst + 12. A leaf. */
+/* Marshal aligned u64 inputs and a fixed-size output in the caller's frame. */
+.macro YAMUX_HEADER_CALL off
+    mov     %rsi, (\off)(%rsp)
+    mov     %rdx, (\off + 8)(%rsp)
+    mov     %rcx, (\off + 16)(%rsp)
+    mov     %r8, (\off + 24)(%rsp)
+    mov     %rdi, (\off + 48)(%rsp)
+    lea     (\off)(%rsp), %rdi
+    lea     (\off + 8)(%rsp), %rsi
+    lea     (\off + 16)(%rsp), %rdx
+    lea     (\off + 24)(%rsp), %rcx
+    lea     (\off + 32)(%rsp), %r8
+    call    libp2p_yamux_header
+    mov     (\off + 48)(%rsp), %rax
+    mov     (\off + 32)(%rsp), %r10
+    mov     %r10, (%rax)
+    mov     (\off + 40)(%rsp), %r10d
+    mov     %r10d, 8(%rax)
+    add     $12, %rax
+.endm
+
+/* Aligned u64 inputs; writes a fixed 12-byte header and returns status zero. */
 LOCAL_FUNCTION libp2p_yamux_header
     UNWIND_END_PROLOGUE
-    movb    $0, (%rdi)
-    movb    %sil, 1(%rdi)
-    mov     %edx, %eax
-    rolw    $8, %ax
-    movw    %ax, 2(%rdi)
+    mov     (%rdi), %r9
+    mov     (%rsi), %r10
+    mov     (%rdx), %r11
+    mov     (%rcx), %rcx
+    movb    $0, (%r8)
+    movb    %r9b, 1(%r8)
+    rolw    $8, %r10w
+    movw    %r10w, 2(%r8)
+    bswap   %r11d
+    movl    %r11d, 4(%r8)
     bswap   %ecx
-    movl    %ecx, 4(%rdi)
-    bswap   %r8d
-    movl    %r8d, 8(%rdi)
-    lea     12(%rdi), %rax
+    movl    %ecx, 8(%r8)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_yamux_header
 
 /* libp2p_mplex_header(dst, header, length) -> dst after the two varints. */
 LOCAL_FUNCTION libp2p_mplex_header
-    ENTER   0
+    ENTER   48
     mov     %rdx, %rbx
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbx, %rsi
-    call    libp2p_varint_put
-    LEAVE   0
+    VARINT_PUT 32
+    LEAVE   48
 END_FUNCTION libp2p_mplex_header
 
 /*
@@ -518,7 +542,7 @@ END_FUNCTION libp2p_chunk_take
  * rbx conn, rbp stream, r12 position, r13 end, X23 flags, X24 ID, X25 taken.
  */
 LOCAL_FUNCTION libp2p_yamux_emit
-    ENTER   0
+    ENTER   0, 64
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -538,7 +562,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     $YF_RST, %edx
     mov     X24(%rsp), %rcx
     xor     %r8d, %r8d
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 32
     mov     %rax, %r12
     orq     $SF_DEAD, X23(%rsp)
     jmp     90f
@@ -559,7 +583,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     $YT_WINDOW, %esi
     mov     X24(%rsp), %rcx
     xor     %r8d, %r8d
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 32
     mov     %rax, %r12
     testq   $SF_ACK, X23(%rsp)
     jz      11f
@@ -576,7 +600,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     $YT_WINDOW, %esi
     xor     %edx, %edx
     mov     X24(%rsp), %rcx
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 32
     mov     %rax, %r12
     mov     S_RECV_PEND(%rbp), %rax
     add     %rax, S_RECV_WIN(%rbp)
@@ -603,7 +627,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     $YT_DATA, %esi
     xor     %edx, %edx
     mov     X24(%rsp), %rcx
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 32
     add     X25(%rsp), %rax
     mov     %rax, %r12
     mov     X25(%rsp), %rax
@@ -623,7 +647,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     $YF_FIN, %edx
     mov     X24(%rsp), %rcx
     xor     %r8d, %r8d
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 32
     mov     %rax, %r12
     orq     $SF_FIN_SENT, X23(%rsp)
 5:  mov     X23(%rsp), %rax
@@ -634,7 +658,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
 90: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
     mov     %r12, %rax
-    LEAVE   0
+    LEAVE   0, 64
 END_FUNCTION libp2p_yamux_emit
 
 /*
@@ -770,7 +794,7 @@ END_FUNCTION libp2p_mplex_emit
  * X24 stream, X25 next index. Extra: 32(%rsp) the start.
  */
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   0, 16
+    ENTER   0, 80
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -791,7 +815,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     mov     $YT_PING, %esi
     mov     $YF_ACK, %edx
     xor     %ecx, %ecx
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 48
     mov     %rax, %rbp
     jmp     1b
 2:  mov     C_RSTS(%rbx), %rax              /* yamux resets */
@@ -808,7 +832,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     mov     $YT_WINDOW, %esi
     mov     $YF_RST, %edx
     xor     %r8d, %r8d
-    call    libp2p_yamux_header
+    YAMUX_HEADER_CALL 48
     mov     %rax, %rbp
     jmp     2b
 3:  mov     C_RSTS(%rbx), %rax              /* mplex resets: the header is stored */
@@ -877,7 +901,7 @@ LOCAL_FUNCTION libp2p_mux_gather
 8:  movq    $NONE, C_CURSOR(%rbx)
 9:  mov     %rbp, %rax
     sub     32(%rsp), %rax
-    LEAVE   0, 16
+    LEAVE   0, 80
 END_FUNCTION libp2p_mux_gather
 
 /* ---------------------------------------------------------------- Drain */

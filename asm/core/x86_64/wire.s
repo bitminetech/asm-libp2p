@@ -6,20 +6,27 @@
 
 /* ---------------------------------------------------------------- Varints */
 
-/* libp2p_varint_put(dst, value) -> dst after the varint. A leaf. */
+/* libp2p_varint_put(value, out) -> status; out: length then 16 bytes. */
 LOCAL_FUNCTION libp2p_varint_put
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-1:  cmp     $0x80, %rsi
+    mov     (%rdi), %rdx
+    movq    $0, 8(%rsi)
+    movq    $0, 16(%rsi)
+    lea     8(%rsi), %rcx
+1:  cmp     $0x80, %rdx
     jb      2f
-    mov     %esi, %ecx
-    or      $0x80, %ecx
-    movb    %cl, (%rax)
-    inc     %rax
-    shr     $7, %rsi
+    mov     %edx, %eax
+    or      $0x80, %eax
+    movb    %al, (%rcx)
+    inc     %rcx
+    shr     $7, %rdx
     jmp     1b
-2:  movb    %sil, (%rax)
-    inc     %rax
+2:  movb    %dl, (%rcx)
+    inc     %rcx
+    sub     %rsi, %rcx
+    sub     $8, %rcx
+    mov     %rcx, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_varint_put
 
@@ -168,32 +175,32 @@ END_FUNCTION libp2p_pb_next
 
 /* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
 LOCAL_FUNCTION libp2p_pb_bytes
-    ENTER   0
+    ENTER   48
     mov     %rdx, %rbx
     mov     %rcx, %rbp
     shl     $3, %rsi
     or      $2, %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbp, %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
     call    libp2p_copy
-    LEAVE   0
+    LEAVE   48
 END_FUNCTION libp2p_pb_bytes
 
 /* libp2p_pb_varint(dst, field, value) -> dst after: the key of field with type 0, then the value. */
 LOCAL_FUNCTION libp2p_pb_varint
-    ENTER   0
+    ENTER   48
     mov     %rdx, %rbx
     shl     $3, %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbx, %rsi
-    call    libp2p_varint_put
-    LEAVE   0
+    VARINT_PUT 32
+    LEAVE   48
 END_FUNCTION libp2p_pb_varint
 
 /* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */

@@ -82,7 +82,7 @@ libp2p_identify(stream)
 
 ### Limits
 
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- Stack of its own: 240 bytes on x86-64 (return address included), 240 bytes on ARM64, 256 bytes on RISC-V.
 
 ### ABI
 

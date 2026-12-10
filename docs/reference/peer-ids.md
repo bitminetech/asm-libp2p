@@ -27,29 +27,46 @@ Varints, protobuf, keys and peer IDs.
 
 ## Function `libp2p_varint_put`
 
-Writes an unsigned varint.
+Writes an unsigned varint to a fixed-size portable output.
 
 ### Signature
 
 ```
-libp2p_varint_put(dst, value) -> dst after the varint
+libp2p_varint_put(value*, encoded*) -> status
 ```
 
-### Arguments
+### Arguments and outputs
 
-| Name | Role | Type |
-|---|---|---|
-| `dst` | output | up to 10 bytes |
-| `value` | input | u64 |
+| Name | Role | Accessible extent | Layout |
+|---|---|---|---|
+| `value` | input | 8 bytes | little-endian u64 |
+| `encoded` | output | 24 bytes | little-endian u64 length, followed by 16 bytes |
+
+The first `length` bytes of the byte field are the encoding; all remaining
+bytes are zero. Length is between 1 and 10 inclusive.
+
+### Caller must
+
+- Supply independently accessible, 8-byte aligned input and output buffers of
+  the declared fixed extents. Output is exclusively writable and disjoint from
+  input, executable code, constants, the callee stack and return address.
+- Preserve the return address and satisfy the core calling convention. On
+  x86-64 the entry stack contains a readable return address.
+- Treat `value`, both buffer addresses and the encoded length as public:
+  loop count, branches and written addresses depend on them. The caller owns
+  confidentiality of preparation, invocation timing and use of the result.
 
 ### Function does
 
-- Writes 7 bits in each byte, the lowest first, with the top bit set on every byte but the last.
+- Returns status 0 and writes 7 bits in each byte, lowest group first, with
+  the top bit set on every byte but the last.
+- Writes the length and zeroes all unused bytes of the fixed output. Prior
+  output contents do not affect the result.
 
 ### Function never
 
-- Writes more than the varint.
-- Makes an OS call.
+- Reads or writes outside the declared buffers and return-address stack access.
+- Makes an OS call, retains a buffer or initiates any later access to it.
 
 ### Limits
 
@@ -59,8 +76,28 @@ libp2p_varint_put(dst, value) -> dst after the varint
 
 - Role: L0.
 - Symbol: `libp2p_varint_put`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the varint, not a status.
-- Argument order: `dst`, `value`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `value`, then output `encoded`.
+
+### Reference and verification status
+
+The byte reference is [`Varint.encode`](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean),
+which covers all 64-bit values. EthLib's
+[`Uvarint.encode`](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Uvarint.lean)
+uses that encoder; its documented unsigned-varint domain is below 2^63,
+whereas this helper also accepts values needing a tenth byte. The
+[adapter](../../lean/Reference/VarintPut.lean) proves equality to that encoder.
+Proof ID `equal` is registered for the following ISA baselines.
+
+| ISA | Targets | Expected statement | Theorem |
+|---|---|---|---|
+| x86-64 | Linux, Windows, macOS | [x86-64](../../lean/Requirements/VarintPutX86_64.lean) | `Libp2p.VarintPut.X86_64.equal` |
+| Armv8.0-A | Linux, Windows, macOS | [ARM64](../../lean/Requirements/VarintPutARM64.lean) | `Libp2p.VarintPut.ARM64.equal` |
+| RISC-V RV64GC | Linux | [RISC-V](../../lean/Requirements/VarintPutRISCV64.lean) | `Libp2p.VarintPut.RISCV64.equal` |
+
+Each verification receipt identifies the immutable expected revision, candidate
+proof and linked runner image.
+See [the model and loader boundary](../models/varint-put.md).
 
 ## Function `libp2p_varint_len`
 
@@ -228,7 +265,7 @@ libp2p_pb_bytes(dst, field, src, n) -> dst after the field
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -266,7 +303,7 @@ libp2p_pb_varint(dst, field, value) -> dst after the field
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -545,6 +582,10 @@ libp2p_der_decode(sig, p, n) -> 1 or 0
 
 ## Test vectors
 
+- [`varint_put.c`](../../tests/runner/varint_put.c) checks nine explicit byte
+  vectors, including 7-bit boundaries, the 63-bit format boundary and the
+  maximum u64. The pinned-container runner executes them on all three Linux
+  ISAs and also checks input preservation, output padding and adjacent guards.
 - Scenarios of [tests/runner/runner.c](../../tests/runner/runner.c): peer_id, and every connection between nodes with Ed25519 and secp256k1 keys.
 - transport-interop of libp2p/test-plans ([tests/interop/](../../tests/interop/)): every implementation checks the peer ID and identity signature of the node.
 

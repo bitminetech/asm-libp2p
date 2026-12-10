@@ -1015,7 +1015,7 @@ END_FUNCTION libp2p_observed
  * x24 chunk, x25 protocol, x26 protocols left. Key at sp, observed at sp + 48.
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   16, 80
+    ENTER   64, 80
     mov     x19, x0
     mov     x0, sp
     ldr     x1, [x27, #ST_KEY_TYPE]
@@ -1079,7 +1079,7 @@ LOCAL_FUNCTION libp2p_identify
     cbz     x0, 9f
     mov     x24, x1
     mov     x1, x20
-    bl      libp2p_varint_put
+    VARINT_PUT 192
     mov     x1, #1
     mov     x2, sp
     mov     x3, x21
@@ -1134,5 +1134,5 @@ LOCAL_FUNCTION libp2p_identify
 9:  ldr     x9, [x19, #S_FLAGS]             /* then FIN */
     orr     x9, x9, #SF_FIN
     str     x9, [x19, #S_FLAGS]
-    LEAVE   16, 80
+    LEAVE   64, 80
 END_FUNCTION libp2p_identify
