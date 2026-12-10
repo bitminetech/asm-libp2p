@@ -37,7 +37,7 @@ if git(args.trusted, 'status', '--porcelain', '--untracked-files=all'):
 fixed = ['.gitmodules', 'lean/Imports', 'lean/Models/SailPlatform', 'lean-toolchain',
          'lakefile.toml', 'lake-manifest.json', 'platform/linux',
          'tests/verification/check-preliminary-pinned.py', 'tests/verification/lean',
-         '.github/workflows/lean-preliminary.yml']
+         '.github/workflows/lean-preliminary.yml', '.github/workflows/preliminary-pinned.yml']
 run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *fixed])
 def function_section(revision):
     document = git(args.candidate, 'show', f'{revision}:docs/reference/peer-ids.md')
