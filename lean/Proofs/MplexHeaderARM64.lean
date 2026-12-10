@@ -443,6 +443,7 @@ structure Entry (base : BitVec 64) (s : State) : Prop where
   outputWriter : Disjoint (s.readReg64 .x1) 48 (writer base) 60
   first : Writer.Loan s.mem (s.readReg64 .x0) (s.readReg64 .x1)
   second : Writer.Loan s.mem (s.readReg64 .x0 + 8#64) (s.readReg64 .x1 + 24#64)
+  returnOutside : ¬Span base 40 (s.readReg64 .lr) ∧ ¬Span (writer base) 60 (s.readReg64 .lr)
 
 def firstCall (base : BitVec 64) (s : State) : State :=
   (program base).evalInst instructions[3]! (prologue base s)

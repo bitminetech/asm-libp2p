@@ -18,7 +18,7 @@ abbrev AcrossEntries (claim : Placement → Machine → Address → Address → 
     Address → Address → Prop) : Prop :=
   ∀ p s base input out sp link, Entry p s base input out sp link → claim p s base input out sp link
 
-def ReferenceClaim : Prop := AcrossEntries fun p s base input out _ _ =>
+def ReferenceClaim : Prop := MplexHeader.WireClaim ∧ AcrossEntries fun p s base input out _ _ =>
   ∃ u, Invocation p base s (callTrace p s base input) u ∧
     u.regs.get? .x10 = some 0#64 ∧ OutputMatches p s u input out
 

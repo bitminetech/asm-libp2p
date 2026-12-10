@@ -13,9 +13,9 @@ def OutputMatches (s u : Cpu) : Prop :=
 
 def ABI (s u : Cpu) : Prop :=
   u.rip = s.mem.readSize .q s.regs.rsp ∧ u.regs.rsp = s.regs.rsp + 8#64 ∧
-  privateAbi u.regs = privateAbi s.regs
+  privateAbi u.regs = privateAbi s.regs ∧ u.ms = none
 
-def ReferenceClaim : Prop := ∀ base s, Entry base s →
+def ReferenceClaim : Prop := MplexHeader.WireClaim ∧ ∀ base s, Entry base s →
   ∃ u, Retires base s (publicTrace base s) u ∧ u.regs.rax = 0 ∧ OutputMatches s u
 
 def ABIClaim : Prop := ∀ base s, Entry base s →
@@ -26,7 +26,8 @@ def MemoryClaim : Prop := ∀ base s, Entry base s →
     (∀ a, ¬MayWrite s a → u.mem.read a = s.mem.read a) ∧ ∀ e ∈ publicTrace base s, VarintPut.X86_64.Within (MayRead s) (MayWrite s) e
 
 def TerminationClaim : Prop := ∀ base s, Entry base s →
-  ∃ u, Retires base s (publicTrace base s) u ∧ (publicTrace base s).length ≤ 181 ∧ u.rip = s.mem.readSize .q s.regs.rsp
+  ∃ u, Retires base s (publicTrace base s) u ∧ (publicTrace base s).length ≤ 181 ∧ u.rip = s.mem.readSize .q s.regs.rsp ∧
+    (∀ e ∈ publicTrace base s, e.pc ≠ s.mem.readSize .q s.regs.rsp)
 
 def ConcurrencyClaim : Prop := ∀ base s, Entry base s →
   ∀ slots : List (List ((Val) × BitVec 8)), slots.length = (publicTrace base s).length →

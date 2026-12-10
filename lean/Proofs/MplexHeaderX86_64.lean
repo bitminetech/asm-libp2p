@@ -148,6 +148,8 @@ structure Entry (base : Val) (s : Cpu) : Prop where
   outputWriter : Disjoint s.regs.rsi 48 (writer base) 68
   outputWrapper : Disjoint s.regs.rsi 48 base 45
   returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true
+  returnOutside : ¬Span base 45 (s.mem.readSize .q s.regs.rsp) ∧
+    ¬Span (writer base) 68 (s.mem.readSize .q s.regs.rsp)
 
 theorem privateStack_nat (s : Cpu) (h : 32 ≤ s.regs.rsp.toNat) :
     (privateStack s).toNat = s.regs.rsp.toNat - 32 := by
@@ -733,7 +735,7 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       c2.regs.rdi = s.regs.rdi + 8#64 ∧ c2.regs.rsi = s.regs.rsi + 24#64 ∧ c2.regs.rsp = privateStack s ∧
       VarintPut.X86_64.Entry (writer base) c2 ∧
       (VarintPut.X86_64.callTrace (writer base) c1).length +
-        (VarintPut.X86_64.callTrace (writer base) c2).length + 11 ≤ 181 := by
+        (VarintPut.X86_64.callTrace (writer base) c2).length + 11 ≤ 181 ∧ final.ms = none := by
   let c1 := firstCall s
   obtain ⟨f1, run1, _, out1, regs1, sp1, ret1, running1, _, frame1, bound1, ambient1⟩ :=
     Writer.call (writer base) c1 (first_call_entry base s entry)
@@ -788,7 +790,7 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
     rw [finalRet]
     exact entry.returnTarget
   let final := epilogue f2
-  obtain ⟨ret, mem, regs, _⟩ := epilogue_effect s f2 running2 (by rw [sp2, spC2]; rfl) target
+  obtain ⟨ret, mem, regs, live⟩ := epilogue_effect s f2 running2 (by rw [sp2, spC2]; rfl) target
   have survives : Memory.Agree final.mem f1.mem c1.regs.rsi 24 := by
     intro addr part
     have disjointOut : ¬Span c2.regs.rsi 24 addr := by
@@ -902,7 +904,7 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
   refine ⟨f1, f2, final, run1, run2, start, middle, finish,
     rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, fullFrame, firstRead, secondRead, ambient, callerAbi,
     ret1PC, ret2PC, sp1.trans (congrArg (· + 8) c1SP), sp2.trans (congrArg (· + 8) spC2),
-    firstIn, firstOut, c1SP, inC2, outC2, spC2, entry2, ?_⟩
+    firstIn, firstOut, c1SP, inC2, outC2, spC2, entry2, ?_, live⟩
   · change (epilogue f2).regs.rsp = _
     rw [regs]
   · change (epilogue f2).regs.rax = _
@@ -955,7 +957,7 @@ theorem traced_execution (base : Val) (s : Cpu) (entry : Entry base s) :
         s.mem.readSize .q (s.regs.rdi + 8#64) ∧
       VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s ∧ privateAbi final.regs = privateAbi s.regs := by
   obtain ⟨f1, f2, final, run1, run2, prologue, calls, ending, rfl, pc, sp, status, first, second, frame,
-    input1, input2, ambient, abi, _, _, _, _, _, _, _, _, _, _, _, bound⟩ := serial_execution base s entry
+    input1, input2, ambient, abi, _, _, _, _, _, _, _, _, _, _, _, bound, _⟩ := serial_execution base s entry
   obtain ⟨trace, run, length⟩ := combined_trace base s f1 f2 run1 run2 prologue calls ending bound
   exact ⟨f1, epilogue f2, trace, run, length, pc, sp, status, first, second, frame, input1, input2, ambient, abi⟩
 

@@ -14,9 +14,9 @@ def OutputMatches (s u : State) : Prop :=
 def ABI (s u : State) : Prop :=
   u.pc = s.readReg64 .lr ∧ u.sp = s.sp ∧
   u.readReg64 .x29 = s.readReg64 .x29 ∧ u.readReg64 .lr = s.readReg64 .lr ∧
-  (∀ r, ProtectedReg r → u.readReg64 r = s.readReg64 r)
+  (∀ r, ProtectedReg r → u.readReg64 r = s.readReg64 r) ∧ u.status = s.status
 
-def ReferenceClaim : Prop := ∀ base s, Entry base s →
+def ReferenceClaim : Prop := MplexHeader.WireClaim ∧ ∀ base s, Entry base s →
   ∃ u, Retires base s (publicTrace base s) u ∧ u.readReg64 .x0 = 0 ∧ OutputMatches s u
 
 def ABIClaim : Prop := ∀ base s, Entry base s →
@@ -27,7 +27,8 @@ def MemoryClaim : Prop := ∀ base s, Entry base s →
     (∀ a, ¬MayWrite s a → u.mem.cells a = s.mem.cells a) ∧ ∀ e ∈ publicTrace base s, Within base s e
 
 def TerminationClaim : Prop := ∀ base s, Entry base s →
-  ∃ u, Retires base s (publicTrace base s) u ∧ (publicTrace base s).length ≤ 140 ∧ u.pc = s.readReg64 .lr
+  ∃ u, Retires base s (publicTrace base s) u ∧ (publicTrace base s).length ≤ 140 ∧ u.pc = s.readReg64 .lr ∧
+    (∀ e ∈ publicTrace base s, e.1 ≠ s.readReg64 .lr)
 
 def ConcurrencyClaim : Prop := ∀ base s, Entry base s →
   ∀ slots : List (List ((BitVec 64) × BitVec 8)), slots.length = (publicTrace base s).length →

@@ -136,4 +136,14 @@ theorem wire_matches_mplex (frame : Frame) (valid : frame.Valid) :
     exact Nat.mod_eq_of_lt (by omega)
   simp only [wire, VarintPut.reference_eq_uvarint, keyNat, lenNat, encode, List.append_assoc]
 
+def WireClaim : Prop :=
+  (∀ key length, let result := (reference key length).1
+    ((result.take 24).drop 8).take (VarintPut.reference key).length ++
+      ((result.drop 24).drop 8).take (VarintPut.reference length).length = wire key length) ∧
+  ∀ frame : Frame, frame.Valid →
+    wire (UInt64.ofNat (8 * frame.streamId + frame.flag.toNat)) (UInt64.ofNat frame.data.size) ++
+      frame.data.data.toList = encode frame
+
+theorem wire_claim : WireClaim := ⟨caller_wire, wire_matches_mplex⟩
+
 end Libp2p.MplexHeader

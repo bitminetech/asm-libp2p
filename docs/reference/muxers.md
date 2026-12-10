@@ -579,6 +579,35 @@ Both pointers are 8-byte aligned. Each result record contains a little-endian u6
 - Argument order: `input`, `result`.
 - Status is zero on return.
 
+### Caller must
+
+- Lend 16 readable bytes and 48 writable bytes at independent 8-byte-aligned addresses. Keep both extents live through return and keep them disjoint from each other, private stack storage, and linked code.
+- Supply a valid return address outside the wrapper and writer instruction images and reserve 32 bytes of private stack below the incoming stack pointer, with the core ABI alignment. The x86-64 caller also lends its separate eight-byte return slot for reading.
+- Treat both words, buffer and stack addresses, and the placement and choice of invocation as public. Publish only the returned records or their indicated wire prefixes.
+- Exclude conflicting concurrent accesses to the lent bytes. Other calls may use their own disjoint memory while the helper runs.
+
+### Function does
+
+- Call the verified varint writer twice using input offsets 0 and 8 and output offsets 0 and 24, respectively. Write both complete records with zero padding and preserve the input.
+- Return zero and restore the caller's return and stack state. Only the declared output and private stack can be written. The maximum wire prefix and stack footprints are 20 and 32 bytes, respectively.
+
+### Function never
+
+- Allocates, performs an OS operation, calls a callback, retains a borrowed pointer, or leaves pending accesses.
+- Returns a failure status for a valid invocation or exposes previous output or private stack contents in its returned records.
+
+### Proofs
+
+The Section 8 proof ID is `equal` for ordinary user memory on all listed builds. The
+model and trust inventory describe the linked writer identities, assumptions, kernel
+checks, and limits. [Mplex header model](../models/mplex-header.md)
+
+| ISA | OS | Registered theorem | Expected statement |
+|---|---|---|---|
+| ARM64 | Linux, Windows, macOS | `Libp2p.MplexHeader.ARM64.equal` | [Requirements](../../lean/Requirements/MplexHeaderARM64Equal.lean) |
+| x86-64 | Linux, Windows, macOS | `Libp2p.MplexHeader.X86_64.equal` | [Requirements](../../lean/Requirements/MplexHeaderX86_64Equal.lean) |
+| RISC-V 64 | Linux | `Libp2p.MplexHeader.RISCV64.equal` | [Requirements](../../lean/Requirements/MplexHeaderRISCV64Equal.lean) |
+
 ## Function `libp2p_chunk_take`
 
 Copies bytes from the first queued chunk of a stream.

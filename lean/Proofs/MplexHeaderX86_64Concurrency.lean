@@ -510,6 +510,7 @@ private theorem record_of_writer (s : Cpu) (m : Mem) (result value : Val)
 
 structure Result (s final : Cpu) : Prop where
   status : final.regs.rax = 0
+  running : final.ms = none
   stack : final.regs.rsp = s.regs.rsp + 8#64
   ret : final.rip = s.mem.readSize .q s.regs.rsp
   preserved : privateAbi final.regs = privateAbi s.regs
@@ -523,7 +524,7 @@ theorem public_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       (publicTrace base s).length ≤ 181 ∧
       ∀ e ∈ publicTrace base s, VarintPut.X86_64.Within (MayRead s) (MayWrite s) e := by
   obtain ⟨f1, f2, final, run1, run2, start, middle, ending, rfl, pc, sp, status, first, second, frame,
-    v1, v2, effects, abi, pc1, pc2, sp1, sp2, in1, out1, stk1, in2, out2, stk2, e2, limit⟩ :=
+    v1, v2, effects, abi, pc1, pc2, sp1, sp2, in1, out1, stk1, in2, out2, stk2, e2, limit, live⟩ :=
     serial_execution base s entry
   let e1 := first_call_entry base s entry
   have trace1 : VarintPut.X86_64.callTrace (writer base) (firstCall s) =
@@ -538,7 +539,7 @@ theorem public_execution (base : Val) (s : Cpu) (entry : Entry base s) :
   have replay := ((((retire_prologue base s entry start).append (retire_call e1 run1)).append
     (retire_middle base (privateStack s) f1 middle pc1 sp1)).append (retire_call e2 run2)).append
       (retire_epilogue base (privateStack s) f2 ending pc2 sp2)
-  refine ⟨_, ?_, ⟨status, sp, pc, abi, effects, record_of_writer _ _ _ _ out1 v1 first,
+  refine ⟨_, ?_, ⟨status, live, sp, pc, abi, effects, record_of_writer _ _ _ _ out1 v1 first,
     record_of_writer _ _ _ _ out2 v2 second, fun a away =>
       frame a (fun h => away (.inr h)) (fun h => away (.inl h))⟩, ?_, ?_⟩
   · unfold publicTrace
@@ -609,7 +610,7 @@ theorem scheduled_execution (base : Val) (s : Cpu) (entry : Entry base s)
     (slots : List (List (Val × BitVec 8))) (length : slots.length = (publicTrace base s).length)
     (loans : ∀ w ∈ slots.flatten, PeerLoan base s w.1) :
     ∃ final, Interleaves base s (publicTrace base s) slots final ∧
-      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8#64 ∧ final.rip = s.mem.readSize .q s.regs.rsp ∧
+      final.regs.rax = 0 ∧ final.ms = none ∧ final.regs.rsp = s.regs.rsp + 8#64 ∧ final.rip = s.mem.readSize .q s.regs.rsp ∧
       privateAbi final.regs = privateAbi s.regs ∧ VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s ∧
       RecordMatches final.mem s.regs.rsi (s.mem.readSize .q s.regs.rdi) ∧
       RecordMatches final.mem (s.regs.rsi + 24#64) (s.mem.readSize .q (s.regs.rdi + 8#64)) ∧
@@ -634,14 +635,59 @@ theorem scheduled_execution (base : Val) (s : Cpu) (entry : Entry base s)
     preserve_record result.first (fun a ⟨i, hi, eq⟩ => finalRead a (.inl ⟨i, by omega, eq⟩))
   have second : RecordMatches final.mem (s.regs.rsi + 24#64) (s.mem.readSize .q (s.regs.rdi + 8#64)) :=
     preserve_record result.second (fun a inside => finalRead a (.inl (subspan (offset := 24) (by decide) inside)))
-  refine ⟨final, scheduled, ?_, ?_, ?_, ?_, ?_, first, second, ?_⟩
+  refine ⟨final, scheduled, ?_, ?_, ?_, ?_, ?_, ?_, first, second, ?_⟩
   · rw [finalCPU]; exact result.status
+  · rw [finalCPU]; exact result.running
   · rw [finalCPU]; exact result.stack
   · rw [finalCPU]; exact result.ret
   · rw [finalCPU]; exact result.preserved
   · rw [finalCPU]; exact result.ambient
   · intro a outside
     exact (same.2 a).trans (writes_same serial s slots.flatten a (result.frame a outside))
+
+private theorem fetch_in_span {base : Val} {s : Cpu} (addrs : List Nat) (width : Nat)
+    (offsetsWithin : ∀ n ∈ addrs, n < width) (code : Option Instr)
+    (fetches : (if (s.rip - base).toNat ∈ addrs then code else none) = some inst) :
+    Span base width s.rip := by
+  split at fetches
+  · rename_i member
+    refine ⟨(s.rip - base).toNat, offsetsWithin _ member, ?_⟩
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]
+  · contradiction
+
+private theorem observed_pc (s : Cpu) (i : Instr) :
+    (VarintPut.X86_64.observe s i).pc = s.rip := by
+  unfold VarintPut.X86_64.observe
+  split <;> rfl
+
+theorem Step.code {base : Val} {s t : Cpu} {e : Observation} (edge : Step base s e t) :
+    ¬ CodeSafe base e.pc := by
+  cases edge with
+  | @localStep _ i inside fetched =>
+    have code : Span base image.length s.rip := by
+      apply fetch_in_span offsets image.length (by decide +kernel) _ fetched.2.1
+    have pc : (observe s instructions[i]!).pc = s.rip := by
+      unfold observe
+      split
+      · rfl
+      · exact observed_pc _ _
+    intro safe
+    exact safe.1 (pc.symm ▸ code)
+  | writerStep ready fetched inside =>
+    have code : Span (writer base) VarintPut.X86_64.image.length s.rip := by
+      apply fetch_in_span VarintPut.X86_64.offsets _ (by decide +kernel) _ fetched
+    intro safe
+    exact safe.2 ((observed_pc _ _).symm ▸ code)
+
+theorem Retires.code {base : Val} {s t : Cpu} {events : List Observation}
+    (run : Retires base s events t) : ∀ e ∈ events, ¬CodeSafe base e.pc := by
+  induction run with
+  | done _ => simp
+  | cpu edge rest ih =>
+    intro e member
+    rcases List.mem_cons.mp member with rfl | tail
+    · exact edge.code
+    · exact ih e tail
 
 theorem public_trace_equal (base : Val) (s t : Cpu)
     (inPtr : s.regs.rdi = t.regs.rdi) (outPtr : s.regs.rsi = t.regs.rsi)
