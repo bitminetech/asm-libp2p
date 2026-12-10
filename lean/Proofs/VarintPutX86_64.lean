@@ -307,4 +307,70 @@ theorem write_byte (memory : Mem) (address value : BitVec 64) :
   have mask : ∀ x : BitVec 8, x &&& 255#8 = x := by decide +kernel
   exact congrArg (memory.write address) (mask (value.setWidth 8))
 
+/-- Bounded execution of the decoded loop, with nine continuation slots for u64. -/
+def executeLoop : Nat → Cpu → Cpu
+  | 0, s => finish s
+  | fuel + 1, s => if s.regs.rdx.toNat < 128 then finish s else executeLoop fuel (iteration s)
+
+set_option maxHeartbeats 600000 in
+set_option linter.unusedSimpArgs false in
+theorem executeLoop_effect (fuel : Nat) (s : Cpu)
+    (running : s.ms = none) (enough : (s.regs.rdx >>> (7 * fuel)).toNat < 128)
+    (loopTarget : canonical s.rip = true) (exitTarget : canonical (s.rip + 27#64) = true)
+    (returnTarget :
+      let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) s.regs.rdx
+      canonical (((writeBytes s.mem s.regs.rcx bytes).writeSize .q s.regs.rsi
+        (s.regs.rcx + BitVec.ofNat 64 bytes.length - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true) :
+    let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) s.regs.rdx
+    let memory := (writeBytes s.mem s.regs.rcx bytes).writeSize .q s.regs.rsi
+      (s.regs.rcx + BitVec.ofNat 64 bytes.length - s.regs.rsi - 8)
+    let t := executeLoop fuel s
+    t.mem = memory ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      t.rip = memory.readSize .q s.regs.rsp ∧ t.ms = none := by
+  induction fuel generalizing s with
+  | zero =>
+    have last : s.regs.rdx.toNat < 128 := by simpa using enough
+    have valid : canonical (((s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+      s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true := by
+      simpa [Libp2p.VarintPut.machineBytes, last, writeBytes, write_byte] using returnTarget
+    simpa [executeLoop, Libp2p.VarintPut.machineBytes, last, writeBytes, write_byte] using
+      finish_effect s running last exitTarget valid
+  | succ fuel ih =>
+    by_cases last : s.regs.rdx.toNat < 128
+    · have valid : canonical (((s.mem.writeSize .b s.regs.rcx (Value.trunc .b s.regs.rdx)).writeSize .q
+        s.regs.rsi (s.regs.rcx + 1 - s.regs.rsi - 8)).readSize .q s.regs.rsp) = true := by
+        simpa [Libp2p.VarintPut.machineBytes, last, writeBytes, write_byte] using returnTarget
+      simpa [executeLoop, Libp2p.VarintPut.machineBytes, last, writeBytes, write_byte] using
+        finish_effect s running last exitTarget valid
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      generalize hm : iteration s = mid
+      have effect := iteration_effect s running more loopTarget exitTarget
+      rw [hm] at effect
+      obtain ⟨regs, pc, mem, status⟩ := effect
+      have enough' : (mid.regs.rdx >>> (7 * fuel)).toNat < 128 := by
+        rw [regs, ← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have loop' : canonical mid.rip = true := by rwa [pc]
+      have exit' : canonical (mid.rip + 27#64) = true := by rwa [pc]
+      have target' :
+          let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) mid.regs.rdx
+          canonical (((writeBytes mid.mem mid.regs.rcx bytes).writeSize .q mid.regs.rsi
+            (mid.regs.rcx + BitVec.ofNat 64 bytes.length - mid.regs.rsi - 8)).readSize .q mid.regs.rsp) = true := by
+        simp only [regs, mem, write_byte]
+        simpa [Libp2p.VarintPut.machineBytes, last, writeBytes, BitVec.ofNat_add, BitVec.add_assoc,
+          BitVec.add_comm] using returnTarget
+      have result := ih mid status enough' loop' exit' target'
+      rw [regs, mem] at result
+      simp only [executeLoop, last, if_false, Libp2p.VarintPut.machineBytes, List.length_cons, writeBytes]
+      rw [hm]
+      have count (n : Nat) : s.regs.rcx + BitVec.ofNat 64 (n + 1) =
+          s.regs.rcx + 1 + BitVec.ofNat 64 n := by
+        simp only [BitVec.ofNat_add]
+        rw [BitVec.add_comm (BitVec.ofNat 64 n), ← BitVec.add_assoc]
+        rfl
+      rw [count]
+      simp only [write_byte, Libp2p.VarintPut.machineBytes] at result
+      simp only [BitVec.add_zero, count]
+      exact result
+
 end Libp2p.VarintPut.X86_64
