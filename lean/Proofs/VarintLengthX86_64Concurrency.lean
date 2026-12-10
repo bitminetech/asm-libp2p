@@ -499,4 +499,30 @@ theorem retires_schedule {base : Val} {s t : Cpu} {events : List Observation}
         refine ⟨scheduled, combined, ?_⟩
         simpa [List.flatten_cons, applyStateWrites_append] using finalEq
 
+/-- Resources outside general registers, flags, memory, PC and status. -/
+def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
+
+theorem step_ambient (s : Cpu) (inst : Instr) (running : s.ms = none)
+    (leaf : inst ∈ instructions) : ambient (step inst s) = ambient s := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp [ambient, step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.readMem, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Ea.addr, Ea.offset, Regs.get, Regs.set]
+  all_goals repeat' (first | split | simp_all)
+
+/-- No fetched instruction changes ambient architectural resources. -/
+theorem Retires.ambient {base : Val} {s t : Cpu} {events : List Observation}
+    (run : Retires base s events t) (loaded : ImageLoaded base s.mem)
+    (frame : ∀ e ∈ events, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
+    ambient t = ambient s := by
+  induction run with
+  | done => rfl
+  | next running fetched rest ih =>
+    have leaf := fetch_member loaded fetched
+    have next := step_image base _ _ loaded running leaf (frame _ List.mem_cons_self)
+    have env := step_ambient _ _ running leaf
+    exact (ih next (fun e member => frame e (List.mem_cons_of_mem _ member))).trans env
+
 end Libp2p.VarintLength.X86_64
