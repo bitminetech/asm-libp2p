@@ -81,7 +81,32 @@ theorem store_version_effect (s : Cpu) (running : s.ms = none) :
     after.mem = s.mem.writeSize .b s.regs.r8 0 ∧
     after.rip = s.rip + 4#64 ∧ after.regs = s.regs ∧ after.ms = none := by
   simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
-    Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
+    Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Regs.get, Ea.addr, Ea.offset,
     Value.trunc, Size.mask]
+
+theorem bswap_id_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bswap .d .r11, 3⟩ s
+    after.regs = { s.regs with r11 := (Value.writeView .d s.regs.r11
+      (Value.bswap .d (Value.trunc .d s.regs.r11))) } ∧
+    after.rip = s.rip + 3#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    Regs.get, Regs.set]
+
+theorem bswap_length_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bswap .d .rcx, 2⟩ s
+    after.regs = { s.regs with rcx := (Value.writeView .d s.regs.rcx
+      (Value.bswap .d (Value.trunc .d s.regs.rcx))) } ∧
+    after.rip = s.rip + 2#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    Regs.get, Regs.set]
+
+theorem rotate_flags_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.rot .rol .w (.reg .r10) (.imm8 8), 5⟩ s
+    after.regs = { s.regs with r10 := (Value.writeView .w s.regs.r10
+      (Flags.rotResult .rol .w (Value.trunc .w s.regs.r10) s.flags.cf 8)) } ∧
+    after.rip = s.rip + 5#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.getReg, Cpu.readOperand,
+    Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.get, Regs.set,
+    Flags.rotMasked, Flags.rotReduced]
 
 end Libp2p.YamuxHeader.X86_64
