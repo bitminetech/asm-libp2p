@@ -53,6 +53,19 @@ theorem patchWord_regs (s : Machine) (physical value : BitVec 64) :
     simp only [List.foldl_cons]
     exact ih _
 
+theorem patchWord_mem_congr (s t : Machine) (physical value : BitVec 64) (same : s.mem = t.mem) :
+    (patchWord s physical value).mem = (patchWord t physical value).mem := by
+  unfold patchWord
+  generalize hi : List.range 8 = indices
+  clear hi
+  induction indices generalizing s t with
+  | nil => exact same
+  | cons head tail ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    change s.mem.insert _ _ = t.mem.insert _ _
+    rw [same]
+
 /-- Stable ordinary RAM, translation and permission grants for one output word. -/
 structure OrdinaryWordWrite (s : Machine) (address physical : BitVec 64) : Prop where
   trans : (translateAddr (.Virtaddr address) (.Store .Data)).run s =

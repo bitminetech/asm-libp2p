@@ -1,4 +1,5 @@
 import Proofs.VarintPutRISCV64Fetch
+import Proofs.VarintPut
 
 namespace Libp2p.VarintPut.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -837,5 +838,313 @@ theorem Frame.continued_iteration {p : Placement} {s t : Machine} {base cursor v
   obtain ⟨r2, f2, pc2, v2, c2, t2, mem2⟩ := f1.continued_suffix boundary valid loaded even pc1 v1 c1 t1
   refine ⟨_, r1.trans r2, f2, pc2, v2, c2, t2, ?_⟩
   exact mem2
+
+def takenState (base : Address) (s : Machine) : Machine :=
+  put (put (prepared base 5 s) .nextPC (sitePC base 11)) .PC (sitePC base 11)
+
+theorem takenState_read (base : Address) (s : Machine) (q : Register)
+    (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (takenState base s).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put (prepared base 5 s) .nextPC _) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ notNext,
+    prepared_read_other _ _ _ _ notNext]
+
+theorem takenState_pc (base : Address) (s : Machine) :
+    (takenState base s).regs.get? .PC = some (sitePC base 11) := read_put _ .PC _
+
+/-- The terminal branch and byte store write the last reference byte. -/
+theorem Frame.terminal_store_prefix {p : Placement} {s t : Machine} {base cursor value : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (last : value.toNat < 128)
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) (inside : output.Contains cursor) :
+    let one := takenState base t
+    let two := byteState base 11 one (p.physical cursor) (value.truncate 8)
+    Replay base t [siteAt 5, siteAt 11] two ∧ Frame p output s two ∧
+      two.regs.get? .PC = some (sitePC base 12) ∧ two.regs.get? .x13 = some cursor ∧
+      two.mem = (patchByte t (p.physical cursor) (value.truncate 8)).mem := by
+  dsimp only
+  let one := takenState base t
+  let two := byteState base 11 one (p.physical cursor) (value.truncate 8)
+  have vq : (Libp2p.VarintPut.RISCV64.prepared base 5 t).regs.get? .x12 = some value := by
+    rw [prepared_read_other _ _ _ _ (by decide), atValue]
+  have tq : (Libp2p.VarintPut.RISCV64.prepared base 5 t).regs.get? .x14 = some 128#64 := by
+    rw [prepared_read_other _ _ _ _ (by decide), atThreshold]
+  have branch := frame.branch boundary valid loaded even pc value vq tq
+  have first : Replay base t [siteAt 5] one ∧ Frame p output s one := by
+    simpa [last, one, takenState] using branch
+  have pc11 : one.regs.get? .PC = some (sitePC base 11) := takenState_pc _ _
+  have cursor11 : (Libp2p.VarintPut.RISCV64.prepared base 11 one).regs.get? .x13 = some cursor := by
+    rw [prepared_read_other _ _ _ _ (by decide), takenState_read _ _ _ (by decide) (by decide), atCursor]
+  have v11 : (Libp2p.VarintPut.RISCV64.prepared base 11 one).regs.get? .x12 = some value := by
+    rw [prepared_read_other _ _ _ _ (by decide), takenState_read _ _ _ (by decide) (by decide), atValue]
+  obtain ⟨r11, f11⟩ := first.2.store_terminal boundary valid loaded even pc11 cursor11 (read_x12 _ _ v11) inside
+  have pc12 : two.regs.get? .PC = some (sitePC base 12) := by
+    have h := byteState_pc base 11 one (p.physical cursor) (value.truncate 8)
+    simpa [two, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have cursor12 : two.regs.get? .x13 = some cursor := by
+    rw [byteState_read _ _ _ _ _ _ (by decide) (by decide), takenState_read _ _ _ (by decide) (by decide), atCursor]
+  exact ⟨first.1.trans r11, f11, pc12, cursor12, rfl⟩
+
+def wordState (base : Address) (index : Fin 18) (s : Machine) (physical value : Address) : Machine :=
+  put (patchWord (prepared base index s) physical value) .PC (sequentialTarget base index)
+
+theorem wordState_read (base : Address) (index : Fin 18) (s : Machine) (physical value : Address)
+    (q : Register) (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (wordState base index s physical value).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (patchWord (prepared base index s) physical value) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, patchWord_regs, prepared_read_other _ _ _ _ notNext]
+
+theorem wordState_pc (base : Address) (index : Fin 18) (s : Machine) (physical value : Address) :
+    (wordState base index s physical value).regs.get? .PC = some (sequentialTarget base index) := read_put _ .PC _
+
+def returnState (base : Address) (s : Machine) (target : Address) : Machine :=
+  put (put (prepared base 17 s) .nextPC target) .PC target
+
+theorem returnState_read (base : Address) (s : Machine) (target : Address) (q : Register)
+    (notPC : q ≠ .PC) (notNext : q ≠ .nextPC) :
+    (returnState base s target).regs.get? q = s.regs.get? q := by
+  change (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put (prepared base 17 s) .nextPC _) .PC _).regs.get? q = _
+  rw [read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ notNext, prepared_read_other _ _ _ _ notNext]
+
+theorem returnState_pc (base : Address) (s : Machine) (target : Address) :
+    (returnState base s target).regs.get? .PC = some target := read_put _ .PC _
+
+/-- Complete the terminal path, write the length, and return to the caller. -/
+theorem Frame.terminal_suffix {p : Placement} {s t : Machine} {base cursor out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 12)) (atCursor : t.regs.get? .x13 = some cursor)
+    (atOut : t.regs.get? .x11 = some out) (atLink : t.regs.get? .x1 = some target)
+    (inside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1) :
+    ∃ final, Replay base t [siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17] final ∧
+      Frame p output s final ∧ final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (Libp2p.VarintPut.RISCV64.patchWord t (p.physical out) (cursor + 1#64 - out - 8#64)).mem := by
+  let length := cursor + 1#64 - out - 8#64
+  let one := writeAdvanced base 12 t .x13 (cursor + 1#64)
+  let two := writeAdvanced base 13 one .x13 (cursor + 1#64 - out)
+  let three := writeAdvanced base 14 two .x13 length
+  let four := wordState base 15 three (p.physical out) length
+  let five := writeAdvanced base 16 four .x10 0#64
+  let six := returnState base five target
+  have c12 : (Libp2p.VarintPut.RISCV64.prepared base 12 t).regs.get? .x13 = some cursor := by
+    rw [prepared_read_other _ _ _ _ (by decide), atCursor]
+  obtain ⟨r12, f12⟩ := frame.increment_terminal boundary valid loaded even pc cursor c12
+  have pc13 : one.regs.get? .PC = some (sitePC base 13) := by
+    have h := writeAdvanced_pc base 12 t .x13 (cursor + 1#64)
+    simpa [one, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have c13 : (Libp2p.VarintPut.RISCV64.prepared base 13 one).regs.get? .x13 = some (cursor + 1#64) := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  have o13 : (Libp2p.VarintPut.RISCV64.prepared base 13 one).regs.get? .x11 = some out := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atOut]
+  obtain ⟨r13, f13⟩ := f12.subtract boundary valid loaded even pc13 (cursor + 1#64) out c13 o13
+  have pc14 : two.regs.get? .PC = some (sitePC base 14) := by
+    have h := writeAdvanced_pc base 13 one .x13 (cursor + 1#64 - out)
+    simpa [two, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have c14 : (Libp2p.VarintPut.RISCV64.prepared base 14 two).regs.get? .x13 = some (cursor + 1#64 - out) := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  obtain ⟨r14, f14⟩ := f13.subtract_prefix boundary valid loaded even pc14 (cursor + 1#64 - out) c14
+  have pc15 : three.regs.get? .PC = some (sitePC base 15) := by
+    have h := writeAdvanced_pc base 14 two .x13 length
+    simpa [three, length, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have o15 : (Libp2p.VarintPut.RISCV64.prepared base 15 three).regs.get? .x11 = some out := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atOut]
+  have c15 : (Libp2p.VarintPut.RISCV64.prepared base 15 three).regs.get? .x13 = some length := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  obtain ⟨r15, f15⟩ := f14.store_length boundary valid loaded even pc15 o15 c15 inside alignedOut
+  have pc16 : four.regs.get? .PC = some (sitePC base 16) := by
+    have h := wordState_pc base 15 three (p.physical out) length
+    simpa [four, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  obtain ⟨r16, f16⟩ := f15.zero boundary valid loaded even pc16
+  have pc17 : five.regs.get? .PC = some (sitePC base 17) := by
+    have h := writeAdvanced_pc base 16 four .x10 0#64
+    simpa [five, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have link17 : five.regs.get? .x1 = some target := by
+    rw [writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), wordState_read _ _ _ _ _ _ (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atLink]
+  obtain ⟨r17, f17⟩ := f16.return_ boundary valid loaded even target pc17 link17 alignedReturn
+  have status : six.regs.get? .x10 = some 0#64 := by
+    rw [returnState_read _ _ _ _ (by decide) (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  exact ⟨six, r12.trans (r13.trans (r14.trans (r15.trans (r16.trans r17)))), f17,
+    returnState_pc _ _ _, status, rfl⟩
+
+/-- The terminal iteration writes its byte and length, then returns. -/
+theorem Frame.terminal_iteration {p : Placement} {s t : Machine} {base cursor out value target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5)) (last : value.toNat < 128)
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) (atOut : t.regs.get? .x11 = some out)
+    (atLink : t.regs.get? .x1 = some target) (byteInside : output.Contains cursor)
+    (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1) :
+    ∃ final, Replay base t [siteAt 5, siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15, siteAt 16, siteAt 17] final ∧
+      Frame p output s final ∧ final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (Libp2p.VarintPut.RISCV64.patchWord (patchByte t (p.physical cursor) (value.truncate 8))
+        (p.physical out) (cursor + 1#64 - out - 8#64)).mem := by
+  let one := takenState base t
+  let two := byteState base 11 one (p.physical cursor) (value.truncate 8)
+  obtain ⟨r1, f1, pc1, c1, mem1⟩ := frame.terminal_store_prefix boundary valid loaded even pc last
+    atValue atCursor atThreshold byteInside
+  have out2 : two.regs.get? .x11 = some out := by
+    rw [byteState_read _ _ _ _ _ _ (by decide) (by decide), takenState_read _ _ _ (by decide) (by decide), atOut]
+  have link2 : two.regs.get? .x1 = some target := by
+    rw [byteState_read _ _ _ _ _ _ (by decide) (by decide), takenState_read _ _ _ (by decide) (by decide), atLink]
+  obtain ⟨final, r2, f2, pc2, status, mem2⟩ :=
+    f1.terminal_suffix boundary valid loaded even pc1 c1 out2 link2 lengthInside alignedOut alignedReturn
+  refine ⟨final, r1.trans r2, f2, pc2, status, ?_⟩
+  rw [mem2]
+  exact patchWord_mem_congr _ _ _ _ mem1
+
+/-- Apply encoded bytes to the physical backing of successive virtual addresses. -/
+def patchBytes (p : Placement) (s : Machine) (address : Address) : List (BitVec 8) → Machine
+  | [] => s
+  | byte :: rest => patchBytes p (patchByte s (p.physical address) byte) (address + 1#64) rest
+
+theorem patchBytes_mem_congr (p : Placement) (a b : Machine) (address : Address)
+    (bytes : List (BitVec 8)) (same : a.mem = b.mem) :
+    (patchBytes p a address bytes).mem = (patchBytes p b address bytes).mem := by
+  induction bytes generalizing a b address with
+  | nil => exact same
+  | cons head tail ih =>
+    apply ih
+    change a.mem.insert _ _ = b.mem.insert _ _
+    rw [same]
+
+/-- Changing registers does not affect the reference patch sequence. -/
+theorem patchOutput_mem_congr (p : Placement) (a b : Machine) (address out length : Address)
+    (bytes : List (BitVec 8)) (same : a.mem = b.mem) :
+    (patchWord (patchBytes p a address bytes) (p.physical out) length).mem =
+      (patchWord (patchBytes p b address bytes) (p.physical out) length).mem :=
+  patchWord_mem_congr _ _ _ _ (patchBytes_mem_congr p a b address bytes same)
+
+set_option maxHeartbeats 4000000 in
+/-- Any bounded loop invocation retires to the caller with the machine-byte recurrence. -/
+theorem Frame.loop (fuel : Nat) {p : Placement} {s t : Machine} {base cursor out value target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 5))
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) (atOut : t.regs.get? .x11 = some out)
+    (atLink : t.regs.get? .x1 = some target)
+    (enough : (value >>> (7 * fuel)).toNat < 128)
+    (bytesInside : ∀ i, i ≤ fuel → output.Contains (cursor + BitVec.ofNat 64 i))
+    (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1) :
+    let bytes := Libp2p.VarintPut.machineBytes (fuel + 1) value
+    ∃ trace final, trace.length ≤ 6 * fuel + 8 ∧ Replay base t trace final ∧
+      Frame p output s final ∧ final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (Libp2p.VarintPut.RISCV64.patchWord (patchBytes p t cursor bytes) (p.physical out)
+        (cursor + BitVec.ofNat 64 bytes.length - out - 8#64)).mem := by
+  induction fuel generalizing t cursor value with
+  | zero =>
+    have last : value.toNat < 128 := by simpa using enough
+    have inside : output.Contains cursor := by simpa using bytesInside 0 (by omega)
+    obtain ⟨final, run, framed, ret, status, mem⟩ := frame.terminal_iteration boundary valid loaded even pc last
+      atValue atCursor atThreshold atOut atLink inside lengthInside alignedOut alignedReturn
+    refine ⟨_, final, by simp, run, framed, ret, status, ?_⟩
+    simpa [Libp2p.VarintPut.machineBytes, last, patchBytes] using mem
+  | succ fuel ih =>
+    by_cases last : value.toNat < 128
+    · have inside : output.Contains cursor := by simpa using bytesInside 0 (by omega)
+      obtain ⟨final, run, framed, ret, status, mem⟩ := frame.terminal_iteration boundary valid loaded even pc last
+        atValue atCursor atThreshold atOut atLink inside lengthInside alignedOut alignedReturn
+      refine ⟨_, final, by simp, run, framed, ret, status, ?_⟩
+      simpa [Libp2p.VarintPut.machineBytes, last, patchBytes] using mem
+    · have more : 128 ≤ value.toNat := by omega
+      have inside : output.Contains cursor := by simpa using bytesInside 0 (by omega)
+      obtain ⟨mid, first, framed, pc', value', cursor', threshold', mem⟩ :=
+        frame.continued_iteration boundary valid loaded even pc more atValue atCursor atThreshold inside
+      have out' : mid.regs.get? .x11 = some out := by
+        rw [framed.stable.1.registers .x11 rfl, ← frame.stable.1.registers .x11 rfl, atOut]
+      have link' : mid.regs.get? .x1 = some target := by
+        rw [framed.stable.1.registers .x1 rfl, ← frame.stable.1.registers .x1 rfl, atLink]
+      have enough' : ((value >>> 7) >>> (7 * fuel)).toNat < 128 := by
+        rw [← BitVec.shiftRight_add]
+        simpa [Nat.mul_succ, Nat.add_comm] using enough
+      have inside' : ∀ i, i ≤ fuel → output.Contains (cursor + 1#64 + BitVec.ofNat 64 i) := by
+        intro i hi
+        have h := bytesInside (i + 1) (by omega)
+        rw [BitVec.add_assoc, show 1#64 = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
+        simpa [Nat.add_comm] using h
+      obtain ⟨tail, final, bound, rest, framed', ret, status, result⟩ :=
+        ih framed pc' value' cursor' threshold' out' link' enough' inside'
+      refine ⟨[siteAt 5, siteAt 6, siteAt 7, siteAt 8, siteAt 9, siteAt 10] ++ tail,
+        final, by simp; omega, first.trans rest, framed', ret, status, ?_⟩
+      rw [result]
+      have bytesEq : Libp2p.VarintPut.machineBytes (fuel + 1 + 1) value =
+          ((value ||| 128#64).truncate 8) :: Libp2p.VarintPut.machineBytes (fuel + 1) (value >>> 7) := by
+        simp only [Libp2p.VarintPut.machineBytes, last, if_false]
+        rfl
+      rw [bytesEq]
+      simp only [List.length_cons, patchBytes]
+      have count (n : Nat) : cursor + BitVec.ofNat 64 (n + 1) = cursor + 1#64 + BitVec.ofNat 64 n := by
+        simp only [BitVec.ofNat_add]
+        rw [BitVec.add_comm (BitVec.ofNat 64 n), ← BitVec.add_assoc]
+      rw [count (Libp2p.VarintPut.machineBytes (fuel + 1) (value >>> 7)).length]
+      simpa only [BitVec.add_zero] using patchOutput_mem_congr p mid (patchByte t (p.physical cursor) ((value ||| 128#64).truncate 8))
+        (cursor + 1#64) out
+        (cursor + 1#64 + BitVec.ofNat 64 (Libp2p.VarintPut.machineBytes (fuel + 1) (value >>> 7)).length - out - 8#64)
+        (Libp2p.VarintPut.machineBytes (fuel + 1) (value >>> 7)) mem
+
+private theorem encoded_length_address (output length : BitVec 64) :
+    output + 8#64 + length - output - 8#64 = length := by
+  rw [BitVec.sub_sub, BitVec.add_comm (output + 8#64) length, BitVec.add_sub_cancel]
+
+set_option maxHeartbeats 4000000 in
+/-- Full fetched RISC-V invocation refines the pinned EthLib encoding. -/
+theorem actual_execution_reference {p : Placement} {s : Machine} {base input out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inPtr : s.regs.get? .x10 = some input) (outPtr : s.regs.get? .x11 = some out)
+    (link : s.regs.get? .x1 = some target) (readable : ∃ r ∈ inputs, Span r input 8)
+    (inAligned : input.toNat % 8 = 0) (first : Span output (out + 8#64) 8)
+    (firstAligned : (out + 8#64).toNat % 8 = 0) (second : Span output (out + 16#64) 8)
+    (secondAligned : (out + 16#64).toNat % 8 = 0)
+    (byteInside : ∀ i, i ≤ 9 → output.Contains (out + 8#64 + BitVec.ofNat 64 i))
+    (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1) :
+    let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
+    ∃ trace final, trace.length ≤ 67 ∧ Replay base s trace final ∧ Frame p output s final ∧
+      final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (patchWord (patchBytes p cleared (out + 8#64) bytes) (p.physical out)
+        (BitVec.ofNat 64 bytes.length)).mem := by
+  let v := mappedBytes (p.view (prepared base 0 s)) input 8
+  let one := writeAdvanced base 0 s .x12 v
+  let two := clearState base 1 one (p.physical (out + 8#64))
+  let three := clearState base 2 two (p.physical (out + 16#64))
+  let four := writeAdvanced base 3 three .x13 (out + 8#64)
+  let five := writeAdvanced base 4 four .x14 128#64
+  let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
+  obtain ⟨setup, framed, atPC, atValue, atCursor, atThreshold, atOut⟩ :=
+    Frame.setup boundary valid loaded even pc inPtr outPtr readable inAligned first firstAligned second secondAligned
+  have atLink : five.regs.get? .x1 = some target := by
+    rw [framed.stable.1.registers .x1 rfl, link]
+  have enough : (v >>> (7 * 9)).toNat < 128 := Libp2p.VarintPut.terminal_after_nine_shifts v
+  obtain ⟨tail, final, bound, rest, frame', ret, status, result⟩ :=
+    framed.loop 9 boundary valid loaded even atPC atValue atCursor atThreshold atOut atLink enough
+      byteInside lengthInside alignedOut alignedReturn
+  refine ⟨[siteAt 0, siteAt 1, siteAt 2, siteAt 3, siteAt 4] ++ tail, final,
+    by simp; omega, setup.trans rest, frame', ret, status, ?_⟩
+  rw [result]
+  have bytes : Libp2p.VarintPut.machineBytes 10 v =
+      (Libp2p.VarintPut.reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))).map UInt8.toBitVec := by
+    simpa [v, prepared, put, Placement.view] using Libp2p.VarintPut.machineBytes_eq_reference (UInt64.ofBitVec v)
+  rw [bytes, encoded_length_address]
+  apply patchOutput_mem_congr
+  rfl
 
 end Libp2p.VarintPut.RISCV64
