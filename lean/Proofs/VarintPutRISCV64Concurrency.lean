@@ -802,4 +802,17 @@ theorem subtract_prefix_closed {p : Placement} {s : Machine} {base input out : A
     (by simpa [prepared_peers, applyPeerWrites_regs] using known)
   simpa only [writeAdvanced_peers] using run.1
 
+theorem patchByte_commute_peers (s : Machine) (physical : Address) (value : BitVec 8)
+    (writes : List (Address × BitVec 8))
+    (apart : ∀ w ∈ writes, w.1 ≠ physical) :
+    patchByte (applyPeerWrites s writes) physical value = applyPeerWrites (patchByte s physical value) writes := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    have head := apart w (by simp)
+    have tail : ∀ v ∈ rest, v.1 ≠ physical := by intro v hv; exact apart v (by simp [hv])
+    change patchByte (applyPeerWrites (patchByte s w.1 w.2) rest) physical value =
+      applyPeerWrites (patchByte (patchByte s physical value) w.1 w.2) rest
+    rw [ih _ tail, patchByte_commute s w.1 physical w.2 value head]
+
 end Libp2p.VarintPut.RISCV64
