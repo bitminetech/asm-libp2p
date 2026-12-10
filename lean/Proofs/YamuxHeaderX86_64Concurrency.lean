@@ -684,6 +684,10 @@ theorem invocation_concurrent_refines {base : Val} {s : Cpu}
     ∃ t, Interleaves base s ((List.range 14).map (expectedDataAccess s)) t ∧
       t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+      t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
+      t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
+      t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
+      t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi ∧
       ReadEq t.mem (applyStateWrites (referenceState s) slots.flatten).mem := by
   have run := indexed_run_prefix running pc loaded codeApart 14 (by omega)
   rw [executePrefix_complete] at run
@@ -697,9 +701,21 @@ theorem invocation_concurrent_refines {base : Val} {s : Cpu}
     unfold referenceState referenceMemory
     rw [← result.2.2.2.2]
   rw [same]
+  have valid : canonical ((outputMemory s).readSize .q s.regs.rsp) = true := by
+    rw [outputMemory_return_address s running stackApart]
+    exact target
+  have regs := executeCall_callee_saved s running valid
   exact ⟨t, interleaved, (congrArg (fun x => x.regs.rax) state).trans result.1,
     (congrArg (fun x => x.regs.rsp) state).trans result.2.1,
     (congrArg Cpu.rip state).trans result.2.2.1,
-    (congrArg Cpu.ms state).trans result.2.2.2.1, memory⟩
+    (congrArg Cpu.ms state).trans result.2.2.2.1,
+    (congrArg (fun x => x.regs.rbx) state).trans regs.1,
+    (congrArg (fun x => x.regs.rbp) state).trans regs.2.1,
+    (congrArg (fun x => x.regs.r12) state).trans regs.2.2.1,
+    (congrArg (fun x => x.regs.r13) state).trans regs.2.2.2.1,
+    (congrArg (fun x => x.regs.r14) state).trans regs.2.2.2.2.1,
+    (congrArg (fun x => x.regs.r15) state).trans regs.2.2.2.2.2.1,
+    (congrArg (fun x => x.regs.rdi) state).trans regs.2.2.2.2.2.2.1,
+    (congrArg (fun x => x.regs.rsi) state).trans regs.2.2.2.2.2.2.2, memory⟩
 
 end Libp2p.YamuxHeader.X86_64
