@@ -251,6 +251,39 @@ theorem retires_insert_peer {base : BitVec 64} {s mid t : State} {before after :
     exact .peer a b code data (retires_patch tailRun a b code data).toInterleaves
   | next one rest ih => exact .cpu one (ih tailRun)
 
+theorem applyStateWrites_append (s : State) (left right : List (BitVec 64 × BitVec 8)) :
+    applyStateWrites s (left ++ right) = applyStateWrites (applyStateWrites s left) right := by
+  simp [applyStateWrites, List.foldl_append]
+
+theorem retires_patches {base : BitVec 64} {s t : State} {events : List Access}
+    (run : Retires (program base) events s t) (writes : List (BitVec 64 × BitVec 8))
+    (code : ∀ w ∈ writes, ∀ event ∈ events, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ w.1)
+    (data : ∀ w ∈ writes, ∀ event ∈ events, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1) :
+    Retires (program base) events (applyStateWrites s writes) (applyStateWrites t writes) := by
+  induction writes generalizing s t with
+  | nil => exact run
+  | cons w tail ih =>
+    change Retires (program base) events (applyStateWrites (patchState s w.1 w.2) tail)
+      (applyStateWrites (patchState t w.1 w.2) tail)
+    apply ih (retires_patch run w.1 w.2 (code w (by simp)) (data w (by simp)))
+    · intro z member; exact code z (by simp [member])
+    · intro z member; exact data z (by simp [member])
+
+theorem peers_before {base : BitVec 64} {s t : State} {events : List Access}
+    (writes : List (BitVec 64 × BitVec 8))
+    (code : ∀ w ∈ writes, ∀ event ∈ events, ∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ w.1)
+    (data : ∀ w ∈ writes, ∀ event ∈ events, ∀ p, event.2 = some p → ∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ w.1)
+    (run : Interleaves (program base) events (applyStateWrites s writes) t) :
+    Interleaves (program base) events s t := by
+  induction writes generalizing s with
+  | nil => exact run
+  | cons w tail ih =>
+    apply Interleaves.peer w.1 w.2 (code w (by simp)) (data w (by simp))
+    apply ih
+    · intro z member; exact code z (by simp [member])
+    · intro z member; exact data z (by simp [member])
+    · exact run
+
 /-- Disjoint outputs commute, including their permission metadata. -/
 theorem write64_commute (m : Memory) (p q : BitVec 64) (v w : BitVec 64)
     (apart : ∀ i j : Fin 8, q + BitVec.ofNat 64 i.val ≠ p + BitVec.ofNat 64 j.val) :

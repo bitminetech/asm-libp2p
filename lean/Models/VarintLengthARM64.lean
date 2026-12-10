@@ -42,6 +42,10 @@ def ambient (s : State) : State :=
 def patchState (s : State) (a : BitVec 64) (b : BitVec 8) : State :=
   s.setMem (s.mem.write8 a b)
 
+/-- Execute peer stores in chronological order. -/
+def applyStateWrites (s : State) (writes : List (BitVec 64 × BitVec 8)) : State :=
+  writes.foldl (fun state write => patchState state write.1 write.2) s
+
 /-- A fetched instruction address and any data address it accesses. Both data
 instructions in this leaf access eight bytes at the reported address. -/
 abbrev Access := BitVec 64 × Option (BitVec 64)
