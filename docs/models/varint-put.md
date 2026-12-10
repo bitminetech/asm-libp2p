@@ -38,3 +38,19 @@ footprints. Deriving those trace-specific premises from the platform contract,
 observing the final concurrent output, and proving first return remain open.
 Per-target independently pinned closure checks and the remaining ABI and
 concurrency obligations are required before an `equal` claim.
+
+## C QUIC interop investigation
+
+The C QUIC `stream failed, reason 7` seen on candidate CI run
+[48562845799](https://github.com/bitminetech/asm-libp2p/actions/runs/48562845799/job/149210561492)
+also occurred twice with the unmodified parent `ff67754` in 20 local
+asm-to-C runs. These runs used the existing `tests/interop/run.sh` harness,
+`quic-v1`, the same locally built C image from test-plans
+`353d23ee364d0d7336e4a8bb9a59aad03f24a429` and c-libp2p `23a6172`, an
+emulated x86-64 asm node, and a native ARM64 C node. The five candidate runs
+had four passes and one timeout; five reverse-direction runs passed for each
+node. Repeated runs cannot establish equal reliability, but the identical
+reason-7 signature predates this migration. On native x86-64 GitHub runners,
+the pinned parent and candidate `16d2336` both passed the C QUIC pair:
+[parent](https://github.com/bitminetech/asm-libp2p/actions/runs/48573672940/job/149249259268),
+[candidate](https://github.com/bitminetech/asm-libp2p/actions/runs/48571821986/job/149242745791).
