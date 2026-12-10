@@ -215,4 +215,49 @@ theorem Entry.return_closed {p : Placement} {s t : Machine} {base input out sp l
   exact return_to_caller (e.ready_peers stable image 12 pc safe)
     (by rw [applyPeerWrites_regs]; exact atLink) e.targetAligned profile.compressed profile.noLandingPads
 
+namespace Writer
+open Libp2p.VarintPut.RISCV64
+
+theorem call_closed {p : Placement} {s t : VarintPut.RISCV64.Machine} {base input out target : Address}
+    {inputs : List Region} {output : Region}
+    (e : VarintPut.RISCV64.Entry p s base input out target inputs output)
+    (run : Run p s t base input out target) :
+    ClosedReplay base (VarintPut.RISCV64.PeerSafe p base input out) s (trace p s input) t := by
+  have lane (n : Nat) (fit : n + 8 ≤ 24) :
+      Span output (out + BitVec.ofNat 64 n) 8 := by
+    intro i hi
+    rw [Libp2p.VarintLength.RISCV64.address_offset]
+    exact e.outputLoan (n + i) (by omega)
+  have aligned (n : Nat) (div : n % 8 = 0) :
+      (out + BitVec.ofNat 64 n).toNat % 8 = 0 := by
+    rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), BitVec.toNat_ofNat,
+      Nat.add_mod, e.outputAligned, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), div]
+  have byte (i : Nat) (hi : i ≤ 9) : output.Contains (out + 8#64 + BitVec.ofNat 64 i) := by
+    rw [show 8#64 = BitVec.ofNat 64 8 by rfl, Libp2p.VarintLength.RISCV64.address_offset]
+    exact e.outputLoan (8 + i) (by omega)
+  obtain ⟨final, _, closed, _, ret, _, _⟩ := actual_execution_reference_closed
+    e.boundary e.codeValid e.loaded e.codeAligned e.pc e.inputReg e.outputReg e.linkReg
+    e.inputLoan e.inputAligned (lane 8 (by decide)) (aligned 8 (by decide))
+    (lane 16 (by decide)) (aligned 16 (by decide)) byte (fun i hi => e.outputLoan i (by omega))
+    e.outputAligned e.linkAligned
+  have same := deterministic run (closed.replay.toFirstReturn ret e.returnOutside)
+  subst final
+  exact closed
+
+end Writer
+
+theorem PeerSafe.forWriter {p : Placement} {base input out sp peer a b : Address}
+    (safe : PeerSafe p base input out sp peer) (writerValid : (writerRegion base).Valid)
+    (readLoan : Span (inputRegion input) a 8) (writeLoan : Span (outputRegion out) b 24) :
+    VarintPut.RISCV64.PeerSafe p (writer base) a b peer := by
+  refine ⟨safe.1, ?_, ?_, ?_⟩
+  · intro i hi
+    exact safe.2 (writerRegion base) (by simp) _
+      (region_contains_offset (writerRegion base) writerValid i
+        (show i < VarintPut.RISCV64.executableExtent from Nat.lt_of_lt_of_le hi (by decide)))
+  · intro i hi
+    exact safe.2 (inputRegion input) (by simp) _ (readLoan i hi)
+  · intro i hi
+    exact (safe.2 (outputRegion out) (by simp) _ (writeLoan i hi)).symm
+
 end Libp2p.MplexHeader.RISCV64

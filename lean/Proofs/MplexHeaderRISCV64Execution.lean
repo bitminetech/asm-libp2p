@@ -385,6 +385,104 @@ inductive Invocation (p : Placement) (base : Address) : Machine → Trace → Ma
         (((VarintPut.RISCV64.trace p s input).map
           (fun i => .writer (writer base + BitVec.ofNat 64 i.offset) i)) ++ trace) final
 
+open VarintPut.RISCV64 (applyPeerWrites applyPeerWrites_append)
+
+inductive Step (base : Address) : Machine → Event → Machine → Prop where
+  | wrapper {s t : Machine} {i : Fin 13} (step : fetchedStep base i s t) :
+      Step base s (.wrapper (sitePC base i) (siteAt i)) t
+  | writer {s t : Machine} {i : VarintPut.RISCV64.Site}
+      (step : VarintPut.RISCV64.Replay (writer base) s [i] t) :
+      Step base s (.writer (writer base + BitVec.ofNat 64 i.offset) i) t
+
+inductive ClosedInvocation (p : Placement) (base input out sp : Address) :
+    Machine → Trace → Machine → Prop where
+  | done (s : Machine) : ClosedInvocation p base input out sp s [] s
+  | next {s t u : Machine} {event : Event} {tail : Trace}
+      (step : ∀ writes, SafeWrites p base input out sp writes →
+        Step base (applyPeerWrites s writes) event (applyPeerWrites t writes))
+      (rest : ClosedInvocation p base input out sp t tail u) :
+      ClosedInvocation p base input out sp s (event :: tail) u
+
+theorem ClosedInvocation.wrap {p : Placement} {base input out sp : Address}
+    {s t u : Machine} {i : Fin 13} {tail : Trace}
+    (step : ClosedStep p base input out sp i s t)
+    (rest : ClosedInvocation p base input out sp t tail u) :
+    ClosedInvocation p base input out sp s (.wrapper (sitePC base i) (siteAt i) :: tail) u :=
+  .next (fun writes safe => .wrapper (step writes safe)) rest
+
+theorem ClosedInvocation.link {p : Placement} {base input out sp a b : Address}
+    {s t u : Machine} {sites : List VarintPut.RISCV64.Site} {tail : Trace}
+    (code : (writerRegion base).Valid)
+    (inLoan : Span (inputRegion input) a 8) (outLoan : Span (outputRegion out) b 24)
+    (called : VarintPut.RISCV64.ClosedReplay (writer base)
+      (VarintPut.RISCV64.PeerSafe p (writer base) a b) s sites t)
+    (rest : ClosedInvocation p base input out sp t tail u) :
+    ClosedInvocation p base input out sp s
+      (sites.map (fun i => .writer (writer base + BitVec.ofNat 64 i.offset) i) ++ tail) u := by
+  induction called with
+  | done _ => exact rest
+  | next step _ ih =>
+    refine .next (fun writes safe => .writer (step writes ?_)) (ih rest)
+    intro w h
+    exact (safe w h).forWriter code inLoan outLoan
+
+theorem SafeWrites.append {p : Placement} {base input out sp : Address} {a b : List Peer}
+    (first : SafeWrites p base input out sp a) (second : SafeWrites p base input out sp b) :
+    SafeWrites p base input out sp (a ++ b) := by
+  intro w member
+  exact (List.mem_append.mp member).elim (first w) (second w)
+
+inductive Scheduled (p : Placement) (base input out sp : Address) :
+    Machine → Trace → Machine → Prop where
+  | done (s : Machine) : Scheduled p base input out sp s [] s
+  | cpu {s t u : Machine} {event : Event} {tail : Trace}
+      (step : Step base s event t) (rest : Scheduled p base input out sp t tail u) :
+      Scheduled p base input out sp s (event :: tail) u
+  | peer {s t : Machine} {trace : Trace} (write : Peer)
+      (safe : PeerSafe p base input out sp write.1)
+      (rest : Scheduled p base input out sp (VarintPut.RISCV64.patchByte s write.1 write.2) trace t) :
+      Scheduled p base input out sp s trace t
+
+theorem Scheduled.prepend {p : Placement} {base input out sp : Address}
+    {s t : Machine} {trace : Trace} (writes : List Peer)
+    (safe : SafeWrites p base input out sp writes)
+    (run : Scheduled p base input out sp (applyPeerWrites s writes) trace t) :
+    Scheduled p base input out sp s trace t := by
+  induction writes generalizing s with
+  | nil => exact run
+  | cons w rest ih =>
+    exact .peer w (safe w (by simp)) (ih (fun v h => safe v (by simp [h])) run)
+
+theorem ClosedInvocation.schedule {p : Placement} {base input out sp : Address}
+    {s t : Machine} {trace : Trace} (run : ClosedInvocation p base input out sp s trace t)
+    (prefixWrites : List Peer) (prefixSafe : SafeWrites p base input out sp prefixWrites)
+    (slots : List (List Peer)) (size : slots.length = trace.length)
+    (safe : SafeWrites p base input out sp slots.flatten) :
+    Scheduled p base input out sp (applyPeerWrites s prefixWrites) trace
+      (applyPeerWrites t (prefixWrites ++ slots.flatten)) := by
+  induction run generalizing prefixWrites slots with
+  | done s =>
+    cases slots with
+    | nil => simpa only [List.flatten_nil, List.append_nil] using
+        (Scheduled.done (p := p) (base := base) (input := input) (out := out) (sp := sp)
+          (applyPeerWrites s prefixWrites))
+    | cons w rest => simp at size
+  | next step rest ih =>
+    cases slots with
+    | nil => simp at size
+    | cons first later =>
+      have sizeLater : later.length = _ := Nat.succ.inj size
+      have firstSafe : SafeWrites p base input out sp first :=
+        fun w h => safe w (by simp [h])
+      have laterSafe : SafeWrites p base input out sp later.flatten :=
+        fun w h => safe w (by simp [h])
+      have both := prefixSafe.append firstSafe
+      have cpu := Scheduled.cpu (step (prefixWrites ++ first) both)
+        (ih (prefixWrites ++ first) both later sizeLater laterSafe)
+      have moved := Scheduled.prepend (s := applyPeerWrites _ prefixWrites) first firstSafe (by
+        simpa only [← applyPeerWrites_append] using cpu)
+      simpa only [List.flatten_cons, List.append_assoc] using moved
+
 /-- The linked wrapper's instruction trace depends on placement and the two public words. -/
 def publicTrace (base first second : Address) : Trace :=
   let wrapped := fun i : Fin 13 => Event.wrapper (sitePC base i) (siteAt i)
@@ -398,6 +496,7 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
     (e : Entry p s base input out sp link) :
     ∃ final trace,
       Invocation p base s trace final ∧
+      ClosedInvocation p base input out sp s trace final ∧
       trace = publicTrace base (mappedBytes (p.view s) input 8)
         (mappedBytes (p.view s) (input + 8#64) 8) ∧
       trace.length ≤ 147 ∧ Stable p s final ∧
@@ -435,6 +534,24 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
   have code2 := e.wrapper_afterWriter (by rw [agree2]; exact code1) frame2
   obtain ⟨k, l, final, t10, t11, t12, fixed, memFinal, ret, ra, stack, zero⟩ :=
     epilogue e fixed2 remain2 code2 pc2 atR2 zero2
+  have writerClosed1 := Writer.call_closed writer1 run1
+  have writerClosed2 := Writer.call_closed narrow run2
+  have inputLoan1 : Span (inputRegion input) input 8 := by
+    simpa only [BitVec.add_zero] using
+      inside_region e.inputValid (offset := 0) (width := 8) (by change 0 + 8 ≤ 16; decide)
+  have outputLoan1 : Span (outputRegion out) out 24 := writer1.outputLoan
+  have inputLoan2 : Span (inputRegion input) (input + 8#64) 8 :=
+    inside_region e.inputValid (offset := 8) (width := 8) (by change 8 + 8 ≤ 16; decide)
+  let finishClosed := ClosedInvocation.wrap t10
+    (ClosedInvocation.wrap t11 (ClosedInvocation.wrap t12 (.done _)))
+  let writeClosed2 := ClosedInvocation.link e.writerValid inputLoan2 writer2.outputLoan
+    writerClosed2 finishClosed
+  let middleClosed := ClosedInvocation.wrap t5 (ClosedInvocation.wrap t6
+    (ClosedInvocation.wrap t7 (ClosedInvocation.wrap t8 (ClosedInvocation.wrap t9 writeClosed2))))
+  let writeClosed1 := ClosedInvocation.link e.writerValid inputLoan1 outputLoan1
+    writerClosed1 middleClosed
+  let startClosed := ClosedInvocation.wrap t0 (ClosedInvocation.wrap t1
+    (ClosedInvocation.wrap t2 (ClosedInvocation.wrap t3 (ClosedInvocation.wrap t4 writeClosed1))))
   let finishing := Invocation.localStep (p := p) (t10 [] (by simp [SafeWrites])) (Invocation.localStep (t11 [] (by simp [SafeWrites])) (Invocation.localStep (t12 [] (by simp [SafeWrites])) (.done _)))
   let write2 := Invocation.writerStep run2 finishing
   let middle := Invocation.localStep (t5 [] (by simp [SafeWrites])) (Invocation.localStep (t6 [] (by simp [SafeWrites]))
@@ -467,7 +584,7 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
     rw [secondVal] at bytes2
     rw [agreeFinal]
     exact bytes2
-  refine ⟨final, _, start, ?_, ?_, fixed, ret, ra, stack, zero, out1, out2, frameFinal⟩
+  refine ⟨final, _, start, startClosed, ?_, ?_, fixed, ret, ra, stack, zero, out1, out2, frameFinal⟩
   · unfold publicTrace VarintPut.RISCV64.trace
     rw [firstVal, secondVal]
     simp only [List.cons_append, List.nil_append, List.append_assoc]
