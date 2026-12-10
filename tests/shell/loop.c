@@ -48,6 +48,36 @@ static void fail(const char *what) {
     exit(1);
 }
 
+static void check_shell_size(void) {
+    static const uint64_t capacities[] = {0, 1, 2, 65535, 65536, 65537, UINT64_MAX};
+    static const uint64_t buffers[] = {
+        0, 4095, 4096, 4097, 4098, 4099, 4100, 4101, 4102, 4103, 4104,
+        1073741823, 1073741824, 1073741825, UINT64_MAX
+    };
+    const uint64_t marker = UINT64_C(0xa55a5aa55aa5a55a);
+    for (size_t i = 0; i < sizeof capacities / sizeof capacities[0]; ++i) {
+        for (size_t j = 0; j < sizeof buffers / sizeof buffers[0]; ++j) {
+            uint64_t capacity = capacities[i], buffer = buffers[j];
+            libp2p_shell_params params = {capacity, buffer};
+            uint64_t output[] = {marker, marker, marker ^ capacity, marker};
+            int valid = capacity >= 1 && capacity <= 65536 &&
+                        buffer >= 4096 && buffer <= 1073741824;
+            uint64_t expect = valid ? 264 + 16 * (24 + capacity) +
+                                      capacity * (32 + 8 * ((buffer + 7) / 8)) : marker;
+            uint64_t status = libp2p_shell_size(&params, &output[1]);
+            if (status != (valid ? LIBP2P_OK : LIBP2P_INVALID_CONFIG) ||
+                output[1] != expect || output[0] != marker || output[3] != marker ||
+                output[2] != (marker ^ capacity) ||
+                params.capacity != capacity || params.buffer != buffer) {
+                fprintf(stderr, "capacity %llu, buffer %llu\n",
+                        (unsigned long long)capacity, (unsigned long long)buffer);
+                fail("libp2p_shell_size boundary vector");
+            }
+        }
+    }
+    puts("PASS libp2p_shell_size boundary vectors");
+}
+
 static uint64_t now_ms(void) {
     libp2p_tick t;
     if (libp2p_shell_clock(&t)) fail("libp2p_shell_clock");
@@ -326,7 +356,10 @@ static void round_(int number, uint64_t muxers, uint64_t key_a, uint64_t key_b, 
     free_node(&nb);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    check_shell_size();
+    if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
+    if (argc != 1) fail("usage: loop [--size-only]");
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

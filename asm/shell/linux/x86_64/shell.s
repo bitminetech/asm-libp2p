@@ -336,24 +336,20 @@ END_FUNCTION libp2p_shell_address
 
 /* ---------------------------------------------------------------- Layout */
 
-/*
- * libp2p_shell_layout(params, context or 0) -> rax status, rdx the context
- * size. With a context, writes its fixed fields. A leaf.
- */
-LOCAL_FUNCTION libp2p_shell_layout
-    UNWIND_END_PROLOGUE
+/* Check params and compute the context layout in volatile registers. */
+.macro SHELL_LAYOUT_VALUES
     mov     LIBP2P_SP_CAPACITY(%rdi), %rcx
     mov     LIBP2P_SP_BUFFER(%rdi), %r8
     test    %rcx, %rcx
     jz      8f
-    cmp     $65536, %rcx
+    cmp     $(65536), %rcx
     ja      8f
-    cmp     $4096, %r8
+    cmp     $(4096), %r8
     jb      8f
-    cmp     $0x40000000, %r8
+    cmp     $(0x40000000), %r8
     ja      8f
-    add     $7, %r8
-    and     $-8, %r8
+    add     $(7), %r8
+    and     $(-8), %r8
     lea     LIBP2P_SE_FIXED(%r8), %r9       /* stride */
     mov     $(LIBP2P_SH_FIXED + 8 * LIBP2P_SHELL_ACCEPTING), %r10  /* poll array */
     lea     (LIBP2P_SH_MAX_LISTEN + LIBP2P_SH_MAX_UDP + LIBP2P_SHELL_ACCEPTING)(%rcx), %r11
@@ -362,6 +358,15 @@ LOCAL_FUNCTION libp2p_shell_layout
     mov     %rcx, %rax
     imul    %r9, %rax
     add     %r11, %rax                      /* total */
+.endm
+
+/*
+ * libp2p_shell_layout(params, context or 0) -> rax status, rdx the context
+ * size. With a context, writes its fixed fields. A leaf.
+ */
+LOCAL_FUNCTION libp2p_shell_layout
+    UNWIND_END_PROLOGUE
+    SHELL_LAYOUT_VALUES
     test    %rsi, %rsi
     jz      1f
     mov     %rcx, LIBP2P_SH_CAPACITY(%rsi)
@@ -379,14 +384,13 @@ END_FUNCTION libp2p_shell_layout
 
 /* libp2p_shell_size(params, size) -> status: the bytes of a ShellContext for the params. */
 FUNCTION libp2p_shell_size
-    SENTER  FRAME_SMALL
-    mov     %rsi, %rbx
-    xor     %esi, %esi
-    call    libp2p_shell_layout
-    test    %rax, %rax
-    jnz     9f
-    mov     %rdx, (%rbx)
-9:  SLEAVE  FRAME_SMALL
+    UNWIND_END_PROLOGUE
+    SHELL_LAYOUT_VALUES
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
+    ret
+8:  mov     $LIBP2P_INVALID_CONFIG, %eax
+    ret
 END_FUNCTION libp2p_shell_size
 
 /*
