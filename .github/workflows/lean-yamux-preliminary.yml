@@ -18,7 +18,7 @@ jobs:
           set -eu
           for path in EthLib/Networking/Libp2p/Yamux.lean EthLib/Base/ByteOrder.lean; do
             curl --fail --silent --show-error --location "https://raw.githubusercontent.com/ethereum/EthLib/24f2ccdaeb9fb79a4af73c794f856c17c84a16db/$path" -o "$RUNNER_TEMP/ethlib-source.lean"
-            cmp "$RUNNER_TEMP/ethlib-source.lean" "lean/Imports/ethlib/$path"
+            cmp "$RUNNER_TEMP/ethlib-source.lean" "lean/Imports/ethlib-yamux/$path"
           done
       - uses: leanprover/lean-action@498ce7030982ff0e0cecd98a8f5a7c90615b4e41
         with:
