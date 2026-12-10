@@ -41,4 +41,32 @@ theorem patchWord_commute_peer (s : Machine) (physical peer value : Address) (by
       exact ih (by intro j hj; exact bound j (by simp [hj])) _
   exact fold (List.range 8) (by intro i hi; simpa using hi) s
 
+/-- A peer byte write leaves a disjoint mapped byte unchanged. -/
+theorem view_patch_peer (p : Placement) (s : Machine) (peer address : Address) (byte : BitVec 8)
+    (apart : p.physical address ≠ peer) :
+    (p.view (patchByte s peer byte)).byteAt address = (p.view s).byteAt address := by
+  have unequal : peer.toNat ≠ (p.physical address).toNat := fun h =>
+    apart (BitVec.eq_of_toNat_eq h).symm
+  simp [Placement.view, patchByte, Std.ExtHashMap.getElem?_insert, unequal]
+
+/-- Every byte in a read span is stable under a disjoint peer write. -/
+theorem mappedBytes_patch_peer (p : Placement) (s : Machine) (peer address : Address) (byte : BitVec 8)
+    (n : Nat) (apart : ∀ i < n, p.physical (address + BitVec.ofNat 64 i) ≠ peer) :
+    mappedBytes (p.view (patchByte s peer byte)) address n = mappedBytes (p.view s) address n := by
+  induction n using Nat.strongRecOn generalizing address with
+  | ind n ih =>
+    cases n with
+    | zero => rfl
+    | succ n =>
+      cases n with
+      | zero =>
+        simpa [mappedBytes] using view_patch_peer p s peer address byte (by simpa using apart 0 (by decide))
+      | succ n =>
+        simp only [mappedBytes]
+        rw [view_patch_peer p s peer address byte (by simpa using apart 0 (by omega))]
+        rw [ih (n + 1) (by omega) (address + 1#64) (by
+          intro i hi
+          have h := apart (i + 1) (by omega)
+          simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (1#64)] using h)]
+
 end Libp2p.VarintLength.RISCV64
