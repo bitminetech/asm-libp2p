@@ -727,6 +727,11 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
       c2.mem.readSize .q c2.regs.rdi = s.mem.readSize .q (s.regs.rdi + 8#64) ∧
       VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s ∧
       privateAbi final.regs = privateAbi s.regs ∧
+      f1.rip = base + 18#64 ∧ f2.rip = base + 40#64 ∧
+      f1.regs.rsp = privateStack s + 8#64 ∧ f2.regs.rsp = privateStack s + 8#64 ∧
+      c1.regs.rdi = s.regs.rdi ∧ c1.regs.rsi = s.regs.rsi ∧ c1.regs.rsp = privateStack s ∧
+      c2.regs.rdi = s.regs.rdi + 8#64 ∧ c2.regs.rsi = s.regs.rsi + 24#64 ∧ c2.regs.rsp = privateStack s ∧
+      VarintPut.X86_64.Entry (writer base) c2 ∧
       (VarintPut.X86_64.callTrace (writer base) c1).length +
         (VarintPut.X86_64.callTrace (writer base) c2).length + 11 ≤ 181 := by
   let c1 := firstCall s
@@ -891,8 +896,13 @@ theorem serial_execution (base : Val) (s : Cpu) (entry : Entry base s) :
     change privateAbi (epilogue f2).regs = _
     rw [regs]
     exact (writer_abi regs2).trans (c2Abi.trans ((writer_abi regs1).trans c1Abi))
+  have firstIn : c1.regs.rdi = s.regs.rdi := by
+    change (firstCall s).regs.rdi = _
+    rw [c1Regs]
   refine ⟨f1, f2, final, run1, run2, start, middle, finish,
-    rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, fullFrame, firstRead, secondRead, ambient, callerAbi, ?_⟩
+    rfl, ret.trans finalRet, ?_, ?_, firstBytes, mem.symm ▸ out2, fullFrame, firstRead, secondRead, ambient, callerAbi,
+    ret1PC, ret2PC, sp1.trans (congrArg (· + 8) c1SP), sp2.trans (congrArg (· + 8) spC2),
+    firstIn, firstOut, c1SP, inC2, outC2, spC2, entry2, ?_⟩
   · change (epilogue f2).regs.rsp = _
     rw [regs]
   · change (epilogue f2).regs.rax = _
@@ -945,7 +955,7 @@ theorem traced_execution (base : Val) (s : Cpu) (entry : Entry base s) :
         s.mem.readSize .q (s.regs.rdi + 8#64) ∧
       VarintPut.X86_64.ambient final = VarintPut.X86_64.ambient s ∧ privateAbi final.regs = privateAbi s.regs := by
   obtain ⟨f1, f2, final, run1, run2, prologue, calls, ending, rfl, pc, sp, status, first, second, frame,
-    input1, input2, ambient, abi, bound⟩ := serial_execution base s entry
+    input1, input2, ambient, abi, _, _, _, _, _, _, _, _, _, _, _, bound⟩ := serial_execution base s entry
   obtain ⟨trace, run, length⟩ := combined_trace base s f1 f2 run1 run2 prologue calls ending bound
   exact ⟨f1, epilogue f2, trace, run, length, pc, sp, status, first, second, frame, input1, input2, ambient, abi⟩
 
