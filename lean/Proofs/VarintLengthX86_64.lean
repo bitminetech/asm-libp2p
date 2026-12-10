@@ -349,10 +349,6 @@ def StableReturn (s : Cpu) : Prop :=
   ∀ value, (s.mem.writeSize .q s.regs.rsi value).readSize .q s.regs.rsp =
     s.mem.readSize .q s.regs.rsp
 
-/-- Disjointness is bytewise even at the edge of the 64-bit address space. -/
-def ReturnDisjoint (s : Cpu) : Prop :=
-  ∀ i < 8, ∀ j < 8, s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j
-
 /-- This byte-frame lemma follows the shared asm-discv5 memory proof. -/
 theorem writeN_outside (m : Mem) (base addr value : BitVec 64) (n : Nat)
     (outside : ∀ i < n, addr ≠ base + BitVec.ofNat 64 i) :
@@ -625,11 +621,6 @@ theorem runLoop_effect (fuel : Nat) (s : Cpu) (positive : 0 < fuel)
           simp [BitVec.add_assoc]
         · simpa [effect.1] using stack
         · simpa [effect.1, effect.2.2.1] using pc
-
-/-- Registers preserved by both the System V and Windows x86-64 ABIs. -/
-def Preserved (a b : Regs) : Prop :=
-  a.rbx = b.rbx ∧ a.rbp = b.rbp ∧ a.r12 = b.r12 ∧ a.r13 = b.r13 ∧
-  a.r14 = b.r14 ∧ a.r15 = b.r15 ∧ a.rdi = b.rdi ∧ a.rsi = b.rsi
 
 /-- Every successful loop preserves the nonvolatile registers. -/
 theorem runLoop_preserved (fuel : Nat) (s final : Cpu)

@@ -43,4 +43,13 @@ def StateEq (s t : Cpu) : Prop := t = {s with mem := t.mem} ∧ ReadEq t.mem s.m
 def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
 
 
+def ReturnDisjoint (s : Cpu) : Prop :=
+  ∀ i < 8, ∀ j < 8, s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j
+
+
+def Preserved (a b : Regs) : Prop :=
+  a.rbx = b.rbx ∧ a.rbp = b.rbp ∧ a.r12 = b.r12 ∧ a.r13 = b.r13 ∧
+  a.r14 = b.r14 ∧ a.r15 = b.r15 ∧ a.rdi = b.rdi ∧ a.rsi = b.rsi
+
+
 end Libp2p.VarintLength.X86_64
