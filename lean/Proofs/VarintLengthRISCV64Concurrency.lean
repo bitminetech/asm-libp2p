@@ -371,4 +371,26 @@ theorem store_peer {p : Placement} {s : Machine} {base peer address : Address} {
   simpa only [prepared_patch_commute, patchWord_commute_peer _ _ _ _ _ outputApart, put_patch_commute] using result.1
 
 
+/-- Replay records the proved locality of each actually retired instruction. -/
+inductive LocalReplay (base : Address) (safe : Address → Prop) : Machine → List Observation → Machine → Prop
+  | done (s : Machine) : LocalReplay base safe s [] s
+  | next {s t u : Machine} {event : Observation} {events : List Observation}
+      (step : Replay base s [event] t)
+      (locality : ∀ peer byte, safe peer → Replay base (patchByte s peer byte) [event] (patchByte t peer byte))
+      (rest : LocalReplay base safe t events u) : LocalReplay base safe s (event :: events) u
+
+theorem LocalReplay.trans {base : Address} {safe : Address → Prop} {s t u : Machine}
+    {xs ys : List Observation} (left : LocalReplay base safe s xs t)
+    (right : LocalReplay base safe t ys u) : LocalReplay base safe s (xs ++ ys) u := by
+  induction left with
+  | done _ => exact right
+  | next step locality rest ih => exact .next step locality (ih right)
+
+theorem LocalReplay.patch {base peer : Address} {byte : BitVec 8} {safe : Address → Prop}
+    {s t : Machine} {events : List Observation} (run : LocalReplay base safe s events t)
+    (allowed : safe peer) : Replay base (patchByte s peer byte) events (patchByte t peer byte) := by
+  induction run with
+  | done _ => exact .done _
+  | next step locality rest ih => exact (locality peer byte allowed).trans ih
+
 end Libp2p.VarintLength.RISCV64
