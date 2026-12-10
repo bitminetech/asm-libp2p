@@ -92,6 +92,36 @@ theorem eval_status (base : BitVec 64) (s : State) :
 theorem eval_return (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := rfl
 
+/-- Byte stores do not change the model's normalized permissions. Adapted from
+asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
+theorem write8_perm (m : Memory) (p a : BitVec 64) (b : BitVec 8) :
+    (m.write8 p b).perm a = m.perm a := by
+  by_cases eq : a = p
+  · subst a
+    simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+    cases m.cells p with
+    | none => rfl
+    | some cell =>
+      obtain ⟨permission, byte⟩ := cell
+      cases permission <;> rfl
+  · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+
+theorem write8_canWrite (m : Memory) (p a : BitVec 64) (b : BitVec 8) (n : Nat) :
+    (m.write8 p b).canWrite a n = m.canWrite a n := by
+  unfold Memory.canWrite
+  induction n generalizing a with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.allPerm, write8_perm, ih]
+
+theorem write16_canWrite (m : Memory) (p a : BitVec 64) (b : BitVec 16) (n : Nat) :
+    (m.write16 p b).canWrite a n = m.canWrite a n := by
+  simp [Memory.write16, write8_canWrite]
+
+theorem write32_canWrite (m : Memory) (p a : BitVec 64) (b : BitVec 32) (n : Nat) :
+    (m.write32 p b).canWrite a n = m.canWrite a n := by
+  simp [Memory.write32, write8_canWrite]
+
 theorem reverse16_low_bytes (word : BitVec 64) :
     (rev16_64 word).truncate 16 = word.extractLsb' 0 8 ++ word.extractLsb' 8 8 := by
   apply BitVec.eq_of_getLsbD_eq_iff.mpr
