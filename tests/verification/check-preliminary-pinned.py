@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
             continue
         if name.startswith('Proofs.') and name != 'Proofs.VarintLength':
             raise SystemExit(f'unregistered proof dependency {name}')
-        if name.split('.')[0] in ('Proofs', 'Requirements', 'Models'):
+        if name.split('.')[0] in ('Proofs', 'Requirements', 'Models', 'Reference'):
             path = Path('lean') / Path(*name.split('.')).with_suffix('.lean')
             if not (args.trusted / path).is_file():
                 raise SystemExit(f'missing pinned source {path}')
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
     if not paths:
         raise SystemExit('empty semantic dependency closure')
     run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *paths])
-    print(result, end='')
+    print(next(line for line in result.splitlines() if line.startswith('AXIOMS PASS ')), flush=True)
     run(['lean', '--run', str(args.trusted / 'tests/verification/lean/ReplayPreliminary.lean'),
         'Proofs.VarintLengthARM64', theorem], cwd=root, env=env)
 print('Preliminary pinned statement passed; no equal claim or receipt issued.')
