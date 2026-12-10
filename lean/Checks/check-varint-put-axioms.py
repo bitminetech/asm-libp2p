@@ -28,6 +28,10 @@ EXPECTED = {
     'Libp2p.VarintPut.RISCV64.execute_subtract',
     'Libp2p.VarintPut.RISCV64.execute_subtract_prefix',
     'Libp2p.VarintPut.RISCV64.retire_site',
+    'Libp2p.VarintPut.RISCV64.execute_load_from_RAM',
+    'Libp2p.VarintPut.RISCV64.execute_store_from_RAM',
+    'Libp2p.VarintPut.RISCV64.execute_clear_from_RAM',
+    'Libp2p.VarintPut.RISCV64.execute_store_byte_from_RAM',
 }
 ALLOWED = {'propext', 'Classical.choice', 'Quot.sound'}
 run = subprocess.run(['lake', 'env', 'lean', 'lean/Checks/VarintPutAxioms.lean'],

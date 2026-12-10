@@ -1,5 +1,5 @@
 import Proofs.VarintPutARM64
-import Proofs.VarintPutRISCV64
+import Proofs.VarintPutRISCV64RAM
 import Proofs.VarintPutX86_64
 
 #print axioms Libp2p.VarintPut.machineBytes_eq_reference
@@ -25,3 +25,7 @@ import Proofs.VarintPutX86_64
 #print axioms Libp2p.VarintPut.RISCV64.execute_subtract_prefix
 #print axioms Libp2p.VarintPut.RISCV64.retire_site
 #print axioms Libp2p.VarintPut.X86_64.actual_trace_reference_frame
+#print axioms Libp2p.VarintPut.RISCV64.execute_load_from_RAM
+#print axioms Libp2p.VarintPut.RISCV64.execute_store_from_RAM
+#print axioms Libp2p.VarintPut.RISCV64.execute_clear_from_RAM
+#print axioms Libp2p.VarintPut.RISCV64.execute_store_byte_from_RAM
