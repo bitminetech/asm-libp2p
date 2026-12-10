@@ -513,32 +513,3 @@ END_FUNCTION libp2p_alloc_slot
 .Llibp2p_ms_meshsub_v13:
     .ascii  "/meshsub/1.3.0\n"
     .p2align 2
-
-/* libp2p_pb_size(field*, length*, size*) -> status.
- * The result buffer is written only when the byte count fits in a u64. */
-LOCAL_FUNCTION libp2p_pb_size
-    UNWIND_END_PROLOGUE
-    mov     (%rdi), %r8
-    mov     (%rsi), %r9
-    shl     $3, %r8
-    or      $2, %r8
-    mov     %r9, %r10
-    mov     $2, %ecx
-1:  cmp     $128, %r8
-    jb      2f
-    shr     $7, %r8
-    inc     %rcx
-    jmp     1b
-2:  cmp     $128, %r10
-    jb      3f
-    shr     $7, %r10
-    inc     %rcx
-    jmp     2b
-3:  add     %rcx, %r9
-    jc      4f
-    mov     %r9, (%rdx)
-    xor     %eax, %eax
-    ret
-4:  mov     $LIBP2P_PB_SIZE_OVERFLOW, %eax
-    ret
-END_FUNCTION libp2p_pb_size

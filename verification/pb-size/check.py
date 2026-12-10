@@ -37,7 +37,7 @@ EXPECTED_MODULES = (
     *(f"Requirements/PBSize{isa}Equal" for isa in ARCHITECTURES),
 )
 BASELINE = (
-    "Proofs.VarintLength",
+    "Equal.VarintPutARM64", "Proofs.VarintLength",
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
     "Proofs.ShellPollEventsRISCV64Boundary", "Proofs.ShellEntryRISCV64RAM",
     "Proofs.ShellEntryRISCV64Steps", "Proofs.ShellSizeRISCV64Steps",
