@@ -3,6 +3,7 @@ import Proofs.VarintLengthX86_64
 import Proofs.VarintLengthARM64
 import Proofs.VarintLengthRISCV64
 import Proofs.VarintLengthRISCV64Fetch
+import Proofs.VarintLengthRISCV64RAM
 
 #print axioms Libp2p.VarintLength.reference_eq_lengthAux
 #print axioms Libp2p.VarintLength.reference_pos
@@ -94,6 +95,8 @@ import Proofs.VarintLengthRISCV64Fetch
 #print axioms Libp2p.VarintLength.RISCV64.increment_fetched
 #print axioms Libp2p.VarintLength.RISCV64.fetched_step
 #print axioms Libp2p.VarintLength.RISCV64.Replay.trans
+#print axioms Libp2p.VarintLength.RISCV64.input_vmem_from_RAM
+#print axioms Libp2p.VarintLength.RISCV64.load_from_RAM
 #print axioms Libp2p.VarintLength.RISCV64.fetch_site
 #print axioms Libp2p.VarintLength.RISCV64.image_bytes
 #print axioms Libp2p.VarintLength.RISCV64.decoded_at
