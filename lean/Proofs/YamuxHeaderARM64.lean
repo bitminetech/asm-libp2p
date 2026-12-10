@@ -158,4 +158,29 @@ theorem store_reversed32 (memory : Memory) (address word : BitVec 64) :
       show ¬(24 + i - 8 - 8 < 8) by omega, show 24 + i - 8 - 8 - 8 = i by omega]
   change memory.write32 address packed = _
   simp [Memory.write32, b0, b1, b2, b3]
+def loadInputs (base : BitVec 64) (s : State) : State :=
+  let p := program base
+  let a := p.evalInst (.ldr .W64 .X64 false .x9 (.Offset .x0 0)) s
+  let b := p.evalInst (.ldr .W64 .X64 false .x10 (.Offset .x1 0)) a
+  let c := p.evalInst (.ldr .W64 .X64 false .x11 (.Offset .x2 0)) b
+  p.evalInst (.ldr .W64 .X64 false .x12 (.Offset .x3 0)) c
+
+theorem loadInputs_effect (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (h1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (h2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (h3 : s.mem.canRead (s.readReg64 .x3) 8 = true) :
+    let t := loadInputs base s
+    t.readReg64 .x9 = s.mem.read64 (s.readReg64 .x0) ∧
+    t.readReg64 .x10 = s.mem.read64 (s.readReg64 .x1) ∧
+    t.readReg64 .x11 = s.mem.read64 (s.readReg64 .x2) ∧
+    t.readReg64 .x12 = s.mem.read64 (s.readReg64 .x3) ∧
+    t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = s.status := by
+  change s.mem.canRead (s.regs.read 0#5) 8 = true at h0
+  change s.mem.canRead (s.regs.read 1#5) 8 = true at h1
+  change s.mem.canRead (s.regs.read 2#5) 8 = true at h2
+  change s.mem.canRead (s.regs.read 3#5) 8 = true at h3
+  simp_all [loadInputs, Program.evalInst, execInstWithSvc, execLdr, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, evalAddrMode, Memory.readSized, State.writeReg,
+    State.writeReg64, State.advancePC, State.readReg64, RegFile.read, RegFile.write]
 end Libp2p.YamuxHeader.ARM64
