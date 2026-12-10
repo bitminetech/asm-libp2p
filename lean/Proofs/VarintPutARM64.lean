@@ -135,6 +135,7 @@ theorem iteration_effect (base : BitVec 64) (s : State)
     t.mem = s.mem.write8 (s.readReg64 .x3) (((s.readReg64 .x2) ||| 128).truncate 8) ∧
     t.readReg64 .x3 = s.readReg64 .x3 + 1 ∧
     t.readReg64 .x2 = s.readReg64 .x2 >>> 7 ∧
+    t.readReg64 .x1 = s.readReg64 .x1 ∧ t.readReg64 .lr = s.readReg64 .lr ∧
     t.pc = s.pc ∧ t.sp = s.sp ∧ t.status = s.status := by
   let compared := (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC
   have branch : (program base).evalInst (.bCond .CC 20) compared = compared.advancePC := by
@@ -147,7 +148,7 @@ theorem iteration_effect (base : BitVec 64) (s : State)
     simp only [Program.evalInst, execInstWithSvc, State.readReg64, State.writeReg64,
       State.setMem, State.advancePC, State.setPC, RegFile.read, RegFile.write]
     dsimp [compared, State.setPState, State.advancePC, State.setPC]
-    exact ⟨rfl, rfl, rfl, retPC _, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, retPC _, rfl, rfl⟩
   · simpa [compared, State.readReg64, State.writeReg64, State.setPState, State.advancePC,
       State.setPC, RegFile.read, RegFile.write] using writable
 
@@ -160,5 +161,86 @@ theorem iteration_byte_ethlib (base : BitVec 64) (s : State)
       (BitVec.ofNat 8 ((s.readReg64 .x2).toNat % 128 + 128)) := by
   rw [← Libp2p.VarintPut.continued_store_ethlib]
   exact (iteration_effect base s more writable).1
+
+private theorem subtract (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).1 = a - b := by
+  change (1#65 + ((~~~b).setWidth 65 + a.setWidth 65)).setWidth 64 = _
+  rw [BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_add _ _ (by decide)]
+  simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65), BitVec.setWidth_eq]
+  change 1#64 + (~~~b + a) = _
+  rw [← BitVec.add_assoc, BitVec.add_comm (1#64) (~~~b), ← BitVec.neg_eq_not_add,
+    BitVec.add_comm, ← BitVec.sub_eq_add_neg]
+
+theorem eval_sub_gpr (base : BitVec 64) (s : State) :
+    (program base).evalInst (.addSubShift .W64 .SUB .x3 .x3 .x1 .LSL 0) s =
+      (s.writeReg64 .x3 (s.readReg64 .x3 - s.readReg64 .x1)).advancePC := by
+  change (s.writeReg64 .x3 (AddWithCarry64 (s.readReg64 .x3)
+    (~~~(s.readReg64 .x1 <<< (0 : Nat))) true).1).advancePC = _
+  rw [BitVec.shiftLeft_zero, subtract]
+
+theorem eval_sub_eight (base : BitVec 64) (s : State) :
+    (program base).evalInst (.addSubImm .W64 .SUB .x3 .x3 8 false) s =
+      (s.writeReg64 .x3 (s.readReg64 .x3 - 8#64)).advancePC := by
+  change (s.writeReg64 .x3 (AddWithCarry64 (s.readReg64 .x3) (~~~(8#64)) true).1).advancePC = _
+  rw [subtract]
+
+theorem eval_store_length (base : BitVec 64) (s : State)
+    (writable : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true) :
+    (program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) s =
+      (s.setMem (s.mem.write64 (s.readReg64 .x1 + 0#64) (s.readReg64 .x3))).advancePC := by
+  change (if !(s.mem.canWrite (s.readReg64 .x1 + 0#64) 8) then _ else _) = _
+  rw [writable]
+  rfl
+
+def finish (base : BitVec 64) (s : State) : State :=
+  [.addSubImm .W64 .SUBS .xzr .x2 128 false, .bCond .CC 20,
+   .str .B8 .x2 (.PostIndex .x3 1),
+   .addSubShift .W64 .SUB .x3 .x3 .x1 .LSL 0,
+   .addSubImm .W64 .SUB .x3 .x3 8 false, .str .X64 .x3 (.Offset .x1 0),
+   .moveWide .W64 .MOVZ .x0 0 0, .ret .lr].foldl
+    (fun state instruction => (program base).evalInst instruction state) s
+
+private theorem write8_canWrite (m : Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat) :
+    (m.write8 p b).canWrite q n = m.canWrite q n := by
+  have perm (a : BitVec 64) : (m.write8 p b).perm a = m.perm a := by
+    by_cases eq : a = p
+    · subst a
+      simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+      cases m.cells p with
+      | none => rfl
+      | some cell =>
+        obtain ⟨permission, byte⟩ := cell
+        cases permission <;> rfl
+    · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih =>
+    unfold Memory.canWrite at ih ⊢
+    simp only [Memory.allPerm, perm, ih]
+
+theorem finish_effect (base : BitVec 64) (s : State)
+    (last : (s.readReg64 .x2).toNat < 128)
+    (writableByte : s.mem.canWrite (s.readReg64 .x3) 1 = true)
+    (writableLength : s.mem.canWrite (s.readReg64 .x1 + 0#64) 8 = true) :
+    let t := finish base s
+    t.mem = (s.mem.write8 (s.readReg64 .x3) ((s.readReg64 .x2).truncate 8)).write64
+      (s.readReg64 .x1) (s.readReg64 .x3 + 1 - s.readReg64 .x1 - 8#64) ∧
+    t.readReg64 .x0 = 0 ∧ t.pc = s.readReg64 .lr ∧
+    t.sp = s.sp ∧ t.status = s.status := by
+  let compared := (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC
+  have branch : (program base).evalInst (.bCond .CC 20) compared =
+      compared.setPC (compared.pc + 20) := by
+    rw [eval_branch_low _ _ (s.readReg64 .x2) (by rfl)]
+    simp [last]
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [eval_compare_value, branch, eval_store_byte, eval_sub_gpr, eval_sub_eight, eval_store_length]
+  · simp only [Program.evalInst, execInstWithSvc, State.readReg64, State.writeReg64,
+      State.setMem, State.advancePC, State.setPC, RegFile.read, RegFile.write]
+    simp [compared, State.setPState, State.advancePC, State.writeReg, State.writeReg64,
+      RegFile.write]
+  · simpa [compared, State.readReg64, State.writeReg64, State.setPState, State.advancePC,
+      State.setPC, State.setMem, RegFile.read, RegFile.write, write8_canWrite] using writableLength
+  · simpa [compared, State.readReg64, State.writeReg64, State.setPState, State.advancePC,
+      State.setPC, RegFile.read, RegFile.write] using writableByte
 
 end Libp2p.VarintPut.ARM64

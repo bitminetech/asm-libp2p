@@ -35,23 +35,29 @@ theorem reference_nonempty (value : UInt64) : reference value ≠ [] := by
 theorem continued_store (value : BitVec 64) :
     ((value ||| 128).extractLsb' 0 8) =
       ((value.extractLsb' 0 8 &&& 127) ||| 128) := by
-  bv_decide
+  have low : ∀ x : BitVec 8, x ||| 128 = (x &&& 127) ||| 128 := by
+    decide +kernel
+  simpa [BitVec.extractLsb'_or] using low (value.extractLsb' 0 8)
 
 /-- A terminating value is exactly represented by the stored low byte. -/
 theorem final_store (value : BitVec 64) (h : value < 128) :
     (value.extractLsb' 0 8).zeroExtend 64 = value := by
-  bv_decide
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.zeroExtend_eq_setWidth, BitVec.toNat_setWidth, BitVec.extractLsb'_toNat,
+    Nat.shiftRight_zero]
+  have bound : value.toNat < 128 := h
+  omega
 
 /-- The continued machine byte agrees with EthLib's radix-128 byte formula. -/
 theorem continued_store_ethlib (value : BitVec 64) :
     ((value ||| 128).truncate 8) = BitVec.ofNat 8 (value.toNat % 128 + 128) := by
-  have bits : ((value ||| 128).truncate 8) = (((value % 128) + 128).truncate 8) := by
-    bv_decide
+  have low : ∀ x : BitVec 8, (x ||| 128).toNat = x.toNat % 128 + 128 := by
+    decide +kernel
   apply BitVec.eq_of_toNat_eq
-  rw [bits]
-  simp only [BitVec.toNat_setWidth, BitVec.toNat_add, BitVec.toNat_umod, BitVec.toNat_ofNat]
-  change ((value.toNat % 128 + 128) % (2^64)) % (2^8) =
-    (value.toNat % 128 + 128) % (2^8)
+  rw [BitVec.truncate_eq_setWidth, BitVec.setWidth_or]
+  change (((value.setWidth 8) ||| (128 : BitVec 8)).toNat) = _
+  rw [low]
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
   omega
 
 end Libp2p.VarintPut
