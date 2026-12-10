@@ -200,27 +200,27 @@ END_FUNCTION libp2p_pb_bytes
     PB_PAIR_CALL \off, libp2p_pb_varint
 .endm
 
-/* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */
-LOCAL_FUNCTION libp2p_pb_size
-    ENTER   16
-    mov     x19, x1
-    lsl     x0, x0, #3
-    str     x0, [sp, #96]
+/* Pack the existing scalar caller values into disjoint u64 buffers.
+ * For lengths within 19 bytes of UINT64_MAX, subtracting 128 leaves the
+ * length varint at 10 bytes and makes room for the header. Add it back
+ * modulo 2^64 to preserve the original scalar result for all words. */
+LOCAL_FUNCTION libp2p_pb_size_values
+    ENTER   32
+    adds    xzr, x1, #20
+    cset    x20, cs
+    sub     x1, x1, x20, lsl #7
+    stp     x0, x1, [sp, #96]
     add     x0, sp, #96
     add     x1, sp, #104
-    bl      libp2p_varint_len
-    ldr     x0, [sp, #104]
-    mov     x20, x0
-    mov     x0, x19
-    str     x0, [sp, #96]
-    add     x0, sp, #96
-    add     x1, sp, #104
-    bl      libp2p_varint_len
-    ldr     x0, [sp, #104]
-    add     x0, x0, x20
-    add     x0, x0, x19
-    LEAVE   16
-END_FUNCTION libp2p_pb_size
+    add     x2, sp, #112
+    bl      libp2p_pb_size
+    ldr     x0, [sp, #112]
+    add     x0, x0, x20, lsl #7
+    LEAVE   32
+END_FUNCTION libp2p_pb_size_values
+
+/* Keep the existing wire-helper extent for the verified Mplex calls. */
+    .org libp2p_pb_size_values + 120
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 

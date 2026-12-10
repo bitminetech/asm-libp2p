@@ -862,7 +862,7 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     x22, x3
     mov     x0, x22
     mov     x1, x21
-    bl      libp2p_pb_size                      /* the RPC */
+    bl      libp2p_pb_size_values                      /* the RPC */
     mov     x23, x0
     str     x0, [sp, #96]
     add     x0, sp, #96
@@ -899,7 +899,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     ubfx    x24, x9, #2, #2                 /* LIBP2P_PARTIAL_* */
 1:  mov     x0, #2
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     add     x22, x0, #2                     /* subscribe (field 1, a varint 0 or 1), topicid (field 2) */
     and     x9, x24, #1                     /* 2 bytes for each partial field */
     add     x22, x22, x9, lsl #1
@@ -992,21 +992,21 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     add     x26, x25, x9
     mov     x0, #1                          /* the inner size */
     ldr     x1, [x20, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x22, x0
     mov     x0, #2
     ldr     x1, [x20, #LIBP2P_EV_PSEND_GROUP_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     add     x22, x22, x0
     ldr     x1, [x20, #LIBP2P_EV_PSEND_META_LEN]
     cbz     x1, 1f
     mov     x0, #4
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     add     x22, x22, x0
 1:  cbz     x21, 2f
     mov     x0, #3
     ldr     x1, [x20, #LIBP2P_EV_PSEND_MSG_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     add     x22, x22, x0
 2:  mov     x0, x19
     mov     x2, x22
@@ -1050,11 +1050,11 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mov     x22, x3
     mov     x0, #2
     mov     x1, x22
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x23, x0
     mov     x0, #4
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     add     x23, x23, x0
     mov     x0, x19
     mov     x1, x19
@@ -1084,11 +1084,11 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     x20, x1
     mov     x0, #1
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x21, x0                         /* ControlGraft */
     mov     x0, #3
     mov     x1, x21
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x2, x0                          /* ControlMessage */
     mov     x0, x19
     mov     x3, #3
@@ -1116,7 +1116,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     x23, x2
     mov     x0, #1
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x21, x0
     mov     x0, x23
     str     x0, [sp, #96]
@@ -1128,7 +1128,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     add     x21, x21, #1                    /* ControlPrune */
     mov     x0, #4
     mov     x1, x21
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x2, x0
     mov     x0, x19
     mov     x3, #3
@@ -1171,7 +1171,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     b.ne    1f
     mov     x0, #1
     ldr     x1, [x20, #T_LEN]
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x24, x0
 1:  mov     x25, #0
 2:  cmp     x25, x22
@@ -1182,13 +1182,13 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     cmp     x23, #1
     mov     x10, #2
     csel    x0, x10, x0, eq
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     add     x24, x24, x0
     add     x25, x25, #1
     b       2b
 3:  mov     x0, x23
     mov     x1, x24
-    bl      libp2p_pb_size
+    bl      libp2p_pb_size_values
     mov     x2, x0
     mov     x0, x19
     mov     x3, #3
