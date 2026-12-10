@@ -75,6 +75,30 @@ theorem staged_length (input : List UInt8) :
     (staged input).length = min 10 input.length := by
   simp [staged]
 
+/-- The caller's modular subtraction is the natural extent of an ordered cursor pair. -/
+theorem cursor_extent (first stop : Word) (ordered : first.toNat ≤ stop.toNat) :
+    (stop - first).toNat = stop.toNat - first.toNat := by
+  have firstFits := first.isLt
+  have stopFits := stop.isLt
+  rw [BitVec.toNat_sub]
+  have same : 2^64 - first.toNat + stop.toNat =
+      (stop.toNat - first.toNat) + 2^64 := by omega
+  rw [same, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+
+/-- Any byte selected by staging is inside the caller's original half-open slice. -/
+theorem staged_address (first stop : Word) (index : Nat)
+    (ordered : first.toNat ≤ stop.toNat)
+    (inside : index < min 10 (stop - first).toNat) :
+    (first + BitVec.ofNat 64 index).toNat = first.toNat + index ∧
+      first.toNat + index < stop.toNat := by
+  rw [cursor_extent first stop ordered] at inside
+  have stopFits := stop.isLt
+  have exact : first.toNat + index < stop.toNat := by omega
+  constructor
+  · rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : index < 2^64),
+      Nat.mod_eq_of_lt (by omega : first.toNat + index < 2^64)]
+  · exact exact
+
 theorem stagedLoop_eq_loop (slots index : Nat) (acc : Word) (input : List UInt8) :
     stagedLoop slots index acc input.length (input.take (slots + 1)) =
       loop slots index acc input := by

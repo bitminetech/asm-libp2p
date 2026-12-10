@@ -136,6 +136,120 @@ theorem step_shift (base : Word) (s : State) (index : Nat) (value : Word)
   rw [input, amount, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 7 * index < 2^64),
     Nat.mod_eq_of_lt (by omega : 7 * index < 64)]
 
+theorem compare_imm (base : Word) (s : State) (r : Reg) (imm : BitVec 12) :
+    (program base).evalInst (.addSubImm .W64 .SUBS .xzr r imm false) s =
+      (s.setPState (Libp2p.VarintPut.ARM64.compareFlags (s.readReg64 r)
+        (imm.zeroExtend 64))).advancePC := by
+  rfl
+
+private theorem compare_zero (x y : BitVec 64) : (Libp2p.VarintPut.ARM64.compareFlags x y).z = (x == y) := by
+  change (((1#65 + ((~~~y).setWidth 65 + x.setWidth 65)).setWidth 64 : BitVec 64) == 0) = (x == y)
+  rw [BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_add _ _ (by decide)]
+  simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65)]
+  rw [BitVec.setWidth_not (by decide), BitVec.setWidth_eq]
+  change (1#64 + (~~~y + x) == 0#64) = (x == y)
+  have identity : 1#64 + (~~~y + x) = x - y := calc
+    _ = x + (~~~y + 1#64) := by ac_rfl
+    _ = x - y := by rw [← BitVec.neg_eq_not_add, BitVec.sub_eq_add_neg]
+  rw [identity]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, BitVec.sub_eq_iff_eq_add, BitVec.zero_add]
+
+theorem branch_eq (base : Word) (s : State) (x y distance : Word)
+    (flags : s.pstate = Libp2p.VarintPut.ARM64.compareFlags x y) :
+    (program base).evalInst (.bCond .EQ distance) s =
+      (if x = y then s.setPC (s.pc + distance) else s.advancePC) := by
+  change (if s.pstate.z then _ else _) = _
+  rw [flags]
+  have zero : (Libp2p.VarintPut.ARM64.compareFlags x y).z = (x == y) :=
+    compare_zero x y
+  rw [zero]
+  simp
+
+theorem terminal_mask (byte : UInt8) :
+    (byte.toBitVec &&& 254) = 128 ↔ byte = 128 ∨ byte = 129 := by
+  have classify (value : BitVec 8) : value &&& 254 = 128 ↔ value = 128 ∨ value = 129 := by
+    bv_decide
+  rw [classify]
+  constructor
+  · intro h
+    rcases h with zero | one
+    · exact Or.inl (UInt8.toBitVec_inj.mp zero)
+    · exact Or.inr (UInt8.toBitVec_inj.mp one)
+  · intro h
+    rcases h with rfl | rfl <;> decide
+
+def accumulate (base : Word) (s : State) : State :=
+  [11, 12, 13, 14].foldl
+    (fun state offset => (program base).evalInst instructions[offset]! state) s
+
+theorem accumulate_effect (base : Word) (s : State) (index : Nat) (b : UInt8)
+    (byte : s.readReg64 (.gpr 6) = b.toBitVec.zeroExtend 64)
+    (shift : s.readReg64 (.gpr 4) = BitVec.ofNat 64 (7 * index)) (bound : index < 9) :
+    let t := accumulate base s
+    t.readReg64 (.gpr 5) = addGroup b index (s.readReg64 (.gpr 5)) ∧
+    t.readReg64 (.gpr 4) = s.readReg64 (.gpr 4) + 7 ∧
+    t.readReg64 (.gpr 6) = s.readReg64 (.gpr 6) ∧
+    t.readReg64 .x3 = s.readReg64 .x3 ∧ t.readReg64 .x0 = s.readReg64 .x0 ∧
+    t.readReg64 .x1 = s.readReg64 .x1 ∧ t.readReg64 .x2 = s.readReg64 .x2 ∧
+    t.readReg64 (.gpr 8) = s.readReg64 (.gpr 8) ∧ t.readReg64 .lr = s.readReg64 .lr ∧
+    t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp ∧ t.pc = s.pc + 16 := by
+  unfold accumulate
+  simp only [List.foldl_cons, List.foldl_nil]
+  have site11 : instructions[11]! = .logicalImm .W64 .AND (.gpr 7) (.gpr 6) 127 := rfl
+  have site12 : instructions[12]! = .dataProc2 .W64 .LSLV (.gpr 7) (.gpr 7) (.gpr 4) := rfl
+  have site13 : instructions[13]! = .addSubShift .W64 .ADD (.gpr 5) (.gpr 5) (.gpr 7) .LSL 0 := rfl
+  have site14 : instructions[14]! = .addSubImm .W64 .ADD (.gpr 4) (.gpr 4) 7 false := rfl
+  rw [site11, site12, site13, site14]
+  rw [step_mask _ _ b byte, step_shift _ _ index (lowGroup b) (by rfl) (by exact shift) bound,
+    step_add_reg, step_add_imm]
+  have sequential (pc : Word) : pc + 4 + 4 + 4 + 4 = pc + 16 := by bv_decide
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sequential _⟩
+
+def resultMemory (s : State) : Memory :=
+  (s.mem.write64 (s.readReg64 .x2) (s.readReg64 (.gpr 5))).write64
+    (s.readReg64 .x2 + 8) (s.readReg64 .x3)
+
+def finish (base : Word) (s : State) : State :=
+  [28, 29, 30].foldl (fun state offset => (program base).evalInst instructions[offset]! state) s
+
+theorem finish_effect (base : Word) (s : State)
+    (first : s.mem.canWrite (s.readReg64 .x2) 8 = true)
+    (second : s.mem.canWrite (s.readReg64 .x2 + 8) 8 = true) :
+    finish base s =
+      (((s.setMem (resultMemory s)).advancePC.writeReg64 .x0 0).advancePC).setPC
+        (s.readReg64 .lr) := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  have store : instructions[28]! = .stp .W64 (.gpr 5) .x3 (.Offset .x2 0) := rfl
+  have status : instructions[29]! = .moveWide .W64 .MOVZ .x0 0 0 := rfl
+  have ret : instructions[30]! = .ret .lr := rfl
+  rw [store, status, ret, store_result base s first second]
+  rfl
+
+private theorem write_word_frame (memory : Memory) (output address : Word) (offset : Nat)
+    (value : Word) (within : offset + 8 ≤ 16)
+    (apart : ∀ index < 16, address ≠ output + BitVec.ofNat 64 index) :
+    (memory.write64 (output + BitVec.ofNat 64 offset) value).cells address = memory.cells address := by
+  have frame (index : Nat) (hi : index < 8) (m : Memory) (b : BitVec 8) :
+      (m.write8 (output + (BitVec.ofNat 64 offset + BitVec.ofNat 64 index)) b).cells address =
+        m.cells address := by
+    rw [← BitVec.ofNat_add]
+    simp [Memory.write8, apart (offset + index) (by omega)]
+  simp only [Memory.write64, BitVec.add_assoc, frame 7 (by decide), frame 6 (by decide),
+    frame 5 (by decide), frame 4 (by decide), frame 3 (by decide), frame 2 (by decide),
+    frame 1 (by decide), frame 0 (by decide)]
+
+theorem result_frame (s : State) (address : Word)
+    (apart : ∀ index < 16, address ≠ s.readReg64 .x2 + BitVec.ofNat 64 index) :
+    (resultMemory s).cells address = s.mem.cells address := by
+  unfold resultMemory
+  change ((s.mem.write64 (s.readReg64 .x2) (s.readReg64 (.gpr 5))).write64
+    (s.readReg64 .x2 + 8#64) (s.readReg64 .x3)).cells address = _
+  rw [write_word_frame _ (s.readReg64 .x2) address 8 _ (by decide) apart]
+  simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using
+    write_word_frame s.mem (s.readReg64 .x2) address 0 (s.readReg64 (.gpr 5)) (by decide) apart
+
 theorem loopSites_bound (slots extent : Nat) (input : List UInt8) :
     (loopSites slots extent input).length ≤ 11 * slots + 15 := by
   induction slots generalizing extent input with
