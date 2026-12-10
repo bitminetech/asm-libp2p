@@ -10,7 +10,7 @@ expected = {
     *(f'Libp2p.VarintLength.RISCV64.{name}' for name in (
         'image_bytes', 'decoded_at', 'scalar_at', 'decode_linked', 'compressed_expansion')),
     *(f'Libp2p.VarintLength.ARM64.{name}' for name in (
-        'image_decode', 'fetch_instruction', 'step_instruction', 'entry_steps', 'load_effect', 'shift_effect', 'store_effect',
+        'image_decode', 'fetch_instruction', 'step_instruction', 'entry_steps', 'iteration_steps', 'load_effect', 'shift_effect', 'store_effect',
         'initialize_effect', 'zero_effect', 'return_effect', 'compare_carry',
         'compare_effect', 'branch_effect', 'increment_effect', 'jump_effect', 'iteration_effect',
         'finish_effect', 'runLoop_effect', 'invoke_effect', 'loopInstructionCount_bound',

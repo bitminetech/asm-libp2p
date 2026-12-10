@@ -139,6 +139,34 @@ def iteration (base : BitVec 64) (s : State) : State :=
    .bitfield .W64 .UBFM .x2 .x2 7 63, .addSubImm .W64 .ADD .x3 .x3 1 false,
    .b 0xfffffffffffffff0].foldl (fun state instruction => (program base).evalInst instruction state) s
 
+/-- A continued loop iteration consists of five fetched model steps. -/
+theorem iteration_steps {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 8) (continued : 128 ≤ (s.readReg64 .x2).toNat) :
+    Steps (program base) s (iteration base s) := by
+  let a := (program base).evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
+  let b := (program base).evalInst (.bCond .CC 16) a
+  let c := (program base).evalInst (.bitfield .W64 .UBFM .x2 .x2 7 63) b
+  let d := (program base).evalInst (.addSubImm .W64 .ADD .x3 .x3 1 false) c
+  have ea : a = (s.setPState (compareFlags (s.readReg64 .x2) 128)).advancePC := compare_effect base s
+  have eb : b = a.advancePC := by
+    rw [show b = (program base).evalInst (.bCond .CC 16) a from rfl]
+    rw [branch_effect _ _ (s.readReg64 .x2)]
+    · simp [show ¬ (s.readReg64 .x2).toNat < 128 by omega]
+    · simp [ea, State.advancePC, State.setPState]
+  have ec : c = (b.writeReg64 .x2 (b.readReg64 .x2 >>> 7)).advancePC := shift_effect base b
+  have ed : d = (c.writeReg64 .x3 (c.readReg64 .x3 + 1)).advancePC := increment_effect base c
+  have one := step_instruction loaded running 2 (by simpa using pc)
+  have two := step_instruction (base := base) (s := a) (by simpa [ea, State.advancePC, State.setPState] using loaded)
+    (by simpa [ea, State.advancePC, State.setPState] using running) 3 (by simp [ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+  have three := step_instruction (base := base) (s := b) (by simpa [eb, ea, State.advancePC, State.setPState] using loaded)
+    (by simpa [eb, ea, State.advancePC, State.setPState] using running) 4 (by simp [eb, ea, State.advancePC, State.setPState, pc, BitVec.add_assoc] <;> rfl)
+  have four := step_instruction (base := base) (s := c) (by simpa [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using loaded)
+    (by simpa [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using running) 5 (by simp [ec, eb, ea, State.advancePC, State.setPState, State.writeReg64, pc, BitVec.add_assoc] <;> rfl)
+  have five := step_instruction (base := base) (s := d) (by simpa [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using loaded)
+    (by simpa [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64] using running) 6 (by simp [ed, ec, eb, ea, State.advancePC, State.setPState, State.writeReg64, pc, BitVec.add_assoc] <;> rfl)
+  exact .step one (.step two (.step three (.step four (.step five (.refl _)))))
+
 theorem iteration_effect (base : BitVec 64) (s : State)
     (continued : 128 ≤ (s.readReg64 .x2).toNat) :
     let t := iteration base s
