@@ -1017,7 +1017,7 @@ END_FUNCTION libp2p_observed
  * at 80(%rsp).
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   0, 80
+    ENTER   16, 80
     mov     %rdi, %rbx
     lea     32(%rsp), %rdi
     mov     ST_KEY_TYPE(%r15), %rsi
@@ -1078,7 +1078,11 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_pb_size
     add     %rax, %rbp
 4:  mov     %rbp, %rdi
+    mov     %rdi, 112(%rsp)
+    lea     112(%rsp), %rdi
+    lea     120(%rsp), %rsi
     call    libp2p_varint_len
+    mov     120(%rsp), %rax
     lea     (%rax,%rbp), %rdi
     call    libp2p_gs_alloc
     test    %rax, %rax
@@ -1157,5 +1161,5 @@ LOCAL_FUNCTION libp2p_identify
     mov     X24(%rsp), %rsi
     call    libp2p_stream_append
 9:  orq     $SF_FIN, S_FLAGS(%rbx)          /* then FIN */
-    LEAVE   0, 80
+    LEAVE   16, 80
 END_FUNCTION libp2p_identify

@@ -899,7 +899,7 @@ END_FUNCTION libp2p_pb_head
  * rbx peer, r12 inner size, r13 field, X23 the RPC size, X24 the chunk.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rdx, %r12
     mov     %rcx, %r13
@@ -908,7 +908,11 @@ LOCAL_FUNCTION libp2p_gs_rpc
     call    libp2p_pb_size                      /* the RPC */
     mov     %rax, X23(%rsp)
     mov     %rax, %rdi
+    mov     %rdi, 32(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_varint_len
+    mov     40(%rsp), %rax
     add     X23(%rsp), %rax
     mov     %rax, %rdi
     call    libp2p_gs_alloc
@@ -923,7 +927,7 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     %r12, %rdx
     call    libp2p_pb_head
     mov     X24(%rsp), %rdx
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_rpc
 
 /*
@@ -1172,7 +1176,7 @@ END_FUNCTION libp2p_gs_send_graft
  * r13 chunk, X23 backoff.
  */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, X23(%rsp)
@@ -1181,7 +1185,11 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     call    libp2p_pb_size
     mov     %rax, %r12
     mov     X23(%rsp), %rdi
+    mov     %rdi, 32(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_varint_len
+    mov     40(%rsp), %rax
     add     %rax, %r12
     inc     %r12                            /* ControlPrune */
     mov     $4, %edi
@@ -1210,7 +1218,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     %rbx, %rdi
     mov     %r13, %rsi
     call    libp2p_gs_push
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_send_prune
 
 /*

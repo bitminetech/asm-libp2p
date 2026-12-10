@@ -69,22 +69,33 @@ Gives the bytes of the varint of a value.
 ### Signature
 
 ```
-libp2p_varint_len(value) -> bytes
+libp2p_varint_len(value*, bytes*) -> status
 ```
 
 ### Arguments
 
-| Name | Role | Type |
-|---|---|---|
-| `value` | input | u64 |
+| Name | Role | Type | Accessible extent |
+|---|---|---|---|
+| `value` | input | u64 | 8 bytes |
+| `bytes` | output | u64 | 8 bytes |
+
+Both values use the portable little-endian format.
+
+### Caller must
+
+- Supply valid 8-byte-aligned input and output buffers of the declared extents.
+- Keep the output disjoint from the input, code and the callee's stack.
+- Treat `value` as public: the number of loop iterations reveals its encoded length.
+- Keep input bytes stable until return. Concurrent calls may share read-only inputs; their writable extents must be disjoint from other calls' code, inputs and outputs.
 
 ### Function does
 
-- Gives 1 for a value below 128, and 1 more for each further 7 bits.
+- Writes 1 for a value below 128, and 1 more for each further 7 bits, including all u64 values.
+- Returns status 0.
 
 ### Function never
 
-- Makes an OS call.
+- Writes outside `bytes` or makes an OS call.
 
 ### Limits
 
@@ -94,8 +105,22 @@ libp2p_varint_len(value) -> bytes
 
 - Role: L0.
 - Symbol: `libp2p_varint_len`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the byte count, not a status.
-- Argument order: `value`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `value`, `bytes`.
+
+### Reference
+
+The length of [EthLib's protobuf varint encoder](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean) applies to all u64 values. [Lean adapter](../../lean/Reference/VarintLength.lean).
+
+### Verification
+
+The ARM64 `equal` candidate is registered against the [expected baseline statement](../../lean/Requirements/VarintLengthARM64Equal.lean) and [theorem](../../lean/Proofs/VarintLengthARM64Equal.lean); it is not marked verified until its independent pinned, kernel and final-artifact checks pass for all supported ARM64 OS builds. The instruction image is shared by Linux AArch64, Windows ARM64 and macOS arm64; each linked runner is checked separately. The trusted loader must map those exact executable bytes at the recorded load address without introducing a veneer or changing binding. The trust inventory includes the pinned ISA decoder, Lean kernel, C/assembly toolchains and linkers, the build image, LLVM objdump/nm (or the macOS linker map), and the artifact-comparison scripts. The external caller establishes the eight-byte extents, alignment and ownership, a 16-byte-aligned stack, a non-wrapping code image and a return address outside that image. On ARM64 no stack bytes or native resources are borrowed by this leaf.
+
+The x86-64 candidate is registered against the [expected baseline statement](../../lean/Requirements/VarintLengthX86_64Equal.lean) and [theorem](../../lean/Proofs/VarintLengthX86_64Equal.lean), subject to its own independent pinned, kernel and linked-artifact checks. The x86 leaf reads the caller return word from the stack; the caller owns that readable eight-byte extent and keeps it disjoint from the output, and peer stores avoid it. The pinned x86 model uses total memory, so readable and writable extents and the ordinary process mapping are caller and loader obligations. Its instruction decoder is an explicit leaf-specific byte decoder, with the encoding and instruction forms checked against the linked artifacts and pinned toolchain. Undefined arithmetic flag choices use the model's internal oracle; general and vector register frames exclude that proof-model bookkeeping state.
+
+The Linux RISC-V candidate is registered against its [expected baseline statement](../../lean/Requirements/VarintLengthRISCV64Equal.lean) and [theorem](../../lean/Proofs/VarintLengthRISCV64Equal.lean), subject to independent pinned, kernel and linked-artifact checks. Its reachable execution model uses the unchanged pinned Sail decoder and instruction handlers with a leaf-specific dispatcher; correspondence of that selector to the monolithic Sail dispatcher is a trusted model boundary. The caller and operating system provide stable ordinary-RAM translation, permissions and processor profile, including the 32-byte executable fetch extent, and preserve translation metadata during concurrent calls. The eight-byte buffers are aligned and their physical backing is disjoint; the return address is aligned and outside the instruction sites. Peer stores use ordinary RAM and avoid the physical code, input and output footprints.
+
+The value and buffer addresses are public; unrelated memory and machine resources may be secret. The output length, zero status and instruction/data-address trace are permitted disclosures. Callers are responsible for confidentiality of preparation, invocation timing and use of the result. Under the target timing model, the decoded integer, branch, load, store and return instruction forms are assumed not to have operand-value-dependent latency; this architectural claim excludes cache, speculative and other physical side channels. Concurrent peer stores may occur at any instruction boundary when they avoid the image, input and output footprints; read-only sharing is allowed. Scheduling must eventually resume the calling thread. The function makes no native or OS calls, allocates no resources and retains no buffers.
 
 ## Function `libp2p_varint_get`
 

@@ -1,0 +1,40 @@
+# An independently selected checkpoint can validate the preliminary ARM64 statement.
+# This job does not register an equal claim or issue an equal receipt.
+name: pinned preliminary varint length
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  preliminary-pinned:
+    if: vars.LIBP2P_EXPECTED_COMMIT != ''
+    runs-on: ubuntu-24.04
+    env:
+      LIBP2P_EXPECTED_COMMIT: ${{ vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.LIBP2P_CANDIDATE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out independently selected checkpoint
+        run: |
+          [[ "$LIBP2P_EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/libp2p-expected"
+          git -C "$RUNNER_TEMP/libp2p-expected" checkout --quiet --detach "$LIBP2P_EXPECTED_COMMIT"
+          git -C "$RUNNER_TEMP/libp2p-expected" submodule update --init --depth 1
+      - name: Install pinned Lean and Lake
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check preliminary pinned theorem and kernel replay
+        run: |
+          python3 -I "$RUNNER_TEMP/libp2p-expected/tests/verification/check-preliminary-pinned.py" \
+            --candidate "$GITHUB_WORKSPACE" --commit "$LIBP2P_CANDIDATE_COMMIT" \
+            --trusted "$RUNNER_TEMP/libp2p-expected" --revision "$LIBP2P_EXPECTED_COMMIT"

@@ -52,16 +52,18 @@ LOCAL_FUNCTION libp2p_varint_put
     ret
 END_FUNCTION libp2p_varint_put
 
-/* libp2p_varint_len(value) -> the bytes of its varint. A leaf. */
+/* libp2p_varint_len(value*, bytes*) -> status. A leaf. */
 LOCAL_FUNCTION libp2p_varint_len
     UNWIND_END_PROLOGUE
-    li      a1, 1
-    li      a2, 0x80
-1:  bltu    a0, a2, 2f
-    srli    a0, a0, 7
-    addi    a1, a1, 1
+    ld      t0, 0(a0)
+    li      t1, 1
+    li      t2, 0x80
+1:  bltu    t0, t2, 2f
+    srli    t0, t0, 7
+    addi    t1, t1, 1
     j       1b
-2:  mv      a0, a1
+2:  sd      t1, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_varint_len
 
@@ -203,16 +205,24 @@ END_FUNCTION libp2p_pb_varint
 
 /* libp2p_pb_size(field, n) -> the bytes of a type 2 field of n bytes: key, length and bytes. */
 LOCAL_FUNCTION libp2p_pb_size
-    ENTER   0
+    ENTER   16
     mv      s1, a1
     slli    a0, a0, 3
+    sd      a0, 112(sp)
+    addi    a0, sp, 112
+    addi    a1, sp, 120
     call    libp2p_varint_len
+    ld      a0, 120(sp)
     mv      s2, a0
     mv      a0, s1
+    sd      a0, 112(sp)
+    addi    a0, sp, 112
+    addi    a1, sp, 120
     call    libp2p_varint_len
+    ld      a0, 120(sp)
     add     a0, a0, s2
     add     a0, a0, s1
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_pb_size
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
