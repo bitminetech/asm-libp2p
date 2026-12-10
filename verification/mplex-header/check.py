@@ -16,6 +16,23 @@ HERE = Path("verification/mplex-header")
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
+MIRRORED_PROOFS = tuple(f"MplexHeader{isa}Equal" for isa in ARCHITECTURES)
+EXPECTED_IMPORT_AUDIT = r"""
+import Lean
+
+open Lean
+
+def main (args : List String) : IO Unit := do
+  let forbidden := ["Proofs.MplexHeaderARM64Equal", "Proofs.MplexHeaderX86_64Equal",
+    "Proofs.MplexHeaderRISCV64Equal"].map String.toName
+  initSearchPath (← findSysroot)
+  let roots := args.toArray.map fun module => { module := module.toName }
+  let env ← importModules roots {} (loadExts := false)
+  for provider in forbidden do
+    if (env.getModuleIdx? provider).isSome then
+      throw (IO.userError s!"unexpected candidate proof in reviewed closure: {provider}")
+  IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
+"""
 MODULES = {
     "ARM64": ("ARM64", "ARM64Concurrency"),
     "X86_64": ("X86_64", "X86_64Concurrency"),
@@ -53,12 +70,22 @@ def validate(args):
         raise SystemExit("expected checkout must be separate")
     if Path(__file__).resolve() != args.trusted / HERE / "check.py":
         raise SystemExit("run this verifier from the pinned expected checkout")
-    allowed = [f":(exclude)lean/Proofs/MplexHeader{isa}Equal.lean" for isa in ARCHITECTURES]
     fixed = [".gitmodules", "lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json",
              "platform", "tests/runner", "tests/verification", "tests/verify",
              "verification", "docs/models/mplex-header.md", "docs/reference/muxers.md",
              ".github/workflows"]
-    SHARED["unchanged"](args.candidate, args.revision, args.commit, fixed + allowed)
+    # Existing verifiers compare every file under lean/. The expected sibling
+    # mirrors the providers verbatim for that guard. Trusted compilation below
+    # excludes them; only this independently pinned verifier differs.
+    SHARED["unchanged"](args.candidate, args.revision, args.commit,
+                        fixed + [f":(exclude){HERE / 'check.py'}"])
+    for name in MIRRORED_PROOFS:
+        source = f"lean/Proofs/{name}.lean"
+        pinned = SHARED["git"](args.trusted, "rev-parse", f"{args.revision}:{source}")
+        submitted = SHARED["git"](args.candidate, "rev-parse", f"{args.commit}:{source}")
+        if pinned != submitted:
+            raise SystemExit(f"{source}: expected compatibility mirror to be byte-identical")
+        print(f"MIRROR {source} {pinned}", flush=True)
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
         raise SystemExit("unexpected toolchain registration")
 
@@ -104,14 +131,26 @@ def check(args, root):
                         str(source_root / f"{module}.lean")])
 
     compile_reviewed("Proofs/MplexHeader")
+    expected_roots = ["Proofs.MplexHeader", "Reference.MplexHeader"]
     for isa in ARCHITECTURES:
         trusted_modules = [f"Proofs/MplexHeader{module}" for module in MODULES[isa]]
         trusted_modules += [f"Requirements/MplexHeader{isa}Equal"]
         for module in (f"Models/MplexHeader{isa}", *trusted_modules):
             compile_reviewed(module)
+            expected_roots.append(module.replace("/", "."))
     audit = [str(lean), "--tstack=400000"]
     reviewed = sandbox(module_path) + audit
-    exported = output(reviewed + ["--run", str(args.trusted / HERE / "ExportImage.lean")])
+    export_source = args.trusted / HERE / "ExportImage.lean"
+    run(compiler + [f"--root={args.trusted / HERE}", "-o", str(modules / "ExportImage.olean"),
+                    str(export_source)])
+    expected_roots.append("ExportImage")
+    for name in MIRRORED_PROOFS:
+        if any((modules / "Proofs").glob(f"{name}.olean*")):
+            raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
+    import_audit = root / "CheckExpectedImports.lean"
+    import_audit.write_text(EXPECTED_IMPORT_AUDIT)
+    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for isa in ARCHITECTURES:
         filename = f"MplexHeader{isa}Equal"
