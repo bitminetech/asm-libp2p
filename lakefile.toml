@@ -72,9 +72,3 @@ srcDir = "lean"
 globs = ["Equal.+"]
 leanOptions.warningAsError = true
 moreLeanArgs = ["--tstack=400000"]
-
-[[lean_lib]]
-name = "ImportedEthLibYamux"
-srcDir = "lean/Imports/ethlib-yamux"
-roots = ["EthLib"]
-globs = ["EthLib.Networking.Libp2p.Yamux", "EthLib.Base.ByteOrder"]
