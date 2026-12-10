@@ -60,6 +60,16 @@ theorem loads_ready {base : BitVec 64} {s : State}
     Memory.readSized, State.writeReg, State.writeReg64, State.advancePC, State.readReg64,
     RegFile.read, RegFile.write, BitVec.add_assoc]
 
+/-- Replay through the first store from entry assumptions alone. -/
+theorem replay_loads_and_first_store {base : BitVec 64} {s : State}
+    (running : s.status = .Running) (loaded : HasImage base s.mem) (pc : s.pc = base)
+    (r0 : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (r1 : s.mem.canRead (s.readReg64 .x1) 8 = true)
+    (r2 : s.mem.canRead (s.readReg64 .x2) 8 = true)
+    (r3 : s.mem.canRead (s.readReg64 .x3) 8 = true) :
+    Retires (program base) 5 s (executePrefix base s 5) := by
+  exact replayPrefix (by decide) (loads_ready running loaded pc r0 r1 r2 r3)
+
 /-- A store outside the 56-byte code image leaves it available for fetch.
 Adapted from asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
 theorem preserveImage {base pointer : BitVec 64} {m : Memory}
