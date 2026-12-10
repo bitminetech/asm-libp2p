@@ -393,4 +393,31 @@ theorem LocalReplay.patch {base peer : Address} {byte : BitVec 8} {safe : Addres
   | done _ => exact .done _
   | next step locality rest ih => exact (locality peer byte allowed).trans ih
 
+theorem applyPeerWrites_append (s : Machine) (a b : List (Address × BitVec 8)) :
+    applyPeerWrites s (a ++ b) = applyPeerWrites (applyPeerWrites s a) b := by
+  simp [applyPeerWrites, List.foldl_append]
+
+/-- Each instruction remains local after every finite prefix of permitted peer writes. -/
+inductive ClosedReplay (base : Address) (safe : Address → Prop) : Machine → List Observation → Machine → Prop
+  | done (s : Machine) : ClosedReplay base safe s [] s
+  | next {s t u : Machine} {event : Observation} {events : List Observation}
+      (step : ∀ writes, (∀ w ∈ writes, safe w.1) →
+        Replay base (applyPeerWrites s writes) [event] (applyPeerWrites t writes))
+      (rest : ClosedReplay base safe t events u) : ClosedReplay base safe s (event :: events) u
+
+theorem ClosedReplay.prefix {base : Address} {safe : Address → Prop} {s t : Machine}
+    {events : List Observation} (run : ClosedReplay base safe s events t)
+    (writes : List (Address × BitVec 8)) (allowed : ∀ w ∈ writes, safe w.1) :
+    ClosedReplay base safe (applyPeerWrites s writes) events (applyPeerWrites t writes) := by
+  induction run with
+  | done _ => exact .done _
+  | next step rest ih =>
+    apply ClosedReplay.next ?_ ih
+    intro later permitted
+    have both : ∀ w ∈ writes ++ later, safe w.1 := by
+      intro w member
+      simp only [List.mem_append] at member
+      exact member.elim (allowed w) (permitted w)
+    simpa only [applyPeerWrites_append] using step (writes ++ later) both
+
 end Libp2p.VarintLength.RISCV64
