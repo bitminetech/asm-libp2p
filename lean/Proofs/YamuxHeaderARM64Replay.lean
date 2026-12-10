@@ -41,6 +41,10 @@ theorem replayPrefix {base : BitVec 64} {s : State} {n : Nat}
     apply Retires.snoc previous
     simpa [executePrefix, List.getElem?_eq_getElem boundI] using step
 
+theorem executePrefix_complete (base : BitVec 64) (s : State) :
+    executePrefix base s 14 = executeCall base s := by
+  rfl
+
 /-- A store outside the 56-byte code image leaves it available for fetch.
 Adapted from asm-discv5@9ae6457308711f096d360a57705fbfb555f45f87. -/
 theorem preserveImage {base pointer : BitVec 64} {m : Memory}
