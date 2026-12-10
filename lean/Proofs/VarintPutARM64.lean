@@ -43,4 +43,48 @@ theorem first_step (base : BitVec 64) (s : State)
   rw [entry]
   simpa [instructions] using fetch_instruction loaded ⟨0, by decide⟩
 
+/-- The pair store initializes the complete fixed byte field to zero. -/
+theorem eval_zero_output (base : BitVec 64) (s : State)
+    (first : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (second : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true) :
+    (program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) s =
+      (s.setMem ((s.mem.write64 (s.readReg64 .x1 + 8) 0).write64
+        (s.readReg64 .x1 + 8 + 8#64) 0)).advancePC := by
+  change (if !(s.mem.canWrite _ 8 && s.mem.canWrite _ 8) then _ else _) = _
+  dsimp only
+  rw [first, second]
+  rfl
+
+theorem zero_output_step (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (site : s.pc = base + 4#64)
+    (first : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (second : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true) :
+    Step (program base) s
+      ((s.setMem ((s.mem.write64 (s.readReg64 .x1 + 8) 0).write64
+        (s.readReg64 .x1 + 8 + 8#64) 0)).advancePC) := by
+  rw [← eval_zero_output base s first second]
+  apply Step.exec running
+  rw [site]
+  simpa [instructions] using fetch_instruction loaded ⟨1, by decide⟩
+
+theorem eval_continuation_bit (base : BitVec 64) (s : State) :
+    (program base).evalInst (.logicalImm .W64 .ORR .x0 .x2 128) s =
+      (s.writeReg64 .x0 (s.readReg64 .x2 ||| 128)).advancePC := by
+  rfl
+
+theorem eval_shift_value (base : BitVec 64) (s : State) :
+    (program base).evalInst (.bitfield .W64 .UBFM .x2 .x2 7 63) s =
+      (s.writeReg64 .x2 (s.readReg64 .x2 >>> 7)).advancePC := by
+  rfl
+
+theorem eval_store_byte (base : BitVec 64) (s : State) (source : Reg)
+    (writable : s.mem.canWrite (s.readReg64 .x3) 1 = true) :
+    (program base).evalInst (.str .B8 source (.PostIndex .x3 1)) s =
+      ((s.setMem (s.mem.write8 (s.readReg64 .x3)
+        ((s.readReg64 source).truncate 8))).writeReg64 .x3 (s.readReg64 .x3 + 1)).advancePC := by
+  change (if !s.mem.canWrite (s.readReg64 .x3) 1 then _ else _) = _
+  rw [writable]
+  rfl
+
 end Libp2p.VarintPut.ARM64
