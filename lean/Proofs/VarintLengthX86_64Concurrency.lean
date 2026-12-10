@@ -102,4 +102,56 @@ theorem neutral_mem (s : Cpu) (m : Mem) (inst : Instr) (running : s.ms = none)
   all_goals split <;> simp_all
   all_goals split <;> rfl
 
+/-- Each listed instruction commutes with a peer write outside its data footprint. -/
+theorem step_peer {s t : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch s t a b) (running : s.ms = none)
+    (inst : Instr) (leaf : inst ∈ instructions)
+    (noRead : ∀ addr count, (observe s inst).read = some (addr, count) →
+      ∀ j, j < count → addr + BitVec.ofNat 64 j ≠ a)
+    (noWrite : ∀ addr count, (observe s inst).write = some (addr, count) →
+      ∀ j, j < count → a ≠ addr + BitVec.ofNat 64 j) :
+    RelatedPatch (step inst s) (step inst t) a b := by
+  let m := t.mem
+  have clean : t = {s with mem := m} := related.1
+  have memory : ReadEq m (s.mem.write a b) := related.2
+  rw [clean]
+  by_cases load : inst = ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩
+  · subst inst
+    have input : m.readSize .q s.regs.rdi = s.mem.readSize .q s.regs.rdi := by
+      apply may_readN
+      intro j bound
+      have obs : (observe s ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩).read = some (s.regs.rdi, 8) := by
+        simp [observe, Ea.addr, Ea.offset, Regs.get]
+      rw [memory, Mem.read_write_ne _ _ _ _ (noRead _ _ obs j bound)]
+    rw [load_mem_change s m running input]
+    have same := load_effect s running
+    exact ⟨rfl, by change ReadEq m ((step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s).mem.write a b); rw [same.2.2.1]; exact memory⟩
+  by_cases ret : inst = ⟨.ret, 1⟩
+  · subst inst
+    have slot : m.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+      apply may_readN
+      intro j bound
+      rw [memory, Mem.read_write_ne _ _ _ _ (noRead _ _ rfl j bound)]
+    rw [return_mem_change s m running slot]
+    have same : (step ⟨.ret, 1⟩ s).mem = s.mem := by
+      simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.readMem, Cpu.setReg, Regs.get, Cpu.halt]
+      split <;> rfl
+    exact ⟨rfl, by change ReadEq m ((step ⟨.ret, 1⟩ s).mem.write a b); rw [same]; exact memory⟩
+  by_cases store : inst = ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩
+  · subst inst
+    rw [store_state s running, store_state {s with mem := m} running]
+    have obs : (observe s ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩).write = some (s.regs.rsi, 8) := by
+      simp [observe, Ea.addr, Ea.offset, Regs.get]
+    exact ⟨rfl, writeN_commute memory _ _ _ (noWrite _ _ obs)⟩
+  have neutral : (observe s inst).read = none ∧ (observe s inst).write = none := by
+    simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+    rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first
+    | contradiction
+    | exact ⟨rfl, rfl⟩
+  rw [neutral_mem s m inst running leaf neutral]
+  have sameMem : (step inst s).mem = s.mem := by
+    have h := congrArg Cpu.mem (neutral_mem s s.mem inst running leaf neutral)
+    exact h
+  exact ⟨rfl, by change ReadEq m ((step inst s).mem.write a b); rw [sameMem]; exact memory⟩
+
 end Libp2p.VarintLength.X86_64
