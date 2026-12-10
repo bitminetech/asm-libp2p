@@ -109,7 +109,8 @@ with tempfile.TemporaryDirectory(prefix='libp2p-preliminary-') as temp:
         'Libp2p.VarintLength.reference_eq_lengthAux',
         'Libp2p.VarintLength.ARM64.write64_commute', 'Libp2p.VarintLength.ARM64.read64_write64_disjoint',
         'Libp2p.VarintLength.ARM64.writes_commute', 'Libp2p.VarintLength.ARM64.read64_writes_disjoint',
-        'Libp2p.VarintLength.ARM64.retires_patch', 'Libp2p.VarintLength.ARM64.retires_insert_peer'], text=True)
+        'Libp2p.VarintLength.ARM64.retires_patch', 'Libp2p.VarintLength.ARM64.retires_insert_peer',
+        'Libp2p.VarintLength.ARM64.retires_schedule'], text=True)
     paths = []
     for name in re.findall(r'^DEPENDENCY ([A-Za-z0-9_.]+)$', result, re.M):
         if name in ('Proofs.VarintLengthARM64', 'Proofs.VarintLengthARM64Concurrency', 'Proofs.VarintLengthARM64Equal'):
