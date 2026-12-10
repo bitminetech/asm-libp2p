@@ -1,4 +1,5 @@
 import Models.VarintLengthX86_64
+import Proofs.VarintLength
 import Std.Tactic.BVDecide
 
 namespace Libp2p.VarintLength.X86_64
@@ -135,5 +136,174 @@ theorem iteration_effect (s : Cpu) (running : s.ms = none)
       jumped.1, back, jumped.2.2.1, incremented.2.2.1, shifted.2.2.1,
       branch.2.2.1, compared.2.2.1, jumped.2.2.2]
   simp
+
+/-- The return path writes the count, clears status and executes the return. -/
+def finish (s : Cpu) : Cpu :=
+  [⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩, ⟨.jcc .b 9, 2⟩,
+   ⟨.mov .q (.mem { base := some .rsi }) (.reg .rax), 3⟩,
+   ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩, ⟨.ret, 1⟩].foldl
+     (fun state instruction => step instruction state) s
+
+theorem finish_effect (s : Cpu) (running : s.ms = none)
+    (done : s.regs.rdx.toNat < 128)
+    (exitTarget : canonical (s.rip + 18#64) = true)
+    (returnTarget : canonical ((s.mem.writeSize .q s.regs.rsi s.regs.rax).readSize .q s.regs.rsp) = true) :
+    let t := finish s
+    t.mem = s.mem.writeSize .q s.regs.rsi s.regs.rax ∧
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = (s.mem.writeSize .q s.regs.rsi s.regs.rax).readSize .q s.regs.rsp ∧ t.ms = none := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+      a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have branchTarget : canonical (a.rip + 11#64) = true := by
+    simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 branchTarget
+  have flagTrue : a.flags.cf = true := by simp [compared.2.2.2.2, done]
+  simp only [flagTrue, if_true] at branch
+  let b := step ⟨.jcc .b 9, 2⟩ a
+  change b.rip = a.rip + 11#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have stored := store_effect b branch.2.2.2
+  let c := step ⟨.mov .q (.mem { base := some .rsi }) (.reg .rax), 3⟩ b
+  change c.mem = b.mem.writeSize .q b.regs.rsi b.regs.rax ∧ c.rip = b.rip + 3#64 ∧
+      c.regs = b.regs ∧ c.ms = none at stored
+  have zeroed := zero_effect c stored.2.2.2
+  let d := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ c
+  change d.regs = { c.regs with rax := 0 } ∧ d.rip = c.rip + 2#64 ∧
+      d.mem = c.mem ∧ d.ms = none at zeroed
+  have target : canonical (d.mem.readSize .q d.regs.rsp) = true := by
+    simpa [zeroed.1, zeroed.2.2.1, stored.1, stored.2.2.1, branch.2.1,
+      branch.2.2.1, compared.1, compared.2.2.1] using returnTarget
+  have returned := return_effect d zeroed.2.2.2 target
+  change (step ⟨.ret, 1⟩ d).mem = _ ∧ _
+  rw [returned.2.1, returned.2.2.1, returned.1, returned.2.2.2,
+      zeroed.1, zeroed.2.2.1, stored.1, stored.2.2.1,
+      branch.2.1, branch.2.2.1, compared.1, compared.2.2.1]
+  simp
+
+/-- The output write leaves the stack return address unchanged. A later ABI
+    refinement must derive this from byte separation and valid address ranges. -/
+def StableReturn (s : Cpu) : Prop :=
+  ∀ value, (s.mem.writeSize .q s.regs.rsi value).readSize .q s.regs.rsp =
+    s.mem.readSize .q s.regs.rsp
+
+def runLoop : Nat → Cpu → Option Cpu
+  | 0, _ => none
+  | fuel + 1, s =>
+    if s.regs.rdx.toNat < 128 then some (finish s)
+    else runLoop fuel (iteration s)
+
+theorem runLoop_effect (fuel : Nat) (s : Cpu) (positive : 0 < fuel)
+    (bound : s.regs.rdx.toNat < 128 ^ fuel) (running : s.ms = none)
+    (loopTarget : canonical s.rip = true)
+    (exitTarget : canonical (s.rip + 18#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (stable : StableReturn s) :
+    ∃ final, runLoop fuel s = some final ∧
+      final.mem = s.mem.writeSize .q s.regs.rsi
+        (s.regs.rax + BitVec.ofNat 64 (lengthAux s.regs.rdx.toNat fuel - 1)) ∧
+      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+  induction fuel generalizing s with
+  | zero => omega
+  | succ fuel ih =>
+    by_cases done : s.regs.rdx.toNat < 128
+    · have ret : canonical ((s.mem.writeSize .q s.regs.rsi s.regs.rax).readSize .q s.regs.rsp) = true := by
+        rw [stable]
+        exact returnTarget
+      have effect := finish_effect s running done exitTarget ret
+      refine ⟨finish s, ?_, ?_⟩
+      · simp [runLoop, done]
+      · rw [stable] at effect
+        simpa only [lengthAux, done, if_true, Nat.sub_self, BitVec.add_zero] using effect
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      have effect := iteration_effect s running more loopTarget exitTarget
+      have reduced : (iteration s).regs.rdx.toNat = s.regs.rdx.toNat / 128 := by
+        rw [effect.1]
+        simp [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+      have fuelPositive : 0 < fuel := by
+        cases fuel with
+        | zero => simp at bound; omega
+        | succ n => omega
+      have smaller : (iteration s).regs.rdx.toNat < 128 ^ fuel := by
+        rw [reduced]
+        apply (Nat.div_lt_iff_lt_mul (by decide : 0 < 128)).2
+        simpa [Nat.pow_succ, Nat.mul_comm] using bound
+      have stableNext : StableReturn (iteration s) := by
+        simpa [StableReturn, effect.1, effect.2.2.1] using stable
+      have loopNext : canonical (iteration s).rip = true := by simpa [effect.2.1] using loopTarget
+      have exitNext : canonical ((iteration s).rip + 18#64) = true := by simpa [effect.2.1] using exitTarget
+      have returnNext : canonical ((iteration s).mem.readSize .q (iteration s).regs.rsp) = true := by
+        simpa [effect.1, effect.2.2.1] using returnTarget
+      obtain ⟨final, run, output, status, stack, pc, state⟩ :=
+        ih (iteration s) fuelPositive smaller effect.2.2.2 loopNext exitNext returnNext stableNext
+      refine ⟨final, ?_, ?_⟩
+      · simpa [runLoop, done] using run
+      · refine ⟨?_, status, ?_, ?_, state⟩
+        · rw [output, reduced, effect.1, effect.2.2.1]
+          simp only [lengthAux, done, if_false]
+          have pos := lengthAux_pos fuel (s.regs.rdx.toNat / 128) fuelPositive
+          have arith : 1 + lengthAux (s.regs.rdx.toNat / 128) fuel - 1 =
+              1 + (lengthAux (s.regs.rdx.toNat / 128) fuel - 1) := by omega
+          rw [arith, BitVec.ofNat_add]
+          simp [BitVec.add_assoc]
+        · simpa [effect.1] using stack
+        · simpa [effect.1, effect.2.2.1] using pc
+
+/-- Executes the decoded entry load and initialization, then the loop. -/
+def invoke (s : Cpu) : Option Cpu :=
+  runLoop 10 (step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩
+    (step ⟨.mov .q (.reg .rdx) (.mem { base := some .rdi }), 3⟩ s))
+
+/-- Instruction-evaluation refinement to EthLib for all 64-bit inputs. Fetch,
+    byte-separation derivation, and final artifact identity remain separate. -/
+theorem invoke_effect (s : Cpu) (running : s.ms = none)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (stable : StableReturn s) :
+    ∃ final, invoke s = some final ∧
+      final.mem = s.mem.writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)))) ∧
+      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+  unfold invoke
+  let a := step ⟨.mov .q (.reg .rdx) (.mem { base := some .rdi }), 3⟩ s
+  have loaded := load_effect s running
+  change a.regs = { s.regs with rdx := s.mem.readSize .q s.regs.rdi } ∧
+      a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at loaded
+  have initialized := initialize_effect a loaded.2.2.2
+  let initial := step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩ a
+  change initial.regs = { a.regs with rax := 1 } ∧ initial.rip = a.rip + 5#64 ∧
+      initial.mem = a.mem ∧ initial.ms = none at initialized
+  have stableInitial : StableReturn initial := by
+    simpa [StableReturn, initialized.1, initialized.2.2.1, loaded.1, loaded.2.2.1] using stable
+  have loopInitial : canonical initial.rip = true := by
+    simpa [initialized.2.1, loaded.2.1, BitVec.add_assoc] using loopTarget
+  have exitInitial : canonical (initial.rip + 18#64) = true := by
+    simpa [initialized.2.1, loaded.2.1, BitVec.add_assoc] using exitTarget
+  have returnInitial : canonical (initial.mem.readSize .q initial.regs.rsp) = true := by
+    simpa [initialized.1, initialized.2.2.1, loaded.1, loaded.2.2.1] using returnTarget
+  have bound : initial.regs.rdx.toNat < 128 ^ 10 := by
+    have range := initial.regs.rdx.isLt
+    omega
+  obtain ⟨final, run, output, status, stack, pc, state⟩ :=
+    runLoop_effect 10 initial (by decide) bound initialized.2.2.2 loopInitial exitInitial returnInitial stableInitial
+  refine ⟨final, run, ?_, status, ?_, ?_, state⟩
+  · rw [output, initialized.1, initialized.2.2.1, loaded.1, loaded.2.2.1]
+    simp only
+    rw [reference_eq_lengthAux]
+    have nonzero := lengthAux_pos 10 (s.mem.readSize .q s.regs.rdi).toNat (by decide)
+    change s.mem.writeSize .q s.regs.rsi
+      (BitVec.ofNat 64 1 + BitVec.ofNat 64 (lengthAux (s.mem.readSize .q s.regs.rdi).toNat 10 - 1)) =
+      s.mem.writeSize .q s.regs.rsi (BitVec.ofNat 64 (lengthAux (s.mem.readSize .q s.regs.rdi).toNat 10))
+    rw [← BitVec.ofNat_add]
+    have arith : 1 + (lengthAux (s.mem.readSize .q s.regs.rdi).toNat 10 - 1) =
+        lengthAux (s.mem.readSize .q s.regs.rdi).toNat 10 := by omega
+    rw [arith]
+  · simpa [initialized.1, loaded.1] using stack
+  · simpa [initialized.1, initialized.2.2.1, loaded.1, loaded.2.2.1] using pc
 
 end Libp2p.VarintLength.X86_64
