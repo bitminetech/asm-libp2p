@@ -90,4 +90,65 @@ theorem patchWord_view_outside (p : Placement) (s : Machine) (physical value que
   intro i hi
   exact apart i (List.mem_range.mp hi)
 
+/-- Observe an encoded byte after the terminal length-word store. -/
+theorem patchOutput_view_index (p : Placement) (s : Machine) (address out : Address)
+    (bytes : List (BitVec 8)) (i : Nat) (inside : i < bytes.length)
+    (injective : ∀ j k, j < bytes.length → k < bytes.length → j ≠ k →
+      p.physical (address + BitVec.ofNat 64 j) ≠ p.physical (address + BitVec.ofNat 64 k))
+    (apart : ∀ j, j < 8 → p.physical out + BitVec.ofNat 64 j ≠
+      p.physical (address + BitVec.ofNat 64 i)) :
+    (p.view (patchWord (patchBytes p s address bytes) (p.physical out)
+      (BitVec.ofNat 64 bytes.length))).byteAt (address + BitVec.ofNat 64 i) = bytes[i] := by
+  rw [patchWord_view_outside p _ _ _ _ apart]
+  exact patchBytes_view_index p s address bytes i inside injective
+
+theorem actual_trace_virtual_bytes {p : Placement} {s : Machine} {base input out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inPtr : s.regs.get? .x10 = some input) (outPtr : s.regs.get? .x11 = some out)
+    (link : s.regs.get? .x1 = some target) (readable : ∃ r ∈ inputs, Span r input 8)
+    (inAligned : input.toNat % 8 = 0) (first : Span output (out + 8#64) 8)
+    (firstAligned : (out + 8#64).toNat % 8 = 0) (second : Span output (out + 16#64) 8)
+    (secondAligned : (out + 16#64).toNat % 8 = 0)
+    (byteInside : ∀ i, i ≤ 9 → output.Contains (out + 8#64 + BitVec.ofNat 64 i))
+    (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1)
+    (returnOutside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ target)
+    (injective : ∀ j k, j < 10 → k < 10 → j ≠ k →
+      p.physical (out + 8#64 + BitVec.ofNat 64 j) ≠ p.physical (out + 8#64 + BitVec.ofNat 64 k))
+    (apart : ∀ i, i < 10 → ∀ j, j < 8 → p.physical out + BitVec.ofNat 64 j ≠
+      p.physical (out + 8#64 + BitVec.ofNat 64 i)) :
+    let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
+    ∃ trace final, trace.length ≤ 67 ∧ FirstReturn base target s trace final ∧ Frame p output s final ∧
+      final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (patchWord (patchBytes p cleared (out + 8#64) bytes) (p.physical out)
+        (BitVec.ofNat 64 bytes.length)).mem ∧
+      ∀ i, (inside : i < bytes.length) →
+        (p.view final).byteAt (out + 8#64 + BitVec.ofNat 64 i) = bytes[i] := by
+  obtain ⟨trace, final, bound, replay, frame, ret, status, mem⟩ :=
+    actual_trace_reference boundary valid loaded even pc inPtr outPtr link readable inAligned first firstAligned
+      second secondAligned byteInside lengthInside alignedOut alignedReturn returnOutside
+  refine ⟨trace, final, bound, replay, frame, ret, status, mem, ?_⟩
+  intro i hi
+  have boundBytes := Libp2p.VarintPut.reference_length_le (UInt64.ofBitVec (mappedBytes (p.view s) input 8))
+  have hi10 : i < 10 := by simpa using (show i < 10 by simp only [List.length_map] at hi; omega)
+  have inj : ∀ j k, j < ((Libp2p.VarintPut.reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))).map UInt8.toBitVec).length →
+      k < ((Libp2p.VarintPut.reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8))).map UInt8.toBitVec).length → j ≠ k →
+      p.physical (out + 8#64 + BitVec.ofNat 64 j) ≠ p.physical (out + 8#64 + BitVec.ofNat 64 k) := by
+    intro j k hj hk hne
+    simp only [List.length_map] at hj hk
+    exact injective j k (by omega) (by omega) hne
+  change (p.view final).byteAt _ = _
+  have viewed := patchOutput_view_index p
+    (patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0)
+    (out + 8#64) out _ i hi inj (apart i hi10)
+  change (p.view final).byteAt _ = _
+  unfold Placement.view at viewed ⊢
+  simp only at viewed ⊢
+  rw [mem]
+  exact viewed
+
 end Libp2p.VarintPut.RISCV64

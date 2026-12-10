@@ -1,5 +1,5 @@
 import Proofs.VarintPutARM64Concurrency
-import Proofs.VarintPutRISCV64Replay
+import Proofs.VarintPutRISCV64Output
 import Proofs.VarintPutX86_64
 
 #print axioms Libp2p.VarintPut.machineBytes_eq_reference
@@ -61,3 +61,6 @@ import Proofs.VarintPutX86_64
 
 #print axioms Libp2p.VarintPut.ARM64.actual_observed_reference
 #print axioms Libp2p.VarintPut.ARM64.actual_scheduled_reference
+
+#print axioms Libp2p.VarintPut.RISCV64.patchOutput_view_index
+#print axioms Libp2p.VarintPut.RISCV64.actual_trace_virtual_bytes
