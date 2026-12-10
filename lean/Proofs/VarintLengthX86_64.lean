@@ -743,6 +743,35 @@ theorem invoke_preserved (s final : Cpu) (run : invoke s = some final)
     second.2.2.2 loop exit ret stableInitial
   simpa [Preserved, second.1, first.1] using result
 
+/-- The complete architectural trace depends only on public addresses and the input value. -/
+def callTrace (base : Val) (s : Cpu) : List Observation :=
+  [⟨base, 3, some (s.regs.rdi, 8), none⟩, ⟨base + 3, 5, none, none⟩] ++
+  (List.replicate (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)) - 1)
+    (iterationTrace base)).flatten ++ finishTrace base s.regs.rsi s.regs.rsp
+
+theorem invoke_trace (base : Val) (s final : Cpu) (run : invoke s = some final)
+    (loaded : ImageLoaded base s.mem) (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    Retires base s (callTrace base s) final := by
+  let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
+  let initial := step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩ a
+  have first := load_effect s running
+  change a.regs = _ ∧ a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at first
+  have second := initialize_effect a first.2.2.2
+  change initial.regs = _ ∧ initial.rip = a.rip + 5#64 ∧ initial.mem = a.mem ∧ initial.ms = none at second
+  have live : ImageLoaded base initial.mem := by simpa [second.2.2.1, first.2.2.1] using loaded
+  have pc : initial.rip = base + 8#64 := by simp [second.2.1, first.2.1, entry, BitVec.add_assoc]
+  have loop : canonical initial.rip = true := by simpa [second.2.1, first.2.1, BitVec.add_assoc] using loopTarget
+  have exit : canonical (initial.rip + 18#64) = true := by simpa [second.2.1, first.2.1, BitVec.add_assoc] using exitTarget
+  have separate : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ initial.regs.rsi + BitVec.ofNat 64 j := by
+    simpa [second.1, first.1] using apart
+  have tail := runLoop_trace base 10 initial final (show runLoop 10 initial = some final from run)
+    live second.2.2.2 pc loop exit separate
+  have joined := (enter_trace base s loaded running entry).append tail
+  simpa [callTrace, reference_eq_lengthAux, second.1, first.1, List.append_assoc] using joined
+
 /-- The x86 invocation theorem with byte-disjoint output and return word. -/
 theorem invoke_effect_disjoint (s : Cpu) (running : s.ms = none)
     (loopTarget : canonical (s.rip + 8#64) = true)
@@ -825,6 +854,7 @@ theorem invoke_refinement_trace (base : Val) (s : Cpu) (loaded : ImageLoaded bas
     (codeSeparate : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
     (returnOutside : (s.mem.readSize .q s.regs.rsp - base).toNat ∉ offsets) :
     ∃ final trace, trace.length ≤ 52 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace final ∧
+      Retires base s (callTrace base s) final ∧
       final.mem = s.mem.writeSize .q s.regs.rsi
         (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)))) ∧
       final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧ Preserved final.regs s.regs ∧
@@ -835,6 +865,16 @@ theorem invoke_refinement_trace (base : Val) (s : Cpu) (loaded : ImageLoaded bas
     (stableReturn_of_disjoint s returnSeparate)
   obtain ⟨n, bound, steps⟩ := invoke_steps base s final run loaded running entry loopTarget exitTarget codeSeparate
   obtain ⟨trace, length, replay⟩ := steps.toReplay returnOutside ret
-  exact ⟨final, trace, by omega, replay, output, status, stack, preserved, ret, fault⟩
+  have exactTrace := invoke_trace base s final run loaded running entry loopTarget exitTarget codeSeparate
+  exact ⟨final, trace, by omega, replay, exactTrace, output, status, stack, preserved, ret, fault⟩
+
+/-- Equal public input and addresses induce the same complete architectural trace. -/
+theorem callTrace_public (base : Val) (s t : Cpu)
+    (input : s.regs.rdi = t.regs.rdi) (output : s.regs.rsi = t.regs.rsi)
+    (stack : s.regs.rsp = t.regs.rsp)
+    (value : s.mem.readSize .q s.regs.rdi = t.mem.readSize .q t.regs.rdi) :
+    callTrace base s = callTrace base t := by
+  unfold callTrace
+  rw [value, input, output, stack]
 
 end Libp2p.VarintLength.X86_64
