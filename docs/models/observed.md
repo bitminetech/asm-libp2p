@@ -11,7 +11,7 @@ wire format](../reference/identify.md#function-libp2p_observed).
 - [Reference adapter](../../lean/Reference/Observed.lean).
   `Libp2p.Observed.wire_eq_toBytes` equates the ABI field encoding to
   `Multiformats.Multiaddr.toBytes` for IPv4 and IPv6 over TCP and QUIC v1.
-- [Source provenance and licensing](../../verification/observed/LEANP2P-PIN.md).
+- [Source provenance and licensing](../../verification/observed/lean/Imports/LEANP2P-PIN.md).
   The adapter uses an unchanged dependency closure from
   `etheorem/leanp2p@f7ea7f1969a086f0ff0e77dc05e269d08cc42043`.
   [The compatibility builder](../../verification/observed/compile_reference.py)

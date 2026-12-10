@@ -376,12 +376,12 @@ LOCAL_FUNCTION libp2p_gs_proposal
     lea     435b(%rip), %rax
     cmp     %rdx, %rcx
     jae     1f
-    lea     437b(%rip), %rax
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %rax
     test    %rcx, %rcx
     jnz     1f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      1f
-    lea     438b(%rip), %rax
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %rax
 1:  ret
 END_FUNCTION libp2p_gs_proposal
 
@@ -695,19 +695,19 @@ LOCAL_FUNCTION libp2p_stream_ms
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
     je      50f
     lea     S_MS_STATE(%rbx), %rdi
-    lea     437b(%rip), %rsi
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %rsi
     mov     $15, %edx
     call    libp2p_ms_is
-    lea     437b(%rip), %r12
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %r12
     test    %rax, %rax
     jnz     41f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      50f
     lea     S_MS_STATE(%rbx), %rdi
-    lea     438b(%rip), %rsi
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %rsi
     mov     $15, %edx
     call    libp2p_ms_is
-    lea     438b(%rip), %r12
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %r12
     test    %rax, %rax
     jz      50f
 41: mov     %rbx, %rdi                      /* gossipsub: echo the version */
@@ -1118,14 +1118,14 @@ LOCAL_FUNCTION libp2p_identify
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      40f
     mov     $3, %esi
-    lea     438b(%rip), %rdx
+    lea     .Llibp2p_ms_meshsub_v13(%rip), %rdx
     mov     $14, %ecx
     call    libp2p_pb_bytes
     mov     %rax, %rdi
 40: cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
     je      41f
     mov     $3, %esi
-    lea     437b(%rip), %rdx
+    lea     .Llibp2p_ms_meshsub_v12(%rip), %rdx
     mov     $14, %ecx
     call    libp2p_pb_bytes
     mov     %rax, %rdi

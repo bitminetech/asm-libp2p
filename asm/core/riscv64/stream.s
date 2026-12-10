@@ -382,7 +382,7 @@ LOCAL_FUNCTION libp2p_gs_proposal
     lla     a0, 437b
     bnez    t0, 1f
     beqz    t2, 1f
-    lla     a0, 438b
+    lla     a0, .Llibp2p_ms_meshsub_v13
 1:  ret
 END_FUNCTION libp2p_gs_proposal
 
@@ -689,10 +689,10 @@ LOCAL_FUNCTION libp2p_stream_ms
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V13
     beqz    t0, 50f
     addi    a0, s1, S_MS_STATE
-    lla     a1, 438b
+    lla     a1, .Llibp2p_ms_meshsub_v13
     li      a2, 15
     call    libp2p_ms_is
-    lla     s3, 438b
+    lla     s3, .Llibp2p_ms_meshsub_v13
     beqz    a0, 50f
 41: mv      a0, s1                          # gossipsub: echo the version
     mv      a1, s3
@@ -1103,7 +1103,7 @@ LOCAL_FUNCTION libp2p_identify
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V13
     beqz    t0, 40f
     li      a1, 3
-    lla     a2, 438b
+    lla     a2, .Llibp2p_ms_meshsub_v13
     li      a3, 14
     call    libp2p_pb_bytes
 40: CFG     t0, LIBP2P_CFG_GOSSIPSUB_V12

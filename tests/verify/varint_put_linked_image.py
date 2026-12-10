@@ -26,7 +26,9 @@ def expected_image(isa):
                     for word in re.findall(r'0x[0-9a-fA-F]+', match.group(1)))
 
 
-def linked_address(runner, target, size, nm, symbol=SYMBOL):
+def linked_address(runner, target, size, nm, symbol=None):
+    if symbol is None:
+        symbol = SYMBOL
     if target.startswith('macos-'):
         linkmap = runner.with_suffix('.map').read_text()
         objects = {int(index): path for index, path in re.findall(r'^\[\s*(\d+)\]\s+(.+)$', linkmap, re.M)}

@@ -512,3 +512,9 @@ END_FUNCTION libp2p_alloc_slot
 .include "mux.s"
 .include "gossip.s"
 .include "quic.s"
+
+/* Protocol literals after the executable core preserve the verified distance
+ * between the Mplex header and its direct varint writer calls. */
+.Llibp2p_ms_meshsub_v13:
+    .ascii  "/meshsub/1.3.0\n"
+    .p2align 2
