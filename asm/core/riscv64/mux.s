@@ -333,7 +333,7 @@ END_FUNCTION libp2p_yamux_stream
  * s1 conn, s2 p, s3 n, s4 header bytes, s5 taken, s6 the first varint.
  */
 LOCAL_FUNCTION libp2p_mplex_feed
-    ENTER   0
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -356,7 +356,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     sd      s4, C_MX_HLEN(s1)
     addi    a0, s1, C_MX_HDR
     add     a1, a0, s4
-    call    libp2p_varint_get
+    VARINT_GET
     li      t0, NONE
     beq     a1, t0, 80f
     beqz    a1, 2b
@@ -365,7 +365,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     add     a0, a0, a1
     addi    a1, s1, C_MX_HDR
     add     a1, a1, s4
-    call    libp2p_varint_get
+    VARINT_GET
     li      t0, NONE
     beq     a1, t0, 80f
     beqz    a1, 2b
@@ -378,7 +378,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
 80: mv      a0, s1
     call    libp2p_mux_error
 8:  mv      a0, s5
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
 
 /*

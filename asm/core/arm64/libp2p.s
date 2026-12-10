@@ -512,6 +512,7 @@ END_FUNCTION libp2p_alloc_slot
 .include "mux.s"
 .include "gossip.s"
 .include "quic.s"
+.include "varint-get.s"
 
 /* Protocol literals after the executable core preserve the verified distance
  * between the Mplex header and its direct varint writer calls. */
