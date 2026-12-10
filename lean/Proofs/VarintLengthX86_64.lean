@@ -237,6 +237,40 @@ theorem finish_effect (s : Cpu) (running : s.ms = none)
       branch.2.1, branch.2.2.1, compared.1, compared.2.2.1]
   simp
 
+/-- The return path preserves all registers other than the status and stack pointer. -/
+theorem finish_regs (s : Cpu) (running : s.ms = none)
+    (done : s.regs.rdx.toNat < 128)
+    (exitTarget : canonical (s.rip + 18#64) = true)
+    (returnTarget : canonical ((s.mem.writeSize .q s.regs.rsi s.regs.rax).readSize .q s.regs.rsp) = true) :
+    (finish s).regs = { s.regs with rax := 0, rsp := s.regs.rsp + 8 } := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  let a := step ⟨.bin .cmp .q (.reg .rdx) (.imm 128), 7⟩ s
+  have compared := compare_effect s running
+  change a.regs = s.regs ∧ a.rip = s.rip + 7#64 ∧ a.mem = s.mem ∧ a.ms = none ∧
+      a.flags.cf = decide (s.regs.rdx.toNat < 128) at compared
+  have branchTarget : canonical (a.rip + 11#64) = true := by
+    simpa [compared.2.1, BitVec.add_assoc] using exitTarget
+  have branch := branch_effect a compared.2.2.2.1 branchTarget
+  have flagTrue : a.flags.cf = true := by simp [compared.2.2.2.2, done]
+  simp only [flagTrue, if_true] at branch
+  let b := step ⟨.jcc .b 9, 2⟩ a
+  change b.rip = a.rip + 11#64 ∧ b.regs = a.regs ∧ b.mem = a.mem ∧ b.ms = none at branch
+  have stored := store_effect b branch.2.2.2
+  let c := step ⟨.mov .q (.mem { base := some .rsi }) (.reg .rax), 3⟩ b
+  change c.mem = b.mem.writeSize .q b.regs.rsi b.regs.rax ∧ c.rip = b.rip + 3#64 ∧
+      c.regs = b.regs ∧ c.ms = none at stored
+  have zeroed := zero_effect c stored.2.2.2
+  let d := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ c
+  change d.regs = { c.regs with rax := 0 } ∧ d.rip = c.rip + 2#64 ∧
+      d.mem = c.mem ∧ d.ms = none at zeroed
+  have target : canonical (d.mem.readSize .q d.regs.rsp) = true := by
+    simpa [zeroed.1, zeroed.2.2.1, stored.1, stored.2.2.1, branch.2.1,
+      branch.2.2.1, compared.1, compared.2.2.1] using returnTarget
+  have returned := return_effect d zeroed.2.2.2 target
+  change (step ⟨.ret, 1⟩ d).regs = _
+  rw [returned.2.2.1, zeroed.1, stored.2.2.1, branch.2.1, compared.1]
+
 /-- The output write leaves the stack return address unchanged. A later ABI
     refinement must derive this from byte separation and valid address ranges. -/
 def StableReturn (s : Cpu) : Prop :=
@@ -421,6 +455,40 @@ theorem runLoop_effect (fuel : Nat) (s : Cpu) (positive : 0 < fuel)
         · simpa [effect.1] using stack
         · simpa [effect.1, effect.2.2.1] using pc
 
+/-- Registers preserved by both the System V and Windows x86-64 ABIs. -/
+def Preserved (a b : Regs) : Prop :=
+  a.rbx = b.rbx ∧ a.rbp = b.rbp ∧ a.r12 = b.r12 ∧ a.r13 = b.r13 ∧
+  a.r14 = b.r14 ∧ a.r15 = b.r15 ∧ a.rdi = b.rdi ∧ a.rsi = b.rsi
+
+/-- Every successful loop preserves the nonvolatile registers. -/
+theorem runLoop_preserved (fuel : Nat) (s final : Cpu)
+    (run : runLoop fuel s = some final) (running : s.ms = none)
+    (loopTarget : canonical s.rip = true)
+    (exitTarget : canonical (s.rip + 18#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (stable : StableReturn s) : Preserved final.regs s.regs := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : s.regs.rdx.toNat < 128
+    · have eq : finish s = final := by simpa [runLoop, done] using run
+      have target : canonical ((s.mem.writeSize .q s.regs.rsi s.regs.rax).readSize .q s.regs.rsp) = true := by
+        rw [stable]
+        exact returnTarget
+      have regs := finish_regs s running done exitTarget target
+      rw [← eq, regs]
+      simp [Preserved]
+    · have more : 128 ≤ s.regs.rdx.toNat := by omega
+      have effect := iteration_effect s running more loopTarget exitTarget
+      have nextRun : runLoop fuel (iteration s) = some final := by simpa [runLoop, done] using run
+      have nextLoop : canonical (iteration s).rip = true := by simpa [effect.2.1] using loopTarget
+      have nextExit : canonical ((iteration s).rip + 18#64) = true := by simpa [effect.2.1] using exitTarget
+      have nextReturn : canonical ((iteration s).mem.readSize .q (iteration s).regs.rsp) = true := by
+        simpa [effect.1, effect.2.2.1] using returnTarget
+      have nextStable : StableReturn (iteration s) := by simpa [StableReturn, effect.1, effect.2.2.1] using stable
+      have result := ih (iteration s) nextRun effect.2.2.2 nextLoop nextExit nextReturn nextStable
+      simpa [Preserved, effect.1] using result
+
 /-- Executes the decoded entry load and initialization, then the loop. -/
 def invoke (s : Cpu) : Option Cpu :=
   runLoop 10 (step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩
@@ -474,6 +542,27 @@ theorem invoke_effect (s : Cpu) (running : s.ms = none)
     rw [arith]
   · simpa [initialized.1, loaded.1] using stack
   · simpa [initialized.1, initialized.2.2.1, loaded.1, loaded.2.2.1] using pc
+
+/-- The successful invocation preserves the nonvolatile register set. -/
+theorem invoke_preserved (s final : Cpu) (run : invoke s = some final)
+    (running : s.ms = none)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (stable : StableReturn s) : Preserved final.regs s.regs := by
+  let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
+  let initial := step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩ a
+  have first := load_effect s running
+  change a.regs = _ ∧ a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at first
+  have second := initialize_effect a first.2.2.2
+  change initial.regs = _ ∧ initial.rip = a.rip + 5#64 ∧ initial.mem = a.mem ∧ initial.ms = none at second
+  have loop : canonical initial.rip = true := by simpa [second.2.1, first.2.1, BitVec.add_assoc] using loopTarget
+  have exit : canonical (initial.rip + 18#64) = true := by simpa [second.2.1, first.2.1, BitVec.add_assoc] using exitTarget
+  have ret : canonical (initial.mem.readSize .q initial.regs.rsp) = true := by simpa [second.1, second.2.2.1, first.1, first.2.2.1] using returnTarget
+  have stableInitial : StableReturn initial := by simpa [StableReturn, second.1, second.2.2.1, first.1, first.2.2.1] using stable
+  have result := runLoop_preserved 10 initial final (show runLoop 10 initial = some final from run)
+    second.2.2.2 loop exit ret stableInitial
+  simpa [Preserved, second.1, first.1] using result
 
 /-- The x86 invocation theorem with byte-disjoint output and return word. -/
 theorem invoke_effect_disjoint (s : Cpu) (running : s.ms = none)
@@ -559,11 +648,14 @@ theorem invoke_refinement_trace (base : Val) (s : Cpu) (loaded : ImageLoaded bas
     ∃ final trace, trace.length ≤ 52 ∧ Replay base (s.mem.readSize .q s.regs.rsp) s trace final ∧
       final.mem = s.mem.writeSize .q s.regs.rsi
         (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)))) ∧
-      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧ Preserved final.regs s.regs ∧
       final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
-  obtain ⟨final, n, bound, steps, output, status, stack, ret, fault⟩ :=
-    invoke_refinement base s loaded running entry loopTarget exitTarget returnTarget returnSeparate codeSeparate
+  obtain ⟨final, run, output, status, stack, ret, fault⟩ :=
+    invoke_effect_disjoint s running loopTarget exitTarget returnTarget returnSeparate
+  have preserved := invoke_preserved s final run running loopTarget exitTarget returnTarget
+    (stableReturn_of_disjoint s returnSeparate)
+  obtain ⟨n, bound, steps⟩ := invoke_steps base s final run loaded running entry loopTarget exitTarget codeSeparate
   obtain ⟨trace, length, replay⟩ := steps.toReplay returnOutside ret
-  exact ⟨final, trace, by omega, replay, output, status, stack, ret, fault⟩
+  exact ⟨final, trace, by omega, replay, output, status, stack, preserved, ret, fault⟩
 
 end Libp2p.VarintLength.X86_64
