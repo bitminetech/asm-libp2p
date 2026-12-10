@@ -488,4 +488,45 @@ theorem invoke_effect_disjoint (s : Cpu) (running : s.ms = none)
       final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none :=
   invoke_effect s running loopTarget exitTarget returnTarget (stableReturn_of_disjoint s disjoint)
 
+/-- Any successful invocation is a bounded sequence of fetched model steps. -/
+theorem invoke_steps (base : Val) (s final : Cpu) (run : invoke s = some final)
+    (loaded : ImageLoaded base s.mem) (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (apart : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    ∃ n, n ≤ 52 ∧ Runs base n s final := by
+  let a := step ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi}), 3⟩ s
+  let initial := step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩ a
+  have first := load_effect s running
+  change a.regs = _ ∧ a.rip = s.rip + 3#64 ∧ a.mem = s.mem ∧ a.ms = none at first
+  have second := initialize_effect a first.2.2.2
+  change initial.regs = _ ∧ initial.rip = a.rip + 5#64 ∧ initial.mem = a.mem ∧ initial.ms = none at second
+  have live : ImageLoaded base initial.mem := by simpa [second.2.2.1, first.2.2.1] using loaded
+  have pc : initial.rip = base + 8#64 := by simp [second.2.1, first.2.1, entry, BitVec.add_assoc]
+  have loop : canonical initial.rip = true := by simpa [second.2.1, first.2.1, BitVec.add_assoc] using loopTarget
+  have exit : canonical (initial.rip + 18#64) = true := by simpa [second.2.1, first.2.1, BitVec.add_assoc] using exitTarget
+  have separate : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ initial.regs.rsi + BitVec.ofNat 64 j := by
+    simpa [second.1, first.1] using apart
+  obtain ⟨n, bound, tail⟩ := runLoop_steps base 10 initial final (show runLoop 10 initial = some final from run)
+    live second.2.2.2 pc loop exit separate
+  exact ⟨2 + n, by omega, (enter_steps base s loaded running entry).append tail⟩
+
+/-- Complete fetched instruction refinement to the pinned EthLib reference. -/
+theorem invoke_refinement (base : Val) (s : Cpu) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (entry : s.rip = base)
+    (loopTarget : canonical (s.rip + 8#64) = true)
+    (exitTarget : canonical (s.rip + 26#64) = true)
+    (returnTarget : canonical (s.mem.readSize .q s.regs.rsp) = true)
+    (returnSeparate : ReturnDisjoint s)
+    (codeSeparate : ∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    ∃ final n, n ≤ 52 ∧ Runs base n s final ∧
+      final.mem = s.mem.writeSize .q s.regs.rsi
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)))) ∧
+      final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+  obtain ⟨final, run, output, status, stack, ret, fault⟩ :=
+    invoke_effect_disjoint s running loopTarget exitTarget returnTarget returnSeparate
+  obtain ⟨n, bound, steps⟩ := invoke_steps base s final run loaded running entry loopTarget exitTarget codeSeparate
+  exact ⟨final, n, bound, steps, output, status, stack, ret, fault⟩
+
 end Libp2p.VarintLength.X86_64
