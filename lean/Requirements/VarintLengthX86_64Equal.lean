@@ -27,7 +27,8 @@ def Run (base : Val) (s final : Cpu) : Prop := Retires base s (callTrace base s)
 def value (s : Cpu) : Nat := reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
 
 def ReferenceClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧
-  final.mem = s.mem.writeSize .q s.regs.rsi (BitVec.ofNat 64 (value s)) ∧ final.regs.rax = 0
+  final.mem = s.mem.writeSize .q s.regs.rsi (BitVec.ofNat 64 (value s)) ∧
+  final.mem.readSize .q s.regs.rsi = BitVec.ofNat 64 (value s) ∧ final.regs.rax = 0
 
 def ABIClaim : Prop := ∀ base s, Entry base s → ∃ final, Run base s final ∧ Preserved final.regs s.regs ∧
   final.regs.rsp = s.regs.rsp + 8 ∧ final.rip = s.mem.readSize .q s.regs.rsp ∧ final.ms = none
