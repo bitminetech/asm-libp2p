@@ -104,4 +104,55 @@ theorem step_frame (s : Cpu) (k : Nat) (bound : k < 13) (running : s.ms = none) 
     rw [effect.1, effect.2.2.1]
     simp
 
+theorem prefix_frame {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip = base)
+    (k : Nat) (bound : k < 14) :
+    (executePrefix s k).regs.r8 = s.regs.r8 ∧ ∀ a,
+      (∀ i, i < 12 → a ≠ s.regs.r8 + BitVec.ofNat 64 i) →
+      (executePrefix s k).mem.read a = s.mem.read a := by
+  induction k with
+  | zero => exact ⟨rfl, fun _ _ => rfl⟩
+  | succ k ih =>
+    have prior := ih (by omega)
+    have runningK := (all_ready running pc k (by omega)).1
+    have current := step_frame (executePrefix s k) k (by omega) runningK
+    simp only [executePrefix]
+    refine ⟨current.1.trans prior.1, ?_⟩
+    intro a outside
+    have before : ∀ i, i < 12 → a ≠ (executePrefix s k).regs.r8 + BitVec.ofNat 64 i := by
+      simpa [prior.1] using outside
+    exact (current.2 a before).trans (prior.2 a outside)
+
+theorem site_bounds (site : Fin 14) (j : Nat) (inside : j < instructions[site.val]!.len) :
+    offsets[site.val]! + j < image.length := by
+  obtain ⟨i, bound⟩ := site
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨
+      i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst i <;>
+    simp [instructions, offsets, image] at inside ⊢ <;> omega
+
+theorem prefix_image {base : Val} {s : Cpu} (running : s.ms = none) (pc : s.rip = base)
+    (loaded : ImageLoaded base s.mem)
+    (apart : ∀ i, i < 12 → ∀ j, j < image.length →
+      s.regs.r8 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (k : Nat) (bound : k < 14) : ImageLoaded base (executePrefix s k).mem := by
+  intro site
+  have frame := (prefix_frame running pc k bound).2
+  have bytes : codeBytes (executePrefix s k).mem (sitePC base site) instructions[site.val]!.len =
+      codeBytes s.mem (sitePC base site) instructions[site.val]!.len := by
+    unfold codeBytes
+    apply List.map_congr_left
+    intro j member
+    have inside : j < instructions[site.val]!.len := by simpa using member
+    have codeBound := site_bounds site j inside
+    have outside : ∀ i, i < 12 → sitePC base site + BitVec.ofNat 64 j ≠
+        s.regs.r8 + BitVec.ofNat 64 i := by
+      intro i hi equal
+      apply apart i hi (offsets[site.val]! + j) codeBound
+      have e := equal.symm
+      change s.regs.r8 + BitVec.ofNat 64 i =
+        (base + BitVec.ofNat 64 offsets[site.val]!) + BitVec.ofNat 64 j at e
+      simpa [BitVec.add_assoc, ← BitVec.ofNat_add] using e
+    rw [frame _ outside]
+  exact bytes.trans (loaded site)
+
 end Libp2p.YamuxHeader.X86_64
