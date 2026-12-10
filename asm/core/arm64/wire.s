@@ -200,27 +200,32 @@ END_FUNCTION libp2p_pb_bytes
     PB_PAIR_CALL \off, libp2p_pb_varint
 .endm
 
-/* Pack the existing scalar caller values into disjoint u64 buffers.
- * For lengths within 19 bytes of UINT64_MAX, subtracting 128 leaves the
- * length varint at 10 bytes and makes room for the header. Add it back
- * modulo 2^64 to preserve the original scalar result for all words. */
-LOCAL_FUNCTION libp2p_pb_size_values
-    ENTER   32
-    adds    xzr, x1, #20
-    cset    x20, cs
-    sub     x1, x1, x20, lsl #7
-    stp     x0, x1, [sp, #96]
-    add     x0, sp, #96
-    add     x1, sp, #104
-    add     x2, sp, #112
+/* Store the scalar operands in aligned caller slots and pass their addresses.
+ * GossipSub uses modular length arithmetic. Subtract 128 when n > UINT64_MAX-20:
+ * the varint width stays 10, the checked call succeeds, and adding back 128 gives
+ * the original modular result. Identify sends FIN without data on size failure. */
+.macro PB_SIZE_CALL off, out, wrap, failure=0
+    .if \wrap
+    cmn     x1, #20
+    cset    x3, cs
+    lsl     x3, x3, #7
+    sub     x1, x1, x3
+    str     x3, [sp, #(\out + 8)]
+    .endif
+    stp     x0, x1, [sp, #\off]
+    add     x0, sp, #\off
+    add     x1, sp, #(\off + 8)
+    add     x2, sp, #\out
     bl      libp2p_pb_size
-    ldr     x0, [sp, #112]
-    add     x0, x0, x20, lsl #7
-    LEAVE   32
-END_FUNCTION libp2p_pb_size_values
-
-/* Keep the existing wire-helper extent for the verified Mplex calls. */
-    .org libp2p_pb_size_values + 120
+    .if !\wrap
+    cbnz    x0, \failure
+    .endif
+    ldr     x0, [sp, #\out]
+    .if \wrap
+    ldr     x3, [sp, #(\out + 8)]
+    add     x0, x0, x3
+    .endif
+.endm
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
@@ -243,8 +248,8 @@ LOCAL_FUNCTION libp2p_key_proto
 END_FUNCTION libp2p_key_proto
 
 /* Keep the already-proved Mplex-to-writer call displacements fixed after
- * replacing the scalar protobuf helper and expanding this caller. */
-.space 112
+ * moving protobuf size calls into their callers. */
+.space 96
 
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
