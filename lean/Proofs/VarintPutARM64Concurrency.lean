@@ -454,4 +454,69 @@ theorem retires_schedule {base : BitVec 64} {s t : State} {events : List Access}
           have combined := peers_before first firstCode firstData all
           simpa [List.flatten_cons, applyStateWrites_append] using combined
 
+/-- Lift a decoded, granted image site to an observed retirement event. -/
+theorem observedAt {base : BitVec 64} {s : State} (i : Fin image.length)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (address : s.pc = base + BitVec.ofNat 64 (4 * i.val))
+    (grant : accessGranted s (instructions[i.val]'(by exact i.isLt))) :
+    ObservedStep (program base) s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s)
+      (observe s (instructions[i.val]'(by exact i.isLt))) := by
+  apply ObservedStep.exec running
+  · rw [address]
+    exact fetch_instruction loaded i
+  · exact List.getElem_mem (by exact i.isLt)
+  · exact grant
+
+theorem enter_retires (base : BitVec 64) (s : State)
+    (loaded : HasImage base s.mem) (running : s.status = .Running) (entry : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 .x1 + 8) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 .x1 + 8 + 8#64) 8 = true)
+    (loadedAfter : HasImage base ((s.mem.write64 (s.readReg64 .x1 + 8) 0).write64
+      (s.readReg64 .x1 + 8 + 8#64) 0)) :
+    ∃ trace, trace.length = 3 ∧ Retires (program base) trace s (enter base s) := by
+  let one := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
+  let two := (program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one
+  let three := (program base).evalInst (.addSubImm .W64 .ADD .x3 .x1 8 false) two
+  have oneEq : one = (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC :=
+    eval_load_input base s readable
+  have onePC : one.pc = base + 4#64 := by
+    rw [oneEq]
+    change s.pc + 4#64 = _
+    rw [entry]
+  have oneMem : one.mem = s.mem := by rw [oneEq]; rfl
+  have oneRun : one.status = .Running := by rw [oneEq]; exact running
+  have oneOutput : one.readReg64 .x1 = s.readReg64 .x1 := by
+    rw [oneEq]
+    rfl
+  have firstGrant : one.mem.canWrite (one.readReg64 .x1 + 8) 8 = true := by rwa [oneMem, oneOutput]
+  have secondGrant : one.mem.canWrite (one.readReg64 .x1 + 8 + 8#64) 8 = true := by rwa [oneMem, oneOutput]
+  have twoEq := eval_zero_output base one firstGrant secondGrant
+  have twoPC : two.pc = base + 8#64 := by
+    change ((program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one).pc = _
+    rw [twoEq]
+    change one.pc + 4#64 = _
+    rw [onePC, BitVec.add_assoc]
+    rfl
+  have twoMem : two.mem = (s.mem.write64 (s.readReg64 .x1 + 8) 0).write64 (s.readReg64 .x1 + 8 + 8#64) 0 := by
+    change ((program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one).mem = _
+    rw [twoEq]
+    change (one.mem.write64 (one.readReg64 .x1 + 8) 0).write64 (one.readReg64 .x1 + 8 + 8#64) 0 = _
+    rw [oneMem, oneOutput]
+  have twoRun : two.status = .Running := by
+    change ((program base).evalInst (.stp .W64 .xzr .xzr (.Offset .x1 8)) one).status = _
+    rw [twoEq]
+    exact oneRun
+  have step0 : ObservedStep (program base) s one (observe s (.ldr .W64 .X64 false .x2 (.Offset .x0 0))) := by
+    apply observedAt ⟨0, by decide⟩ loaded running (by simpa using entry)
+    simpa [instructions, accessGranted, evalAddrMode] using readable
+  have step1 : ObservedStep (program base) one two (observe one (.stp .W64 .xzr .xzr (.Offset .x1 8))) := by
+    apply observedAt ⟨1, by decide⟩ (by rwa [oneMem]) oneRun (by simpa using onePC)
+    simpa [instructions, accessGranted, evalAddrMode] using And.intro firstGrant secondGrant
+  have step2 : ObservedStep (program base) two three (observe two (.addSubImm .W64 .ADD .x3 .x1 8 false)) := by
+    apply observedAt ⟨2, by decide⟩ (by rwa [twoMem]) twoRun (by simpa using twoPC)
+    trivial
+  change ∃ trace, trace.length = 3 ∧ Retires (program base) trace s three
+  exact ⟨_, rfl, .next step0 (.next step1 (.next step2 (.done _)))⟩
+
 end Libp2p.VarintPut.ARM64
