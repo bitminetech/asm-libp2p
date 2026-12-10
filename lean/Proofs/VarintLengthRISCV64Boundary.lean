@@ -112,6 +112,29 @@ structure Boundary (p : Placement) (initial : Machine) (base : Address)
   distinctOutput : ∀ a b, output.Contains a → output.Contains b →
     p.physical a = p.physical b → a = b
 
+/-- The real eight-byte Sail store preserves the same RAM mapping frame. -/
+theorem Frame.patchWord {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (a word : Address) (inside : Span output a 8) :
+    Frame p output s (patchWord t (p.physical a) word) := by
+  have go (indices : List Nat) (valid : ∀ i ∈ indices, i < 8) (state : Machine)
+      (current : Frame p output s state) :
+      Frame p output s (indices.foldl (fun m i => patchByte m (p.physical a + BitVec.ofNat 64 i)
+        ((word >>> (8 * i)).setWidth 8)) state) := by
+    induction indices generalizing state with
+    | nil => exact current
+    | cons i rest ih =>
+      have bound : i < 8 := valid i (by simp)
+      have inOutput := inside i bound
+      have physical := boundary.contiguousOutput a inside i bound
+      have next : Frame p output s (patchByte state (p.physical a + BitVec.ofNat 64 i)
+          ((word >>> (8 * i)).setWidth 8)) := by
+        rw [← physical]
+        exact current.patch (a + BitVec.ofNat 64 i) _ inOutput (boundary.ordinaryOutput _ inOutput)
+      exact ih (fun j member => valid j (by simp [member])) _ next
+  unfold Libp2p.VarintLength.RISCV64.patchWord
+  exact go (List.range 8) (by intro i member; simpa using member) t frame
+
 theorem Frame.image_preserved {p : Placement} {s t : Machine} {base : Address}
     {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
     (frame : Frame p output s t) (loaded : ImageMapped (p.view s) base) :
