@@ -165,4 +165,20 @@ theorem Replay.patch_of_locality {base peer : Address} {byte : BitVec 8}
       .next site member pc fetched decoded retired (.done _)
     exact (locality _ _ _ step).trans ih
 
+/-- Register and PC updates commute with physical peer RAM writes. -/
+theorem put_patch_commute (s : Machine) (peer : Address) (byte : BitVec 8)
+    (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r) :
+    put (patchByte s peer byte) r v = patchByte (put s r v) peer byte := rfl
+
+theorem prepared_patch_commute (base : Address) (site : Fin 10) (s : Machine)
+    (peer : Address) (byte : BitVec 8) :
+    prepared base site (patchByte s peer byte) = patchByte (prepared base site s) peer byte := by
+  simp only [prepared, put_patch_commute]
+
+theorem writeAdvanced_patch_commute (base : Address) (site : Fin 10) (s : Machine)
+    (peer : Address) (byte : BitVec 8) (r : LeanRV64D.Register) (v : LeanRV64D.RegisterType r) :
+    writeAdvanced base site (patchByte s peer byte) r v =
+      patchByte (writeAdvanced base site s r v) peer byte := by
+  simp only [writeAdvanced, prepared_patch_commute, put_patch_commute]
+
 end Libp2p.VarintLength.RISCV64
