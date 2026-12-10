@@ -601,14 +601,17 @@ LOCAL_FUNCTION libp2p_shell_event
     ret
 END_FUNCTION libp2p_shell_event
 
-/* libp2p_shell_room(events) -> the bytes left in the event list. A leaf. */
+/* libp2p_shell_room(events, &room): saturating room from the three header words. */
 LOCAL_FUNCTION libp2p_shell_room
     UNWIND_END_PROLOGUE
+    xor     %ecx, %ecx
     mov     LIBP2P_BL_SIZE(%rdi), %rax
     sub     LIBP2P_BL_OFFSET(%rdi), %rax
-    xor     %ecx, %ecx
+    cmovb   %rcx, %rax
     sub     LIBP2P_BL_COUNT(%rdi), %rax
     cmovb   %rcx, %rax
+    mov     %rax, (%rsi)
+    mov     %rcx, %rax
     ret
 END_FUNCTION libp2p_shell_room
 
@@ -888,7 +891,9 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     mov     %rdx, %r12
     mov     LIBP2P_SH_UDP(%rbx,%r12,8), %r13
 1:  mov     %rbp, %rdi
+    lea     L_SA(%rsp), %rsi
     call    libp2p_shell_room
+    mov     L_SA(%rsp), %rax
     cmp     $(LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE), %rax
     jb      9f
     mov     LIBP2P_BL_OFFSET(%rbp), %r14
@@ -1296,7 +1301,9 @@ FUNCTION libp2p_shell_wait
 82: testq   $(OS_POLLIN | OS_POLLHUP | OS_POLLERR), L_S1(%rsp)
     jz      89f
     mov     %rbp, %rdi                      /* read into a RECEIVED event */
+    lea     L_SA(%rsp), %rsi
     call    libp2p_shell_room
+    mov     L_SA(%rsp), %rax
     sub     $(LIBP2P_EV_DATA + 8), %rax
     jbe     89f
     mov     $LIBP2P_RECEIVE_MAX, %ecx
@@ -1380,7 +1387,9 @@ LOCAL_FUNCTION libp2p_shell_accept
     inc     %r14
     jmp     1b
 2:  mov     %rbp, %rdi
+    lea     L_SA(%rsp), %rsi
     call    libp2p_shell_room
+    mov     L_SA(%rsp), %rax
     cmp     $LIBP2P_EV_ACCEPTED_SIZE, %rax
     jb      9f
     movq    $128, L_SALEN(%rsp)
@@ -1471,6 +1480,11 @@ LOCAL_FUNCTION libp2p_shell_poll_set
     xor     %eax, %eax
     ret
 END_FUNCTION libp2p_shell_poll_set
+.ifdef LIBP2P_TEST_SHELL_ROOM
+    .globl _libp2p_shell_room_probe
+    .set _libp2p_shell_room_probe, libp2p_shell_room
+.endif
+
 .ifdef LIBP2P_TEST_SHELL_POLL_SET
     .globl _libp2p_shell_poll_set_probe
     .set _libp2p_shell_poll_set_probe, libp2p_shell_poll_set

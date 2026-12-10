@@ -529,17 +529,22 @@ LOCAL_FUNCTION libp2p_shell_event
 9:  SLEAVE  0
 END_FUNCTION libp2p_shell_event
 
-/* libp2p_shell_room(events) -> the bytes left in the event list. A leaf. */
+/* libp2p_shell_room(events, &room): saturating room from the three header words. */
 LOCAL_FUNCTION libp2p_shell_room
     UNWIND_END_PROLOGUE
     ld      t0, LIBP2P_BL_SIZE(a0)
     ld      t1, LIBP2P_BL_OFFSET(a0)
     ld      t2, LIBP2P_BL_COUNT(a0)
+    sltu    t3, t0, t1
     sub     t0, t0, t1
+    sltu    t1, t0, t2
+    or      t3, t3, t1
+    addi    t3, t3, -1
+    sub     t0, t0, t2
+    and     t0, t0, t3
+    sd      t0, 0(a1)
     li      a0, 0
-    bltu    t0, t2, 1f
-    sub     a0, t0, t2
-1:  ret
+    ret
 END_FUNCTION libp2p_shell_room
 
 /* libp2p_shell_conn_event(events, kind, handle, value): an event with a connection handle and a value (error or count). */
@@ -823,7 +828,9 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     add     t0, t0, t1
     ld      s4, 0(t0)
 1:  mv      a0, s2
+    addi    a1, sp, FL
     call    libp2p_shell_room
+    ld      a0, FL(sp)
     li      t0, (LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE)
     bltu    a0, t0, 9f
     ld      t0, LIBP2P_BL_OFFSET(s2)
@@ -1276,7 +1283,9 @@ FUNCTION libp2p_shell_wait
 82: andi    t0, s8, (OS_POLLIN | OS_POLLHUP | OS_POLLERR)
     beqz    t0, 89f
     mv      a0, s2                          # read into a RECEIVED event
+    addi    a1, sp, FL
     call    libp2p_shell_room
+    ld      a0, FL(sp)
     li      t0, (LIBP2P_EV_DATA + 8)
     bgeu    t0, a0, 89f
     sub     s9, a0, t0
@@ -1364,7 +1373,9 @@ LOCAL_FUNCTION libp2p_shell_accept
     addi    s5, s5, 1
     j       1b
 2:  mv      a0, s2
+    addi    a1, sp, FL
     call    libp2p_shell_room
+    ld      a0, FL(sp)
     li      t0, LIBP2P_EV_ACCEPTED_SIZE
     bltu    a0, t0, 9f
     li      t0, 128
@@ -1470,6 +1481,11 @@ LOCAL_FUNCTION libp2p_shell_poll_set
     li      a0, 0
     ret
 END_FUNCTION libp2p_shell_poll_set
+.ifdef LIBP2P_TEST_SHELL_ROOM
+    .globl libp2p_shell_room_probe
+    .set libp2p_shell_room_probe, libp2p_shell_room
+.endif
+
 .ifdef LIBP2P_TEST_SHELL_POLL_SET
     .globl libp2p_shell_poll_set_probe
     .set libp2p_shell_poll_set_probe, libp2p_shell_poll_set

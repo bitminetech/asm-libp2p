@@ -473,7 +473,39 @@ static void check_shell_poll_set(void) {
     puts("FUNCTION libp2p_shell_poll_set PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_room_probe(const uint64_t *events, uint64_t *room);
+
+static void check_shell_room(void) {
+    static const uint64_t cases[][4] = {
+        {24, 24, 0, 0},
+        {80, 24, 0, 56},
+        {80, 24, 40, 16},
+        {80, 24, 56, 0},
+        {80, 24, 57, 0},
+        {80, 81, 0, 0},
+        {80, UINT64_MAX, 32, 0},
+        {80, 24, UINT64_MAX, 0},
+        {UINT64_MAX, UINT64_MAX - 8, 16, 0},
+        {UINT64_MAX, UINT64_MAX - 16, 8, 8},
+        {0, 0, 0, 0}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        uint64_t header[3];
+        uint64_t output[] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};
+        memcpy(header, cases[i], sizeof header);
+        if (libp2p_shell_room_probe(header, &output[1]) || output[1] != cases[i][3] ||
+            output[0] != UINT64_MAX || output[2] != UINT64_MAX ||
+            memcmp(header, cases[i], sizeof header))
+            fail("shell room value or frame");
+    }
+    puts("FUNCTION libp2p_shell_room PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--room-only") == 0) {
+        check_shell_room();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--poll-set-only") == 0) {
         check_shell_poll_set();
         return 0;
@@ -488,10 +520,11 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--room-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
+    check_shell_room();
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

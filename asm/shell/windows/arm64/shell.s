@@ -656,15 +656,18 @@ LOCAL_FUNCTION libp2p_shell_event
 9:  SLEAVE  0
 END_FUNCTION libp2p_shell_event
 
-/* libp2p_shell_room(events) -> the bytes left in the event list. A leaf. */
+/* libp2p_shell_room(events, &room): saturating room from the three header words. */
 LOCAL_FUNCTION libp2p_shell_room
     UNWIND_END_PROLOGUE
     ldr     x9, [x0, #LIBP2P_BL_SIZE]
     ldr     x10, [x0, #LIBP2P_BL_OFFSET]
     ldr     x11, [x0, #LIBP2P_BL_COUNT]
-    sub     x9, x9, x10
-    subs    x0, x9, x11
-    csel    x0, xzr, x0, lo
+    subs    x9, x9, x10
+    csel    x9, xzr, x9, lo
+    subs    x9, x9, x11
+    csel    x9, xzr, x9, lo
+    str     x9, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_shell_room
 
@@ -937,7 +940,9 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     add     x9, x19, #LIBP2P_SH_UDP
     ldr     x22, [x9, x21, lsl #3]
 1:  mov     x0, x20
+    add     x1, sp, #96
     bl      libp2p_shell_room
+    ldr     x0, [sp, #96]
     mov     x9, #(LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE)
     cmp     x0, x9
     b.lo    9f
@@ -1380,7 +1385,9 @@ FUNCTION libp2p_shell_wait
     tst     x26, x9
     b.eq    89f
     mov     x0, x20                         /* read into a RECEIVED event */
+    add     x1, sp, #96
     bl      libp2p_shell_room
+    ldr     x0, [sp, #96]
     subs    x27, x0, #(LIBP2P_EV_DATA + 8)
     b.ls    89f
     mov     x9, #LIBP2P_RECEIVE_MAX
@@ -1467,7 +1474,9 @@ LOCAL_FUNCTION libp2p_shell_accept
     add     x23, x23, #1
     b       1b
 2:  mov     x0, x20
+    add     x1, sp, #96
     bl      libp2p_shell_room
+    ldr     x0, [sp, #96]
     cmp     x0, #LIBP2P_EV_ACCEPTED_SIZE
     b.lo    9f
     mov     x9, #128
@@ -1564,6 +1573,11 @@ LOCAL_FUNCTION libp2p_shell_poll_set
     mov     x0, #0
     ret
 END_FUNCTION libp2p_shell_poll_set
+.ifdef LIBP2P_TEST_SHELL_ROOM
+    .globl libp2p_shell_room_probe
+    .set libp2p_shell_room_probe, libp2p_shell_room
+.endif
+
 .ifdef LIBP2P_TEST_SHELL_POLL_SET
     .globl libp2p_shell_poll_set_probe
     .set libp2p_shell_poll_set_probe, libp2p_shell_poll_set

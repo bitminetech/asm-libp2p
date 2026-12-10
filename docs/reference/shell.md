@@ -619,29 +619,46 @@ Gives the bytes left in an event list.
 ### Signature
 
 ```
-libp2p_shell_room(events) -> bytes
+libp2p_shell_room(events, room) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `events` | input | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
+| `events` | input | Three little-endian u64 header words of a [ByteList](node.md#type-bytelist) |
+| `room` | output | One little-endian u64 |
+
+### Caller must
+
+- Supply an eight-byte-aligned input with at least 24 readable bytes independently of its header values, and an eight-byte-aligned output with eight writable bytes. Both extents must fit without address wrap. The caller owns the output exclusively and keeps it separate from the input, executable code and any stack or return storage.
+- Keep the input header and return storage stable for the call. A peer may access independently permitted, disjoint bytes. A caller that uses the result to advance in an event list establishes the entire allocation extent, list layout and event invariants before that later use.
+- Treat the code, argument addresses and return target as public. Permit disclosure of the exact saturated room value through the caller-owned output. Keep other header information and event payloads under the caller's disclosure policy, including when choosing to invoke the query or using its result.
 
 ### Function does
 
-- Gives size - offset - count, or 0.
+- Read `size`, `offset` and `count` at offsets 0, 8 and 16. Write the nonnegative result of subtracting `offset` and then `count` from `size`. Each subtraction saturates at zero. An offset past size, a count past the remaining extent and an offset-plus-count overflow all produce zero. All three header words may contain arbitrary bits.
+- Return status zero for every call that meets the extent, permissions and ownership requirements. The room value describes header arithmetic. Its computation only requires the fixed header.
+
+### Function never
+
+- Read event payloads, access an address derived from header values, or write to the input or any bytes outside the output.
+- Invoke another function or an OS operation, retain either buffer, enqueue an action or change resource ownership.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+At most thirteen modeled instructions. The leaf uses zero private stack bytes. On x86-64, return consumes the existing eight-byte return slot.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_room`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the byte count, not a status.
-- Argument order: `events`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `events`, `room`.
+
+### Reference
+
+[Saturating room calculation](../../lean/Reference/ShellRoom.lean) and [model assumptions](../models/shell-room.md).
 
 ## Function `libp2p_shell_conn_event`
 
