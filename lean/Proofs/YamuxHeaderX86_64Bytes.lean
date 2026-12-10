@@ -208,4 +208,19 @@ theorem outputMemory_refines (s : Cpu) (running : s.ms = none) :
   obtain ⟨regs, _, memory, _⟩ := loadInputs_effect s running
   rw [outputMemory_expected, expectedBytes_eq_reference, memory, regs]
 
+/-- The candidate decoded x86 call returns zero and writes the EthLib bytes.
+Instruction fetch and section 8's complete baseline remain separate obligations. -/
+theorem invocation_refines (s : Cpu) (running : s.ms = none)
+    (target : canonical ((outputMemory s).readSize .q s.regs.rsp) = true) :
+    let t := executeCall s
+    t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+    t.rip = (outputMemory s).readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = writeBytes s.mem s.regs.r8
+      ((fromWords (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rsi))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdx))
+        (UInt64.ofBitVec (s.mem.readSize .q s.regs.rcx))).map UInt8.toBitVec) := by
+  obtain ⟨rax, rsp, rip, mem, status⟩ := executeCall_effect s running target
+  exact ⟨rax, rsp, rip, status, mem.trans (outputMemory_refines s running)⟩
+
 end Libp2p.YamuxHeader.X86_64
