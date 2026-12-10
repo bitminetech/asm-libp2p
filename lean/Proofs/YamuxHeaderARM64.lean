@@ -38,7 +38,39 @@ theorem eval_store_zero (base : BitVec 64) (s : State)
     (program base).evalInst (.str .B8 .xzr (.Offset .x4 0)) s =
       (s.setMem (s.mem.write8 (s.readReg64 .x4) 0)).advancePC := by
   change s.mem.canWrite (s.regs.read 4#5) 1 = true at writable
-  simp [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
-    AddrMode.baseReg, evalAddrMode, writable, Memory.writeSized, State.readReg64]
+  simp_all [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, Memory.writeSized, State.readReg64]
+
+theorem eval_store_type (base : BitVec 64) (s : State)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 1) 1 = true) :
+    (program base).evalInst (.str .B8 .x9 (.Offset .x4 1)) s =
+      (s.setMem (s.mem.write8 (s.readReg64 .x4 + 1) ((s.readReg64 .x9).truncate 8))).advancePC := by
+  change s.mem.canWrite (s.regs.read 4#5 + 1) 1 = true at writable
+  simp_all [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, Memory.writeSized, State.readReg64]
+
+theorem eval_store_flags (base : BitVec 64) (s : State)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 2) 2 = true) :
+    (program base).evalInst (.str .H16 .x10 (.Offset .x4 2)) s =
+      (s.setMem (s.mem.write16 (s.readReg64 .x4 + 2) ((s.readReg64 .x10).truncate 16))).advancePC := by
+  change s.mem.canWrite (s.regs.read 4#5 + 2) 2 = true at writable
+  simp_all [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, Memory.writeSized, State.readReg64]
+
+theorem eval_store_id (base : BitVec 64) (s : State)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 4) 4 = true) :
+    (program base).evalInst (.str .W32 .x11 (.Offset .x4 4)) s =
+      (s.setMem (s.mem.write32 (s.readReg64 .x4 + 4) ((s.readReg64 .x11).truncate 32))).advancePC := by
+  change s.mem.canWrite (s.regs.read 4#5 + 4) 4 = true at writable
+  simp_all [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, Memory.writeSized, State.readReg64]
+
+theorem eval_store_length (base : BitVec 64) (s : State)
+    (writable : s.mem.canWrite (s.readReg64 .x4 + 8) 4 = true) :
+    (program base).evalInst (.str .W32 .x12 (.Offset .x4 8)) s =
+      (s.setMem (s.mem.write32 (s.readReg64 .x4 + 8) ((s.readReg64 .x12).truncate 32))).advancePC := by
+  change s.mem.canWrite (s.regs.read 4#5 + 8) 4 = true at writable
+  simp_all [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, Memory.writeSized, State.readReg64]
 
 end Libp2p.YamuxHeader.ARM64
