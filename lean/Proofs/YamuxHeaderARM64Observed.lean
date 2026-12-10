@@ -565,4 +565,14 @@ def timingSafe : Instr → Bool
 
 theorem instructions_timingSafe : instructions.all timingSafe = true := by decide +kernel
 
+/-- Each observed retirement is a real step of the pinned ISA model. -/
+theorem ObservedRetires.toStepsN {p : Program} {s t : State} {events : List Access}
+    (run : ObservedRetires p events s t) :
+    Libp2p.VarintLength.ARM64.StepsN p events.length s t := by
+  induction run with
+  | done => exact .refl _
+  | next step rest ih =>
+    cases step with
+    | exec running fetched _ _ => exact .step (.exec running fetched) ih
+
 end Libp2p.YamuxHeader.ARM64
