@@ -93,4 +93,10 @@ structure DecodeProfile (m : Machine) : Prop where
   security : m.regs.get? .mseccfg = some 0
 
 
+/-- Scalar execution selected by the two compressed instructions. -/
+def expand : instruction → Option ExecutionResult
+  | .C_LI (imm, dst) => some (execute_C_LI imm dst)
+  | .C_JR src => some (execute_C_JR src)
+  | _ => none
+
 end Libp2p.YamuxHeader.RISCV64

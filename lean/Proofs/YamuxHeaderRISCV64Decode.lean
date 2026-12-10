@@ -104,4 +104,12 @@ theorem decode_image_profile (bytes : List (BitVec 8)) (m : Machine) (same : byt
     decodeAt bytes site.offset m = some (site.encoding.width, .ok site.instr m) :=
   decode_image bytes m same (zca_enabled m profile) (landing_pads_disabled m profile) member
 
+/-- Every decoded compressed site expands to the corresponding scalar instruction. -/
+theorem scalar_at {site : Site} (member : site ∈ sites) :
+    match site.encoding with
+    | .base _ => site.instr = site.scalar
+    | .compressed _ => expand site.instr = some (.ExecuteAs site.scalar) := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
 end Libp2p.YamuxHeader.RISCV64
