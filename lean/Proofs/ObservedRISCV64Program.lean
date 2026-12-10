@@ -5,7 +5,7 @@ namespace Libp2p.Observed.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-open Libp2p.VarintPut.RISCV64 (Machine executeScalar aligned_offset patchWord patchByte address_offset)
+open Libp2p.VarintPut.RISCV64 (Machine executeScalar aligned_offset patchWord patchByte address_offset applyPeerWrites)
 
 def location (index : Nat) (bounded : index < sites.length := by decide) : Fin sites.length := ⟨index, bounded⟩
 
@@ -37,7 +37,7 @@ theorem setup_arguments {p : Placement} {s t : Machine} {base address selector o
     (outReg : ArgumentReg.x12.read t = some out)
     (selectorSpan : ∃ region ∈ inputs, Span region selector 8)
     (selectorAligned : selector.toNat % 8 = 0) :
-    ∃ final, Replay base t (instructionsAt [0, 1, 2]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [0, 1, 2]) final ∧
       Moment p s output (sitePC base (location 3)) final ∧
       ArgumentReg.x11.read final = some address ∧ ArgumentReg.x10.read final = some out ∧
       ArgumentReg.x17.read final = some (mappedBytes (p.view s) selector 8) ∧ final.mem = t.mem := by
@@ -65,19 +65,19 @@ theorem setup_clears {p : Placement} {s t : Machine} {base out : Address}
     (outReg : ArgumentReg.x10.read t = some out)
     (span : ∀ off ∈ ([8, 16, 24] : List Nat), Span output (out + BitVec.ofNat 64 off) 8)
     (aligned : ∀ off ∈ ([8, 16, 24] : List Nat), (out + BitVec.ofNat 64 off).toNat % 8 = 0) :
-    ∃ final, Replay base t (instructionsAt [3, 4, 5]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [3, 4, 5]) final ∧
       Moment p s output (sitePC base (location 6)) final ∧
       Preserves t final [] ∧ final.mem = (clearMem p t out).mem := by
   have ⟨runA, stateA, memA, keepA⟩ := linear_store_word call (location 3) moment out 0 8 outReg
-    (span 8 (by simp)) (aligned 8 (by simp)) (.Regidx 0) rfl (fun after => execute_clear _ after 8)
+    (span 8 (by simp)) (aligned 8 (by simp)) (.Regidx 0) rfl (fun u after _ => execute_clear u after 8)
   have outA := preserve_at keepA .x10 (by simp) outReg
   have ⟨runB, stateB, memB, keepB⟩ := linear_store_word call (location 4)
     (on_boundary stateA (next_location base _ _ rfl)) out 0 16 outA
-    (span 16 (by simp)) (aligned 16 (by simp)) (.Regidx 0) rfl (fun after => execute_clear _ after 16)
+    (span 16 (by simp)) (aligned 16 (by simp)) (.Regidx 0) rfl (fun u after _ => execute_clear u after 16)
   have outB := preserve_at keepB .x10 (by simp) outA
   have ⟨runC, stateC, memC, keepC⟩ := linear_store_word call (location 5)
     (on_boundary stateB (next_location base _ _ rfl)) out 0 24 outB
-    (span 24 (by simp)) (aligned 24 (by simp)) (.Regidx 0) rfl (fun after => execute_clear _ after 24)
+    (span 24 (by simp)) (aligned 24 (by simp)) (.Regidx 0) rfl (fun u after _ => execute_clear u after 24)
   refine ⟨_, runA.append (runB.append runC), on_boundary stateC (next_location base _ _ rfl),
     keepA.trans (keepB.trans keepC), memC.trans ?_⟩
   apply Libp2p.VarintPut.RISCV64.patchWord_mem_congr
@@ -91,7 +91,7 @@ theorem setup_family {p : Placement} {s t : Machine} {base address out : Address
     (outReg : ArgumentReg.x10.read t = some out) (addrReg : ArgumentReg.x11.read t = some address)
     (span : ∃ region ∈ inputs, Span region address 8) (aligned : address.toNat % 8 = 0) :
     let family := mappedBytes (p.view s) address 8
-    ∃ final, Replay base t (instructionsAt [6, 7, 8, 9, 10]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [6, 7, 8, 9, 10]) final ∧
       Moment p s output (sitePC base (location 11)) final ∧
       ArgumentReg.x12.read final = some (out + 8#64) ∧ ArgumentReg.x13.read final = some family ∧
       ArgumentReg.x14.read final = some 4 ∧ ArgumentReg.x15.read final = some 4 ∧
@@ -134,7 +134,7 @@ theorem setup_choose_family {p : Placement} {s t : Machine} {base family : Addre
     (familyReg : ArgumentReg.x13.read t = some family) (sixReg : ArgumentReg.x16.read t = some 6)
     (tagReg : ArgumentReg.x14.read t = some 4) (countReg : ArgumentReg.x15.read t = some 4) :
     let ipv6 := family = 6#64
-    ∃ final, Replay base t (instructionsAt (if ipv6 then [11, 12, 13] else [11])) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt (if ipv6 then [11, 12, 13] else [11])) final ∧
       Moment p s output (sitePC base (location 14)) final ∧
       ArgumentReg.x14.read final = some (if ipv6 then 41 else 4) ∧
       ArgumentReg.x15.read final = some (if ipv6 then 16 else 4) ∧
@@ -146,8 +146,8 @@ theorem setup_choose_family {p : Placement} {s t : Machine} {base family : Addre
   have land : Sail.BitVec.access (sitePC base (location 14)) 0 = 0#1 :=
     aligned_offset base call.even 42 (by decide)
   have branch := linear_branch call (location 11) moment (.Regidx 13) (.Regidx 16) family 6 10 false
-    (read_argument _ .x13 _ (prepared_read_argument _ .x13 _ familyReg))
-    (read_argument _ .x16 _ (prepared_read_argument _ .x16 _ sixReg)) _ dest land rfl
+    (fun writes => read_argument _ .x13 _ (prepared_read_peers _ .x13 _ familyReg writes))
+    (fun writes => read_argument _ .x16 _ (prepared_read_peers _ .x16 _ sixReg writes)) _ dest land rfl
   dsimp only at branch ⊢
   by_cases ipv6 : family = 6#64
   · have select : ((family == (6 : Address)) == false) = false := by change ((family == 6#64) == false) = false; rw [ipv6]; rfl
@@ -174,7 +174,7 @@ theorem setup_ip_copy {p : Placement} {s t : Machine} {base address out tag : Ad
     (cursor : ArgumentReg.x12.read t = some (out + 8#64))
     (addrReg : ArgumentReg.x11.read t = some address) (tagReg : ArgumentReg.x14.read t = some tag)
     (inside : output.Contains (out + 8#64)) :
-    ∃ final, Replay base t (instructionsAt [14, 15, 16]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [14, 15, 16]) final ∧
       Moment p s output (sitePC base (location 17)) final ∧
       ArgumentReg.x12.read final = some (out + 9#64) ∧
       ArgumentReg.x13.read final = some (address + 16#64) ∧
@@ -205,7 +205,7 @@ private theorem emit_tag {p : Placement} {s t : Machine} {base cursor : Address}
     (inside : output.Contains (cursor + sign_extend (m := 64) offset))
     (lit : lower (siteAt literal).instr = .ITYPE (tag, .Regidx 0, .Regidx 14, .ADDI))
     (write : lower (siteAt store).instr = .STORE (offset, .Regidx 14, .Regidx 12, 1)) :
-    ∃ final, Replay base t [siteAt literal, siteAt store] final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t [siteAt literal, siteAt store] final ∧
       Moment p s output (sequentialTarget base store) final ∧
       final.mem = t.mem.insert (p.physical (cursor + sign_extend (m := 64) offset)).toNat ((sign_extend (m := 64) tag).truncate 8) ∧
       Preserves t final [.x14] := by
@@ -228,7 +228,7 @@ private theorem emit_pair {p : Placement} {s t : Machine} {base cursor : Address
     (storeFirst : lower (siteAt b).instr = .STORE (0, .Regidx 14, .Regidx 12, 1))
     (litSecond : lower (siteAt c).instr = .ITYPE (second, .Regidx 0, .Regidx 14, .ADDI))
     (storeSecond : lower (siteAt d).instr = .STORE (1, .Regidx 14, .Regidx 12, 1)) :
-    ∃ final, Replay base t [siteAt a, siteAt b, siteAt c, siteAt d] final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t [siteAt a, siteAt b, siteAt c, siteAt d] final ∧
       Moment p s output (sequentialTarget base d) final ∧
       final.mem = (t.mem.insert (p.physical cursor).toNat ((sign_extend (m := 64) first).truncate 8)).insert
         (p.physical (cursor + 1#64)).toNat ((sign_extend (m := 64) second).truncate 8) ∧ Preserves t final [.x14] := by
@@ -247,7 +247,7 @@ private theorem choose_transport {p : Placement} {s t : Machine} {base selector 
     {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
     (moment : Moment p s output (sitePC base (location 23)) t)
     (read : ArgumentReg.x17.read t = some selector) :
-    ∃ final, Replay base t (instructionsAt [23]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [23]) final ∧
       Moment p s output (sitePC base (if selector = 0 then location 24 else location 28)) final ∧
       final.mem = t.mem ∧ Preserves t final [] := by
   have dest : sitePC base (location 23) + sign_extend (m := 64) (14 : BitVec 13) =
@@ -255,7 +255,7 @@ private theorem choose_transport {p : Placement} {s t : Machine} {base selector 
     change base + 68#64 + 14#64 = base + 82#64
     exact (BitVec.add_assoc _ _ _).trans rfl
   have branch := linear_branch call (location 23) moment (.Regidx 17) (.Regidx 0) selector 0 14 false
-    (read_argument _ .x17 _ (prepared_read_argument _ .x17 _ read)) rfl _ dest
+    (fun writes => read_argument _ .x17 _ (prepared_read_peers _ .x17 _ read writes)) (fun _ => rfl) _ dest
     (aligned_offset base call.even 82 (by decide)) rfl
   dsimp only at branch
   by_cases zero : selector = 0
@@ -274,7 +274,7 @@ private theorem transport_tcp {p : Placement} {s t : Machine} {base cursor : Add
     {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
     (moment : Moment p s output (sitePC base (location 24)) t)
     (read : ArgumentReg.x12.read t = some cursor) (inside : output.Contains cursor) :
-    ∃ final, Replay base t (instructionsAt [24, 25, 26, 27]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [24, 25, 26, 27]) final ∧
       Moment p s output (sitePC base (location 33)) final ∧
       ArgumentReg.x12.read final = some (cursor + 1#64) ∧
       final.mem = t.mem.insert (p.physical cursor).toNat 6 ∧ Preserves t final [.x14, .x12] := by
@@ -287,16 +287,17 @@ private theorem transport_tcp {p : Placement} {s t : Machine} {base cursor : Add
     (preserve_at keepA .x12 (by simp) read) rfl
   let idx := location 27
   have state := on_boundary stateB (next_location base _ idx rfl)
-  have atPC : (prepared base idx _).regs.get? .PC = some (sitePC base idx) :=
-    (read_put_other _ _ _ _ (by decide)).trans state.2
   have dest : sitePC base idx + sign_extend (m := 64) (18 : BitVec 21) =
       sitePC base (location 33) := by
     change base + 80#64 + 18#64 = base + 98#64
     exact (BitVec.add_assoc _ _ _).trans rfl
-  have compressed := (call.boundary.profile _ (state.1.prepared base idx).stable).1
-  obtain ⟨runC, stateC, memC, keepC⟩ := linear_jump call idx state (sitePC base (location 33))
-    (Libp2p.VarintPut.RISCV64.execute_relative_jump _ _ _ _ 18 atPC (read_put _ _ _) dest
-      (aligned_offset base call.even 98 (by decide)) compressed)
+  obtain ⟨runC, stateC, memC, keepC⟩ := linear_jump call idx state (sitePC base (location 33)) (by
+    intro writes _ u stable
+    have atPC : u.regs.get? .PC = some (sitePC base idx) := by
+      rw [prepared_regs_peers]
+      exact (read_put_other _ _ _ _ (by decide)).trans state.2
+    exact Libp2p.VarintPut.RISCV64.execute_relative_jump _ _ _ _ 18 atPC (read_put _ _ _) dest
+      (aligned_offset base call.even 98 (by decide)) (call.boundary.profile u stable).1)
   refine ⟨_, runA.append (runB.append runC), stateC,
     preserve_at keepC .x12 (by simp) cursorB, memC.trans (memB.trans ?_),
     keepA.trans (keepB.trans keepC)⟩
@@ -307,7 +308,7 @@ private theorem transport_udp {p : Placement} {s t : Machine} {base cursor : Add
     (moment : Moment p s output (sitePC base (location 28)) t)
     (read : ArgumentReg.x12.read t = some cursor) (inside : output.Contains cursor)
     (nextInside : output.Contains (cursor + 1#64)) :
-    ∃ final, Replay base t (instructionsAt [28, 29, 30, 31, 32]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [28, 29, 30, 31, 32]) final ∧
       Moment p s output (sitePC base (location 33)) final ∧
       ArgumentReg.x12.read final = some (cursor + 2#64) ∧
       final.mem = (t.mem.insert (p.physical cursor).toNat 145).insert (p.physical (cursor+1#64)).toNat 2 ∧
@@ -328,7 +329,7 @@ theorem emit_port {p : Placement} {s t : Machine} {base cursor address : Address
     (aligned : (address + 8#64).toNat % 8 = 0)
     (inside : output.Contains cursor) (nextInside : output.Contains (cursor + 1#64)) :
     let port := mappedBytes (p.view s) (address + 8#64) 8
-    ∃ final, Replay base t (instructionsAt [33, 34, 35, 36, 37]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [33, 34, 35, 36, 37]) final ∧
       Moment p s output (sitePC base (location 38)) final ∧
       ArgumentReg.x12.read final = some (cursor + 2#64) ∧
       final.mem = (t.mem.insert (p.physical cursor).toNat ((port >>> 8).truncate 8)).insert
@@ -339,7 +340,7 @@ theorem emit_port {p : Placement} {s t : Machine} {base cursor address : Address
   let idx := location 34
   have state := on_boundary stateA (next_location base _ idx rfl)
   have shifted := linear_register call idx state .x15 (port >>> 8)
-    (execute_port_shift _ port (prepared_read_argument _ .x14 _ portA))
+    (fun writes _ _ => execute_port_shift _ port (prepared_read_peers _ .x14 _ portA writes))
   obtain ⟨runB, stateB, highB, memB, keepB⟩ := shifted
   have cursorB := preserve_at keepB .x12 (by simp) (preserve_at keepA .x12 (by simp) curReg)
   have lowB := preserve_at keepB .x14 (by simp) portA
@@ -365,7 +366,7 @@ theorem emit_quic {p : Placement} {s t : Machine} {base cursor selector : Addres
     (selectorReg : ArgumentReg.x17.read t = some selector) (curReg : ArgumentReg.x12.read t = some cursor)
     (inside : output.Contains cursor) (nextInside : output.Contains (cursor + 1#64)) :
     let tcp := selector = 0
-    ∃ final, Replay base t (instructionsAt (if tcp then [38] else [38, 39, 40, 41, 42, 43])) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt (if tcp then [38] else [38, 39, 40, 41, 42, 43])) final ∧
       Moment p s output (sitePC base (location 44)) final ∧
       ArgumentReg.x12.read final = some (if tcp then cursor else cursor + 2#64) ∧
       final.mem = (if tcp then t.mem else (t.mem.insert (p.physical cursor).toNat 205).insert
@@ -375,7 +376,7 @@ theorem emit_quic {p : Placement} {s t : Machine} {base cursor selector : Addres
     change base + 114#64 + 20#64 = base + 134#64
     exact (BitVec.add_assoc _ _ _).trans rfl
   have branch := linear_branch call (location 38) moment (.Regidx 17) (.Regidx 0) selector 0 20 true
-    (read_argument _ .x17 _ (prepared_read_argument _ .x17 _ selectorReg)) rfl _ dest
+    (fun writes => read_argument _ .x17 _ (prepared_read_peers _ .x17 _ selectorReg writes)) (fun _ => rfl) _ dest
     (aligned_offset base call.even 134 (by decide)) rfl
   dsimp only at branch ⊢
   by_cases zero : selector = 0
@@ -406,14 +407,14 @@ private theorem write_length {p : Placement} {s t : Machine} {base cursor out : 
     (moment : Moment p s output (sitePC base (location 44)) t)
     (outReg : ArgumentReg.x10.read t = some out) (curReg : ArgumentReg.x12.read t = some cursor)
     (span : Span output out 8) (aligned : out.toNat % 8 = 0) :
-    ∃ final, Replay base t (instructionsAt [44, 45, 46]) final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [44, 45, 46]) final ∧
       Moment p s output (sitePC base (location 47)) final ∧
       final.mem = (patchWord t (p.physical out) (cursor - out - 8#64)).mem := by
   let idx := location 44
   have subtracted := linear_register call idx moment .x12 (cursor - out)
-    (execute_sub _ _ (.Regidx 10) (.Regidx 12) (.Regidx 12) cursor out
-      (read_argument _ .x12 _ (prepared_read_argument _ .x12 _ curReg))
-      (read_argument _ .x10 _ (prepared_read_argument _ .x10 _ outReg))
+    (fun writes _ _ => execute_sub _ _ (.Regidx 10) (.Regidx 12) (.Regidx 12) cursor out
+      (read_argument _ .x12 _ (prepared_read_peers _ .x12 _ curReg writes))
+      (read_argument _ .x10 _ (prepared_read_peers _ .x10 _ outReg writes))
       (write_argument _ .x12 _))
   obtain ⟨runA, stateA, lenA, memA, keepA⟩ := subtracted
   obtain ⟨runB, stateB, lenB, memB, keepB⟩ := linear_addi call (location 45)
@@ -430,7 +431,7 @@ private theorem write_length {p : Placement} {s t : Machine} {base cursor out : 
     (on_boundary stateB (next_location base _ _ rfl)) out (cursor - out - 8#64) 0
     (preserve_at keepB .x10 (by simp) (preserve_at keepA .x10 (by simp) outReg))
     span' aligned' (.Regidx 12) rfl
-    (fun after => execute_store_length _ after _ (prepared_read_argument _ .x12 _ known))
+    (fun u after same => execute_store_length u after _ (same.trans (prepared_read_argument _ .x12 _ known)))
   refine ⟨_, runA.append (runB.append runC), on_boundary stateC (next_location base _ _ rfl), memC.trans ?_⟩
   rw [show sign_extend (m := 64) (0 : BitVec 12) = 0#64 from rfl, BitVec.add_zero]
   exact Libp2p.VarintPut.RISCV64.patchWord_mem_congr _ _ _ _ (memB.trans memA)
@@ -439,16 +440,16 @@ theorem emit_return {p : Placement} {s t : Machine} {base returnTo : Address}
     {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
     (moment : Moment p s output (sitePC base (location 47)) t)
     (link : s.regs.get? .x1 = some returnTo) (aligned : Sail.BitVec.access returnTo 0 = 0#1) :
-    ∃ final, Replay base t (instructionsAt [47, 48]) final ∧ Moment p s output returnTo final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t (instructionsAt [47, 48]) final ∧ Moment p s output returnTo final ∧
       ArgumentReg.x10.read final = some 0 ∧ final.mem = t.mem := by
   obtain ⟨runA, stateA, zeroA, memA, _⟩ := linear_literal call (location 47) moment .x10 0 rfl
   let idx := location 48
   have state := on_boundary stateA (next_location base _ idx rfl)
-  have stable := (state.1.prepared base idx).stable
-  have known := (stable.1.registers .x1 (by decide)).trans link
-  obtain ⟨compressed, landing⟩ := call.boundary.profile _ stable
-  obtain ⟨runB, stateB, memB, keepB⟩ := linear_jump call idx state returnTo
-    (Libp2p.VarintPut.RISCV64.execute_return _ _ _ known (read_put _ _ _) aligned compressed landing)
+  obtain ⟨runB, stateB, memB, keepB⟩ := linear_jump call idx state returnTo (by
+    intro _ _ u stable
+    have known := (stable.1.registers .x1 (by decide)).trans link
+    obtain ⟨compressed, landing⟩ := call.boundary.profile u stable
+    exact Libp2p.VarintPut.RISCV64.execute_return u _ _ known (read_put _ _ _) aligned compressed landing)
   exact ⟨_, runA.append runB, stateB, preserve_at keepB .x10 (by simp) zeroA, memB.trans memA⟩
 
 def inputRegions (address selector : Address) : List Region := [⟨address, 32⟩, ⟨selector, 8⟩]
@@ -498,11 +499,18 @@ def ipMemory (p : Placement) (s : Machine) (address out : Address) :=
   let tagged := patchByte zeroed (p.physical (out + 8#64)) (ipTag family)
   copyData p s (address + 16#64) (out + 9#64) (ipSize family) tagged
 
+def ipSetupPath (family : Address) : List Site :=
+  instructionsAt [0, 1, 2] ++ (instructionsAt [3, 4, 5] ++ (instructionsAt [6, 7, 8, 9, 10] ++
+    (instructionsAt (if family = (6 : Address) then [11, 12, 13] else [11]) ++ instructionsAt [14, 15, 16])))
+
+def ipPath (family : Address) : List Site :=
+  ipSetupPath family ++ (List.replicate (ipSize family) copySites).flatten
+
 private theorem prepare_ip {p : Placement} {s : Machine} {base address selector out returnTo : Address}
     (entry : Entry p s base address selector out returnTo) :
     let family := mappedBytes (p.view s) address 8
     let select := mappedBytes (p.view s) selector 8
-    ∃ final steps, Replay base s steps final ∧ steps.length ≤ 17 ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base (inputRegions address selector) (outputRegion out)) s steps final ∧ steps.length ≤ 17 ∧ steps = ipSetupPath family ∧
       Moment p s (outputRegion out) (sitePC base (location 17)) final ∧
       ArgumentReg.x10.read final = some out ∧ ArgumentReg.x11.read final = some address ∧
       ArgumentReg.x12.read final = some (out + 9#64) ∧ ArgumentReg.x13.read final = some (address + 16#64) ∧
@@ -534,7 +542,7 @@ private theorem prepare_ip {p : Placement} {s : Machine} {base address selector 
   have outD := preserve_at keepD .x10 (by simp) ((keepC .x10 (by simp)).trans (preserve_at keepB .x10 (by simp) outA))
   obtain ⟨_, runE, stateE, cursorE, sourceE, memE, keepE⟩ := setup_ip_copy call stateD cursorD addrD tagD
     (in_region entry.outputValid (i := 8) (by decide))
-  refine ⟨_, _, runA.append (runB.append (runC.append (runD.append runE))), ?_, stateE,
+  refine ⟨_, _, runA.append (runB.append (runC.append (runD.append runE))), ?_, rfl, stateE,
     preserve_at keepE .x10 (by simp) outD, preserve_at keepE .x11 (by simp) addrD, cursorE, sourceE,
     preserve_at keepE .x15 (by simp) ?_, preserve_at keepE .x17 (by simp) selectD, ?_⟩
   · by_cases chosen : mappedBytes (p.view s) address 8 = 6#64
@@ -571,7 +579,7 @@ private theorem run_ip {p : Placement} {s : Machine} {base address selector out 
     (entry : Entry p s base address selector out returnTo) :
     let size := ipSize (mappedBytes (p.view s) address 8)
     let select := mappedBytes (p.view s) selector 8
-    ∃ final steps, Replay base s steps final ∧ steps.length ≤ 113 ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base (inputRegions address selector) (outputRegion out)) s steps final ∧ steps.length ≤ 113 ∧ steps = ipPath (mappedBytes (p.view s) address 8) ∧
       Moment p s (outputRegion out) (sitePC base (location 23)) final ∧
       ArgumentReg.x10.read final = some out ∧ ArgumentReg.x11.read final = some address ∧
       ArgumentReg.x12.read final = some (out + 9#64 + BitVec.ofNat 64 size) ∧
@@ -582,7 +590,7 @@ private theorem run_ip {p : Placement} {s : Machine} {base address selector out 
   have cases := ip_size_cases family
   have positive : n + 1 = size := by omega
   have bound : n < 16 := by omega
-  obtain ⟨initial, setupSites, runA, countA, stateA, outA, addrA, dstA, srcA, counter, selectorA, memA⟩ :=
+  obtain ⟨initial, setupSites, runA, countA, setupPath, stateA, outA, addrA, dstA, srcA, counter, selectorA, memA⟩ :=
     prepare_ip entry
   have inBounds : ∀ i < n + 1, ∃ r ∈ inputRegions address selector,
       Span r (address + 16#64 + BitVec.ofNat 64 i) 1 := by
@@ -597,12 +605,14 @@ private theorem run_ip {p : Placement} {s : Machine} {base address selector out 
   have countReg : initial.regs.get? .x15 = some (BitVec.ofNat 64 (n+1)) := by
     rw [positive]
     exact counter
-  obtain ⟨final, loop, runB, countB, frameB, pcB, _, dstB, _, memB, outB, addrB, selectorB⟩ :=
+  obtain ⟨final, loop, runB, countB, copyPath, frameB, pcB, _, dstB, _, memB, outB, addrB, selectorB⟩ :=
     copy_loop entry.invocation stateA.1 stateA.2 srcA dstA n bound countReg inBounds outBounds
-  refine ⟨final, setupSites ++ loop, runA.append runB, ?_, ⟨frameB, pcB⟩,
+  refine ⟨final, setupSites ++ loop, runA.append runB, ?_, ?_, ⟨frameB, pcB⟩,
     outB.trans outA, addrB.trans addrA, ?_, selectorB.trans selectorA, ?_⟩
   · rw [List.length_append, countB]
     omega
+  · rw [setupPath, copyPath, positive]
+    rfl
   · rw [positive] at dstB
     exact dstB
   · unfold ipMemory
@@ -625,12 +635,25 @@ def addSuffix (p : Placement) (selector cursor : Address) (t : Machine) : Machin
   if selector = 0 then t else
     patchByte (patchByte t (p.physical cursor) 205) (p.physical (cursor + 1#64)) 3
 
+def transportPath (select : Address) : List Site :=
+  instructionsAt [23] ++ (if select = 0 then instructionsAt [24, 25, 26, 27]
+    else instructionsAt [28, 29, 30, 31, 32])
+
+def quicPath (select : Address) : List Site :=
+  instructionsAt (if select = 0 then [38] else [38, 39, 40, 41, 42, 43])
+
+def networkPath (select : Address) : List Site :=
+  transportPath select ++ (instructionsAt [33, 34, 35, 36, 37] ++ quicPath select)
+
+def callPath (family select : Address) : List Site :=
+  ipPath family ++ (networkPath select ++ (instructionsAt [44, 45, 46] ++ instructionsAt [47, 48]))
+
 private theorem run_transport {p : Placement} {s t : Machine} {base cursor select : Address}
     {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
     (moment : Moment p s output (sitePC base (location 23)) t)
     (selectReg : ArgumentReg.x17.read t = some select) (curReg : ArgumentReg.x12.read t = some cursor)
     (inside : output.Contains cursor) (nextInside : output.Contains (cursor+1#64)) :
-    ∃ final steps, Replay base t steps final ∧ steps.length ≤ 6 ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base inputs output) t steps final ∧ steps.length ≤ 6 ∧ steps = transportPath select ∧
       Moment p s output (sitePC base (location 33)) final ∧
       ArgumentReg.x12.read final = some (cursor + BitVec.ofNat 64 (transportSize select)) ∧
       final.mem = (addTransport p select cursor t).mem ∧ Preserves t final [.x14, .x12] := by
@@ -639,13 +662,15 @@ private theorem run_transport {p : Placement} {s t : Machine} {base cursor selec
   by_cases h : select = 0
   · rw [if_pos h] at stateA
     obtain ⟨_, runB, stateB, cursorB, memB, keepB⟩ := transport_tcp call stateA cursorA inside
-    refine ⟨_, _, runA.append runB, by decide, stateB, ?_, memB.trans ?_, keepA.trans keepB⟩
+    refine ⟨_, _, runA.append runB, by decide, ?_, stateB, ?_, memB.trans ?_, keepA.trans keepB⟩
+    · rw [transportPath, if_pos h]
     · simpa only [transportSize, if_pos h] using cursorB
     · rw [memA, addTransport, if_pos h]
       rfl
   · rw [if_neg h] at stateA
     obtain ⟨_, runB, stateB, cursorB, memB, keepB⟩ := transport_udp call stateA cursorA inside nextInside
-    refine ⟨_, _, runA.append runB, by decide, stateB, ?_, memB.trans ?_, keepA.trans keepB⟩
+    refine ⟨_, _, runA.append runB, by decide, ?_, stateB, ?_, memB.trans ?_, keepA.trans keepB⟩
+    · rw [transportPath, if_neg h]
     · simpa only [transportSize, if_neg h] using cursorB
     · rw [memA, addTransport, if_neg h]
       rfl
@@ -655,20 +680,20 @@ private theorem emit_quic_normalized {p : Placement} {s t : Machine} {base curso
     (moment : Moment p s output (sitePC base (location 38)) t)
     (selectReg : ArgumentReg.x17.read t = some select) (curReg : ArgumentReg.x12.read t = some cursor)
     (inside : output.Contains cursor) (nextInside : output.Contains (cursor+1#64)) :
-    ∃ final steps, Replay base t steps final ∧ steps.length ≤ 6 ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base inputs output) t steps final ∧ steps.length ≤ 6 ∧ steps = quicPath select ∧
       Moment p s output (sitePC base (location 44)) final ∧
       ArgumentReg.x12.read final = some (cursor + BitVec.ofNat 64 (suffixSize select)) ∧
       final.mem = (addSuffix p select cursor t).mem ∧ Preserves t final [.x14, .x12] := by
   obtain ⟨_, run, state, next, mem, keep⟩ := emit_quic call moment selectReg curReg inside nextInside
   by_cases h : select = 0
-  · refine ⟨_, _, run, ?_, state, ?_, ?_, keep⟩
+  · refine ⟨_, _, run, ?_, rfl, state, ?_, ?_, keep⟩
     · rw [if_pos h]
       decide
     · rw [if_pos h] at next
       simpa only [suffixSize, if_pos h, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using next
     · rw [addSuffix, if_pos h]
       rwa [if_pos h] at mem
-  · refine ⟨_, _, run, ?_, state, ?_, ?_, keep⟩
+  · refine ⟨_, _, run, ?_, rfl, state, ?_, ?_, keep⟩
     · rw [if_neg h]
       decide
     · rw [if_neg h] at next
@@ -707,7 +732,7 @@ private theorem run_network {p : Placement} {s t : Machine} {base address select
     (selReg : ArgumentReg.x17.read t = some (mappedBytes (p.view s) selector 8)) :
     let family := mappedBytes (p.view s) address 8
     let select := mappedBytes (p.view s) selector 8
-    ∃ final steps, Replay base t steps final ∧ steps.length ≤ 17 ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base (inputRegions address selector) (outputRegion out)) t steps final ∧ steps.length ≤ 17 ∧ steps = networkPath select ∧
       Moment p s (outputRegion out) (sitePC base (location 44)) final ∧
       ArgumentReg.x10.read final = some out ∧ ArgumentReg.x12.read final = some (out + BitVec.ofNat 64 (endOffset family select)) ∧
       final.mem = (networkMemory p s address selector out t).mem := by
@@ -723,7 +748,7 @@ private theorem run_network {p : Placement} {s t : Machine} {base address select
     refine ⟨in_region entry.outputValid (by omega), ?_⟩
     rw [show 1#64 = BitVec.ofNat 64 1 from rfl, address_offset]
     exact in_region entry.outputValid bound
-  obtain ⟨afterTransport, transportSteps, runA, countA, stateA, cursorA, memA, keepA⟩ :=
+  obtain ⟨afterTransport, transportSteps, runA, countA, pathA, stateA, cursorA, memA, keepA⟩ :=
     run_transport call moment selReg curReg (contained _ transportBound).1 (contained _ transportBound).2
   have curA : ArgumentReg.x12.read afterTransport = some portCursor := by
     change ArgumentReg.x12.read _ = some (out + BitVec.ofNat 64 (transportOffset family + transportSize select))
@@ -738,13 +763,15 @@ private theorem run_network {p : Placement} {s t : Machine} {base address select
     change ArgumentReg.x12.read _ = some (out + BitVec.ofNat 64 (portOffset family select + 2))
     rw [← address_offset]
     exact cursorB
-  obtain ⟨_, suffixSteps, runC, countC, stateC, cursorC, memC, keepC⟩ := emit_quic_normalized call stateB
+  obtain ⟨_, suffixSteps, runC, countC, pathC, stateC, cursorC, memC, keepC⟩ := emit_quic_normalized call stateB
     (preserve_at keepB .x17 (by simp) (preserve_at keepA .x17 (by simp) selReg)) curB
     (contained _ suffixBound).1 (contained _ suffixBound).2
-  refine ⟨_, _, runA.append (runB.append runC), ?_, stateC,
+  refine ⟨_, _, runA.append (runB.append runC), ?_, ?_, stateC,
     preserve_at keepC .x10 (by simp) (preserve_at keepB .x10 (by simp) (preserve_at keepA .x10 (by simp) outReg)), ?_, ?_⟩
   · simp only [List.length_append, show (instructionsAt [33, 34, 35, 36, 37]).length = 5 from rfl]
     omega
+  · rw [pathA, pathC]
+    rfl
   · change ArgumentReg.x12.read _ = some (out + BitVec.ofNat 64 (suffixOffset family select + suffixSize select))
     rw [← address_offset]
     exact cursorC
@@ -805,28 +832,31 @@ theorem Replay.first_return {base stop : Address} {s t : Machine} {steps : List 
     rw [atPC]
     exact fun eq => outside site inImage (Option.some.inj eq)
 
-theorem actual_first_return {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+theorem actual_closed_replay {p : Placement} {s : Machine} {base address selector out returnTo : Address}
     (entry : Entry p s base address selector out returnTo) :
-    ∃ final steps, FirstReturn base returnTo s steps final ∧ steps.length ≤ 135 ∧
-      Frame p (outputRegion out) s final ∧ final.regs.get? .PC = some returnTo ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base (inputRegions address selector) (outputRegion out)) s steps final ∧
+      steps.length ≤ 135 ∧
+      steps = callPath (mappedBytes (p.view s) address 8) (mappedBytes (p.view s) selector 8) ∧ Frame p (outputRegion out) s final ∧ final.regs.get? .PC = some returnTo ∧
       ArgumentReg.x10.read final = some 0 ∧ final.mem = observationMemory p s address selector out := by
-  obtain ⟨ip, ipSteps, runA, countA, stateA, outA, addrA, curA, selA, memA⟩ := run_ip entry
+  obtain ⟨ip, ipSteps, runA, countA, pathA, stateA, outA, addrA, curA, selA, memA⟩ := run_ip entry
   have cursorA : ArgumentReg.x12.read ip = some (out + BitVec.ofNat 64 (transportOffset (mappedBytes (p.view s) address 8))) := by
     unfold transportOffset
     rw [← address_offset]
     exact curA
-  obtain ⟨network, networkSteps, runB, countB, stateB, outB, curB, memB⟩ :=
+  obtain ⟨network, networkSteps, runB, countB, pathB, stateB, outB, curB, memB⟩ :=
     run_network entry stateA outA addrA cursorA selA
   have span : Span (outputRegion out) out 8 := by
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using
       region_span entry.outputValid (i := 0) (width := 8) (by decide)
   obtain ⟨written, runC, stateC, memC⟩ := write_length entry.invocation stateB outB curB span entry.outputAligned
   obtain ⟨final, runD, stateD, zeroD, memD⟩ := emit_return entry.invocation stateC entry.link entry.returnAligned
-  refine ⟨final, _, (runA.append (runB.append (runC.append runD))).first_return stateD.2 entry.returnOutside,
-    ?_, stateD.1, stateD.2, zeroD, memD.trans (memC.trans ?_)⟩
+  refine ⟨final, _, runA.append (runB.append (runC.append runD)),
+    ?_, ?_, stateD.1, stateD.2, zeroD, memD.trans (memC.trans ?_)⟩
   · simp only [List.length_append, show (instructionsAt [44, 45, 46]).length = 3 from rfl,
       show (instructionsAt [47, 48]).length = 2 from rfl]
     omega
+  · rw [pathA, pathB]
+    rfl
   · unfold observationMemory
     have cancel (a b : Address) : a + b - a = b := by
       rw [BitVec.add_comm a b, BitVec.add_sub_cancel]
@@ -838,6 +868,17 @@ theorem actual_first_return {p : Placement} {s : Machine} {base address selector
     rw [eq]
     apply Libp2p.VarintPut.RISCV64.patchWord_mem_congr
     exact memB.trans (networkMemory_congr p s address selector out _ _ memA)
+
+theorem actual_first_return {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo) :
+    ∃ final steps, FirstReturn base returnTo s steps final ∧ steps.length ≤ 135 ∧
+      steps = callPath (mappedBytes (p.view s) address 8) (mappedBytes (p.view s) selector 8) ∧
+      Frame p (outputRegion out) s final ∧ final.regs.get? .PC = some returnTo ∧
+      ArgumentReg.x10.read final = some 0 ∧ final.mem = observationMemory p s address selector out := by
+  obtain ⟨final, steps, run, bound, sites, frame, returned, status, memory⟩ := actual_closed_replay entry
+  exact ⟨final, steps, run.serial.first_return returned entry.returnOutside, bound, sites, frame, returned, status, memory⟩
+
+#print axioms actual_closed_replay
 
 #print axioms actual_first_return
 

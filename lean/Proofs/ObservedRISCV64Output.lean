@@ -385,10 +385,48 @@ theorem final_buffer {p : Placement} {s t : Machine} {base address selector out 
 theorem baseline {p : Placement} {s : Machine} {base address selector out returnTo : Address}
     (entry : Entry p s base address selector out returnTo) :
     ∃ final steps, FirstReturn base returnTo s steps final ∧ steps.length ≤ 135 ∧
-      Frame p (outputRegion out) s final ∧ final.regs.get? .PC = some returnTo ∧
+      steps = callPath (mappedBytes (p.view s) address 8) (mappedBytes (p.view s) selector 8) ∧ Frame p (outputRegion out) s final ∧ final.regs.get? .PC = some returnTo ∧
       ArgumentReg.x10.read final = some 0 ∧ bufferBytes p final out = referenceOutput p s address selector := by
-  obtain ⟨final, steps, run, bound, frame, ret, status, mem⟩ := actual_first_return entry
-  exact ⟨final, steps, run, bound, frame, ret, status, final_buffer entry mem⟩
+  obtain ⟨final, steps, run, bound, path, frame, ret, status, mem⟩ := actual_first_return entry
+  exact ⟨final, steps, run, bound, path, frame, ret, status, final_buffer entry mem⟩
+
+theorem buffer_peerWrites {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo) (t : Machine)
+    (writes : List (Address × BitVec 8))
+    (safe : PeerWrites (PeerSafe p base (inputRegions address selector) (outputRegion out)) writes) :
+    bufferBytes p (Libp2p.VarintPut.RISCV64.applyPeerWrites t writes) out = bufferBytes p t out := by
+  unfold bufferBytes
+  apply List.map_congr_left
+  intro i member
+  have inside := Libp2p.VarintPut.RISCV64.region_contains_offset (outputRegion out) entry.outputValid i
+    (List.mem_range.mp member)
+  have unchanged := Libp2p.VarintPut.RISCV64.mappedBytes_peers p t (out + BitVec.ofNat 64 i) 1 writes (by
+    intro w m j hj
+    have zero : j = 0 := by omega
+    subst j
+    simpa using (safe w m).2.2.2 _ inside)
+  exact congrArg BitVec.toNat unchanged
+
+theorem scheduled_baseline {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo)
+    (slots : List (List (Address × BitVec 8)))
+    (size : slots.length = (callPath (mappedBytes (p.view s) address 8) (mappedBytes (p.view s) selector 8)).length + 1)
+    (safe : PeerWrites (PeerSafe p base (inputRegions address selector) (outputRegion out)) slots.flatten) :
+    ∃ serial final steps, FirstReturn base returnTo s steps serial ∧ steps.length ≤ 135 ∧
+      steps = callPath (mappedBytes (p.view s) address 8) (mappedBytes (p.view s) selector 8) ∧
+      Interleaves base returnTo (PeerSafe p base (inputRegions address selector) (outputRegion out)) s steps final ∧
+      final = Libp2p.VarintPut.RISCV64.applyPeerWrites serial slots.flatten ∧
+      final.regs.get? .PC = some returnTo ∧ ArgumentReg.x10.read final = some 0 ∧
+      bufferBytes p final out = referenceOutput p s address selector := by
+  obtain ⟨serial, steps, run, bound, path, _, returned, status, mem⟩ := actual_closed_replay entry
+  have schedule := run.schedule returned entry.returnOutside slots (by rwa [path]) safe
+  refine ⟨serial, _, steps, run.serial.first_return returned entry.returnOutside, bound, path, schedule, rfl, ?_, ?_, ?_⟩
+  · simpa only [Libp2p.VarintPut.RISCV64.applyPeerWrites_regs] using returned
+  · simpa only [ArgumentReg.read, Libp2p.VarintPut.RISCV64.applyPeerWrites_regs] using status
+  · rw [buffer_peerWrites entry serial _ safe]
+    exact final_buffer entry mem
+
+#print axioms scheduled_baseline
 
 #print axioms baseline
 

@@ -4,7 +4,7 @@ namespace Libp2p.Observed.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-open Libp2p.VarintPut.RISCV64 (Machine executeScalar aligned_offset)
+open Libp2p.VarintPut.RISCV64 (Machine executeScalar aligned_offset applyPeerWrites)
 
 /-- A mapped bounded replay shares this fixed loading and RAM boundary. -/
 structure Invocation (p : Placement) (s : Machine) (base : Address)
@@ -40,17 +40,23 @@ theorem loop_load {p : Placement} {s t : Machine} {base : Address}
     (contained : ∃ r ∈ inputs, Span r source 1) :
     let byte := mappedBytes (p.view s) source 1
     let after := writeAdvanced base loadSite t .x14 (byte.zeroExtend 64)
-    Replay base t [siteAt loadSite] after ∧ Frame p output s after := by
-  apply frame.registerStep call.boundary call.code call.loaded call.even loadSite atPC .x14 _ rfl (by decide)
-  let u := prepared base loadSite t
-  have uf : Frame p output s u := frame.prepared base loadSite
-  have read := read_argument u .x13 source (prepared_read loadSite .x13 source ptr (by decide))
-  obtain ⟨status, mode, statusReg, mp, user, trans⟩ := call.boundary.dataProfile u uf.stable
-  have ram := (call.boundary.readByte u uf.stable source contained).ordinary
-  have unmasked := call.boundary.readUnmaskedByte u uf.stable source contained
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt loadSite] after ∧ Frame p output s after := by
+  refine ⟨?_, ((frame.prepared base loadSite).put .x14 _ rfl).put .PC _ rfl⟩
+  apply frame.closedRegister call.boundary call.code call.loaded call.even loadSite atPC .x14 _ (by decide)
+  intro writes safe u stable
+  have known : u.regs.get? .x13 = some source := by
+    rw [prepared_regs_peers]
+    exact prepared_read loadSite .x13 source ptr (by decide)
+  have read := read_argument u .x13 source known
+  obtain ⟨status, mode, statusReg, mp, user, trans⟩ := call.boundary.dataProfile u stable
+  have ram := (call.boundary.readByte u stable source contained).ordinary
+  have unmasked := call.boundary.readUnmaskedByte u stable source contained
   have vmem := input_vmem_byte_from_RAM (.Regidx 13) source 0 status mode statusReg mp user trans
     ram read (BitVec.add_zero _) unmasked
-  rw [uf.input_byte call.boundary source contained] at vmem
+  have same : mappedBytes (p.view u) source 1 = mappedBytes (p.view s) source 1 := by
+    rw [show p.view u = p.view (applyPeerWrites t writes) from rfl, mapped_input_peerWrites contained writes safe]
+    exact frame.input_byte call.boundary source contained
+  rw [same] at vmem
   exact execute_read_octet u _ vmem
 
 /-- The following byte store updates exactly the corresponding output cell. -/
@@ -61,12 +67,20 @@ theorem loop_store {p : Placement} {s t : Machine} {base : Address}
     (word : BitVec 64) (data : t.regs.get? .x14 = some word) (inside : output.Contains destination) :
     let after := put (Libp2p.VarintPut.RISCV64.patchByte (prepared base storeSite t) (p.physical destination)
       (word.truncate 8)) .PC (sequentialTarget base storeSite)
-    Replay base t [siteAt storeSite] after ∧ Frame p output s after := by
-  apply frame.byteStoreStep call.boundary call.code call.loaded call.even storeSite atPC destination _ inside
-  let u := prepared base storeSite t
-  have dst := read_argument u .x12 destination (prepared_read storeSite .x12 destination ptr (by decide))
-  have src := read_argument u .x14 word (prepared_read storeSite .x14 word data (by decide))
-  have ram := frame.prepared_write_grant call.boundary storeSite destination inside
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt storeSite] after ∧ Frame p output s after := by
+  refine ⟨?_, (((frame.prepared base storeSite).patch destination _ inside
+    (call.boundary.ordinaryOutput _ inside)).put .PC _ rfl)⟩
+  apply frame.closedByteStore call.boundary call.code call.loaded call.even storeSite atPC destination _ inside
+  intro writes _ u stable
+  have target : u.regs.get? .x12 = some destination := by
+    rw [prepared_regs_peers]
+    exact prepared_read storeSite .x12 destination ptr (by decide)
+  have value : u.regs.get? .x14 = some word := by
+    rw [prepared_regs_peers]
+    exact prepared_read storeSite .x14 word data (by decide)
+  have dst := read_argument u .x12 destination target
+  have src := read_argument u .x14 word value
+  have ram := call.boundary.write u stable destination inside
   have write := output_byte_vmem_from_RAM (byte := word.truncate 8) ram dst (BitVec.add_zero _)
   exact execute_store_byte u _ (.Regidx 14) word 0 src write
 
@@ -77,11 +91,15 @@ theorem loop_source_step {p : Placement} {s t : Machine} {base : Address}
     (frame : Frame p output s t) (atPC : t.regs.get? .PC = some (base + 60#64))
     (value : Address) (known : t.regs.get? .x13 = some value) :
     let after := writeAdvanced base source_stepSite t .x13 (value + 1#64)
-    Replay base t [siteAt source_stepSite] after ∧ Frame p output s after := by
-  apply frame.registerStep call.boundary call.code call.loaded call.even source_stepSite atPC .x13 _ rfl (by decide)
-  let u := prepared base source_stepSite t
-  have read := read_argument u .x13 value (prepared_read source_stepSite .x13 value known (by decide))
-  exact execute_addi u _ _ _ (1 : BitVec 12) value read (write_argument u .x13 (value + 1#64))
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt source_stepSite] after ∧ Frame p output s after := by
+  refine ⟨?_, ((frame.prepared base source_stepSite).put .x13 _ rfl).put .PC _ rfl⟩
+  apply frame.closedRegister call.boundary call.code call.loaded call.even source_stepSite atPC .x13 _ (by decide)
+  intro writes _ u _
+  have valueReg : u.regs.get? .x13 = some value := by
+    rw [prepared_regs_peers]
+    exact prepared_read source_stepSite .x13 value known (by decide)
+  exact execute_addi u _ _ _ (1 : BitVec 12) value (read_argument u .x13 value valueReg)
+    (write_argument u .x13 (value + (1 : BitVec 64)))
 
 private def destination_stepSite : Fin sites.length := ⟨20, by decide⟩
 
@@ -90,11 +108,15 @@ theorem loop_destination_step {p : Placement} {s t : Machine} {base : Address}
     (frame : Frame p output s t) (atPC : t.regs.get? .PC = some (base + 62#64))
     (value : Address) (known : t.regs.get? .x12 = some value) :
     let after := writeAdvanced base destination_stepSite t .x12 (value + 1#64)
-    Replay base t [siteAt destination_stepSite] after ∧ Frame p output s after := by
-  apply frame.registerStep call.boundary call.code call.loaded call.even destination_stepSite atPC .x12 _ rfl (by decide)
-  let u := prepared base destination_stepSite t
-  have read := read_argument u .x12 value (prepared_read destination_stepSite .x12 value known (by decide))
-  exact execute_addi u _ _ _ (1 : BitVec 12) value read (write_argument u .x12 (value + 1#64))
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt destination_stepSite] after ∧ Frame p output s after := by
+  refine ⟨?_, ((frame.prepared base destination_stepSite).put .x12 _ rfl).put .PC _ rfl⟩
+  apply frame.closedRegister call.boundary call.code call.loaded call.even destination_stepSite atPC .x12 _ (by decide)
+  intro writes _ u _
+  have valueReg : u.regs.get? .x12 = some value := by
+    rw [prepared_regs_peers]
+    exact prepared_read destination_stepSite .x12 value known (by decide)
+  exact execute_addi u _ _ _ (1 : BitVec 12) value (read_argument u .x12 value valueReg)
+    (write_argument u .x12 (value + (1 : BitVec 64)))
 
 private def count_stepSite : Fin sites.length := ⟨21, by decide⟩
 
@@ -103,11 +125,15 @@ theorem loop_count_step {p : Placement} {s t : Machine} {base : Address}
     (frame : Frame p output s t) (atPC : t.regs.get? .PC = some (base + 64#64))
     (value : Address) (known : t.regs.get? .x15 = some value) :
     let after := writeAdvanced base count_stepSite t .x15 (value + (-1 : BitVec 64))
-    Replay base t [siteAt count_stepSite] after ∧ Frame p output s after := by
-  apply frame.registerStep call.boundary call.code call.loaded call.even count_stepSite atPC .x15 _ rfl (by decide)
-  let u := prepared base count_stepSite t
-  have read := read_argument u .x15 value (prepared_read count_stepSite .x15 value known (by decide))
-  exact execute_addi u _ _ _ (-1 : BitVec 12) value read (write_argument u .x15 (value + (-1 : BitVec 64)))
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt count_stepSite] after ∧ Frame p output s after := by
+  refine ⟨?_, ((frame.prepared base count_stepSite).put .x15 _ rfl).put .PC _ rfl⟩
+  apply frame.closedRegister call.boundary call.code call.loaded call.even count_stepSite atPC .x15 _ (by decide)
+  intro writes _ u _
+  have valueReg : u.regs.get? .x15 = some value := by
+    rw [prepared_regs_peers]
+    exact prepared_read count_stepSite .x15 value known (by decide)
+  exact execute_addi u _ _ _ (-1 : BitVec 12) value (read_argument u .x15 value valueReg)
+    (write_argument u .x15 (value + (-1 : BitVec 64)))
 
 private def branchSite : Fin sites.length := ⟨22, by decide⟩
 
@@ -121,39 +147,45 @@ theorem loop_branch {p : Placement} {s t : Machine} {base : Address}
     let u := prepared base branchSite t
     let changed := if count = 0#64 then u else put u .nextPC (base + 52#64)
     let after := put changed .PC (loopDest base count)
-    Replay base t [siteAt branchSite] after ∧ Frame p output s after := by
-  let u := prepared base branchSite t
-  have upc := prepared_read (base := base) branchSite .PC _ atPC (by decide)
-  have read := read_argument u .x15 count (prepared_read branchSite .x15 count known (by decide))
-  have zero : (rX_bits (.Regidx 0)).run u = .ok 0 u := rfl
-  have compressed := (call.boundary.profile u (frame.prepared base branchSite).stable).1
-  have aligned : Sail.BitVec.access (base + 52#64) 0 = 0#1 :=
-    aligned_offset base call.even 52 (by decide)
-  have destination : base + 66#64 + sign_extend (m := 64) (-14 : BitVec 13) = base + 52#64 := by
-    rw [BitVec.add_assoc]
-    rfl
-  have effect := execute_conditional u (-14) (.Regidx 15) (.Regidx 0)
-    count 0 (base + 66#64) (base + 52#64) false read zero upc destination aligned compressed
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt branchSite] after ∧ Frame p output s after := by
   have fallthrough : sequentialTarget base branchSite = base + 68#64 := by
     change base + 66#64 + 2#64 = base + 68#64
     rw [BitVec.add_assoc]
     rfl
-  have uf : Frame p output s u := frame.prepared base branchSite
-  obtain ⟨comp, landing⟩ := call.boundary.profile t frame.stable
-  obtain ⟨word, lo, hi⟩ := frame.site_grants call.boundary call.code branchSite
+  have destination : base + 66#64 + sign_extend (m := 64) (-14 : BitVec 13) = base + 52#64 := by
+    rw [BitVec.add_assoc]
+    rfl
+  have effect (writes : List (Address × BitVec 8)) (stable : Stable p s (prepared base branchSite (applyPeerWrites t writes))) :
+      let u := prepared base branchSite (applyPeerWrites t writes)
+      (execute_BTYPE (-14) (.Regidx 0) (.Regidx 15) .BNE).run u =
+        .ok (.Retire_Success ()) (if ((count == (0 : Address)) == false) then put u .nextPC (base + 52#64) else u) := by
+    dsimp only
+    let u := prepared base branchSite (applyPeerWrites t writes)
+    have pc : u.regs.get? .PC = some (base + 66#64) := by
+      rw [prepared_regs_peers]
+      exact prepared_read branchSite .PC _ atPC (by decide)
+    have value : u.regs.get? .x15 = some count := by
+      rw [prepared_regs_peers]
+      exact prepared_read branchSite .x15 count known (by decide)
+    exact execute_conditional u (-14) (.Regidx 15) (.Regidx 0) count 0 (base + 66#64) (base + 52#64) false
+      (read_argument u .x15 count value) rfl pc destination (aligned_offset base call.even 52 (by decide))
+      (call.boundary.profile u stable).1
   by_cases finish : count = 0#64
   · simp only [finish, if_true, loopDest]
-    have next : u.regs.get? .nextPC = some (base + 68#64) := by
-      rw [← fallthrough]
-      exact read_put _ _ _
-    refine ⟨fetched_step (frame.image_preserved call.boundary call.loaded) call.even comp landing
-      (List.getElem_mem branchSite.isLt) atPC word lo hi ?_ _ next, uf.put .PC _ rfl⟩
-    change (execute_BTYPE (-14) (.Regidx 0) (.Regidx 15) .BNE).run u = _
-    simpa [finish] using effect
+    rw [← fallthrough]
+    refine ⟨?_, (frame.prepared base branchSite).put .PC _ rfl⟩
+    apply frame.closedFallthrough call.boundary call.code call.loaded call.even branchSite atPC
+    intro writes _ _ stable
+    have take : ((count == (0 : Address)) == false) = false := by rw [finish]; rfl
+    simpa only [take, Bool.false_eq_true, if_false] using effect writes stable
   · simp only [finish, if_false, loopDest]
-    apply frame.branchStep call.boundary call.code call.loaded call.even branchSite atPC (base + 52#64)
-    change (execute_BTYPE (-14) (.Regidx 0) (.Regidx 15) .BNE).run u = _
-    simpa [finish] using effect
+    refine ⟨?_, ((frame.prepared base branchSite).put .nextPC _ rfl).put .PC _ rfl⟩
+    apply frame.closedBranch call.boundary call.code call.loaded call.even branchSite atPC (base + 52#64)
+    intro writes _ _ stable
+    have neq : count ≠ (0 : Address) := finish
+    have take : ((count == (0 : Address)) == false) = true := by rw [beq_eq_false_iff_ne.mpr neq]; rfl
+    simpa only [take, if_true] using effect writes stable
+
 
 def copySites : List Site :=
   [siteAt loadSite, siteAt storeSite, siteAt source_stepSite, siteAt destination_stepSite,
@@ -208,7 +240,7 @@ private theorem copy_byte_prefix {p : Placement} {s t : Machine} {base source de
     (frame : Frame p output s t) (atPC : t.regs.get? .PC = some (base + 52#64))
     (src : t.regs.get? .x13 = some source) (dst : t.regs.get? .x12 = some destination)
     (contained : ∃ r ∈ inputs, Span r source 1) (inside : output.Contains destination) :
-    ∃ b, Replay base t [siteAt loadSite, siteAt storeSite] b ∧ Frame p output s b ∧
+    ∃ b, ClosedReplay base (PeerSafe p base inputs output) t [siteAt loadSite, siteAt storeSite] b ∧ Frame p output s b ∧
       b.regs.get? .PC = some (base + 60#64) ∧
       b.regs.get? .x13 = some source ∧ b.regs.get? .x12 = some destination ∧
       b.mem = t.mem.insert (p.physical destination).toNat (mappedBytes (p.view s) source 1) ∧
@@ -253,7 +285,7 @@ private theorem copy_advance {p : Placement} {s t : Machine} {base source destin
     (frame : Frame p output s t) (atPC : t.regs.get? .PC = some (base + 60#64))
     (src : t.regs.get? .x13 = some source) (dst : t.regs.get? .x12 = some destination)
     (count : BitVec 64) (counter : t.regs.get? .x15 = some count) :
-    ∃ e, Replay base t [siteAt source_stepSite, siteAt destination_stepSite, siteAt count_stepSite] e ∧
+    ∃ e, ClosedReplay base (PeerSafe p base inputs output) t [siteAt source_stepSite, siteAt destination_stepSite, siteAt count_stepSite] e ∧
       Frame p output s e ∧ e.regs.get? .PC = some (base + 66#64) ∧
       e.regs.get? .x13 = some (source + 1#64) ∧ e.regs.get? .x12 = some (destination + 1#64) ∧
       e.regs.get? .x15 = some (count + (-1 : BitVec 64)) ∧ e.mem = t.mem ∧
@@ -305,7 +337,7 @@ theorem copy_iteration {p : Placement} {s t : Machine} {base source destination 
     (src : t.regs.get? .x13 = some source) (dst : t.regs.get? .x12 = some destination)
     (count : BitVec 64) (counter : t.regs.get? .x15 = some count)
     (contained : ∃ r ∈ inputs, Span r source 1) (inside : output.Contains destination) :
-    ∃ final, Replay base t copySites final ∧ Frame p output s final ∧
+    ∃ final, ClosedReplay base (PeerSafe p base inputs output) t copySites final ∧ Frame p output s final ∧
       final.regs.get? .PC = some (loopDest base (count + (-1 : BitVec 64))) ∧
       final.regs.get? .x13 = some (source + 1#64) ∧ final.regs.get? .x12 = some (destination + 1#64) ∧
       final.regs.get? .x15 = some (count + (-1 : BitVec 64)) ∧
@@ -321,7 +353,7 @@ theorem copy_iteration {p : Placement} {s t : Machine} {base source destination 
     else put (prepared base branchSite e) .nextPC (base + 52#64)
   let final := put chosen .PC (loopDest base remaining)
   have last := loop_branch call ef epc remaining en
-  have ends : Replay base t copySites final := first.append (middle.append last.1)
+  have ends : ClosedReplay base (PeerSafe p base inputs output) t copySites final := first.append (middle.append last.1)
   refine ⟨final, ends, last.2, read_put _ _ _, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (read_after_branch _ _ _ (by decide) (by decide)).trans esrc
   · exact (read_after_branch _ _ _ (by decide) (by decide)).trans edst
@@ -363,7 +395,8 @@ theorem copy_loop {p : Placement} {s t : Machine} {base source destination : Add
     (n : Nat) (bounded : n < 16) (ctr : t.regs.get? .x15 = some (BitVec.ofNat 64 (n+1)))
     (inputsReady : ∀ i < n+1, ∃ r ∈ inputs, Span r (source + BitVec.ofNat 64 i) 1)
     (outputReady : ∀ i < n+1, output.Contains (destination + BitVec.ofNat 64 i)) :
-    ∃ final steps, Replay base t steps final ∧ steps.length = 6 * (n+1) ∧
+    ∃ final steps, ClosedReplay base (PeerSafe p base inputs output) t steps final ∧ steps.length = 6 * (n+1) ∧
+      steps = (List.replicate (n+1) copySites).flatten ∧
       Frame p output s final ∧ final.regs.get? .PC = some (base + 68#64) ∧
       final.regs.get? .x13 = some (source + BitVec.ofNat 64 (n+1)) ∧
       final.regs.get? .x12 = some (destination + BitVec.ofNat 64 (n+1)) ∧
@@ -377,7 +410,7 @@ theorem copy_loop {p : Placement} {s t : Machine} {base source destination : Add
       copy_iteration call frame atPC src dst (BitVec.ofNat 64 (0+1)) ctr
         (by simpa using inputsReady 0 (by decide)) (by simpa using outputReady 0 (by decide))
     have pc' : u.regs.get? .PC = some (base + 68#64) := by simpa [loopDest] using pc
-    exact ⟨u, copySites, run, rfl, uf, pc', usrc, udst, un, umem, x10, x11, x17⟩
+    exact ⟨u, copySites, run, rfl, rfl, uf, pc', usrc, udst, un, umem, x10, x11, x17⟩
   | succ n ih =>
     obtain ⟨u, run, uf, pc, usrc, udst, un, umem, x10, x11, x17⟩ :=
       copy_iteration call frame atPC src dst (BitVec.ofNat 64 (n+1+1)) ctr
@@ -394,14 +427,16 @@ theorem copy_loop {p : Placement} {s t : Machine} {base source destination : Add
     have pc' : u.regs.get? .PC = some (base + 52#64) := by simpa [loopDest, nonzero] using pc
     have nextSource (a : Address) (i : Nat) : a + 1#64 + BitVec.ofNat 64 i = a + BitVec.ofNat 64 (i+1) := by
       rw [BitVec.add_assoc, show 1#64 = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add, Nat.add_comm]
-    obtain ⟨final, steps, loop, bound, ff, fpc, isrc, idst, zero, fmem, f10, f11, f17⟩ :=
+    obtain ⟨final, steps, loop, bound, exactSites, ff, fpc, isrc, idst, zero, fmem, f10, f11, f17⟩ :=
       ih uf pc' usrc udst (by omega) un
         (fun i hi => by rw [nextSource]; exact inputsReady _ (by omega))
         (fun i hi => by rw [nextSource]; exact outputReady _ (by omega))
-    refine ⟨final, copySites ++ steps, run.append loop, ?_, ff, fpc, ?_, ?_, zero, ?_,
+    refine ⟨final, copySites ++ steps, run.append loop, ?_, ?_, ff, fpc, ?_, ?_, zero, ?_,
       f10.trans x10, f11.trans x11, f17.trans x17⟩
     · rw [List.length_append, bound, show copySites.length = 6 from rfl]
       omega
+    · rw [exactSites]
+      rfl
     · simpa only [nextSource] using isrc
     · simpa only [nextSource] using idst
     · unfold copyData copyMemory

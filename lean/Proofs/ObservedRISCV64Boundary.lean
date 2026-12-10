@@ -1,10 +1,113 @@
 import Proofs.ObservedRISCV64
+import Proofs.VarintPutRISCV64Concurrency
 
 namespace Libp2p.Observed.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (Machine Encoding.width executeScalar patchWord_regs address_offset OrdinaryByteWrite OrdinaryWordWrite patchByte patchWord)
+
+open Libp2p.VarintPut.RISCV64 (applyPeerWrites applyPeerWrites_regs applyPeerWrites_append
+  patchByte_commute_peers patchWord_commute_peers put_peers mappedBytes_peers view_patch_peer)
+
+def PeerSafe (p : Placement) (base : Address) (inputs : List Region) (output : Region) (peer : Address) : Prop :=
+  p.ordinary peer ∧
+  (∀ i < executableExtent, p.physical (base + BitVec.ofNat 64 i) ≠ peer) ∧
+  (∀ r ∈ inputs, ∀ a, r.Contains a → p.physical a ≠ peer) ∧
+  (∀ a, output.Contains a → p.physical a ≠ peer)
+
+def PeerWrites (safe : Address → Prop) (writes : List (Address × BitVec 8)) : Prop :=
+  ∀ w ∈ writes, safe w.1
+
+/-- A step proved to commute with every finite sequence of permitted peer writes. -/
+inductive ClosedReplay (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
+  | done (s : Machine) : ClosedReplay base safe s [] s
+  | next {s t u : Machine} {site : Site} {rest : List Site}
+      (step : ∀ writes, PeerWrites safe writes →
+        Replay base (applyPeerWrites s writes) [site] (applyPeerWrites t writes))
+      (tail : ClosedReplay base safe t rest u) : ClosedReplay base safe s (site :: rest) u
+
+theorem ClosedReplay.one {base : Address} {safe : Address → Prop} {s t : Machine} {site : Site}
+    (step : ∀ writes, PeerWrites safe writes →
+      Replay base (applyPeerWrites s writes) [site] (applyPeerWrites t writes)) :
+    ClosedReplay base safe s [site] t := .next step (.done t)
+
+theorem ClosedReplay.append {base : Address} {safe : Address → Prop} {s t u : Machine}
+    {a b : List Site} (first : ClosedReplay base safe s a t) (second : ClosedReplay base safe t b u) :
+    ClosedReplay base safe s (a ++ b) u := by
+  induction first with
+  | done => exact second
+  | next step _ ih => exact .next step (ih second)
+
+theorem ClosedReplay.prefix {base : Address} {safe : Address → Prop} {s t : Machine}
+    {steps : List Site} (run : ClosedReplay base safe s steps t) (writes : List (Address × BitVec 8))
+    (allowed : PeerWrites safe writes) :
+    ClosedReplay base safe (applyPeerWrites s writes) steps (applyPeerWrites t writes) := by
+  induction run with
+  | done => exact .done _
+  | next step _ ih =>
+    apply ClosedReplay.next ?_ ih
+    intro later permitted
+    rw [← applyPeerWrites_append, ← applyPeerWrites_append]
+    exact step (writes ++ later) (fun w m => (List.mem_append.mp m).elim (allowed w) (permitted w))
+
+inductive Interleaves (base stop : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
+  | done (s : Machine) (returned : s.regs.get? .PC = some stop) : Interleaves base stop safe s [] s
+  | cpu {s t u : Machine} {site : Site} {rest : List Site}
+      (beforeReturn : s.regs.get? .PC ≠ some stop)
+      (one : Replay base s [site] t) (later : Interleaves base stop safe t rest u) :
+      Interleaves base stop safe s (site :: rest) u
+  | peer {s t : Machine} {steps : List Site} (a : Address) (value : BitVec 8) (owned : safe a)
+      (later : Interleaves base stop safe (patchByte s a value) steps t) : Interleaves base stop safe s steps t
+
+theorem Interleaves.peers_before {base stop : Address} {safe : Address → Prop} {s t : Machine}
+    {steps : List Site} (writes : List (Address × BitVec 8)) (allowed : PeerWrites safe writes)
+    (run : Interleaves base stop safe (applyPeerWrites s writes) steps t) :
+    Interleaves base stop safe s steps t := by
+  induction writes generalizing s with
+  | nil => exact run
+  | cons w ws ih =>
+    apply Interleaves.peer w.1 w.2 (allowed w (by simp))
+    apply ih (by intro v member; exact allowed v (by simp [member]))
+    exact run
+
+theorem ClosedReplay.schedule {base stop : Address} {safe : Address → Prop} {s t : Machine}
+    {steps : List Site} (run : ClosedReplay base safe s steps t)
+    (returned : t.regs.get? .PC = some stop)
+    (outside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ stop)
+    (slots : List (List (Address × BitVec 8))) (size : slots.length = steps.length + 1)
+    (allowed : PeerWrites safe slots.flatten) :
+    Interleaves base stop safe s steps (applyPeerWrites t slots.flatten) := by
+  induction steps generalizing s t slots with
+  | nil =>
+    cases run with
+    | done =>
+      cases slots with
+      | nil => simp at size
+      | cons first rest =>
+        have noMore : rest = [] := by cases rest <;> simp_all
+        subst rest
+        simp only [List.flatten_cons, List.flatten_nil, List.append_nil]
+        exact Interleaves.peers_before first (fun w m => allowed w (by simp [m]))
+          (.done _ (by simpa only [applyPeerWrites_regs] using returned))
+  | cons site steps ih =>
+    cases run with
+    | next step rest =>
+      cases slots with
+      | nil => simp at size
+      | cons first remaining =>
+        have more : remaining.length = steps.length + 1 := by simpa using size
+        have now : PeerWrites safe first := fun w m => allowed w (by simp [m])
+        have later : PeerWrites safe remaining.flatten := fun w m => allowed w (by simp [m])
+        have atEnd : (applyPeerWrites t first).regs.get? .PC = some stop := by
+          simpa only [applyPeerWrites_regs] using returned
+        have scheduled := ih (rest.prefix first now) atEnd remaining more later
+        have one := step first now
+        have before : (applyPeerWrites s first).regs.get? .PC ≠ some stop := by
+          cases one with
+          | next _ member atPC => rw [atPC]; exact fun h => outside _ member (Option.some.inj h)
+        have combined := Interleaves.peers_before first now (Interleaves.cpu before one scheduled)
+        simpa only [List.flatten_cons, applyPeerWrites_append] using combined
 
 def siteAt (index : Fin sites.length) : Site := sites[index.val]'index.isLt
 
@@ -326,6 +429,186 @@ theorem Frame.byteStoreStep {p : Placement} {s t : Machine} {base : Address}
       (List.getElem_mem index.isLt) pc word lo hi handler _ next,
     (((frame.prepared base index).patch address value inside (boundary.ordinaryOutput _ inside)).put .PC _ rfl)⟩
 
+theorem Stable.peerWrites {p : Placement} {s t : Machine} (stable : Stable p s t)
+    (writes : List (Address × BitVec 8)) (ordinary : ∀ w ∈ writes, p.ordinary w.1) :
+    Stable p s (applyPeerWrites t writes) := by
+  induction writes generalizing t with
+  | nil => exact stable
+  | cons w rest ih =>
+    change Stable p s (applyPeerWrites (patchByte t w.1 w.2) rest)
+    apply ih (t := patchByte t w.1 w.2) ⟨stable.1.trans ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩,
+      stable.2.trans (RAMFrame.insert (ordinary w (by simp)) w.2)⟩
+    intro v member
+    exact ordinary v (by simp [member])
+
+theorem image_peerWrites (p : Placement) (t : Machine) (base : Address) (writes : List (Address × BitVec 8))
+    (loaded : ImageMapped (p.view t) base)
+    (apart : ∀ w ∈ writes, ∀ i < imageBytes.length, p.physical (base + BitVec.ofNat 64 i) ≠ w.1) :
+    ImageMapped (p.view (applyPeerWrites t writes)) base := by
+  induction writes generalizing t with
+  | nil => exact loaded
+  | cons w rest ih =>
+    change ImageMapped (p.view (applyPeerWrites (patchByte t w.1 w.2) rest)) base
+    apply ih _ ?_ (fun v member => apart v (by simp [member]))
+    intro i bound
+    rw [view_patch_peer p t w.1 _ w.2 (apart w (by simp) i bound)]
+    exact loaded i bound
+
+private theorem put_peerWrites (s : Machine) (r : Register) (v : RegisterType r)
+    (writes : List (Address × BitVec 8)) :
+    Discv5.RISCV64.LinuxRAM.put (applyPeerWrites s writes) r v =
+      applyPeerWrites (Discv5.RISCV64.LinuxRAM.put s r v) writes :=
+  put_peers s r v writes
+
+theorem prepared_peers (base : Address) (index : Fin sites.length) (t : Machine)
+    (writes : List (Address × BitVec 8)) :
+    prepared base index (applyPeerWrites t writes) = applyPeerWrites (prepared base index t) writes := by
+  unfold prepared
+  apply put_peerWrites
+
+theorem prepared_regs_peers (base : Address) (index : Fin sites.length) (t : Machine)
+    (writes : List (Address × BitVec 8)) :
+    (prepared base index (applyPeerWrites t writes)).regs = (prepared base index t).regs := by
+  rw [prepared_peers, applyPeerWrites_regs]
+
+set_option maxRecDepth 10000 in
+theorem Frame.closedStep {p : Placement} {s t after : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (index : Fin sites.length)
+    (pc : t.regs.get? .PC = some (sitePC base index)) (target : Address)
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+      Stable p s (Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)) →
+      ∃ written,
+        (executeScalar (lower (siteAt index).instr)).run (Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)) =
+          .ok (.Retire_Success ()) written ∧ written.regs.get? .nextPC = some target ∧
+        Discv5.RISCV64.LinuxRAM.put written .PC target = applyPeerWrites after writes) :
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] after := by
+  apply ClosedReplay.one
+  intro writes safe
+  let u := applyPeerWrites t writes
+  have stable := frame.stable.peerWrites writes (fun w m => (safe w m).1)
+  have extent : imageBytes.length ≤ executableExtent := by decide
+  have localImage : ImageMapped (p.view u) base := image_peerWrites p t base writes (frame.image_preserved boundary loaded) (fun w m i hi =>
+    (safe w m).2.1 i (by omega))
+  obtain ⟨compressed, landing⟩ := boundary.profile u stable
+  have member : siteAt index ∈ sites := List.getElem_mem index.isLt
+  have bounds := site_bounds member
+  have word : Span ⟨base, executableExtent⟩ (sitePC base index) 4 := code_span base code _ 4 bounds.1
+  have low : Span ⟨base, executableExtent⟩ (sitePC base index) 2 := code_span base code _ 2 (by omega)
+  have high : Span ⟨base, executableExtent⟩ (sitePC base index + 2#64) 2 := by
+    change Span ⟨base, executableExtent⟩
+      (base + BitVec.ofNat 64 (siteAt index).offset + BitVec.ofNat 64 2) 2
+    rw [address_offset]
+    exact code_span base code _ 2 (by omega)
+  obtain ⟨written, scalar, next, finish⟩ :=
+    handler writes safe (stable.put .nextPC (sequentialTarget base index) rfl)
+  rw [← finish]
+  exact fetched_step localImage even compressed landing member (by simpa only [u, applyPeerWrites_regs] using pc)
+    (boundary.fetch u stable _ 4 (Or.inr rfl) word).ordinary
+    (boundary.fetch u stable _ 2 (Or.inl rfl) low).ordinary
+    (boundary.fetch u stable _ 2 (Or.inl rfl) high).ordinary scalar target next
+
+theorem Frame.closedRegister {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (index : Fin sites.length)
+    (pc : t.regs.get? .PC = some (sitePC base index))
+    (r : Register) (value : RegisterType r) (notNext : .nextPC ≠ r)
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+      let u := Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)
+      Stable p s u → (executeScalar (lower (siteAt index).instr)).run u =
+        .ok (.Retire_Success ()) (Discv5.RISCV64.LinuxRAM.put u r value)) :
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index] (writeAdvanced base index t r value) := by
+  apply frame.closedStep boundary code loaded even index pc (sequentialTarget base index)
+  intro writes allowed stable
+  refine ⟨_, handler writes allowed stable, ?_, ?_⟩
+  · rw [read_put_other _ _ _ _ notNext]
+    exact read_put _ _ _
+  · unfold writeAdvanced
+    rw [prepared_peers, put_peerWrites, put_peerWrites]
+
+theorem Frame.closedBranch {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (index : Fin sites.length)
+    (pc : t.regs.get? .PC = some (sitePC base index)) (target : Address)
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+      let u := Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)
+      Stable p s u → (executeScalar (lower (siteAt index).instr)).run u =
+        .ok (.Retire_Success ()) (Discv5.RISCV64.LinuxRAM.put u .nextPC target)) :
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index]
+      (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put (Libp2p.Observed.RISCV64.prepared base index t) .nextPC target) .PC target) := by
+  apply frame.closedStep boundary code loaded even index pc target
+  intro writes allowed stable
+  exact ⟨_, handler writes allowed stable, read_put _ _ _, by rw [prepared_peers, put_peerWrites, put_peerWrites]⟩
+
+theorem Frame.closedFallthrough {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (index : Fin sites.length)
+    (pc : t.regs.get? .PC = some (sitePC base index))
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+      let u := Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)
+      Stable p s u → (executeScalar (lower (siteAt index).instr)).run u = .ok (.Retire_Success ()) u) :
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index]
+      (Discv5.RISCV64.LinuxRAM.put (Libp2p.Observed.RISCV64.prepared base index t) .PC (sequentialTarget base index)) := by
+  apply frame.closedStep boundary code loaded even index pc (sequentialTarget base index)
+  intro writes allowed stable
+  exact ⟨_, handler writes allowed stable, read_put _ _ _, by rw [prepared_peers, put_peerWrites]⟩
+
+theorem Frame.closedByteStore {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (index : Fin sites.length)
+    (pc : t.regs.get? .PC = some (sitePC base index)) (address : Address) (value : BitVec 8)
+    (inside : output.Contains address)
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+      let u := Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)
+      Stable p s u → (executeScalar (lower (siteAt index).instr)).run u =
+        .ok (.Retire_Success ()) (patchByte u (p.physical address) value)) :
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index]
+      (Discv5.RISCV64.LinuxRAM.put (patchByte (Libp2p.Observed.RISCV64.prepared base index t) (p.physical address) value) .PC (sequentialTarget base index)) := by
+  apply frame.closedStep boundary code loaded even index pc (sequentialTarget base index)
+  intro writes allowed stable
+  refine ⟨_, handler writes allowed stable, read_put _ _ _, ?_⟩
+  rw [prepared_peers, patchByte_commute_peers _ _ _ _ (fun w m => ((allowed w m).2.2.2 address inside).symm), put_peerWrites]
+
+theorem Frame.closedWordStore {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (index : Fin sites.length)
+    (pc : t.regs.get? .PC = some (sitePC base index)) (address value : Address)
+    (inside : Span output address 8)
+    (handler : ∀ writes, PeerWrites (PeerSafe p base inputs output) writes →
+      let u := Libp2p.Observed.RISCV64.prepared base index (applyPeerWrites t writes)
+      Stable p s u → (executeScalar (lower (siteAt index).instr)).run u =
+        .ok (.Retire_Success ()) (Libp2p.VarintPut.RISCV64.patchWord u (p.physical address) value)) :
+    ClosedReplay base (PeerSafe p base inputs output) t [siteAt index]
+      (Discv5.RISCV64.LinuxRAM.put (Libp2p.VarintPut.RISCV64.patchWord (Libp2p.Observed.RISCV64.prepared base index t) (p.physical address) value) .PC (sequentialTarget base index)) := by
+  apply frame.closedStep boundary code loaded even index pc (sequentialTarget base index)
+  intro writes allowed stable
+  refine ⟨_, handler writes allowed stable, ?_, ?_⟩
+  · rw [patchWord_regs]
+    exact read_put _ _ _
+  · have safe : ∀ w ∈ writes, ∀ i < 8, w.1 ≠ p.physical address + BitVec.ofNat 64 i := by
+      intro w member i hi
+      rw [← boundary.contiguousWord address inside i hi]
+      exact ((allowed w member).2.2.2 _ (inside i hi)).symm
+    rw [prepared_peers, patchWord_commute_peers _ _ _ _ safe, put_peerWrites]
+
+theorem mapped_input_peerWrites {p : Placement} {t : Machine} {base address : Address}
+    {inputs : List Region} {output : Region} {width : Nat} (reads : ∃ r ∈ inputs, Span r address width)
+    (writes : List (Address × BitVec 8)) (allowed : PeerWrites (PeerSafe p base inputs output) writes) :
+    mappedBytes (p.view (applyPeerWrites t writes)) address width = mappedBytes (p.view t) address width := by
+  obtain ⟨r, listed, span⟩ := reads
+  exact mappedBytes_peers p t address width writes
+    (fun w member i hi => (allowed w member).2.2.1 r listed _ (span i hi))
+
+#print axioms ClosedReplay.schedule
+#print axioms Frame.closedRegister
+#print axioms Frame.closedWordStore
+
 theorem Replay.append {base : Address} {s t u : Machine} {left right : List Site}
     (a : Replay base s left t) (b : Replay base t right u) :
     Replay base s (left ++ right) u := by
@@ -339,6 +622,13 @@ theorem Replay.starts {base : Address} {s t : Machine} {site : Site} {rest : Lis
     s.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset) := by
   cases replay with
   | next _ _ pc _ _ _ _ => exact pc
+
+theorem ClosedReplay.serial {base : Address} {safe : Address → Prop} {s t : Machine}
+    {steps : List Site} (run : ClosedReplay base safe s steps t) : Replay base s steps t := by
+  induction run with
+  | done => exact .done _
+  | next step _ ih =>
+    exact (step [] (by simp [PeerWrites])).append ih
 
 #print axioms Frame.registerStep
 #print axioms Frame.branchStep
