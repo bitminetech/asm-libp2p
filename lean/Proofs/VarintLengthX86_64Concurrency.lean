@@ -197,4 +197,43 @@ theorem step_image (base : Val) (s : Cpu) (inst : Instr) (loaded : ImageLoaded b
   · rw [nonstore_mem s inst running leaf store]
     exact loaded
 
+theorem fetch_peer {base : Val} {original patched : Cpu} {a : Val} {b : BitVec 8}
+    (related : RelatedPatch original patched a b)
+    (outside : ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ a) :
+    fetch base patched = fetch base original := by
+  have pc := congrArg Cpu.rip related.1
+  have bytes : memoryImage base patched.mem = memoryImage base original.mem := by
+    unfold memoryImage
+    apply List.map_congr_left
+    intro i member
+    rw [related.2, Mem.read_write_ne _ _ _ _ (outside i (List.mem_range.mp member))]
+  unfold fetch
+  rw [pc, bytes]
+
+/-- A disjoint peer write may be moved across any fetched prefix, retaining
+its exact observations and the final bytewise memory relation. -/
+theorem retires_patch {base : Val} {start finish : Cpu} {trace : List Observation}
+    (run : Retires base start trace finish) (loaded : ImageLoaded base start.mem) (a : Val) (b : BitVec 8)
+    (code : ∀ i, i < image.length → base + BitVec.ofNat 64 i ≠ a)
+    (imageFrame : ∀ e ∈ trace, ∀ p n, e.write = some (p, n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j)
+    (read : ∀ e ∈ trace, ∀ p n, e.read = some (p, n) → ∀ i, i < n → p + BitVec.ofNat 64 i ≠ a)
+    (write : ∀ e ∈ trace, ∀ p n, e.write = some (p, n) → ∀ i, i < n → a ≠ p + BitVec.ofNat 64 i)
+    (patchedStart : Cpu) (initial : RelatedPatch start patchedStart a b) :
+    ∃ patchedFinish, Retires base patchedStart trace patchedFinish ∧ RelatedPatch finish patchedFinish a b := by
+  induction run generalizing patchedStart with
+  | done => exact ⟨patchedStart, .done _, initial⟩
+  | @next s final i tail running fetched rest ih =>
+    have leaf := fetch_member loaded fetched
+    have same := step_peer initial running i leaf (read _ List.mem_cons_self) (write _ List.mem_cons_self)
+    have nextLoaded := step_image base s i loaded running leaf (imageFrame _ List.mem_cons_self)
+    obtain ⟨later, remaining, related⟩ :=
+      ih nextLoaded (fun e h => imageFrame e (List.mem_cons_of_mem _ h))
+        (fun e h => read e (List.mem_cons_of_mem _ h)) (fun e h => write e (List.mem_cons_of_mem _ h)) _ same
+    have live : patchedStart.ms = none := (congrArg Cpu.ms initial.1).trans running
+    have mapped := (fetch_peer initial code).trans fetched
+    have observed : observe patchedStart i = observe s i :=
+      (congrArg (fun state => observe state i) initial.1).trans (observe_mem _ _ _)
+    exact ⟨later, observed ▸ Retires.next live mapped remaining, related⟩
+
 end Libp2p.VarintLength.X86_64
