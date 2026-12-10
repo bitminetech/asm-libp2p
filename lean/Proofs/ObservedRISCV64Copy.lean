@@ -345,7 +345,7 @@ def copyMemory (p : Placement) (s : Machine) (source destination : Address) : Na
 def copyData (p : Placement) (s : Machine) (source destination : Address) (count : Nat) (t : Machine) :=
   (copyMemory p s source destination count t).mem
 
-private theorem copyData_eq (p : Placement) (s : Machine) (source destination : Address) (n : Nat)
+theorem copyData_eq (p : Placement) (s : Machine) (source destination : Address) (n : Nat)
     (t u : Machine) (same : t.mem = u.mem) :
     copyData p s source destination n t = copyData p s source destination n u := by
   induction n generalizing source destination t u with

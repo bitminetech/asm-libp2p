@@ -401,6 +401,458 @@ theorem emit_quic {p : Placement} {s t : Machine} {base cursor selector : Addres
     rw [memA]
     rfl
 
+private theorem write_length {p : Placement} {s t : Machine} {base cursor out : Address}
+    {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
+    (moment : Moment p s output (sitePC base (location 44)) t)
+    (outReg : ArgumentReg.x10.read t = some out) (curReg : ArgumentReg.x12.read t = some cursor)
+    (span : Span output out 8) (aligned : out.toNat % 8 = 0) :
+    ∃ final, Replay base t (instructionsAt [44, 45, 46]) final ∧
+      Moment p s output (sitePC base (location 47)) final ∧
+      final.mem = (patchWord t (p.physical out) (cursor - out - 8#64)).mem := by
+  let idx := location 44
+  have subtracted := linear_register call idx moment .x12 (cursor - out)
+    (execute_sub _ _ (.Regidx 10) (.Regidx 12) (.Regidx 12) cursor out
+      (read_argument _ .x12 _ (prepared_read_argument _ .x12 _ curReg))
+      (read_argument _ .x10 _ (prepared_read_argument _ .x10 _ outReg))
+      (write_argument _ .x12 _))
+  obtain ⟨runA, stateA, lenA, memA, keepA⟩ := subtracted
+  obtain ⟨runB, stateB, lenB, memB, keepB⟩ := linear_addi call (location 45)
+    (on_boundary stateA (next_location base _ _ rfl)) .x12 .x12 (cursor-out) (-8) lenA rfl
+  have known : ArgumentReg.x12.read (advanceArg base (location 45)
+      (advanceArg base idx t .x12 (cursor - out)) .x12 (cursor - out + sign_extend (m := 64) (-8 : BitVec 12))) =
+      some (cursor - out - 8#64) := by
+    simpa only [BitVec.sub_eq_add_neg, show sign_extend (m := 64) (-8 : BitVec 12) = -8#64 from rfl] using lenB
+  have span' : Span output (out + sign_extend (m := 64) (0 : BitVec 12)) 8 := by
+    simpa only [show sign_extend (m := 64) (0 : BitVec 12) = 0#64 from rfl, BitVec.add_zero] using span
+  have aligned' : (out + sign_extend (m := 64) (0 : BitVec 12)).toNat % 8 = 0 := by
+    simpa only [show sign_extend (m := 64) (0 : BitVec 12) = 0#64 from rfl, BitVec.add_zero] using aligned
+  obtain ⟨runC, stateC, memC, _⟩ := linear_store_word call (location 46)
+    (on_boundary stateB (next_location base _ _ rfl)) out (cursor - out - 8#64) 0
+    (preserve_at keepB .x10 (by simp) (preserve_at keepA .x10 (by simp) outReg))
+    span' aligned' (.Regidx 12) rfl
+    (fun after => execute_store_length _ after _ (prepared_read_argument _ .x12 _ known))
+  refine ⟨_, runA.append (runB.append runC), on_boundary stateC (next_location base _ _ rfl), memC.trans ?_⟩
+  rw [show sign_extend (m := 64) (0 : BitVec 12) = 0#64 from rfl, BitVec.add_zero]
+  exact Libp2p.VarintPut.RISCV64.patchWord_mem_congr _ _ _ _ (memB.trans memA)
+
+theorem emit_return {p : Placement} {s t : Machine} {base returnTo : Address}
+    {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
+    (moment : Moment p s output (sitePC base (location 47)) t)
+    (link : s.regs.get? .x1 = some returnTo) (aligned : Sail.BitVec.access returnTo 0 = 0#1) :
+    ∃ final, Replay base t (instructionsAt [47, 48]) final ∧ Moment p s output returnTo final ∧
+      ArgumentReg.x10.read final = some 0 ∧ final.mem = t.mem := by
+  obtain ⟨runA, stateA, zeroA, memA, _⟩ := linear_literal call (location 47) moment .x10 0 rfl
+  let idx := location 48
+  have state := on_boundary stateA (next_location base _ idx rfl)
+  have stable := (state.1.prepared base idx).stable
+  have known := (stable.1.registers .x1 (by decide)).trans link
+  obtain ⟨compressed, landing⟩ := call.boundary.profile _ stable
+  obtain ⟨runB, stateB, memB, keepB⟩ := linear_jump call idx state returnTo
+    (Libp2p.VarintPut.RISCV64.execute_return _ _ _ known (read_put _ _ _) aligned compressed landing)
+  exact ⟨_, runA.append runB, stateB, preserve_at keepB .x10 (by simp) zeroA, memB.trans memA⟩
+
+def inputRegions (address selector : Address) : List Region := [⟨address, 32⟩, ⟨selector, 8⟩]
+
+def outputRegion (out : Address) : Region := ⟨out, 32⟩
+
+structure Entry (p : Placement) (s : Machine) (base address selector out returnTo : Address) : Prop where
+  invocation : Invocation p s base (inputRegions address selector) (outputRegion out)
+  atPC : s.regs.get? .PC = some base
+  addressReg : ArgumentReg.x10.read s = some address
+  selectorReg : ArgumentReg.x11.read s = some selector
+  outputReg : ArgumentReg.x12.read s = some out
+  link : s.regs.get? .x1 = some returnTo
+  returnAligned : Sail.BitVec.access returnTo 0 = 0#1
+  returnOutside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ returnTo
+  addressValid : Region.Valid ⟨address, 32⟩
+  selectorValid : Region.Valid ⟨selector, 8⟩
+  outputValid : (outputRegion out).Valid
+  addressAligned : address.toNat % 8 = 0
+  selectorAligned : selector.toNat % 8 = 0
+  outputAligned : out.toNat % 8 = 0
+
+private theorem in_region {base : Address} {size : Nat} (valid : Region.Valid ⟨base, size⟩)
+    {i : Nat} (hi : i < size) : Region.Contains ⟨base, size⟩ (base + BitVec.ofNat 64 i) :=
+  Libp2p.VarintPut.RISCV64.region_contains_offset _ valid i hi
+
+private theorem region_span {base : Address} {size : Nat} (valid : Region.Valid ⟨base, size⟩)
+    {i width : Nat} (inside : i + width ≤ size) :
+    Span ⟨base, size⟩ (base + BitVec.ofNat 64 i) width := by
+  intro off ho
+  rw [address_offset]
+  exact in_region valid (by omega)
+
+private theorem aligned_word_offset (base : Address) (aligned : base.toNat % 8 = 0)
+    (off : Nat) (offAligned : off % 8 = 0) : (base + BitVec.ofNat 64 off).toNat % 8 = 0 := by
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+  rw [Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64), Nat.add_mod,
+    Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64), aligned, offAligned]
+
+def ipSize (family : Address) : Nat := if family = 6 then 16 else 4
+
+def ipTag (family : Address) : BitVec 8 := if family = 6 then 41 else 4
+
+def ipMemory (p : Placement) (s : Machine) (address out : Address) :=
+  let family := mappedBytes (p.view s) address 8
+  let zeroed := clearMem p s out
+  let tagged := patchByte zeroed (p.physical (out + 8#64)) (ipTag family)
+  copyData p s (address + 16#64) (out + 9#64) (ipSize family) tagged
+
+private theorem prepare_ip {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo) :
+    let family := mappedBytes (p.view s) address 8
+    let select := mappedBytes (p.view s) selector 8
+    ∃ final steps, Replay base s steps final ∧ steps.length ≤ 17 ∧
+      Moment p s (outputRegion out) (sitePC base (location 17)) final ∧
+      ArgumentReg.x10.read final = some out ∧ ArgumentReg.x11.read final = some address ∧
+      ArgumentReg.x12.read final = some (out + 9#64) ∧ ArgumentReg.x13.read final = some (address + 16#64) ∧
+      ArgumentReg.x15.read final = some (BitVec.ofNat 64 (ipSize family)) ∧
+      ArgumentReg.x17.read final = some select ∧ final.mem =
+        (patchByte (clearMem p s out) (p.physical (out + 8#64)) (ipTag family)).mem := by
+  let call := entry.invocation
+  have moment : Moment p s (outputRegion out) (sitePC base (location 0)) s := by
+    refine ⟨Frame.refl _ _ _, ?_⟩
+    change s.regs.get? .PC = some (base + 0#64)
+    simpa only [BitVec.add_zero] using entry.atPC
+  have selectorSpan : ∃ r ∈ inputRegions address selector, Span r selector 8 := by
+    refine ⟨⟨selector, 8⟩, by simp [inputRegions], ?_⟩
+    simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using region_span entry.selectorValid (i := 0) (width := 8) (by decide)
+  obtain ⟨argState, runA, stateA, addrA, outA, selectA, memA⟩ := setup_arguments call moment entry.addressReg
+    entry.selectorReg entry.outputReg selectorSpan entry.selectorAligned
+  obtain ⟨_, runB, stateB, keepB, memB⟩ := setup_clears call stateA outA
+    (fun off listed => region_span entry.outputValid (by simp at listed; omega))
+    (fun off listed => aligned_word_offset _ entry.outputAligned off (by simp at listed; omega))
+  have familySpan : ∃ r ∈ inputRegions address selector, Span r address 8 := by
+    refine ⟨⟨address, 32⟩, by simp [inputRegions], ?_⟩
+    simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using region_span entry.addressValid (i := 0) (width := 8) (by decide)
+  obtain ⟨_, runC, stateC, cursorC, familyC, tagC, countC, sixC, memC, keepC⟩ := setup_family call stateB
+    (preserve_at keepB .x10 (by simp) outA) (preserve_at keepB .x11 (by simp) addrA) familySpan entry.addressAligned
+  obtain ⟨_, runD, stateD, tagD, countD, memD, keepD⟩ := setup_choose_family call stateC familyC sixC tagC countC
+  have cursorD := preserve_at keepD .x12 (by simp) cursorC
+  have addrD := preserve_at keepD .x11 (by simp) ((keepC .x11 (by simp)).trans (preserve_at keepB .x11 (by simp) addrA))
+  have selectD := preserve_at keepD .x17 (by simp) ((keepC .x17 (by simp)).trans (preserve_at keepB .x17 (by simp) selectA))
+  have outD := preserve_at keepD .x10 (by simp) ((keepC .x10 (by simp)).trans (preserve_at keepB .x10 (by simp) outA))
+  obtain ⟨_, runE, stateE, cursorE, sourceE, memE, keepE⟩ := setup_ip_copy call stateD cursorD addrD tagD
+    (in_region entry.outputValid (i := 8) (by decide))
+  refine ⟨_, _, runA.append (runB.append (runC.append (runD.append runE))), ?_, stateE,
+    preserve_at keepE .x10 (by simp) outD, preserve_at keepE .x11 (by simp) addrD, cursorE, sourceE,
+    preserve_at keepE .x15 (by simp) ?_, preserve_at keepE .x17 (by simp) selectD, ?_⟩
+  · by_cases chosen : mappedBytes (p.view s) address 8 = 6#64
+    · rw [if_pos chosen]
+      decide
+    · rw [if_neg chosen]
+      decide
+  · unfold ipSize
+    change ArgumentReg.x15.read _ = some (BitVec.ofNat 64 (if mappedBytes (p.view s) address 8 = 6#64 then 16 else 4))
+    by_cases chosen : mappedBytes (p.view s) address 8 = 6#64
+    · rw [if_pos chosen] at countD ⊢
+      exact countD
+    · rw [if_neg chosen] at countD ⊢
+      exact countD
+  · rw [memE, memD, memC, memB]
+    change ((clearMem p _ out).mem.insert _ _) = _
+    have same : (clearMem p argState out).mem = (clearMem p s out).mem := by
+      unfold clearMem
+      iterate 3 apply Libp2p.VarintPut.RISCV64.patchWord_mem_congr
+      exact memA
+    rw [same]
+    change _ = (clearMem p s out).mem.insert _ _
+    congr 1
+    unfold ipTag
+    by_cases chosen : mappedBytes (p.view s) address 8 = 6#64
+    · rw [if_pos chosen, if_pos (show mappedBytes (p.view s) address 8 = (6 : Address) from chosen)]; rfl
+    · rw [if_neg chosen, if_neg (show mappedBytes (p.view s) address 8 ≠ (6 : Address) from chosen)]; rfl
+
+private theorem ip_size_cases (family : Address) : ipSize family = 4 ∨ ipSize family = 16 := by
+  unfold ipSize
+  split <;> simp
+
+private theorem run_ip {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo) :
+    let size := ipSize (mappedBytes (p.view s) address 8)
+    let select := mappedBytes (p.view s) selector 8
+    ∃ final steps, Replay base s steps final ∧ steps.length ≤ 113 ∧
+      Moment p s (outputRegion out) (sitePC base (location 23)) final ∧
+      ArgumentReg.x10.read final = some out ∧ ArgumentReg.x11.read final = some address ∧
+      ArgumentReg.x12.read final = some (out + 9#64 + BitVec.ofNat 64 size) ∧
+      ArgumentReg.x17.read final = some select ∧ final.mem = ipMemory p s address out := by
+  let family := mappedBytes (p.view s) address 8
+  let size := ipSize family
+  let n := size - 1
+  have cases := ip_size_cases family
+  have positive : n + 1 = size := by omega
+  have bound : n < 16 := by omega
+  obtain ⟨initial, setupSites, runA, countA, stateA, outA, addrA, dstA, srcA, counter, selectorA, memA⟩ :=
+    prepare_ip entry
+  have inBounds : ∀ i < n + 1, ∃ r ∈ inputRegions address selector,
+      Span r (address + 16#64 + BitVec.ofNat 64 i) 1 := by
+    intro i hi
+    refine ⟨⟨address, 32⟩, by simp [inputRegions], ?_⟩
+    rw [show 16#64 = BitVec.ofNat 64 16 from rfl, address_offset]
+    exact region_span entry.addressValid (by omega)
+  have outBounds : ∀ i < n + 1, (outputRegion out).Contains (out + 9#64 + BitVec.ofNat 64 i) := by
+    intro i hi
+    rw [show 9#64 = BitVec.ofNat 64 9 from rfl, address_offset]
+    exact in_region entry.outputValid (by omega)
+  have countReg : initial.regs.get? .x15 = some (BitVec.ofNat 64 (n+1)) := by
+    rw [positive]
+    exact counter
+  obtain ⟨final, loop, runB, countB, frameB, pcB, _, dstB, _, memB, outB, addrB, selectorB⟩ :=
+    copy_loop entry.invocation stateA.1 stateA.2 srcA dstA n bound countReg inBounds outBounds
+  refine ⟨final, setupSites ++ loop, runA.append runB, ?_, ⟨frameB, pcB⟩,
+    outB.trans outA, addrB.trans addrA, ?_, selectorB.trans selectorA, ?_⟩
+  · rw [List.length_append, countB]
+    omega
+  · rw [positive] at dstB
+    exact dstB
+  · unfold ipMemory
+    rw [positive] at memB
+    exact memB.trans (copyData_eq p s _ _ size _ _ memA)
+
+def transportSize (selector : Address) : Nat := if selector = 0 then 1 else 2
+
+def suffixSize (selector : Address) : Nat := if selector = 0 then 0 else 2
+
+def addTransport (p : Placement) (selector cursor : Address) (t : Machine) : Machine :=
+  if selector = 0 then patchByte t (p.physical cursor) 6 else
+    patchByte (patchByte t (p.physical cursor) 145) (p.physical (cursor + 1#64)) 2
+
+def addPort (p : Placement) (port cursor : Address) (t : Machine) : Machine :=
+  patchByte (patchByte t (p.physical cursor) ((port >>> 8).truncate 8))
+    (p.physical (cursor + 1#64)) (port.truncate 8)
+
+def addSuffix (p : Placement) (selector cursor : Address) (t : Machine) : Machine :=
+  if selector = 0 then t else
+    patchByte (patchByte t (p.physical cursor) 205) (p.physical (cursor + 1#64)) 3
+
+private theorem run_transport {p : Placement} {s t : Machine} {base cursor select : Address}
+    {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
+    (moment : Moment p s output (sitePC base (location 23)) t)
+    (selectReg : ArgumentReg.x17.read t = some select) (curReg : ArgumentReg.x12.read t = some cursor)
+    (inside : output.Contains cursor) (nextInside : output.Contains (cursor+1#64)) :
+    ∃ final steps, Replay base t steps final ∧ steps.length ≤ 6 ∧
+      Moment p s output (sitePC base (location 33)) final ∧
+      ArgumentReg.x12.read final = some (cursor + BitVec.ofNat 64 (transportSize select)) ∧
+      final.mem = (addTransport p select cursor t).mem ∧ Preserves t final [.x14, .x12] := by
+  obtain ⟨_, runA, stateA, memA, keepA⟩ := choose_transport call moment selectReg
+  have cursorA := preserve_at keepA .x12 (by simp) curReg
+  by_cases h : select = 0
+  · rw [if_pos h] at stateA
+    obtain ⟨_, runB, stateB, cursorB, memB, keepB⟩ := transport_tcp call stateA cursorA inside
+    refine ⟨_, _, runA.append runB, by decide, stateB, ?_, memB.trans ?_, keepA.trans keepB⟩
+    · simpa only [transportSize, if_pos h] using cursorB
+    · rw [memA, addTransport, if_pos h]
+      rfl
+  · rw [if_neg h] at stateA
+    obtain ⟨_, runB, stateB, cursorB, memB, keepB⟩ := transport_udp call stateA cursorA inside nextInside
+    refine ⟨_, _, runA.append runB, by decide, stateB, ?_, memB.trans ?_, keepA.trans keepB⟩
+    · simpa only [transportSize, if_neg h] using cursorB
+    · rw [memA, addTransport, if_neg h]
+      rfl
+
+private theorem emit_quic_normalized {p : Placement} {s t : Machine} {base cursor select : Address}
+    {inputs : List Region} {output : Region} (call : Invocation p s base inputs output)
+    (moment : Moment p s output (sitePC base (location 38)) t)
+    (selectReg : ArgumentReg.x17.read t = some select) (curReg : ArgumentReg.x12.read t = some cursor)
+    (inside : output.Contains cursor) (nextInside : output.Contains (cursor+1#64)) :
+    ∃ final steps, Replay base t steps final ∧ steps.length ≤ 6 ∧
+      Moment p s output (sitePC base (location 44)) final ∧
+      ArgumentReg.x12.read final = some (cursor + BitVec.ofNat 64 (suffixSize select)) ∧
+      final.mem = (addSuffix p select cursor t).mem ∧ Preserves t final [.x14, .x12] := by
+  obtain ⟨_, run, state, next, mem, keep⟩ := emit_quic call moment selectReg curReg inside nextInside
+  by_cases h : select = 0
+  · refine ⟨_, _, run, ?_, state, ?_, ?_, keep⟩
+    · rw [if_pos h]
+      decide
+    · rw [if_pos h] at next
+      simpa only [suffixSize, if_pos h, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using next
+    · rw [addSuffix, if_pos h]
+      rwa [if_pos h] at mem
+  · refine ⟨_, _, run, ?_, state, ?_, ?_, keep⟩
+    · rw [if_neg h]
+      decide
+    · rw [if_neg h] at next
+      simpa only [suffixSize, if_neg h] using next
+    · rw [addSuffix, if_neg h]
+      rw [if_neg h] at mem
+      exact mem
+
+def transportOffset (family : Address) : Nat := 9 + ipSize family
+
+def portOffset (family select : Address) : Nat := transportOffset family + transportSize select
+
+def suffixOffset (family select : Address) : Nat := portOffset family select + 2
+
+def endOffset (family select : Address) : Nat := suffixOffset family select + suffixSize select
+
+private theorem output_offsets (family select : Address) :
+    transportOffset family + 1 < 32 ∧ portOffset family select + 1 < 32 ∧ suffixOffset family select + 1 < 32 := by
+  rcases ip_size_cases family with h | h <;>
+    by_cases tcp : select = 0 <;>
+    simp only [suffixOffset, portOffset, transportOffset, h, transportSize, tcp, if_pos] <;> decide
+
+def networkMemory (p : Placement) (s : Machine) (address selector out : Address) (initial : Machine) : Machine :=
+  let family := mappedBytes (p.view s) address 8
+  let select := mappedBytes (p.view s) selector 8
+  let port := mappedBytes (p.view s) (address + 8#64) 8
+  let transport := addTransport p select (out + BitVec.ofNat 64 (transportOffset family)) initial
+  let withPort := addPort p port (out + BitVec.ofNat 64 (portOffset family select)) transport
+  addSuffix p select (out + BitVec.ofNat 64 (suffixOffset family select)) withPort
+
+private theorem run_network {p : Placement} {s t : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo)
+    (moment : Moment p s (outputRegion out) (sitePC base (location 23)) t)
+    (outReg : ArgumentReg.x10.read t = some out) (addrReg : ArgumentReg.x11.read t = some address)
+    (curReg : ArgumentReg.x12.read t = some (out + BitVec.ofNat 64 (transportOffset (mappedBytes (p.view s) address 8))))
+    (selReg : ArgumentReg.x17.read t = some (mappedBytes (p.view s) selector 8)) :
+    let family := mappedBytes (p.view s) address 8
+    let select := mappedBytes (p.view s) selector 8
+    ∃ final steps, Replay base t steps final ∧ steps.length ≤ 17 ∧
+      Moment p s (outputRegion out) (sitePC base (location 44)) final ∧
+      ArgumentReg.x10.read final = some out ∧ ArgumentReg.x12.read final = some (out + BitVec.ofNat 64 (endOffset family select)) ∧
+      final.mem = (networkMemory p s address selector out t).mem := by
+  let family := mappedBytes (p.view s) address 8
+  let select := mappedBytes (p.view s) selector 8
+  let cursor := out + BitVec.ofNat 64 (transportOffset family)
+  let portCursor := out + BitVec.ofNat 64 (portOffset family select)
+  let suffixCursor := out + BitVec.ofNat 64 (suffixOffset family select)
+  have call := entry.invocation
+  obtain ⟨transportBound, portBound, suffixBound⟩ := output_offsets family select
+  have contained (i : Nat) (bound : i + 1 < 32) : (outputRegion out).Contains (out + BitVec.ofNat 64 i) ∧
+      (outputRegion out).Contains (out + BitVec.ofNat 64 i + 1#64) := by
+    refine ⟨in_region entry.outputValid (by omega), ?_⟩
+    rw [show 1#64 = BitVec.ofNat 64 1 from rfl, address_offset]
+    exact in_region entry.outputValid bound
+  obtain ⟨afterTransport, transportSteps, runA, countA, stateA, cursorA, memA, keepA⟩ :=
+    run_transport call moment selReg curReg (contained _ transportBound).1 (contained _ transportBound).2
+  have curA : ArgumentReg.x12.read afterTransport = some portCursor := by
+    change ArgumentReg.x12.read _ = some (out + BitVec.ofNat 64 (transportOffset family + transportSize select))
+    rw [← address_offset]
+    exact cursorA
+  have spanPort : ∃ r ∈ inputRegions address selector, Span r (address + 8#64) 8 :=
+    ⟨⟨address, 32⟩, by simp [inputRegions], region_span entry.addressValid (i := 8) (by decide)⟩
+  obtain ⟨afterPort, runB, stateB, cursorB, memB, keepB⟩ := emit_port call stateA
+    (preserve_at keepA .x11 (by simp) addrReg) curA spanPort (aligned_word_offset _ entry.addressAligned 8 (by decide))
+    (contained _ portBound).1 (contained _ portBound).2
+  have curB : ArgumentReg.x12.read afterPort = some suffixCursor := by
+    change ArgumentReg.x12.read _ = some (out + BitVec.ofNat 64 (portOffset family select + 2))
+    rw [← address_offset]
+    exact cursorB
+  obtain ⟨_, suffixSteps, runC, countC, stateC, cursorC, memC, keepC⟩ := emit_quic_normalized call stateB
+    (preserve_at keepB .x17 (by simp) (preserve_at keepA .x17 (by simp) selReg)) curB
+    (contained _ suffixBound).1 (contained _ suffixBound).2
+  refine ⟨_, _, runA.append (runB.append runC), ?_, stateC,
+    preserve_at keepC .x10 (by simp) (preserve_at keepB .x10 (by simp) (preserve_at keepA .x10 (by simp) outReg)), ?_, ?_⟩
+  · simp only [List.length_append, show (instructionsAt [33, 34, 35, 36, 37]).length = 5 from rfl]
+    omega
+  · change ArgumentReg.x12.read _ = some (out + BitVec.ofNat 64 (suffixOffset family select + suffixSize select))
+    rw [← address_offset]
+    exact cursorC
+  · rw [memC]
+    change (addSuffix p select suffixCursor afterPort).mem = _
+    have samePort : afterPort.mem =
+        (addPort p (mappedBytes (p.view s) (address + 8#64) 8) portCursor
+          (addTransport p select cursor t)).mem := by
+      rw [memB, memA]
+      rfl
+    by_cases h : select = 0
+    · change (addSuffix p select suffixCursor afterPort).mem =
+        (addSuffix p select suffixCursor (addPort p (mappedBytes (p.view s) (address + 8#64) 8)
+          portCursor (addTransport p select cursor t))).mem
+      rw [addSuffix, if_pos h, addSuffix, if_pos h]
+      exact samePort
+    · change (addSuffix p select suffixCursor afterPort).mem =
+        (addSuffix p select suffixCursor (addPort p (mappedBytes (p.view s) (address + 8#64) 8)
+          portCursor (addTransport p select cursor t))).mem
+      rw [addSuffix, if_neg h, addSuffix, if_neg h]
+      change (afterPort.mem.insert _ _).insert _ _ = _
+      rw [samePort]
+      rfl
+
+private theorem networkMemory_congr (p : Placement) (s : Machine) (address selector out : Address)
+    (t u : Machine) (same : t.mem = u.mem) :
+    (networkMemory p s address selector out t).mem = (networkMemory p s address selector out u).mem := by
+  unfold networkMemory addSuffix addPort addTransport
+  dsimp only
+  by_cases h : mappedBytes (p.view s) selector 8 = (0 : Address)
+  · simp only [if_pos h, patchByte, same]
+  · simp only [if_neg h, patchByte, same]
+
+def observationMemory (p : Placement) (s : Machine) (address selector out : Address) :=
+  let family := mappedBytes (p.view s) address 8
+  let select := mappedBytes (p.view s) selector 8
+  let initial := {s with mem := ipMemory p s address out}
+  let network := networkMemory p s address selector out initial
+  (patchWord network (p.physical out) (BitVec.ofNat 64 (endOffset family select - 8))).mem
+
+inductive FirstReturn (base stop : Address) : Machine → List Site → Machine → Prop
+  | done (s : Machine) (returned : s.regs.get? .PC = some stop) : FirstReturn base stop s [] s
+  | next {before after final : Machine} {tail : List Site} (site : Site) (notReturned : before.regs.get? .PC ≠ some stop)
+      (inImage : site ∈ sites) (atPC : before.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+      (fetched : (LeanRV64D.Functions.fetch ()).run before = .ok (fetchResult site.encoding) before)
+      (decoded : site.encoding.decode.run before = .ok site.instr before)
+      (retired : (retireDecoded site.encoding.width site.instr).run before = .ok true after)
+      (rest : FirstReturn base stop after tail final) : FirstReturn base stop before (site :: tail) final
+
+theorem Replay.first_return {base stop : Address} {s t : Machine} {steps : List Site}
+    (run : Replay base s steps t) (returned : t.regs.get? .PC = some stop)
+    (outside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ stop) :
+    FirstReturn base stop s steps t := by
+  induction run with
+  | done s => exact FirstReturn.done s returned
+  | next site inImage atPC fetched decoded retired _ ih =>
+    apply FirstReturn.next site _ inImage atPC fetched decoded retired (ih returned)
+    rw [atPC]
+    exact fun eq => outside site inImage (Option.some.inj eq)
+
+theorem actual_first_return {p : Placement} {s : Machine} {base address selector out returnTo : Address}
+    (entry : Entry p s base address selector out returnTo) :
+    ∃ final steps, FirstReturn base returnTo s steps final ∧ steps.length ≤ 135 ∧
+      Frame p (outputRegion out) s final ∧ final.regs.get? .PC = some returnTo ∧
+      ArgumentReg.x10.read final = some 0 ∧ final.mem = observationMemory p s address selector out := by
+  obtain ⟨ip, ipSteps, runA, countA, stateA, outA, addrA, curA, selA, memA⟩ := run_ip entry
+  have cursorA : ArgumentReg.x12.read ip = some (out + BitVec.ofNat 64 (transportOffset (mappedBytes (p.view s) address 8))) := by
+    unfold transportOffset
+    rw [← address_offset]
+    exact curA
+  obtain ⟨network, networkSteps, runB, countB, stateB, outB, curB, memB⟩ :=
+    run_network entry stateA outA addrA cursorA selA
+  have span : Span (outputRegion out) out 8 := by
+    simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using
+      region_span entry.outputValid (i := 0) (width := 8) (by decide)
+  obtain ⟨written, runC, stateC, memC⟩ := write_length entry.invocation stateB outB curB span entry.outputAligned
+  obtain ⟨final, runD, stateD, zeroD, memD⟩ := emit_return entry.invocation stateC entry.link entry.returnAligned
+  refine ⟨final, _, (runA.append (runB.append (runC.append runD))).first_return stateD.2 entry.returnOutside,
+    ?_, stateD.1, stateD.2, zeroD, memD.trans (memC.trans ?_)⟩
+  · simp only [List.length_append, show (instructionsAt [44, 45, 46]).length = 3 from rfl,
+      show (instructionsAt [47, 48]).length = 2 from rfl]
+    omega
+  · unfold observationMemory
+    have cancel (a b : Address) : a + b - a = b := by
+      rw [BitVec.add_comm a b, BitVec.add_sub_cancel]
+    rw [cancel]
+    have eq (family select : Address) : BitVec.ofNat 64 (endOffset family select) - 8#64 =
+        BitVec.ofNat 64 (endOffset family select - 8) := by
+      rcases ip_size_cases family with h | h <;> by_cases tcp : select = 0 <;>
+        simp only [endOffset, suffixOffset, portOffset, transportOffset, h, transportSize, suffixSize, tcp, if_pos] <;> decide
+    rw [eq]
+    apply Libp2p.VarintPut.RISCV64.patchWord_mem_congr
+    exact memB.trans (networkMemory_congr p s address selector out _ _ memA)
+
+#print axioms actual_first_return
+
+#print axioms run_network
+
+#print axioms run_transport
+#print axioms emit_quic_normalized
+
+#print axioms run_ip
+
+#print axioms prepare_ip
+
+#print axioms write_length
+#print axioms emit_return
+
 #print axioms emit_quic
 
 #print axioms emit_port
