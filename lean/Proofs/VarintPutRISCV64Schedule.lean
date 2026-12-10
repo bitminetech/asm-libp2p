@@ -190,4 +190,52 @@ theorem Frame.continued_store_prefix_closed {p : Placement} {s t : Machine} {bas
     simpa [notLast, one, advanceOnly] using c5
   exact ⟨c5'.trans (c6.trans c7), f7, pc8, v8, cursor8, thresh8⟩
 
+theorem Frame.continued_suffix_closed {p : Placement} {s t : Machine} {base cursor value input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base 8))
+    (atValue : t.regs.get? .x12 = some value) (atCursor : t.regs.get? .x13 = some cursor)
+    (atThreshold : t.regs.get? .x14 = some 128#64) :
+    let one := writeAdvanced base 8 t .x13 (cursor + 1#64)
+    let two := writeAdvanced base 9 one .x12 (value >>> 7)
+    let three := jumpState base two
+    ClosedReplay base (PeerSafe p base input out) t [siteAt 8, siteAt 9, siteAt 10] three ∧ Frame p output s three ∧
+      three.regs.get? .PC = some (sitePC base 5) ∧ three.regs.get? .x12 = some (value >>> 7) ∧
+      three.regs.get? .x13 = some (cursor + 1#64) ∧ three.regs.get? .x14 = some 128#64 ∧
+      three.mem = t.mem := by
+  dsimp only
+  let one := writeAdvanced base 8 t .x13 (cursor + 1#64)
+  let two := writeAdvanced base 9 one .x12 (value >>> 7)
+  let three := jumpState base two
+  have cursorQ : (Libp2p.VarintPut.RISCV64.prepared base 8 t).regs.get? .x13 = some cursor := by
+    rw [prepared_read_other _ _ _ _ (by decide), atCursor]
+  obtain ⟨r8, f8⟩ := frame.increment_continued boundary valid loaded even pc cursor cursorQ
+  have pc9 : one.regs.get? .PC = some (sitePC base 9) := by
+    have h := writeAdvanced_pc base 8 t .x13 (cursor + 1#64)
+    simpa [one, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  have valueQ : (Libp2p.VarintPut.RISCV64.prepared base 9 one).regs.get? .x12 = some value := by
+    rw [prepared_read_other _ _ _ _ (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atValue]
+  obtain ⟨r9, f9⟩ := f8.shift boundary valid loaded even pc9 value valueQ
+  have pc10 : two.regs.get? .PC = some (sitePC base 10) := by
+    have h := writeAdvanced_pc base 9 one .x12 (value >>> 7)
+    simpa [two, sequentialTarget, sitePC, siteAt, sites, Encoding.width, BitVec.add_assoc] using h
+  obtain ⟨r10, f10⟩ := f9.loop_jump boundary valid loaded even pc10
+  have pc5 : three.regs.get? .PC = some (sitePC base 5) := jumpState_pc _ _
+  have value5 : three.regs.get? .x12 = some (value >>> 7) := by
+    rw [jumpState_read _ _ _ (by decide) (by decide), writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  have cursor5 : three.regs.get? .x13 = some (cursor + 1#64) := by
+    rw [jumpState_read _ _ _ (by decide) (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_same _ _ _ _ _ (by decide)]
+  have threshold5 : three.regs.get? .x14 = some 128#64 := by
+    rw [jumpState_read _ _ _ (by decide) (by decide), writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
+      writeAdvanced_read_other _ _ _ _ _ _ (by decide) (by decide) (by decide), atThreshold]
+  have c8 := increment_continued_closed (input := input) (out := out) (boundary.rebase frame.stable) valid
+    (frame.image_preserved boundary loaded) even pc cursor cursorQ
+  have c9 := shift_closed (input := input) (out := out) (boundary.rebase f8.stable) valid
+    (f8.image_preserved boundary loaded) even pc9 value valueQ
+  have c10 := jump_closed (input := input) (out := out) (boundary.rebase f9.stable) valid
+    (f9.image_preserved boundary loaded) even pc10
+  exact ⟨c8.trans (c9.trans c10), f10, pc5, value5, cursor5, threshold5, rfl⟩
+
 end Libp2p.VarintPut.RISCV64
