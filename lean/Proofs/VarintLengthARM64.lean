@@ -113,13 +113,31 @@ theorem return_effect (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by
   rfl
 
+/-- Exact-length version of the pinned model's reflexive-transitive step relation. -/
+inductive StepsN (p : Program) : Nat → State → State → Prop
+  | refl (state) : StepsN p 0 state state
+  | step {n a b c} : Step p a b → StepsN p n b c → StepsN p (n + 1) a c
+
+theorem StepsN.toSteps {p : Program} {n : Nat} {a b : State}
+    (steps : StepsN p n a b) : Steps p a b := by
+  induction steps with
+  | refl => exact .refl _
+  | step one rest ih => exact .step one ih
+
+theorem StepsN.trans {p : Program} {n m : Nat} {a b c : State}
+    (first : StepsN p n a b) (second : StepsN p m b c) : StepsN p (n + m) a c := by
+  induction first with
+  | refl => simpa using second
+  | step one rest ih =>
+    simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using StepsN.step one (ih second)
+
 /-- The input load and count initialization retire from the resident image. -/
 theorem entry_steps {base : BitVec 64} {s : State}
     (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
     (pc : s.pc = base) (readable : s.mem.canRead (s.readReg64 .x0) 8 = true) :
     let afterLoad := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
     let afterInit := (program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0) afterLoad
-    Steps (program base) s afterInit := by
+    StepsN (program base) 2 s afterInit := by
   dsimp only
   let afterLoad := (program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s
   have first : Step (program base) s afterLoad := by
@@ -188,7 +206,7 @@ theorem image_after_write64 {base p : BitVec 64} {m : Memory} (v : BitVec 64)
 theorem iteration_steps {base : BitVec 64} {s : State}
     (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
     (pc : s.pc = base + 8) (continued : 128 ≤ (s.readReg64 .x2).toNat) :
-    Steps (program base) s (iteration base s) := by
+    StepsN (program base) 5 s (iteration base s) := by
   let a := (program base).evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
   let b := (program base).evalInst (.bCond .CC 16) a
   let c := (program base).evalInst (.bitfield .W64 .UBFM .x2 .x2 7 63) b
@@ -261,7 +279,7 @@ theorem finish_steps {base : BitVec 64} {s : State}
     (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
       base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
         s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
-    Steps (program base) s (finish base s) := by
+    StepsN (program base) 5 s (finish base s) := by
   let a := (program base).evalInst (.addSubImm .W64 .SUBS .xzr .x2 128 false) s
   let b := (program base).evalInst (.bCond .CC 16) a
   let c := (program base).evalInst (.str .X64 .x3 (.Offset .x1 0)) b
@@ -358,7 +376,7 @@ theorem runLoop_steps {base : BitVec 64} {s final : State} (fuel : Nat)
     by_cases done : (s.readReg64 .x2).toNat < 128
     · have result : finish base s = final := by simpa [runLoop, done] using run
       rw [← result]
-      exact finish_steps loaded running pc done writable disjoint
+      exact (finish_steps loaded running pc done writable disjoint).toSteps
     · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
       have effect := iteration_effect base s more
       have nextRun : runLoop base fuel (iteration base s) = some final := by simpa [runLoop, done] using run
@@ -371,8 +389,39 @@ theorem runLoop_steps {base : BitVec 64} {s final : State} (fuel : Nat)
           base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
             (iteration base s).readReg64 .x1 + BitVec.ofNat 64 k.val := by
         simpa [effect.2.2.2.1] using disjoint
-      exact steps_trans (iteration_steps loaded running pc more)
+      exact steps_trans (iteration_steps loaded running pc more).toSteps
         (ih nextRun nextLoaded nextRunning nextPC nextWritable nextDisjoint)
+
+/-- Successful fetched loop execution has at most five steps per unit of fuel. -/
+theorem runLoop_steps_bound {base : BitVec 64} {s final : State} (fuel : Nat)
+    (run : runLoop base fuel s = some final) (loaded : ImageLoaded base s.mem)
+    (running : s.status = .Running) (pc : s.pc = base + 8)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    ∃ n, n ≤ 5 * fuel ∧ StepsN (program base) n s final := by
+  induction fuel generalizing s with
+  | zero => simp [runLoop] at run
+  | succ fuel ih =>
+    by_cases done : (s.readReg64 .x2).toNat < 128
+    · have result : finish base s = final := by simpa [runLoop, done] using run
+      rw [← result]
+      exact ⟨5, by omega, finish_steps loaded running pc done writable disjoint⟩
+    · have more : 128 ≤ (s.readReg64 .x2).toNat := by omega
+      have effect := iteration_effect base s more
+      have nextRun : runLoop base fuel (iteration base s) = some final := by simpa [runLoop, done] using run
+      have nextLoaded : ImageLoaded base (iteration base s).mem := by simpa [effect.2.2.2.2.2.1] using loaded
+      have nextRunning : (iteration base s).status = .Running := by simpa [effect.2.2.2.2.2.2.2.2] using running
+      have nextPC : (iteration base s).pc = base + 8 := by simpa [effect.2.2.2.2.2.2.1] using pc
+      have nextWritable : (iteration base s).mem.canWrite ((iteration base s).readReg64 .x1) 8 = true := by
+        simpa [effect.2.2.2.1, effect.2.2.2.2.2.1] using writable
+      have nextDisjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+          base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+            (iteration base s).readReg64 .x1 + BitVec.ofNat 64 k.val := by
+        simpa [effect.2.2.2.1] using disjoint
+      obtain ⟨n, bound, tail⟩ := ih nextRun nextLoaded nextRunning nextPC nextWritable nextDisjoint
+      exact ⟨5 + n, by omega, (iteration_steps loaded running pc more).trans tail⟩
 
 theorem runLoop_register {base : BitVec 64} {s final : State} (fuel : Nat) (i : BitVec 5)
     (not0 : i ≠ 0#5) (not2 : i ≠ 2#5) (not3 : i ≠ 3#5)
@@ -512,7 +561,33 @@ theorem invoke_steps {base : BitVec 64} {s final : State}
     simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using disjoint
   have tail := runLoop_steps 10 (show runLoop base 10 initial = some final from run)
     loadedNext runningNext pcNext writeNext disjointNext
-  exact steps_trans (entry_steps loaded running pc readable) tail
+  exact steps_trans (entry_steps loaded running pc readable).toSteps tail
+
+theorem invoke_steps_bound {base : BitVec 64} {s final : State}
+    (run : invoke base s = some final) (loaded : ImageLoaded base s.mem)
+    (running : s.status = .Running) (pc : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    ∃ n, n ≤ 52 ∧ StepsN (program base) n s final := by
+  let initial := (program base).evalInst (.moveWide .W64 .MOVZ .x3 1 0)
+    ((program base).evalInst (.ldr .W64 .X64 false .x2 (.Offset .x0 0)) s)
+  have initialEq : initial = ((s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC.writeReg64 .x3 1).advancePC := by
+    simp only [initial, load_effect base s readable, initialize_effect]
+  have loadedNext : ImageLoaded base initial.mem := by simpa [initialEq, State.writeReg64, State.advancePC] using loaded
+  have runningNext : initial.status = .Running := by simpa [initialEq, State.writeReg64, State.advancePC] using running
+  have pcNext : initial.pc = base + 8 := by simp [initialEq, State.writeReg64, State.advancePC, pc, BitVec.add_assoc]
+  have writeNext : initial.mem.canWrite (initial.readReg64 .x1) 8 = true := by
+    simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using writable
+  have disjointNext : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        initial.readReg64 .x1 + BitVec.ofNat 64 k.val := by
+    simpa [initialEq, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using disjoint
+  obtain ⟨n, bound, tail⟩ := runLoop_steps_bound 10 (show runLoop base 10 initial = some final from run)
+    loadedNext runningNext pcNext writeNext disjointNext
+  exact ⟨2 + n, by omega, (entry_steps loaded running pc readable).trans tail⟩
 
 /-- All registers other than the three documented scratch registers are preserved. -/
 theorem invoke_register {base : BitVec 64} {s final : State} (i : BitVec 5)
@@ -562,6 +637,25 @@ theorem invoke_refinement_frame {base : BitVec 64} {s : State}
       (∀ i : BitVec 5, i ≠ 0#5 → i ≠ 2#5 → i ≠ 3#5 → final.regs.read i = s.regs.read i) := by
   obtain ⟨final, run, output, status, ret, sp, state⟩ := invoke_effect base s readable writable
   refine ⟨final, invoke_steps run loaded running pc readable writable disjoint, output, status, ret, sp, state, ?_⟩
+  intro i not0 not2 not3
+  exact invoke_register i not0 not2 not3 run readable writable
+
+theorem invoke_refinement_bounded {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (writable : s.mem.canWrite (s.readReg64 .x1) 8 = true)
+    (disjoint : ∀ (i : Fin 10) (j : Fin 4) (k : Fin 8),
+      base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
+        s.readReg64 .x1 + BitVec.ofNat 64 k.val) :
+    ∃ final n, n ≤ 52 ∧ StepsN (program base) n s final ∧
+      final.mem = s.mem.write64 (s.readReg64 .x1)
+        (BitVec.ofNat 64 (reference (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0))))) ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = s.status ∧
+      (∀ i : BitVec 5, i ≠ 0#5 → i ≠ 2#5 → i ≠ 3#5 → final.regs.read i = s.regs.read i) := by
+  obtain ⟨final, run, output, status, ret, sp, state⟩ := invoke_effect base s readable writable
+  obtain ⟨n, bound, steps⟩ := invoke_steps_bound run loaded running pc readable writable disjoint
+  refine ⟨final, n, bound, steps, output, status, ret, sp, state, ?_⟩
   intro i not0 not2 not3
   exact invoke_register i not0 not2 not3 run readable writable
 
