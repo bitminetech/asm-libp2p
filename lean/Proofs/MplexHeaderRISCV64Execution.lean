@@ -591,4 +591,74 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
   · simp only [List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega
 
+theorem Outside.peers {p : Placement} {s t : Machine} {loans : List Region}
+    (frame : Outside p s t loans) (writes : List Peer) :
+    Outside p (applyPeerWrites s writes) (applyPeerWrites t writes) loans := by
+  induction writes generalizing s t with
+  | nil => exact frame
+  | cons w rest ih =>
+    apply ih
+    intro a apart
+    simp only [VarintPut.RISCV64.patchByte, Std.ExtHashMap.getElem?_insert]
+    split
+    · rfl
+    · exact frame a apart
+
+theorem SafeWrites.byte {p : Placement} {base input out sp : Address}
+    {writes : List Peer} (safe : SafeWrites p base input out sp writes) (s : Machine)
+    {a : Address} (loan : (outputRegion out).Contains a) :
+    (p.view (applyPeerWrites s writes)).byteAt a = (p.view s).byteAt a := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change (p.view (applyPeerWrites (VarintPut.RISCV64.patchByte s w.1 w.2) rest)).byteAt _ = _
+    rw [ih (fun v h => safe v (by simp [h]))]
+    exact VarintPut.RISCV64.view_patch_peer p s w.1 a w.2
+      ((safe w (by simp)).2 (outputRegion out) (by simp) a loan)
+
+theorem SafeWrites.output {p : Placement} {base input out sp inPtr outPtr : Address}
+    {writes : List Peer} (safe : SafeWrites p base input out sp writes)
+    {s t : Machine} (loan : Span (outputRegion out) outPtr 24)
+    (data : VarintPut.RISCV64.outputBytes p s t inPtr outPtr) :
+    VarintPut.RISCV64.outputBytes p s (applyPeerWrites t writes) inPtr outPtr := by
+  constructor
+  · intro i hi
+    rw [safe.byte t (loan i (by omega))]
+    exact data.1 i hi
+  · intro i hi
+    have inside := loan (8 + i) (by omega)
+    rw [BitVec.ofNat_add, ← BitVec.add_assoc] at inside
+    rw [safe.byte t inside]
+    exact data.2 i hi
+
+theorem scheduled_execution {p : Placement} {s : Machine} {base input out sp link : Address}
+    (e : Entry p s base input out sp link) :
+    ∃ final trace, trace = publicTrace base (mappedBytes (p.view s) input 8)
+        (mappedBytes (p.view s) (input + 8#64) 8) ∧ trace.length ≤ 147 ∧
+      ∀ slots : List (List Peer), slots.length = trace.length →
+        SafeWrites p base input out sp slots.flatten →
+        let scheduled := applyPeerWrites final slots.flatten
+        Scheduled p base input out sp s trace scheduled ∧
+        Stable p s scheduled ∧ scheduled.regs.get? .PC = some link ∧
+        scheduled.regs.get? .x1 = some link ∧ scheduled.regs.get? .x2 = some sp ∧
+        scheduled.regs.get? .x10 = some 0#64 ∧
+        VarintPut.RISCV64.outputBytes p s scheduled input out ∧
+        VarintPut.RISCV64.outputBytes p s scheduled (input + 8#64) (out + 24#64) ∧
+        Outside p (applyPeerWrites s slots.flatten) scheduled [stackRegion sp, outputRegion out] := by
+  obtain ⟨final, trace, _, closed, publicly, bound, stable, ret, ra, stack, zero, first, second, outside⟩ :=
+    traced_execution e
+  refine ⟨final, trace, publicly, bound, ?_⟩
+  intro slots size safe
+  have schedule := closed.schedule [] (by simp [SafeWrites]) slots size safe
+  have registers := VarintPut.RISCV64.applyPeerWrites_regs final slots.flatten
+  have firstLoan : Span (outputRegion out) out 24 := by
+    simpa only [BitVec.add_zero] using
+      inside_region e.outputValid (offset := 0) (width := 24) (by change 0 + 24 ≤ 48; decide)
+  have secondLoan : Span (outputRegion out) (out + 24#64) 24 :=
+    inside_region e.outputValid (offset := 24) (width := 24) (by change 24 + 24 ≤ 48; decide)
+  exact ⟨by simpa only [List.nil_append] using schedule, safe.stable stable,
+    by rw [registers]; exact ret, by rw [registers]; exact ra, by rw [registers]; exact stack,
+    by rw [registers]; exact zero, safe.output firstLoan first, safe.output secondLoan second,
+    outside.peers _⟩
+
 end Libp2p.MplexHeader.RISCV64
