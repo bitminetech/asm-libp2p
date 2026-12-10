@@ -79,7 +79,7 @@ theorem exhausted_path (p : Placement) (initial s : Machine) (base source extent
     (boundary : Boundary p initial base source extent output stop bound)
     (ctx : Context p initial s base) (call : LoopInput p s base source output stop bound index original acc []) :
     ∃ events final, Path p base stop s final events ∧ Finish final base output stop (0, 0) ∧
-      events.length = 3 ∧ accesses events = [] := by
+      events.length = 3 ∧ accesses events = [] ∧ fetches events = fetchTrace base [6, 26, 27] := by
   have exhausted : bound ≤ index := by have h := call.exactExtent; simp at h; omega
   obtain ⟨path, pc, same⟩ := extent_head p initial s base source extent output stop bound index original acc [] boundary ctx call
   simp only [if_pos exhausted] at path pc same
@@ -94,7 +94,7 @@ theorem exhausted_path (p : Placement) (initial s : Machine) (base source extent
   have pcF : atPC base 28 final := packed_pc base 27 28 next .x13 0 (by decide +kernel)
   have outT : t.regs.get? .x12 = some output := (same _ (by decide) (by decide)).trans call.out
   have linkT : t.regs.get? .x1 = some stop := (same _ (by decide) (by decide)).trans call.ret
-  refine ⟨_, final, path.append (write.append rest), ⟨pcF, ?_, ?_, ?_, ?_⟩, rfl, rfl⟩
+  refine ⟨_, final, path.append (write.append rest), ⟨pcF, ?_, ?_, ?_, ?_⟩, rfl, rfl, rfl⟩
   · dsimp only [final, next]
     rw [register_other _ _ _ _ _ _ (by decide) (by decide) (by decide),
       register_other _ _ _ _ _ _ (by decide) (by decide) (by decide)]
@@ -124,7 +124,8 @@ theorem read_prefix (p : Placement) (initial s : Machine) (base source extent ou
     (boundary : Boundary p initial base source extent output stop bound)
     (ctx : Context p initial s base) (call : LoopInput p s base source output stop bound index original acc (byte :: rest)) :
     ∃ events final, Path p base stop s final events ∧ ReadResult s final base index byte ∧
-      events.length = 5 ∧ accesses events = prefixAccesses source index 1 := by
+      events.length = 5 ∧ accesses events = prefixAccesses source index 1 ∧
+      fetches events = fetchTrace base [6, 7, 8, 9, 10] := by
   have boundEq := call.exactExtent
   have inside : index < bound := by simp at boundEq; omega
   have room : ¬bound ≤ index := by omega
@@ -208,7 +209,7 @@ theorem read_prefix (p : Placement) (initial s : Machine) (base source extent ou
   by_cases late : index = 9
   · have jump := branch_path boundary ctxW.stable ctxW.image 10 (sitePC base 18) pcW
       (by simpa only [if_pos (tenth.mpr late)] using branch)
-    refine ⟨_, _, prefixPath.append jump, ⟨?_, ?_, ?_, ?_⟩, rfl, ?_⟩
+    refine ⟨_, _, prefixPath.append jump, ⟨?_, ?_, ?_, ?_⟩, rfl, ?_, rfl⟩
     · rw [if_pos late]
       exact branchPC base 10 18 w
     · exact (branch_other _ _ _ _ _ (by decide) (by decide)).trans countW
@@ -220,7 +221,7 @@ theorem read_prefix (p : Placement) (initial s : Machine) (base source extent ou
       rfl
   · have jump := next_path boundary ctxW.stable ctxW.image 10 pcW
       (by simpa only [if_neg (fun eq => late (tenth.mp eq))] using branch)
-    refine ⟨_, _, prefixPath.append jump, ⟨?_, ?_, ?_, ?_⟩, rfl, ?_⟩
+    refine ⟨_, _, prefixPath.append jump, ⟨?_, ?_, ?_, ?_⟩, rfl, ?_, rfl⟩
     · rw [if_neg late]
       exact nextPC base 10 11 w (sequential_next base 10 11 (by decide +kernel))
     · exact (next_other _ _ _ _ (by decide) (by decide)).trans countW

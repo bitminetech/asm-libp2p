@@ -1,26 +1,48 @@
-import Proofs.VarintGetRISCV64Peers
+import Requirements.VarintGetRISCV64Equal
 
 namespace Libp2p.VarintGet.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-open VarintPut.RISCV64 (applyPeerWrites)
 
-theorem equal {p : Placement} {s : Machine} {base source extent output stop : Address}
-    {bytes : List UInt8} (call : CallInput p s base source extent output stop bytes) (known : KnownGPR s) :
-    ∃ events final, Run base stop s events final ∧ Kept s final ∧
-      final.regs.get? .PC = some stop ∧ final.regs.get? .x10 = some 0 ∧
-      final.mem = resultMemory p s output bytes ∧
-      (∀ a, ¬OutputRegion p output a → final.mem[a.toNat]? = s.mem[a.toNat]?) ∧
-      events.length ≤ 132 ∧ accesses events = callAccesses source extent output bytes ∧
-      (∀ slots : List (List PeerWrite), slots.length = events.length →
-        SafeBatch p base source extent output (staged bytes).length slots.flatten →
-        ScheduledReturn base stop s slots events (applyPeerWrites final slots.flatten)) := by
-  obtain ⟨events, final, run, kept, returned, status, memory, frame, bound, trace⟩ := exact_call call
-  refine ⟨events, final, run, kept, returned, status, memory, frame, bound, trace, ?_⟩
-  intro slots count safe
-  exact run.schedule call.boundary call.returnReg ⟨⟨Stable.refl p s, call.image⟩, known⟩
-    (owned_call trace) returned slots count
+private structure Evidence (p : Placement) (base source extent output stop : Address)
+    (s : Machine) (input : List UInt8) (final : Machine) (trace : List Observation) : Prop where
+  execution : Run base stop s trace final
+  returned : final.regs.get? .PC = some stop
+  kept : Kept s final
+  outputWords : OutputMatches p s final output input
+  frame : OutputFrame p s final output
+  bound : trace.length ≤ 132
+  publicTrace : PublicTrace base source extent output input trace
+
+private theorem across {post : Placement → Address → Address → Address → Address → Address →
+    Machine → List UInt8 → Machine → List Observation → Prop}
+    (prove : ∀ p base source extent output stop s input final trace,
+      CallInput p s base source extent output stop input → KnownGPR s →
+      Evidence p base source extent output stop s input final trace →
+      post p base source extent output stop s input final trace) :
+    AcrossCalls post := by
+  intro p base source extent output stop s input call known
+  obtain ⟨trace, final, run, kept, returned, status, memory, frame, bound, data, code⟩ := exact_call call
+  exact ⟨final, trace, run, returned, prove p base source extent output stop s input final trace call known
+    ⟨run, returned, kept, ⟨status, memory⟩, frame, bound, ⟨code, data⟩⟩⟩
+
+theorem equal : Equal requirements := by
+  have termination : TerminationClaim := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof => proof.bound)
+  refine {
+    reference := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof => proof.outputWords)
+    abi := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof => proof.kept)
+    memorySafety := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof => ⟨proof.publicTrace.2, proof.frame⟩)
+    termination := termination
+    concurrency := across ?_
+    publicTrace := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof => proof.publicTrace)
+    disclosure := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof =>
+      ⟨proof.outputWords, proof.frame, proof.publicTrace, proof.kept⟩)
+    timing := ⟨by decide +kernel, termination⟩
+    effects := across (fun _ _ _ _ _ _ _ _ _ _ _ _ proof => proof.kept) }
+  intro p base source extent output stop s input final trace call known proof slots count safe
+  exact proof.execution.schedule call.boundary call.returnReg ⟨⟨Stable.refl p s, call.image⟩, known⟩
+    (owned_call proof.publicTrace.2) proof.returned slots count
     (fun batch member w inBatch => safe w (List.mem_flatten.mpr ⟨batch, member, inBatch⟩))
 
 #print axioms equal
