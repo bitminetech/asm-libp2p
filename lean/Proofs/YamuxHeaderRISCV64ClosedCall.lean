@@ -599,6 +599,18 @@ theorem view_peers (p : Placement) (s : Machine) (address : Address)
     change (p.view (applyPeerWrites (patchByte s w.1 w.2) rest)).byteAt address = _
     rw [ih _ tail, view_patch_peer p s w.1 address w.2 head]
 
+theorem peers_memory_outside (s : Machine) (physical : Address)
+    (writes : List (Address × BitVec 8)) (outside : ∀ w ∈ writes, w.1 ≠ physical) :
+    (applyPeerWrites s writes).mem[physical.toNat]? = s.mem[physical.toNat]? := by
+  induction writes generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    have head : w.1.toNat ≠ physical.toNat := fun eq => outside w (by simp) (BitVec.eq_of_toNat_eq eq)
+    have tail : ∀ v ∈ rest, v.1 ≠ physical := by intro v mem; exact outside v (by simp [mem])
+    change (applyPeerWrites (patchByte s w.1 w.2) rest).mem[physical.toNat]? = _
+    rw [ih _ tail]
+    simp [patchByte, Std.ExtHashMap.getElem?_insert, head]
+
 /-- Every finite schedule of permitted ordinary peer writes at all 26
 instruction boundaries preserves the EthLib output, return and status. -/
 theorem invocation_concurrent_refines {p : Placement} {s : Machine} {base out target : Address}
@@ -626,6 +638,9 @@ theorem invocation_concurrent_refines {p : Placement} {s : Machine} {base out ta
       (applyPeerWrites u slots.flatten).sailOutput = s.sailOutput ∧
       (applyPeerWrites u slots.flatten).cycleCount = s.cycleCount ∧
       (applyPeerWrites u slots.flatten).choiceState = s.choiceState ∧
+      (∀ physical, ¬OutputBacking p output physical →
+        (∀ w ∈ slots.flatten, w.1 ≠ physical) →
+        (applyPeerWrites u slots.flatten).mem[physical.toNat]? = s.mem[physical.toNat]?) ∧
       ∀ i, i < 12 → (p.view (applyPeerWrites u slots.flatten)).byteAt (out + BitVec.ofNat 64 i) =
         ((fromWords (UInt64.ofBitVec (mappedBytes (p.view s) a 8))
           (UInt64.ofBitVec (mappedBytes (p.view s) b 8))
@@ -637,9 +652,12 @@ theorem invocation_concurrent_refines {p : Placement} {s : Machine} {base out ta
   have stable := frame.stable.trans
     (peer_batch_stable p u slots.flatten (fun w member => (allowed w member).ordinary))
   refine ⟨u, run.schedule slots count allowed, ?_, ?_, stable.1.registers,
-    stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices, ?_⟩
+    stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices, ?_, ?_⟩
   · simpa [apply_peers_registers] using finalPC
   · simpa [apply_peers_registers] using status
+  · intro physical noOutput noPeer
+    rw [peers_memory_outside u physical slots.flatten noPeer]
+    exact frame.outside physical noOutput
   · intro i bound
     rw [view_peers p u _ slots.flatten (by
       intro w member
