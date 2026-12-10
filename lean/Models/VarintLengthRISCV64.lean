@@ -144,6 +144,21 @@ def observe (base : BitVec 64) (site : Site) (s : Machine) : Observation :=
     | .STORE _ => s.regs.get? .x11
     | _ => none⟩
 
+def siteAt (index : Fin 10) : Site := sites[index.val]'(by exact index.isLt)
+
+def sitePC (base : BitVec 64) (index : Fin 10) : BitVec 64 :=
+  base + BitVec.ofNat 64 (siteAt index).offset
+
+def sequentialTarget (base : BitVec 64) (index : Fin 10) : BitVec 64 :=
+  sitePC base index + BitVec.ofNat 64 (siteAt index).encoding.width
+
+def prepared (base : BitVec 64) (index : Fin 10) (s : Machine) : Machine :=
+  put s .nextPC (sequentialTarget base index)
+
+def writeAdvanced (base : BitVec 64) (index : Fin 10) (s : Machine)
+    (register : Register) (value : RegisterType register) : Machine :=
+  put (put (prepared base index s) register value) .PC (sequentialTarget base index)
+
 /-- Each replay step records actual Sail fetch, decode and retirement. -/
 inductive Replay (base : BitVec 64) : Machine → List Observation → Machine → Prop
   | done (s : Machine) : Replay base s [] s

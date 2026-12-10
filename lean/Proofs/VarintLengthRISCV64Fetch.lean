@@ -162,6 +162,70 @@ theorem fetched_step {mapping : LinuxMapping} {before written : Machine} {base :
     (decoded_at before profile listed) ?_ (.done _)
   exact retire_site listed _ _ atPC handler next
 
+/-- A register-writing site fetches, executes and advances by its encoded width. -/
+theorem write_step {mapping : LinuxMapping} {before : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile before)
+    (index : Fin 10) (atPC : before.regs.get? .PC = some (sitePC base index))
+    (word : OrdinaryRead mapping before (sitePC base index) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping before (sitePC base index) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping before (sitePC base index + 2#64) 2 (.InstructionFetch ()))
+    (register : Register) (value : RegisterType register) (notPC : .nextPC ≠ register)
+    (handler : (executeScalar (siteAt index).scalar).run (prepared base index before) =
+      .ok (.Retire_Success ()) (put (prepared base index before) register value)) :
+    Replay base before [observe base (siteAt index) before] (writeAdvanced base index before register value) := by
+  have member : siteAt index ∈ sites := List.getElem_mem index.isLt
+  have next : (put (prepared base index before) register value).regs.get? .nextPC =
+      some (sequentialTarget base index) := by
+    rw [read_put_other _ _ _ _ notPC]
+    exact read_put before .nextPC _
+  exact fetched_step image even profile member atPC word lower higher handler _ next
+
+/-- The fetched compressed initializer sets the count to one. -/
+theorem initialize_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 1))
+    (word : OrdinaryRead mapping s (sitePC base 1) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 1) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 1 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [observe base (siteAt 1) s] (writeAdvanced base 1 s .x6 1#64) := by
+  apply write_step image even profile 1 atPC word lower higher .x6 1#64 (by decide)
+  exact execute_initialize (prepared base 1 s)
+
+/-- The fetched threshold instruction sets the comparison constant. -/
+theorem threshold_fetched {mapping : LinuxMapping} {s : Machine} {base : Address}
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 2))
+    (word : OrdinaryRead mapping s (sitePC base 2) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 2) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 2 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [observe base (siteAt 2) s] (writeAdvanced base 2 s .x7 128#64) := by
+  apply write_step image even profile 2 atPC word lower higher .x7 128#64 (by decide)
+  exact execute_threshold (prepared base 2 s)
+
+/-- The fetched shift discards one seven-bit group. -/
+theorem shift_fetched {mapping : LinuxMapping} {s : Machine} {base : Address} (value : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 4)) (known : s.regs.get? .x5 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 4) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 4) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 4 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [observe base (siteAt 4) s] (writeAdvanced base 4 s .x5 (value >>> 7)) := by
+  apply write_step image even profile 4 atPC word lower higher .x5 (value >>> 7) (by decide)
+  apply execute_shift
+  simpa [prepared, read_put_other] using known
+
+/-- The fetched compressed increment counts the next group. -/
+theorem increment_fetched {mapping : LinuxMapping} {s : Machine} {base : Address} (value : Address)
+    (image : ImageMapped mapping base) (even : base.toNat % 2 = 0) (profile : DecodeProfile s)
+    (atPC : s.regs.get? .PC = some (sitePC base 5)) (known : s.regs.get? .x6 = some value)
+    (word : OrdinaryRead mapping s (sitePC base 5) 4 (.InstructionFetch ()))
+    (lower : OrdinaryRead mapping s (sitePC base 5) 2 (.InstructionFetch ()))
+    (higher : OrdinaryRead mapping s (sitePC base 5 + 2#64) 2 (.InstructionFetch ())) :
+    Replay base s [observe base (siteAt 5) s] (writeAdvanced base 5 s .x6 (value + 1#64)) := by
+  apply write_step image even profile 5 atPC word lower higher .x6 (value + 1#64) (by decide)
+  apply execute_increment
+  simpa [prepared, read_put_other] using known
+
 theorem Replay.trans {base : Address} {a b c : Machine} {x y : List Observation}
     (first : Replay base a x b) (next : Replay base b y c) : Replay base a (x ++ y) c := by
   induction first with

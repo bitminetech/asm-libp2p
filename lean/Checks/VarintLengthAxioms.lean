@@ -81,6 +81,11 @@ import Proofs.VarintLengthRISCV64Fetch
 #print axioms Libp2p.VarintLength.RISCV64.execute_increment
 #print axioms Libp2p.VarintLength.RISCV64.execute_scalar_of_site
 #print axioms Libp2p.VarintLength.RISCV64.retire_site
+#print axioms Libp2p.VarintLength.RISCV64.write_step
+#print axioms Libp2p.VarintLength.RISCV64.initialize_fetched
+#print axioms Libp2p.VarintLength.RISCV64.threshold_fetched
+#print axioms Libp2p.VarintLength.RISCV64.shift_fetched
+#print axioms Libp2p.VarintLength.RISCV64.increment_fetched
 #print axioms Libp2p.VarintLength.RISCV64.fetched_step
 #print axioms Libp2p.VarintLength.RISCV64.Replay.trans
 #print axioms Libp2p.VarintLength.RISCV64.fetch_site
