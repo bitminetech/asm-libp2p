@@ -572,4 +572,33 @@ theorem zero_closed {p : Placement} {s : Machine} {base input out : Address}
     simpa [applyPeerWrites_regs] using pc)
   simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
 
+/-- Shift is local after every permitted peer-write prefix. -/
+theorem shift_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : Address) (known : s.regs.get? .x5 = some value) (pc : s.regs.get? .PC = some (sitePC base 4)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 4) s]
+      (writeAdvanced base 4 s .x5 (value >>> 7)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).shift b valid im even value (by
+    simpa [applyPeerWrites_regs] using pc) (by simpa [applyPeerWrites_regs] using known)
+  simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
+
+/-- Increment is local after every permitted peer-write prefix. -/
+theorem increment_closed {p : Placement} {s : Machine} {base input out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (value : Address) (known : s.regs.get? .x6 = some value) (pc : s.regs.get? .PC = some (sitePC base 5)) :
+    ClosedReplay base (PeerSafe p base input out) s [observe base (siteAt 5) s]
+      (writeAdvanced base 5 s .x6 (value + 1#64)) := by
+  apply ClosedReplay.next ?_ (.done _)
+  intro writes safe
+  obtain ⟨b, im, _⟩ := peer_context boundary loaded writes safe
+  have run := (Frame.refl p output (applyPeerWrites s writes)).increment b valid im even value (by
+    simpa [applyPeerWrites_regs] using pc) (by simpa [applyPeerWrites_regs] using known)
+  simpa only [applyPeerWrites_observe, writeAdvanced_peers] using run.1
+
+
 end Libp2p.VarintLength.RISCV64
