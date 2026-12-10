@@ -154,4 +154,47 @@ theorem step_peer {s t : Cpu} {a : Val} {b : BitVec 8}
     exact h
   exact ⟨rfl, by change ReadEq m ((step inst s).mem.write a b); rw [sameMem]; exact memory⟩
 
+/-- A fetched instruction from the pinned image is one of the ten listed sites. -/
+theorem fetch_member {base : Val} {s : Cpu} {inst : Instr}
+    (loaded : ImageLoaded base s.mem) (fetched : fetch base s = some inst) : inst ∈ instructions := by
+  dsimp only [fetch] at fetched
+  split at fetched
+  case isTrue inside =>
+    rw [loaded] at fetched
+    have member : some inst ∈ offsets.map (fun i => decode (image.drop i)) :=
+      List.mem_map.mpr ⟨_, inside, fetched⟩
+    rw [image_decode] at member
+    obtain ⟨original, listed, same⟩ := List.mem_map.mp member
+    exact Option.some.inj same ▸ listed
+  case isFalse => contradiction
+
+/-- Only the store instruction can change memory. -/
+theorem nonstore_mem (s : Cpu) (inst : Instr) (running : s.ms = none)
+    (leaf : inst ∈ instructions)
+    (notStore : inst ≠ ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩) :
+    (step inst s).mem = s.mem := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals try contradiction
+  all_goals simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.readMem, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Ea.addr, Ea.offset, Regs.get, Regs.set]
+  all_goals split <;> simp_all
+  all_goals split <;> rfl
+
+/-- Disjointness of the observed write keeps the entire candidate image resident. -/
+theorem step_image (base : Val) (s : Cpu) (inst : Instr) (loaded : ImageLoaded base s.mem)
+    (running : s.ms = none) (leaf : inst ∈ instructions)
+    (apart : ∀ p n, (observe s inst).write = some (p, n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
+    ImageLoaded base (step inst s).mem := by
+  by_cases store : inst = ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩
+  · subst inst
+    have obs : (observe s ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩).write = some (s.regs.rsi, 8) := by
+      simp [observe, Ea.addr, Ea.offset, Regs.get]
+    rw [(store_effect s running).1]
+    exact preserve_image_writeN loaded s.regs.rsi s.regs.rax 8 (apart _ _ obs)
+  · rw [nonstore_mem s inst running leaf store]
+    exact loaded
+
 end Libp2p.VarintLength.X86_64
