@@ -59,6 +59,52 @@ def text_bytes(runner, address, size, objdump):
     return bytes(result[index] for index in range(address, address + size))
 
 
+# Branch targets are normalized to image-relative offsets.
+X86_INSTRUCTIONS = (
+    (0, 3, 'mov rdx, qword ptr [rdi]'),
+    (3, 8, 'mov qword ptr [rsi + 0x8], 0x0'),
+    (11, 8, 'mov qword ptr [rsi + 0x10], 0x0'),
+    (19, 4, 'lea rcx, [rsi + 0x8]'),
+    (23, 7, 'cmp rdx, 0x80'),
+    (30, 2, 'jb +50'),
+    (32, 2, 'mov eax, edx'),
+    (34, 5, 'or eax, 0x80'),
+    (39, 2, 'mov byte ptr [rcx], al'),
+    (41, 3, 'inc rcx'),
+    (44, 4, 'shr rdx, 0x7'),
+    (48, 2, 'jmp +23'),
+    (50, 2, 'mov byte ptr [rcx], dl'),
+    (52, 3, 'inc rcx'),
+    (55, 3, 'sub rcx, rsi'),
+    (58, 4, 'sub rcx, 0x8'),
+    (62, 3, 'mov qword ptr [rsi], rcx'),
+    (65, 2, 'xor eax, eax'),
+    (67, 1, 'ret'),
+)
+
+
+def check_x86_disassembly(runner, address, size, objdump):
+    listing = subprocess.check_output(
+        [objdump, '-d', '--x86-asm-syntax=intel', f'--start-address={address:#x}',
+         f'--stop-address={address + size:#x}', str(runner)], text=True)
+    decoded = []
+    for line in listing.splitlines():
+        match = re.match(r'^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2}\s+)+)([a-z].*)$', line)
+        if not match:
+            continue
+        offset = int(match[1], 16) - address
+        if not 0 <= offset < size:
+            continue
+        operation = ' '.join(match[3].split())
+        branch = re.match(r'^(jb|jmp) (0x[0-9a-f]+)(?: |$)', operation)
+        if branch:
+            operation = f'{branch[1]} +{int(branch[2], 16) - address}'
+        decoded.append((offset, len(bytes.fromhex(match[2])), operation))
+    if tuple(decoded) != X86_INSTRUCTIONS:
+        raise ValueError(f'{runner}: x86 instruction decode differs: {decoded}')
+    return len(decoded)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('target', choices=TARGETS)
@@ -73,7 +119,8 @@ def main():
     actual = text_bytes(runner, address, len(expected), args.objdump)
     if actual != expected:
         raise ValueError(f'{args.target}: linked instruction bytes differ at {address:#x}')
-    print(json.dumps({'target': args.target, 'entry': SYMBOL, 'address': address,
+    decoded = {'decoded_instructions': check_x86_disassembly(runner, address, len(actual), args.objdump)} if isa == 'x86_64' else {}
+    print(json.dumps({'target': args.target, 'entry': SYMBOL, 'address': address, **decoded,
                       'image_sha256': hashlib.sha256(actual).hexdigest(),
                       'image_bytes': len(actual),
                       'runner_sha256': hashlib.sha256(runner.read_bytes()).hexdigest()},

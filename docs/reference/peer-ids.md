@@ -87,10 +87,16 @@ which covers all 64-bit values. EthLib's
 uses that encoder; its documented unsigned-varint domain is below 2^63,
 whereas this helper also accepts values needing a tenth byte. The
 [adapter](../../lean/Reference/VarintPut.lean) proves equality to that encoder.
-ARM64 proof ID `equal` is registered for Armv8.0-A on Linux, Windows and
-macOS with [the expected statement](../../lean/Requirements/VarintPutARM64.lean)
-and theorem `Libp2p.VarintPut.ARM64.equal`. Each target requires an independent
-checkpoint and linked runner record before its verification status changes.
+Proof ID `equal` is registered for the following ISA baselines.
+
+| ISA | Targets | Expected statement | Theorem |
+|---|---|---|---|
+| x86-64 | Linux, Windows, macOS | [x86-64](../../lean/Requirements/VarintPutX86_64.lean) | `Libp2p.VarintPut.X86_64.equal` |
+| Armv8.0-A | Linux, Windows, macOS | [ARM64](../../lean/Requirements/VarintPutARM64.lean) | `Libp2p.VarintPut.ARM64.equal` |
+| RISC-V RV64GC | Linux | [RISC-V](../../lean/Requirements/VarintPutRISCV64.lean) | `Libp2p.VarintPut.RISCV64.equal` |
+
+Each verification receipt identifies the immutable expected revision, candidate
+proof and linked runner image.
 See [the model and loader boundary](../models/varint-put.md).
 
 ## Function `libp2p_varint_len`

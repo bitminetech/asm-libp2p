@@ -495,7 +495,8 @@ theorem actual_scheduled_reference (base : Val) (s : Cpu) (loaded : ImageLoaded 
     let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
     let memory := (writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
       (BitVec.ofNat 64 bytes.length)
-    ∃ trace, trace.length ≤ 85 ∧
+    let trace := callTrace base s
+    trace.length ≤ 85 ∧
       ∀ slots : List (List (Val × BitVec 8)), slots.length = trace.length →
         (∀ w ∈ slots.flatten, ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1) →
         (∀ w ∈ slots.flatten, ¬ CallRead s w.1) →
@@ -507,10 +508,11 @@ theorem actual_scheduled_reference (base : Val) (s : Cpu) (loaded : ImageLoaded 
           (∀ a, Region s.regs.rsi 24 a → final.mem.read a = memory.read a) ∧
           (∀ a, ¬ Region s.regs.rsi 24 a →
             final.mem.read a = (applyStateWrites s slots.flatten).mem.read a) := by
-  obtain ⟨trace, limit, run, footprint, memory, status, stack, pc, running', regs, frame⟩ :=
+  obtain ⟨limit, run, footprint, memory, status, stack, pc, running', regs, frame⟩ :=
     actual_trace_reference_frame base s loaded running entry loopTarget exitTarget
       codeApart stackApart returnCanonical returnOutside
-  refine ⟨trace, limit, fun slots size code reads writes => ?_⟩
+  let trace := callTrace base s
+  refine ⟨limit, fun slots size code reads writes => ?_⟩
   have storeCode : ∀ e ∈ trace, ∀ p n, e.write = some (p, n) →
       ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j := by
     intro e member p n written i hi j hj
@@ -683,5 +685,30 @@ theorem resultMemory_output (s : Cpu) : Output s (resultMemory s) := by
           congrArg (fun q => (s.mem.writeSize .q (p + 8#64) 0).writeSize .q q 0) secondAddress
         rw [clearEq, eq]
         exact (read_written_byte (s.mem.writeSize .q (p + 8#64) 0) (p + 8#64 + 8#64) 0 8 (i - 8) (by omega) (by decide)).trans (by simp)
+
+def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
+
+theorem step_ambient (s : Cpu) (inst : Instr) (running : s.ms = none)
+    (leaf : inst ∈ instructions) : ambient (step inst s) = ambient s := by
+  simp only [instructions, List.mem_cons, List.not_mem_nil, or_false] at leaf
+  rcases leaf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp [ambient, step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
+    Cpu.readMem, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+    Cpu.setRipChecked, Cpu.halt, Value.trunc, Ea.addr, Ea.offset, Regs.get, Regs.set]
+  all_goals repeat' (first | split | simp_all)
+
+/-- No fetched instruction changes ambient architectural resources. -/
+theorem Replay.preserves_ambient {base stop : Val} {s t : Cpu} {events : List Observation}
+    (run : Replay base stop s events t) (loaded : ImageLoaded base s.mem)
+    (frame : ∀ e ∈ events, ∀ p n, e.write = some (p,n) →
+      ∀ i < image.length, ∀ j < n, base + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
+    ambient t = ambient s := by
+  induction run with
+  | done => rfl
+  | next running before fetched rest ih =>
+    have leaf := fetch_member loaded fetched
+    have next := step_image base _ _ loaded running leaf (frame _ List.mem_cons_self)
+    have env := step_ambient _ _ running leaf
+    exact (ih next (fun e member => frame e (List.mem_cons_of_mem _ member))).trans env
 
 end Libp2p.VarintPut.X86_64

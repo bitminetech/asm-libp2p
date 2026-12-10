@@ -3,14 +3,13 @@
 The reference is EthLib's `Varint.encode` at commit
 `1db5572e8a2fe0b0404741f619511cb9f2a496ef`. The adapter covers every 64-bit
 input, including values outside the documented range of EthLib's unsigned
-varint wrapper. The current proof checkpoints are preliminary and do not
-register an `equal` result for any target.
+varint wrapper. The `equal` baselines cover the seven built targets through the three ISA models below.
 
 The ARM64 proof uses the pinned model's memory-backed fetch, decoder and
 instruction steps. The x86-64 proof uses the pinned x86 instruction semantics
-and an explicit local byte decoder; that decoder's adequacy remains an open
-obligation. Candidate instruction images are checked against the corresponding
-build artifacts. On RISC-V, the object contains branch relocations: the image
+and an explicit leaf decoder. Lean checks the decoded image and every instruction
+extent. LLVM independently checks the operand forms, widths and branch targets
+of all 19 instructions in each linked x86-64 artifact. On RISC-V, the object contains branch relocations: the image
 check verifies the archive member, relocation types and targets, and the
 resolved image in the linked Linux runner.
 
@@ -59,12 +58,15 @@ map to locate the local archive member. The extraction trust inventory is
 LLVM `llvm-ar`, `llvm-nm`, `llvm-objdump` and the native macOS linker map,
 plus the pinned build scripts and toolchains.
 
-The [pinned ARM64 workflow](../../.github/workflows/varint-put-arm64-equal.yml)
+The [pinned workflow](../../.github/workflows/varint-put-arm64-equal.yml)
 uses a separate immutable checkout for the statement and semantic dependencies,
 checks the candidate theorem's type, audits transitive axioms, replays the
-closure in a fresh kernel and checks the actual ARM64 Linux, Windows and macOS
-linked images. x86-64 and RISC-V still require their complete pinned baseline
-proofs before a target verification claim.
+closure in a fresh kernel and checks the actual linked writer in all seven
+runners. The x86-64 model checks the first return through the caller's stack
+slot. Its public trace includes instruction and data addresses and widths.
+Finite peer writes may interleave before each instruction when disjoint from
+the image, both buffers and the return slot. The proof checks the complete
+output and frames peer-only memory outside the output.
 
 ## C QUIC interop investigation
 

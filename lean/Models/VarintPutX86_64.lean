@@ -3,8 +3,8 @@ import X86.Semantics
 namespace Libp2p.VarintPut.X86_64
 open X86
 
-/-- Candidate instruction bytes from the Linux object; artifact correspondence
-    and the adequacy of this explicit decoder are separate obligations. -/
+/-- Linked writer image shared by Linux, Windows and macOS. LLVM independently
+    checks the leaf decoder’s instruction boundaries, operations and targets. -/
 def image : List UInt8 :=
   [0x48,0x8b,0x17,0x48,0xc7,0x46,0x08,0x00,0x00,0x00,0x00,
    0x48,0xc7,0x46,0x10,0x00,0x00,0x00,0x00,0x48,0x8d,0x4e,0x08,
@@ -104,7 +104,6 @@ inductive Replay (base stop : Val) : Cpu → List Observation → Cpu → Prop w
       Replay base stop (step i s) trace final →
       Replay base stop s (observe s i :: trace) final
 
-/-- A finite fetched execution prefix with an exact instruction count. -/
 def Within (read write : Val → Prop) (o : Observation) : Prop :=
   (∀ p n, o.read = some (p, n) → ∀ j < n, read (p + BitVec.ofNat 64 j)) ∧
   (∀ p n, o.write = some (p, n) → ∀ j < n, write (p + BitVec.ofNat 64 j))
@@ -114,10 +113,36 @@ def Region (base : Val) (size : Nat) (address : Val) : Prop :=
 
 def CallRead (s : Cpu) (a : Val) : Prop := Region s.regs.rdi 8 a ∨ Region s.regs.rsp 8 a
 
-inductive Runs (base : Val) (read write : Val → Prop) : Nat → Cpu → Cpu → Prop where
-  | refl (s : Cpu) : Runs base read write 0 s s
-  | step {s final : Cpu} {i : Instr} {n : Nat} :
-      s.ms = none → fetch base s = some i → Within read write (observe s i) →
-      Runs base read write n (step i s) final → Runs base read write (n + 1) s final
+def setupTrace (base input out : Val) : List Observation :=
+  [⟨base, 3, some (input, 8), none⟩, ⟨base + 3#64, 8, none, some (out + 8#64, 8)⟩,
+   ⟨base + 11#64, 8, none, some (out + 16#64, 8)⟩, ⟨base + 19#64, 4, none, none⟩]
+
+def continuedTrace (base cursor : Val) : List Observation :=
+  [⟨base + 23#64, 7, none, none⟩, ⟨base + 30#64, 2, none, none⟩, ⟨base + 32#64, 2, none, none⟩,
+   ⟨base + 34#64, 5, none, none⟩, ⟨base + 39#64, 2, none, some (cursor, 1)⟩, ⟨base + 41#64, 3, none, none⟩,
+   ⟨base + 44#64, 4, none, none⟩, ⟨base + 48#64, 2, none, none⟩]
+
+def terminalTrace (base cursor out stack : Val) : List Observation :=
+  [⟨base + 23#64, 7, none, none⟩, ⟨base + 30#64, 2, none, none⟩, ⟨base + 50#64, 2, none, some (cursor, 1)⟩,
+   ⟨base + 52#64, 3, none, none⟩, ⟨base + 55#64, 3, none, none⟩, ⟨base + 58#64, 4, none, none⟩,
+   ⟨base + 62#64, 3, none, some (out, 8)⟩, ⟨base + 65#64, 2, none, none⟩, ⟨base + 67#64, 1, some (stack, 8), none⟩]
+
+def loopTrace (base out stack : Val) (fuel : Nat) (cursor value : Val) : List Observation :=
+  match fuel with
+  | 0 => terminalTrace base cursor out stack
+  | fuel + 1 =>
+    if value.toNat < 128 then terminalTrace base cursor out stack
+    else continuedTrace base cursor ++ loopTrace base out stack fuel (cursor + 1#64) (value >>> 7)
+
+def callTrace (base : Val) (s : Cpu) : List Observation :=
+  setupTrace base s.regs.rdi s.regs.rsi ++ loopTrace base s.regs.rsi s.regs.rsp 9
+    (s.regs.rsi + 8#64) (s.mem.readSize .q s.regs.rdi)
+
+/-- A finite fetched execution prefix with its instruction and data observations. -/
+inductive Runs (base : Val) (read write : Val → Prop) : List Observation → Cpu → Cpu → Prop where
+  | refl (s : Cpu) : Runs base read write [] s s
+  | step {s final : Cpu} {i : Instr} {event : Observation} {events : List Observation} :
+      s.ms = none → fetch base s = some i → observe s i = event → Within read write (observe s i) →
+      Runs base read write events (step i s) final → Runs base read write (event :: events) s final
 
 end Libp2p.VarintPut.X86_64

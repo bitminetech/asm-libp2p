@@ -15,6 +15,7 @@ import tempfile
 PROFILES = {
     'arm64': ('ARM64', ('actual_first_return_output', 'decoded_execution_retires')),
     'riscv64': ('RISCV64', ('actual_scheduled_fixed_output', 'fetch_site')),
+    'x86_64': ('X86_64', ('actual_scheduled_reference', 'image_decode', 'encoded_extents')),
 }
 FIXED = (
     '.gitmodules', 'lean/Imports', 'lean-toolchain', 'lakefile.toml',
