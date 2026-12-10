@@ -1069,6 +1069,13 @@ theorem ClosedReplay.prefix {base : Address} {safe : Address → Prop} {s t : Ma
       exact member.elim (allowed w) (permitted w)
     simpa only [applyPeerWrites_append] using step (writes ++ later) both
 
+theorem ClosedReplay.trans {base : Address} {safe : Address → Prop} {s t u : Machine}
+    {xs ys : List Site} (left : ClosedReplay base safe s xs t)
+    (right : ClosedReplay base safe t ys u) : ClosedReplay base safe s (xs ++ ys) u := by
+  induction left with
+  | done _ => exact right
+  | next step rest ih => exact .next step (ih right)
+
 /-- A scheduler may insert arbitrary permitted peer byte stores between instructions. -/
 inductive Interleaves (base : Address) (safe : Address → Prop) : Machine → List Site → Machine → Prop
   | done (s : Machine) : Interleaves base safe s [] s
