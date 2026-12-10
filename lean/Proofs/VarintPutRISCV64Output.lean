@@ -184,4 +184,31 @@ theorem Boundary.encoder_word_apart {p : Placement} {s : Machine} {base out : Ad
   apply apart
   simpa [BitVec.ofNat_add, BitVec.add_assoc] using addr
 
+theorem actual_virtual_bytes {p : Placement} {s : Machine} {base input out target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inPtr : s.regs.get? .x10 = some input) (outPtr : s.regs.get? .x11 = some out)
+    (link : s.regs.get? .x1 = some target) (readable : ∃ r ∈ inputs, Span r input 8)
+    (inAligned : input.toNat % 8 = 0) (first : Span output (out + 8#64) 8)
+    (firstAligned : (out + 8#64).toNat % 8 = 0) (second : Span output (out + 16#64) 8)
+    (secondAligned : (out + 16#64).toNat % 8 = 0)
+    (byteInside : ∀ i, i ≤ 9 → output.Contains (out + 8#64 + BitVec.ofNat 64 i))
+    (lengthInside : Span output out 8) (alignedOut : out.toNat % 8 = 0)
+    (alignedReturn : Sail.BitVec.access target 0 = 0#1)
+    (returnOutside : ∀ site ∈ sites, base + BitVec.ofNat 64 site.offset ≠ target)
+ :
+    let value := UInt64.ofBitVec (mappedBytes (p.view s) input 8)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := patchWord (patchWord s (p.physical (out + 8#64)) 0) (p.physical (out + 16#64)) 0
+    ∃ trace final, trace.length ≤ 67 ∧ FirstReturn base target s trace final ∧ Frame p output s final ∧
+      final.regs.get? .PC = some target ∧ final.regs.get? .x10 = some 0#64 ∧
+      final.mem = (patchWord (patchBytes p cleared (out + 8#64) bytes) (p.physical out)
+        (BitVec.ofNat 64 bytes.length)).mem ∧
+      ∀ i, (inside : i < bytes.length) →
+        (p.view final).byteAt (out + 8#64 + BitVec.ofNat 64 i) = bytes[i] := by
+  exact actual_trace_virtual_bytes boundary valid loaded even pc inPtr outPtr link readable inAligned
+    first firstAligned second secondAligned byteInside lengthInside alignedOut alignedReturn returnOutside
+    (boundary.encoder_bytes_injective byteInside) (boundary.encoder_word_apart byteInside lengthInside)
+
 end Libp2p.VarintPut.RISCV64

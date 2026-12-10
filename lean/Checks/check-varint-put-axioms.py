@@ -60,6 +60,7 @@ EXPECTED = {
     'Libp2p.VarintPut.RISCV64.Frame.continued_iteration',
     'Libp2p.VarintPut.RISCV64.patchOutput_view_index',
     'Libp2p.VarintPut.RISCV64.actual_trace_virtual_bytes',
+    'Libp2p.VarintPut.RISCV64.actual_virtual_bytes',
     'Libp2p.VarintPut.RISCV64.actual_execution_reference',
     'Libp2p.VarintPut.RISCV64.actual_trace_reference',
     'Libp2p.VarintPut.RISCV64.fetch_site',
