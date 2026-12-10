@@ -151,4 +151,37 @@ theorem actual_trace_virtual_bytes {p : Placement} {s : Machine} {base input out
   rw [mem]
   exact viewed
 
+private theorem address_offset_injective (base : Address) (i j : Nat)
+    (hi : i < 24) (hj : j < 24) (hne : i ≠ j) :
+    base + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j := by
+  intro eq
+  have h := congrArg BitVec.toNat ((BitVec.add_right_inj base).mp eq)
+  simp only [BitVec.toNat_ofNat] at h
+  have ilt : i < 2 ^ 64 := by omega
+  have jlt : j < 2 ^ 64 := by omega
+  rw [Nat.mod_eq_of_lt ilt, Nat.mod_eq_of_lt jlt] at h
+  exact hne h
+
+theorem Boundary.encoder_bytes_injective {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (inside : ∀ i, i ≤ 9 → output.Contains (out + 8#64 + BitVec.ofNat 64 i)) :
+    ∀ j k, j < 10 → k < 10 → j ≠ k →
+      p.physical (out + 8#64 + BitVec.ofNat 64 j) ≠ p.physical (out + 8#64 + BitVec.ofNat 64 k) := by
+  intro j k hj hk neq equal
+  have addr := boundary.distinctOutput _ _ (inside j (by omega)) (inside k (by omega)) equal
+  exact address_offset_injective (out + 8#64) j k (by omega) (by omega) neq addr
+
+theorem Boundary.encoder_word_apart {p : Placement} {s : Machine} {base out : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (inside : ∀ i, i ≤ 9 → output.Contains (out + 8#64 + BitVec.ofNat 64 i))
+    (lengthInside : Span output out 8) :
+    ∀ i, i < 10 → ∀ j, j < 8 → p.physical out + BitVec.ofNat 64 j ≠
+      p.physical (out + 8#64 + BitVec.ofNat 64 i) := by
+  intro i hi j hj eq
+  rw [← boundary.contiguousWord out lengthInside j hj] at eq
+  have addr := boundary.distinctOutput _ _ (lengthInside j hj) (inside i (by omega)) eq
+  have apart := address_offset_injective out j (8 + i) (by omega) (by omega) (by omega)
+  apply apart
+  simpa [BitVec.ofNat_add, BitVec.add_assoc] using addr
+
 end Libp2p.VarintPut.RISCV64
