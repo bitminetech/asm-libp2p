@@ -258,4 +258,43 @@ theorem invoke_local {p : Placement} {s : Machine} {base input outputAddr target
   exact patchWord_mem_congr t s (p.physical outputAddr) _ mem
 
 
+/-- The actual invocation tolerates every finite schedule of disjoint peer writes. -/
+theorem invoke_scheduled {p : Placement} {s : Machine} {base input outputAddr target : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : s.regs.get? .PC = some (sitePC base 0))
+    (inputReg : s.regs.get? .x10 = some input) (outReg : s.regs.get? .x11 = some outputAddr)
+    (linkReg : s.regs.get? .x1 = some target) (alignedInput : input.toNat % 8 = 0)
+    (alignedOut : outputAddr.toNat % 8 = 0) (alignedLink : Sail.BitVec.access target 0 = 0#1)
+    (loan : ∃ r ∈ inputs, Span r input 8) (inside : Span output outputAddr 8)
+    (slots : List (List (Address × BitVec 8)))
+    (size : slots.length = (callTrace base input outputAddr (mappedBytes (p.view s) input 8)).length + 1)
+    (safe : ∀ w ∈ slots.flatten, PeerSafe p base input outputAddr w.1) :
+    ∃ u, Interleaves base (PeerSafe p base input outputAddr) s
+      (callTrace base input outputAddr (mappedBytes (p.view s) input 8)) u ∧
+      u.regs.get? .x10 = some 0#64 ∧ u.regs.get? .PC = some target ∧
+      ∀ i < 8, (p.view u).byteAt (outputAddr + BitVec.ofNat 64 i) =
+        ((BitVec.ofNat 64 (reference (UInt64.ofBitVec (mappedBytes (p.view s) input 8)))) >>> (8 * i)).setWidth 8 := by
+  obtain ⟨u, trace, run, traceEq, bound, frame, status, ret, memory⟩ :=
+    invoke_local boundary valid loaded even pc inputReg outReg linkReg alignedInput alignedOut alignedLink loan inside
+  have slotSize : slots.length = trace.length + 1 := by simpa [traceEq] using size
+  have schedule := run.schedule slots slotSize safe
+  refine ⟨applyPeerWrites u slots.flatten, ?_, ?_, ?_, ?_⟩
+  · simpa [traceEq] using schedule
+  · simpa [applyPeerWrites_regs] using status
+  · simpa [applyPeerWrites_regs] using ret
+  · intro i hi
+    have apart : ∀ w ∈ slots.flatten, ∀ j < 1,
+        p.physical ((outputAddr + BitVec.ofNat 64 i) + BitVec.ofNat 64 j) ≠ w.1 := by
+      intro w member j hj
+      have jzero : j = 0 := by omega
+      subst j
+      simpa only [BitVec.add_zero] using (show p.physical (outputAddr + BitVec.ofNat 64 i) ≠ w.1 from by
+        rw [boundary.contiguousOutput outputAddr inside i hi]
+        exact ((safe w member).2.2.2 i hi).symm)
+    have unchanged := mappedBytes_peers p u (outputAddr + BitVec.ofNat 64 i) 1 slots.flatten apart
+    have byte := output_byte boundary inside _ memory i hi
+    simpa [mappedBytes] using unchanged.trans byte
+
 end Libp2p.VarintLength.RISCV64
