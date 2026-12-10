@@ -842,14 +842,14 @@ END_FUNCTION libp2p_gs_push
 
 /* libp2p_pb_head(dst, field, n) -> dst after the key of a type 2 field and the length n. */
 LOCAL_FUNCTION libp2p_pb_head
-    ENTER   0
+    ENTER   48
     mov     x19, x2
     lsl     x1, x1, #3
     orr     x1, x1, #2
-    bl      libp2p_varint_put
+    VARINT_PUT 96
     mov     x1, x19
-    bl      libp2p_varint_put
-    LEAVE   0
+    VARINT_PUT 96
+    LEAVE   48
 END_FUNCTION libp2p_pb_head
 
 /*
@@ -860,7 +860,7 @@ END_FUNCTION libp2p_pb_head
  * 10) of inner size bytes.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   16
+    ENTER   64
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -879,12 +879,12 @@ LOCAL_FUNCTION libp2p_gs_rpc
     cbz     x0, 9f
     mov     x24, x1
     mov     x1, x23
-    bl      libp2p_varint_put
+    VARINT_PUT 112
     mov     x1, x22
     mov     x2, x21
     bl      libp2p_pb_head
     mov     x1, x24
-9:  LEAVE   16
+9:  LEAVE   64
 END_FUNCTION libp2p_gs_rpc
 
 /*

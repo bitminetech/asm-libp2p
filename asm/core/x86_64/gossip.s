@@ -879,15 +879,15 @@ END_FUNCTION libp2p_gs_push
 
 /* libp2p_pb_head(dst, field, n) -> dst after the key of a type 2 field and the length n. */
 LOCAL_FUNCTION libp2p_pb_head
-    ENTER   0
+    ENTER   48
     mov     %rdx, %rbx
     shl     $3, %rsi
     or      $2, %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbx, %rsi
-    call    libp2p_varint_put
-    LEAVE   0
+    VARINT_PUT 32
+    LEAVE   48
 END_FUNCTION libp2p_pb_head
 
 /*
@@ -899,7 +899,7 @@ END_FUNCTION libp2p_pb_head
  * rbx peer, r12 inner size, r13 field, X23 the RPC size, X24 the chunk.
  */
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   16
+    ENTER   64
     mov     %rdi, %rbx
     mov     %rdx, %r12
     mov     %rcx, %r13
@@ -921,13 +921,13 @@ LOCAL_FUNCTION libp2p_gs_rpc
     mov     %rdx, X24(%rsp)
     mov     %rax, %rdi
     mov     X23(%rsp), %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 48
     mov     %rax, %rdi
     mov     %r13, %rsi
     mov     %r12, %rdx
     call    libp2p_pb_head
     mov     X24(%rsp), %rdx
-9:  LEAVE   16
+9:  LEAVE   64
 END_FUNCTION libp2p_gs_rpc
 
 /*

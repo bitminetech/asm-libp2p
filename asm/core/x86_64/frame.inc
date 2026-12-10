@@ -96,3 +96,21 @@
     movq    $\size, \off(\base)
     movq    $LIBP2P_BL_FIXED, (\off + 8)(\base)
 .endm
+
+/* Build aligned arguments in this caller's reserved frame, then copy only
+ * the produced bytes to its wire cursor. The callee has fixed-size output. */
+.macro VARINT_PUT off
+    mov     %rsi, \off(%rsp)
+    mov     %rdi, (\off + 32)(%rsp)
+    mov     %rdx, (\off + 40)(%rsp)
+    lea     \off(%rsp), %rdi
+    lea     (\off + 8)(%rsp), %rsi
+    call    libp2p_varint_put
+    mov     (\off + 8)(%rsp), %rcx
+    lea     (\off + 16)(%rsp), %rsi
+    mov     (\off + 32)(%rsp), %rdi
+    rep movsb
+    mov     %rdi, %rax
+    mov     (\off + 32)(%rsp), %rdi
+    mov     (\off + 40)(%rsp), %rdx
+.endm

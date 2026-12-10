@@ -31,32 +31,32 @@
 
 /* libp2p_ms_put(dst, str, n) -> dst after one multistream message: varint(n), then the n bytes (the newline included). */
 LOCAL_FUNCTION libp2p_ms_put
-    ENTER   0
+    ENTER   48
     mov     %rsi, %rbx
     mov     %rdx, %rbp
     mov     %rbp, %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
     call    libp2p_copy
-    LEAVE   0
+    LEAVE   48
 END_FUNCTION libp2p_ms_put
 
 /* libp2p_ms_put_proto(dst, bytes, n) -> dst after the message of a protocol ID: varint(n + 1), the bytes, a newline. */
 LOCAL_FUNCTION libp2p_ms_put_proto
-    ENTER   0
+    ENTER   48
     mov     %rsi, %rbx
     mov     %rdx, %rbp
     lea     1(%rbp), %rsi
-    call    libp2p_varint_put
+    VARINT_PUT 32
     mov     %rax, %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
     call    libp2p_copy
     movb    $10, (%rax)
     inc     %rax
-    LEAVE   0
+    LEAVE   48
 END_FUNCTION libp2p_ms_put_proto
 
 /*
