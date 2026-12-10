@@ -35,9 +35,18 @@ if Path(__file__).resolve() != args.trusted / 'tests/verification/check-prelimin
 if git(args.trusted, 'status', '--porcelain', '--untracked-files=all'):
     raise SystemExit('expected checkout must be clean')
 fixed = ['.gitmodules', 'lean/Imports', 'lean/Models/SailPlatform', 'lean-toolchain',
-         'lakefile.toml', 'lake-manifest.json', 'platform/linux', 'tests/verification',
-         '.github/workflows/lean-preliminary.yml', 'docs/reference/peer-ids.md']
+         'lakefile.toml', 'lake-manifest.json', 'platform/linux',
+         'tests/verification/check-preliminary-pinned.py', 'tests/verification/lean',
+         '.github/workflows/lean-preliminary.yml']
 run(['git', '-C', str(args.candidate), 'diff', '--quiet', args.revision, args.commit, '--', *fixed])
+def function_section(revision):
+    document = git(args.candidate, 'show', f'{revision}:docs/reference/peer-ids.md')
+    match = re.search(r'^## Function `libp2p_varint_len`\n.*?(?=^## Function `|\Z)', document, re.M | re.S)
+    if not match:
+        raise SystemExit('missing varint length requirements')
+    return match.group(0)
+if function_section(args.revision) != function_section(args.commit):
+    raise SystemExit('varint length requirements differ from the pinned checkpoint')
 if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
     raise SystemExit('unexpected toolchain')
 run(['lake', 'build', 'Requirements.VarintLengthARM64'], cwd=args.trusted)
