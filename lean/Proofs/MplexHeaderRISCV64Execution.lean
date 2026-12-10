@@ -394,6 +394,29 @@ inductive Step (base : Address) : Machine → Event → Machine → Prop where
       (step : VarintPut.RISCV64.Replay (writer base) s [i] t) :
       Step base s (.writer (writer base + BitVec.ofNat 64 i.offset) i) t
 
+def Event.pc : Event → Address
+  | .wrapper pc _ | .writer pc _ => pc
+
+theorem Step.pc {base : Address} {s t : Machine} {e : Event} (step : Step base s e t) :
+    s.regs.get? .PC = some e.pc := by
+  cases step with
+  | wrapper edge => exact edge.1
+  | writer edge =>
+    cases edge with
+    | next s listed pc _ _ _ _ => exact pc
+
+theorem Step.beforeReturn {p : Placement} {initial s t : Machine} {base input out sp link : Address}
+    {e : Event} (entry : Entry p initial base input out sp link) (step : Step base s e t) :
+    s.regs.get? .PC ≠ some link := by
+  rw [step.pc]
+  intro hit
+  have same := Option.some.inj hit
+  cases step with
+  | wrapper _ => exact entry.targetOutsideWrapper _ same
+  | writer edge =>
+    cases edge with
+    | next _ listed _ _ _ _ _ => exact entry.targetOutsideWriter _ listed same
+
 inductive ClosedInvocation (p : Placement) (base input out sp : Address) :
     Machine → Trace → Machine → Prop where
   | done (s : Machine) : ClosedInvocation p base input out sp s [] s
@@ -438,16 +461,45 @@ inductive Scheduled (p : Placement) (base input out sp : Address) :
   | cpu {s t u : Machine} {event : Event} {tail : Trace}
       (step : Step base s event t) (rest : Scheduled p base input out sp t tail u) :
       Scheduled p base input out sp s (event :: tail) u
-  | peer {s t : Machine} {trace : Trace} (write : Peer)
+  | peer {s t : Machine} {event : Event} {tail : Trace} (write : Peer)
       (safe : PeerSafe p base input out sp write.1)
-      (rest : Scheduled p base input out sp (VarintPut.RISCV64.patchByte s write.1 write.2) trace t) :
-      Scheduled p base input out sp s trace t
+      (rest : Scheduled p base input out sp (VarintPut.RISCV64.patchByte s write.1 write.2) (event :: tail) t) :
+      Scheduled p base input out sp s (event :: tail) t
+
+inductive ScheduledFirstReturn (p : Placement) (base input out sp link : Address) :
+    Machine → Trace → Machine → Prop where
+  | done (s : Machine) (ret : s.regs.get? .PC = some link) :
+      ScheduledFirstReturn p base input out sp link s [] s
+  | cpu {s t u : Machine} {event : Event} {tail : Trace}
+      (beforeReturn : s.regs.get? .PC ≠ some link)
+      (step : Step base s event t) (rest : ScheduledFirstReturn p base input out sp link t tail u) :
+      ScheduledFirstReturn p base input out sp link s (event :: tail) u
+  | peer {s t : Machine} {trace : Trace} (write : Peer) (beforeReturn : s.regs.get? .PC ≠ some link)
+      (safe : PeerSafe p base input out sp write.1)
+      (rest : ScheduledFirstReturn p base input out sp link
+        (VarintPut.RISCV64.patchByte s write.1 write.2) trace t) :
+      ScheduledFirstReturn p base input out sp link s trace t
+
+theorem Scheduled.firstReturn {p : Placement} {initial s t : Machine} {base input out sp link : Address}
+    {events : Trace} (entry : Entry p initial base input out sp link)
+    (run : Scheduled p base input out sp s events t) (ret : t.regs.get? .PC = some link) :
+    ScheduledFirstReturn p base input out sp link s events t := by
+  induction run with
+  | done s => exact .done s ret
+  | cpu step _ ih => exact .cpu (step.beforeReturn entry) step (ih ret)
+  | @peer middle _ _ _ write safe _ ih =>
+    have live : middle.regs.get? .PC ≠ some link := by
+      change (VarintPut.RISCV64.patchByte middle write.1 write.2).regs.get? .PC ≠ some link
+      cases ih ret with
+      | cpu never _ _ => exact never
+      | peer _ never _ _ => exact never
+    exact .peer write live safe (ih ret)
 
 theorem Scheduled.prepend {p : Placement} {base input out sp : Address}
-    {s t : Machine} {trace : Trace} (writes : List Peer)
+    {s t : Machine} {event : Event} {tail : Trace} (writes : List Peer)
     (safe : SafeWrites p base input out sp writes)
-    (run : Scheduled p base input out sp (applyPeerWrites s writes) trace t) :
-    Scheduled p base input out sp s trace t := by
+    (run : Scheduled p base input out sp (applyPeerWrites s writes) (event :: tail) t) :
+    Scheduled p base input out sp s (event :: tail) t := by
   induction writes generalizing s with
   | nil => exact run
   | cons w rest ih =>
@@ -638,7 +690,7 @@ theorem scheduled_execution {p : Placement} {s : Machine} {base input out sp lin
       ∀ slots : List (List Peer), slots.length = trace.length →
         SafeWrites p base input out sp slots.flatten →
         let scheduled := applyPeerWrites final slots.flatten
-        Scheduled p base input out sp s trace scheduled ∧
+        ScheduledFirstReturn p base input out sp link s trace scheduled ∧
         Stable p s scheduled ∧ scheduled.regs.get? .PC = some link ∧
         scheduled.regs.get? .x1 = some link ∧ scheduled.regs.get? .x2 = some sp ∧
         scheduled.regs.get? .x10 = some 0#64 ∧
@@ -656,7 +708,12 @@ theorem scheduled_execution {p : Placement} {s : Machine} {base input out sp lin
       inside_region e.outputValid (offset := 0) (width := 24) (by change 0 + 24 ≤ 48; decide)
   have secondLoan : Span (outputRegion out) (out + 24#64) 24 :=
     inside_region e.outputValid (offset := 24) (width := 24) (by change 24 + 24 ≤ 48; decide)
-  exact ⟨by simpa only [List.nil_append] using schedule, safe.stable stable,
+  have reached : (applyPeerWrites final slots.flatten).regs.get? .PC = some link := by
+    rw [registers]
+    exact ret
+  have exactSchedule : Scheduled p base input out sp s trace
+      (applyPeerWrites final slots.flatten) := by simpa only [List.nil_append] using schedule
+  exact ⟨exactSchedule.firstReturn e reached, safe.stable stable,
     by rw [registers]; exact ret, by rw [registers]; exact ra, by rw [registers]; exact stack,
     by rw [registers]; exact zero, safe.output firstLoan first, safe.output secondLoan second,
     outside.peers _⟩

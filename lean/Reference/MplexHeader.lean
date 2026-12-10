@@ -42,6 +42,66 @@ theorem caller_wire (key length : UInt64) :
   simp [reference, wire, ← record_length key,
     record_prefix]
 
+theorem record_count_byte (value : UInt64) (i : Nat) (inside : i < 8) :
+    ((record value)[i]?.getD 0).toBitVec =
+      ((BitVec.ofNat 64 (VarintPut.reference value).length) >>> (8 * i)).setWidth 8 := by
+  have bound := VarintPut.reference_length_le value
+  simp only [record, List.append_assoc, EthLib.Base.ByteOrder.toLE, Vector.toList_ofFn]
+  rw [List.getElem?_append_left (by simpa using inside), List.getElem?_ofFn, dif_pos inside,
+    Option.getD_some]
+  apply BitVec.eq_of_toNat_eq
+  simp only [UInt8.toNat_toBitVec, BitVec.toNat_setWidth,
+    BitVec.toNat_ushiftRight, BitVec.toNat_ofNat]
+  rw [Nat.mod_eq_of_lt (by omega : (VarintPut.reference value).length < 2 ^ 64)]
+  rfl
+
+theorem record_payload_byte (value : UInt64) (i : Nat) (inside : i < 16) :
+    ((record value)[8 + i]?.getD 0).toBitVec =
+      ((VarintPut.reference value).map UInt8.toBitVec)[i]?.getD 0 := by
+  have bound := VarintPut.reference_length_le value
+  simp only [record, List.append_assoc]
+  rw [List.getElem?_append_right (by simp), Vector.length_toList, Nat.add_sub_cancel_left,
+    List.getElem?_map]
+  by_cases present : i < (VarintPut.reference value).length
+  · rw [List.getElem?_append_left present, List.getElem?_eq_getElem present]
+    rfl
+  · rw [List.getElem?_append_right (by omega), List.getElem?_replicate,
+      List.getElem?_eq_none (by omega), if_pos (by omega)]
+    rfl
+
+/-- Compare all 48 observable bytes to the two fixed-size EthLib-backed records. -/
+def Output (read : BitVec 64 → BitVec 8) (out : BitVec 64) (key length : UInt64) : Prop :=
+  ∀ i < 48, read (out + BitVec.ofNat 64 i) = ((reference key length).1[i]?.getD 0).toBitVec
+
+def RecordOutput (read : BitVec 64 → BitVec 8) (out : BitVec 64) (value : UInt64) : Prop :=
+  let bytes := (VarintPut.reference value).map UInt8.toBitVec
+  (∀ i < 8, read (out + BitVec.ofNat 64 i) =
+    ((BitVec.ofNat 64 bytes.length) >>> (8 * i)).setWidth 8) ∧
+  (∀ i < 16, read (out + 8#64 + BitVec.ofNat 64 i) = bytes[i]?.getD 0)
+
+theorem RecordOutput.byte {read out value} (data : RecordOutput read out value)
+    (i : Nat) (inside : i < 24) :
+    read (out + BitVec.ofNat 64 i) = ((record value)[i]?.getD 0).toBitVec := by
+  by_cases count : i < 8
+  · rw [record_count_byte value i count]
+    simpa only [List.length_map] using data.1 i count
+  · have index : i = 8 + (i - 8) := by omega
+    conv => lhs; rw [index]
+    conv => rhs; rw [index]
+    rw [record_payload_byte value (i - 8) (by omega), BitVec.ofNat_add, ← BitVec.add_assoc]
+    exact data.2 (i - 8) (by omega)
+
+theorem Output.ofRecords {read out key length} (first : RecordOutput read out key)
+    (second : RecordOutput read (out + 24#64) length) : Output read out key length := by
+  intro i inside
+  change _ = (((record key ++ record length)[i]?).getD 0).toBitVec
+  by_cases head : i < 24
+  · rw [List.getElem?_append_left (by rwa [record_length])]
+    exact first.byte i head
+  · rw [List.getElem?_append_right (by rw [record_length]; omega), record_length]
+    conv => lhs; rw [show i = 24 + (i - 24) by omega, BitVec.ofNat_add, ← BitVec.add_assoc]
+    exact second.byte (i - 24) (by omega)
+
 example : wire 0 0 = [0, 0] := by decide +kernel
 example : wire 8 127 = [8, 127] := by decide +kernel
 example : wire 127 128 = [127, 128, 1] := by decide +kernel

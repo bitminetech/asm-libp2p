@@ -45,6 +45,9 @@ structure Entry (p : Placement) (s : Machine) (base input out sp target : Addres
   inputOutput : physicalApart p (inputRegion input) (outputRegion out)
   stackUnique : ∀ a b, (stackRegion sp).Contains a → (stackRegion sp).Contains b →
     p.physical a = p.physical b → a = b
+  targetOutsideWrapper : ∀ i : Fin 13, sitePC base i ≠ target
+  targetOutsideWriter : ∀ site ∈ VarintPut.RISCV64.sites,
+    writer base + BitVec.ofNat 64 site.offset ≠ target
   firstContinuation : Sail.BitVec.access (sequential base 4) 0 = 0#1
   secondContinuation : Sail.BitVec.access (sequential base 9) 0 = 0#1
   firstOutside : ∀ site ∈ VarintPut.RISCV64.sites,
