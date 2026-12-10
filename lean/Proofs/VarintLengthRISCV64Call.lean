@@ -34,4 +34,48 @@ theorem enter {p : Placement} {s : Machine} {base address : Address}
   all_goals simp [s3, s2, s1, writeAdvanced, prepared, put, Discv5.RISCV64.LinuxRAM.put, Placement.view,
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
 
+/-- One continuing iteration executes branch, shift, increment and back edge. -/
+theorem Frame.iteration {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (frame : Frame p output s t) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0) (value count : Address)
+    (pc : t.regs.get? .PC = some (sitePC base 3)) (v : t.regs.get? .x5 = some value)
+    (c : t.regs.get? .x6 = some count) (threshold : t.regs.get? .x7 = some 128#64)
+    (continued : 128 ≤ value.toNat) :
+    ∃ u trace, Replay base t trace u ∧ Frame p output s u ∧
+      u.regs.get? .x5 = some (value >>> 7) ∧ u.regs.get? .x6 = some (count + 1#64) ∧
+      u.regs.get? .x7 = some 128#64 ∧ u.regs.get? .PC = some (sitePC base 3) ∧ u.mem = t.mem := by
+  have notDone : ¬value.toNat < 128 := by omega
+  have alignBranch : Sail.BitVec.access (sitePC base 3 + 12#64) 0 = 0#1 := by
+    simpa [sitePC, siteAt, sites, BitVec.add_assoc] using aligned_offset base even 22 (by decide)
+  have alignBack : Sail.BitVec.access (sitePC base 6 - 10#64) 0 = 0#1 := by
+    simpa [sitePC, siteAt, sites, BitVec.sub_eq_add_neg, BitVec.add_assoc] using aligned_offset base even 10 (by decide)
+  let t1 := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.prepared base 3 t) .PC (sequentialTarget base 3)
+  have step1 := frame.branch boundary valid loaded even value pc v threshold alignBranch
+  simp only [notDone, if_false] at step1
+  obtain ⟨h1, f1⟩ := step1
+  have pc4 : t1.regs.get? .PC = some (sitePC base 4) := by
+    simp [t1, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert,
+      sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  have v1 : t1.regs.get? .x5 = some value := by
+    simpa [t1, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert] using v
+  obtain ⟨h2, f2⟩ := f1.shift boundary valid loaded even value pc4 v1
+  let t2 := writeAdvanced base 4 t1 .x5 (value >>> 7)
+  have pc5 : t2.regs.get? .PC = some (sitePC base 5) := by
+    simp [t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert,
+      sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  have c2 : t2.regs.get? .x6 = some count := by
+    simpa [t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert] using c
+  obtain ⟨h3, f3⟩ := f2.increment boundary valid loaded even count pc5 c2
+  let t3 := writeAdvanced base 5 t2 .x6 (count + 1#64)
+  have pc6 : t3.regs.get? .PC = some (sitePC base 6) := by
+    simp [t3, t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put, Std.ExtDHashMap.get?_insert,
+      sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
+  obtain ⟨h4, f4⟩ := f3.back boundary valid loaded even pc6 alignBack
+  let u := Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.put (Libp2p.VarintLength.RISCV64.prepared base 6 t3) .nextPC (sitePC base 6 - 10#64)) .PC (sitePC base 6 - 10#64)
+  refine ⟨u, _, ((h1.trans h2).trans h3).trans h4, f4, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp [u, t3, t2, t1, writeAdvanced, Libp2p.VarintLength.RISCV64.prepared, Libp2p.VarintLength.RISCV64.put, Discv5.RISCV64.LinuxRAM.put,
+    Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width,
+    BitVec.sub_eq_add_neg, BitVec.add_assoc, v, c, threshold] <;> decide +kernel
+
 end Libp2p.VarintLength.RISCV64
