@@ -134,4 +134,35 @@ theorem execute_clear (s after : Machine) (offset : BitVec 12)
   erw [write]
   rfl
 
+private theorem permit_jump (s : Machine) (target : BitVec 64)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (jump_to target).run s = .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have lift_sail {α β : Type} (a : SailM α) :
+      (monadLift a : SailME β α) = ExceptT.lift a := rfl
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [jump_to, ext_control_check_pc, aligned, PreSail.assert, SailME.run,
+    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true, ExceptT.run_bind,
+    ExceptT.run_pure, ExceptT.run_lift, run_map, run_bind, run_pure, next, compressed,
+    LeanRV64D.Functions.not, RETIRE_SUCCESS, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+
+set_option linter.unusedSimpArgs false in
+/-- The unsigned comparison branches to the output when the value is below 128. -/
+theorem execute_branch (s : Machine) (pc value : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc)
+    (atValue : s.regs.get? .x12 = some value) (atThreshold : s.regs.get? .x14 = some 128#64)
+    (aligned : Sail.BitVec.access (pc + 18#64) 0 = 0#1) (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (execute_BTYPE 18 (.Regidx 14#5) (.Regidx 12#5) .BLTU).run s =
+      .ok (.Retire_Success ()) (if value.toNat < 128 then put s .nextPC (pc + 18#64) else s) := by
+  have reada : (rX_bits (.Regidx 12#5)).run s = .ok value s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 value atValue]
+  have readb : (rX_bits (.Regidx 14#5)).run s = .ok 128#64 s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x14 128#64 atThreshold]
+  have immediate : sign_extend (m := 64) 18#13 = 18#64 := rfl
+  have branch := permit_jump s (pc + 18#64) aligned compressed
+  by_cases take : value.toNat < 128 <;>
+    simp [execute_BTYPE, run_bind, run_pure, run_read s .PC pc atPC, reada, readb,
+      RETIRE_SUCCESS, take, immediate, branch, zopz0zI_u, Sail.BitVec.toNatInt, BitVec.ult]
+
+
 end Libp2p.VarintPut.RISCV64
