@@ -85,6 +85,8 @@ def validate(args):
             raise SystemExit(f"{repo}: expected clean checkout")
     if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
         raise SystemExit("expected checkout must be separate")
+    if args.commit == args.revision:
+        raise SystemExit("expected and candidate revisions must differ")
     if Path(__file__).resolve() != args.trusted / HERE / "check.py":
         raise SystemExit("run this verifier from the pinned expected checkout")
     allowed = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
