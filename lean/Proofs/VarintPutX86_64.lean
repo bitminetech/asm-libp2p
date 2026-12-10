@@ -1016,4 +1016,46 @@ theorem actual_trace_reference (base : Val) (s : Cpu) (loaded : ImageLoaded base
   obtain ⟨trace, length, replay⟩ := run.toReplay returnOutside returned
   exact ⟨trace, by omega, replay, mem, status, stack, returned, running'⟩
 
+/-- Writes through the byte cursor preserve every address outside its extent. -/
+theorem writeBytes_frame (m : Mem) (p a : Val) (bytes : List (BitVec 8))
+    (apart : ∀ j < bytes.length, a ≠ p + BitVec.ofNat 64 j) :
+    (writeBytes m p bytes).read a = m.read a := by
+  induction bytes generalizing m p with
+  | nil => rfl
+  | cons b bs ih =>
+    have head : a ≠ p := by simpa using apart 0 (by simp)
+    have tail (j : Nat) (inside : j < bs.length) : a ≠ p + 1#64 + BitVec.ofNat 64 j := by
+      have h := apart (j + 1) (by simp; omega)
+      rw [BitVec.add_assoc, show 1#64 = BitVec.ofNat 64 1 from rfl, ← BitVec.ofNat_add]
+      simpa [Nat.add_comm] using h
+    exact (ih _ _ tail).trans (Mem.read_write_ne _ _ _ _ head)
+
+/-- The complete returned memory differs only within the 24-byte output. -/
+theorem output_memory_frame (s : Cpu) (a : Val)
+    (apart : ∀ j < 24, a ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    let value := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    let bytes := (Libp2p.VarintPut.reference value).map UInt8.toBitVec
+    let cleared := (s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0
+    ((writeBytes cleared (s.regs.rsi + 8) bytes).writeSize .q s.regs.rsi
+      (BitVec.ofNat 64 bytes.length)).read a = s.mem.read a := by
+  dsimp only
+  have word (m : Mem) (off : Nat) (v : Val) (within : off + 8 ≤ 24) :
+      (m.writeSize .q (s.regs.rsi + BitVec.ofNat 64 off) v).read a = m.read a := by
+    apply writeN_frame
+    intro j hj
+    change j < 8 at hj
+    have h := apart (off + j) (by omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using h
+  have first := word (writeBytes ((s.mem.writeSize .q (s.regs.rsi + 8) 0).writeSize .q (s.regs.rsi + 16) 0) (s.regs.rsi + 8) ((Libp2p.VarintPut.reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))).map UInt8.toBitVec)) 0 (BitVec.ofNat 64 ((Libp2p.VarintPut.reference (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))).map UInt8.toBitVec).length) (by omega)
+  simp only [BitVec.add_zero] at first
+  rw [first]
+  rw [writeBytes_frame]
+  · have second := word (s.mem.writeSize .q (s.regs.rsi + 8) 0) 16 0 (by omega)
+    have third := word s.mem 8 0 (by omega)
+    exact second.trans third
+  · intro j hj
+    have bound := Libp2p.VarintPut.reference_length_le (UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi))
+    have h := apart (8 + j) (by simp only [List.length_map] at hj; omega)
+    simpa [BitVec.ofNat_add, BitVec.add_assoc] using h
+
 end Libp2p.VarintPut.X86_64
