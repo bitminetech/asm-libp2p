@@ -27,10 +27,11 @@ wire format](../reference/identify.md#function-libp2p_observed).
 - [x86-64 model](../../lean/Models/ObservedX86_64.lean) and
   [x86-64 proof](../../lean/Proofs/ObservedX86_64.lean).
   The model checks the finite instruction decoder against the inspected image.
-  The current execution proof covers all decoded paths, return through the
-  saved stack word, status, all 32 reference output bytes, and memory outside
-  the output. It assumes canonical
-  branch targets and a return word disjoint from the output.
+  The proof fetches each instruction through current memory and proves bounded
+  first return through the saved stack word, status, the register frame, all
+  32 reference output bytes, and the memory frame outside the output. Its
+  entry assumptions include canonical control targets and separation of the
+  output from the image and saved return word.
 - [RISC-V model](../../lean/Models/ObservedRISCV64.lean). The model connects the
   linked byte encodings to the pinned Sail decoder. RISC-V execution refinement
   is pending.
