@@ -1,4 +1,5 @@
 import Proofs.YamuxHeaderRISCV64Boundary
+import Proofs.YamuxHeaderRISCV64Reference
 
 set_option linter.unusedSimpArgs false
 
@@ -24,7 +25,7 @@ theorem load_inputs {p : Placement} {s : Machine} {base : Address}
       t.regs.get? .x6 = some (mappedBytes (p.view s) b 8) ∧
       t.regs.get? .x7 = some (mappedBytes (p.view s) c 8) ∧
       t.regs.get? .x28 = some (mappedBytes (p.view s) d 8) ∧
-      t.regs.get? .PC = some (sitePC base 4) := by
+      t.regs.get? .PC = some (sitePC base 4) ∧ t.mem = s.mem := by
   let s1 := writeAdvanced base 0 s .x5 (mappedBytes (p.view s) a 8)
   have pointer0 : (prepared base 0 s).regs.get? .x10 = some a := by
     simpa [prepared, put, Std.ExtDHashMap.get?_insert] using pa
@@ -47,12 +48,17 @@ theorem load_inputs {p : Placement} {s : Machine} {base : Address}
     simpa [s3, s2, s1, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert] using pd
   obtain ⟨h3, f3⟩ := f2.load_3 boundary valid loaded even pc3 ad ld pointer3
   let s4 := writeAdvanced base 3 s3 .x28 (mappedBytes (p.view s3) d 8)
-  refine ⟨s4, ?_, f3, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s4, ?_, f3, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa using (((h0.trans h1).trans h2).trans h3)
   all_goals simp [s4, s3, s2, s1, writeAdvanced, prepared, put, Placement.view,
     Std.ExtDHashMap.get?_insert, sitePC, sequentialTarget, siteAt, sites, Encoding.width, BitVec.add_assoc] <;> decide +kernel
 
 set_option maxHeartbeats 4000000 in
+/-- Exact physical RAM effects of the twelve output stores. -/
+def outputMemory (p : Placement) (s : Machine) (out : Address)
+    (v5 v6 v7 v28 : BitVec 64) :=
+  ((((((((((((s.mem.insert (p.physical (out + 0#64)).toNat (0#8)).insert (p.physical (out + 1#64)).toNat (v5.truncate 8)).insert (p.physical (out + 2#64)).toNat ((v6 >>> 8).truncate 8)).insert (p.physical (out + 3#64)).toNat (v6.truncate 8)).insert (p.physical (out + 4#64)).toNat ((v7 >>> 24).truncate 8)).insert (p.physical (out + 5#64)).toNat ((v7 >>> 16).truncate 8)).insert (p.physical (out + 6#64)).toNat ((v7 >>> 8).truncate 8)).insert (p.physical (out + 7#64)).toNat (v7.truncate 8)).insert (p.physical (out + 8#64)).toNat ((v28 >>> 24).truncate 8)).insert (p.physical (out + 9#64)).toNat ((v28 >>> 16).truncate 8)).insert (p.physical (out + 10#64)).toNat ((v28 >>> 8).truncate 8)).insert (p.physical (out + 11#64)).toNat (v28.truncate 8))
+
 /-- Retire the output and return instructions from the stable platform boundary. -/
 theorem body_from_loaded {p : Placement} {s t : Machine} {base out target : Address}
     {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
@@ -69,7 +75,8 @@ theorem body_from_loaded {p : Placement} {s t : Machine} {base out target : Addr
       siteAt 9, siteAt 10, siteAt 11, siteAt 12, siteAt 13, siteAt 14, siteAt 15,
       siteAt 16, siteAt 17, siteAt 18, siteAt 19, siteAt 20, siteAt 21,
       siteAt 22, siteAt 23, siteAt 24] u ∧ Frame p output s u ∧
-      u.regs.get? .PC = some target ∧ u.regs.get? .x10 = some 0#64 := by
+      u.regs.get? .PC = some target ∧ u.regs.get? .x10 = some 0#64 ∧
+      u.mem = outputMemory p t out v5 v6 v7 v28 := by
   have out4 : t.regs.get? .x14 = some out := by
     rw [frame.stable.1.registers .x14 rfl, outReg]
   have ptr4 : (prepared base 4 t).regs.get? .x14 = some out := by
@@ -440,10 +447,11 @@ theorem body_from_loaded {p : Placement} {s t : Machine} {base out target : Addr
     rw [f23.stable.1.registers .x1 rfl, linkReg]
   let t25 := put (put (prepared base 24 t24) .nextPC target) .PC target
   obtain ⟨h24, f24⟩ := f23.return_ boundary valid loaded even target pc24 link24 linkAligned
-  refine ⟨t25, ?_, f24, ?_, ?_⟩
+  refine ⟨t25, ?_, f24, ?_, ?_, ?_⟩
   · exact ((((((((((((((((((((h4.trans h5).trans h6).trans h7).trans h8).trans h9).trans h10).trans h11).trans h12).trans h13).trans h14).trans h15).trans h16).trans h17).trans h18).trans h19).trans h20).trans h21).trans h22).trans h23).trans h24)
   · simp [t25, prepared, put, Std.ExtDHashMap.get?_insert]
   · simp [t25, t24, writeAdvanced, prepared, put, Std.ExtDHashMap.get?_insert]
+  · rfl
 
 /-- The complete fetched 25-instruction invocation retires and returns success. -/
 theorem invocation_retires {p : Placement} {s : Machine} {base out target : Address}
@@ -463,9 +471,9 @@ theorem invocation_retires {p : Placement} {s : Machine} {base out target : Addr
     (inside : ∀ i, i < 12 → output.Contains (out + BitVec.ofNat 64 i)) :
     ∃ u, Replay base s sites u ∧ Frame p output s u ∧
       u.regs.get? .PC = some target ∧ u.regs.get? .x10 = some 0#64 := by
-  obtain ⟨t, loads, frame, r5, r6, r7, r28, pc4⟩ :=
+  obtain ⟨t, loads, frame, r5, r6, r7, r28, pc4, _⟩ :=
     load_inputs boundary valid loaded even pc a b c d pa pb pc' pd aa ab ac ad la lb lc ld
-  obtain ⟨u, body, finalFrame, finalPC, status⟩ := body_from_loaded boundary frame valid loaded even
+  obtain ⟨u, body, finalFrame, finalPC, status, _⟩ := body_from_loaded boundary frame valid loaded even
     pc4 outReg linkReg linkAligned _ _ _ _ r5 r6 r7 r28 inside
   refine ⟨u, ?_, finalFrame, finalPC, status⟩
   change Replay base s ([siteAt 0, siteAt 1, siteAt 2, siteAt 3] ++
