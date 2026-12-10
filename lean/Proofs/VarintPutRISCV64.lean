@@ -105,4 +105,21 @@ theorem execute_store (s after : Machine) (word : BitVec 64)
   rfl
 
 
+/-- A granted byte write stores the low eight bits of the selected register. -/
+theorem execute_store_byte (s after : Machine) (src : regidx) (word : BitVec 64)
+    (read : (rX_bits src).run s = .ok word s)
+    (write : (vmem_write (.Regidx 13) 0#64 1 (word.truncate 8) (.Store .Data) false false false).run s =
+      .ok (.Ok true) after) :
+    (execute_STORE 0 src (.Regidx 13) 1).run s = .ok (.Retire_Success ()) after := by
+  have width : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb word ((Int.ofNat (1 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 1) =
+      word.truncate 8 := by
+    change (word.extractLsb' 0 8).setWidth 8 = word.setWidth 8
+    rw [BitVec.setWidth_eq, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
+  have imm : sign_extend (m := 64) (0 : BitVec 12) = 0#64 := rfl
+  simp only [execute_STORE, run_bind, run_pure, width, read, imm]
+  erw [low, write]
+  rfl
+
 end Libp2p.VarintPut.RISCV64
