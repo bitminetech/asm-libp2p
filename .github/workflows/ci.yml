@@ -40,7 +40,7 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verify/varint_put_riscv64_image.py
           for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do
             docker run --rm --network none -v "$PWD:/src:ro" -w /src asm-libp2p-build \
-              python3 -I tests/verify/varint_put_linked_image.py "$target" | tee "build/$target/varint-put-linked.json"
+              python3 -I tests/verify/varint_put_linked_image.py "$target"
           done
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/runner/check_yamux_header_artifacts.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build sh -c 'for t in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do python3 -I tests/runner/check_yamux_linked_images.py "$t" || exit $?; done'
