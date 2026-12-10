@@ -82,4 +82,26 @@ theorem fetch_site (base : Val) (s : Cpu) (i : Nat) (endImage : i < offsets.leng
   rw [byteOffset, if_pos member, loaded]
   simpa [getElem!_pos, fit] using Option.some.inj decoded
 
+structure Observation where
+  pc : Val
+  width : Nat
+  read : Option (Val × Nat)
+  write : Option (Val × Nat)
+
+def observe (s : Cpu) (i : Instr) : Observation :=
+  let next := s.rip + BitVec.ofNat 64 i.len
+  match i.op with
+  | .mov width (.reg _) (.mem ea) => ⟨s.rip, i.len, some (ea.addr s next, width.bytes), none⟩
+  | .mov width (.mem ea) _ => ⟨s.rip, i.len, none, some (ea.addr s next, width.bytes)⟩
+  | .ret => ⟨s.rip, i.len, some (s.regs.rsp, 8), none⟩
+  | _ => ⟨s.rip, i.len, none, none⟩
+
+/-- Fetch and retire until the first return to the given caller address. -/
+inductive Replay (base stop : Val) : Cpu → List Observation → Cpu → Prop where
+  | done (s : Cpu) : s.rip = stop → Replay base stop s [] s
+  | next {s final : Cpu} {i : Instr} {trace : List Observation} :
+      s.ms = none → s.rip ≠ stop → fetch base s = some i →
+      Replay base stop (step i s) trace final →
+      Replay base stop s (observe s i :: trace) final
+
 end Libp2p.VarintPut.X86_64
