@@ -232,4 +232,14 @@ theorem live_invocation_frame {base : Val} {s : Cpu}
     have h := indexed_memory_frame a running pc valid outside
     simpa only [executeCall_runP running pc] using h
 
+/-- At every fetched boundary, the modeled instruction address depends only
+on the public code base, even when the input values differ. This statement
+covers control flow; data-access traces require a separate model. -/
+theorem public_instruction_addresses {base : Val} {s t : Cpu}
+    (runS : s.ms = none) (pcS : s.rip = base)
+    (runT : t.ms = none) (pcT : t.rip = base)
+    (k : Nat) (bound : k < 14) :
+    (executePrefix s k).rip = (executePrefix t k).rip := by
+  rw [(all_ready runS pcS k bound).2, (all_ready runT pcT k bound).2]
+
 end Libp2p.YamuxHeader.X86_64
