@@ -69,4 +69,23 @@ theorem mappedBytes_patch_peer (p : Placement) (s : Machine) (peer address : Add
           have h := apart (i + 1) (by omega)
           simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (1#64)] using h)]
 
+/-- Stable platform guarantees can be reused after an ordinary peer write. -/
+theorem Stable.trans {p : Placement} {s t u : Machine}
+    (st : Stable p s t) (tu : Stable p t u) : Stable p s u :=
+  ⟨st.1.trans tu.1, st.2.trans tu.2⟩
+
+theorem Boundary.rebase {p : Placement} {s t : Machine} {base : Address}
+    {inputs : List Region} {output : Region} (boundary : Boundary p s base inputs output)
+    (stable : Stable p s t) : Boundary p t base inputs output where
+  profile u h := boundary.profile u (stable.trans h)
+  fetch u h := boundary.fetch u (stable.trans h)
+  read u h := boundary.read u (stable.trans h)
+  readUnmasked u h := boundary.readUnmasked u (stable.trans h)
+  dataProfile u h := boundary.dataProfile u (stable.trans h)
+  write u h := boundary.write u (stable.trans h)
+  contiguousOutput := boundary.contiguousOutput
+  ordinaryOutput := boundary.ordinaryOutput
+  separateCode := boundary.separateCode
+  distinctOutput := boundary.distinctOutput
+
 end Libp2p.VarintLength.RISCV64
