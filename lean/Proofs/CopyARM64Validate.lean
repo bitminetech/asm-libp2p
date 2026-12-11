@@ -345,6 +345,7 @@ theorem routeDescriptor {base : Word} {s : State}
             change d.readReg64 .x2 = s.readReg64 .x2 ∧
               d.mem.read64 (s.readReg64 .x0 + 16) = s.mem.read64 (s.readReg64 .x0 + 16)
             rw [dmem, show d.readReg64 .x2 = s.readReg64 .x2 from dx2]
+            exact ⟨rfl, rfl⟩
     · let t := tested.setPC (sitePC base 44)
       have runT : Observed base [(sitePC base 12, []), (sitePC base 13, [])] a t := by
         have ne : a.readReg64 .x6 ≠ 1#64 := other
