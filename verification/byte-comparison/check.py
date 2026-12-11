@@ -107,15 +107,15 @@ open Lean
 
 def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
-  let roots := (args.take 5).toArray.map fun module => { module := module.toName }
-  let env ← importModules roots {} (loadExts := false)
-  for module in env.header.moduleNames do
-    if (args.drop 5).contains module.toString then
-      throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
-  for isa in ["ARM64", "X86_64", "RISCV64"] do
-    if env.contains ("Libp2p.ByteComparison." ++ isa ++ ".equal").toName then
-      throw (IO.userError s!"unexpected candidate theorem in reviewed closure: {isa}")
-  IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
+  for root in args.take 5 do
+    let env ← importModules #[{module := root.toName}] {} (loadExts := false)
+    for module in env.header.moduleNames do
+      if (args.drop 5).contains module.toString then
+        throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
+    for isa in ["ARM64", "X86_64", "RISCV64"] do
+      if env.contains ("Libp2p.ByteComparison." ++ isa ++ ".equal").toName then
+        throw (IO.userError s!"unexpected candidate theorem in reviewed closure: {isa}")
+    IO.println s!"EXPECTED IMPORTS PASS {root}: {env.header.moduleNames.size} reviewed modules"
 """
 
 def output(command, **kwargs):
