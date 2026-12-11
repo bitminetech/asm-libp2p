@@ -1809,7 +1809,7 @@ END_FUNCTION libp2p_on_message_id
  * X26 count.
  */
 LOCAL_FUNCTION libp2p_on_validation
-    ENTER   32
+    ENTER   96
     mov     %rdi, %rbx
     mov     LIBP2P_EV_HANDLE(%rbx), %rdi
     LIVE_SLOT_LOOKUP libp2p_pend, 32
@@ -1826,7 +1826,7 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     SN_ID_LEN(%r12), %rsi
     lea     PD_ID(%rbp), %rdx
     mov     PD_ID_LEN(%rbp), %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 64, 32, 32, 0, 0
     test    %rax, %rax
     jnz     1f
     xor     %r12d, %r12d
@@ -1915,7 +1915,7 @@ LOCAL_FUNCTION libp2p_on_validation
     movq    $SS_IGNORED, SN_STATUS(%r12)
 8:  mov     %rbp, %rdi
     call    libp2p_pend_free
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
 
 /* libp2p_seen_delivered(peer index, seen) -> 1 when the peer is a deliverer of the seen message, else 0. A leaf. */

@@ -508,7 +508,7 @@ END_FUNCTION libp2p_noise_split
  * hold the transport keys.
  */
 LOCAL_FUNCTION libp2p_noise_message
-    ENTER   160
+    ENTER   224
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -659,7 +659,7 @@ LOCAL_FUNCTION libp2p_noise_message
     addi    a0, s1, C_EXP_ID
     addi    a2, s1, C_RID
     ld      a3, C_RID_LEN(s1)
-    call    libp2p_compare
+    COMPARE_BYTES 272, 48, 48, 0, 0
     beqz    a0, 81f
     /* message 3: -> s, se, then our payload. */
 31:
@@ -698,7 +698,7 @@ LOCAL_FUNCTION libp2p_noise_message
 80: li      a0, 1
     j       99f
 81: li      a0, 2
-99: LEAVE   160
+99: LEAVE   224
 END_FUNCTION libp2p_noise_message
 
 /* ---------------------------------------------------------------- Transport */
