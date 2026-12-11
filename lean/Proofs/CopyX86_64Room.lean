@@ -31,4 +31,17 @@ theorem overlapRejected_exact (destination source count : Val) :
         omega
       simp [h, different, show ¬ destination.toNat ≤ source.toNat by omega, ← Nat.not_le]
 
+theorem formAddresses {base : Val} {s : Cpu}
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 30) :
+    ∃ t, Run base [30, 31] s t ∧ t.rip = sitePC base 32 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs.rsi = s.regs.rsi + s.regs.r9 ∧
+      t.regs.rdx = s.regs.rdx + s.regs.r11 ∧ t.regs.r10 = s.regs.r10 := by
+  obtain ⟨first, atNext, aLive, aMem, aRegs⟩ :=
+    registerStep (next := 31) .formSource (by rfl) image live pc
+  obtain ⟨second, atEnd, tLive, tMem, tRegs⟩ :=
+    registerStep (next := 32) .formDestination (by rfl) (aMem ▸ image) aLive atNext
+  refine ⟨_, first.trans second, atEnd, tLive, tMem.trans aMem, ?_⟩
+  rw [tRegs, aRegs]
+  exact ⟨rfl, rfl, rfl⟩
+
 end Libp2p.Copy.X86_64
