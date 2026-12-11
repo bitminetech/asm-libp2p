@@ -166,9 +166,9 @@ theorem equal (layout : Layout) : Discv5.Baseline.Equal (requirements layout) :=
     have same : (ambient f).trace = (ambient s).trace := congrArg State.trace hf.environment
     exact ⟨f, run, same, hf.environment⟩
 
-theorem Linux.equal : Discv5.Baseline.Equal (requirements .linux) := ARM64.equal .linux
-theorem MacOS.equal : Discv5.Baseline.Equal (requirements .macos) := ARM64.equal .macos
-theorem Windows.equal : Discv5.Baseline.Equal (requirements .windows) := ARM64.equal .windows
+theorem Linux.equal : Discv5.Baseline.Equal ARM64.Linux.requirements := ARM64.equal .linux
+theorem MacOS.equal : Discv5.Baseline.Equal ARM64.MacOS.requirements := ARM64.equal .macos
+theorem Windows.equal : Discv5.Baseline.Equal ARM64.Windows.requirements := ARM64.equal .windows
 
 #print axioms Linux.equal
 #print axioms MacOS.equal

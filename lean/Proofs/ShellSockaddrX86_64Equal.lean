@@ -168,9 +168,9 @@ theorem equal (layout : Layout) : Discv5.Baseline.Equal (requirements layout) :=
     obtain ⟨f, facts, _, run⟩ := invoke entry
     exact ⟨f, run, facts.running, facts.environment⟩
 
-theorem Linux.equal : Discv5.Baseline.Equal (requirements .linux) := X86_64.equal .linux
-theorem MacOS.equal : Discv5.Baseline.Equal (requirements .macos) := X86_64.equal .macos
-theorem Windows.equal : Discv5.Baseline.Equal (requirements .windows) := X86_64.equal .windows
+theorem Linux.equal : Discv5.Baseline.Equal X86_64.Linux.requirements := X86_64.equal .linux
+theorem MacOS.equal : Discv5.Baseline.Equal X86_64.MacOS.requirements := X86_64.equal .macos
+theorem Windows.equal : Discv5.Baseline.Equal X86_64.Windows.requirements := X86_64.equal .windows
 
 #print axioms Linux.equal
 #print axioms MacOS.equal
