@@ -31,7 +31,8 @@ private theorem accesses (base : Val) (s : Cpu) (entry : Entry base s) (event)
     · have header := entry.layout.offsetAfterHeader
       have fit := entry.layout.tableFits
       have inside : i.val < 8 := i.isLt
-
+      unfold stateHeaderSize at header
+      unfold peerOffsetField
       omega
     · simp [tableField, BitVec.ofNat_add, BitVec.add_assoc]
   · simp only [List.mem_singleton] at known
