@@ -114,4 +114,102 @@ theorem rejected {base : Val} {s : Cpu}
   · rw [returned, show a.mem = _ from mem, show a.regs = _ from regs]
   · rw [finalRegs, show a.regs = _ from regs]
 
+def CodeApart (base out : Val) : Prop :=
+  ∀ i < image.length, ∀ j < 8,
+    base + BitVec.ofNat 64 i ≠ out + BitVec.ofNat 64 j
+
+def ReturnApart (stack out : Val) : Prop :=
+  ∀ i < 8, ∀ j < 8,
+    stack + BitVec.ofNat 64 i ≠ out + BitVec.ofNat 64 j
+
+theorem retainImage {base address : Val} {memory : Mem} (value : Val)
+    (loaded : ImageLoaded base memory) (separate : CodeApart base address) :
+    ImageLoaded base (memory.writeSize .q address value) := by
+  apply Eq.trans _ loaded
+  unfold memoryImage
+  apply List.map_congr_left
+  intro i member
+  exact congrArg UInt8.ofBitVec (Libp2p.VarintLength.X86_64.writeN_outside memory address
+    (base + BitVec.ofNat 64 i) value 8 (separate i (List.mem_range.mp member)))
+
+theorem returnWord {memory : Mem} {stack out : Val} (value : Val)
+    (apart : ReturnApart stack out) :
+    (memory.writeSize .q out value).readSize .q stack = memory.readSize .q stack := by
+  apply Mem.readN_congr
+  intro i inside
+  exact Libp2p.VarintLength.X86_64.writeN_outside memory out _ value 8 (apart i inside)
+
+set_option maxHeartbeats 2400000 in
+theorem successful {base : Val} {s : Cpu} (acc : BitVec 8) (resident : ImageLoaded base s.mem)
+    (live : s.ms = none) (pc : s.rip = sitePC base 28) (accValue : s.regs.r8 = acc.zeroExtend 64)
+    (codeApart : CodeApart base s.regs.rcx) (returnApart : ReturnApart s.regs.rsp s.regs.rcx)
+    (returnCanonical : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    ∃ t, Run base [28, 29, 30, 31, 32, 33, 34, 35] s t ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+      t.mem = s.mem.writeSize .q s.regs.rcx (if acc = 0#8 then 1 else 0) ∧
+      t.regs = { s.regs with rsp := s.regs.rsp + 8, rax := 0, r8 := 0, r9 := 0 } := by
+  obtain ⟨init, at29, live29, mem29, regs29, _⟩ :=
+    clearStep (next := 29) .initResult rfl resident live pc
+  generalize ha : step instructions[(28 : Site).val]! s = a at init at29 live29 mem29 regs29
+  clear ha
+  change a.rip = sitePC base 29 at at29
+  change a.mem = s.mem at mem29
+  change a.regs = s.regs.set .rax 0 at regs29
+  have aAcc : a.regs.r8 = acc.zeroExtend 64 := by rw [show a.regs = _ from regs29]; exact accValue
+  have test := single 29 (mem29 ▸ resident) live29 at29
+  obtain ⟨bRip, bRegs, bMem, bLive, bFlag⟩ := testAcc a live29 acc aAcc
+  change Run base [29] a (step instructions[29]! a) at test
+  generalize hb : step instructions[29]! a = b at test bRip bRegs bMem bLive bFlag
+  clear hb
+  have bPC : b.rip = sitePC base 30 := by rw [show b.rip = _ from bRip, at29]; exact fallThrough base 3 rfl
+  have bZero : b.regs.rax = 0#64 := by rw [show b.regs = _ from bRegs, show a.regs = _ from regs29]; rfl
+  have result := single 30 (bMem ▸ mem29 ▸ resident) bLive bPC
+  obtain ⟨cRip, cRegs, cMem, cLive, _⟩ := setResultBit b bLive bZero
+  change Run base [30] b (step instructions[30]! b) at result
+  generalize hc : step instructions[30]! b = c at result cRip cRegs cMem cLive
+  clear hc
+  have cPC : c.rip = sitePC base 31 := by rw [show c.rip = _ from cRip, bPC]; exact fallThrough base 3 rfl
+  have cValues : c.regs = { s.regs with rax := if acc = 0#8 then 1 else 0 } := by
+    rw [show c.regs = _ from cRegs, show b.regs = _ from bRegs, show a.regs = _ from regs29,
+      show b.flags.zf = _ from bFlag]
+    by_cases zero : acc = 0#8 <;> simp [zero, Regs.set]
+  have write := single 31 (cMem ▸ bMem ▸ mem29 ▸ resident) cLive cPC
+  obtain ⟨dRip, dRegs, dMem, dLive⟩ := storeResult c cLive
+  change Run base [31] c (step instructions[31]! c) at write
+  generalize hd : step instructions[31]! c = d at write dRip dRegs dMem dLive
+  clear hd
+  have dPC : d.rip = sitePC base 32 := by rw [show d.rip = _ from dRip, cPC]; exact fallThrough base 3 rfl
+  have stored : d.mem = s.mem.writeSize .q s.regs.rcx (if acc = 0#8 then 1 else 0) := by
+    rw [show d.mem = _ from dMem, cMem, bMem, mem29, cValues]
+  have loaded : ImageLoaded base d.mem := stored ▸ retainImage _ resident codeApart
+  obtain ⟨clrA, at33, live33, mem33, regs33, _⟩ := clearStep (next := 33) .clearAcc rfl loaded dLive dPC
+  generalize hf : step instructions[(32 : Site).val]! d = f at clrA at33 live33 mem33 regs33
+  clear hf
+  obtain ⟨clrB, at34, live34, mem34, regs34, _⟩ :=
+    clearStep (next := 34) .clearByte rfl (mem33 ▸ loaded) live33 at33
+  generalize hg : step instructions[(33 : Site).val]! f = g at clrB at34 live34 mem34 regs34
+  clear hg
+  obtain ⟨clrR, at35, live35, mem35, regs35, _⟩ :=
+    clearStep (next := 35) .clearResult rfl (mem34 ▸ mem33 ▸ loaded) live34 at34
+  generalize he : step instructions[(34 : Site).val]! g = e at clrR at35 live35 mem35 regs35
+  clear he
+  change f.mem = d.mem at mem33
+  change g.mem = f.mem at mem34
+  change e.mem = g.mem at mem35
+  change f.regs = d.regs.set .r8 0 at regs33
+  change g.regs = f.regs.set .r9 0 at regs34
+  change e.regs = g.regs.set .rax 0 at regs35
+  have eWord : e.mem.readSize .q e.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+    rw [show e.mem = _ from mem35, mem34, mem33, stored, show e.regs = _ from regs35, regs34,
+      regs33, dRegs, cValues]
+    exact returnWord _ returnApart
+  have goodReturn : canonical (e.mem.readSize .q e.regs.rsp) = true := eWord ▸ returnCanonical
+  obtain ⟨t, ret, tRip, tRegs, tMem, tLive⟩ :=
+    returnFetched true (s := e) (mem35 ▸ mem34 ▸ mem33 ▸ loaded) live35 at35 goodReturn
+  refine ⟨t, init.trans (test.trans (result.trans (write.trans (clrA.trans (clrB.trans (clrR.trans ret)))))),
+    tRip.trans eWord, tLive, ?_, ?_⟩
+  · exact tMem.trans (mem35.trans (mem34.trans (mem33.trans stored)))
+  · rw [tRegs, show e.regs = _ from regs35, regs34, regs33, dRegs, cValues]
+    rfl
+
 end Libp2p.ByteEquality.X86_64
