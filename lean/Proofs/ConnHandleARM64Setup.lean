@@ -37,17 +37,6 @@ theorem setup_status (base : Val) (s : State) (i : Nat) :
       ((p.setMem m).setPC pc).status = p.status := rfl
   simp only [setupState, h, status_ite, write_status, ite_self]
 
-def setupTrace (base : Val) (s : State) : List Access :=
-  (List.range 12).map fun i =>
-    (site base i, match i with
-      | 0 => [(slot s 0, 8, true), (slot s 1, 8, true)]
-      | 2 => [(input s, 8, false)]
-      | 3 => [(slot s 2, 8, true)]
-      | 4 => [(node s + 1296#64, 8, false)]
-      | 5 => [(slot s 3, 8, true)]
-      | 9 => [(slot s 4, 8, true)]
-      | _ => [])
-
 theorem observeAt {base : Val} {s t : State} {event : Access} (i : Nat)
     (bound : i < 14)
     (image : HasImage base s.mem) (running : s.status = .Running)

@@ -8,6 +8,7 @@ namespace Libp2p.ConnHandle.ARM64
 open Arm64
 open MplexHeader (Span Disjoint)
 open Handle.ARM64 (x2)
+open VarintLength.ARM64 (applyStateWrites)
 
 variable [placement : Placement]
 
@@ -94,5 +95,69 @@ inductive Step (base : Val) : State → State → Access → Prop
 inductive Retires (base : Val) : List Access → State → State → Prop
   | done (s : State) : Retires base [] s s
   | next : Step base s t event → Retires base trace t u → Retires base (event :: trace) s u
+
+abbrev StackWord := Fin 5
+
+def slot (s : State) (i : StackWord) : Val :=
+  frame s + BitVec.ofNat 64 (8 * i.val)
+
+def saved (s : State) (i : StackWord) : Val :=
+  match i.val with
+  | 0 => s.readReg64 .x29
+  | 1 => s.readReg64 .lr
+  | 2 => s.mem.read64 (input s)
+  | 3 => s.mem.read64 (node s + 1296#64)
+  | _ => 0x1b1fb1fb2
+
+def spill (s : State) (m : Memory) (i : StackWord) : Memory :=
+  m.write64 (slot s i) (saved s i)
+
+def spent (s : State) (n : Nat) : Memory :=
+  (([0, 1, 2, 3, 4] : List StackWord).take n).foldl (spill s) s.mem
+
+def setupTrace (base : Val) (s : State) : List Access :=
+  (List.range 12).map fun i =>
+    (site base i, match i with
+      | 0 => [(slot s 0, 8, true), (slot s 1, 8, true)]
+      | 2 => [(input s, 8, false)]
+      | 3 => [(slot s 2, 8, true)]
+      | 4 => [(node s + 1296#64, 8, false)]
+      | 5 => [(slot s 3, 8, true)]
+      | 9 => [(slot s 4, 8, true)]
+      | _ => [])
+
+def result (s : State) (pick : Selection extent) : Val :=
+  expected pick ((s.mem.read64 (node s + inputOffset pick)).setWidth 32)
+
+def returnTrace (base : Val) (s : State) : List Access :=
+  [(site base 12, [(slot s 0, 8, false), (slot s 1, 8, false)]), (site base 13, [])]
+
+def finalMemory (s : State) (pick : Selection extent) : Memory :=
+  (spent s 5).write64 (output s) (result s pick)
+
+abbrev PeerWrite := Val × BitVec 8
+
+def PeerSafe (event : Access) (a : Val) : Prop :=
+  ¬ Span event.1 4 a ∧ ∀ p n w, (p, n, w) ∈ event.2 → ¬ Span p n a
+
+inductive Interleaves (base : BitVec 64) : State → List Access → List (List PeerWrite) → State → Prop where
+  | done (s : State) (tail : List PeerWrite) : Interleaves base s [] [tail] (applyStateWrites s tail)
+  | cpu {s after final : State} {e : Access} {trace : List Access}
+      {batch : List PeerWrite} {slots : List (List PeerWrite)} :
+      Step base (applyStateWrites s batch) after e → Interleaves base after trace slots final →
+      Interleaves base s (e :: trace) (batch :: slots) final
+
+def AuthorizedAccess (s : State) (extent : Nat) (p : Val) (n : Nat) (w : Bool) : Prop :=
+  n = 8 ∧ (∃ i : StackWord, p = slot s i) ∨
+  n = 8 ∧ (if w then p = output s else
+    p = input s ∨ ∃ offset, offset + 8 ≤ extent ∧ offset % 8 = 0 ∧
+      p = node s + BitVec.ofNat 64 offset)
+
+def leafTrace (base : Val) (s : State) (pick : Selection extent) : List Access :=
+  ((List.range 11).map
+    (Handle.ARM64.eventAt (leaf base) (node s) (slot s 2) (output s) (inputOffset pick))).map leafAccess
+
+def fullTrace (base : Val) (s : State) (pick : Selection extent) : List Access :=
+  setupTrace base s ++ (leafTrace base s pick ++ returnTrace base s)
 
 end Libp2p.ConnHandle.ARM64

@@ -10,25 +10,6 @@ open Handle.ARM64 (x3 load store write)
 
 variable [placement : Placement]
 
-abbrev StackWord := Fin 5
-
-def slot (s : State) (i : StackWord) : Val :=
-  frame s + BitVec.ofNat 64 (8 * i.val)
-
-def saved (s : State) (i : StackWord) : Val :=
-  match i.val with
-  | 0 => s.readReg64 .x29
-  | 1 => s.readReg64 .lr
-  | 2 => s.mem.read64 (input s)
-  | 3 => s.mem.read64 (node s + 1296#64)
-  | _ => 0x1b1fb1fb2
-
-def spill (s : State) (m : Memory) (i : StackWord) : Memory :=
-  m.write64 (slot s i) (saved s i)
-
-def spent (s : State) (n : Nat) : Memory :=
-  (([0, 1, 2, 3, 4] : List StackWord).take n).foldl (spill s) s.mem
-
 omit placement in
 theorem spill_agree (s : State) (i : StackWord) (m : Memory)
     {a : Val} {n : Nat} (sep : Disjoint a n (frame s) 48) :

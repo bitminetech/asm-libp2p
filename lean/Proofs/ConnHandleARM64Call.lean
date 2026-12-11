@@ -101,9 +101,6 @@ theorem leaf_entry {base : Val} {s : State} {extent : Nat} {pick : Selection ext
     have := s.sp.isLt
     omega
 
-def result (s : State) (pick : Selection extent) : Val :=
-  expected pick ((s.mem.read64 (node s + inputOffset pick)).setWidth 32)
-
 theorem callee_value {base : Val} {s : State} {extent : Nat} {pick : Selection extent}
     (entry : Entry base s extent pick) :
     Handle.ARM64.result (ready base s) (leafSelection pick) = result s pick := by
@@ -151,5 +148,19 @@ theorem called {base : Val} {s : State} {extent : Nat} {pick : Selection extent}
   refine ⟨append (setup_steps entry) (leaf_steps run (fun _ mem => leaf_trace_mapped mem)), returned, sp, status.trans (setup_status base s 12), ok, ?_⟩
   rw [mem, Handle.ARM64.referenceMemory, callee_value entry]
   rfl
+
+private theorem ready_ports (base : Val) (s : State) :
+    node (ready base s) = node s ∧ input (ready base s) = slot s 2 ∧
+      output (ready base s) = output s := ⟨rfl, rfl, rfl⟩
+
+theorem leafTrace_eq (base : Val) (s : State) (pick : Selection extent) :
+    Handle.ARM64.trace (leaf base) (ready base s) (leafSelection pick) =
+      (List.range 11).map
+        (Handle.ARM64.eventAt (leaf base) (node s) (slot s 2) (output s) (inputOffset pick)) := by
+  obtain ⟨arg0, arg1, arg2⟩ := ready_ports base s
+  change (List.range 11).map
+    (Handle.ARM64.eventAt (leaf base) (node (ready base s)) (input (ready base s))
+      (output (ready base s)) (inputOffset pick)) = _
+  rw [arg0, arg1, arg2]
 
 end Libp2p.ConnHandle.ARM64

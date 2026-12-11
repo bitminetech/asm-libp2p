@@ -9,12 +9,6 @@ open MplexHeader.ARM64.Memory (Agree write64_canRead)
 
 variable [placement : Placement]
 
-def returnTrace (base : Val) (s : State) : List Access :=
-  [(site base 12, [(slot s 0, 8, false), (slot s 1, 8, false)]), (site base 13, [])]
-
-def finalMemory (s : State) (pick : Selection extent) : Memory :=
-  (spent s 5).write64 (output s) (result s pick)
-
 theorem preserve_wrapper {base : Val} {s : State} {extent : Nat} {pick : Selection extent}
     (entry : Entry base s extent pick) : HasImage base (finalMemory s pick) := by
   intro i
@@ -112,10 +106,6 @@ theorem return_steps {base : Val} {s : State} {extent : Nat} {pick : Selection e
     · rw [ret, (restore_read_regs base s t).2.1]
   exact .next stepRestore (.next stepReturn (.done _))
 
-def fullTrace (base : Val) (s : State) (pick : Selection extent) : List Access :=
-  setupTrace base s ++ ((Handle.ARM64.trace (leaf base) (ready base s)
-    (leafSelection pick)).map leafAccess ++ returnTrace base s)
-
 omit placement in
 private theorem returned_read_regs (base : Val) (s t : State) :
     ((restored base s t).setPC (s.readReg64 .lr)).readReg64 .x29 = s.readReg64 .x29 ∧
@@ -123,18 +113,22 @@ private theorem returned_read_regs (base : Val) (s t : State) :
       ((restored base s t).setPC (s.readReg64 .lr)).readReg64 .x0 = t.readReg64 .x0 :=
   ⟨rfl, rfl, rfl⟩
 
+def finalState (base : Val) (s : State) : State :=
+  (restored base s (Handle.ARM64.finalState (ready base s))).setPC (s.readReg64 .lr)
+
 set_option maxRecDepth 12000 in
 theorem serial {base : Val} {s : State} {extent : Nat} {pick : Selection extent}
     (entry : Entry base s extent pick) :
-    ∃ t, Retires base (fullTrace base s pick) s t ∧ t.mem = finalMemory s pick ∧
+    let t := finalState base s
+    Retires base (fullTrace base s pick) s t ∧ t.mem = finalMemory s pick ∧
       t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.readReg64 .x0 = 0 ∧
       t.readReg64 .x29 = s.readReg64 .x29 ∧ t.readReg64 .lr = s.readReg64 .lr := by
   let mid := Handle.ARM64.finalState (ready base s)
   obtain ⟨run, pc, sp, live, status, mem⟩ := called entry
   have finish := return_steps entry pc sp live mem
-  refine ⟨(restored base s mid).setPC (s.readReg64 .lr), ?_, mem, rfl, rfl, ?_, ?_, ?_⟩
+  refine ⟨?_, mem, rfl, rfl, ?_, ?_, ?_⟩
   · unfold fullTrace
-    rw [← List.append_assoc]
+    rw [leafTrace, ← leafTrace_eq, ← List.append_assoc]
     exact append run finish
   · exact (returned_read_regs base s mid).2.2.trans status
   · exact (returned_read_regs base s mid).1
