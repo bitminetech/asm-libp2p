@@ -2,7 +2,7 @@ name: stream handle equal
 
 on:
   push:
-    branches: [fv/libp2p-stream-handle]
+    branches: [fv/libp2p-stream-handle, 'fv/stream-handle-receipt/**']
   workflow_dispatch:
     inputs:
       expected_commit:
@@ -18,10 +18,11 @@ env:
 
 jobs:
   theorem-and-images:
-    if: (inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
+    if: startsWith(github.ref_name, 'fv/stream-handle-receipt/') || (inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
     runs-on: ubuntu-24.04
     outputs:
       registered: ${{ steps.expected.outputs.registered }}
+      expected: ${{ steps.expected.outputs.expected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +31,11 @@ jobs:
       - name: Check out the reviewed statement and verifier
         id: expected
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == fv/stream-handle-receipt/* ]]; then
+            EXPECTED_COMMIT=${GITHUB_REF_NAME#fv/stream-handle-receipt/}
+          fi
+          echo "EXPECTED_COMMIT=$EXPECTED_COMMIT" >> "$GITHUB_ENV"
+          echo "expected=$EXPECTED_COMMIT" >> "$GITHUB_OUTPUT"
           [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
           git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
@@ -109,6 +115,7 @@ jobs:
           - { target: macos-x86_64,   isa: x86_64,  theorem: X86_64,  runner: macos-15-intel }
           - { target: linux-riscv64,  isa: riscv64, theorem: RISCV64, runner: ubuntu-24.04 }
     env:
+      EXPECTED_COMMIT: ${{ needs.theorem-and-images.outputs.expected }}
       TARGET: ${{ matrix.target }}
       ISA: ${{ matrix.isa }}
       THEOREM: ${{ matrix.theorem }}
