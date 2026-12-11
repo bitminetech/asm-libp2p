@@ -148,7 +148,7 @@ END_FUNCTION libp2p_pt
  * rbx name, rbp n, r12 hash, r13 slot, X23 slots left.
  */
 LOCAL_FUNCTION libp2p_topic_find
-    ENTER   0
+    ENTER   320
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     call    libp2p_hash
@@ -166,7 +166,7 @@ LOCAL_FUNCTION libp2p_topic_find
     mov     T_LEN(%r13), %rsi
     mov     %rbx, %rdx
     mov     %rbp, %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 32, 256, 256, 1, 0
     test    %rax, %rax
     jz      2f
     mov     %r13, %rax
@@ -175,7 +175,7 @@ LOCAL_FUNCTION libp2p_topic_find
     decq    X23(%rsp)
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   320
 END_FUNCTION libp2p_topic_find
 
 /* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
@@ -254,7 +254,7 @@ END_FUNCTION libp2p_gs_ready
  * X26 entry.
  */
 LOCAL_FUNCTION libp2p_idx_find
-    ENTER   0
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -279,7 +279,7 @@ LOCAL_FUNCTION libp2p_idx_find
     lea     8(%rcx), %rdi
     mov     X23(%rsp), %rdx
     mov     X24(%rsp), %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 32, 32, 32, 1, 0
     test    %rax, %rax
     jnz     7f
     mov     X25(%rsp), %rax
@@ -292,7 +292,7 @@ LOCAL_FUNCTION libp2p_idx_find
 7:  mov     X26(%rsp), %rax
     jmp     9f
 8:  mov     $NONE, %rax
-9:  LEAVE   0
+9:  LEAVE   96
 END_FUNCTION libp2p_idx_find
 
 /* libp2p_idx_add(index, slots, entry, hash): puts entry + 1 in the first empty slot from hash mod slots. A leaf. */
@@ -804,7 +804,7 @@ END_FUNCTION libp2p_promise_add
 
 /* libp2p_promise_keep(id, n): the message came: every promise of it is kept. rbx id, rbp n, r12 promise, r13 left. */
 LOCAL_FUNCTION libp2p_promise_keep
-    ENTER   0
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     TABLE   %r12, ST_PROMISE_OFF
@@ -817,14 +817,14 @@ LOCAL_FUNCTION libp2p_promise_keep
     mov     PR_ID_LEN(%r12), %rsi
     mov     %rbx, %rdx
     mov     %rbp, %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 32, 32, 32, 1, 0
     test    %rax, %rax
     jz      2f
     movq    $NONE, PR_PEER(%r12)
 2:  add     $PR_SIZE, %r12
     dec     %r13
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   96
 END_FUNCTION libp2p_promise_keep
 
 /* libp2p_promise_drop_peer(peer index): the promises of a peer that left are forgotten. A leaf. */

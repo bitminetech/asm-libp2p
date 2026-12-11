@@ -16,19 +16,19 @@ SITES = {
     "x86_64": (
         ("libp2p_on_message_id", 0x2a, 32, "4881ecc8000000",
          "4889fb 488b7b10 48897c2420 4c89ff 488d742420 488d542428", "488b442428 4d8d0407 4885c0 490f45c0 4885c0"),
-        ("libp2p_on_validation", 0x27, 32, "4883ec48",
+        ("libp2p_on_validation", 0x2a, 32, "4881ec88000000",
          "4889fb 488b7b10 48897c2420 4c89ff 488d742420 488d542428", "488b442428 4d8d0407 4885c0 490f45c0 4885c0"),
     ),
     "arm64": (
         ("libp2p_on_message_id", 0x34, 96, "a9b07bfd",
          "aa0003f3 f9400a60 f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080"),
-        ("libp2p_on_validation", 0x34, 96, "a9b87bfd",
+        ("libp2p_on_validation", 0x34, 96, "a9b47bfd",
          "aa0003f3 f9400a60 f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080"),
     ),
     "riscv64": (
         ("libp2p_on_message_id", 0x28, 112, "716d",
          "84aa 6888 f8aa 8566 188c 18b0", "7566 c111 9566"),
-        ("libp2p_on_validation", 0x28, 112, "7175",
+        ("libp2p_on_validation", 0x28, 112, "7155",
          "84aa 6888 f8aa 8566 188c 18b0", "7566 c111 9566"),
     ),
 }

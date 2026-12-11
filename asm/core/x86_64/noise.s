@@ -485,7 +485,7 @@ END_FUNCTION libp2p_noise_split
  * the place after s.
  */
 LOCAL_FUNCTION libp2p_noise_message
-    ENTER   160
+    ENTER   224
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -651,7 +651,7 @@ LOCAL_FUNCTION libp2p_noise_message
     lea     C_EXP_ID(%rbx), %rdi
     lea     C_RID(%rbx), %rdx
     mov     C_RID_LEN(%rbx), %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 192, 48, 48, 0, 0
     test    %rax, %rax
     jz      81f
     /* message 3: -> s, se, then our payload. */
@@ -693,7 +693,7 @@ LOCAL_FUNCTION libp2p_noise_message
 80: mov     $1, %eax
     jmp     99f
 81: mov     $2, %eax
-99: LEAVE   160
+99: LEAVE   224
 END_FUNCTION libp2p_noise_message
 
 /* ---------------------------------------------------------------- Transport */

@@ -1723,7 +1723,7 @@ END_FUNCTION libp2p_on_message_id
  * s8 count.
  */
 LOCAL_FUNCTION libp2p_on_validation
-    ENTER   32
+    ENTER   96
     mv      s1, a0
     ld      a0, LIBP2P_EV_HANDLE(s1)
     LIVE_SLOT_LOOKUP libp2p_pend, 112
@@ -1742,7 +1742,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ld      a1, SN_ID_LEN(s3)
     addi    a2, s2, PD_ID
     ld      a3, PD_ID_LEN(s2)
-    call    libp2p_compare
+    COMPARE_BYTES 144, 32, 32, 0, 0
     bnez    a0, 1f
     li      s3, 0
 1:  li      t0, LIBP2P_ACCEPT
@@ -1824,7 +1824,7 @@ LOCAL_FUNCTION libp2p_on_validation
     sd      t0, SN_STATUS(s3)
 8:  mv      a0, s2
     call    libp2p_pend_free
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
 
 /* libp2p_seen_delivered(peer index, seen) -> 1 when the peer is a deliverer of the seen message, else 0. A leaf. */
