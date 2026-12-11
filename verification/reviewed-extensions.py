@@ -103,6 +103,13 @@ REGISTRATIONS = (
          "verification/conn-handle/ExportImage.lean", "verification/conn-handle/check.py",
          "verification/conn-handle/check-linked.py"), (),
     ),
+    (
+        "PeerTopicAt", "ec637d7ff6c769de9066b417e775b106d9cdb8ff",
+        "bb18b2a07a04d3f7e838d078217f2e4b76399492", "PeerIdx",
+        ("tests/runner/pt-vectors.sh", "tests/runner/pt.c",
+         "tests/verify/pt_linked_image.py", "verification/pt/ExportImage.lean",
+         "verification/pt/check.py"), (),
+    ),
 )
 
 
@@ -119,7 +126,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Handle", "StreamAt") and (repo / "lean/Reference/ConnHandle.lean").is_file():
+        if leaf in ("PeerIdx", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
+            # PeerTopicAt appends 32 bytes to shared frames with unchanged
+            # prior argument and result bytes at freshly resolved call edges.
+            filename = {"PeerIdx": "peer_idx", "TopicAt": "topic_at", "TopicIdx": "topic_idx"}[leaf]
+            relocated = f"tests/verify/{filename}_linked_image.py"
+            unchanged(repo, "a64affde7a927272ef6c84c7ee969ee1cd83d8ac", revision, [relocated])
+        elif leaf in ("Handle", "StreamAt") and (repo / "lean/Reference/ConnHandle.lean").is_file():
             # ConnHandle changes only the checked wrapper-to-Handle edge and
             # the later quic_gather-to-StreamAt edge.
             relocated = ("tests/verify/handle_linked_image.py" if leaf == "Handle"
