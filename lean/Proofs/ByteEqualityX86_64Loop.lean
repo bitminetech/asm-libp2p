@@ -94,4 +94,64 @@ theorem bytePass {base : Val} {s : Cpu} (acc : BitVec 8)
   · exact mem.trans (gMem.trans (fMem.trans (eMem.trans (dMem.trans (cMem.trans (bMem.trans aMem))))))
   · rw [regs, gRegs, fRegs, eRegs, dRegs, cRegs, bRegs, aRegs, bMem, aMem]
 
+def loopSites : List Site := [19, 20, 21, 22, 23, 24, 25, 26, 27]
+
+def byteAt (mem : Mem) (origin : Val) (i : Nat) : BitVec 8 :=
+  mem.read (origin + BitVec.ofNat 64 i)
+
+theorem repeatPass {base originL originR : Val} {s : Cpu} (start n : Nat)
+    (image : ImageLoaded base s.mem) (live : s.ms = none)
+    (entry : s.rip = sitePC base 19) (enough : n ≤ s.regs.r10.toNat)
+    (ptrL : s.regs.rsi = originL + BitVec.ofNat 64 start)
+    (ptrR : s.regs.rdx = originR + BitVec.ofNat 64 start)
+    (acc : s.regs.r8 = (prefixDifference (byteAt s.mem originL) (byteAt s.mem originR) start).zeroExtend 64)
+    (doneCanonical : canonical (sitePC base 28) = true)
+    (loopCanonical : canonical (sitePC base 19) = true) :
+    ∃ t, Run base ((List.replicate n loopSites).flatten) s t ∧
+      t.rip = sitePC base 19 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs.rsi = originL + BitVec.ofNat 64 (start + n) ∧
+      t.regs.rdx = originR + BitVec.ofNat 64 (start + n) ∧
+      t.regs.r10.toNat = s.regs.r10.toNat - n ∧
+      t.regs.r8 = (prefixDifference (byteAt s.mem originL) (byteAt s.mem originR) (start + n)).zeroExtend 64 ∧
+      t.regs.rdi = s.regs.rdi ∧ t.regs.rcx = s.regs.rcx ∧ t.regs.rsp = s.regs.rsp := by
+  induction n generalizing start s with
+  | zero => exact ⟨s, .refl s, entry, live, rfl, ptrL, ptrR, rfl, acc, rfl, rfl, rfl⟩
+  | succ n ih =>
+    have nonzero : s.regs.r10 ≠ 0#64 := by
+      intro empty
+      rw [empty] at enough
+      change n + 1 ≤ 0 at enough
+      omega
+    obtain ⟨u, one, pc, alive, mem, regs⟩ :=
+      bytePass _ image live entry nonzero acc doneCanonical loopCanonical
+    have shortened : u.regs.r10.toNat = s.regs.r10.toNat - 1 := by
+      rw [regs]
+      apply Libp2p.Copy.subtraction_nat
+      change 1 ≤ _
+      omega
+    have left : u.regs.rsi = originL + BitVec.ofNat 64 (start + 1) := by
+      rw [regs]
+      change s.regs.rsi + 1 = _
+      rw [ptrL, BitVec.ofNat_add, BitVec.add_assoc]
+      rfl
+    have right : u.regs.rdx = originR + BitVec.ofNat 64 (start + 1) := by
+      rw [regs]
+      change s.regs.rdx + 1 = _
+      rw [ptrR, BitVec.ofNat_add, BitVec.add_assoc]
+      rfl
+    have accNext : u.regs.r8 =
+        (prefixDifference (byteAt u.mem originL) (byteAt u.mem originR) (start + 1)).zeroExtend 64 := by
+      rw [regs, ptrL, ptrR, mem, prefixDifference, byteAt, byteAt]
+    obtain ⟨t, rest, endPC, endLive, endMem, lEnd, rEnd, remain, accEnd, job, out, stack⟩ :=
+      ih (start + 1) (mem ▸ image) alive pc (by rw [shortened]; omega) left right accNext
+    refine ⟨t, one.trans rest, endPC, endLive, endMem.trans mem, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simpa only [show start + (n + 1) = start + 1 + n by omega] using lEnd
+    · simpa only [show start + (n + 1) = start + 1 + n by omega] using rEnd
+    · rw [remain, shortened]
+      omega
+    · simpa only [mem, show start + (n + 1) = start + 1 + n by omega] using accEnd
+    · rw [job, regs]
+    · rw [out, regs]
+    · rw [stack, regs]
+
 end Libp2p.ByteEquality.X86_64
