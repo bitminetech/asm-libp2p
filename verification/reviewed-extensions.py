@@ -152,6 +152,13 @@ REGISTRATIONS = (
          "verification/stream/ExportImage.lean", "verification/stream/check.py",
          "verification/stream/check-linked.py"), (),
     ),
+    (
+        "ByteEquality", "6141eccdacf9237180aa0581804c0453cc2c0679",
+        "4fa9c0d347725b90baeee4cb1f64afb8bc173d20", None,
+        ("verification/byte-equality/ExportImage.lean", "verification/byte-equality/check.py",
+         "verification/byte-equality/check-linked.py", "verification/byte-equality/vectors.c",
+         "verification/byte-equality/vectors-linux.sh"), (),
+    ),
 )
 
 
@@ -168,7 +175,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Slot", "StreamConn", "Zero") and (repo / "lean/Reference/Stream.lean").is_file():
+        if leaf == "Zero" and (repo / "lean/Reference/ByteEquality.lean").is_file():
+            # Zero excludes the separately pinned equality sources from both import closures.
+            relocated = "verification/zero/check.py"
+            unchanged(repo, "4fa9c0d347725b90baeee4cb1f64afb8bc173d20", revision, [relocated])
+        elif leaf in ("Slot", "StreamConn", "Zero") and (repo / "lean/Reference/Stream.lean").is_file():
             # Stream delegates to Slot and moves the later StreamConn call in
             # q_opened. Zero pins Stream's exact sources outside its closure.
             relocated = {"Slot": "tests/verify/slot_linked_image.py",
@@ -278,6 +289,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                     raise SystemExit(f"unexpected change in the reviewed {leaf} probe registration: {path}")
             reviewed_builds[path] = checkpoint
         paths.extend((*modules, *tools, *build_scripts))
+        if predecessor is None:
+            # This reference uses its pinned compatibility setup in the dedicated checker.
+            continue
         before = f'"Reference.{predecessor}",'
         if registered_lake.count(before) != 1:
             raise SystemExit(f"cannot locate Lake registration predecessor for {leaf}")
