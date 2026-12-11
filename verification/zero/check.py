@@ -170,6 +170,17 @@ def validate(args):
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/Zero*.lean", ":(exclude)lean/Models/Zero*.lean",
                         ":(exclude)lean/Requirements/Zero*.lean", ":(exclude)lean/Proofs/Zero*.lean"]
+    if (args.trusted / "lean/Reference/Conn.lean").is_file():
+        base = "bf50603ce4c787445a118f7427f259892d84d45a"
+        reviewed = "c0d0a34369dc17c4ae864e75d000e13442036b52"
+        modules = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
+                                 base, reviewed, "--", "lean").splitlines()
+        if not modules or any(not re.fullmatch(
+                r"lean/(Reference|Models|Requirements|Proofs)/Conn(?:ARM64|RISCV64|X86_64)?[A-Za-z0-9_]*\.lean", path)
+                for path in modules):
+            raise SystemExit("unexpected addition in the reviewed Conn closure")
+        SHARED["unchanged"](args.candidate, reviewed, args.commit, modules)
+        dependency_paths.extend(f":(exclude){name}" for name in modules)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
