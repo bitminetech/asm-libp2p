@@ -153,7 +153,9 @@ def validate(args):
              ".github/workflows"]
     providers = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
     SHARED["unchanged"](args.candidate, args.revision, args.commit, fixed + providers)
-    parent = "7412477c8e3d5c964e71d8385229a9bdd0e508f8"
+    parent = ("6141eccdacf9237180aa0581804c0453cc2c0679"
+              if (args.trusted / "lean/Reference/Stream.lean").is_file()
+              else "7412477c8e3d5c964e71d8385229a9bdd0e508f8")
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/ByteEquality*.lean", ":(exclude)lean/Models/ByteEquality*.lean",
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]

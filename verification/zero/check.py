@@ -135,6 +135,8 @@ LATER_REVIEWED = (
      "b025f2a49742f727c83b1c61f69b00aa6fffe493"),
     ("Stream", "9e1a7853df6436bea6afc88390363b7c96e96d83",
      "7b537cf1fa4b20216edd40718b3a0ea56ebf777c"),
+    ("ByteEquality", "7412477c8e3d5c964e71d8385229a9bdd0e508f8",
+     "a51c7941eb4d406c99301a6d96e657e0d4b93675"),
 )
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
