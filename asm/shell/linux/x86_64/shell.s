@@ -306,39 +306,50 @@ END_FUNCTION libp2p_shell_sockaddr
     .set libp2p_shell_sockaddr_probe, libp2p_shell_sockaddr
 .endif
 
-/* libp2p_shell_address(sockaddr, addr): an Address of an IPv4 or IPv6 socket address; an IPv4-mapped IPv6 address becomes IPv4. A leaf. */
+/* Decode one exact native record. Only the trusted extent is read before
+   identifying a complete IPv4 or IPv6 record. */
 LOCAL_FUNCTION libp2p_shell_address
     UNWIND_END_PROLOGUE
-    xor     %eax, %eax
-    mov     %rax, (%rsi)
-    mov     %rax, 8(%rsi)
-    mov     %rax, 16(%rsi)
-    mov     %rax, 24(%rsi)
-    movzwl  2(%rdi), %eax
-    rolw    $8, %ax
-    mov     %rax, LIBP2P_ADDR_PORT(%rsi)
-    GET_FAMILY %ecx, %rdi
-    cmp     $OS_AF_INET, %ecx
-    jne     1f
-    movq    $4, LIBP2P_ADDR_FAMILY(%rsi)
-    movl    4(%rdi), %eax
-    movl    %eax, LIBP2P_ADDR_IP(%rsi)
-    ret
-1:  mov     8(%rdi), %rcx
-    mov     16(%rdi), %rdx
-    test    %rcx, %rcx                      /* ::ffff:a.b.c.d */
+    mov     (%rsi), %eax
+    cmp     $16, %eax
+    je      1f
+    cmp     $28, %eax
+    jne     5f
+    movzwl  (%rdi), %eax
+    cmp     $(OS_AF_INET6), %eax
+    jne     5f
+    mov     8(%rdi), %rcx
+    mov     16(%rdi), %r8
+    test    %rcx, %rcx
     jnz     2f
-    cmp     $0xFFFF0000, %edx
+    cmp     $0xffff0000, %r8d
     jne     2f
-    movq    $4, LIBP2P_ADDR_FAMILY(%rsi)
-    shr     $32, %rdx
-    movl    %edx, LIBP2P_ADDR_IP(%rsi)
+    mov     %r8, %rcx
+    shr     $32, %rcx
+    jmp     3f
+1:  movzwl  (%rdi), %eax
+    cmp     $(OS_AF_INET), %eax
+    jne     5f
+    mov     4(%rdi), %ecx
+3:  xor     %r8d, %r8d
+    mov     $4, %eax
+    jmp     4f
+2:  mov     $6, %eax
+4:  movzwl  2(%rdi), %r9d
+    rolw    $8, %r9w
+    mov     %rax, LIBP2P_ADDR_FAMILY(%rdx)
+    mov     %r9, LIBP2P_ADDR_PORT(%rdx)
+    mov     %rcx, LIBP2P_ADDR_IP(%rdx)
+    mov     %r8, (LIBP2P_ADDR_IP + 8)(%rdx)
+    xor     %eax, %eax
     ret
-2:  movq    $6, LIBP2P_ADDR_FAMILY(%rsi)
-    mov     %rcx, LIBP2P_ADDR_IP(%rsi)
-    mov     %rdx, (LIBP2P_ADDR_IP + 8)(%rsi)
+5:  mov     $2, %eax
     ret
 END_FUNCTION libp2p_shell_address
+.ifdef LIBP2P_TEST_SHELL_ADDRESS
+    .globl libp2p_shell_address_probe
+    .set libp2p_shell_address_probe, libp2p_shell_address
+.endif
 
 /* ---------------------------------------------------------------- Layout */
 
@@ -686,6 +697,8 @@ FUNCTION libp2p_shell_listen
     IF_ERROR_NEG 82f
     lea     L_SA(%rsp), %rdi
     lea     LIBP2P_LR_ADDR(%r12), %rsi
+    mov     %rsi, %rdx
+    lea     L_SALEN(%rsp), %rsi
     call    libp2p_shell_address
     mov     LIBP2P_SH_LISTENERS(%rbx), %rax
     mov     %r14, LIBP2P_SH_LISTEN(%rbx,%rax,8)
@@ -765,6 +778,8 @@ FUNCTION libp2p_shell_bind
     IF_ERROR_NEG 82f
     lea     L_SA(%rsp), %rdi
     lea     LIBP2P_BR_ADDR(%r12), %rsi
+    mov     %rsi, %rdx
+    lea     L_SALEN(%rsp), %rsi
     call    libp2p_shell_address
     mov     LIBP2P_SH_UDPS(%rbx), %rax
     mov     %rax, LIBP2P_BR_SOCKET(%r12)
@@ -823,6 +838,8 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     mov     %r15, LIBP2P_EV_DG_COUNT(%r14)
     lea     L_SA(%rsp), %rdi
     lea     LIBP2P_EV_DG_ADDR(%r14), %rsi
+    mov     %rsi, %rdx
+    lea     L_SALEN(%rsp), %rsi
     call    libp2p_shell_address
     mov     LIBP2P_EV_SIZE(%r14), %rax
     add     %rax, LIBP2P_BL_COUNT(%rbp)
@@ -1320,6 +1337,8 @@ LOCAL_FUNCTION libp2p_shell_accept
     mov     %r15, LIBP2P_EV_TOKEN(%rax)
     lea     LIBP2P_EV_ACCEPTED_ADDR(%rax), %rsi
     lea     L_SA(%rsp), %rdi
+    mov     %rsi, %rdx
+    lea     L_SALEN(%rsp), %rsi
     call    libp2p_shell_address
 9:  SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_accept

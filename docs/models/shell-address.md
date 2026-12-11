@@ -1,0 +1,9 @@
+# Native socket address decoding
+
+The leaf returns the portable [Address layout](../reference/node.md#type-address). The native prefixes, field offsets and exact lengths come from the same pinned operating system headers as the [socket address constructor](shell-sockaddr.md#source). The decoder ignores the IPv6 flow and scope fields and the IPv4 trailing padding. The portable IP field contains four address bytes and twelve zeros after IPv4 decoding or IPv4-mapped IPv6 normalization. Ordinary IPv6 preserves all sixteen address bytes.
+
+The [function requirements](../reference/shell.md#function-libp2p_shell_address) define the independent input and output borrows. The little-endian length word is supplied by an outer descriptor. The four shell call sites use the OS-written output length from successful IP socket operations. The leaf reads the native record only when this word establishes a complete 16- or 28-byte extent, then checks the layout-specific prefix before reading a port or IP field. The previous routine accepted every non-IPv4 prefix as IPv6. Each permitted native IPv4 or IPv6 record preserves its prior result. Unsupported extents or prefixes now retire with status 2 and no output writes.
+
+The effective length, native prefix, IPv4-mapped classification, buffer addresses and return target are public. The ordinary-memory timing boundary assumes data-independent scalar operation latency for a fixed public instruction path, addresses and architectural profile. Peers may operate in independently permitted disjoint storage for a finite schedule. The decoder calls no OS service and acquires no resource.
+
+The RV64 model binds 130 linked instruction bytes. Ordinary executable coverage extends to 132 bytes because the pinned fetch operation may read the next aligned halfword while fetching the last compressed return. The extra two bytes are read within the executable mapping and do not enter the decoded instruction or the returned value.

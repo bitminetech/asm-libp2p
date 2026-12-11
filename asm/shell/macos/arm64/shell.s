@@ -395,38 +395,48 @@ END_FUNCTION libp2p_shell_sockaddr
     .set _libp2p_shell_sockaddr_probe, libp2p_shell_sockaddr
 .endif
 
-/* libp2p_shell_address(sockaddr, addr): an Address of an IPv4 or IPv6 socket address; an IPv4-mapped IPv6 address becomes IPv4. A leaf. */
+/* Decode one exact native record. Only the trusted extent is read before
+   identifying a complete IPv4 or IPv6 record. */
 LOCAL_FUNCTION libp2p_shell_address
     UNWIND_END_PROLOGUE
-    stp     xzr, xzr, [x1]
-    stp     xzr, xzr, [x1, #16]
-    ldrh    w10, [x0, #2]
-    rev16   w10, w10
-    str     x10, [x1, #LIBP2P_ADDR_PORT]
-    GET_FAMILY w9, x0
-    cmp     w9, #OS_AF_INET
-    b.ne    1f
-    mov     x9, #4
-    str     x9, [x1, #LIBP2P_ADDR_FAMILY]
-    ldr     w11, [x0, #4]
-    str     w11, [x1, #LIBP2P_ADDR_IP]
-    ret
-1:  ldp     x11, x12, [x0, #8]
-    lsr     x13, x12, #32                   /* ::ffff:a.b.c.d */
+    ldr     w9, [x1]
+    cmp     w9, #16
+    b.eq    1f
+    cmp     w9, #28
+    b.ne    5f
+    ldrh    w9, [x0]
+    mov     w10, #((OS_AF_INET6 << 8) | 28)
+    cmp     w9, w10
+    b.ne    5f
+    ldp     x11, x12, [x0, #8]
     cbnz    x11, 2f
-    and     x14, x12, #0xFFFFFFFF
-    mov     x15, #0xFFFF0000
-    cmp     x14, x15
+    mov     w13, #0xffff0000
+    cmp     w12, w13
     b.ne    2f
+    lsr     x11, x12, #32
+    b       3f
+1:  ldrh    w9, [x0]
+    mov     w10, #((OS_AF_INET << 8) | 16)
+    cmp     w9, w10
+    b.ne    5f
+    ldr     w11, [x0, #4]
+3:  mov     x12, #0
     mov     x9, #4
-    str     x9, [x1, #LIBP2P_ADDR_FAMILY]
-    str     w13, [x1, #LIBP2P_ADDR_IP]
-    ret
+    b       4f
 2:  mov     x9, #6
-    str     x9, [x1, #LIBP2P_ADDR_FAMILY]
-    stp     x11, x12, [x1, #LIBP2P_ADDR_IP]
+4:  ldrh    w10, [x0, #2]
+    rev16   w10, w10
+    stp     x9, x10, [x2]
+    stp     x11, x12, [x2, #16]
+    mov     x0, #0
+    ret
+5:  mov     x0, #2
     ret
 END_FUNCTION libp2p_shell_address
+.ifdef LIBP2P_TEST_SHELL_ADDRESS
+    .globl _libp2p_shell_address_probe
+    .set _libp2p_shell_address_probe, libp2p_shell_address
+.endif
 
 /* ---------------------------------------------------------------- Layout */
 
@@ -767,6 +777,8 @@ FUNCTION libp2p_shell_listen
     IF_ERROR_NEG 82f
     add     x0, sp, #96
     add     x1, x21, #LIBP2P_LR_ADDR
+    mov     x2, x1
+    add     x1, sp, #224
     bl      libp2p_shell_address
     ldr     x9, [x19, #LIBP2P_SH_LISTENERS]
     add     x10, x19, #LIBP2P_SH_LISTEN
@@ -846,6 +858,8 @@ FUNCTION libp2p_shell_bind
     IF_ERROR_NEG 82f
     add     x0, sp, #96
     add     x1, x21, #LIBP2P_BR_ADDR
+    mov     x2, x1
+    add     x1, sp, #224
     bl      libp2p_shell_address
     ldr     x9, [x19, #LIBP2P_SH_UDPS]
     str     x9, [x21, #LIBP2P_BR_SOCKET]
@@ -908,6 +922,8 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     str     x24, [x23, #LIBP2P_EV_DG_COUNT]
     add     x0, sp, #96
     add     x1, x23, #LIBP2P_EV_DG_ADDR
+    mov     x2, x1
+    add     x1, sp, #224
     bl      libp2p_shell_address
     ldr     x10, [x23, #LIBP2P_EV_SIZE]
     ldr     x11, [x20, #LIBP2P_BL_COUNT]
@@ -1439,6 +1455,8 @@ LOCAL_FUNCTION libp2p_shell_accept
     str     x24, [x0, #LIBP2P_EV_TOKEN]
     add     x1, x0, #LIBP2P_EV_ACCEPTED_ADDR
     add     x0, sp, #96
+    mov     x2, x1
+    add     x1, sp, #224
     bl      libp2p_shell_address
 9:  SLEAVE  160
 END_FUNCTION libp2p_shell_accept

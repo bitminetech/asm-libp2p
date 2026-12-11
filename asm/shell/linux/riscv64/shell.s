@@ -334,42 +334,50 @@ END_FUNCTION libp2p_shell_sockaddr
     .set libp2p_shell_sockaddr_probe, libp2p_shell_sockaddr
 .endif
 
-/* libp2p_shell_address(sockaddr, addr): an Address of an IPv4 or IPv6 socket address; an IPv4-mapped IPv6 address becomes IPv4. A leaf. */
+/* Decode one exact native record. Only the trusted extent is read before
+   identifying a complete IPv4 or IPv6 record. */
 LOCAL_FUNCTION libp2p_shell_address
     UNWIND_END_PROLOGUE
-    sd      zero, 0(a1)
-    sd      zero, 8(a1)
-    sd      zero, 16(a1)
-    sd      zero, 24(a1)
-    lhu     t1, 2(a0)
-    SWAP16  t1, t1, t2
-    sd      t1, LIBP2P_ADDR_PORT(a1)
-    GET_FAMILY t0, a0
-    li      t2, OS_AF_INET
-    bne     t0, t2, 1f
-    li      t0, 4
-    sd      t0, LIBP2P_ADDR_FAMILY(a1)
-    lwu     t2, 4(a0)
-    sw      t2, LIBP2P_ADDR_IP(a1)
-    ret
-1:  ld      t2, 8(a0)
+    lwu     t0, 0(a1)
+    li      t1, 16
+    beq     t0, t1, 1f
+    li      t1, 28
+    bne     t0, t1, 5f
+    lhu     t0, 0(a0)
+    li      t1, OS_AF_INET6
+    bne     t0, t1, 5f
+    ld      t2, 8(a0)
     ld      t3, 16(a0)
-    srli    t4, t3, 32                      # ::ffff:a.b.c.d
     bnez    t2, 2f
-    slli    t5, t3, 32
-    srli    t5, t5, 32
-    li      t6, 0xFFFF0000
-    bne     t5, t6, 2f
+    slli    t4, t3, 32
+    srli    t4, t4, 32
+    li      t5, 0xffff0000
+    bne     t4, t5, 2f
+    srli    t2, t3, 32
+    j       3f
+1:  lhu     t0, 0(a0)
+    li      t1, OS_AF_INET
+    bne     t0, t1, 5f
+    lwu     t2, 4(a0)
+3:  li      t3, 0
     li      t0, 4
-    sd      t0, LIBP2P_ADDR_FAMILY(a1)
-    sw      t4, LIBP2P_ADDR_IP(a1)
-    ret
+    j       4f
 2:  li      t0, 6
-    sd      t0, LIBP2P_ADDR_FAMILY(a1)
-    sd      t2, LIBP2P_ADDR_IP(a1)
-    sd      t3, (LIBP2P_ADDR_IP + 8)(a1)
+4:  lhu     t1, 2(a0)
+    SWAP16  t1, t1, t4
+    sd      t0, LIBP2P_ADDR_FAMILY(a2)
+    sd      t1, LIBP2P_ADDR_PORT(a2)
+    sd      t2, LIBP2P_ADDR_IP(a2)
+    sd      t3, (LIBP2P_ADDR_IP + 8)(a2)
+    li      a0, 0
+    ret
+5:  li      a0, 2
     ret
 END_FUNCTION libp2p_shell_address
+.ifdef LIBP2P_TEST_SHELL_ADDRESS
+    .globl libp2p_shell_address_probe
+    .set libp2p_shell_address_probe, libp2p_shell_address
+.endif
 
 /* ---------------------------------------------------------------- Layout */
 
@@ -717,6 +725,8 @@ FUNCTION libp2p_shell_listen
     IF_ERROR_NEG 82f
     addi    a0, sp, FL
     addi    a1, s3, LIBP2P_LR_ADDR
+    mv      a2, a1
+    addi    a1, sp, (FL + 128)
     call    libp2p_shell_address
     ld      t0, LIBP2P_SH_LISTENERS(s1)
     addi    t1, s1, LIBP2P_SH_LISTEN
@@ -800,6 +810,8 @@ FUNCTION libp2p_shell_bind
     IF_ERROR_NEG 82f
     addi    a0, sp, FL
     addi    a1, s3, LIBP2P_BR_ADDR
+    mv      a2, a1
+    addi    a1, sp, (FL + 128)
     call    libp2p_shell_address
     ld      t0, LIBP2P_SH_UDPS(s1)
     sd      t0, LIBP2P_BR_SOCKET(s3)
@@ -866,6 +878,8 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     sd      s6, LIBP2P_EV_DG_COUNT(s5)
     addi    a0, sp, FL
     addi    a1, s5, LIBP2P_EV_DG_ADDR
+    mv      a2, a1
+    addi    a1, sp, (FL + 128)
     call    libp2p_shell_address
     ld      t1, LIBP2P_EV_SIZE(s5)
     ld      t2, LIBP2P_BL_COUNT(s2)
@@ -1411,6 +1425,8 @@ LOCAL_FUNCTION libp2p_shell_accept
     sd      s6, LIBP2P_EV_TOKEN(a0)
     addi    a1, a0, LIBP2P_EV_ACCEPTED_ADDR
     addi    a0, sp, FL
+    mv      a2, a1
+    addi    a1, sp, (FL + 128)
     call    libp2p_shell_address
 9:  SLEAVE  160
 END_FUNCTION libp2p_shell_accept
