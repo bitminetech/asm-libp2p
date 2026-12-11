@@ -86,7 +86,7 @@ theorem repeatData {wide : Bool} {base : Val} {s t : Cpu} (n : Nat)
       ((congrArg Regs.rax regs).trans zero) canJump loopValid next
     rw [List.replicate_succ, List.flatten_cons, one.dataAppend, iterationData image start.2 start.1 canJump,
       ih rest loaded less ((congrArg Regs.rax regs).trans zero) next, List.range_succ_eq_map, dst]
-    simp only [List.singleton_append, List.map_cons, List.map_map, Nat.mul_zero, 
+    simp only [List.singleton_append, List.map_cons, List.map_map, Nat.mul_zero,
       BitVec.add_zero]
     congr 1
     apply List.map_congr_left

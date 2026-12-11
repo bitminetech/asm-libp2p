@@ -30,3 +30,26 @@ that formerly returned the same register have no result of their own.
 The allocated record, table, and scratch layouts establish alignment and
 the writable extents independently of the Zero job. Each borrow ends on
 return. An empty valid subrange performs no state access.
+
+## Equivalence and trust
+
+The registered `Baseline.Equal` statements are
+[ARM64](../../lean/Requirements/ZeroARM64Equal.lean),
+[x86-64](../../lean/Requirements/ZeroX86_64Equal.lean), and
+[RISC-V](../../lean/Requirements/ZeroRISCV64Equal.lean). They link the
+exact instruction images to the byte reference. The proofs establish
+the first return, ABI and memory frames, bounded descriptor and state
+accesses, public control and data traces, and finite disjoint peer
+schedules. The x86-64 proof includes the return-word read. RISC-V also
+accounts for the upper half of the four-byte fetch at the compressed
+return and checks ordinary RAM access through the pinned Sail model.
+
+The [reviewed checker](../../verification/zero/check.py) builds the
+statement, reference, and image closure from an independent immutable
+revision. It verifies that this closure loads no Zero proof provider,
+checks all three claims with Lean 4.29.1 and the allowed axioms, and
+replays each proof in a fresh kernel. It checks the final linked
+runner's symbol and full function image on every target. The
+[receipt workflow](../../.github/workflows/zero-equal.yml) runs
+145,865 direct ABI vectors on each ISA and the 26 ordinary scenarios on
+each of the seven exact linked runners.
