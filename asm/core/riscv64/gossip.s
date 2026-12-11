@@ -152,7 +152,7 @@ END_FUNCTION libp2p_pt
  * s1 name, s2 n, s3 hash, s4 slot, s5 slots left.
  */
 LOCAL_FUNCTION libp2p_topic_find
-    ENTER   0
+    ENTER   320
     mv      s1, a0
     mv      s2, a1
     call    libp2p_hash
@@ -168,7 +168,7 @@ LOCAL_FUNCTION libp2p_topic_find
     ld      a1, T_LEN(s4)
     mv      a2, s1
     mv      a3, s2
-    call    libp2p_compare
+    COMPARE_BYTES 112, 256, 256, 1, 0
     beqz    a0, 2f
     mv      a0, s4
     j       9f
@@ -176,7 +176,7 @@ LOCAL_FUNCTION libp2p_topic_find
     addi    s5, s5, -1
     j       1b
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   320
 END_FUNCTION libp2p_topic_find
 
 /* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
@@ -258,7 +258,7 @@ END_FUNCTION libp2p_gs_ready
  * s1 index, s2 slots, s3 entries, s4 stride, s5 id, s6 n, s7 slot, s8 entry.
  */
 LOCAL_FUNCTION libp2p_idx_find
-    ENTER   0
+    ENTER   96
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -280,7 +280,7 @@ LOCAL_FUNCTION libp2p_idx_find
     addi    a0, t0, 8
     mv      a2, s5
     mv      a3, s6
-    call    libp2p_compare
+    COMPARE_BYTES 112, 32, 32, 1, 0
     bnez    a0, 7f
     addi    s7, s7, 1
     bltu    s7, s2, 1b
@@ -289,7 +289,7 @@ LOCAL_FUNCTION libp2p_idx_find
 7:  mv      a0, s8
     j       9f
 8:  li      a0, NONE
-9:  LEAVE   0
+9:  LEAVE   96
 END_FUNCTION libp2p_idx_find
 
 /* libp2p_idx_add(index, slots, entry, hash): puts entry + 1 in the first empty slot from hash mod slots. A leaf. */
@@ -765,7 +765,7 @@ END_FUNCTION libp2p_promise_add
 
 /* libp2p_promise_keep(id, n): the message came: every promise of it is kept. */
 LOCAL_FUNCTION libp2p_promise_keep
-    ENTER   0
+    ENTER   96
     mv      s1, a0
     mv      s2, a1
     TABLE   s4, ST_PROMISE_OFF
@@ -778,14 +778,14 @@ LOCAL_FUNCTION libp2p_promise_keep
     ld      a1, PR_ID_LEN(s4)
     mv      a2, s1
     mv      a3, s2
-    call    libp2p_compare
+    COMPARE_BYTES 112, 32, 32, 1, 0
     beqz    a0, 2f
     li      t0, NONE
     sd      t0, PR_PEER(s4)
 2:  addi    s4, s4, PR_SIZE
     addi    s5, s5, -1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   96
 END_FUNCTION libp2p_promise_keep
 
 /* libp2p_promise_drop_peer(peer index): the promises of a peer that left are forgotten. A leaf. */
