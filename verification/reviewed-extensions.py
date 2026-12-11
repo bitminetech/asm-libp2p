@@ -221,6 +221,13 @@ REGISTRATIONS = (
         ("tests/runner/tick_tables.py", "verification/noise-nonce/CheckExpectedImports.lean",
          "verification/noise-nonce/check.py"), (),
     ),
+    (
+        "PeerOther", "be60a01cebbb894125193e8c44d6e442f223f637",
+        "097c6710af6f0157921381b1ef7d45e0f44994b0", "PeerIdx",
+        ("tests/runner/peer-other-vectors.sh", "tests/runner/peer-other.c",
+         "tests/verify/peer_other_linked_image.py", "verification/peer-other/ExportImage.lean",
+         "verification/peer-other/check.py"), (),
+    ),
 )
 
 
@@ -240,7 +247,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/NoiseNonce.lean").is_file():
+        if leaf in ("Handle", "Peer", "Zero", "ByteEquality", "NoiseNonce", "ByteComparison") and (
+                repo / "lean/Reference/PeerOther.lean").is_file():
+            affected = {
+                "Handle": "tests/verify/handle_linked_image.py",
+                "ByteComparison": "tests/verify/handle_linked_image.py",
+                "Peer": "verification/peer/check-linked.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+                "NoiseNonce": "verification/noise-nonce/check.py",
+            }
+            relocated = affected[leaf]
+            unchanged(repo, "fd8cf8b55cc1e35a7856aa3777299ae330055edb", revision, [relocated])
+        elif leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/NoiseNonce.lean").is_file():
             # Both earlier verifiers independently exclude the exact moved Nonce modules
             # from their expected and submitted import graphs.
             relocated = ("verification/zero/check.py" if leaf == "Zero"
@@ -461,6 +480,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                     raise SystemExit(f"unexpected change in the reviewed {leaf} probe registration: {path}")
             reviewed_builds[path] = checkpoint
         paths.extend((*modules, *tools, *build_scripts))
+        if leaf == "PeerOther":
+            guard = "tests/verification/check-yamux-pinned.py"
+            unchanged(repo, "fd8cf8b55cc1e35a7856aa3777299ae330055edb", revision, [guard])
+            paths.append(guard)
         if predecessor is None:
             # This reference uses its pinned compatibility setup in the dedicated checker.
             continue
