@@ -1,5 +1,5 @@
 import Proofs.ByteComparisonRISCV64Reference
-import Proofs.ByteComparisonRISCV64Registers
+import Proofs.ByteComparisonRISCV64LocalMemory
 
 namespace Libp2p.ByteComparison.RISCV64
 
@@ -74,4 +74,24 @@ theorem descriptorFetch {p : Placement} {base job : Address} {i : Index} {offset
     (frame.stage base i).trans (Frame.putLocal p writes _ dst.reg which.volatile _)
   exact ⟨fetched, siteReg.trans (Frame.putLocal p writes _ .PC rfl _)⟩
 
+
+theorem descriptorLocal {p : Placement} {base job : Address} {i : Index} {offset : BitVec 12}
+    {dst : GPR} {s t : Machine} {writes regions : List Region}
+    (ctx : Context p base s t) (boundary : Boundary p s base writes)
+    (access : DescriptorAccess p s job) (which : JobLoad i offset dst)
+    (registered : (⟨job, 48⟩ : Region) ∈ regions) (span : Span ⟨job, 48⟩ (jobAddress job offset) 8)
+    (pc : t.regs.get? .PC = some (sitePC base i)) (arg : GPR.descriptor.get t = some job) :
+    LocalAt p base regions i t (linearState base i t dst (descriptorWord p t job offset)) := by
+  have grant : ReadGrant p s (jobAddress job offset) :=
+    ⟨fun u stable => access.grant u stable offset which.member,
+      fun u stable => access.unmasked u stable offset which.member,
+      access.profile, access.aligned offset which.member⟩
+  have source (u : Machine) (same : u.regs = t.regs) :
+      (rX_bits (.Regidx 10)).run (staged base i u) = .ok job (staged base i u) :=
+    readStaged GPR.descriptor (by simpa only [GPR.get, same] using arg)
+  have other : (.nextPC : Register) ≠ dst.reg := by cases dst <;> decide
+  exact ctx.localLoad boundary pc which.site registered span grant rfl source dst.cast
+    (descriptorWord p t job offset) rfl (fun u => dst.write u _) other
+
 end Libp2p.ByteComparison.RISCV64
+
