@@ -53,13 +53,26 @@ theorem verifiedLeaf {p : Placement} {base job left right out : Address}
       ByteEquality.RISCV64.Frame p ⟨out, 8⟩ t u ∧
       ByteEquality.RISCV64.Result p job left right out t u ∧
       ((ByteEquality.RISCV64.outcome p t job left right).isSome = true →
-        ByteEquality.RISCV64.Cleared u) := by
+        ByteEquality.RISCV64.Cleared u) ∧
+      ByteEquality.RISCV64.ClosedRun p (callee base) (sequentialTarget base 20) inputs ⟨out, 8⟩
+        (ByteEquality.RISCV64.callSites (ByteEquality.RISCV64.readJob p t job))
+        (ByteEquality.RISCV64.callEvents (callee base) job left right out (ByteEquality.RISCV64.readJob p t job))
+        t u := by
   obtain ⟨u, run, abi, frame⟩ := ByteEquality.RISCV64.equal.effects p (callee base)
     job left right out (sequentialTarget base 20) inputs t entry
   obtain ⟨v, observed, _, result, clear⟩ := ByteEquality.RISCV64.equal.disclosure p (callee base)
     job left right out (sequentialTarget base 20) inputs t entry
   have same := (run.2.unique observed.2).2
   subst v
-  exact ⟨u, run, abi, frame, result, clear⟩
+  obtain ⟨w, native, _, returned, _⟩ := ByteEquality.RISCV64.call entry.boundary entry.code entry.pc
+    entry.link entry.even entry.jobArgument entry.leftArgument entry.rightArgument entry.outputArgument
+    (ByteEquality.RISCV64.entryReads entry) (ByteEquality.RISCV64.outputSpan entry.outputFits)
+    entry.outputAligned (ByteEquality.RISCV64.entryRange entry)
+  have wSame := (run.2.unique native.observed).2
+  subst w
+  obtain ⟨log, closed, trace⟩ := native.localRun.close returned entry.outside
+  have logSame := (trace.unique run.2).1
+  subst log
+  exact ⟨u, run, abi, frame, result, clear, closed⟩
 
 end Libp2p.ByteComparison.RISCV64

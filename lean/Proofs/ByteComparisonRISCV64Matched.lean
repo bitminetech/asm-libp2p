@@ -38,7 +38,7 @@ structure LeafDomain (p : Placement) (base job left right out : Address)
 set_option Elab.async false
 set_option maxRecDepth 4000
 theorem matchedCall {p : Placement} {base job left right out sp : Address}
-    {inputs writes : List Region} {s t : Machine}
+    {inputs writes regions : List Region} {s t : Machine}
     (boundary : Boundary p s base writes) (frame : Frame p writes s t)
     (leaf : LeafDomain p base job left right out inputs writes s)
     (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
@@ -48,12 +48,16 @@ theorem matchedCall {p : Placement} {base job left right out sp : Address}
     (spArg : t.regs.get? .x2 = some sp) (output : (⟨out, 8⟩ : Region) ∈ writes)
     (descriptor : ByteEquality.RISCV64.readJob p t job = ByteEquality.RISCV64.readJob p s job) :
     let a := callState base t
-    ∃ u, Fetched base 20 t a ∧
+    ∃ u, LocalAt p base regions 20 t a ∧
       ByteEquality.RISCV64.Serial p (callee base) job left right out (sequentialTarget base 20) a u ∧
       ByteEquality.RISCV64.Result p job left right out a u ∧
       Frame p writes s u ∧ u.regs.get? .PC = some (sitePC base 21) ∧ u.regs.get? .x2 = some sp ∧
       ByteEquality.RISCV64.Frame p ⟨out, 8⟩ a u ∧
-      ((ByteEquality.RISCV64.outcome p a job left right).isSome = true → ByteEquality.RISCV64.Cleared u) := by
+      ((ByteEquality.RISCV64.outcome p a job left right).isSome = true → ByteEquality.RISCV64.Cleared u) ∧
+      ByteEquality.RISCV64.ClosedRun p (callee base) (sequentialTarget base 20) inputs ⟨out, 8⟩
+        (ByteEquality.RISCV64.callSites (ByteEquality.RISCV64.readJob p a job))
+        (ByteEquality.RISCV64.callEvents (callee base) job left right out (ByteEquality.RISCV64.readJob p a job))
+        a u := by
   intro a
   have shift : callee base = base + BitVec.ofNat 64 (2 ^ 64 - 112) := by
     rw [callee, BitVec.sub_eq_add_neg]
@@ -72,10 +76,9 @@ theorem matchedCall {p : Placement} {base job left right out sp : Address}
       rfl
     rw [step]
     exact sitePC_even even 21
-  have here := frame.codeAt boundary valid loaded even pc
   have stagedFrame := frame.stage base 20
-  have first : Fetched base 20 t a :=
-    here.call leafEven (boundary.profile _ stagedFrame.stable).1
+  have first : LocalAt p base regions 20 t a :=
+    (frame.context boundary loaded valid even).localCall boundary pc leafEven
   have frameA : Frame p writes s a :=
     (((stagedFrame.trans (Frame.putLocal p writes _ .nextPC rfl _)).trans
       (Frame.putLocal p writes _ .x1 rfl _)).trans (Frame.putLocal p writes _ .PC rfl _))
@@ -118,7 +121,7 @@ theorem matchedCall {p : Placement} {base job left right out sp : Address}
       link := link
       even := returnEven
       outside := leaf.returnOutside }
-  obtain ⟨u, run, abi, leafFrame, result, clear⟩ := verifiedLeaf entry
+  obtain ⟨u, run, abi, leafFrame, result, clear, closed⟩ := verifiedLeaf entry
   have next : sequentialTarget base 20 = sitePC base 21 := by
     change base + 68#64 + 4#64 = base + 72#64
     rw [BitVec.add_assoc]
@@ -126,6 +129,6 @@ theorem matchedCall {p : Placement} {base job left right out sp : Address}
   exact ⟨u, first, run, result, frameA.trans (Frame.leaf output leafFrame),
     abi.1.trans (congrArg some next),
     (abi.2.registers .x2 rfl).trans ((keepReg .x2 (by decide) (by decide) (by decide)).trans spArg),
-    leafFrame, clear⟩
+    leafFrame, clear, closed⟩
 
 end Libp2p.ByteComparison.RISCV64
