@@ -6,7 +6,11 @@
 enum { TABLE_START = 2008, STRIDE = 184, FLAGS = 72, PEERS = 65535 };
 enum { STATE_SIZE = TABLE_START + STRIDE * PEERS, LIST_SIZE = 65536 };
 
-extern uint64_t libp2p_list_outbound(const uint32_t *list, const uint64_t *index,
+/* The core uses the System V argument registers on Windows x86-64. */
+#if defined(_WIN32) && defined(__x86_64__)
+__attribute__((sysv_abi))
+#endif
+extern uint64_t test_list_outbound(const uint32_t *list, const uint64_t *index,
                                     const unsigned char *state, uint64_t *result);
 
 static _Alignas(8) unsigned char state[STATE_SIZE];
@@ -37,7 +41,7 @@ int main(void)
                 write_word(address, flags[c]);
                 unsigned char before[8];
                 memcpy(before, state + address, sizeof before);
-                assert(libp2p_list_outbound(list, &index, state, &output[1]) == 0);
+                assert(test_list_outbound(list, &index, state, &output[1]) == 0);
                 assert(output[1] == (flags[c] & 1));
                 assert(output[0] == 0xa5a5 && output[2] == 0x5a5a);
                 assert(index == indices[b] && list[index] == peers[a]);

@@ -36,3 +36,24 @@ valid peer indices. The three lookup sites use an index bounded respectively
 by the kept count, by the original count, and by the guarded decrement of the
 kept count. The caller uses two separate aligned local words for the borrowed
 index and result, and reads the result after return.
+
+The reviewed requirements bind the exact leaf images to the independent
+reference, first return, register and memory effects, fixed instruction count,
+and the actual addresses and widths of all memory accesses. List and selected
+peer addressing are public. The flags value can vary at a fixed public
+address, with the outbound bit exposed through the result word. The models
+also replay arbitrary finite batches of disjoint peer stores between CPU
+steps.
+
+| Target ISA | Requirements | Proof |
+| --- | --- | --- |
+| AArch64 | [ARM64 requirements](../../lean/Requirements/ListOutboundARM64Equal.lean) | [ARM64 proof](../../lean/Proofs/ListOutboundARM64Equal.lean) |
+| x86-64 | [x86-64 requirements](../../lean/Requirements/ListOutboundX86_64Equal.lean) | [x86-64 proof](../../lean/Proofs/ListOutboundX86_64Equal.lean) |
+| RV64 | [RV64 requirements](../../lean/Requirements/ListOutboundRISCV64Equal.lean) | [RV64 proof](../../lean/Proofs/ListOutboundRISCV64Equal.lean) |
+
+The [pinned verifier](../../verification/list-outbound/check.py) builds the
+reviewed requirements and checks their imports before admitting candidate
+proof providers. The [linked-image check](../../tests/verify/list_outbound_linked_image.py)
+checks the leaf bytes, all three resolved caller edges, and their stack
+allocation and argument/result instruction windows. Hosted receipt jobs
+run the checked ordinary runner and the direct vectors on each target.
