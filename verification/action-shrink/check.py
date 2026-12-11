@@ -23,7 +23,6 @@ PROVIDERS = (
     "X86_64", "X86_64Concurrency", "X86_64Equal",
     "RISCV64Decode", "RISCV64Fetch", "RISCV64Boundary", "RISCV64Interleavings",
     "RISCV64Locality", "RISCV64Path", "RISCV64Equal",
-    "",
 )
 PROVIDER_PATHS = tuple(f"lean/Proofs/ActionShrink{suffix}.lean" for suffix in PROVIDERS)
 ISAS = ("ARM64", "X86_64", "RISCV64")
