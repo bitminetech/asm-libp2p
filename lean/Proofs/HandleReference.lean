@@ -1,6 +1,5 @@
 import Models.Handle
 import Proofs.SlotReference
-import Std.Tactic.BVDecide
 
 namespace Libp2p.Handle
 
@@ -31,7 +30,11 @@ theorem scaled_index (selection : Selection extent) :
     BitVec.add_comm, BitVec.add_sub_cancel, ← BitVec.ofNat_mul]
   have low := product_truncate selection.table.kind selection.index
   have take (word : BitVec 64) : word.extractLsb' 5 32 =
-      (word.setWidth 37).extractLsb' 5 32 := by bv_decide
+      (word.setWidth 37).extractLsb' 5 32 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro bit bound
+    have within : 5 + bit < 37 := by omega
+    simp [bound, within]
   rw [take, low]
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.extractLsb'_toNat, BitVec.toNat_ofNat,
@@ -46,7 +49,15 @@ theorem machine_reference (selection : Selection extent) (header : BitVec 64) :
       (BitVec.ofNat 64 (scale selection.table.kind))) header =
       expected selection (header.setWidth 32) := by
   rw [machineValue, scaled_index, expected_index, pack]
-  generalize BitVec.ofNat 32 selection.index = index
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro bit bound
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft,
+    BitVec.getLsbD_setWidth, BitVec.getLsbD_append]
+  by_cases low : bit < 32
+  · simp [low, bound]
+  · have high : 32 ≤ bit := by omega
+    have within : bit - 32 < 32 := by omega
+    have wide : bit - 32 < 64 := by omega
+    simp [low, high, bound, within, wide]
 
 end Libp2p.Handle
