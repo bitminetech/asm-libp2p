@@ -50,7 +50,7 @@ END_FUNCTION libp2p_params
  * r11 params, xmm2 the topic score.
  */
 LOCAL_FUNCTION libp2p_score
-    ENTER   32
+    ENTER   64
     mov     %rdi, %rbx
     xorpd   %xmm0, %xmm0
     movsd   %xmm0, 32(%rsp)
@@ -71,7 +71,7 @@ LOCAL_FUNCTION libp2p_score
     mov     %rax, X24(%rsp)
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 64
     mov     %rax, X25(%rsp)
     mov     X24(%rsp), %r11
     mov     X25(%rsp), %r10
@@ -148,7 +148,7 @@ LOCAL_FUNCTION libp2p_score
     addsd   %xmm1, %xmm0
     jmp     91f
 90: xorpd   %xmm0, %xmm0
-91: LEAVE   32
+91: LEAVE   64
 END_FUNCTION libp2p_score
 
 /* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. A leaf. */
@@ -208,7 +208,7 @@ END_FUNCTION libp2p_behaviour_penalty
 
 /* libp2p_score_invalid(peer index, topic index): an invalid message of the peer in the topic: P4 counter + 1. */
 LOCAL_FUNCTION libp2p_score_invalid
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %rdi
@@ -217,13 +217,13 @@ LOCAL_FUNCTION libp2p_score_invalid
     jz      9f
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 32
     movabs  $0x3FF0000000000000, %rcx       /* 1.0 */
     movq    %rcx, %xmm1
     movsd   PT_INVALID(%rax), %xmm0
     addsd   %xmm1, %xmm0
     movsd   %xmm0, PT_INVALID(%rax)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_invalid
 
 /*
@@ -233,7 +233,7 @@ END_FUNCTION libp2p_score_invalid
  * r13 params.
  */
 LOCAL_FUNCTION libp2p_score_delivery
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -244,7 +244,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     mov     %rax, %r13
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 32
     movabs  $0x3FF0000000000000, %rcx       /* 1.0 */
     movq    %rcx, %xmm2
     test    %r12, %r12
@@ -259,7 +259,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     addsd   %xmm2, %xmm0
     FMIN    LIBP2P_TP_MESH_CAP(%r13), %xmm0, %xmm3
     movsd   %xmm0, PT_MESH_DEL(%rax)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_delivery
 
 /*
@@ -375,7 +375,7 @@ END_FUNCTION libp2p_score_duplicate
  * rbx peer index, rbp topic index, r12 params.
  */
 LOCAL_FUNCTION libp2p_score_mesh_leave
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %rdi
@@ -385,7 +385,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     mov     %rax, %r12
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 32
     testq   $PTF_MESH, PT_FLAGS(%rax)
     jz      9f
     mov     SC_NOW(%r14), %rcx
@@ -400,7 +400,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     mulsd   %xmm1, %xmm1
     addsd   PT_MESH_FAIL(%rax), %xmm1
     movsd   %xmm1, PT_MESH_FAIL(%rax)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_mesh_leave
 
 /* libp2p_decay(address, factor in xmm0): the f64 at address times the factor, 0 below decay_to_zero. A leaf. */
@@ -427,7 +427,7 @@ END_FUNCTION libp2p_decay
  * rbx peer, rbp peer index, r12 topic index, r13 params, X23 entry.
  */
 LOCAL_FUNCTION libp2p_score_decay
-    ENTER   32
+    ENTER   64
     xor     %ebp, %ebp
 1:  cmp     ST_PEER_COUNT(%r15), %rbp
     jae     9f
@@ -446,7 +446,7 @@ LOCAL_FUNCTION libp2p_score_decay
     mov     %rax, %r13
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 64
     mov     %rax, X23(%rsp)
     movsd   LIBP2P_TP_FIRST_DECAY(%r13), %xmm0
     lea     PT_FIRST(%rax), %rdi
@@ -470,5 +470,5 @@ LOCAL_FUNCTION libp2p_score_decay
     call    libp2p_decay
 4:  inc     %rbp
     jmp     1b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_score_decay

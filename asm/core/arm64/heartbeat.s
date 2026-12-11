@@ -237,7 +237,7 @@ END_FUNCTION libp2p_add_from_list
  * x19 topic index, x20 topic, x21 list, x22 count, x23 i, x24 mesh count.
  */
 LOCAL_FUNCTION libp2p_mesh_maintain
-    ENTER   32
+    ENTER   64
     mov     x19, x0
     TOPIC_AT 96
     mov     x20, x0
@@ -248,7 +248,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     b.hs    3f
     mov     x0, x23
     mov     x1, x19
-    bl      libp2p_pt
+    PEER_TOPIC_AT 128
     ldr     x9, [x0, #PT_FLAGS]
     tst     x9, #PTF_MESH
     b.eq    2f
@@ -399,7 +399,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     csel    x1, x22, x9, lo
     mov     x0, x19
     bl      libp2p_add_from_list
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
 
 /*
@@ -457,7 +457,7 @@ END_FUNCTION libp2p_keep_outbound
  * x19 topic index, x20 topic, x21 peer index.
  */
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   32
+    ENTER   64
     mov     x19, x0
     TOPIC_AT 96
     mov     x20, x0
@@ -481,7 +481,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     b.hs    4f
     mov     x0, x21
     mov     x1, x19
-    bl      libp2p_pt
+    PEER_TOPIC_AT 128
     mov     x22, x0
     ldr     x9, [x22, #PT_FLAGS]
     tst     x9, #PTF_FANOUT
@@ -524,7 +524,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     b.hs    9f
     ldr     w0, [x21, x23, lsl #2]
     mov     x1, x19
-    bl      libp2p_pt
+    PEER_TOPIC_AT 128
     ldr     x9, [x0, #PT_FLAGS]
     orr     x9, x9, #PTF_FANOUT
     str     x9, [x0, #PT_FLAGS]
@@ -533,7 +533,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     str     x9, [x20, #T_FANOUT]
     add     x23, x23, #1
     b       5b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_fanout_maintain
 
 /*

@@ -49,7 +49,7 @@ END_FUNCTION libp2p_params
  * s7 entry. ft0 total, ft1 topic score; the total at sp + FL across calls.
  */
 LOCAL_FUNCTION libp2p_score
-    ENTER   32
+    ENTER   64
     mv      s1, a0
     fmv.d.x ft0, zero
     CFG     t0, LIBP2P_CFG_SCORING
@@ -66,7 +66,7 @@ LOCAL_FUNCTION libp2p_score
     mv      s6, a0
     mv      a0, s2
     mv      a1, s3
-    call    libp2p_pt
+    PEER_TOPIC_AT 144
     mv      s7, a0
     fmv.d.x ft1, zero
     ld      t0, PT_FLAGS(s7)
@@ -144,7 +144,7 @@ LOCAL_FUNCTION libp2p_score
     fmul.d  fa7, fa0, fa1
     fadd.d  ft0, ft0, fa7
 90: fmv.d   fa0, ft0
-    LEAVE   32
+    LEAVE   64
 END_FUNCTION libp2p_score
 
 /* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. */
@@ -205,7 +205,7 @@ END_FUNCTION libp2p_behaviour_penalty
 
 /* libp2p_score_invalid(peer index, topic index): an invalid message of the peer in the topic: P4 counter + 1. */
 LOCAL_FUNCTION libp2p_score_invalid
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      a0, a1
@@ -213,13 +213,13 @@ LOCAL_FUNCTION libp2p_score_invalid
     beqz    a0, 9f
     mv      a0, s1
     mv      a1, s2
-    call    libp2p_pt
+    PEER_TOPIC_AT 112
     fld     fa0, PT_INVALID(a0)
     li      t0, 0x3FF0000000000000          # 1.0
     fmv.d.x fa1, t0
     fadd.d  fa0, fa0, fa1
     fsd     fa0, PT_INVALID(a0)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_invalid
 
 /*
@@ -228,7 +228,7 @@ END_FUNCTION libp2p_score_invalid
  * P3 + 1 up to its cap.
  */
 LOCAL_FUNCTION libp2p_score_delivery
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -238,7 +238,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     mv      s4, a0
     mv      a0, s1
     mv      a1, s2
-    call    libp2p_pt
+    PEER_TOPIC_AT 112
     li      t0, 0x3FF0000000000000          # 1.0
     fmv.d.x fa2, t0
     beqz    s3, 1f
@@ -255,7 +255,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     fld     fa1, LIBP2P_TP_MESH_CAP(s4)
     FMIN    fa0, fa0, fa1
     fsd     fa0, PT_MESH_DEL(a0)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_delivery
 
 /*
@@ -361,7 +361,7 @@ END_FUNCTION libp2p_score_duplicate
  * with P3 active and below its threshold, P3b += the deficit squared.
  */
 LOCAL_FUNCTION libp2p_score_mesh_leave
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      a0, a1
@@ -370,7 +370,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     mv      s3, a0
     mv      a0, s1
     mv      a1, s2
-    call    libp2p_pt
+    PEER_TOPIC_AT 112
     ld      t0, PT_FLAGS(a0)
     andi    t0, t0, PTF_MESH
     beqz    t0, 9f
@@ -388,7 +388,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     fld     fa1, PT_MESH_FAIL(a0)
     fadd.d  fa0, fa0, fa1
     fsd     fa0, PT_MESH_FAIL(a0)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_mesh_leave
 
 /* libp2p_decay(address, factor in fa0): the f64 at address times the factor, 0 below decay_to_zero. A leaf. */
@@ -412,7 +412,7 @@ END_FUNCTION libp2p_decay
  * s1 peer, s2 peer index, s3 topic index, s4 params, s5 entry.
  */
 LOCAL_FUNCTION libp2p_score_decay
-    ENTER   32
+    ENTER   64
     li      s2, 0
 1:  ld      t0, ST_PEER_COUNT(s9)
     bgeu    s2, t0, 9f
@@ -430,7 +430,7 @@ LOCAL_FUNCTION libp2p_score_decay
     mv      s4, a0
     mv      a0, s2
     mv      a1, s3
-    call    libp2p_pt
+    PEER_TOPIC_AT 144
     mv      s5, a0
     fld     fa0, LIBP2P_TP_FIRST_DECAY(s4)
     addi    a0, s5, PT_FIRST
@@ -451,5 +451,5 @@ LOCAL_FUNCTION libp2p_score_decay
     call    libp2p_decay
 4:  addi    s2, s2, 1
     j       1b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_score_decay
