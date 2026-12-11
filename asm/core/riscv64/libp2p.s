@@ -490,7 +490,7 @@ END_FUNCTION libp2p_slot
 .endm
 
 /* libp2p_conn(state, handleIn, offsetOut) -> status. */
-LOCAL_FUNCTION libp2p_conn
+.macro SLOT_POINTER_BODY field, count, stride
     addi    sp, sp, -32
     UNWIND_ALLOC 32
     sd      ra, 24(sp)
@@ -498,11 +498,11 @@ LOCAL_FUNCTION libp2p_conn
     UNWIND_END_PROLOGUE
     mv      a3, a2
     mv      a2, a1
-    ld      t0, ST_CONN_OFF(a0)
+    ld      t0, \field(a0)
     sd      t0, 0(sp)
-    ld      t0, ST_CONN_COUNT(a0)
+    ld      t0, \count(a0)
     sd      t0, 8(sp)
-    li      t0, C_SIZE
+    li      t0, \stride
     sd      t0, 16(sp)
     mv      a1, sp
     call    libp2p_slot
@@ -513,26 +513,32 @@ LOCAL_FUNCTION libp2p_conn
     UNWIND_FREE 32
     UNWIND_END_EPILOGUE
     ret
+.endm
+
+LOCAL_FUNCTION libp2p_conn
+    SLOT_POINTER_BODY ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
 END_FUNCTION libp2p_conn
 
 /* Resolve a scalar handle already loaded by an event consumer. */
-.macro CONN_LOOKUP off
+.macro LIVE_SLOT_LOOKUP target, off
     sd      a0, \off(sp)
     mv      a0, s9
     addi    a1, sp, \off
     addi    a2, sp, (\off + 8)
-    call    libp2p_conn
+    call    \target
     ld      a0, (\off + 8)(sp)
     beqz    a0, 991f
     add     a0, s9, a0
 991:
 .endm
 
+.macro CONN_LOOKUP off
+    LIVE_SLOT_LOOKUP libp2p_conn, \off
+.endm
+
 /* libp2p_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION libp2p_stream
-    ENTER   48
-    SLOT_LOOKUP ST_STREAM_OFF, S_SIZE
-    LEAVE   48
+    SLOT_POINTER_BODY ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION libp2p_stream
 
 /* libp2p_peer(handle) -> the peer slot of a connected peer, or 0. */

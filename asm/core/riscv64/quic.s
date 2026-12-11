@@ -580,7 +580,7 @@ LOCAL_FUNCTION libp2p_q_opened
     ld      s3, QUIC_ACT_STREAM(s1)
     ld      a0, QUIC_ACT_S_TAG(s1)
     beqz    a0, 1f
-    call    libp2p_stream
+    LIVE_SLOT_LOOKUP libp2p_stream, 112
     mv      s2, a0
     beqz    s2, 7f
     ld      t0, S_ID(s2)

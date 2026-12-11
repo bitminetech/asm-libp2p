@@ -1149,23 +1149,27 @@ libp2p_conn(state, handle, offset) -> status
 
 ## Function `libp2p_stream`
 
-Finds the stream of a handle.
+Finds the live stream of a handle. See the [stream lookup model](../models/stream.md).
 
 ### Signature
 
 ```
-libp2p_stream(handle) -> stream
+libp2p_stream(state, handle, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: a handle ([`Handle`](#type-handle)) |
+| `state` | input | Pointer to the initialized, aligned [State](#type-state) allocation |
+| `handle` | input | Pointer to a separate aligned little-endian u64 [Handle](#type-handle) |
+| `offset` | output | Pointer to a separate aligned little-endian u64 |
 
 ### Function does
 
-- Gives the live [`Stream`](streams.md#type-stream) slot of the handle, or 0.
+- Writes the offset in State of the indexed live [Stream](streams.md#type-stream) with the requested generation.
+- Writes zero when the index is out of bounds, the generation differs, or the slot is free.
+- Returns status zero and preserves State and the input word.
 
 ### Function never
 
@@ -1173,14 +1177,14 @@ libp2p_stream(handle) -> stream
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Uses 56 bytes of local stack on x86-64, plus two eight-byte return addresses, 48 bytes on ARM64 and 32 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `handle`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state, handle, offset`.
 
 ## Function `libp2p_peer`
 

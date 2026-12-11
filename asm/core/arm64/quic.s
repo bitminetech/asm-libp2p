@@ -575,7 +575,7 @@ LOCAL_FUNCTION libp2p_q_opened
     ldr     x21, [x19, #QUIC_ACT_STREAM]
     ldr     x0, [x19, #QUIC_ACT_S_TAG]
     cbz     x0, 1f
-    bl      libp2p_stream
+    LIVE_SLOT_LOOKUP libp2p_stream, 96
     mov     x20, x0
     cbz     x20, 7f
     ldr     x9, [x20, #S_ID]

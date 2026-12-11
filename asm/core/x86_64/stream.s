@@ -934,8 +934,8 @@ END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */
 LOCAL_FUNCTION libp2p_app_stream
-    FRAME
-    call    libp2p_stream
+    ENTER   16
+    LIVE_SLOT_LOOKUP libp2p_stream, 40
     test    %rax, %rax
     jz      9f
     cmpq    $SK_APP, S_KIND(%rax)
@@ -943,7 +943,7 @@ LOCAL_FUNCTION libp2p_app_stream
     testq   $SF_REPORTED, S_FLAGS(%rax)
     jnz     9f
 8:  xor     %eax, %eax
-9:  UNFRAME
+9:  LEAVE   16
 END_FUNCTION libp2p_app_stream
 
 /*

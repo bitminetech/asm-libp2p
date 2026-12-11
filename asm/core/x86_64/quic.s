@@ -563,7 +563,7 @@ LOCAL_FUNCTION libp2p_q_opened
     mov     QUIC_ACT_S_TAG(%rbx), %rdi
     test    %rdi, %rdi
     jz      1f
-    call    libp2p_stream
+    LIVE_SLOT_LOOKUP libp2p_stream, 32
     mov     %rax, %rbp
     test    %rbp, %rbp
     jz      7f

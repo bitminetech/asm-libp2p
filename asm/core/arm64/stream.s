@@ -929,8 +929,8 @@ END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */
 LOCAL_FUNCTION libp2p_app_stream
-    ENTER   0
-    bl      libp2p_stream
+    ENTER   16
+    LIVE_SLOT_LOOKUP libp2p_stream, 96
     cbz     x0, 9f
     ldr     x9, [x0, #S_KIND]
     cmp     x9, #SK_APP
@@ -939,7 +939,7 @@ LOCAL_FUNCTION libp2p_app_stream
     tst     x9, #SF_REPORTED
     b.ne    9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_app_stream
 
 /*
