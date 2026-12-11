@@ -147,7 +147,7 @@ theorem byteGuard (base : Word) (s : State) :
       if s.readReg64 .x3 = 0#64 then s.setPC (s.pc + 20) else s.advancePC := by
   simp [instructions, Program.evalInst, execInstWithSvc, State.readReg]
 
-private theorem subtract (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).1 = a - b := by
+theorem subtract (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).1 = a - b := by
   change (1#65 + ((~~~b).setWidth 65 + a.setWidth 65)).setWidth 64 = _
   rw [BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_add _ _ (by decide)]
   simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65), BitVec.setWidth_eq]
