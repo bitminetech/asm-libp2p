@@ -32,7 +32,11 @@ theorem dispatch {p : Placement} {base job : Address} {s t : Machine} {writes : 
     let u := if n = m then redirect base 4 (sitePC base 20) b
       else put (staged base 4 b) .PC (sequentialTarget base 4)
     Fetched base 2 t a ∧ Fetched base 3 a b ∧ Fetched base 4 b u ∧
-      Frame p writes s u ∧ u.regs.get? .PC = some (if n = m then sitePC base 20 else sitePC base 5) := by
+      Frame p writes s u ∧ u.regs.get? .PC = some (if n = m then sitePC base 20 else sitePC base 5) ∧
+      u.mem = t.mem ∧ u.regs.get? .x2 = t.regs.get? .x2 ∧
+      GPR.descriptor.get u = GPR.descriptor.get t ∧
+      GPR.source.get u = GPR.source.get t ∧ GPR.dest.get u = GPR.dest.get t ∧
+      GPR.count.get u = some n ∧ GPR.destOffset.get u = some m := by
   intro n m a b u
   obtain ⟨loadLeft, frameA⟩ := descriptorFetch frame access JobLoad.leftCount
     (frame.codeAt boundary valid loaded even pc) arg
@@ -68,6 +72,16 @@ theorem dispatch {p : Placement} {base job : Address} {s t : Machine} {writes : 
   have code := frameB'.codeAt boundary valid loaded even pcB
   have prepared := frameB'.stage base 4
   obtain ⟨compressed, _⟩ := boundary.profile _ prepared.stable
+  have unchanged (r : GPR) (fromLeft : r ≠ .count) (fromRight : r ≠ .destOffset) :
+      r.get b = r.get t :=
+    (linearOther fromRight base 3 a m).trans (linearOther fromLeft base 2 t n)
+  have ptrB : b.regs.get? .x2 = t.regs.get? .x2 := by
+    have one (i : Index) (state : Machine) (r : GPR) (value : Address)
+        (other : (.x2 : Register) ≠ r.reg) :
+        (linearState base i state r value).regs.get? .x2 = state.regs.get? .x2 :=
+      (read_put_other _ .PC .x2 _ (by decide)).trans
+        ((read_put_other _ r.reg .x2 _ other).trans (read_put_other _ .nextPC .x2 _ (by decide)))
+    exact (one 3 a .destOffset m (by decide)).trans (one 2 t .count n (by decide))
   refine ⟨loadLeft, checkedRight, ?_⟩
   by_cases same : n = m
   · have taken := code.taken Branch.matching (readStaged GPR.count leftB)
@@ -77,7 +91,17 @@ theorem dispatch {p : Placement} {base job : Address} {s t : Machine} {writes : 
         (Frame.putLocal p writes _ .PC rfl _)
     dsimp only [u]
     rw [if_pos same, if_pos same]
-    exact ⟨taken, final, read_put _ _ _⟩
+    let z := redirect base 4 (sitePC base 20) b
+    have sameReg (r : GPR) : r.get z = r.get b := by
+      simp only [z, redirect, staged, GPR.getPC, GPR.getNext]
+    have ptrZ : z.regs.get? .x2 = b.regs.get? .x2 :=
+      (read_put_other _ .PC .x2 _ (by decide)).trans
+        ((read_put_other _ .nextPC .x2 _ (by decide)).trans (read_put_other _ .nextPC .x2 _ (by decide)))
+    exact ⟨taken, final, read_put _ _ _, rfl, ptrZ.trans ptrB,
+      (sameReg _).trans (unchanged _ (by decide) (by decide)),
+      (sameReg _).trans (unchanged _ (by decide) (by decide)),
+      (sameReg _).trans (unchanged _ (by decide) (by decide)),
+      (sameReg _).trans leftB, (sameReg _).trans rightB⟩
   · have pass := code.fallthrough Branch.matching (readStaged GPR.count leftB)
       (readStaged GPR.destOffset rightB) (sitePC_even even 20) compressed same
     have next : sequentialTarget base 4 = sitePC base 5 := by
@@ -86,7 +110,16 @@ theorem dispatch {p : Placement} {base job : Address} {s t : Machine} {writes : 
       rfl
     dsimp only [u]
     rw [if_neg same, if_neg same]
+    let z := put (staged base 4 b) .PC (sequentialTarget base 4)
+    have sameReg (r : GPR) : r.get z = r.get b := by
+      simp only [z, staged, GPR.getPC, GPR.getNext]
+    have ptrZ : z.regs.get? .x2 = b.regs.get? .x2 :=
+      (read_put_other _ .PC .x2 _ (by decide)).trans (read_put_other _ .nextPC .x2 _ (by decide))
     exact ⟨pass, prepared.trans (Frame.putLocal p writes _ .PC rfl _),
-      (read_put _ _ _).trans (congrArg some next)⟩
+      (read_put _ _ _).trans (congrArg some next), rfl, ptrZ.trans ptrB,
+      (sameReg _).trans (unchanged _ (by decide) (by decide)),
+      (sameReg _).trans (unchanged _ (by decide) (by decide)),
+      (sameReg _).trans (unchanged _ (by decide) (by decide)),
+      (sameReg _).trans leftB, (sameReg _).trans rightB⟩
 
 end Libp2p.ByteComparison.RISCV64
