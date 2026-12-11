@@ -127,11 +127,14 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {entry[0]: i for i, entry in enumerate(listing)}
     expected = {}
     for owner, offset, frame, allocation, slot, setup, result in CALLS[isa]:
-        if target == "macos-x86_64" and owner == "peer_bind":
-            offset = 636
         owner = "libp2p_" + owner
         symbol = linked_address(runner, target, 1, nm, owner)
         start = positions[symbol]
+        if isa == "x86_64" and owner == "libp2p_peer_bind":
+            for delta, encoding in ((0x1F7, "ba10000000"), (0x2CD, "48c1e80a")):
+                instruction = positions.get(symbol + delta)
+                if instruction is None or listing[instruction][1] != encoding:
+                    raise ValueError(f"{runner}: {owner} immediate operand differs at +{delta:#x}")
         call = positions[symbol + offset]
         save = SAVED[isa].split()
         prologue = save + [allocation] if isa == "x86_64" else [allocation] + save

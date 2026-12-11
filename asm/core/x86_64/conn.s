@@ -1199,7 +1199,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     movq    $NONE, P_GS_IN(%rbp)
     lea     P_IP(%rbp), %rdi
     lea     (C_ADDR + LIBP2P_ADDR_IP)(%rbx), %rsi
-    mov     $16, %edx
+    mov     $(16), %edx
     call    libp2p_copy
     mov     (C_ADDR + LIBP2P_ADDR_FAMILY)(%rbx), %rax
     mov     %rax, P_IP_FAMILY(%rbp)
@@ -1234,7 +1234,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     lea     P_ID(%rbp), %rsi
     call    libp2p_copy
     mov     C_FLAGS(%rbx), %rax             /* LIBP2P_QUIC for a QUIC connection */
-    shr     $10, %rax
+    shr     $(10), %rax
     and     $(1), %eax
     mov     %rax, LIBP2P_ACT_PC_TRANSPORT(%r12)
 6:  mov     %rbp, %rdi
