@@ -42,7 +42,7 @@ REGISTRATIONS = (
     ),
     (
         "Handle", "6df601bdf0c7f828f5c063c034d0fd804861c80e",
-        "f1e87d630f698238f0495a5ee7a3774c6fe1a7bc", "ShellAddress",
+        "269acc9f00b2ceaae40dc24fc7f775231e2ab7d0", "ShellAddress",
         ("tests/runner/handle-linux.sh", "tests/runner/handle.c",
          "tests/verify/handle_linked_image.py", "verification/handle/ExportImage.lean",
          "verification/handle/check.py"), (),
