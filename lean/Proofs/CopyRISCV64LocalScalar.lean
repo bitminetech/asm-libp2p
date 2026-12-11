@@ -12,9 +12,11 @@ theorem Context.localImmediate {p : Placement} {base : Address} {s t : Machine}
     (which : Immediate i (.Regidx src.index) (.Regidx dst.index) op) (reg : src.get t = some v) :
     LocalAt p base inputs output i t (linearState base i dst (op v) t) :=
   ⟨immediateFetched (context.codeAt boundary pc) which reg,
-    fun peer safe => immediateFetched ((context.peer peer safe).codeAt boundary
-      (show (applyPeer t peer).regs.get? .PC = _ from pc)) which
-      (show src.get (applyPeer t peer) = _ from reg)⟩
+    fun peers safe => by
+      rw [← linearState_peers]
+      exact immediateFetched ((context.peers peers safe).codeAt boundary
+        (by rwa [applyPeers_regs])) which
+        (by rwa [GPR.getPeers])⟩
 
 theorem Context.localLiteral {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i : Index} (context : Context p base s t)
@@ -23,8 +25,10 @@ theorem Context.localLiteral {p : Placement} {base : Address} {s t : Machine}
     (which : Immediate i (.Regidx 0) (.Regidx dst.index) op) :
     LocalAt p base inputs output i t (linearState base i dst (op 0) t) :=
   ⟨literalFetched (context.codeAt boundary pc) which,
-    fun peer safe => literalFetched ((context.peer peer safe).codeAt boundary
-      (show (applyPeer t peer).regs.get? .PC = _ from pc)) which⟩
+    fun peers safe => by
+      rw [← linearState_peers]
+      exact literalFetched ((context.peers peers safe).codeAt boundary
+        (by rwa [applyPeers_regs])) which⟩
 
 theorem Context.localBinary {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i : Index} (context : Context p base s t)
@@ -34,9 +38,11 @@ theorem Context.localBinary {p : Placement} {base : Address} {s t : Machine}
     (lhs : left.get t = some x) (rhs : right.get t = some y) :
     LocalAt p base inputs output i t (linearState base i dst (op x y) t) :=
   ⟨binaryFetched (context.codeAt boundary pc) which lhs rhs,
-    fun peer safe => binaryFetched ((context.peer peer safe).codeAt boundary
-      (show (applyPeer t peer).regs.get? .PC = _ from pc)) which
-      (show left.get (applyPeer t peer) = _ from lhs) (show right.get (applyPeer t peer) = _ from rhs)⟩
+    fun peers safe => by
+      rw [← linearState_peers]
+      exact binaryFetched ((context.peers peers safe).codeAt boundary
+        (by rwa [applyPeers_regs])) which
+        (by rwa [GPR.getPeers]) (by rwa [GPR.getPeers])⟩
 
 theorem Context.localJump {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i j : Index} (context : Context p base s t)
@@ -48,8 +54,11 @@ theorem Context.localJump {p : Placement} {base : Address} {s t : Machine}
       Fetched base i before (branchState base i j before) :=
     jumpFetched (current.codeAt boundary atPC) which (sitePC_even current.even j)
       (boundary.profile _ (current.stable.put .nextPC _ rfl)).1
-  exact ⟨run context pc, fun peer safe => run (context.peer peer safe)
-    (show (applyPeer t peer).regs.get? .PC = _ from pc)⟩
+  refine ⟨run context pc, fun peers safe => ?_⟩
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs])
+  unfold branchState staged at shifted
+  simp only [put_peers] at shifted
+  exact shifted
 
 theorem Context.localReturn {p : Placement} {base target : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i : Index} (context : Context p base s t)
@@ -63,8 +72,11 @@ theorem Context.localReturn {p : Placement} {base target : Address} {s t : Machi
       Fetched base i before (put (put (staged base i before) .nextPC target) .PC target) := by
     have profile := boundary.profile (staged base i before) (current.stable.put .nextPC (sequentialTarget base i) rfl)
     exact returnFetched (current.codeAt boundary atPC) which known even profile.1 profile.2
-  exact ⟨run context pc link, fun peer safe => run (context.peer peer safe)
-    (show (applyPeer t peer).regs.get? .PC = _ from pc) (show (applyPeer t peer).regs.get? .x1 = _ from link)⟩
+  refine ⟨run context pc link, fun peers safe => ?_⟩
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs]) (by rwa [applyPeers_regs])
+  unfold staged at shifted
+  simp only [put_peers] at shifted
+  exact shifted
 
 theorem Context.localCompare {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i target : Index}
@@ -83,12 +95,11 @@ theorem Context.localCompare {p : Placement} {base : Address} {s t : Machine}
       (boundary.profile (staged base i before) (current.stable.put .nextPC (sequentialTarget base i) rfl)).1
     simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using shifted
   refine ⟨run context pc lhs rhs, ?_⟩
-  intro peer safe
-  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
-    (show left.get (applyPeer t peer) = _ from lhs) (show right.get (applyPeer t peer) = _ from rhs)
-  by_cases test : pred x y
-  · simpa only [testedState, decide_eq_true test, if_true] using shifted
-  · simpa only [testedState, decide_eq_false test, Bool.false_eq_true, if_false] using shifted
+  intro peers safe
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs])
+    (by rwa [GPR.getPeers]) (by rwa [GPR.getPeers])
+  rw [testedState_peers] at shifted
+  exact shifted
 
 theorem Context.localCompareZero {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i target : Index}
@@ -106,12 +117,11 @@ theorem Context.localCompareZero {p : Placement} {base : Address} {s t : Machine
       (boundary.profile (staged base i before) (current.stable.put .nextPC (sequentialTarget base i) rfl)).1
     simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using shifted
   refine ⟨run context pc lhs, ?_⟩
-  intro peer safe
-  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
-    (show left.get (applyPeer t peer) = _ from lhs)
-  by_cases test : pred x 0
-  · simpa only [testedState, decide_eq_true test, if_true] using shifted
-  · simpa only [testedState, decide_eq_false test, Bool.false_eq_true, if_false] using shifted
+  intro peers safe
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs])
+    (by rwa [GPR.getPeers])
+  rw [testedState_peers] at shifted
+  exact shifted
 
 theorem Context.localMoveState {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} (context : Context p base s t)
@@ -127,7 +137,8 @@ theorem Context.localMoveState {p : Placement} {base : Address} {s t : Machine}
     change Fetched base 16 before (linearState base 16 .source (0#64 + value) before) at one
     rw [BitVec.zero_add] at one
     exact one
-  exact ⟨run context pc known, fun peer safe => run (context.peer peer safe)
-    (show (applyPeer t peer).regs.get? .PC = _ from pc) (show GPR.dest.get (applyPeer t peer) = _ from known)⟩
+  refine ⟨run context pc known, fun peers safe => ?_⟩
+  rw [← linearState_peers]
+  exact run (context.peers peers safe) (by rwa [applyPeers_regs]) (by rwa [GPR.getPeers])
 
 end Libp2p.Copy.RISCV64

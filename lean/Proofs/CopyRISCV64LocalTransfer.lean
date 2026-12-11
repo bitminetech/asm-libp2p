@@ -8,8 +8,8 @@ open Libp2p.VarintPut.RISCV64 (patchByte patchWord)
 
 def LocalAt (p : Placement) (base : Address) (inputs : List Region) (output : Region)
     (i : Index) (s t : Machine) : Prop :=
-  Fetched base i s t ∧ ∀ peer : Peer, PeerSafe p base inputs output peer.1 →
-    Fetched base i (applyPeer s peer) (applyPeer t peer)
+  Fetched base i s t ∧ ∀ peers : List Peer, SafeBatch p base inputs output peers →
+    Fetched base i (applyPeers s peers) (applyPeers t peers)
 
 theorem Context.localLoad {p : Placement} {base address ptrValue : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {i : Index} (context : Context p base s t)
@@ -28,11 +28,12 @@ theorem Context.localLoad {p : Placement} {base address ptrValue : Address} {s t
     have ready := current.read boundary (i := i) which.widthCases readable aligned
     exact loadFetched (current.codeAt boundary atPC) which value sum ready.unmasked ready.grant ready.profile aligned
   refine ⟨run context pc reg, ?_⟩
-  intro peer safe
-  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
-    (show ptr.get (applyPeer t peer) = _ from reg)
+  intro peers safe
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs])
+    (by rwa [GPR.getPeers])
   have stableRead := safe.mappedRead (s := t) readable
   rw [stableRead] at shifted
+  rw [linearState_peers] at shifted
   exact shifted
 
 theorem Context.localWordStore {p : Placement} {base dst : Address} {s t : Machine}
@@ -49,15 +50,14 @@ theorem Context.localWordStore {p : Placement} {base dst : Address} {s t : Machi
     wordStoreFetched (current.codeAt boundary atPC) addr input
       (boundary.write _ (current.stable.put .nextPC _ rfl) dst span aligned) aligned
   refine ⟨run context pc address value, ?_⟩
-  intro peer safe
-  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
-    (show GPR.dest.get (applyPeer t peer) = _ from address)
-    (show GPR.value.get (applyPeer t peer) = _ from value)
+  intro peers safe
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs])
+    (by rwa [GPR.getPeers])
+    (by rwa [GPR.getPeers])
   have commute := safe.wordWrite (t := staged base 29 t) boundary word span
-  change Fetched base 29 (applyPeer t peer)
-    (put (patchWord (patchByte (staged base 29 t) peer.1 peer.2) (p.physical dst) word) .PC
-      (sequentialTarget base 29)) at shifted
-  rw [commute] at shifted
+  have stage : staged base 29 (applyPeers t peers) = applyPeers (staged base 29 t) peers :=
+    put_peers _ _ _ _
+  rw [stage, commute, put_peers] at shifted
   exact shifted
 
 theorem Context.localByteStore {p : Placement} {base dst : Address} {s t : Machine}
@@ -74,15 +74,14 @@ theorem Context.localByteStore {p : Placement} {base dst : Address} {s t : Machi
     byteStoreFetched (current.codeAt boundary atPC) addr input
       (boundary.writeByte _ (current.stable.put .nextPC _ rfl) dst inside)
   refine ⟨run context pc address value, ?_⟩
-  intro peer safe
-  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
-    (show GPR.dest.get (applyPeer t peer) = _ from address)
-    (show GPR.value.get (applyPeer t peer) = _ from value)
+  intro peers safe
+  have shifted := run (context.peers peers safe) (by rwa [applyPeers_regs])
+    (by rwa [GPR.getPeers])
+    (by rwa [GPR.getPeers])
   have commute := safe.byteWrite (t := staged base 36 t) (word.truncate 8) inside
-  change Fetched base 36 (applyPeer t peer)
-    (put (patchByte (patchByte (staged base 36 t) peer.1 peer.2) (p.physical dst) (word.truncate 8)) .PC
-      (sequentialTarget base 36)) at shifted
-  rw [commute] at shifted
+  have stage : staged base 36 (applyPeers t peers) = applyPeers (staged base 36 t) peers :=
+    put_peers _ _ _ _
+  rw [stage, commute, put_peers] at shifted
   exact shifted
 
 end Libp2p.Copy.RISCV64
