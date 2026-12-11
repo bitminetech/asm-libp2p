@@ -3245,28 +3245,10 @@ libp2p_list_score(list, index, state, result) -> status
 
 ### ABI
 
-- Role L0. Symbol `libp2p_list_score` is local to the object.
-- The core ABI passes four pointers in the documented argument order and returns the status in the integer return register.
-- Proof `equal` uses the [registered model, reference and expected statements](../models/list-score.md).
-
-## Function does
-
-- Reads the score of the peer.
-
-### Function never
-
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
-
-### ABI
-
 - Role: L0.
 - Symbol: `libp2p_list_score`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the f64 score in d0, xmm0 or fa0.
-- Argument order: `list`, `i`.
+- The core ABI passes four pointers in the documented argument order and returns the status in the integer return register.
+- Proof `equal` uses the [registered model, reference and expected statements](../models/list-score.md).
 
 ## Function `libp2p_list_outbound`
 
@@ -3331,7 +3313,7 @@ libp2p_sort_score(list, count)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
