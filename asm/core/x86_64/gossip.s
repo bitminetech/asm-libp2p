@@ -734,11 +734,9 @@ END_FUNCTION libp2p_mc_sent
 
 /* ---------------------------------------------------------------- Messages waiting for the application */
 
-/* libp2p_pend(handle) -> the pending message of a handle, or 0. */
+/* libp2p_pend(state, handleIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_pend
-    ENTER   48
-    SLOT_LOOKUP ST_PEND_OFF, PD_SIZE
-    LEAVE   48
+    SLOT_POINTER_BODY ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
 END_FUNCTION libp2p_pend
 
 /* libp2p_pend_free(pending): frees its data block (when it still owns one) and the slot. */
