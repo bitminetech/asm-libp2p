@@ -132,6 +132,19 @@ theorem branchFetched {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
   code.ofRetired (retireBranch which code.pc (left.readStaged readLeft) (right.readStaged readRight)
     even compressed)
 
+theorem branchZeroFetched {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
+    {base : Address} {i target : Index} {s : Machine} (code : CodeAt mapping base i s)
+    {left : GPR} {disp : BitVec 13} {pred : Word → Word → Prop} {x : Word}
+    [Decidable (pred x 0)]
+    (which : Branch i disp (.Regidx left.index) (.Regidx 0) target pred)
+    (readLeft : left.get s = some x)
+    (even : Sail.BitVec.access (sitePC base target) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run (staged base i s) = .ok true (staged base i s)) :
+    Fetched base i s (if pred x 0 then
+      put (put (staged base i s) .nextPC (sitePC base target)) .PC (sitePC base target)
+      else put (staged base i s) .PC (sequentialTarget base i)) :=
+  code.ofRetired (retireBranch which code.pc (left.readStaged readLeft) rfl even compressed)
+
 theorem jumpFetched {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
     {base : Address} {i j : Index} {s : Machine} (code : CodeAt mapping base i s) (which : JumpBack i j)
     (even : Sail.BitVec.access (sitePC base j) 0 = 0#1)
