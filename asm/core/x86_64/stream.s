@@ -57,14 +57,35 @@ END_FUNCTION libp2p_stream_at
     add     %r15, %rax
 .endm
 
-/* libp2p_stream_conn(stream) -> its connection slot. A leaf. */
+/* Resolve an initialized stream's owning connection to a State-relative offset. */
 LOCAL_FUNCTION libp2p_stream_conn
     UNWIND_END_PROLOGUE
-    imul    $C_SIZE, S_CONN(%rdi), %rax
-    add     ST_CONN_OFF(%r15), %rax
-    add     %r15, %rax
+    mov     (%rsi), %rax
+    lea     (%rdi, %rax), %rax
+    imul    $C_SIZE, S_CONN(%rax), %rax
+    add     ST_CONN_OFF(%rdi), %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_stream_conn
+
+/* Marshal relative positions in the caller's aligned frame. */
+.macro STREAM_CONNECTION slot
+    sub     %r15, %rdi
+    mov     %rdi, \slot(%rsp)
+    mov     %rsi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_stream_conn
+    mov     (\slot + 8)(%rsp), %rax
+    mov     \slot(%rsp), %rdi
+    lea     (%rdi, %r15), %rdi
+    mov     (\slot + 16)(%rsp), %rsi
+    mov     (\slot + 24)(%rsp), %rdx
+    add     %r15, %rax
+.endm
 
 /* libp2p_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION libp2p_stream_handle
@@ -142,7 +163,7 @@ END_FUNCTION libp2p_stream_new
 LOCAL_FUNCTION libp2p_stream_free
     ENTER   32
     mov     %rdi, %rbx
-    call    libp2p_stream_conn
+    STREAM_CONNECTION 32
     mov     %rax, %rbp
     mov     %rbx, %rdi
     STREAM_INDEX 32
@@ -1048,7 +1069,7 @@ END_FUNCTION libp2p_observed
  * at 80(%rsp).
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   64, 80
+    ENTER   96, 80
     mov     %rdi, %rbx
     lea     32(%rsp), %rdi
     mov     ST_KEY_TYPE(%r15), %rsi
@@ -1059,7 +1080,7 @@ LOCAL_FUNCTION libp2p_identify
     sub     %rcx, %rax
     mov     %rax, %r12
     mov     %rbx, %rdi
-    call    libp2p_stream_conn
+    STREAM_CONNECTION 176
     mov     C_FLAGS(%rax), %rdx
     and     $CF_QUIC, %edx
     mov     %rdx, 112(%rsp)
@@ -1195,5 +1216,5 @@ LOCAL_FUNCTION libp2p_identify
     mov     X24(%rsp), %rsi
     call    libp2p_stream_append
 9:  orq     $SF_FIN, S_FLAGS(%rbx)          /* then FIN */
-    LEAVE   64, 80
+    LEAVE   96, 80
 END_FUNCTION libp2p_identify
