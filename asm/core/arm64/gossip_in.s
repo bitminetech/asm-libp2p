@@ -18,7 +18,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     str     xzr, [x19, #P_DW_HEAD]
     str     xzr, [x19, #P_DW_COUNT]
     PEER_IDX 96
-    bl      libp2p_dw_ring
+    DW_RING 96
     CFG     x9, LIBP2P_CFG_DONTWANT_SLOTS
     mov     x10, #DW_SIZE
     mul     x1, x9, x10
@@ -1137,7 +1137,7 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
     str     x9, [x22, #P_DW_COUNT]
     CFG     x23, LIBP2P_CFG_MAX_IDONTWANT_LENGTH
     mov     x0, x19
-    bl      libp2p_dw_ring
+    DW_RING 96
     mov     x24, x0
 1:  cbz     x23, 9f
     mov     x0, x20

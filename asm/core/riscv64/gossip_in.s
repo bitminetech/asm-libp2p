@@ -18,7 +18,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     sd      zero, P_DW_HEAD(s1)
     sd      zero, P_DW_COUNT(s1)
     PEER_IDX FL
-    call    libp2p_dw_ring
+    DW_RING FL
     CFG     t0, LIBP2P_CFG_DONTWANT_SLOTS
     li      t1, DW_SIZE
     mul     a1, t0, t1
@@ -1131,7 +1131,7 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
     sd      t0, P_DW_COUNT(s4)
     CFG     s5, LIBP2P_CFG_MAX_IDONTWANT_LENGTH
     mv      a0, s1
-    call    libp2p_dw_ring
+    DW_RING FL
     mv      s6, a0
 1:  beqz    s5, 9f
     mv      a0, s2

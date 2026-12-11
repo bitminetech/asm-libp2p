@@ -844,13 +844,27 @@ END_FUNCTION libp2p_promise_drop_peer
 
 /* ---------------------------------------------------------------- IDONTWANT */
 
-/* libp2p_dw_ring(peer index) -> the first entry of the peer's IDONTWANT ring. A leaf. */
+/* Pass the peer index and get a relative ring offset using two local words. */
+.macro DW_RING slot
+    mov     %rdi, \slot(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_dw_ring
+    mov     (\slot + 8)(%rsp), %rax
+    add     %r15, %rax
+.endm
+
+/* libp2p_dw_ring(state, peerIndexIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_dw_ring
     UNWIND_END_PROLOGUE
-    imul    $DW_SIZE, (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %rax
-    imul    %rdi, %rax
-    add     ST_DW_OFF(%r15), %rax
-    add     %r15, %rax
+    mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%rdi), %rax
+    imul    (%rsi), %rax
+    lea     (%rax,%rax,2), %rax
+    shl     $4, %rax
+    add     ST_DW_OFF(%rdi), %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_dw_ring
 
@@ -866,7 +880,7 @@ LOCAL_FUNCTION libp2p_dontwant
     mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %r13
     test    %r13, %r13
     jz      8f
-    call    libp2p_dw_ring
+    DW_RING 32
     mov     %rax, %r12
 1:  cmp     DW_ID_LEN(%r12), %rbp
     jne     2f
