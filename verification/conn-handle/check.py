@@ -39,6 +39,7 @@ BASELINE = (
     "Proofs.HandleARM64Equal", "Proofs.MplexHeaderARM64",
     "Models.HandleX86_64", "Models.HandleRISCV64", "Models.MplexHeaderX86_64",
     "Models.MplexHeaderRISCV64",
+    "Proofs.HandleX86_64Equal", "Proofs.MplexHeaderX86_64Concurrency",
 )
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
