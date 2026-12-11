@@ -217,7 +217,7 @@ REGISTRATIONS = (
     ),
     (
         "NoiseNonce", "af298d1a90b3d1f936d8de8b5979c41f0643478d",
-        "9feee93db4e8c3be1fe34b66b98b924f521b1ce5", None,
+        "20526cb69dfb0ffda0148e1fa80e08bab6b1a7f3", None,
         ("tests/runner/tick_tables.py", "verification/noise-nonce/CheckExpectedImports.lean",
          "verification/noise-nonce/check.py"), (),
     ),
