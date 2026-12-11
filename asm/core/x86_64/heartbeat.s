@@ -92,7 +92,7 @@ END_FUNCTION libp2p_gossip_timers
  * rbx slot or topic index, rbp count, r12 topic, r13 now.
  */
 LOCAL_FUNCTION libp2p_heartbeat
-    ENTER   0
+    ENTER   32
     mov     SC_NOW(%r14), %r13
     call    libp2p_score_all
     TABLE   %rbx, ST_PEER_OFF               /* IHAVE and IDONTWANT counters */
@@ -115,7 +115,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     cmp     PR_DEADLINE(%rbx), %r13
     jb      31f
     movq    $NONE, PR_PEER(%rbx)
-    call    libp2p_peer_at
+    PEER_AT 32
     mov     %rax, %rdi
     mov     $1, %esi
     call    libp2p_behaviour_penalty
@@ -147,7 +147,7 @@ LOCAL_FUNCTION libp2p_heartbeat
 7:  incq    ST_HEARTBEATS(%r15)
     call    libp2p_mc_shift
     call    libp2p_seen_expire
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_heartbeat
 
 /* libp2p_list_score(list, i) -> xmm0 the heartbeat score of the peer at list[i]. A leaf. */
@@ -240,7 +240,7 @@ END_FUNCTION libp2p_add_from_list
  * or peer, X25 a limit.
  */
 LOCAL_FUNCTION libp2p_mesh_maintain
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     call    libp2p_topic_at
     mov     %rax, %rbp
@@ -255,7 +255,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     testq   $PTF_MESH, PT_FLAGS(%rax)
     jz      2f
     mov     X23(%rsp), %rdi
-    call    libp2p_peer_at
+    PEER_AT 32
     mov     %rax, X24(%rsp)
     mov     %rax, %rdi
     call    libp2p_gs_ready
@@ -415,7 +415,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     cmovb   %r13, %rsi
     mov     %rbx, %rdi
     call    libp2p_add_from_list
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mesh_maintain
 
 /*
@@ -480,7 +480,7 @@ END_FUNCTION libp2p_keep_outbound
  * the count, X23 peer then i, X24 places to fill.
  */
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     call    libp2p_topic_at
     mov     %rax, %rbp
@@ -503,7 +503,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     testq   $PTF_FANOUT, PT_FLAGS(%r13)
     jz      3f
     mov     %r12, %rdi
-    call    libp2p_peer_at
+    PEER_AT 32
     mov     %rax, X23(%rsp)
     mov     %rax, %rdi
     call    libp2p_gs_ready
@@ -546,7 +546,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     incq    T_FANOUT(%rbp)
     incq    X23(%rsp)
     jmp     5b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_fanout_maintain
 
 /*
@@ -562,7 +562,7 @@ END_FUNCTION libp2p_fanout_maintain
  * X26 the first window then the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   32
+    ENTER   64
     mov     %rdi, %rbx
     call    libp2p_topic_at
     mov     %rax, %rbp
@@ -684,7 +684,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     X23(%rsp), %rax
     mov     X24(%rsp), %rcx
     movl    (%rcx,%rax,4), %edi
-    call    libp2p_peer_at
+    PEER_AT (32 + 32)
     mov     %rax, %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
@@ -721,11 +721,11 @@ LOCAL_FUNCTION libp2p_emit_gossip
     jae     9f
     mov     X24(%rsp), %rcx
     movl    (%rcx,%rax,4), %edi
-    call    libp2p_peer_at
+    PEER_AT (32 + 32)
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rax, 32
     mov     X23(%rsp), %rcx
     mov     %rax, (%r12,%rcx,8)
     incq    X23(%rsp)
     jmp     8b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_emit_gossip

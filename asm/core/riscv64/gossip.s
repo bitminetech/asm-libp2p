@@ -10,16 +10,31 @@
 
 /* ---------------------------------------------------------------- Tables */
 
-/* libp2p_peer_at(index) -> the peer slot. A leaf. */
+/* Resolve a well-formed peer index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_peer_at
     UNWIND_END_PROLOGUE
-    ld      a1, ST_PEER_OFF(s9)
-    add     a1, s9, a1
-    li      a2, P_SIZE
-    mul     a0, a0, a2
+    ld      a1, 0(a1)
+    ld      a0, ST_PEER_OFF(a0)
+    li      a3, P_SIZE
+    mul     a1, a1, a3
     add     a0, a0, a1
+    sd      a0, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_peer_at
+
+/* Convert only at the caller, using aligned private slots in its fixed frame. */
+.macro PEER_AT slot
+    sd      a0, \slot(sp)
+    sd      a3, (\slot + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 8)
+    call    libp2p_peer_at
+    ld      a0, (\slot + 8)(sp)
+    ld      a3, (\slot + 16)(sp)
+    add     a0, s9, a0
+.endm
 
 /* libp2p_peer_idx(peer) -> its index. A leaf. */
 LOCAL_FUNCTION libp2p_peer_idx
@@ -1237,7 +1252,7 @@ END_FUNCTION libp2p_gs_send_ids
  * s1 pending, s2 list, s3 count, s4 i.
  */
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     CFG     t0, LIBP2P_CFG_IDONTWANT_THRESHOLD
     beqz    t0, 9f
@@ -1269,7 +1284,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     slli    t0, s4, 2
     add     t0, s2, t0
     lwu     a0, 0(t0)
-    call    libp2p_peer_at
+    PEER_AT FL
     ld      t0, P_FLAGS(a0)
     andi    t0, t0, PF_IDONTWANT
     beqz    t0, 2f
@@ -1280,7 +1295,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     call    libp2p_gs_send_ids
 2:  addi    s4, s4, 1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_idontwant
 
 /* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. */

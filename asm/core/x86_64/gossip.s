@@ -10,14 +10,31 @@
 
 /* ---------------------------------------------------------------- Tables */
 
-/* libp2p_peer_at(index) -> the peer slot. A leaf. */
+/* Resolve a well-formed peer index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_peer_at
     UNWIND_END_PROLOGUE
-    imul    $P_SIZE, %rdi, %rax
-    add     ST_PEER_OFF(%r15), %rax
-    add     %r15, %rax
+    imul    $P_SIZE, (%rsi), %rax
+    add     ST_PEER_OFF(%rdi), %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_peer_at
+
+/* Convert only at the caller, using aligned private slots in its fixed frame. */
+.macro PEER_AT slot
+    mov     %rdi, \slot(%rsp)
+    mov     %rsi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_peer_at
+    mov     (\slot + 8)(%rsp), %rax
+    mov     \slot(%rsp), %rdi
+    mov     (\slot + 16)(%rsp), %rsi
+    mov     (\slot + 24)(%rsp), %rdx
+    add     %r15, %rax
+.endm
 
 /* libp2p_peer_idx(peer) -> its index. A leaf. */
 LOCAL_FUNCTION libp2p_peer_idx
@@ -1299,7 +1316,7 @@ END_FUNCTION libp2p_gs_send_ids
  * rbx pending, rbp list, r12 count, r13 i.
  */
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     (ST_CONFIG + LIBP2P_CFG_IDONTWANT_THRESHOLD)(%r15), %rax
     test    %rax, %rax
@@ -1330,7 +1347,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     test    %rax, %rax
     jnz     2f
     movl    (%rbp,%r13,4), %edi
-    call    libp2p_peer_at
+    PEER_AT 32
     testq   $PF_IDONTWANT, P_FLAGS(%rax)
     jz      2f
     mov     %rax, %rdi
@@ -1341,7 +1358,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     call    libp2p_gs_send_ids
 2:  inc     %r13
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_idontwant
 
 /* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. rbx topic, rbp subscribe, r12 peer, r13 left. */

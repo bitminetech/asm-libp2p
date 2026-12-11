@@ -99,10 +99,10 @@ END_FUNCTION libp2p_gossip_peer_down
  * IDONTWANT.
  */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   0
+    ENTER   32
     mv      s4, a0
     ld      a0, S_PEER(s4)
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s1, a0
     ld      t0, P_FLAGS(s1)
     ori     t0, t0, (PF_GOSSIP | PF_HELLO)
@@ -132,7 +132,7 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
 2:  addi    s2, s2, T_SIZE
     addi    s3, s3, -1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gossip_out_ready
 
 /*
@@ -140,17 +140,17 @@ END_FUNCTION libp2p_gossip_out_ready
  * its extensions come with the first RPC on it.
  */
 LOCAL_FUNCTION libp2p_gossip_in_ready
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_stream_index
     mv      s2, a0
     ld      a0, S_PEER(s1)
-    call    libp2p_peer_at
+    PEER_AT FL
     sd      s2, P_GS_IN(a0)
     ld      t0, P_FLAGS(a0)
     andi    t0, t0, ~(PF_EXT_SEEN | PF_EXT_GOT | PF_PARTIAL)
     sd      t0, P_FLAGS(a0)
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_gossip_in_ready
 
 /* ---------------------------------------------------------------- RPC reader */
@@ -248,13 +248,13 @@ END_FUNCTION libp2p_gossip_rx
  * s1 peer index, s2 p, s3 end, s4 peer, s5 result.
  */
 LOCAL_FUNCTION libp2p_rpc_handle
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
     li      s5, 0
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s4, a0
     lwu     t0, P_STATE(s4)
     li      t1, PS_CONNECTED
@@ -297,7 +297,7 @@ LOCAL_FUNCTION libp2p_rpc_handle
     ori     t0, t0, PF_EXT_SEEN
     sd      t0, P_FLAGS(s4)
 9:  mv      a0, s5
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_rpc_handle
 
 /*
@@ -328,7 +328,7 @@ END_FUNCTION libp2p_field_bytes
 
 /* libp2p_peer_topic(peer index, topic, subscribed): PEER_TOPIC for the application. */
 LOCAL_FUNCTION libp2p_peer_topic
-    ENTER   32
+    ENTER   64
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -340,7 +340,7 @@ LOCAL_FUNCTION libp2p_peer_topic
     beqz    a0, 9f
     mv      s4, a0
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT (FL + 32)
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 112
     sd      a0, LIBP2P_ACT_PEER(s4)
     sd      s3, LIBP2P_ACT_PT_SUBSCRIBED(s4)
@@ -349,7 +349,7 @@ LOCAL_FUNCTION libp2p_peer_topic
     addi    a0, s4, LIBP2P_ACT_PT_TOPIC
     addi    a1, s2, T_NAME
     call    libp2p_copy
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_peer_topic
 
 /*
@@ -474,7 +474,7 @@ END_FUNCTION libp2p_rpc_sub
  * s7 its length, s8 1 when a signing field is there.
  */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   48
+    ENTER   80
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -554,7 +554,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, s6, 128
     sd      a0, LIBP2P_ACT_HANDLE(s7)
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT (FL + 48)
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 128
     sd      a0, LIBP2P_ACT_MSG_PEER(s7)
     ld      t0, PD_DATA(s6)
@@ -568,7 +568,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     j       9f
 8:  mv      a0, s6
     call    libp2p_pend_free
-9:  LEAVE   48
+9:  LEAVE   80
 END_FUNCTION libp2p_rpc_msg
 
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
@@ -623,12 +623,12 @@ END_FUNCTION libp2p_rpc_control
  * s1 peer index, s2 p, s3 end, s4 peer, s5 partialMessages.
  */
 LOCAL_FUNCTION libp2p_ctl_extensions
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s4, a0
     ld      t0, P_FLAGS(s4)
     andi    t1, t0, (PF_EXT_SEEN | PF_EXT_GOT)
@@ -655,7 +655,7 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     ld      t0, P_FLAGS(s4)
     ori     t0, t0, PF_PARTIAL
     sd      t0, P_FLAGS(s4)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_ctl_extensions
 
 /*
@@ -672,7 +672,7 @@ END_FUNCTION libp2p_ctl_extensions
  * topic flags.
  */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   80
+    ENTER   112
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -686,7 +686,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
     beqz    t0, 9f
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT (FL + 80)
     ld      t0, P_FLAGS(a0)
     andi    t0, t0, PF_PARTIAL
     beqz    t0, 9f
@@ -754,7 +754,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     beqz    a0, 9f
     mv      s8, a0
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT (FL + 80)
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 160
     sd      a0, LIBP2P_ACT_PM_PEER(s8)
     ld      t0, (FL + 32)(sp)
@@ -783,7 +783,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     call    libp2p_copy
     li      s8, 1
 9:  mv      a0, s8
-    LEAVE   80
+    LEAVE   112
 END_FUNCTION libp2p_rpc_partial
 
 /* libp2p_backoff_secs(ms) -> whole seconds, rounded up. A leaf. */
@@ -800,7 +800,7 @@ END_FUNCTION libp2p_backoff_secs
  * the backoff, and no GRAFT of it before then.
  */
 LOCAL_FUNCTION libp2p_prune_to
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -815,7 +815,7 @@ LOCAL_FUNCTION libp2p_prune_to
     call    libp2p_backoff_secs
     mv      s4, a0
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s5, a0
     mv      a0, s2
     call    libp2p_topic_at
@@ -823,7 +823,7 @@ LOCAL_FUNCTION libp2p_prune_to
     mv      a0, s5
     mv      a2, s4
     call    libp2p_gs_send_prune
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_prune_to
 
 /*
@@ -835,7 +835,7 @@ END_FUNCTION libp2p_prune_to
  * s1 peer index, s2 topic, s3 topic index, s4 entry, s5 now, s6 peer.
  */
 LOCAL_FUNCTION libp2p_ctl_graft
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      a0, a1
     add     a1, a1, a2
@@ -861,7 +861,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     ld      t0, PT_BACKOFF(s4)
     bgeu    s5, t0, 2f
     mv      a0, s1                          # within the backoff
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s6, a0
     li      a1, 1
     call    libp2p_behaviour_penalty
@@ -876,7 +876,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     call    libp2p_behaviour_penalty
     j       8f
 2:  mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s6, a0
     call    libp2p_score
     fmv.d.x ft0, zero
@@ -896,7 +896,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mv      a1, s3
     CFG     a2, LIBP2P_CFG_PRUNE_BACKOFF_MS
     call    libp2p_prune_to
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_ctl_graft
 
 /*
@@ -969,12 +969,12 @@ END_FUNCTION libp2p_ctl_prune
  * s8 topic. Locals: an ID (address, length) at sp + FL.
  */
 LOCAL_FUNCTION libp2p_ctl_ihave
-    ENTER   16
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT (FL + 16)
     mv      s4, a0
     call    libp2p_score
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_GOSSIP_THRESHOLD)(s9)
@@ -1049,7 +1049,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     ld      a2, 8(t0)
     mv      a0, s1
     call    libp2p_promise_add
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION libp2p_ctl_ihave
 
 /*
@@ -1059,12 +1059,12 @@ END_FUNCTION libp2p_ctl_ihave
  * s1 peer index, s2 p, s3 end, s4 peer, s5 entry.
  */
 LOCAL_FUNCTION libp2p_ctl_iwant
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s4, a0
     call    libp2p_score
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_GOSSIP_THRESHOLD)(s9)
@@ -1102,7 +1102,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     ld      a3, MC_DATA_LEN(s5)
     call    libp2p_gs_send_msg
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_ctl_iwant
 
 /*
@@ -1115,14 +1115,14 @@ END_FUNCTION libp2p_ctl_iwant
  * s8 entry.
  */
 LOCAL_FUNCTION libp2p_ctl_idontwant
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
     CFG     s7, LIBP2P_CFG_DONTWANT_SLOTS
     beqz    s7, 9f
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s4, a0
     ld      t0, P_DW_COUNT(s4)
     CFG     t1, LIBP2P_CFG_MAX_IDONTWANT_MESSAGES
@@ -1163,14 +1163,14 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
     mv      a2, a4
     call    libp2p_copy
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_ctl_idontwant
 
 /* ---------------------------------------------------------------- Mesh */
 
 /* libp2p_mesh_add(peer index, topic index): the peer joins our mesh of the topic, with GRAFT. */
 LOCAL_FUNCTION libp2p_mesh_add
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     call    libp2p_pt
@@ -1186,10 +1186,10 @@ LOCAL_FUNCTION libp2p_mesh_add
     addi    t0, t0, 1
     sd      t0, T_MESH(s3)
     mv      a0, s1
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      a1, s3
     call    libp2p_gs_send_graft
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_mesh_add
 
 /* libp2p_mesh_remove(peer index, topic index): the peer leaves our mesh of the topic, with the mesh failure penalty. */
@@ -1224,7 +1224,7 @@ END_FUNCTION libp2p_mesh_remove
 .set CAND_BACKOFF, 0x100
 .set CAND_OUTBOUND, 0x200               /* need: outbound peers only */
 LOCAL_FUNCTION libp2p_candidates
-    ENTER   16
+    ENTER   48
     fsd     fa0, FL(sp)
     mv      s1, a0
     ori     s2, a1, PTF_SUBSCRIBED
@@ -1235,7 +1235,7 @@ LOCAL_FUNCTION libp2p_candidates
 1:  ld      t0, ST_PEER_COUNT(s9)
     bgeu    s4, t0, 9f
     mv      a0, s4
-    call    libp2p_peer_at
+    PEER_AT (FL + 16)
     mv      s7, a0
     call    libp2p_gs_ready
     beqz    a0, 2f
@@ -1270,7 +1270,7 @@ LOCAL_FUNCTION libp2p_candidates
 2:  addi    s4, s4, 1
     j       1b
 9:  mv      a0, s5
-    LEAVE   16
+    LEAVE   48
 END_FUNCTION libp2p_candidates
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
@@ -1499,7 +1499,7 @@ END_FUNCTION libp2p_on_unsubscribe
  * s6 list, s7 count, s8 i.
  */
 LOCAL_FUNCTION libp2p_on_publish
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     li      s5, 0
     addi    a0, s1, LIBP2P_EV_PUB_ID
@@ -1578,7 +1578,7 @@ LOCAL_FUNCTION libp2p_on_publish
     slli    t0, s8, 2
     add     t0, s6, t0
     lwu     a0, 0(t0)
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      a1, s2
     add     a2, s9, s4
     ld      a3, LIBP2P_EV_PUB_DATA_LEN(s1)
@@ -1597,7 +1597,7 @@ LOCAL_FUNCTION libp2p_on_publish
     addi    a1, s1, LIBP2P_EV_PUB_ID
     call    libp2p_copy
     sd      s5, LIBP2P_ACT_PUB_PEERS(s6)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_on_publish
 
 /*
@@ -1723,7 +1723,7 @@ END_FUNCTION libp2p_on_message_id
  * s8 count.
  */
 LOCAL_FUNCTION libp2p_on_validation
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     ld      a0, LIBP2P_EV_HANDLE(s1)
     call    libp2p_pend
@@ -1799,7 +1799,7 @@ LOCAL_FUNCTION libp2p_on_validation
     slli    t0, s6, 2
     add     t0, s7, t0
     lwu     a0, 0(t0)
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      a1, s5
     ld      a2, PD_DATA(s2)
     add     a2, s9, a2
@@ -1824,7 +1824,7 @@ LOCAL_FUNCTION libp2p_on_validation
     sd      t0, SN_STATUS(s3)
 8:  mv      a0, s2
     call    libp2p_pend_free
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_on_validation
 
 /* libp2p_seen_delivered(peer index, seen) -> 1 when the peer is a deliverer of the seen message, else 0. A leaf. */
@@ -1959,7 +1959,7 @@ END_FUNCTION libp2p_sends_partial
  * s7 count, then the action, s8 entry.
  */
 LOCAL_FUNCTION libp2p_on_partial_peers
-    ENTER   32
+    ENTER   64
     mv      s1, a0
     li      s5, 0
     call    libp2p_score_all
@@ -2040,7 +2040,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     slli    t0, s6, 2
     add     t0, s4, t0
     lwu     a0, 0(t0)
-    call    libp2p_peer_at
+    PEER_AT (FL + 32)
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 112
     sd      a0, 0(s8)
     slli    t0, s6, 2
@@ -2052,7 +2052,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     addi    s8, s8, 16
     addi    s6, s6, 1
     j       6b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_on_partial_peers
 
 /*

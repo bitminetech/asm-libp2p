@@ -412,12 +412,12 @@ END_FUNCTION libp2p_decay
  * s1 peer, s2 peer index, s3 topic index, s4 params, s5 entry.
  */
 LOCAL_FUNCTION libp2p_score_decay
-    ENTER   0
+    ENTER   32
     li      s2, 0
 1:  ld      t0, ST_PEER_COUNT(s9)
     bgeu    s2, t0, 9f
     mv      a0, s2
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s1, a0
     lwu     t0, P_STATE(s1)
     beqz    t0, 4f
@@ -451,5 +451,5 @@ LOCAL_FUNCTION libp2p_score_decay
     call    libp2p_decay
 4:  addi    s2, s2, 1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_decay

@@ -394,13 +394,13 @@ END_FUNCTION libp2p_decay
  * x19 peer, x20 peer index, x21 topic index, x22 params, x23 entry.
  */
 LOCAL_FUNCTION libp2p_score_decay
-    ENTER   0
+    ENTER   32
     mov     x20, #0
 1:  ldr     x9, [x27, #ST_PEER_COUNT]
     cmp     x20, x9
     b.hs    9f
     mov     x0, x20
-    bl      libp2p_peer_at
+    PEER_AT 96
     mov     x19, x0
     ldr     w9, [x19, #P_STATE]
     cbz     w9, 4f
@@ -435,5 +435,5 @@ LOCAL_FUNCTION libp2p_score_decay
     bl      libp2p_decay
 4:  add     x20, x20, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_decay
