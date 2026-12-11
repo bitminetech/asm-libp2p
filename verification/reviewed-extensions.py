@@ -166,6 +166,13 @@ REGISTRATIONS = (
          "tests/verify/room_linked_image.py", "verification/room/ExportImage.lean",
          "verification/room/check.py"), (),
     ),
+    (
+        "ConnLive", "9fb326b3075055e5044584d7dbda5db12bde5c41",
+        "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9", "Conn",
+        ("tests/runner/conn-live-vectors.sh", "tests/runner/conn-live.c",
+         "tests/verify/conn_live_linked_image.py", "verification/conn-live/ExportImage.lean",
+         "verification/conn-live/check.py"), (),
+    ),
 )
 
 
@@ -182,7 +189,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("WakeAt", "ConnHandle", "ByteEquality", "Zero") and (
+        if leaf in ("WakeAt", "Room", "ByteEquality", "Zero") and (
+                repo / "lean/Reference/ConnLive.lean").is_file():
+            # ConnLive moves only the drain edges and adds a disjoint proof closure.
+            relocated = {
+                "WakeAt": "tests/verify/wake_at_linked_image.py",
+                "Room": "tests/verify/room_linked_image.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+                "Zero": "verification/zero/check.py",
+            }[leaf]
+            archive = ("10c366787404a4a3a4e6dfa28c7a6b09a43bdbf2"
+                       if leaf in ("WakeAt", "Room")
+                       else "33283f372e59d5f61e70e541f662666afe5f32ca")
+            unchanged(repo, archive, revision, [relocated])
+        elif leaf in ("WakeAt", "ConnHandle", "ByteEquality", "Zero") and (
                 repo / "lean/Reference/Room.lean").is_file():
             # Room appends separate output slots to its five callers. Pin
             # previous moved edges and exclude Room from both old proof graphs.
