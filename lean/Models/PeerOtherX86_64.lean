@@ -6,6 +6,8 @@ namespace Libp2p.PeerOther.X86_64
 open X86
 
 
+def backDelta : Val := -37#64
+
 def sites : List (List UInt8 × Instr) :=
   [([0x48, 0x8b, 0x87, 0x10, 5, 0, 0], ⟨.mov .q (.reg .rax) (.mem {base := some .rdi, disp := 1296}), 7⟩),
    ([0x48, 0x8b, 0x8f, 0x18, 5, 0, 0], ⟨.mov .q (.reg .rcx) (.mem {base := some .rdi, disp := 1304}), 7⟩),
@@ -22,7 +24,7 @@ def sites : List (List UInt8 × Instr) :=
    ([0xeb, 13], ⟨.jmp (.rel 13), 2⟩),
    ([0x48, 5, 0x90, 6, 0, 0], ⟨.bin .add .q (.reg .rax) (.imm 1680), 6⟩),
    ([0x48, 0xff, 0xc9], ⟨.un .dec .q (.reg .rcx), 3⟩),
-   ([0xeb, 0xdb], ⟨.jmp (.rel (-37)), 2⟩),
+   ([0xeb, 0xdb], ⟨.jmp (.rel backDelta), 2⟩),
    ([0x31, 0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
    ([0x48, 0x89, 2], ⟨.mov .q (.mem {base := some .rdx}) (.reg .rax), 3⟩),
    ([0x31, 0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
