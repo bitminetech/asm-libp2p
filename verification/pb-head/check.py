@@ -18,6 +18,7 @@ PB_VARINT = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
 CHECKED_MPLEX = "3bcea042b5190e74d13bbb551053438ac692067f"
 INTEGRATED_BASE = "7d82aa64afe4096edd095327e30b57a0fec2cd22"
+PB_VARINT_PLACEMENT_SHA256 = "290efeaa69fad8031e2166431b86601cc7789fe93a4035bc881f136e03b46a7c"
 PB_VARINT_COMPAT_SHA256 = "733bd7af70b69471fa2083074c97b18e5eae2098857ceb113bf9efe76340f9a7"
 PB_VARINT_POLL_EVENTS_SHA256 = "a05462679093a31dd3b2668f4092878a3aeb1bd88a4f8751858319f6aa3261f0"
 PB_VARINT_PB_SIZE_SHA256 = "a5ad183e4503a1ccea8a3d7a21eb4ecba1918db52014c85b6334bc1009052fac"
@@ -39,6 +40,7 @@ PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 EXTENSIONS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "verification/reviewed-extensions.py"))
+PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / MPLEX / "reviewed-placement.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"PBHead{isa}Equal" for isa in ARCHITECTURES)
 EXPECTED_IMPORT_AUDIT = r"""
@@ -152,6 +154,7 @@ def poll_events_exclusions(repo, revision):
     return [*(f":(exclude){path}" for path in files), *EXTENSIONS["exclusions"](repo, revision, registered)]
 
 
+
 def validate(args):
     for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
         SHARED["check_revision"](repo, revision)
@@ -168,8 +171,9 @@ def validate(args):
     allowed = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
     SHARED["unchanged"](args.candidate, args.revision, args.commit,
                         fixed + allowed + [f":(exclude){HERE / 'check.py'}"])
+    placement_files = PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, CHECKED_MPLEX, args.revision, [
-        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX),
+        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX), *placement_files,
     ])
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision, [
         "lean", str(MPLEX), str(PB_VARINT), "tests/verification",
@@ -177,11 +181,13 @@ def validate(args):
         f":(exclude){PB_VARINT / 'check.py'}",
         ":(exclude)lean/Models/PBHead.lean", ":(exclude)lean/Reference/PBHead.lean",
         *(f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS), *allowed,
-        *poll_events_exclusions(args.trusted, args.revision),
+        *poll_events_exclusions(args.trusted, args.revision), *placement_files,
     ])
     prior_checker = args.trusted / PB_VARINT / "check.py"
     approved_checker = PB_VARINT_COMPAT_SHA256
-    if any((args.trusted / f"lean/Reference/{leaf}.lean").is_file() for leaf, *_ in EXTENSIONS["REGISTRATIONS"]):
+    if placement_files:
+        approved_checker = PB_VARINT_PLACEMENT_SHA256
+    elif any((args.trusted / f"lean/Reference/{leaf}.lean").is_file() for leaf, *_ in EXTENSIONS["REGISTRATIONS"]):
         approved_checker = PB_VARINT_EXTENSIONS_SHA256
     elif (args.trusted / "lean/Reference/ShellRoom.lean").is_file():
         approved_checker = PB_VARINT_SHELL_ROOM_SHA256

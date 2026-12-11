@@ -24,6 +24,7 @@ PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 EXTENSIONS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "verification/reviewed-extensions.py"))
+PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / MPLEX / "reviewed-placement.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"VarintGet{isa}Equal" for isa in ARCHITECTURES)
 EXPECTED_IMPORT_AUDIT = r"""
@@ -80,6 +81,7 @@ def run(command, **kwargs):
     subprocess.run(command, check=True, **kwargs)
 
 
+
 def validate(args):
     for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
         SHARED["check_revision"](repo, revision)
@@ -104,8 +106,9 @@ def validate(args):
     exclusions = [f":(exclude){path}" for path in (*reviewed, *PRIOR_REPLAY_CHECKERS)]
     original_lake = SHARED["git"](args.trusted, "show", f"{INTEGRATED_BASE}:lakefile.toml")
     extensions = EXTENSIONS["exclusions"](args.trusted, args.revision, original_lake)
+    placement_files = PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision,
-                        fixed + exclusions + allowed + extensions +
+                        fixed + exclusions + allowed + extensions + placement_files +
                         [":(exclude)verification/varint-get", f':(exclude){EXTENSIONS["CHECKER"]}'])
     for name in PROVIDERS:
         path = f"lean/Proofs/{name}.lean"

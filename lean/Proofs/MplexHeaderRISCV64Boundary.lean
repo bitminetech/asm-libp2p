@@ -3,6 +3,8 @@ import Proofs.VarintPutRISCV64Output
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine DecodeProfile address_offset)
@@ -19,9 +21,11 @@ structure Stable (p : Placement) (s t : Machine) : Prop where
   choices : t.choiceState = s.choiceState
   ram : RAMFrame p.ordinary s t
 
+omit placement in
 theorem Stable.refl (p : Placement) (s : Machine) : Stable p s s :=
   ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, RAMFrame.refl _ _⟩
 
+omit placement in
 theorem Stable.trans {p : Placement} {s t u : Machine} (first : Stable p s t) (second : Stable p t u) :
     Stable p s u :=
   ⟨fun r keep => (second.registers r keep).trans (first.registers r keep),
@@ -29,15 +33,18 @@ theorem Stable.trans {p : Placement} {s t u : Machine} (first : Stable p s t) (s
     second.cycles.trans first.cycles, second.choices.trans first.choices,
     first.ram.trans second.ram⟩
 
+omit placement in
 private theorem volatile_le {r : Register} (h : mutable r = false) :
     VarintPut.RISCV64.volatile r = false := by
   cases r <;> simp_all [mutable, VarintPut.RISCV64.volatile]
 
+omit placement in
 theorem Stable.fromWriter {p : Placement} {s t : Machine} (writer : VarintPut.RISCV64.Stable p s t) :
     Stable p s t :=
   ⟨fun r h => writer.1.registers r (volatile_le h), writer.1.tags, writer.1.effects,
     writer.1.cycles, writer.1.choices, writer.2⟩
 
+omit placement in
 theorem Stable.put {p : Placement} {s t : Machine} (stable : Stable p s t)
     (r : Register) (value : RegisterType r) (permitted : mutable r = true) :
     Stable p s (put t r value) := by
@@ -48,11 +55,13 @@ theorem Stable.put {p : Placement} {s t : Machine} (stable : Stable p s t)
   subst q
   simp [permitted] at unchanged
 
+omit placement in
 theorem Stable.patch {p : Placement} {s t : Machine} (stable : Stable p s t)
     (physical : Address) (value : BitVec 8) (ordinary : p.ordinary physical) :
     Stable p s (VarintPut.RISCV64.patchByte t physical value) :=
   stable.trans ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, RAMFrame.insert ordinary value⟩
 
+omit placement in
 theorem Stable.patchWord {p : Placement} {s t : Machine} (stable : Stable p s t)
     (physical value : Address) (ordinary : ∀ i < 8, p.ordinary (physical + BitVec.ofNat 64 i)) :
     Stable p s (VarintPut.RISCV64.patchWord t physical value) := by
@@ -229,6 +238,7 @@ theorem Boundary.stackLoad {p : Placement} {s t : Machine} {base sp address : Ad
   exact ⟨ready.load_stack dst imm _ instruction read (write _) (next _),
     ((prior.put reg _ permitted).put .PC _ rfl)⟩
 
+omit placement in
 theorem mapped_equal {v w : LinuxMapping} {a : Address} (n : Nat)
     (same : ∀ i < n, v.byteAt (a + BitVec.ofNat 64 i) = w.byteAt (a + BitVec.ofNat 64 i)) :
     mappedBytes v a n = mappedBytes w a n := by
@@ -247,6 +257,7 @@ theorem mapped_equal {v w : LinuxMapping} {a : Address} (n : Nat)
         have eq := same (i + 1) (by omega)
         simpa [BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (1#64)] using eq
 
+omit placement in
 theorem mapped_saved_word (p : Placement) (s : Machine) (address value : Address)
     (contiguous : ∀ i < 8, p.physical (address + BitVec.ofNat 64 i) =
       p.physical address + BitVec.ofNat 64 i) :
@@ -274,6 +285,7 @@ theorem mapped_saved_word (p : Placement) (s : Machine) (address value : Address
     BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 16 = 8 + 8),
     BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 8 = 0 + 8), BitVec.extractLsb'_eq_self]
 
+omit placement in
 theorem mapped_outside_word (p : Placement) (s : Machine) (physical value address : Address)
     (apart : ∀ i < 8, ∀ j < 8, p.physical (address + BitVec.ofNat 64 i) ≠
       physical + BitVec.ofNat 64 j) :
@@ -284,6 +296,7 @@ theorem mapped_outside_word (p : Placement) (s : Machine) (physical value addres
   exact VarintPut.RISCV64.patchWord_view_outside p s physical value _ (fun j hj => (apart i hi j hj).symm)
 
 open VarintPut.RISCV64 in
+omit placement in
 theorem restrict_writer_output {p : Placement} {s : Libp2p.VarintLength.RISCV64.Machine} {base input out target : Address}
     {inputs : List Region} {whole part : Region}
     (e : VarintPut.RISCV64.Entry p s base input out target inputs whole)
@@ -307,6 +320,7 @@ theorem restrict_writer_output {p : Placement} {s : Libp2p.VarintLength.RISCV64.
   exact { e with boundary := subBoundary, outputLoan := loan }
 
 open VarintPut.RISCV64 in
+omit placement in
 theorem widen_writer_frame {p : Placement} {s t : Libp2p.VarintLength.RISCV64.Machine} {whole part : Region}
     (frame : Frame p part s t) (subset : ∀ a, part.Contains a → whole.Contains a) :
     Frame p whole s t :=

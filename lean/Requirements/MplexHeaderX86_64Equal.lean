@@ -4,6 +4,8 @@ import Requirements.VarintPutX86_64
 
 namespace Libp2p.MplexHeader.X86_64
 
+variable [placement : Placement]
+
 open X86 Discv5.Baseline
 open Libp2p.VarintPut.X86_64 (applyStateWrites Observation)
 
@@ -60,7 +62,7 @@ def TimingClaim : Prop := instructions.all timingSafe = true ∧
 def EffectsClaim : Prop := ∀ base s, Entry base s →
   ∃ u, Retires base s (publicTrace base s) u ∧ VarintPut.X86_64.ambient u = VarintPut.X86_64.ambient s
 
-def requirements : Requirements where
+def placedRequirements : Requirements where
   image := image
   reference := ReferenceClaim
   abi := ABIClaim
@@ -71,5 +73,9 @@ def requirements : Requirements where
   disclosure := DisclosureClaim
   timing := TimingClaim
   effects := EffectsClaim
+
+def requirements : Requirements := @placedRequirements fixedPlacement
+
+def PlacementClaim : Prop := ∀ p : Placement, Equal (@placedRequirements p)
 
 end Libp2p.MplexHeader.X86_64

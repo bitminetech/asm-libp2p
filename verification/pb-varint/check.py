@@ -33,6 +33,7 @@ PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 EXTENSIONS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "verification/reviewed-extensions.py"))
+PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / MPLEX / "reviewed-placement.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"PBVarint{isa}Equal" for isa in ARCHITECTURES)
 # Later type-2 header modules do not supply any earlier theorem or model.
@@ -156,6 +157,7 @@ def poll_events_exclusions(repo, revision):
     return [*(f":(exclude){path}" for path in files), *EXTENSIONS["exclusions"](repo, revision, registered)]
 
 
+
 def validate(args):
     for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
         SHARED["check_revision"](repo, revision)
@@ -172,8 +174,9 @@ def validate(args):
     allowed = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
     SHARED["unchanged"](args.candidate, args.revision, args.commit,
                         fixed + allowed + [f":(exclude){HERE / 'check.py'}"])
+    placement_files = PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, CHECKED_MPLEX, args.revision, [
-        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX),
+        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX), *placement_files,
     ])
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision, [
         "lean", "verification/mplex-header", "tests/verification",
@@ -181,7 +184,7 @@ def validate(args):
         ":(exclude)lean/Models/PBVarint.lean", ":(exclude)lean/Reference/PBVarint.lean",
         *(f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS), *allowed,
         *(f":(exclude){path}" for path in LENGTH_HEADER_ADDITIONS),
-        *poll_events_exclusions(args.trusted, args.revision),
+        *poll_events_exclusions(args.trusted, args.revision), *placement_files,
     ])
     SHARED["unchanged"](args.trusted, VERIFIED_PBVARINT, args.revision, [
         ":(glob)lean/*/PBVarint*.lean", str(HERE),

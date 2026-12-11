@@ -2,6 +2,8 @@ import Proofs.MplexHeaderRISCV64Boundary
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine address_offset region_contains_offset)
@@ -55,30 +57,36 @@ structure Entry (p : Placement) (s : Machine) (base input out sp target : Addres
   secondOutside : ∀ site ∈ VarintPut.RISCV64.sites,
     writer base + BitVec.ofNat 64 site.offset ≠ sequential base 9
 
+omit placement in
 theorem read_link (s : Machine) (target : Address) (link : s.regs.get? .x1 = some target) :
     (rX_bits (.Regidx 1)).run s = .ok target s := by
   simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x1 target link]
 
+omit placement in
 theorem read_input (s : Machine) (input : Address) (pointer : s.regs.get? .x10 = some input) :
     (rX_bits (.Regidx 10)).run s = .ok input s := by
   simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 input pointer]
 
+omit placement in
 theorem read_output (s : Machine) (out : Address) (pointer : s.regs.get? .x11 = some out) :
     (rX_bits (.Regidx 11)).run s = .ok out s := by
   simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 out pointer]
 
+omit placement in
 theorem inside_region {r : Region} (valid : r.Valid) {offset width : Nat}
     (bound : offset + width ≤ r.size) : Span r (r.base + BitVec.ofNat 64 offset) width := by
   intro i hi
   rw [address_offset]
   exact region_contains_offset r valid _ (by omega)
 
+omit placement in
 theorem stack_alignment {sp : Address} (aligned : sp.toNat % 16 = 0) :
     (privateStack sp).toNat % 16 = 0 := by
   rw [privateStack, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 16 ∣ 2^64)]
   change (sp.toNat + 18446744073709551584) % 16 = 0
   omega
 
+omit placement in
 theorem aligned_stack_lane {sp : Address} (aligned : sp.toNat % 16 = 0)
     (offset : Nat) (multiple : offset % 8 = 0) :
     (privateStack sp + BitVec.ofNat 64 offset).toNat % 8 = 0 := by
@@ -87,6 +95,7 @@ theorem aligned_stack_lane {sp : Address} (aligned : sp.toNat % 16 = 0)
   rw [Nat.add_mod, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), multiple, Nat.add_zero, Nat.mod_mod]
   omega
 
+omit placement in
 theorem stack_word {sp : Address} (valid : (stackRegion sp).Valid) {offset : Nat}
     (within : offset + 8 ≤ 32) :
     Span (stackRegion sp) (privateStack sp + BitVec.ofNat 64 offset) 8 :=
@@ -149,7 +158,10 @@ theorem saveWord_view {p : Placement} {s t : Machine} {base sp addr : Address}
     (p.view (saveWord p base i t addr value)).byteAt query = (p.view t).byteAt query :=
   stackPatch_preserves (t := t) boundary loan value query separate
 
-theorem wrapper_extent : image.length ≤ executableExtent := by decide +kernel
+theorem wrapper_extent : image.length ≤ executableExtent := by
+  rw [image_length]
+  decide +kernel
+omit placement in
 private theorem writer_extent : VarintPut.RISCV64.imageBytes.length ≤ VarintPut.RISCV64.executableExtent :=
   by decide +kernel
 
@@ -228,9 +240,11 @@ theorem next_site (base : Address) (index : Fin 12) :
     sequential base ⟨index.val, by omega⟩ = sitePC base ⟨index.val + 1, by omega⟩ := by
   have steps : (siteAt ⟨index.val, by omega⟩).offset +
       (siteAt ⟨index.val, by omega⟩).encoding.width = (siteAt ⟨index.val + 1, by omega⟩).offset :=
-    (show ∀ i : Fin 12, (siteAt ⟨i.val, by omega⟩).offset +
-      (siteAt ⟨i.val, by omega⟩).encoding.width = (siteAt ⟨i.val + 1, by omega⟩).offset
-      by decide +kernel) index
+    by
+      have positions : index.val = 0 ∨ index.val = 1 ∨ index.val = 2 ∨ index.val = 3 ∨
+          index.val = 4 ∨ index.val = 5 ∨ index.val = 6 ∨ index.val = 7 ∨ index.val = 8 ∨
+          index.val = 9 ∨ index.val = 10 ∨ index.val = 11 := by omega
+      rcases positions with h | h | h | h | h | h | h | h | h | h | h | h <;> simp only [h] <;> rfl
   unfold sequential sitePC
   rw [address_offset, steps]
 
@@ -347,15 +361,18 @@ def Outside (p : Placement) (s t : Machine) (loans : List Region) : Prop :=
   ∀ a, (∀ r ∈ loans, ¬VarintPut.RISCV64.OutputBacking p r a) →
     t.mem[a.toNat]? = s.mem[a.toNat]?
 
+omit placement in
 theorem Outside.same {p : Placement} {s t : Machine} {loans : List Region} (mem : t.mem = s.mem) :
     Outside p s t loans := by
   intro a _
   rw [mem]
 
+omit placement in
 theorem Outside.trans {p : Placement} {s t u : Machine} {loans : List Region}
     (first : Outside p s t loans) (second : Outside p t u loans) : Outside p s u loans :=
   fun a h => (second a h).trans (first a h)
 
+omit placement in
 theorem Outside.ofWriter {p : Placement} {s t : Machine} {loans : List Region} {output : Region}
     (frame : VarintPut.RISCV64.Frame p output s t) (member : output ∈ loans) : Outside p s t loans :=
   fun a away => frame.outside a (away output member)
@@ -369,6 +386,7 @@ theorem Outside.savedWord {p : Placement} {s t : Machine} {base sp addr : Addres
     addr word loan (b.contiguous addr (.inl loan)) (fun j hj => b.ordinary _ (.inl (loan j hj)))
   exact fun a avoid => patches.outside a (avoid _ member)
 
+omit placement in
 theorem Outside.word_agree {p : Placement} {s t : Machine} {loans : List Region} {addr : Address}
     (frame : Outside p s t loans)
     (apart : ∀ i < 8, ∀ r ∈ loans, ¬VarintPut.RISCV64.OutputBacking p r

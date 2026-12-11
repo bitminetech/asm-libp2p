@@ -4,6 +4,8 @@ import Requirements.VarintPutARM64
 
 namespace Libp2p.MplexHeader.ARM64
 
+variable [placement : Placement]
+
 open Arm64 Discv5.Baseline
 open Libp2p.VarintLength.ARM64 (applyStateWrites)
 
@@ -59,7 +61,7 @@ def TimingClaim : Prop := instructions.all timingSafe = true ∧
 def EffectsClaim : Prop := ∀ base s, Entry base s →
   ∃ u, Retires base s (publicTrace base s) u ∧ noStackAmbient u = noStackAmbient s
 
-def requirements : Requirements where
+def placedRequirements : Requirements where
   image := arm64Image words
   reference := ReferenceClaim
   abi := ABIClaim
@@ -70,5 +72,9 @@ def requirements : Requirements where
   disclosure := DisclosureClaim
   timing := TimingClaim
   effects := EffectsClaim
+
+def requirements : Requirements := @placedRequirements fixedPlacement
+
+def PlacementClaim : Prop := ∀ p : Placement, Equal (@placedRequirements p)
 
 end Libp2p.MplexHeader.ARM64

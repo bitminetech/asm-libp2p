@@ -2,6 +2,8 @@ import Proofs.MplexHeaderRISCV64Concurrency
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine address_offset region_contains_offset)
@@ -59,6 +61,7 @@ theorem prologue {p : Placement} {s : Machine} {base input out sp link : Address
   exact ⟨a, b, c, d, call, e.enter_closed, t1, t2, t3, e.call1_closed sd.stable sd.image pd, stableCall, dImage, saved_preamble (t := a) e, atSP,
     (Outside.same rfl).trans (preamble_frame (t := a) e), wr⟩
 
+omit placement in
 theorem Saved.afterWriter {p : Placement} {call returned : Machine}
     {input out sp link : Address} (saved : Saved p call input out sp link)
     (separate : physicalApart p (stackRegion sp) (outputRegion out))
@@ -90,20 +93,25 @@ theorem Entry.wrapper_afterWriter {p : Placement} {s call returned : Machine}
     exact e.outputCode a inside _ (region_contains_offset _ e.codeValid i
       (by change i < executableExtent; have := wrapper_extent; omega))
 
+omit placement in
 private theorem write_x10 (s : Machine) (v : BitVec 64) :
     (wX_bits (.Regidx 10) v).run s = .ok () (put s .x10 v) := rfl
 
+omit placement in
 private theorem write_x11 (s : Machine) (v : BitVec 64) :
     (wX_bits (.Regidx 11) v).run s = .ok () (put s .x11 v) := rfl
 
+omit placement in
 private theorem write_x1 (s : Machine) (v : BitVec 64) :
     (wX_bits (.Regidx 1) v).run s = .ok () (put s .x1 v) := rfl
 
+omit placement in
 private theorem aligned_advance (a : Address) (n : Nat) (aligned : a.toNat % 8 = 0)
     (multiple : n % 8 = 0) : (a + BitVec.ofNat 64 n).toNat % 8 = 0 := by
   rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), BitVec.toNat_ofNat, Nat.add_mod,
     Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64), aligned, multiple, Nat.zero_add]
 
+omit placement in
 private theorem extent_advance (a : Address) (n width : Nat) (bound : a.toNat + n + width ≤ 2^64)
     (positive : width > 0) : (a + BitVec.ofNat 64 n).toNat + width ≤ 2^64 := by
   rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : n < 2^64),
@@ -289,6 +297,7 @@ theorem epilogue {p : Placement} {s f : Machine} {base input out sp link : Addre
 
 def secondRecord (out : Address) : Region := ⟨out + 24#64, 24⟩
 
+omit placement in
 private theorem second_base (out : Address) (valid : (outputRegion out).Valid) :
     (out + 24#64).toNat = out.toNat + 24 := by
   have h : out.toNat + 48 ≤ 2^64 := valid
@@ -296,6 +305,7 @@ private theorem second_base (out : Address) (valid : (outputRegion out).Valid) :
   change (out.toNat + 24) % 2^64 = _
   exact Nat.mod_eq_of_lt (by omega)
 
+omit placement in
 private theorem second_subset {out : Address} (valid : (outputRegion out).Valid) (a : Address)
     (inside : (secondRecord out).Contains a) : (outputRegion out).Contains a := by
   change (out + 24#64).toNat ≤ a.toNat ∧ a.toNat < (out + 24#64).toNat + 24 at inside
@@ -303,6 +313,7 @@ private theorem second_subset {out : Address} (valid : (outputRegion out).Valid)
   change out.toNat ≤ a.toNat ∧ a.toNat < out.toNat + 48
   omega
 
+omit placement in
 private theorem second_loan {out : Address} (valid : (outputRegion out).Valid) :
     Span (secondRecord out) (out + 24#64) 24 := by
   have h : (secondRecord out).Valid := by
@@ -327,6 +338,7 @@ private theorem earlier_byte {p : Placement} {s : Machine} {base input out sp li
   rw [equal, before, second_base out e.outputValid] at belongs
   omega
 
+omit placement in
 private theorem keep_first_record {p : Placement} {call first second : Machine}
     {input out : Address}
     (output : VarintPut.RISCV64.outputBytes p call first input out)
@@ -341,6 +353,7 @@ private theorem keep_first_record {p : Placement} {call first second : Machine}
     rw [← address_offset out 8 i] at same
     exact same.trans (output.2 i hi)
 
+omit placement in
 private theorem mapped_memory {p : Placement} {s t : Machine} (mem : s.mem = t.mem) :
     p.view s = p.view t := by
   unfold Placement.view
@@ -360,6 +373,7 @@ private theorem input_unchanged {p : Placement} {s t : Machine} {base input out 
   · exact e.stackInput b member _ loc eq
   · exact e.inputOutput _ loc b member eq.symm
 
+omit placement in
 private theorem Outside.addLoan {p : Placement} {s t : Machine} {loans : List Region}
     (f : Outside p s t loans) (r : Region) :
     Outside p s t (loans ++ [r]) :=
@@ -643,6 +657,7 @@ theorem traced_execution {p : Placement} {s : Machine} {base input out sp link :
   · simp only [List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega
 
+omit placement in
 theorem Outside.peers {p : Placement} {s t : Machine} {loans : List Region}
     (frame : Outside p s t loans) (writes : List Peer) :
     Outside p (applyPeerWrites s writes) (applyPeerWrites t writes) loans := by

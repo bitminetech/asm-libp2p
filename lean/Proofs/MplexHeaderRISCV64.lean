@@ -5,12 +5,15 @@ import Proofs.VarintLengthRISCV64RAM
 noncomputable section
 
 namespace Libp2p.MplexHeader.RISCV64
+
+variable [placement : CallPlacement]
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Sail.ConcurrencyInterfaceV1.PreSail
 open Discv5.Baseline (Address)
 open Discv5.RISCV64.LinuxRAM (put LinuxMapping OrdinaryRead mappedBytes)
 open Libp2p.VarintLength.RISCV64 (Encoding Site Machine DecodeProfile executeScalar)
 
+omit placement in
 private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
     ((a >>= k : SailM β).run m) = match a.run m with
     | .ok v m' => (k v).run m'
@@ -18,6 +21,7 @@ private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m 
   simp only [EStateM.run, Bind.bind, EStateM.bind]
   cases a m <;> rfl
 
+omit placement in
 private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machine) :
     ((f <$> a : SailM β).run m) = match a.run m with
     | .ok v m' => .ok (f v) m'
@@ -25,23 +29,95 @@ private theorem run_map {α β : Type} (f : α → β) (a : SailM α) (m : Machi
   simp only [EStateM.run, Functor.map, EStateM.map]
   cases a m <;> rfl
 
+omit placement in
 private theorem run_pure {α : Type} (a : α) (m : Machine) :
     (pure a : SailM α).run m = .ok a m := rfl
 
+omit placement in
 private theorem zca_enabled (m : Machine) (profile : DecodeProfile m) :
     (currentlyEnabled .Ext_Zca).run m = .ok true m := profile.compressed
 
+omit placement in
 private theorem landing_pads_disabled (m : Machine) (profile : DecodeProfile m) :
     (currentlyEnabled .Ext_Zicfilp).run m = .ok false m := profile.noLandingPads
 
+omit placement in
 /-- Scalar relative jumps follow the sign-extended immediate from the current PC. -/
 private theorem run_decode_register (word : BitVec 5) (m : Machine) :
     (encdec_reg_backwards word).run m =
       .ok (.Regidx (Sail.BitVec.extractLsb word 4 0)) m := rfl
 
+omit placement in
 private theorem pause_enabled (m : Machine) :
     (currentlyEnabled .Ext_Zihintpause).run m = .ok true m := by
   simp only [currentlyEnabled, hartSupports, run_pure]
+
+set_option linter.unusedSimpArgs false in
+omit placement in
+private theorem jump_fields (imm : BitVec 20) :
+    Sail.BitVec.extractLsb (jumpWord imm) 6 0 = 0x6f#7 ∧
+    Sail.BitVec.extractLsb (jumpWord imm) 11 7 = 1#5 ∧
+    Sail.BitVec.extractLsb (jumpWord imm) 31 31 = imm.extractLsb' 19 1 ∧
+    Sail.BitVec.extractLsb (jumpWord imm) 30 21 = imm.extractLsb' 0 10 ∧
+    Sail.BitVec.extractLsb (jumpWord imm) 20 20 = imm.extractLsb' 10 1 ∧
+    Sail.BitVec.extractLsb (jumpWord imm) 19 12 = imm.extractLsb' 11 8 := by
+  simp (config := {decide := true}) only [jumpWord, Sail.BitVec.extractLsb, BitVec.extractLsb,
+    BitVec.extractLsb'_append_eq_of_add_le, BitVec.extractLsb'_append_eq_of_le]
+  simp only [Nat.reduceSub, Nat.reduceAdd, BitVec.extractLsb'_eq_self, true_and]
+
+set_option maxRecDepth 1000000 in
+set_option maxHeartbeats 60000000 in
+set_option linter.unusedSimpArgs false in
+omit placement in
+private theorem jump_decode (m : Machine) (imm : BitVec 20)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m) :
+    (encdec_backwards (jumpWord imm)).run m =
+      .ok (.JAL (jumpOffset imm, .Regidx 1)) m := by
+  obtain ⟨opcode, reg, sign, part0, part10, part11⟩ := jump_fields imm
+  have neither : (Sail.BitVec.extractLsb (jumpWord imm) 14 0 ==
+    0b110000000010011#15) = false := by
+    apply beq_eq_false_iff_ne.mpr
+    intro wrong
+    apply (show (0x6f#7) ≠ 0x13#7 by decide)
+    rw [← opcode]
+    simpa only [Sail.BitVec.extractLsb, BitVec.extractLsb,
+      BitVec.extractLsb'_extractLsb'_of_le (by decide : 0 + 7 ≤ 15), Nat.zero_add] using
+      congrArg (fun w : BitVec 15 => w.extractLsb' 0 7) wrong
+  have notHint : (Sail.BitVec.extractLsb (jumpWord imm) 19 0 == 0x00033#20) = false := by
+    apply beq_eq_false_iff_ne.mpr
+    intro wrong
+    apply (show (0x6f#7) ≠ 0x33#7 by decide)
+    rw [← opcode]
+    simpa only [Sail.BitVec.extractLsb, BitVec.extractLsb,
+      BitVec.extractLsb'_extractLsb'_of_le (by decide : 0 + 7 ≤ 20), Nat.zero_add] using
+      congrArg (fun w : BitVec 20 => w.extractLsb' 0 7) wrong
+  have notPause : (jumpWord imm == 0x0100000f#32) = false := by
+    apply beq_eq_false_iff_ne.mpr
+    intro wrong
+    apply (show (0x6f#7) ≠ 0x0f#7 by decide)
+    rw [← opcode]
+    exact congrArg (fun w : BitVec 32 => w.setWidth 7) wrong
+  have immediate : (show BitVec 20 from imm.extractLsb' 19 1 ++ imm.extractLsb' 11 8 ++
+      imm.extractLsb' 10 1 ++ imm.extractLsb' 0 10) = imm := by
+    have hi := BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'
+      (x := imm) (len₂ := 1) (by decide : 19 = 11 + 8)
+    have mid := BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'
+      (x := imm) (len₂ := 9) (by decide : 11 = 10 + 1)
+    have lo := BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'
+      (x := imm) (len₂ := 10) (by decide : 10 = 0 + 10)
+    exact (congrArg (fun x => x ++ imm.extractLsb' 10 1 ++ imm.extractLsb' 0 10) hi).trans
+      ((congrArg (fun x => x ++ imm.extractLsb' 0 10) mid).trans
+        (lo.trans BitVec.extractLsb'_eq_self))
+  unfold encdec_backwards
+  simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, neither, notHint, notPause,
+    landingPads, pause_enabled, opcode, reg, sign, part0, part10, part11,
+    Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  rw [show encdec_reg_backwards_matches 1#5 = true by rfl]
+  simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register,
+    Bool.and_false, ↓reduceIte, Bool.true_and, beq_self_eq_true, Bool.false_eq_true, if_false]
+  change EStateM.Result.ok (instruction.JAL ((imm.extractLsb' 19 1 ++ imm.extractLsb' 11 8 ++
+    imm.extractLsb' 10 1 ++ imm.extractLsb' 0 10) ++ 0#1, .Regidx 1)) m = _
+  exact congrArg (fun x => EStateM.Result.ok (instruction.JAL (x ++ 0#1, .Regidx 1)) m) immediate
 
 set_option maxRecDepth 1000000 in
 set_option maxHeartbeats 60000000 in
@@ -54,10 +130,12 @@ theorem decoded_with_extensions (m : Machine)
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
     simp only [Encoding.decode]
-    first | unfold encdec_compressed_backwards | unfold encdec_backwards
-    simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register,
-      compressed, landingPads, pause_enabled, ↓reduceIte]
-    try rfl
+    first
+    | exact jump_decode m _ landingPads
+    | unfold encdec_compressed_backwards
+      simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register,
+        compressed, landingPads, pause_enabled, ↓reduceIte]
+      try rfl
 
 theorem decoded_at (m : Machine) (profile : DecodeProfile m) {site : Site}
     (member : site ∈ sites) : site.encoding.decode.run m = .ok site.instr m :=
@@ -73,8 +151,9 @@ theorem scalar_at {site : Site} (member : site ∈ sites) :
 theorem linked_site {site : Site} (member : site ∈ sites) :
     (image.drop site.offset).take site.encoding.width = site.encoding.bytes := by
   simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
+omit placement in
 private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
     (h : m.regs.get? r = some v) :
     (LeanRV64D.readReg r).run m = .ok v m := by
@@ -98,9 +177,11 @@ theorem execute_scalar_of_site {site : Site} (member : site ∈ sites) :
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       first | contradiction | rfl
 
+omit placement in
 private theorem read_put (m : Machine) (r : Register) (v : RegisterType r) :
     (put m r v).regs.get? r = some v := Discv5.RISCV64.LinuxRAM.read_put m r v
 
+omit placement in
 private theorem run_tick (s : Machine) (pc : BitVec 64) (known : s.regs.get? .nextPC = some pc) :
     (tick_pc ()).run s = .ok () (put s .PC pc) := by
   simp only [tick_pc, run_bind, run_read _ .nextPC _ known]
@@ -124,6 +205,7 @@ theorem retire_site {s updated : Machine} {site : Site} (member : site ∈ sites
     effect, run_tick _ _ atNext, run_pure]
 
 
+omit placement in
 theorem execute_stack_adjust (s : Machine) (sp : BitVec 64) (imm : BitVec 12)
     (known : s.regs.get? .x2 = some sp) :
     (execute_ITYPE imm (.Regidx 2) (.Regidx 2) .ADDI).run s =
@@ -133,6 +215,7 @@ theorem execute_stack_adjust (s : Machine) (sp : BitVec 64) (imm : BitVec 12)
   simp only [execute_ITYPE, run_bind, read, run_pure]
   rfl
 
+omit placement in
 theorem execute_input_advance (s : Machine) (ptr : BitVec 64)
     (known : s.regs.get? .x10 = some ptr) :
     (execute_ITYPE 8 (.Regidx 10) (.Regidx 10) .ADDI).run s =
@@ -142,6 +225,7 @@ theorem execute_input_advance (s : Machine) (ptr : BitVec 64)
   simp only [execute_ITYPE, run_bind, read, run_pure]
   rfl
 
+omit placement in
 theorem execute_output_advance (s : Machine) (ptr : BitVec 64)
     (known : s.regs.get? .x11 = some ptr) :
     (execute_ITYPE 24 (.Regidx 11) (.Regidx 11) .ADDI).run s =
@@ -151,6 +235,7 @@ theorem execute_output_advance (s : Machine) (ptr : BitVec 64)
   simp only [execute_ITYPE, run_bind, read, run_pure]
   rfl
 
+omit placement in
 private theorem permit_jump (s : Machine) (target : BitVec 64)
     (aligned : Sail.BitVec.access target 0 = 0#1)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
@@ -163,6 +248,7 @@ private theorem permit_jump (s : Machine) (target : BitVec 64)
     ExceptT.run_pure, ExceptT.run_lift, run_map, run_bind, run_pure, next, compressed,
     LeanRV64D.Functions.not, RETIRE_SUCCESS, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
 
+omit placement in
 theorem execute_call (s : Machine) (pc link : BitVec 64) (offset : BitVec 21)
     (atPC : s.regs.get? .PC = some pc) (nextPC : s.regs.get? .nextPC = some link)
     (aligned : Sail.BitVec.access (pc + offset.signExtend 64) 0 = 0#1)
@@ -177,6 +263,7 @@ theorem execute_call (s : Machine) (pc link : BitVec 64) (offset : BitVec 21)
   simp only [execute_JAL, run_bind, next, current, jump, run_pure]
   rfl
 
+omit placement in
 theorem execute_stack_store (s after : Machine) (src : regidx) (imm : BitVec 12)
     (word : BitVec 64) (known : (rX_bits src).run s = .ok word s)
     (write : (vmem_write (.Regidx 2) (imm.signExtend 64) 8 word (.Store .Data) false false false).run s =
@@ -191,6 +278,7 @@ theorem execute_stack_store (s after : Machine) (src : regidx) (imm : BitVec 12)
   erw [low, write]
   rfl
 
+omit placement in
 theorem execute_stack_load (s after : Machine) (dst : regidx) (imm : BitVec 12)
     (word : BitVec 64)
     (read : (vmem_read (.Regidx 2) (imm.signExtend 64) 8 (.Load .Data) false false false).run s =
@@ -208,6 +296,7 @@ theorem execute_stack_load (s after : Machine) (dst : regidx) (imm : BitVec 12)
   rw [extension, write]
   rfl
 
+omit placement in
 theorem stack_read_from_RAM {mapping : LinuxMapping} {s : Machine} {sp offset address : Address}
     (status : BitVec 64) (mode : SATPMode)
     (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
@@ -231,6 +320,7 @@ theorem stack_read_from_RAM {mapping : LinuxMapping} {s : Machine} {sp offset ad
     MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
     pure, EStateM.pure, source, mappedRead]
 
+omit placement in
 theorem stack_write_from_RAM {s : Machine} {sp offset address physical word : Address}
     (ram : Libp2p.VarintLength.RISCV64.OrdinaryWordWrite s address physical) (aligned : address.toNat % 8 = 0)
     (pointer : s.regs.get? .x2 = some sp) (effective : sp + offset = address) :
@@ -246,6 +336,7 @@ theorem stack_write_from_RAM {s : Machine} {sp offset address physical word : Ad
     ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
     Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
 
+omit placement in
 theorem execute_saved_return (s : Machine) (target next : BitVec 64)
     (atLink : s.regs.get? .x1 = some target) (atNext : s.regs.get? .nextPC = some next)
     (aligned : Sail.BitVec.access target 0 = 0#1)
@@ -283,6 +374,7 @@ namespace Writer
 open Libp2p.VarintPut.RISCV64
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
+omit placement in
 theorem deterministic {base stop : Address} {s t u : VarintPut.RISCV64.Machine}
     {sites : List Libp2p.VarintPut.RISCV64.Site}
     (a : FirstReturn base stop s sites t) (b : FirstReturn base stop s sites u) : t = u := by
@@ -298,6 +390,7 @@ theorem deterministic {base stop : Address} {s t u : VarintPut.RISCV64.Machine}
       subst_vars
       exact ih rest
 
+omit placement in
 theorem call (p : Placement) (s : VarintPut.RISCV64.Machine) (base input out target : Address)
     (inputs : List Region) (output : Region) (entry : Entry p s base input out target inputs output) :
     ∃ final, Run p s final base input out target ∧ outputBytes p s final input out ∧

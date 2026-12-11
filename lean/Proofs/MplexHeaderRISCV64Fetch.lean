@@ -5,6 +5,8 @@ noncomputable section
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine Encoding Site DecodeProfile
@@ -17,6 +19,7 @@ private def lowBits : Encoding → BitVec 16
   | .compressed bits => bits
   | .base bits => bits.setWidth 16
 
+omit placement in
 theorem code_span (base : Address) (valid : (⟨base, executableExtent⟩ : Region).Valid)
     (offset width : Nat) (bound : offset + width ≤ executableExtent) :
     Span ⟨base, executableExtent⟩ (base + BitVec.ofNat 64 offset) width := by
@@ -24,26 +27,66 @@ theorem code_span (base : Address) (valid : (⟨base, executableExtent⟩ : Regi
   rw [address_offset]
   exact region_contains_offset _ valid _ (show offset + i < executableExtent by omega)
 
+theorem image_length : image.length = 30 := rfl
+
 theorem site_bounds {site : Site} (listed : site ∈ sites) :
     site.offset + 4 ≤ executableExtent ∧ site.offset % 2 = 0 ∧
       site.offset + 2 ≤ image.length := by
   simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [image_length] <;> decide +kernel
+
+omit placement in
+private theorem word_low (word : BitVec 32) :
+    BitVec.append (word.extractLsb' 8 8) (word.extractLsb' 0 8) = word.setWidth 16 :=
+  BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (x := word) (by decide : 8 = 0 + 8)
+
+omit placement in
+private theorem word_join (word : BitVec 32) :
+    BitVec.append (BitVec.append (word.extractLsb' 24 8) (word.extractLsb' 16 8))
+      (word.setWidth 16) = word := by
+  have high := BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'
+    (x := word) (len₂ := 8) (by decide : 24 = 16 + 8)
+  have full := BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'
+    (x := word) (len₂ := 16) (by decide : 16 = 0 + 16)
+  exact (congrArg (fun x => x ++ word.setWidth 16) high).trans
+    (full.trans BitVec.extractLsb'_eq_self)
+
+private theorem linked_byte {site : Site} (listed : site ∈ sites) (i : Nat)
+    (inside : i < site.encoding.width) :
+    image[site.offset + i]! = site.encoding.bytes[i]! := by
+  simp only [List.getElem!_eq_getElem?_getD]
+  have linked := congrArg (fun (bytes : List (BitVec 8)) => bytes[i]?) (linked_site listed)
+  change ((image.drop site.offset).take site.encoding.width)[i]? = site.encoding.bytes[i]? at linked
+  rw [List.getElem?_take_of_lt inside, List.getElem?_drop] at linked
+  rw [linked]
 
 private theorem lower_linked {site : Site} (listed : site ∈ sites) :
     BitVec.append image[site.offset + 1]! image[site.offset]! = lowBits site.encoding := by
-  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+  have width : 1 < site.encoding.width := by cases site.encoding <;> simp [Encoding.width]
+  rw [linked_byte listed 1 width]
+  conv => lhs; arg 2; rw [← Nat.add_zero site.offset, linked_byte listed 0 (by omega)]
+  cases enc : site.encoding with
+  | compressed bits => exact BitVec.extractLsb'_append_extractLsb' (x := bits)
+  | base bits => exact word_low bits
 
 private theorem upper_linked {site : Site} (listed : site ∈ sites) {word : BitVec 32}
     (baseForm : site.encoding = .base word) :
     site.offset + 4 ≤ image.length ∧
       BitVec.append (BitVec.append image[site.offset + 3]! image[site.offset + 2]!)
         (lowBits site.encoding) = word := by
-  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
-  rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    cases baseForm <;> decide +kernel
+  have width : site.encoding.width = 4 := by simp [baseForm, Encoding.width]
+  refine ⟨?_, ?_⟩
+  · have length : (image.drop site.offset |>.take site.encoding.width).length =
+        site.encoding.bytes.length := congrArg List.length (linked_site listed)
+    simp only [List.length_take, List.length_drop, width] at length
+    have bytes : (Encoding.base word).bytes.length = 4 := rfl
+    rw [baseForm, bytes] at length
+    omega
+  · rw [linked_byte listed 3 (by omega), linked_byte listed 2 (by omega), baseForm]
+    exact word_join word
 
+omit placement in
 private theorem aligned_offset (base : Address) (baseEven : base.toNat % 2 = 0)
     (offset : Nat) (offsetEven : offset % 2 = 0) :
     Sail.BitVec.access (base + BitVec.ofNat 64 offset) 0 = 0#1 := by
@@ -51,6 +94,16 @@ private theorem aligned_offset (base : Address) (baseEven : base.toNat % 2 = 0)
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
   rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), Nat.add_mod,
     Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), baseEven, offsetEven]
+
+omit placement in
+private theorem jal_width (imm : BitVec 20) : isRVC ((jumpWord imm).setWidth 16) = false := by
+  have extract : ((jumpWord imm).setWidth 16).extractLsb' 0 2 = 3#2 := by
+    change ((jumpWord imm).extractLsb' 0 16).extractLsb' 0 2 = 3#2
+    rw [BitVec.extractLsb'_extractLsb'_of_le (by decide : 0 + 2 ≤ 16)]
+    unfold jumpWord
+    exact BitVec.extractLsb'_append_eq_of_add_le (by decide : 0 + 2 ≤ 12)
+  simp only [isRVC, Sail.BitVec.extractLsb, BitVec.extractLsb, extract,
+    beq_self_eq_true, Functions.not, Bool.not_true]
 
 private theorem fetched_width {site : Site} (listed : site ∈ sites) (upper : BitVec 16)
     (word : ∀ bits, site.encoding = .base bits → BitVec.append upper (lowBits site.encoding) = bits) :
@@ -67,12 +120,13 @@ private theorem fetched_width {site : Site} (listed : site ∈ sites) (upper : B
     have kind : isRVC (bits.setWidth 16) = false := by
       simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at listed
       rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        cases shape <;> decide +kernel
+        cases shape <;> exact jal_width _
     have full := word bits shape
     rw [shape] at full
     simp [Encoding.fetchResult, lowBits, kind, lowBits] at full ⊢
     exact full
 
+omit placement in
 private theorem fetch_packet {mapping : LinuxMapping} (s : Machine) (address : Address)
     (half : BitVec 16) (atPC : s.regs.get? .PC = some address)
     (aligned : Sail.BitVec.access address 0 = 0#1)
@@ -210,12 +264,12 @@ theorem call_first_writer {mapping : LinuxMapping} {s : Machine} {base : Address
   have current : (prepare base 4 s).regs.get? .PC = some (sitePC base 4) := by
     rw [prepare, read_put_other _ _ _ _ (by decide)]
     exact ready.pc
-  have destination : sitePC base 4 + (-0x5508#21).signExtend 64 = writer base :=
+  have destination : sitePC base 4 + (jumpOffset firstImm).signExtend 64 = writer base :=
     (call_targets base).1
-  have grant : Sail.BitVec.access (sitePC base 4 + (-0x5508#21).signExtend 64) 0 = 0#1 :=
+  have grant : Sail.BitVec.access (sitePC base 4 + (jumpOffset firstImm).signExtend 64) 0 = 0#1 :=
     destination.symm ▸ aligned
   have effect := execute_call (prepare base 4 s) (sitePC base 4) (sequential base 4)
-    (-0x5508#21) current (read_put _ _ _) grant compressed
+    (jumpOffset firstImm) current (read_put _ _ _) grant compressed
   rw [destination] at effect
   refine ready.retire effect (writer base) ?_
   rw [read_put_other _ _ _ _ (by decide)]
@@ -230,12 +284,12 @@ theorem call_second_writer {mapping : LinuxMapping} {s : Machine} {base : Addres
   have current : (prepare base 9 s).regs.get? .PC = some (sitePC base 9) := by
     rw [prepare, read_put_other _ _ _ _ (by decide)]
     exact ready.pc
-  have destination : sitePC base 9 + (-0x5514#21).signExtend 64 = writer base :=
+  have destination : sitePC base 9 + (jumpOffset secondImm).signExtend 64 = writer base :=
     (call_targets base).2
-  have grant : Sail.BitVec.access (sitePC base 9 + (-0x5514#21).signExtend 64) 0 = 0#1 :=
+  have grant : Sail.BitVec.access (sitePC base 9 + (jumpOffset secondImm).signExtend 64) 0 = 0#1 :=
     destination.symm ▸ aligned
   have effect := execute_call (prepare base 9 s) (sitePC base 9) (sequential base 9)
-    (-0x5514#21) current (read_put _ _ _) grant compressed
+    (jumpOffset secondImm) current (read_put _ _ _) grant compressed
   rw [destination] at effect
   refine ready.retire effect (writer base) ?_
   rw [read_put_other _ _ _ _ (by decide)]
