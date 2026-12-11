@@ -1,4 +1,5 @@
 import Proofs.PeerOtherX86_64Slice
+import Models.PeerOtherX86_64Contract
 
 namespace Libp2p.PeerOther.X86_64
 open X86
@@ -26,23 +27,6 @@ def scanSegment (s : Cpu) : Segment :=
   else if (record s).phase ≠ 6#32 then retry [4, 5, 6, 7, 8, 9]
   else if (record s).peer ≠ s.regs.r8 then retry [4, 5, 6, 7, 8, 9, 10, 11]
   else ⟨[4, 5, 6, 7, 8, 9, 10, 11, 12], false, 39, s.regs.rax, s.regs.rcx⟩
-
-structure Rights where
-  read : Val → Nat → Prop
-  write : Val → Nat → Prop
-  execute : Val → Nat → Prop
-
-def permits (rights : Rights) (s : Cpu) (site : Nat) : Prop :=
-  match site with
-  | 0 => rights.read (s.regs.rdi + 1296) 8
-  | 1 => rights.read (s.regs.rdi + 1304) 8
-  | 2 => rights.read s.regs.rsi 8
-  | 3 => rights.read (s.regs.rsi + 8) 8
-  | 8 => rights.read (s.regs.rdi + s.regs.rax + 4) 4
-  | 10 => rights.read (s.regs.rdi + s.regs.rax + 16) 8
-  | 17 => rights.write s.regs.rdx 8
-  | 19 => rights.read s.regs.rsp 8
-  | _ => True
 
 def Located (rights : Rights) (base : Val) (s : Cpu) : List Nat → Prop
   | [] => True
@@ -89,12 +73,6 @@ theorem slice_roll (s : Cpu) (path : List Nat) (covered : ∀ i ∈ path, 4 ≤ 
     rw [roll, rollSliceWith, ih (stepEffect s i) (fun j h => covered j (by simp [h]))]
     obtain ⟨lo, hi⟩ := covered i (by simp)
     rw [slice_step s i lo hi]
-
-structure Branches (base : Val) : Prop where
-  loop : canonical (base + 21#64) = true
-  advance : canonical (base + 47#64) = true
-  absent : canonical (base + 58#64) = true
-  finish : canonical (base + 60#64) = true
 
 private theorem backOffset : (58#64 + backDelta) = 21#64 := by
   decide +kernel
@@ -157,10 +135,6 @@ theorem segment_effect (base : Val) (s : Cpu) (pc : s.rip = base + 21#64)
     t.regs.rax = part.cursor ∧ t.regs.rcx = part.count ∧
     t.regs.r8 = s.regs.r8 ∧ t.regs.r9 = s.regs.r9 :=
   projected_effect s _ (segment_covered s) (segment_projected base s pc can backDelta backOffset)
-
-def CodeRights (rights : Rights) (base : Val) : Prop :=
-  ∀ i : Fin 20, ∀ j : Fin instructions[i.val]!.len,
-    rights.execute (base + BitVec.ofNat 64 offsets[i.val]! + BitVec.ofNat 64 j.val) 1
 
 private theorem code_right (rights : Rights) (base : Val) (grant : CodeRights rights base)
     (i : Fin 20) :

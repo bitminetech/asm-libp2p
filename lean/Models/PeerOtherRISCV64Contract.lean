@@ -79,4 +79,12 @@ structure Boundary (placement : Placement) (initial : Machine)
   outputReturnApart : ∀ i < 2, ∀ j < 8,
     placement.physical (stop + BitVec.ofNat 64 i) ≠ placement.physical output + BitVec.ofNat 64 j
 
+def entryAt (p : Placement) (s : Machine) (state : Address) (cursor : Nat) : Entry :=
+  ⟨mappedBytes (p.view s) (state + BitVec.ofNat 64 (cursor + 4)) 4,
+   mappedBytes (p.view s) (state + BitVec.ofNat 64 (cursor + 16)) 8⟩
+
+def TableFrom (p : Placement) (s : Machine) (state : Address) (table index : Nat) : List Entry → Prop
+  | [] => True
+  | row :: rest => entryAt p s state (table + index * stride) = row ∧ TableFrom p s state table (index+1) rest
+
 end Libp2p.PeerOther.RISCV64
