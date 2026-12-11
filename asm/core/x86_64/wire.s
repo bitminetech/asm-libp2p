@@ -73,7 +73,7 @@ END_FUNCTION libp2p_varint_len
 
 /* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
 LOCAL_FUNCTION libp2p_pb_bytes
-    ENTER   48
+    ENTER   208
     mov     %rdx, %rbx
     mov     %rcx, %rbp
     shl     $3, %rsi
@@ -85,8 +85,8 @@ LOCAL_FUNCTION libp2p_pb_bytes
     mov     %rax, %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    libp2p_copy
-    LEAVE   48
+    COPY_PACKED (40 + 48)
+    LEAVE   208
 END_FUNCTION libp2p_pb_bytes
 
 /* Declare this sibling before the owning function so COFF names the
@@ -193,7 +193,7 @@ END_FUNCTION libp2p_peer_id
 
 /* libp2p_der_int(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
 LOCAL_FUNCTION libp2p_der_int
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     $32, %r12d
@@ -216,8 +216,8 @@ LOCAL_FUNCTION libp2p_der_int
     inc     %rdi
 3:  mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
-    LEAVE   0
+    COPY_PACKED 40
+    LEAVE   160
 END_FUNCTION libp2p_der_int
 
 /* libp2p_der_encode(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
@@ -245,7 +245,7 @@ END_FUNCTION libp2p_der_encode
  * INTEGER of at most 32 bytes of value.
  */
 LOCAL_FUNCTION libp2p_der_get
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rdx, %rax
     sub     %rsi, %rax
@@ -279,11 +279,11 @@ LOCAL_FUNCTION libp2p_der_get
     add     %rbx, %rdi
     mov     %rbp, %rsi
     mov     %r13, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     %r12, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_der_get
 
 /*
@@ -340,7 +340,7 @@ END_FUNCTION libp2p_der_decode
 .set SS_HASH, 80                        /* 32 bytes */
 .set SS_SIG, 112                        /* 64 bytes */
 LOCAL_FUNCTION libp2p_sign_static
-    ENTER   0, 192
+    ENTER   160, 192
     lea     32(%rsp), %rbx
     movq    $80, SS_MSG(%rbx)
     movq    $LIBP2P_BL_FIXED, (SS_MSG + 8)(%rbx)
@@ -348,11 +348,11 @@ LOCAL_FUNCTION libp2p_sign_static
     lea     (SS_MSG + 24)(%rbx), %rdi
     lea     400b(%rip), %rsi
     mov     $NOISE_SIG_PREFIX, %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + 192)
     mov     %rax, %rdi
     lea     ST_NOISE_PUB(%r15), %rsi
     mov     $32, %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + 192)
     cmpq    $LIBP2P_KEY_ED25519, ST_KEY_TYPE(%r15)
     jne     1f
     lea     ST_PRIVATE_KEY(%r15), %rdi
@@ -390,7 +390,7 @@ LOCAL_FUNCTION libp2p_sign_static
     call    libp2p_pb_bytes
     sub     %rbp, %rax
     mov     %rax, ST_PAYLOAD_LEN(%r15)
-    LEAVE   0, 192
+    LEAVE   160, 192
 END_FUNCTION libp2p_sign_static
 
 /*
@@ -407,7 +407,7 @@ END_FUNCTION libp2p_sign_static
 .set VS_VALID, 176
 .set VS_KEY, 184                        /* 40 bytes */
 LOCAL_FUNCTION libp2p_verify_static
-    ENTER   0, 224
+    ENTER   160, 224
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -420,15 +420,15 @@ LOCAL_FUNCTION libp2p_verify_static
     lea     (32 + VS_MSG + 24)(%rsp), %rdi
     lea     400b(%rip), %rsi
     mov     $NOISE_SIG_PREFIX, %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + 224)
     mov     %rax, %rdi
     mov     X24(%rsp), %rsi
     mov     $32, %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + 224)
     lea     (32 + VS_KEY)(%rsp), %rdi       /* the key, aligned */
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
+    COPY_PACKED (40 + 224)
     cmp     $LIBP2P_KEY_ED25519, %rbx
     jne     1f
     cmp     $32, %r12
@@ -438,7 +438,7 @@ LOCAL_FUNCTION libp2p_verify_static
     lea     (32 + VS_SIG)(%rsp), %rdi
     mov     %r13, %rsi
     mov     $64, %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + 224)
     lea     (32 + VS_KEY)(%rsp), %rdi
     lea     (32 + VS_MSG)(%rsp), %rsi
     lea     (32 + VS_SIG)(%rsp), %rdx
@@ -473,7 +473,7 @@ LOCAL_FUNCTION libp2p_verify_static
     mov     (32 + VS_VALID)(%rsp), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0, 224
+9:  LEAVE   160, 224
 END_FUNCTION libp2p_verify_static
 
 /*

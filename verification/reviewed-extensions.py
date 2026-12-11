@@ -82,6 +82,13 @@ REGISTRATIONS = (
          "tests/verify/topic_idx_linked_image.py", "verification/topic-idx/ExportImage.lean",
          "verification/topic-idx/check.py"), (),
     ),
+    (
+        "Copy", "085624239dbdbc3ca1cb0f25a04d1a986f3399b8",
+        "caa96280784f875806d2ba7f0fa58222cf5a9457", "TopicIdx",
+        ("verification/copy/ExportImage.lean", "verification/copy/check.py",
+         "verification/copy/check-linked.py", "verification/copy/vectors.c",
+         "verification/copy/vectors-linux.sh"), (),
+    ),
 )
 
 
@@ -98,7 +105,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Handle", "PeerAt") and (repo / "lean/Reference/TopicIdx.lean").is_file():
+        if leaf in ("Handle", "PeerAt", "TopicAt", "StreamAt", "TopicIdx") and (
+                repo / "lean/Reference/Copy.lean").is_file():
+            # Copy appends an aligned workspace beyond these existing slots.
+            linked_names = {
+                "Handle": "handle", "PeerAt": "peer_at", "TopicAt": "topic_at",
+                "StreamAt": "stream_at", "TopicIdx": "topic_idx",
+            }
+            relocated = f"tests/verify/{linked_names[leaf]}_linked_image.py"
+            unchanged(repo, "5b8ccd4937178021dd757abbfaa37bdca118d0b0", revision, [relocated])
+        elif leaf in ("Handle", "PeerAt") and (repo / "lean/Reference/TopicIdx.lean").is_file():
             # TopicIdx appends two words to shared caller frames. Verify the
             # reviewed allocation and edge values with the existing checks.
             relocated = ("tests/verify/handle_linked_image.py" if leaf == "Handle"

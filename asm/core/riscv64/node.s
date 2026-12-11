@@ -306,7 +306,7 @@ END_FUNCTION libp2p_state_size
 .set IN_BL, IN_KEY + 48
 .set IN_FRAME, IN_BL + 64
 FUNCTION libp2p_init
-    ENTER   0, IN_FRAME
+    ENTER   160, IN_FRAME
     mv      s1, a0
     mv      s2, a1
     mv      s9, a1
@@ -343,11 +343,11 @@ FUNCTION libp2p_init
     addi    a0, s2, ST_TABLES
     addi    a1, sp, FL
     li      a2, (ST_TABLES_END - ST_TABLES)
-    call    libp2p_copy
+    COPY_PACKED (FL + IN_FRAME)
     addi    a0, s2, ST_CONFIG
     mv      a1, s1
     li      a2, LIBP2P_CFG_FIXED
-    call    libp2p_copy
+    COPY_DIRECT (FL + IN_FRAME), s2, s1, ST_TABLES_END, LIBP2P_CFG_FIXED
     ld      t0, LIBP2P_CFG_NOW(s1)
     sd      t0, ST_NOW(s2)
     ld      a2, ST_PROTO_COUNT(s2)          # the protocols
@@ -357,7 +357,7 @@ FUNCTION libp2p_init
     add     a0, s2, a0
     ld      a1, LIBP2P_CFG_PROTOCOLS(s1)
     add     a1, s1, a1
-    call    libp2p_copy
+    COPY_PACKED (FL + IN_FRAME)
     li      t0, 56                          # DRBG key = SHA-256(entropy)
     sd      t0, (FL + IN_BL)(sp)
     li      t0, LIBP2P_BL_FIXED
@@ -367,7 +367,7 @@ FUNCTION libp2p_init
     addi    a0, sp, (FL + IN_BL + 24)
     addi    a1, s1, LIBP2P_CFG_ENTROPY
     li      a2, 32
-    call    libp2p_copy
+    COPY_PACKED (FL + IN_FRAME)
     addi    a0, sp, (FL + IN_BL)
     addi    a1, s2, ST_DRBG_KEY
     CALL_GLOBAL crypto_sha256
@@ -376,11 +376,11 @@ FUNCTION libp2p_init
     addi    a0, s2, ST_PRIVATE_KEY
     addi    a1, s1, LIBP2P_CFG_PRIVATE_KEY
     li      a2, 32
-    call    libp2p_copy
+    COPY_DIRECT (FL + IN_FRAME), s2, s1, ST_TABLES_END, LIBP2P_CFG_FIXED
     addi    a0, s2, ST_PUBLIC_KEY
     addi    a1, sp, (FL + IN_KEY)
     mv      a2, s4
-    call    libp2p_copy
+    COPY_PACKED (FL + IN_FRAME)
     sd      s4, ST_PUBLIC_LEN(s2)
     addi    a0, s2, ST_PEER_ID
     ld      a1, ST_KEY_TYPE(s2)
@@ -474,7 +474,7 @@ FUNCTION libp2p_init
     add     a1, s2, a1
     CALL_GLOBAL quic_init
 8:  li      a0, LIBP2P_OK
-99: LEAVE   0, IN_FRAME
+99: LEAVE   160, IN_FRAME
 END_FUNCTION libp2p_init
 
 /* ---------------------------------------------------------------- Event checks */

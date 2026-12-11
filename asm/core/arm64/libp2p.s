@@ -19,24 +19,14 @@
 .include "state.inc"
 .include "platform.inc"
 .include "frame.inc"
+.include "copy.inc"
 
 /* ---------------------------------------------------------------- Byte helpers */
 
-/* libp2p_copy(dst, src, n) -> dst + n. dst is below src, or the regions do not overlap. */
+/* libp2p_copy(job, source, state) -> status. */
 LOCAL_FUNCTION libp2p_copy
     UNWIND_END_PROLOGUE
-1:  cmp     x2, #8
-    b.lo    2f
-    ldr     x3, [x1], #8
-    str     x3, [x0], #8
-    sub     x2, x2, #8
-    b       1b
-2:  cbz     x2, 3f
-    ldrb    w3, [x1], #1
-    strb    w3, [x0], #1
-    sub     x2, x2, #1
-    b       2b
-3:  ret
+    COPY_BODY
 END_FUNCTION libp2p_copy
 
 /* libp2p_zero(dst, n) -> dst + n. */
@@ -254,7 +244,7 @@ END_FUNCTION libp2p_heap_free
  * the counter going up by one for each block.
  */
 LOCAL_FUNCTION libp2p_random
-    ENTER   0, 96
+    ENTER   160, 96
     mov     x20, x0
     mov     x21, x1
 1:  cbz     x21, 9f
@@ -281,10 +271,10 @@ LOCAL_FUNCTION libp2p_random
     sub     x21, x21, x2
     mov     x0, x20
     add     x1, sp, #64
-    bl      libp2p_copy
+    COPY_PACKED (96 + 96)
     mov     x20, x0
     b       1b
-9:  LEAVE   0, 96
+9:  LEAVE   160, 96
 END_FUNCTION libp2p_random
 
 /* libp2p_random_below(n) -> a random number below n, for n of 1 or more. */

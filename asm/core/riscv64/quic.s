@@ -21,7 +21,7 @@
  * s1 config, s2 dst.
  */
 LOCAL_FUNCTION libp2p_quic_config
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      a0, s2
@@ -36,7 +36,7 @@ LOCAL_FUNCTION libp2p_quic_config
     addi    a0, s2, QUIC_CFG_KEY
     addi    a1, s1, LIBP2P_CFG_PRIVATE_KEY
     li      a2, 32
-    call    libp2p_copy
+    COPY_DIRECT FL, s2, s1, QUIC_CFG_SIZE, LIBP2P_CFG_FIXED
     ld      t0, LIBP2P_CFG_MAX_CONNECTIONS(s1)
     sd      t0, QUIC_CFG_CONNS(s2)
     ld      t0, LIBP2P_CFG_MAX_STREAMS(s1)
@@ -65,7 +65,7 @@ LOCAL_FUNCTION libp2p_quic_config
     sd      t0, QUIC_CFG_FLAGS(s2)
     ld      t0, LIBP2P_CFG_QUIC_SENT(s1)
     sd      t0, QUIC_CFG_SENT(s2)
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_quic_config
 
 /*
@@ -75,7 +75,7 @@ END_FUNCTION libp2p_quic_config
  * s1 dst, s2 proto, s3 n. A ByteList of 24 + 128 bytes at sp + FL.
  */
 LOCAL_FUNCTION libp2p_peer_id_proto
-    ENTER   0, 160
+    ENTER   160, 160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -86,7 +86,7 @@ LOCAL_FUNCTION libp2p_peer_id_proto
     addi    a0, s1, 2
     mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
+    COPY_PACKED (FL + 160)
     addi    a0, s3, 2
     j       9f
 1:  li      t0, 152
@@ -97,7 +97,7 @@ LOCAL_FUNCTION libp2p_peer_id_proto
     addi    a0, sp, (FL + LIBP2P_BL_FIXED)
     mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
+    COPY_PACKED (FL + 160)
     li      t0, 0x12
     sb      t0, 0(s1)
     li      t0, 0x20
@@ -106,7 +106,7 @@ LOCAL_FUNCTION libp2p_peer_id_proto
     addi    a1, s1, 2
     CALL_GLOBAL crypto_sha256
     li      a0, 34
-9:  LEAVE   0, 160
+9:  LEAVE   160, 160
 END_FUNCTION libp2p_peer_id_proto
 
 /* ---------------------------------------------------------------- Events for asm-quic */
@@ -183,7 +183,7 @@ END_FUNCTION libp2p_qreset
  * s1 list, s2 first event, s3 bytes dropped, s4 bytes in the list.
  */
 LOCAL_FUNCTION libp2p_qev_drop
-    ENTER   0
+    ENTER   160
     ld      s1, ST_QEV_OFF(s9)
     add     s1, s9, s1
     addi    s2, s1, LIBP2P_BL_FIXED
@@ -200,8 +200,8 @@ LOCAL_FUNCTION libp2p_qev_drop
     sd      a2, LIBP2P_BL_COUNT(s1)
     mv      a0, s2
     add     a1, s2, s3
-    call    libp2p_copy
-    LEAVE   0
+    COPY_WITHIN FL, LIBP2P_QUIC_EVENTS
+    LEAVE   160
 END_FUNCTION libp2p_qev_drop
 
 /*
@@ -209,7 +209,7 @@ END_FUNCTION libp2p_qev_drop
  * asm-quic as a DATAGRAM event of the same fields.
  */
 LOCAL_FUNCTION libp2p_on_datagram
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     li      a0, QUIC_EVENT_DATAGRAM
     ld      a1, LIBP2P_EV_SIZE(s1)
@@ -219,8 +219,8 @@ LOCAL_FUNCTION libp2p_on_datagram
     addi    a1, s1, 16
     ld      a2, LIBP2P_EV_SIZE(s1)
     addi    a2, a2, -16
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED FL
+9:  LEAVE   160
 END_FUNCTION libp2p_on_datagram
 
 /* ---------------------------------------------------------------- Handles of asm-quic */
@@ -464,7 +464,7 @@ END_FUNCTION libp2p_quic_action
 
 /* libp2p_q_send(action): an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     li      a0, LIBP2P_ACTION_SEND_DATAGRAM
     ld      a1, QUIC_ACT_SIZE(s1)
@@ -474,8 +474,8 @@ LOCAL_FUNCTION libp2p_q_send
     addi    a1, s1, 16
     ld      a2, QUIC_ACT_SIZE(s1)
     addi    a2, a2, -16
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED FL
+9:  LEAVE   160
 END_FUNCTION libp2p_q_send
 
 /*
@@ -486,7 +486,7 @@ END_FUNCTION libp2p_q_send
  * s1 action, s2 conn.
  */
 LOCAL_FUNCTION libp2p_q_connected
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     ld      a0, QUIC_ACT_TAG(s1)
     beqz    a0, 1f
@@ -507,7 +507,7 @@ LOCAL_FUNCTION libp2p_q_connected
     addi    a0, s2, C_ADDR
     addi    a1, s1, QUIC_ACT_C_ADDR
     li      a2, LIBP2P_ADDR_SIZE
-    call    libp2p_copy
+    COPY_PACKED FL
     ld      t0, QUIC_ACT_C_SOCKET(s1)
     sd      t0, C_QSOCK(s2)
 2:  ld      a0, QUIC_ACT_CONN(s1)
@@ -523,7 +523,7 @@ LOCAL_FUNCTION libp2p_q_connected
     j       9f
 8:  ld      a0, QUIC_ACT_CONN(s1)
     call    libp2p_qclose
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_q_connected
 
 /* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */
@@ -785,7 +785,7 @@ END_FUNCTION libp2p_quic_emit
  * s1 conn, s2 connections left, s3 stream index, s4 stream, s5 result, s6 event.
  */
 LOCAL_FUNCTION libp2p_quic_gather
-    ENTER   32
+    ENTER   192
     TABLE   s1, ST_CONN_OFF
     ld      s2, ST_CONN_COUNT(s9)
 1:  beqz    s2, 8f
@@ -810,7 +810,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     addi    a0, s6, QUIC_EV_DIAL_ADDR
     addi    a1, s1, C_ADDR
     li      a2, LIBP2P_ADDR_SIZE
-    call    libp2p_copy
+    COPY_PACKED (FL + 32)
     addi    a0, s6, QUIC_EV_PEER
     li      a1, QUIC_PEER_MAX
     call    libp2p_zero
@@ -818,7 +818,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     sd      a2, QUIC_EV_PEER_LEN(s6)
     addi    a0, s6, QUIC_EV_PEER
     addi    a1, s1, C_EXP_ID
-    call    libp2p_copy
+    COPY_PACKED (FL + 32)
     ld      t0, C_FLAGS(s1)
     li      t1, ~CF_QDIAL
     and     t0, t0, t1
@@ -861,7 +861,7 @@ LOCAL_FUNCTION libp2p_quic_gather
 7:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   32
+9:  LEAVE   192
 END_FUNCTION libp2p_quic_gather
 
 /*

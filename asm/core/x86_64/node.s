@@ -317,7 +317,7 @@ END_FUNCTION libp2p_state_size
 .set IN_BL, IN_KEY + 48
 .set IN_FRAME, IN_BL + 64
 FUNCTION libp2p_init
-    ENTER   0, IN_FRAME
+    ENTER   160, IN_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %r15
@@ -355,11 +355,11 @@ FUNCTION libp2p_init
     lea     ST_TABLES(%rbp), %rdi
     lea     32(%rsp), %rsi
     mov     $(ST_TABLES_END - ST_TABLES), %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + IN_FRAME)
     lea     ST_CONFIG(%rbp), %rdi
     mov     %rbx, %rsi
     mov     $LIBP2P_CFG_FIXED, %edx
-    call    libp2p_copy
+    COPY_DIRECT (40 + IN_FRAME), %rbp, %rbx, ST_TABLES_END, LIBP2P_CFG_FIXED
     mov     LIBP2P_CFG_NOW(%rbx), %rax
     mov     %rax, ST_NOW(%rbp)
     mov     ST_PROTO_COUNT(%rbp), %rdx          /* the protocols */
@@ -368,14 +368,14 @@ FUNCTION libp2p_init
     add     %rbp, %rdi
     mov     LIBP2P_CFG_PROTOCOLS(%rbx), %rsi
     add     %rbx, %rsi
-    call    libp2p_copy
+    COPY_PACKED (40 + IN_FRAME)
     movq    $56, (32 + IN_BL)(%rsp)             /* DRBG key = SHA-256(entropy) */
     movq    $LIBP2P_BL_FIXED, (32 + IN_BL + 8)(%rsp)
     movq    $32, (32 + IN_BL + 16)(%rsp)
     lea     (32 + IN_BL + 24)(%rsp), %rdi
     lea     LIBP2P_CFG_ENTROPY(%rbx), %rsi
     mov     $32, %edx
-    call    libp2p_copy
+    COPY_PACKED (40 + IN_FRAME)
     lea     (32 + IN_BL)(%rsp), %rdi
     lea     ST_DRBG_KEY(%rbp), %rsi
     CALL_GLOBAL crypto_sha256
@@ -384,11 +384,11 @@ FUNCTION libp2p_init
     lea     ST_PRIVATE_KEY(%rbp), %rdi
     lea     LIBP2P_CFG_PRIVATE_KEY(%rbx), %rsi
     mov     $32, %edx
-    call    libp2p_copy
+    COPY_DIRECT (40 + IN_FRAME), %rbp, %rbx, ST_TABLES_END, LIBP2P_CFG_FIXED
     lea     ST_PUBLIC_KEY(%rbp), %rdi
     lea     (32 + IN_KEY)(%rsp), %rsi
     mov     %r13, %rdx
-    call    libp2p_copy
+    COPY_PACKED (40 + IN_FRAME)
     mov     %r13, ST_PUBLIC_LEN(%rbp)
     lea     ST_PEER_ID(%rbp), %rdi
     mov     ST_KEY_TYPE(%rbp), %rsi
@@ -468,7 +468,7 @@ FUNCTION libp2p_init
     add     %rbp, %rsi
     CALL_GLOBAL quic_init
 6:  mov     $LIBP2P_OK, %eax
-99: LEAVE   0, IN_FRAME
+99: LEAVE   160, IN_FRAME
 END_FUNCTION libp2p_init
 
 /* ---------------------------------------------------------------- Event checks */

@@ -122,7 +122,7 @@ libp2p_state_size(config, size) -> status
 
 ### Limits
 
-- Stack: 744 bytes on x86-64 (return address included), 736 bytes on ARM64, 784 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 904 bytes on x86-64 (return address included), 896 bytes on ARM64, 944 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -181,7 +181,7 @@ libp2p_init(config, state) -> status
 
 ### Limits
 
-- Stack: 4120 bytes on x86-64 (return address included), 4160 bytes on ARM64, 4288 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 4280 bytes on x86-64 (return address included), 4320 bytes on ARM64, 4448 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -254,7 +254,7 @@ libp2p_step(state, tick, events, scratch, actions, result) -> status
 
 ### Limits
 
-- Stack: 3400 bytes on x86-64 (return address included), 3520 bytes on ARM64, 3792 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 3416 bytes on x86-64 (return address included), 3536 bytes on ARM64, 3808 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -513,45 +513,48 @@ libp2p_timers()
 
 ## Function `libp2p_copy`
 
-Copies n bytes.
+Copies bytes forward between bounded buffers.
 
 ### Signature
 
 ```
-libp2p_copy(dst, src, n) -> dst + n
+libp2p_copy(job, source, state) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n bytes |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `job` | input | 48 bytes, six little-endian u64 words |
+| `source` | input | `source_extent` readable bytes |
+| `state` | state | `state_extent` readable and writable bytes |
+
+The job words are mode, source extent, state extent, source offset, destination
+offset, and count, in that order.
 
 ### Caller must
 
-- Keep the regions apart, or `dst` below `src`.
+- Supply separate 8-byte-aligned buffers and establish the declared extents independently.
+- Use mode 0 to copy from source to state.
+- Use mode 1 to copy within state. Supply a separate valid empty source and set source extent to zero.
 
 ### Function does
 
-- Copies the bytes forward, from the first.
-
-### Function never
-
-- Writes more than `dst`.
-- Makes an OS call.
+- Check both ranges before accessing payload bytes. In mode 1, permit identical
+  offsets, a destination below the source, or disjoint ranges.
+- Copy count bytes and return `LIBP2P_OK`. A zero count accesses no payload bytes.
+- Return `LIBP2P_BUFFER_TOO_SMALL` for an out-of-bounds range and
+  `LIBP2P_INVALID_CONFIG` for an invalid mode, nonzero source extent in
+  mode 1, or unsupported overlap. On rejection it leaves all buffers intact.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_copy`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns `dst` + `n`, not a status.
-- Argument order: `dst`, `src`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `job`, `source`, `state`.
 
 ## Function `libp2p_zero`
 

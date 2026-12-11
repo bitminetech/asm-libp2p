@@ -148,7 +148,7 @@ END_FUNCTION libp2p_topic_find
 
 /* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
 LOCAL_FUNCTION libp2p_topic_get
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     call    libp2p_topic_find
@@ -170,7 +170,7 @@ LOCAL_FUNCTION libp2p_topic_get
     addi    a0, s4, T_NAME
     mv      a1, s1
     mv      a2, s2
-    call    libp2p_copy
+    COPY_PACKED FL
     mv      a0, s1
     mv      a1, s2
     call    libp2p_hash
@@ -178,7 +178,7 @@ LOCAL_FUNCTION libp2p_topic_get
     mv      a0, s4
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_topic_get
 
 /* libp2p_topic_tidy(topic): a topic nobody uses and without score parameters becomes free. A leaf. */
@@ -417,7 +417,7 @@ END_FUNCTION libp2p_seen_tail
  * with no deliverers. When the ring is full the oldest entry goes first.
  */
 LOCAL_FUNCTION libp2p_seen_add
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -438,7 +438,7 @@ LOCAL_FUNCTION libp2p_seen_add
     addi    a0, s6, SN_ID
     mv      a1, s1
     mv      a2, s2
-    call    libp2p_copy
+    COPY_PACKED FL
     ld      t0, SC_NOW(s10)
     sd      t0, SN_TIME(s6)
     sd      s4, SN_STATUS(s6)
@@ -460,7 +460,7 @@ LOCAL_FUNCTION libp2p_seen_add
     addi    t0, t0, 1
     sd      t0, ST_SEEN_USED(s9)
     mv      a0, s6
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_seen_add
 
 /* libp2p_seen_args_keep(): a0 the seen index and a1 its slots, leaving a2 and a3 as they are. A leaf. */
@@ -568,7 +568,7 @@ END_FUNCTION libp2p_mc_drop_tail
  * full the oldest entry goes first.
  */
 LOCAL_FUNCTION libp2p_mc_put
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -589,7 +589,7 @@ LOCAL_FUNCTION libp2p_mc_put
     addi    a0, s7, MC_ID
     mv      a1, s1
     mv      a2, s2
-    call    libp2p_copy
+    COPY_PACKED FL
     sd      s3, MC_TOPIC(s7)
     sd      s4, MC_DATA(s7)
     sd      s5, MC_DATA_LEN(s7)
@@ -616,7 +616,7 @@ LOCAL_FUNCTION libp2p_mc_put
     ld      t0, ST_MC_USED(s9)
     addi    t0, t0, 1
     sd      t0, ST_MC_USED(s9)
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_mc_put
 
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. */
@@ -705,7 +705,7 @@ END_FUNCTION libp2p_pend_status
 
 /* libp2p_promise_add(peer index, id, n): a promise of the peer to send the message within iwant_followup. Full: nothing. */
 LOCAL_FUNCTION libp2p_promise_add
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -727,8 +727,8 @@ LOCAL_FUNCTION libp2p_promise_add
     addi    a0, s4, PR_ID
     mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED FL
+9:  LEAVE   160
 END_FUNCTION libp2p_promise_add
 
 /* libp2p_promise_keep(id, n): the message came: every promise of it is kept. */

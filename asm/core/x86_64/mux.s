@@ -148,7 +148,7 @@ END_FUNCTION libp2p_mux_error
  * X23 taken.
  */
 LOCAL_FUNCTION libp2p_yamux_feed
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -166,7 +166,7 @@ LOCAL_FUNCTION libp2p_yamux_feed
     lea     C_MX_HDR(%rbx,%r13), %rdi
     mov     %rbp, %rsi
     mov     %rcx, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     add     X23(%rsp), %r13
     mov     %r13, C_MX_HLEN(%rbx)
     cmp     $12, %r13
@@ -175,7 +175,7 @@ LOCAL_FUNCTION libp2p_yamux_feed
     mov     %rbx, %rdi
     call    libp2p_yamux_frame
 8:  mov     X23(%rsp), %rax
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_yamux_feed
 
 /*
@@ -532,7 +532,7 @@ END_FUNCTION libp2p_mplex_header
  * rbx stream, rbp dst, r12 the chunk, r13 its block, X23 taken.
  */
 LOCAL_FUNCTION libp2p_chunk_take
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     S_Q_HEAD(%rbx), %r12
@@ -545,7 +545,7 @@ LOCAL_FUNCTION libp2p_chunk_take
     mov     %rdx, X23(%rsp)
     mov     %rbp, %rdi
     lea     CH_DATA(%r13,%rcx), %rsi
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     X23(%rsp), %rax
     add     %rax, CH_DONE(%r13)
     sub     %rax, S_Q_BYTES(%rbx)
@@ -560,7 +560,7 @@ LOCAL_FUNCTION libp2p_chunk_take
 1:  mov     %r12, %rdi
     call    libp2p_heap_free
 9:  mov     X23(%rsp), %rax
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_chunk_take
 
 /*
@@ -698,7 +698,7 @@ END_FUNCTION libp2p_yamux_emit
  * X25 nonzero when we opened it, X26 a count. Extra: the name at 32(%rsp).
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   0, 112
+    ENTER   160, 112
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -781,7 +781,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     mov     %rax, %rdi
     lea     16(%r12), %rsi
     mov     X26(%rsp), %rdx
-    call    libp2p_copy
+    COPY_PACKED (40 + 112)
     mov     %rax, %r12
     jmp     3b
 4:  mov     X23(%rsp), %rax
@@ -812,7 +812,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
 90: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
     mov     %r12, %rax
-    LEAVE   0, 112
+    LEAVE   160, 112
 END_FUNCTION libp2p_mplex_emit
 
 /*
@@ -987,7 +987,7 @@ END_FUNCTION libp2p_drain
  * buffer.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     (ST_CONFIG + LIBP2P_CFG_SEND_WINDOW)(%r15), %rax
     sub     C_INFLIGHT(%rbx), %rax          /* send window left */
@@ -1031,7 +1031,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     %r12, %rdi
     lea     C_OUT(%rbx), %rsi
     mov     %rax, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     X24(%rsp), %r13
     mov     %rbx, %rdi
     mov     %r13, %rsi
@@ -1061,7 +1061,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     X26(%rsp), %rdi
     lea     C_OUT(%rbx), %rsi
     mov     %rax, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     %rbx, %rdi
     mov     X24(%rsp), %rsi
     call    libp2p_out_drop
@@ -1103,19 +1103,19 @@ LOCAL_FUNCTION libp2p_drain_conn
 98: xor     %eax, %eax
     jmp     99f
 97: mov     $2, %eax
-99: LEAVE   0
+99: LEAVE   160
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
 LOCAL_FUNCTION libp2p_out_drop
-    FRAME
+    ENTER   160
     mov     C_OUT_LEN(%rdi), %rdx
     sub     %rsi, %rdx
     mov     %rdx, C_OUT_LEN(%rdi)
     lea     C_OUT(%rdi), %rdi
     add     %rdi, %rsi
-    call    libp2p_copy
-    UNFRAME
+    COPY_WITHIN 40, C_OUT_CAP
+    LEAVE   160
 END_FUNCTION libp2p_out_drop
 
 /*

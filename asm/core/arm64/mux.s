@@ -154,7 +154,7 @@ END_FUNCTION libp2p_mux_error
 
 /* libp2p_yamux_feed(conn, p, n) -> bytes taken: frame data, or header bytes; a whole header is handled. */
 LOCAL_FUNCTION libp2p_yamux_feed
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -171,7 +171,7 @@ LOCAL_FUNCTION libp2p_yamux_feed
     add     x0, x0, x22
     mov     x1, x20
     mov     x2, x23
-    bl      libp2p_copy
+    COPY_PACKED 96
     add     x22, x22, x23
     str     x22, [x19, #C_MX_HLEN]
     cmp     x22, #12
@@ -180,7 +180,7 @@ LOCAL_FUNCTION libp2p_yamux_feed
     mov     x0, x19
     bl      libp2p_yamux_frame
 8:  mov     x0, x23
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_yamux_feed
 
 /*
@@ -525,7 +525,7 @@ END_FUNCTION libp2p_mplex_header
  * chunk of the queue, at most max; a chunk that is all sent is freed.
  */
 LOCAL_FUNCTION libp2p_chunk_take
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     ldr     x21, [x19, #S_Q_HEAD]
@@ -540,7 +540,7 @@ LOCAL_FUNCTION libp2p_chunk_take
     add     x1, x22, #CH_DATA
     add     x1, x1, x10
     mov     x2, x23
-    bl      libp2p_copy
+    COPY_PACKED 96
     ldr     x10, [x22, #CH_DONE]
     add     x10, x10, x23
     str     x10, [x22, #CH_DONE]
@@ -558,7 +558,7 @@ LOCAL_FUNCTION libp2p_chunk_take
 1:  mov     x0, x21
     bl      libp2p_heap_free
 9:  mov     x0, x23
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_chunk_take
 
 /*
@@ -689,7 +689,7 @@ END_FUNCTION libp2p_yamux_emit
  * x25 1 when we opened it.
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   0, 112
+    ENTER   160, 112
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -761,7 +761,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     MPLEX_HEADER_CALL 32
     add     x1, x21, #16
     mov     x2, x26
-    bl      libp2p_copy
+    COPY_PACKED (96 + 112)
     mov     x21, x0
     b       3b
 4:  tst     x23, #SF_FIN
@@ -788,7 +788,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     orr     x23, x23, #SF_DEAD
 90: str     x23, [x20, #S_FLAGS]
     mov     x0, x21
-    LEAVE   0, 112
+    LEAVE   160, 112
 END_FUNCTION libp2p_mplex_emit
 
 /*
@@ -955,7 +955,7 @@ END_FUNCTION libp2p_drain
  * x19 conn, x20 action, x21 data start, x22 bytes written, x23 capacity.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     CFG     x10, LIBP2P_CFG_SEND_WINDOW
     ldr     x11, [x19, #C_INFLIGHT]
@@ -998,7 +998,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x0, x21
     add     x1, x19, #C_OUT
     mov     x2, x24
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x22, x24
     mov     x0, x19
     mov     x1, x24
@@ -1023,7 +1023,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x0, x26
     add     x1, x19, #C_OUT
     mov     x2, x24
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     mov     x1, x24
     bl      libp2p_out_drop
@@ -1062,20 +1062,20 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x1, #0
     bl      libp2p_action_shrink
     mov     x0, #0
-99: LEAVE   0
+99: LEAVE   160
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
 LOCAL_FUNCTION libp2p_out_drop
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     ldr     x9, [x19, #C_OUT_LEN]
     sub     x2, x9, x1
     str     x2, [x19, #C_OUT_LEN]
     add     x0, x19, #C_OUT
     add     x1, x0, x1
-    bl      libp2p_copy
-    LEAVE   0
+    COPY_WITHIN 96, C_OUT_CAP
+    LEAVE   160
 END_FUNCTION libp2p_out_drop
 
 /*

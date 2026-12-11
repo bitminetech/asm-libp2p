@@ -27,7 +27,7 @@
 
 /* libp2p_ms_put(dst, str, n) -> dst after one multistream message: varint(n), then the n bytes (the newline included). */
 LOCAL_FUNCTION libp2p_ms_put
-    ENTER   48
+    ENTER   208
     mov     %rsi, %rbx
     mov     %rdx, %rbp
     mov     %rbp, %rsi
@@ -35,13 +35,13 @@ LOCAL_FUNCTION libp2p_ms_put
     mov     %rax, %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    libp2p_copy
-    LEAVE   48
+    COPY_PACKED (40 + 48)
+    LEAVE   208
 END_FUNCTION libp2p_ms_put
 
 /* libp2p_ms_put_proto(dst, bytes, n) -> dst after the message of a protocol ID: varint(n + 1), the bytes, a newline. */
 LOCAL_FUNCTION libp2p_ms_put_proto
-    ENTER   48
+    ENTER   208
     mov     %rsi, %rbx
     mov     %rdx, %rbp
     lea     1(%rbp), %rsi
@@ -49,10 +49,10 @@ LOCAL_FUNCTION libp2p_ms_put_proto
     mov     %rax, %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    libp2p_copy
+    COPY_PACKED (40 + 48)
     movb    $10, (%rax)
     inc     %rax
-    LEAVE   48
+    LEAVE   208
 END_FUNCTION libp2p_ms_put_proto
 
 /*
@@ -359,7 +359,7 @@ END_FUNCTION libp2p_conn_send_close
 
 /* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
 LOCAL_FUNCTION libp2p_on_accepted
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     xor     %edi, %edi
     call    libp2p_conn_new
@@ -377,7 +377,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     lea     C_ADDR(%rbp), %rdi
     lea     LIBP2P_EV_ACCEPTED_ADDR(%rbx), %rsi
     mov     $LIBP2P_ADDR_SIZE, %edx
-    call    libp2p_copy
+    COPY_DIRECT 40, %rbp, %rbx, C_SIZE, LIBP2P_EV_ACCEPTED_SIZE
     movl    $PH_SECURITY, C_PHASE(%rbp)
     mov     $LIBP2P_ACTION_ADOPT, %edi
     mov     $LIBP2P_ACT_ADOPT_SIZE, %esi
@@ -393,7 +393,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     jmp     9f
 8:  mov     %rbp, %rdi                      /* no room: give the slot back */
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
 
 /*
@@ -402,7 +402,7 @@ END_FUNCTION libp2p_on_accepted
  * for QUIC, or DIAL_FAILED when no slot is free.
  */
 LOCAL_FUNCTION libp2p_on_dial
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     LIBP2P_EV_DIAL_TRANSPORT(%rbx), %rdi
     shl     $1, %rdi
@@ -425,12 +425,12 @@ LOCAL_FUNCTION libp2p_on_dial
     lea     C_ADDR(%rbp), %rdi
     lea     LIBP2P_EV_DIAL_ADDR(%rbx), %rsi
     mov     $LIBP2P_ADDR_SIZE, %edx
-    call    libp2p_copy
+    COPY_DIRECT 40, %rbp, %rbx, C_SIZE, LIBP2P_EV_DIAL_SIZE
     mov     LIBP2P_EV_DIAL_ID_LEN(%rbx), %rdx
     mov     %rdx, C_EXP_ID_LEN(%rbp)
     lea     C_EXP_ID(%rbp), %rdi
     lea     LIBP2P_EV_DIAL_ID(%rbx), %rsi
-    call    libp2p_copy
+    COPY_DIRECT 40, %rbp, %rbx, C_SIZE, LIBP2P_EV_DIAL_SIZE
     testq   $CF_QUIC, C_FLAGS(%rbp)
     jz      2f
     orq     $CF_QDIAL, C_FLAGS(%rbp)
@@ -449,11 +449,11 @@ LOCAL_FUNCTION libp2p_on_dial
     lea     LIBP2P_ACT_DIAL_ADDR(%r12), %rdi
     lea     C_ADDR(%rbp), %rsi
     mov     $LIBP2P_ADDR_SIZE, %edx
-    call    libp2p_copy
+    COPY_DIRECT 40, %r12, %rbp, LIBP2P_ACT_DIAL_SIZE, C_SIZE
     jmp     9f
 8:  mov     %rbp, %rdi
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
 
 /* libp2p_on_connected(event): the TCP dial worked: propose /noise. */
@@ -586,7 +586,7 @@ END_FUNCTION libp2p_on_disconnect
  * rbx conn, rbp data, r12 bytes left, r13 the bytes of this round.
  */
 LOCAL_FUNCTION libp2p_on_received
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     lea     LIBP2P_EV_DATA(%rbx), %rbp
     mov     LIBP2P_EV_COUNT(%rbx), %r12
@@ -616,7 +616,7 @@ LOCAL_FUNCTION libp2p_on_received
     add     %rcx, %rdi
     mov     %rbp, %rsi
     mov     %r13, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     add     %r13, C_RX_LEN(%rbx)
     add     %r13, %rbp
     sub     %r13, %r12
@@ -626,7 +626,7 @@ LOCAL_FUNCTION libp2p_on_received
 8:  mov     %rbx, %rdi
     mov     $LIBP2P_REASON_CLOSED, %esi
     call    libp2p_conn_close
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_received
 
 /* libp2p_conn_live(conn) -> 1 while the connection is in an upgrade phase or open, else 0. A leaf. */
@@ -650,7 +650,7 @@ END_FUNCTION libp2p_conn_live
  * available and rcx their start until the next call.
  */
 LOCAL_FUNCTION libp2p_conn_process
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     xor     %ebp, %ebp
 1:  mov     %rbx, %rdi
@@ -731,7 +731,7 @@ LOCAL_FUNCTION libp2p_conn_process
     lea     (%rdi,%rbp), %rsi
     sub     %rbp, %rdx
     mov     %rdx, C_RX_LEN(%rbx)
-    call    libp2p_copy
+    COPY_PACKED 40
     jmp     99f
 90: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_HANDSHAKE, %esi
@@ -742,7 +742,7 @@ LOCAL_FUNCTION libp2p_conn_process
 91: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_PEER_ID, %esi
 92: call    libp2p_conn_close
-99: LEAVE   0
+99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
 /*
@@ -1093,7 +1093,7 @@ END_FUNCTION libp2p_peer_other
  * rbx conn, rbp peer, r12 other conn, then the action, r13 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   32
+    ENTER   192
     mov     %rdi, %rbx
     mov     C_EXP_ID_LEN(%rbx), %rsi
     test    %rsi, %rsi
@@ -1184,7 +1184,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     lea     C_RID(%rbx), %rsi
     mov     C_RID_LEN(%rbx), %rdx
     mov     %rdx, P_ID_LEN(%rbp)
-    call    libp2p_copy
+    COPY_DIRECT (40 + 32), %rbp, %rbx, P_SIZE, C_SIZE
 5:  mov     %rbx, %rax                      /* fill in the peer */
     sub     ST_CONN_OFF(%r15), %rax
     sub     %r15, %rax
@@ -1200,7 +1200,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     lea     P_IP(%rbp), %rdi
     lea     (C_ADDR + LIBP2P_ADDR_IP)(%rbx), %rsi
     mov     $(16), %edx
-    call    libp2p_copy
+    COPY_DIRECT (40 + 32), %rbp, %rbx, P_SIZE, C_SIZE
     mov     (C_ADDR + LIBP2P_ADDR_FAMILY)(%rbx), %rax
     mov     %rax, P_IP_FAMILY(%rbp)
     mov     %rbp, %rax
@@ -1227,12 +1227,12 @@ LOCAL_FUNCTION libp2p_peer_bind
     lea     LIBP2P_ACT_PC_ADDR(%r12), %rdi
     lea     C_ADDR(%rbx), %rsi
     mov     $LIBP2P_ADDR_SIZE, %edx
-    call    libp2p_copy
+    COPY_DIRECT (40 + 32), %r12, %rbx, LIBP2P_ACT_PC_SIZE, C_SIZE
     mov     P_ID_LEN(%rbp), %rdx
     mov     %rdx, LIBP2P_ACT_PC_ID_LEN(%r12)
     lea     LIBP2P_ACT_PC_ID(%r12), %rdi
     lea     P_ID(%rbp), %rsi
-    call    libp2p_copy
+    COPY_DIRECT (40 + 32), %r12, %rbp, LIBP2P_ACT_PC_SIZE, P_SIZE
     mov     C_FLAGS(%rbx), %rax             /* LIBP2P_QUIC for a QUIC connection */
     shr     $(10), %rax
     and     $(1), %eax
@@ -1266,7 +1266,7 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
     call    libp2p_conn_close
-99: LEAVE   32
+99: LEAVE   192
 END_FUNCTION libp2p_peer_bind
 .endm
 
@@ -1333,7 +1333,7 @@ END_FUNCTION libp2p_peer_release
  * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
  */
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   32
+    ENTER   192
     mov     %rdi, %rbx
     call    libp2p_gossip_peer_down
     mov     $LIBP2P_ACTION_PEER_DISCONNECTED, %edi
@@ -1348,7 +1348,7 @@ LOCAL_FUNCTION libp2p_peer_down
     mov     %rdx, LIBP2P_ACT_PD_ID_LEN(%rbp)
     lea     LIBP2P_ACT_PD_ID(%rbp), %rdi
     lea     P_ID(%rbx), %rsi
-    call    libp2p_copy
+    COPY_DIRECT (40 + 32), %rbp, %rbx, LIBP2P_ACT_PD_SIZE, P_SIZE
 1:  movq    $NONE, P_CONN(%rbx)
     movq    $NONE, P_GS_OUT(%rbx)
     movq    $NONE, P_GS_IN(%rbx)
@@ -1365,5 +1365,5 @@ LOCAL_FUNCTION libp2p_peer_down
     jmp     9f
 2:  mov     %rbx, %rdi
     call    libp2p_peer_release
-9:  LEAVE   32
+9:  LEAVE   192
 END_FUNCTION libp2p_peer_down
