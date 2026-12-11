@@ -1,0 +1,3 @@
+import Requirements.ActionShrinkARM64Equal
+import Requirements.ActionShrinkX86_64Equal
+import Requirements.ActionShrinkRISCV64Equal
