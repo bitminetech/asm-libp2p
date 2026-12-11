@@ -1,0 +1,171 @@
+import Requirements.ListOutboundARM64
+
+namespace Libp2p.ListOutbound.ARM64
+
+open Arm64
+set_option maxRecDepth 4096
+
+def afterIndex (s : State) : State := (s.writeReg64 .x1 (indexWord s)).advancePC
+def afterList (s : State) : State := ((afterIndex s).writeReg64 .x0 (peerNumber s)).advancePC
+def afterTable (s : State) : State := ((afterList s).writeReg64 .x1 (tableStart s)).advancePC
+def afterTableBase (s : State) : State :=
+  ((afterTable s).writeReg64 .x1 (s.readReg64 x2 + tableStart s)).advancePC
+def afterStride (s : State) : State := ((afterTableBase s).writeReg64 x2 184).advancePC
+def afterPeer (s : State) : State :=
+  ((afterStride s).writeReg64 .x0 (s.readReg64 x2 + tableStart s + peerNumber s * 184)).advancePC
+def afterFlags (s : State) : State :=
+  ((afterPeer s).writeReg64 .x0 (s.mem.read64 (flagsAddress s))).advancePC
+def afterMask (s : State) : State := ((afterFlags s).writeReg64 .x0 (resultWord s)).advancePC
+def afterOutput (s : State) : State := ((afterMask s).setMem (resultMemory s)).advancePC
+def afterStatus (s : State) : State := ((afterOutput s).writeReg64 .x0 0).advancePC
+def afterReturn (s : State) : State := (afterStatus s).setPC (s.readReg64 .lr)
+
+theorem effects {base : Address} {count extent : Nat} {s : State} (entry : Entry base count extent s) :
+    (program base).evalInst instructions[0]! s = afterIndex s ∧
+    (program base).evalInst instructions[1]! (afterIndex s) = afterList s ∧
+    (program base).evalInst instructions[2]! (afterList s) = afterTable s ∧
+    (program base).evalInst instructions[3]! (afterTable s) = afterTableBase s ∧
+    (program base).evalInst instructions[4]! (afterTableBase s) = afterStride s ∧
+    (program base).evalInst instructions[5]! (afterStride s) = afterPeer s ∧
+    (program base).evalInst instructions[6]! (afterPeer s) = afterFlags s ∧
+    (program base).evalInst instructions[7]! (afterFlags s) = afterMask s ∧
+    (program base).evalInst instructions[8]! (afterMask s) = afterOutput s ∧
+    (program base).evalInst instructions[9]! (afterOutput s) = afterStatus s ∧
+    (program base).evalInst instructions[10]! (afterStatus s) = afterReturn s := by
+  refine ⟨?_, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, rfl, rfl⟩
+  · change (if !s.mem.canRead (s.readReg64 .x1 + 0) 8 then _ else _) = _
+    simp [entry.indexReadable, afterIndex, indexWord, Memory.readSized, State.writeReg]
+  · change (if !s.mem.canRead (listCell s) 4 then _ else _) = _
+    rw [entry.listReadable]
+    simp only [Bool.not_true, Bool.false_eq_true, if_false]
+    simp [afterList, afterIndex, peerNumber, listCell, extendVal, Memory.readSized,
+      State.advancePC, State.readReg64, State.writeReg64, State.writeReg, RegFile.read, RegFile.write]
+  · change (if !s.mem.canRead (tableField s) 8 then _ else _) = _
+    simp only [entry.tableReadable, Bool.not_true, Bool.false_eq_true, if_false]
+    rfl
+  · change ((afterTable s).writeReg64 .x1
+      (evalAddSub .W64 .ADD (afterTable s |>.readReg64 x2) (tableStart s <<< (0 : Nat)) none).1).advancePC = _
+    have add (a b : Address) : (evalAddSub .W64 .ADD a b none).1 = a + b := by
+      change (0#65 + (b.setWidth 65 + a.setWidth 65)).setWidth 64 = _
+      rw [BitVec.zero_add, BitVec.setWidth_add _ _ (by decide)]
+      simp [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65), BitVec.add_comm]
+    rw [add, BitVec.shiftLeft_zero]
+    rfl
+  · rfl
+  · change (if !s.mem.canRead (flagsAddress s) 8 then _ else _) = _
+    simp only [entry.flagsReadable, Bool.not_true, Bool.false_eq_true, if_false]
+    rfl
+  · change ((afterFlags s).writeReg64 .x0 (s.mem.read64 (flagsAddress s) &&& outboundMask)).advancePC = _
+    rw [mask_outcome]
+    rfl
+  · change (if !s.mem.canWrite (s.readReg64 x3 + 0) 8 then _ else _) = _
+    rw [show s.readReg64 x3 + 0 = s.readReg64 x3 from BitVec.add_zero _, entry.outputWritable]
+    simp only [Bool.not_true, Bool.false_eq_true, if_false]
+    rw [show (afterMask s).readReg64 x3 + 0 = (afterMask s).readReg64 x3 from BitVec.add_zero _]
+    rfl
+
+private theorem store_preserves_image {base : Address} {count extent : Nat} {s : State}
+    (entry : Entry base count extent s) : HasImage base (resultMemory s) := by
+  intro i
+  obtain ⟨align, exec, word⟩ := entry.loaded i
+  have cell (j : Fin 4) :
+      (resultMemory s).cells (atSite base i + BitVec.ofNat 64 j.val) =
+        s.mem.cells (atSite base i + BitVec.ofNat 64 j.val) := by
+    have apart (k : Nat) (hk : k < 8) :
+        atSite base i + BitVec.ofNat 64 j.val ≠ s.readReg64 x3 + BitVec.ofNat 64 k := by
+      intro hit
+      apply entry.separate _ ⟨k, hk, hit⟩
+      refine Or.inr (Or.inr (Or.inr ⟨4 * i.val + j.val, by have bound : i.val < 11 := i.isLt; omega, ?_⟩))
+      simp only [atSite, BitVec.ofNat_add, BitVec.add_assoc]
+    simp only [resultMemory, Memory.write64, Memory.write8,
+      if_neg (apart 0 (by decide)), if_neg (apart 1 (by decide)),
+      if_neg (apart 2 (by decide)), if_neg (apart 3 (by decide)),
+      if_neg (apart 4 (by decide)), if_neg (apart 5 (by decide)),
+      if_neg (apart 6 (by decide)), if_neg (apart 7 (by decide))]
+  have h0 : (resultMemory s).cells (atSite base i) = s.mem.cells (atSite base i) := by simpa using cell 0
+  have h1 : (resultMemory s).cells (atSite base i + 1#64) = s.mem.cells (atSite base i + 1#64) := cell 1
+  have h2 : (resultMemory s).cells (atSite base i + 2#64) = s.mem.cells (atSite base i + 2#64) := cell 2
+  have h3 : (resultMemory s).cells (atSite base i + 3#64) = s.mem.cells (atSite base i + 3#64) := cell 3
+  change s.mem.canExec (atSite base i) 4 = true at exec
+  change s.mem.read32 (atSite base i) = _ at word
+  refine ⟨align, ?_, ?_⟩
+  · change (resultMemory s).canExec (atSite base i) 4 = true
+    simpa [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc, h0, h1, h2, h3] using exec
+  · change (resultMemory s).read32 (atSite base i) = _
+    simpa [Memory.read32, Memory.read8, h0, h1, h2, h3] using word
+
+private theorem prepend {base stop : Address} {s t u : State} (site : Site)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = atSite base site)
+    (effect : (program base).evalInst instructions[site.val]! s = t)
+    (early : stop ≠ atSite base site)
+    (suffix : StepsUntil (program base) (fun x => x.pc = stop) t u) :
+    StepsUntil (program base) (fun x => x.pc = stop) s u := by
+  rw [← effect] at suffix
+  apply StepsUntil.step (by rw [pc]; exact Ne.symm early) _ suffix
+  apply Step.exec running
+  rw [pc, getElem!_pos instructions site.val (show site.val < instructions.length from site.isLt)]
+  exact fetch_instruction image site
+
+theorem first_return {base : Address} {count extent : Nat} {s : State}
+    (entry : Entry base count extent s) :
+    StepsUntil (program base) (fun t => t.pc = s.readReg64 .lr) s (afterReturn s) ∧
+    (afterReturn s).mem = resultMemory s ∧ (afterReturn s).sp = s.sp ∧
+    (afterReturn s).pstate = s.pstate ∧ (afterReturn s).readReg64 .x0 = 0 := by
+  obtain ⟨e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := effects entry
+  have written := store_preserves_image entry
+  have pc0 : s.pc = atSite base 0 := by simpa [atSite] using entry.pc
+  have pc1 : (afterIndex s).pc = atSite base 1 := by
+    change (s).pc + 4#64 = _
+    rw [pc0, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc2 : (afterList s).pc = atSite base 2 := by
+    change (afterIndex s).pc + 4#64 = _
+    rw [pc1, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc3 : (afterTable s).pc = atSite base 3 := by
+    change (afterList s).pc + 4#64 = _
+    rw [pc2, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc4 : (afterTableBase s).pc = atSite base 4 := by
+    change (afterTable s).pc + 4#64 = _
+    rw [pc3, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc5 : (afterStride s).pc = atSite base 5 := by
+    change (afterTableBase s).pc + 4#64 = _
+    rw [pc4, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc6 : (afterPeer s).pc = atSite base 6 := by
+    change (afterStride s).pc + 4#64 = _
+    rw [pc5, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc7 : (afterFlags s).pc = atSite base 7 := by
+    change (afterPeer s).pc + 4#64 = _
+    rw [pc6, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc8 : (afterMask s).pc = atSite base 8 := by
+    change (afterFlags s).pc + 4#64 = _
+    rw [pc7, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc9 : (afterOutput s).pc = atSite base 9 := by
+    change (afterMask s).pc + 4#64 = _
+    rw [pc8, atSite, atSite, BitVec.add_assoc]
+    rfl
+  have pc10 : (afterStatus s).pc = atSite base 10 := by
+    change (afterOutput s).pc + 4#64 = _
+    rw [pc9, atSite, atSite, BitVec.add_assoc]
+    rfl
+  refine ⟨?_, rfl, rfl, rfl, rfl⟩
+  apply prepend (s := s) 0 entry.loaded entry.running pc0 e0 (entry.returnOutside 0)
+  apply prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1 (entry.returnOutside 1)
+  apply prepend (s := afterList s) 2 entry.loaded entry.running pc2 e2 (entry.returnOutside 2)
+  apply prepend (s := afterTable s) 3 entry.loaded entry.running pc3 e3 (entry.returnOutside 3)
+  apply prepend (s := afterTableBase s) 4 entry.loaded entry.running pc4 e4 (entry.returnOutside 4)
+  apply prepend (s := afterStride s) 5 entry.loaded entry.running pc5 e5 (entry.returnOutside 5)
+  apply prepend (s := afterPeer s) 6 entry.loaded entry.running pc6 e6 (entry.returnOutside 6)
+  apply prepend (s := afterFlags s) 7 entry.loaded entry.running pc7 e7 (entry.returnOutside 7)
+  apply prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8 (entry.returnOutside 8)
+  apply prepend (s := afterOutput s) 9 written entry.running pc9 e9 (entry.returnOutside 9)
+  apply prepend (s := afterStatus s) 10 written entry.running pc10 e10 (entry.returnOutside 10)
+  constructor
+
+end Libp2p.ListOutbound.ARM64
