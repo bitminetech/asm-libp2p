@@ -110,11 +110,12 @@ private theorem trace_prepend {base : Address} {initial s t u : State} {trace : 
     (site : Site) (image : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = atSite base site)
     (effect : (program base).evalInst instructions[site.val]! s = t)
+    (allowed : granted s instructions[site.val]!)
     (observed : observe s instructions[site.val]! = eventAt base initial site)
     (tail : FetchedTrace base trace t u) :
     FetchedTrace base (eventAt base initial site :: trace) s u := by
   rw [← observed]
-  apply FetchedTrace.step _ running effect tail
+  apply FetchedTrace.step _ running allowed effect tail
   rw [pc, getElem!_pos instructions site.val (show site.val < instructions.length from site.isLt)]
   exact fetch_instruction image site
 
@@ -181,49 +182,49 @@ theorem first_return {base : Address} {count extent : Nat} {s : State}
     apply prepend (s := afterStatus s) 10 written entry.running pc10 e10 (entry.returnOutside 10)
     constructor
   · change FetchedTrace base [eventAt base s 0, eventAt base s 1, eventAt base s 2, eventAt base s 3, eventAt base s 4, eventAt base s 5, eventAt base s 6, eventAt base s 7, eventAt base s 8, eventAt base s 9, eventAt base s 10] s (afterReturn s)
-    apply trace_prepend (s := s) 0 entry.loaded entry.running pc0 e0
+    apply trace_prepend (s := s) 0 entry.loaded entry.running pc0 e0 (by change s.mem.canRead (s.readReg64 .x1 + 0#64) 8 = true; simpa using entry.indexReadable)
     · apply Prod.ext
       · exact pc0
       · change some (⟨s.readReg64 .x1 + 0#64, 8, false⟩ : DataAccess) = some ⟨s.readReg64 .x1, 8, false⟩
         rw [BitVec.add_zero]
-    apply trace_prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1
+    apply trace_prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1 entry.listReadable
     · apply Prod.ext
       · exact pc1
       · rfl
-    apply trace_prepend (s := afterList s) 2 entry.loaded entry.running pc2 e2
+    apply trace_prepend (s := afterList s) 2 entry.loaded entry.running pc2 e2 entry.tableReadable
     · apply Prod.ext
       · exact pc2
       · rfl
-    apply trace_prepend (s := afterTable s) 3 entry.loaded entry.running pc3 e3
+    apply trace_prepend (s := afterTable s) 3 entry.loaded entry.running pc3 e3 trivial
     · apply Prod.ext
       · exact pc3
       · rfl
-    apply trace_prepend (s := afterTableBase s) 4 entry.loaded entry.running pc4 e4
+    apply trace_prepend (s := afterTableBase s) 4 entry.loaded entry.running pc4 e4 trivial
     · apply Prod.ext
       · exact pc4
       · rfl
-    apply trace_prepend (s := afterStride s) 5 entry.loaded entry.running pc5 e5
+    apply trace_prepend (s := afterStride s) 5 entry.loaded entry.running pc5 e5 trivial
     · apply Prod.ext
       · exact pc5
       · rfl
-    apply trace_prepend (s := afterPeer s) 6 entry.loaded entry.running pc6 e6
+    apply trace_prepend (s := afterPeer s) 6 entry.loaded entry.running pc6 e6 entry.flagsReadable
     · apply Prod.ext
       · exact pc6
       · rfl
-    apply trace_prepend (s := afterFlags s) 7 entry.loaded entry.running pc7 e7
+    apply trace_prepend (s := afterFlags s) 7 entry.loaded entry.running pc7 e7 trivial
     · apply Prod.ext
       · exact pc7
       · rfl
-    apply trace_prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8
+    apply trace_prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8 (by change s.mem.canWrite (s.readReg64 x3 + 0#64) 8 = true; simpa using entry.outputWritable)
     · apply Prod.ext
       · exact pc8
       · change some (⟨s.readReg64 x3 + 0#64, 8, true⟩ : DataAccess) = some ⟨s.readReg64 x3, 8, true⟩
         rw [BitVec.add_zero]
-    apply trace_prepend (s := afterOutput s) 9 written entry.running pc9 e9
+    apply trace_prepend (s := afterOutput s) 9 written entry.running pc9 e9 trivial
     · apply Prod.ext
       · exact pc9
       · rfl
-    apply trace_prepend (s := afterStatus s) 10 written entry.running pc10 e10
+    apply trace_prepend (s := afterStatus s) 10 written entry.running pc10 e10 trivial
     · apply Prod.ext
       · exact pc10
       · rfl

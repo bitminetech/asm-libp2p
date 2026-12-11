@@ -58,6 +58,11 @@ def observe (s : State) (inst : Instr) : Access :=
     | .str width _ mode => some ⟨(evalAddrMode s mode).1, width.bytes, true⟩
     | _ => none)
 
+def granted (s : State) : Instr → Prop
+  | .ldr _ width _ _ mode => s.mem.canRead (evalAddrMode s mode).1 width.bytes = true
+  | .str width _ mode => s.mem.canWrite (evalAddrMode s mode).1 width.bytes = true
+  | _ => True
+
 def eventAt (base : Address) (s : State) (i : Site) : Access :=
   (atSite base i, match i.val with
     | 0 => some ⟨s.readReg64 .x1, 8, false⟩
@@ -75,6 +80,7 @@ inductive FetchedTrace (base : Address) : List Access → State → State → Pr
   | step {site : Site} {s t u : State} {trace : List Access}
       (loaded : (program base).fetchMem s.mem s.pc = some instructions[site.val]!)
       (running : s.status = .Running)
+      (allowed : granted s instructions[site.val]!)
       (effect : (program base).evalInst instructions[site.val]! s = t)
       (tail : FetchedTrace base trace t u) :
       FetchedTrace base (observe s instructions[site.val]! :: trace) s u
