@@ -82,6 +82,13 @@ REGISTRATIONS = (
          "tests/verify/topic_idx_linked_image.py", "verification/topic-idx/ExportImage.lean",
          "verification/topic-idx/check.py"), (),
     ),
+    (
+        "PeerIdx", "48e2054d337bffa97abb11605162fd16598c7770",
+        "2fe682450769bba57bb3c19a219dfbee68786a45", "PeerAt",
+        ("tests/runner/peer-idx-vectors.sh", "tests/runner/peer-idx.c",
+         "tests/verify/peer_idx_linked_image.py", "verification/peer-idx/ExportImage.lean",
+         "verification/peer-idx/check.py"), (),
+    ),
 )
 
 
@@ -98,7 +105,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Handle", "PeerAt") and (repo / "lean/Reference/TopicIdx.lean").is_file():
+        if leaf in ("StreamIndex", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerIdx.lean").is_file():
+            # PeerIdx reuses the previously allocated words and shifts later
+            # relative edges in four call sites.
+            relocated = {
+                "StreamIndex": "tests/verify/stream_index_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+            }[leaf]
+            unchanged(repo, "e314a9571c0b7918fef6ccaac0765203246c6d96", revision, [relocated])
+        elif leaf in ("Handle", "PeerAt") and (repo / "lean/Reference/TopicIdx.lean").is_file():
             # TopicIdx appends two words to shared caller frames. Verify the
             # reviewed allocation and edge values with the existing checks.
             relocated = ("tests/verify/handle_linked_image.py" if leaf == "Handle"
