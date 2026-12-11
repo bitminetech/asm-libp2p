@@ -110,6 +110,13 @@ REGISTRATIONS = (
          "tests/verify/pt_linked_image.py", "verification/pt/ExportImage.lean",
          "verification/pt/check.py"), (),
     ),
+    (
+        "StreamHandle", "ee3fd2dbf0de421ec29621f2f8158feae28a64dc",
+        "505e2c7edb20e009fc53b2ac762d4585a7ce013a", "StreamAt",
+        ("tests/runner/stream-handle-linux.sh", "tests/runner/stream-handle.c",
+         "verification/stream-handle/ExportImage.lean", "verification/stream-handle/check.py",
+         "verification/stream-handle/check-linked.py"), (),
+    ),
 )
 
 
@@ -126,7 +133,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf == "PeerAt" and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
+        if leaf == "Handle" and (repo / "lean/Reference/StreamHandle.lean").is_file():
+            # StreamHandle delegates through its new small wrapper. Its caller
+            # stream_ms also keeps the previously verified Handle descriptor.
+            relocated = "tests/verify/handle_linked_image.py"
+            unchanged(repo, "505e2c7edb20e009fc53b2ac762d4585a7ce013a", revision, [relocated])
+        elif leaf == "PeerAt" and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
             relocated = "tests/verify/peer_at_linked_image.py"
             unchanged(repo, "b69ec45244cd7a5a44c772b2b83aa91ba61d0631", revision, [relocated])
         elif leaf in ("PeerIdx", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
