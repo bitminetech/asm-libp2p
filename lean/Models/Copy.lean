@@ -12,3 +12,32 @@ def loop (source destination : Nat) : Nat → Nat → Memory → Memory
         (put memory (destination + index) (memory (source + index)))
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+inductive Direction where
+  | read
+  | write
+  deriving DecidableEq
+
+structure Access where
+  direction : Direction
+  address : Nat
+  width : Nat
+  deriving DecidableEq
+
+/-- Consecutive chunks of the chosen width, each read completely before it is written. -/
+def chunkTrace (source destination index chunk : Nat) : Nat → List Access
+  | 0 => []
+  | left + 1 =>
+    ⟨.read, source + index, chunk⟩ ::
+    ⟨.write, destination + index, chunk⟩ ::
+    chunkTrace source destination (index + chunk) chunk left
+
+def chunkLoop (source destination index chunk : Nat) : Nat → Memory → Memory
+  | 0, memory => memory
+  | left + 1, memory =>
+      chunkLoop source destination (index + chunk) chunk left
+        (reference memory (source + index) (destination + index) chunk)
+
+end Libp2p.Copy

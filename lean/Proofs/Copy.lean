@@ -139,3 +139,87 @@ theorem rejected_unchanged (memory : Memory) (job : Job) (source state : Nat)
   simp [runJob, rejected]
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+theorem chunkTrace_size (source destination index chunk left : Nat) :
+    (chunkTrace source destination index chunk left).length = 2 * left := by
+  induction left generalizing index with
+  | zero => rfl
+  | succ left ih =>
+    simp only [chunkTrace, List.length_cons, ih]
+    omega
+
+theorem chunkTrace_accessible (source destination index chunk left sourceExtent stateExtent : Nat)
+    (sourceRoom : index + left * chunk ≤ sourceExtent)
+    (stateRoom : index + left * chunk ≤ stateExtent) :
+    ∀ access ∈ chunkTrace source destination index chunk left,
+      ∀ j, j < access.width →
+      match access.direction with
+      | .read => Within source sourceExtent (access.address + j)
+      | .write => Within destination stateExtent (access.address + j) := by
+  induction left generalizing index with
+  | zero => simp [chunkTrace]
+  | succ left ih =>
+    intro access member j inside
+    simp only [chunkTrace, List.mem_cons] at member
+    rw [Nat.succ_mul] at sourceRoom stateRoom
+    rcases member with rfl | rfl | later
+    · change Within source sourceExtent (source + index + j)
+      change j < chunk at inside
+      unfold Within
+      omega
+    · change Within destination stateExtent (destination + index + j)
+      change j < chunk at inside
+      unfold Within
+      omega
+    · exact ih (index + chunk) (by omega) (by omega) access later j inside
+
+theorem loop_append (source destination index first tail : Nat) (memory : Memory) :
+    loop source destination index (first + tail) memory =
+      loop source destination (index + first) tail (loop source destination index first memory) := by
+  induction first generalizing index memory with
+  | zero => simp [loop]
+  | succ first ih =>
+    have rearranged : first + 1 + tail = first + tail + 1 := by omega
+    rw [rearranged]
+    simp only [loop, ih]
+    have offset : index + 1 + first = index + (first + 1) := by omega
+    rw [offset]
+
+theorem single_chunk (source destination index width : Nat) (memory : Memory)
+    (safe : ForwardSafe source destination (index + width)) :
+    loop source destination index width memory =
+      reference memory (source + index) (destination + index) width := by
+  funext a
+  rw [loop_refines source destination index width memory safe]
+  unfold reference
+  by_cases inside : Within (destination + index) width a
+  · rw [if_pos inside, if_pos inside]
+    have offset : source + (a - destination) =
+        source + index + (a - (destination + index)) := by
+      unfold Within at inside
+      omega
+    rw [offset]
+  · rw [if_neg inside, if_neg inside]
+
+theorem chunkLoop_refines (source destination index width left : Nat) (memory : Memory)
+    (safe : ForwardSafe source destination (index + left * width)) :
+    chunkLoop source destination index width left memory =
+      loop source destination index (left * width) memory := by
+  induction left generalizing index memory with
+  | zero => simp [chunkLoop, loop]
+  | succ left ih =>
+    have arithmetic : (left + 1) * width = width + left * width := by
+      rw [Nat.succ_mul, Nat.add_comm]
+    rw [arithmetic] at safe ⊢
+    have nextSafe : ForwardSafe source destination ((index + width) + left * width) := by
+      rw [Nat.add_assoc]
+      exact safe
+    have firstSafe : ForwardSafe source destination (index + width) := by
+      unfold ForwardSafe at safe ⊢
+      rcases safe with lower | separate <;> omega
+    rw [chunkLoop, ih (index + width) _ nextSafe, loop_append,
+      single_chunk source destination index width memory firstSafe]
+
+end Libp2p.Copy
