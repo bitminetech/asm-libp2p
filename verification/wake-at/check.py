@@ -100,6 +100,7 @@ def check(args, root):
         raise SystemExit("unexpected Lean binary")
     run(["lake", "build", *BASELINE], cwd=args.trusted)
     baseline_path = output(["lake", "env", "printenv", "LEAN_PATH"], cwd=args.trusted)
+    project_artifacts = args.trusted / ".lake/build/lib/lean"
     image = output(args.docker + ["build", "--quiet", str(args.trusted / "platform/linux")]).splitlines()[-1]
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise SystemExit("unexpected artifact verifier image identity")
@@ -118,8 +119,14 @@ def check(args, root):
             *mounts, image, "env", f"LEAN_PATH={lean_path}", f"PATH={lean.parent}:/usr/bin:/bin",
         ]
 
+    # Lean resolves module prefixes through the first matching project directory.
+    # Populate that directory with the reviewed prerequisites before the overlay.
     for area in ("Reference", "Models", "Requirements", "Proofs"):
-        (modules / area).mkdir(parents=True, exist_ok=True)
+        source = project_artifacts / area
+        if source.is_dir():
+            shutil.copytree(source, modules / area, ignore=shutil.ignore_patterns("WakeAt*"))
+        else:
+            (modules / area).mkdir(parents=True, exist_ok=True)
     module_path = f"{modules}:{baseline_path}"
     compiler = sandbox(module_path, "rw") + [str(lean), "--tstack=400000", "-DwarningAsError=true"]
 
