@@ -25,14 +25,14 @@ theorem scan_execution {p : Placement} {s : Machine}
     (pc : t.regs.get? .PC = some (sitePC base 5))
     (regs : LoopRegisters t state (BitVec.ofNat 64 (table + index * stride)) (BitVec.ofNat 64 rows.length)
       key (BitVec.ofNat 64 exclude)) :
-    ∃ next trace, Prefix base stop t trace next ∧ trace.length ≤ 11 * rows.length + 2 ∧
+    ∃ next, Prefix p base stop state query output table count t (scanTrace base state key exclude (table + index * stride) rows) next ∧
       Stable p s next ∧ next.mem = s.mem ∧ next.regs.get? .PC = some (sitePC base 17) ∧
       next.regs.get? .x13 = some (BitVec.ofNat 64 (search key exclude (table + index * stride) rows).1) := by
   induction rows generalizing index t with
   | nil =>
-    obtain ⟨next, trace, path, len, preserved, memory, endPC, value⟩ :=
+    obtain ⟨next, path, preserved, memory, endPC, value⟩ :=
       empty_prefix entry stable same pc regs.count
-    exact ⟨next, trace, path, by simp [len], preserved, memory, endPC, value⟩
+    exact ⟨next, path, preserved, memory, endPC, value⟩
   | cons row rows ih =>
     let cursor := table + index * stride
     let remaining := BitVec.ofNat 64 (rows.length + 1)
@@ -46,17 +46,18 @@ theorem scan_execution {p : Placement} {s : Machine}
       dsimp [cursor]
       omega
     have canSkip := natWordEq cursorFits excludeFits
-    have ⟨visit, front, first, lengthFirst, stableVisit, sameVisit, regsVisit, pcVisit⟩ :=
+    have ⟨visit, first, stableVisit, sameVisit, regsVisit, pcVisit⟩ :=
       nonempty_prefix entry stable same pc regs positiveRemaining
     have retry {w : Machine} {tr : List Observation}
-        (toRetry : Prefix base stop t tr w) (traceBound : tr.length ≤ 8)
+        (toRetry : Prefix p base stop state query output table count t tr w)
         (sw : Stable p s w) (mw : w.mem = s.mem) (pw : w.regs.get? .PC = some (sitePC base 13))
         (rw : LoopRegisters w state (BitVec.ofNat 64 cursor) remaining key (BitVec.ofNat 64 exclude)) :
-        ∃ next trace, Prefix base stop t trace next ∧ trace.length ≤ 11 * (row :: rows).length + 2 ∧
+        ∃ next, Prefix p base stop state query output table count t (tr ++ (retryTrace base ++
+          scanTrace base state key exclude (cursor + stride) rows)) next ∧
           Stable p s next ∧ next.mem = s.mem ∧ next.regs.get? .PC = some (sitePC base 17) ∧
           next.regs.get? .x13 = some
             (BitVec.ofNat 64 (search key exclude (cursor + stride) rows).1) := by
-      obtain ⟨resume, stepTrace, stepPath, stepLength, stepStable, stepMemory, stepPC, stepRegs⟩ :=
+      obtain ⟨resume, stepPath, stepStable, stepMemory, stepPC, stepRegs⟩ :=
         retry_prefix entry sw mw pw rw
       have advanced : cursor + stride = table + (index + 1) * stride := by
         simp [cursor, Nat.add_mul, Nat.add_assoc]
@@ -70,35 +71,31 @@ theorem scan_execution {p : Placement} {s : Machine}
         exact BitVec.add_sub_cancel _ _
       rw [cursorEq, remainingEq] at stepRegs
       have exactRest : index + 1 + rows.length = count := by simp only [List.length_cons] at exactCount; omega
-      obtain ⟨done, tail, path, tailLength, ending, endingMemory, endingPC, endingValue⟩ :=
+      obtain ⟨done, path, ending, endingMemory, endingPC, endingValue⟩ :=
         ih (index+1) resume exactRest available.2 stepStable stepMemory stepPC stepRegs
-      rw [← advanced] at endingValue
-      exact ⟨done, tr ++ stepTrace ++ tail, (toRetry.append stepPath).append path,
-        by simp only [List.length_append, List.length_cons]; omega,
-        ending, endingMemory, endingPC, endingValue⟩
+      rw [← advanced] at endingValue path
+      exact ⟨done, toRetry.append (stepPath.append path), ending, endingMemory, endingPC, endingValue⟩
     by_cases ignored : cursor = exclude
     · rw [if_pos (canSkip.mpr ignored)] at pcVisit
-      have result := retry first (by omega) stableVisit sameVisit pcVisit regsVisit
-      simpa only [search, cursor, if_pos ignored] using result
+      have result := retry first stableVisit sameVisit pcVisit regsVisit
+      simpa only [search, scanTrace, cursor, if_pos ignored] using result
     · rw [if_neg (fun h => ignored (canSkip.mp h))] at pcVisit
       let i : Fin count := ⟨index, indexBound⟩
-      obtain ⟨after, middle, checked, lengthChecked, stableAfter, sameAfter, regsAfter, pcAfter⟩ :=
+      obtain ⟨after, checked, stableAfter, sameAfter, regsAfter, pcAfter⟩ :=
         tested_prefix entry stableVisit sameVisit pcVisit i regsVisit
       have rowEq : entryAt p s state (table + i.val * stride) = row := available.1
-      rw [rowEq] at pcAfter
+      rw [rowEq] at pcAfter checked
       by_cases found : row.phase = 6#32 ∧ row.peer = key
       · rw [if_pos found] at pcAfter
-        refine ⟨after, front ++ middle, first.append checked,
-          by simp only [List.length_append, List.length_cons]; omega,
-          stableAfter, sameAfter, pcAfter, ?_⟩
-        simpa only [search, if_neg ignored, if_neg (not_not_intro found.1),
-          if_neg (not_not_intro found.2), cursor] using regsAfter.index
+        refine ⟨after, ?_, stableAfter, sameAfter, pcAfter, ?_⟩
+        · simpa [scanTrace, cursor, ignored, found.1, found.2] using first.append checked
+        · simpa only [search, if_neg ignored, if_neg (not_not_intro found.1),
+            if_neg (not_not_intro found.2), cursor] using regsAfter.index
       · rw [if_neg found] at pcAfter
-        have shorter : (front ++ middle).length ≤ 8 := by simp only [List.length_append]; omega
-        have result := retry (first.append checked) shorter stableAfter sameAfter pcAfter regsAfter
+        have result := retry (first.append checked) stableAfter sameAfter pcAfter regsAfter
         by_cases phase : row.phase = 6#32
         · have mismatch : row.peer ≠ key := fun h => found ⟨phase, h⟩
-          simpa only [search, if_neg ignored, if_neg (not_not_intro phase), if_pos mismatch, cursor] using result
-        · simpa only [search, if_neg ignored, if_pos phase, cursor] using result
+          simpa [search, scanTrace, ignored, phase, mismatch, cursor, List.append_assoc] using result
+        · simpa [search, scanTrace, ignored, phase, cursor, checkedTrace, List.append_assoc] using result
 
 end Libp2p.PeerOther.RISCV64

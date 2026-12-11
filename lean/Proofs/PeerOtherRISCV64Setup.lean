@@ -1,4 +1,4 @@
-import Proofs.PeerOtherRISCV64Path
+import Proofs.PeerOtherRISCV64Observations
 
 namespace Libp2p.PeerOther.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -36,7 +36,7 @@ theorem setup_prefix {placement : Placement} {s : Machine}
     (entry : Boundary placement s base state query output stop extent table count) :
     let key := mappedBytes (placement.view s) query 8
     let exclude := mappedBytes (placement.view s) (query + 8#64) 8
-    ∃ t trace, Prefix base stop s trace t ∧ trace.length = 5 ∧
+    ∃ t, Prefix placement base stop state query output table count s (setupTrace base state query) t ∧
       Stable placement s t ∧ t.mem = s.mem ∧
       t.regs.get? .PC = some (sitePC base 5) ∧ t.regs.get? .x10 = some state ∧
       t.regs.get? .x13 = some (BitVec.ofNat 64 table) ∧ t.regs.get? .x14 = some (BitVec.ofNat 64 count) ∧
@@ -78,35 +78,43 @@ theorem setup_prefix {placement : Placement} {s : Machine}
     simpa [sitePC, siteAt, sites] using entry.pc
   have loadTable := field_prefix entry (Stable.refl placement s) entry.image 0 start
     (.Regidx 13) (.Regidx 10) 1296 rfl (by rfl)
-    (loan := Borrowed.offset) align0 (read10 _ _ (by
-      rw [prepared, read_put_other _ _ _ _ (by decide : Register.x10 ≠ Register.nextPC)]
+    (loan := Borrowed.offset) align0 (fun u regs => read10 u _ (by
+      rw [regs, prepared, read_put_other _ _ _ _ (by decide : Register.x10 ≠ Register.nextPC)]
       exact entry.statePointer)) .x13 rfl (by decide) put13
   rw [entry.tableHeader] at loadTable
   have loadCount := field_prefix entry stableA (Stable.codeImage (show a.mem = s.mem from rfl) entry.image) 1 atA
     (.Regidx 14) (.Regidx 10) 1304 rfl (by rfl)
-    (loan := Borrowed.count) align1 (read10 _ _ (by
-      rw [prepared, read_put_other _ _ _ _ (by decide : Register.x10 ≠ Register.nextPC)]
+    (loan := Borrowed.count) align1 (fun u regs => read10 u _ (by
+      rw [regs, prepared, read_put_other _ _ _ _ (by decide : Register.x10 ≠ Register.nextPC)]
       exact (read_written_other base 0 s .x10 .x13 _ (by decide) (by decide) (by decide)).trans entry.statePointer))
     .x14 rfl (by decide) put14
   have countWord : mappedBytes (placement.view a) (state + 1304#64) 8 = BitVec.ofNat 64 count := entry.countHeader
   rw [countWord] at loadCount
   have loadKey := field_prefix entry stableB (Stable.codeImage (show b.mem = s.mem from rfl) entry.image) 2 atB
     (ptr := query) (.Regidx 15) (.Regidx 11) 0 rfl (by change query + 0#64 = query; exact BitVec.add_zero _) (loan := Borrowed.key) entry.queryAligned
-    (read11 _ _ (by
-      rw [prepared, read_put_other _ _ _ _ (by decide : Register.x11 ≠ Register.nextPC)]
+    (fun u regs => read11 u _ (by
+      rw [regs, prepared, read_put_other _ _ _ _ (by decide : Register.x11 ≠ Register.nextPC)]
       exact stableB.registers .x11 rfl |>.trans entry.queryPointer)) .x15 rfl (by decide) put15
   have loadExclusion := field_prefix entry stableC (Stable.codeImage (show c.mem = s.mem from rfl) entry.image)
     3 atC (.Regidx 16) (.Regidx 11) 8 rfl (by rfl) (loan := Borrowed.excluded) align3
-    (read11 _ _ (by
-      rw [prepared, read_put_other _ _ _ _ (by decide : Register.x11 ≠ Register.nextPC)]
+    (fun u regs => read11 u _ (by
+      rw [regs, prepared, read_put_other _ _ _ _ (by decide : Register.x11 ≠ Register.nextPC)]
       exact stableC.registers .x11 rfl |>.trans entry.queryPointer)) .x16 rfl (by decide) put16
   have loadOpen := constant_prefix entry stableD (Stable.codeImage (show d.mem = s.mem from rfl) entry.image)
     4 atD (.Regidx 17) .x17 (by decide) rfl 6 rfl put17
-  have path : Prefix base stop s
+  have path : Prefix placement base stop state query output table count s
       [siteObservation base 0 s, siteObservation base 1 a, siteObservation base 2 b,
         siteObservation base 3 c, siteObservation base 4 d] e :=
     loadTable.append (loadCount.append (loadKey.append (loadExclusion.append loadOpen)))
-  refine ⟨e, _, path, rfl, stableE, rfl, atE, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have stateA : a.regs.get? .x10 = some state :=
+    (read_written_other base 0 s .x10 .x13 _ (by decide) (by decide) (by decide)).trans entry.statePointer
+  have queryB := (stableB.registers .x11 rfl).trans entry.queryPointer
+  have queryC := (stableC.registers .x11 rfl).trans entry.queryPointer
+  have observation := path
+  rw [observe0 base state s entry.statePointer, observe1 base state a stateA,
+    observe2 base query b queryB, observe3 base query c queryC,
+    observe_quiet base 4 d (by decide)] at observation
+  refine ⟨e, observation, stableE, rfl, atE, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
     dsimp only [e, d, c, b, a]
     repeat first

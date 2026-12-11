@@ -17,7 +17,7 @@ theorem retry_prefix {p : Placement} {s t : Machine}
     (stable : Stable p s t) (same : t.mem = s.mem)
     (pc : t.regs.get? .PC = some (sitePC base 13))
     (regs : LoopRegisters t state cursor remaining key excluded) :
-    ∃ next trace, Prefix base stop t trace next ∧ trace.length = 3 ∧
+    ∃ next, Prefix p base stop state query output table count t (retryTrace base) next ∧
       Stable p s next ∧ next.mem = s.mem ∧
       next.regs.get? .PC = some (sitePC base 5) ∧
       LoopRegisters next state (cursor + 1680) (remaining - 1) key excluded := by
@@ -33,14 +33,17 @@ theorem retry_prefix {p : Placement} {s t : Machine}
   have rb : LoopRegisters b state (cursor + 1680) (remaining - 1) key excluded := ra.writeCount _ _ _
   have pcb := (pc_written base 14 a .x14 (remaining - 1)).trans (congrArg some (sequential_eq base 14 15 rfl))
   have hc := next_jump entry sb (show b.mem = s.mem from same) pcb
-  exact ⟨c, _, ha.append (hb.append hc), rfl, stable_jump sb, same, pc_jumped _ _ _ _, rb.jump _ _ _⟩
+  rw [observe_quiet base 13 t (by decide)] at ha
+  rw [observe_quiet base 14 a (by decide)] at hb
+  rw [observe_quiet base 15 b (by decide)] at hc
+  exact ⟨c, ha.append (hb.append hc), stable_jump sb, same, pc_jumped _ _ _ _, rb.jump _ _ _⟩
 
 theorem empty_prefix {p : Placement} {s t : Machine}
     {base state query output stop : Address} {extent table count : Nat}
     (entry : Boundary p s base state query output stop extent table count)
     (stable : Stable p s t) (same : t.mem = s.mem)
     (pc : t.regs.get? .PC = some (sitePC base 5)) (remaining : t.regs.get? .x14 = some 0#64) :
-    ∃ next trace, Prefix base stop t trace next ∧ trace.length = 2 ∧
+    ∃ next, Prefix p base stop state query output table count t [event base 5, event base 16] next ∧
       Stable p s next ∧ next.mem = s.mem ∧
       next.regs.get? .PC = some (sitePC base 17) ∧ next.regs.get? .x13 = some 0#64 := by
   let a := jumpAdvanced base 5 t (sitePC base 16)
@@ -49,7 +52,9 @@ theorem empty_prefix {p : Placement} {s t : Machine}
   have step := count_branch entry stable same pc remaining
   rw [if_pos rfl] at step
   have result := absent_step entry sa (show a.mem = s.mem from same) (pc_jumped base 5 t _)
-  exact ⟨b, _, step.append result, rfl, stable_written _ rfl sa, same,
+  rw [observe_quiet base 5 t (by decide)] at step
+  rw [observe_quiet base 16 a (by decide)] at result
+  exact ⟨b, step.append result, stable_written _ rfl sa, same,
     (pc_written base 16 a .x13 0#64).trans (congrArg some (sequential_eq base 16 17 rfl)),
     read_written_same _ _ _ _ _ (by decide)⟩
 
@@ -59,7 +64,7 @@ theorem nonempty_prefix {p : Placement} {s t : Machine}
     (stable : Stable p s t) (same : t.mem = s.mem)
     (pc : t.regs.get? .PC = some (sitePC base 5))
     (regs : LoopRegisters t state cursor remaining key excluded) (present : remaining ≠ 0#64) :
-    ∃ next trace, Prefix base stop t trace next ∧ trace.length = 2 ∧
+    ∃ next, Prefix p base stop state query output table count t [event base 5, event base 6] next ∧
       Stable p s next ∧ next.mem = s.mem ∧ LoopRegisters next state cursor remaining key excluded ∧
       next.regs.get? .PC = some (sitePC base (if cursor = excluded then 13 else 7)) := by
   let a := fallthrough base 5 t
@@ -69,11 +74,13 @@ theorem nonempty_prefix {p : Placement} {s t : Machine}
   have ra : LoopRegisters a state cursor remaining key excluded := regs.fall _ _
   have pca := (pc_fallen base 5 t).trans (congrArg some (sequential_eq base 5 6 rfl))
   have second := exclude_branch entry sa (show a.mem = s.mem from same) pca ra.index ra.exclude
+  rw [observe_quiet base 5 t (by decide)] at first
+  rw [observe_quiet base 6 a (by decide)] at second
   by_cases skip : cursor = excluded
   · rw [if_pos skip] at second ⊢
-    exact ⟨_, _, first.append second, rfl, stable_jump sa, same, ra.jump _ _ _, pc_jumped _ _ _ _⟩
+    exact ⟨_, first.append second, stable_jump sa, same, ra.jump _ _ _, pc_jumped _ _ _ _⟩
   · rw [if_neg skip] at second ⊢
-    exact ⟨_, _, first.append second, rfl, stable_fallthrough sa, same, ra.fall _ _,
+    exact ⟨_, first.append second, stable_fallthrough sa, same, ra.fall _ _,
       (pc_fallen base 6 a).trans (congrArg some (sequential_eq base 6 7 rfl))⟩
 
 theorem tested_prefix {p : Placement} {s t : Machine}
@@ -84,7 +91,9 @@ theorem tested_prefix {p : Placement} {s t : Machine}
     (regs : LoopRegisters t state (BitVec.ofNat 64 (table + index.val * stride)) remaining key excluded) :
     let row := entryAt p s state (table + index.val * stride)
     let eligibleRow := row.phase = 6#32 ∧ row.peer = key
-    ∃ next trace, Prefix base stop t trace next ∧ trace.length ≤ 6 ∧
+    ∃ next, Prefix p base stop state query output table count t (checkedTrace base
+      (state + BitVec.ofNat 64 (table + index.val * stride))
+      (decide (row.phase = 6#32)) (decide (row.peer = key))) next ∧
       Stable p s next ∧ next.mem = s.mem ∧
       LoopRegisters next state (BitVec.ofNat 64 (table + index.val * stride)) remaining key excluded ∧
       next.regs.get? .PC = some (sitePC base (if eligibleRow then 17 else 13)) := by
@@ -140,7 +149,11 @@ theorem tested_prefix {p : Placement} {s t : Machine}
     · intro eq
       rw [eq]
       rfl
-  change ∃ next trace, Prefix base stop t trace next ∧ trace.length ≤ 6 ∧
+  rw [observe_quiet base 7 t (by decide)] at ha
+  rw [observe8 base ptr a pa] at hb
+  rw [observe_quiet base 9 b (by decide)] at hc
+  change ∃ next, Prefix p base stop state query output table count t (checkedTrace base ptr
+    (decide (row.phase = 6#32)) (decide (row.peer = key))) next ∧
     Stable p s next ∧ next.mem = s.mem ∧ LoopRegisters next state cursor remaining key excluded ∧
     next.regs.get? .PC = some (sitePC base (if row.phase = 6#32 ∧ row.peer = key then 17 else 13))
   by_cases opened : row.phase = 6#32
@@ -165,6 +178,8 @@ theorem tested_prefix {p : Placement} {s t : Machine}
     rw [readPeer] at hd
     have peered : d.regs.get? .x6 = some row.peer := read_written_same _ _ _ _ _ (by decide)
     have he := peer_branch entry sd (show d.mem = s.mem from same) pcd peered rd.peer
+    rw [observe10 base ptr c ptrC] at hd
+    rw [observe_quiet base 11 d (by decide)] at he
     by_cases matched : row.peer = key
     · rw [if_neg (not_not_intro matched)] at he
       rw [if_pos ⟨opened, matched⟩]
@@ -173,14 +188,16 @@ theorem tested_prefix {p : Placement} {s t : Machine}
       have re : LoopRegisters e state cursor remaining key excluded := rd.fall _ _
       have pce := (pc_fallen base 11 d).trans (congrArg some (sequential_eq base 11 12 rfl))
       have hf := match_jump entry se (show e.mem = s.mem from same) pce
-      exact ⟨_, _, ha.append (hb.append (hc.append (hd.append (he.append hf)))), by simp,
-        stable_jump se, same, re.jump _ _ _, pc_jumped _ _ _ _⟩
+      rw [observe_quiet base 12 e (by decide)] at hf
+      refine ⟨jumpAdvanced base 12 e (sitePC base 17), ?_, stable_jump se, same, re.jump _ _ _, pc_jumped _ _ _ _⟩
+      simpa [checkedTrace, opened, matched] using ha.append (hb.append (hc.append (hd.append (he.append hf))))
     · rw [if_pos matched] at he
       rw [if_neg (fun h => matched h.2)]
-      exact ⟨_, _, ha.append (hb.append (hc.append (hd.append he))), by simp, stable_jump sd, same,
-        rd.jump _ _ _, pc_jumped _ _ _ _⟩
+      refine ⟨jumpAdvanced base 11 d (sitePC base 13), ?_, stable_jump sd, same, rd.jump _ _ _, pc_jumped _ _ _ _⟩
+      simpa [checkedTrace, opened, matched] using ha.append (hb.append (hc.append (hd.append he)))
   · rw [if_pos (fun eq => opened (phaseEq.mp eq))] at hc
     rw [if_neg (fun h => opened h.1)]
-    exact ⟨_, _, ha.append (hb.append hc), by simp, stable_jump sb, same, rb.jump _ _ _, pc_jumped _ _ _ _⟩
+    refine ⟨jumpAdvanced base 9 b (sitePC base 13), ?_, stable_jump sb, same, rb.jump _ _ _, pc_jumped _ _ _ _⟩
+    simpa [checkedTrace, opened] using ha.append (hb.append hc)
 
 end Libp2p.PeerOther.RISCV64

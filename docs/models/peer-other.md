@@ -22,11 +22,10 @@ three original call edges, including the allocated frame, disjoint portable quer
 and output slots, the absence branch, and native pointer reconstruction after the
 call.
 
-The ARM64 proof checks the full `Baseline.Equal` requirements over the linked
-leaf instruction model. Its public trace exposes the exact conditional phase and
-peer-index reads, and its finite schedule theorem allows writable peer bytes
-outside the observed code and data ranges. RV64 target proofs connect exact
-Sail decodes and Linux RAM fetch granules to individual retirements. The x86-64
-model records the caller stack read at return as well as portable argument
-accesses. Each target's final receipt also requires an audit of the exact
-linked executable and the direct vectors on its native runtime.
+The proofs establish `Baseline.Equal` for ARM64, x86-64, and RV64. Their public
+traces account for each conditional phase and peer-index read. The x86-64
+trace includes the return-address read. RV64 uses the exact Sail decoder and
+Linux RAM fetch granules. Each finite peer schedule can write outside the
+model's granted code, searched fields, result buffer, and return frame. Each
+target receipt checks the linked executable and runs both the ordinary
+scenarios and the direct search vectors.

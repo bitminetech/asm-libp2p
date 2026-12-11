@@ -87,4 +87,38 @@ def TableFrom (p : Placement) (s : Machine) (state : Address) (table index : Nat
   | [] => True
   | row :: rest => entryAt p s state (table + index * stride) = row ∧ TableFrom p s state table (index+1) rest
 
+def event (base : Address) (i : Fin 20) (data : Option (Address × Nat) := none) : Observation :=
+  let pc := sitePC base i
+  ⟨pc, granulesAt pc (siteAt i).encoding, data⟩
+
+def setupTrace (base state query : Address) : List Observation :=
+  [event base 0 (some (state + 1296#64, 8)), event base 1 (some (state + 1304#64, 8)),
+   event base 2 (some (query, 8)), event base 3 (some (query + 8#64, 8)), event base 4]
+
+def retryTrace (base : Address) : List Observation := [event base 13, event base 14, event base 15]
+
+def checkedTrace (base address : Address) (opened samePeer : Bool) : List Observation :=
+  [event base 7, event base 8 (some (address + 4#64, 4)), event base 9] ++
+    if opened then [event base 10 (some (address + 16#64, 8)), event base 11] ++
+      (if samePeer then [event base 12] else [])
+    else []
+
+def exitTrace (base output : Address) : List Observation :=
+  [event base 17 (some (output, 8)), event base 18, event base 19]
+
+def scanTrace (base state key : Address) (exclude cursor : Nat) : List Entry → List Observation
+  | [] => [event base 5, event base 16]
+  | row :: rows =>
+    let head := [event base 5, event base 6]
+    let rest := retryTrace base ++ scanTrace base state key exclude (cursor + stride) rows
+    let address := state + BitVec.ofNat 64 cursor
+    if cursor = exclude then head ++ rest
+    else if row.phase ≠ 6#32 then head ++ (checkedTrace base address false false ++ rest)
+    else if row.peer ≠ key then head ++ (checkedTrace base address true false ++ rest)
+    else head ++ checkedTrace base address true true
+
+def publicTrace (base state query output key : Address) (exclude table : Nat)
+    (rows : List Entry) : List Observation :=
+  (setupTrace base state query ++ scanTrace base state key exclude table rows) ++ exitTrace base output
+
 end Libp2p.PeerOther.RISCV64
