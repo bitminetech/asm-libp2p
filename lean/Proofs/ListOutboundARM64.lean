@@ -229,4 +229,55 @@ theorem first_return {base : Address} {count extent : Nat} {s : State}
       · rfl
     exact .done _
 
+theorem list_offset (s : State) :
+    listCell s = s.readReg64 .x0 + BitVec.ofNat 64 (4 * (indexWord s).toNat) := by
+  unfold listCell
+  rw [BitVec.shiftLeft_eq_mul_twoPow, BitVec.ofNat_mul, BitVec.ofNat_toNat]
+  change s.readReg64 .x0 + indexWord s * 4 = s.readReg64 .x0 + 4 * indexWord s
+  rw [BitVec.mul_comm (indexWord s)]
+
+theorem flags_offset (s : State) :
+    flagsAddress s = s.readReg64 x2 + BitVec.ofNat 64
+      (PeerAt.slotOffset (tableStart s).toNat (peerNumber s).toNat + flagsOffset) := by
+  unfold flagsAddress flagsOffset
+  rw [BitVec.ofNat_add, ← PeerAt.scalarOffset]
+  simp only [BitVec.add_assoc]
+  rfl
+
+theorem trace_access_within {base : Address} {count extent : Nat} {s : State}
+    (entry : Entry base count extent s) (event : Access) (seen : event ∈ callTrace base s)
+    (access : DataAccess) (data : event.2 = some access) (i : Nat) (inside : i < access.size) :
+    let a := access.address + BitVec.ofNat 64 i
+    if access.writes then Span (s.readReg64 x3) 8 a
+    else Span (s.readReg64 .x1) 8 a ∨ Span (s.readReg64 .x0) extent a ∨
+      Span (s.readReg64 x2) (stateBytes s) a := by
+  obtain ⟨site, _, rfl⟩ := List.mem_map.mp seen
+  have sites : site.val = 0 ∨ site.val = 1 ∨ site.val = 2 ∨ site.val = 3 ∨ site.val = 4 ∨
+      site.val = 5 ∨ site.val = 6 ∨ site.val = 7 ∨ site.val = 8 ∨ site.val = 9 ∨ site.val = 10 := by
+    have small := site.isLt
+    omega
+  simp only [eventAt] at data
+  rcases sites with h | h | h | h | h | h | h | h | h | h | h <;>
+    simp only [h, Option.some.injEq, reduceCtorEq] at data
+  · subst access
+    exact Or.inl ⟨i, inside, rfl⟩
+  · subst access
+    have fit := list_entry_fits entry.layout
+    exact Or.inr (Or.inl ⟨4 * (indexWord s).toNat + i, by change i < 4 at inside; omega, by
+      rw [list_offset, BitVec.add_assoc, ← BitVec.ofNat_add]⟩)
+  · subst access
+    have header := entry.layout.table.offsetAfterHeader
+    have table := entry.layout.table.tableFits
+    exact Or.inr (Or.inr ⟨1328 + i, by
+      change i < 8 at inside
+      unfold PeerAt.stateHeaderSize at header
+      omega, by unfold tableField; rw [BitVec.add_assoc, show (1328 : Address) = BitVec.ofNat 64 1328 from rfl, ← BitVec.ofNat_add]⟩)
+  · subst access
+    have fit := flags_fit entry.layout
+    exact Or.inr (Or.inr ⟨PeerAt.slotOffset (tableStart s).toNat (peerNumber s).toNat +
+      flagsOffset + i, by change i < 8 at inside; omega, by
+      rw [flags_offset, BitVec.add_assoc, ← BitVec.ofNat_add]⟩)
+  · subst access
+    exact ⟨i, inside, rfl⟩
+
 end Libp2p.ListOutbound.ARM64
