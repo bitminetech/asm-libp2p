@@ -753,7 +753,7 @@ END_FUNCTION libp2p_event_room
  * x23 event position, x24 events end, x25 events handled.
  */
 FUNCTION libp2p_step
-    ENTER   0
+    ENTER   16
     mov     x27, x0
     mov     x19, x1
     mov     x20, x2
@@ -826,7 +826,7 @@ FUNCTION libp2p_step
     mov     x0, x23
     bl      libp2p_event_room
     mov     x26, x0
-    bl      libp2p_room
+    ACTION_ROOM 96
     cmp     x0, x26
     b.lo    4f
     mov     x0, x23
@@ -851,7 +851,7 @@ FUNCTION libp2p_step
     ldr     x9, [x28, #SC_WAKE]
     str     x9, [x0, #LIBP2P_ACT_TIME]
     mov     x0, #LIBP2P_OK
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */

@@ -757,7 +757,7 @@ END_FUNCTION libp2p_event_room
  * X23 event position, X24 events end, X25 events handled, X26 room needed.
  */
 FUNCTION libp2p_step
-    ENTER   0
+    ENTER   16
     mov     %rdi, %r15
     mov     %rsi, %rbx
     mov     %rdx, %rbp
@@ -829,7 +829,7 @@ FUNCTION libp2p_step
     jae     5f
     call    libp2p_event_room
     mov     %rax, X26(%rsp)
-    call    libp2p_room
+    ACTION_ROOM 32
     cmp     X26(%rsp), %rax
     jb      4f
     mov     X23(%rsp), %rdi
@@ -856,7 +856,7 @@ FUNCTION libp2p_step
     mov     SC_WAKE(%r14), %rcx
     mov     %rcx, LIBP2P_ACT_TIME(%rax)
     mov     $LIBP2P_OK, %eax
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */

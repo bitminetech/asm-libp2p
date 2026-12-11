@@ -748,7 +748,7 @@ END_FUNCTION libp2p_event_room
  * s5 event position, s6 events end, s7 events handled.
  */
 FUNCTION libp2p_step
-    ENTER   0
+    ENTER   16
     mv      s9, a0
     mv      s1, a1
     mv      s2, a2
@@ -817,7 +817,7 @@ FUNCTION libp2p_step
     mv      a0, s5
     call    libp2p_event_room
     mv      s8, a0
-    call    libp2p_room
+    ACTION_ROOM 112
     bltu    a0, s8, 4f
     mv      a0, s5
     call    libp2p_event
@@ -841,7 +841,7 @@ FUNCTION libp2p_step
     ld      t0, SC_WAKE(s10)
     sd      t0, LIBP2P_ACT_TIME(a0)
     li      a0, LIBP2P_OK
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */

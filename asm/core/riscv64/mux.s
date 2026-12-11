@@ -976,7 +976,7 @@ END_FUNCTION libp2p_mux_gather
  * s1 connection, s2 connections left.
  */
 LOCAL_FUNCTION libp2p_drain
-    ENTER   0
+    ENTER   16
     TABLE   s1, ST_CONN_OFF
     ld      s2, ST_CONN_COUNT(s9)
 1:  beqz    s2, 9f
@@ -987,7 +987,7 @@ LOCAL_FUNCTION libp2p_drain
     bnez    t1, 3f
     andi    t0, t0, CF_NEED_CLOSE
     beqz    t0, 2f
-    call    libp2p_room
+    ACTION_ROOM 112
     li      t0, 64
     bltu    a0, t0, 8f
     mv      a0, s1
@@ -1006,7 +1006,7 @@ LOCAL_FUNCTION libp2p_drain
     addi    s2, s2, -1
     j       1b
 8:  WAKE_AT_FIELD s10, SC_NOW
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_drain
 
 /*
@@ -1017,7 +1017,7 @@ END_FUNCTION libp2p_drain
  * s6 bytes of one message, s7 the plaintext, s8 bytes in it.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   160
+    ENTER   176
     mv      s1, a0
     CFG     t1, LIBP2P_CFG_SEND_WINDOW
     ld      t2, C_INFLIGHT(s1)
@@ -1028,7 +1028,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     li      t0, 262144                      # at most 256 KiB in one action
     bltu    s5, t0, 10f
     mv      s5, t0
-10: call    libp2p_room
+10: ACTION_ROOM 272
     addi    t0, a0, -(LIBP2P_ACT_SEND_DATA + 64)
     li      a0, 2
     li      t1, 4096
@@ -1123,7 +1123,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     li      a1, 0
     call    libp2p_action_shrink
     li      a0, 0
-99: LEAVE   160
+99: LEAVE   176
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */

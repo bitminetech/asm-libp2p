@@ -142,3 +142,12 @@
     bnez    a1, 99b
     ld      a4, (\off + 40)(sp)
 .endm
+
+/* Use the step's explicit ActionList and reserve field, with a private result. */
+.macro ACTION_ROOM result
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, sp, \result
+    call    libp2p_room
+    ld      a0, \result(sp)
+.endm

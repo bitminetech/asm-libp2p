@@ -24,6 +24,7 @@
 .set LIBP2P_BL_OFFSET, 8
 .set LIBP2P_BL_COUNT, 16
 .set LIBP2P_BL_FIXED, 24
+/* libp2p_room: docs/reference/node.md#function-libp2p_room */
 
 /* ---------------------------------------------------------------- Limits */
 

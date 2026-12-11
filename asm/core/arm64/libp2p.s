@@ -386,17 +386,20 @@ LOCAL_FUNCTION libp2p_action
 9:  LEAVE   32
 END_FUNCTION libp2p_action
 
-/* libp2p_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
+/* libp2p_room(actions, reserve, result) -> status. */
 LOCAL_FUNCTION libp2p_room
     UNWIND_END_PROLOGUE
-    ldr     x1, [x28, #SC_ACTIONS]
-    ldr     x2, [x1, #LIBP2P_BL_SIZE]
-    sub     x2, x2, #LIBP2P_BL_FIXED
-    ldr     x3, [x1, #LIBP2P_BL_COUNT]
-    sub     x2, x2, x3
-    ldr     x3, [x28, #SC_RESERVE]
-    subs    x0, x2, x3
-    csel    x0, xzr, x0, lo
+    ldr     x9, [x0, #LIBP2P_BL_SIZE]
+    ldr     x10, [x0, #LIBP2P_BL_COUNT]
+    ldr     x11, [x1]
+    subs    x9, x9, #LIBP2P_BL_FIXED
+    csel    x9, xzr, x9, lo
+    subs    x9, x9, x10
+    csel    x9, xzr, x9, lo
+    subs    x9, x9, x11
+    csel    x9, xzr, x9, lo
+    str     x9, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_room
 

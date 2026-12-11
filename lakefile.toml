@@ -46,7 +46,7 @@ globs = ["EthLib.Networking.Libp2p.Yamux", "EthLib.Base.ByteOrder"]
 name = "Reference"
 srcDir = "lean"
 # MplexHeader and Observed build their pinned upstream closures in their dedicated checkers.
-globs = ["Reference.ShellEntry", "Reference.ShellAddress", "Reference.Handle", "Reference.ConnHandle", "Reference.Conn", "Reference.Stream", "Reference.PeerAt", "Reference.PeerIdx", "Reference.PeerTopicAt", "Reference.TopicAt", "Reference.TopicIdx", "Reference.Copy", "Reference.Zero", "Reference.Params", "Reference.StreamAt", "Reference.StreamHandle", "Reference.StreamConn", "Reference.StreamIndex", "Reference.ShellPollEvents", "Reference.ShellPollSet", "Reference.ShellRoom", "Reference.ShellSockaddr", "Reference.ShellSize", "Reference.Slot", "Reference.VarintLength", "Reference.VarintPut", "Reference.WakeAt", "Reference.YamuxBytes", "Reference.YamuxHeader"]
+globs = ["Reference.ShellEntry", "Reference.ShellAddress", "Reference.Handle", "Reference.ConnHandle", "Reference.Conn", "Reference.Stream", "Reference.PeerAt", "Reference.PeerIdx", "Reference.PeerTopicAt", "Reference.TopicAt", "Reference.TopicIdx", "Reference.Copy", "Reference.Zero", "Reference.Params", "Reference.Room", "Reference.StreamAt", "Reference.StreamHandle", "Reference.StreamConn", "Reference.StreamIndex", "Reference.ShellPollEvents", "Reference.ShellPollSet", "Reference.ShellRoom", "Reference.ShellSockaddr", "Reference.ShellSize", "Reference.Slot", "Reference.VarintLength", "Reference.VarintPut", "Reference.WakeAt", "Reference.YamuxBytes", "Reference.YamuxHeader"]
 
 [[lean_lib]]
 name = "Models"

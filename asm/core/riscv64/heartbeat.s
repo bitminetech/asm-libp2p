@@ -13,7 +13,7 @@
  * s1 slot, s2 slots left, s3 now.
  */
 LOCAL_FUNCTION libp2p_gossip_timers
-    ENTER   16
+    ENTER   32
     ld      s3, SC_NOW(s10)
     TABLE   s1, ST_PEND_OFF
     ld      s2, ST_PEND_COUNT(s9)
@@ -24,7 +24,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     CFG     t0, LIBP2P_CFG_VALIDATION_MS
     add     a0, a0, t0
     bltu    s3, a0, 11f
-    call    libp2p_room
+    ACTION_ROOM 128
     li      t0, 64
     bltu    a0, t0, 12f
     mv      a0, s1
@@ -77,7 +77,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     add     t0, s3, t1
 71: sd      t0, ST_DECAY_AT(s9)
 8:  WAKE_AT_FIELD s9, ST_DECAY_AT
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_gossip_timers
 
 /*

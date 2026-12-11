@@ -915,7 +915,7 @@ END_FUNCTION libp2p_mux_gather
  * x19 connection, x20 connections left.
  */
 LOCAL_FUNCTION libp2p_drain
-    ENTER   0
+    ENTER   16
     TABLE   x19, ST_CONN_OFF
     ldr     x20, [x27, #ST_CONN_COUNT]
 1:  cbz     x20, 9f
@@ -926,7 +926,7 @@ LOCAL_FUNCTION libp2p_drain
     b.ne    3f
     tst     x9, #CF_NEED_CLOSE
     b.eq    2f
-    bl      libp2p_room
+    ACTION_ROOM 96
     cmp     x0, #64
     b.lo    8f
     mov     x0, x19
@@ -945,7 +945,7 @@ LOCAL_FUNCTION libp2p_drain
     sub     x20, x20, #1
     b       1b
 8:  WAKE_AT_FIELD x28, SC_NOW
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_drain
 
 /*
@@ -955,7 +955,7 @@ END_FUNCTION libp2p_drain
  * x19 conn, x20 action, x21 data start, x22 bytes written, x23 capacity.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   160
+    ENTER   176
     mov     x19, x0
     CFG     x10, LIBP2P_CFG_SEND_WINDOW
     ldr     x11, [x19, #C_INFLIGHT]
@@ -966,7 +966,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     MOV64   x9, 262144                      /* at most 256 KiB in one action */
     cmp     x23, x9
     csel    x23, x23, x9, lo
-    bl      libp2p_room
+    ACTION_ROOM 256
     sub     x9, x0, #(LIBP2P_ACT_SEND_DATA + 64)
     mov     x0, #2
     cmp     x9, #4096
@@ -1060,7 +1060,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x1, #0
     bl      libp2p_action_shrink
     mov     x0, #0
-99: LEAVE   160
+99: LEAVE   176
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
