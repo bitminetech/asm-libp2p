@@ -1128,39 +1128,46 @@ libp2p_peer_conns(peer) -> count
 
 ## Function `libp2p_peer_other`
 
-Finds an open connection of a peer other than one.
+Finds the first open connection of a peer in slot order, excluding the current connection.
 
 ### Signature
 
 ```
-libp2p_peer_other(peer, conn) -> connection
+libp2p_peer_other(state, query) -> (status, offset)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `conn` | input | [`Connection`](connections.md#type-connection) slot |
+| `state` | input | Well-formed initialized [State](node.md#type-state) |
+| `query` | input | Fixed 16-byte buffer of two little-endian u64 fields |
+| `offset` | output | Little-endian u64 state-relative connection offset, or zero |
+
+The query contains the peer slot index at byte 0 and the state-relative offset of the excluded connection at byte 8. The peer index names an existing peer slot, and the excluded offset names a record in the connection table. It need not be open or currently bound to that peer.
 
 ### Function does
 
-- Gives the first other connection in phase OPEN bound to the peer, or 0.
+- Reads the connection table offset and count at state bytes 1296 and 1304.
+- Visits connection records in increasing index order. Skips the excluded record, then checks the little-endian u32 phase at byte 4 against OPEN (6). Reads the little-endian u64 peer field at byte 16 only for open, nonexcluded records.
+- Stores the first matching record's state-relative offset and returns status zero. Stores zero and returns status zero if no record matches.
 
 ### Function never
 
-- Makes an OS call.
+- Changes state or the query, reads the previous output value, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Each buffer starts on an 8-byte boundary. The output's full eight bytes are disjoint from state, query, code and the return frame. The caller supplies the actual readable extent of initialized State independently of its encoded size field.
+- The fixed State header occupies 2008 bytes. The aligned connection table starts at or beyond that header. The initialized table has at most 65536 records, with stride 1680. The entire table fits in its own part within the independently accessible State extent. The end address and all record and field calculations fit without wrapping.
+- The query, table header and searched record fields are public. They remain stable throughout the call. Peer threads may take finitely many lawful steps between instructions using disjoint memory that excludes the call's owned regions and code.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_peer_other`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `peer`, `conn`.
+- Convention: core ABI in ARCHITECTURE.md section 6. Argument order: `state`, `query`, `offset`. The integer return register carries status.
 
 ## Function `libp2p_peer_bind`
 
