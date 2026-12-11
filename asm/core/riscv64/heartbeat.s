@@ -247,7 +247,7 @@ END_FUNCTION libp2p_add_from_list
  * s1 topic index, s2 topic, s3 list, s4 count, s5 i, s6 mesh count, s7 limit.
  */
 LOCAL_FUNCTION libp2p_mesh_maintain
-    ENTER   32
+    ENTER   64
     mv      s1, a0
     TOPIC_AT FL
     mv      s2, a0
@@ -257,7 +257,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     bgeu    s5, t0, 3f
     mv      a0, s5
     mv      a1, s1
-    call    libp2p_pt
+    PEER_TOPIC_AT 144
     ld      t0, PT_FLAGS(a0)
     andi    t0, t0, PTF_MESH
     beqz    t0, 2f
@@ -413,7 +413,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a1, t0
 72: mv      a0, s1
     call    libp2p_add_from_list
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
 
 /*
@@ -473,7 +473,7 @@ END_FUNCTION libp2p_keep_outbound
  * s1 topic index, s2 topic, s3 peer index, s4 entry, s5 peer, s6 room.
  */
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   32
+    ENTER   64
     mv      s1, a0
     TOPIC_AT FL
     mv      s2, a0
@@ -494,7 +494,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     bgeu    s3, t0, 4f
     mv      a0, s3
     mv      a1, s1
-    call    libp2p_pt
+    PEER_TOPIC_AT 144
     mv      s4, a0
     ld      t0, PT_FLAGS(s4)
     andi    t0, t0, PTF_FANOUT
@@ -538,7 +538,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     add     t0, s3, t0
     lwu     a0, 0(t0)
     mv      a1, s1
-    call    libp2p_pt
+    PEER_TOPIC_AT 144
     ld      t0, PT_FLAGS(a0)
     ori     t0, t0, PTF_FANOUT
     sd      t0, PT_FLAGS(a0)
@@ -547,7 +547,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     sd      t0, T_FANOUT(s2)
     addi    s5, s5, 1
     j       5b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_fanout_maintain
 
 /*

@@ -240,7 +240,7 @@ END_FUNCTION libp2p_add_from_list
  * or peer, X25 a limit.
  */
 LOCAL_FUNCTION libp2p_mesh_maintain
-    ENTER   32
+    ENTER   64
     mov     %rdi, %rbx
     TOPIC_AT 32
     mov     %rax, %rbp
@@ -251,7 +251,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     jae     3f
     mov     %rax, %rdi
     mov     %rbx, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 64
     testq   $PTF_MESH, PT_FLAGS(%rax)
     jz      2f
     mov     X23(%rsp), %rdi
@@ -415,7 +415,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     cmovb   %r13, %rsi
     mov     %rbx, %rdi
     call    libp2p_add_from_list
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
 
 /*
@@ -480,7 +480,7 @@ END_FUNCTION libp2p_keep_outbound
  * the count, X23 peer then i, X24 places to fill.
  */
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   32
+    ENTER   64
     mov     %rdi, %rbx
     TOPIC_AT 32
     mov     %rax, %rbp
@@ -498,7 +498,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     jae     4f
     mov     %r12, %rdi
     mov     %rbx, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 64
     mov     %rax, %r13
     testq   $PTF_FANOUT, PT_FLAGS(%r13)
     jz      3f
@@ -541,12 +541,12 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     jae     9f
     movl    (%r12,%rax,4), %edi
     mov     %rbx, %rsi
-    call    libp2p_pt
+    PEER_TOPIC_AT 64
     orq     $PTF_FANOUT, PT_FLAGS(%rax)
     incq    T_FANOUT(%rbp)
     incq    X23(%rsp)
     jmp     5b
-9:  LEAVE   32
+9:  LEAVE   64
 END_FUNCTION libp2p_fanout_maintain
 
 /*

@@ -297,24 +297,27 @@ The function performs no OS operations. Its only stack access is the existing ei
 
 ## Function `libp2p_pt`
 
-Gives the peer x topic entry of a peer and a topic.
+Gives the state-relative byte offset of a peer-by-topic record.
 
 ### Signature
 
 ```
-libp2p_pt(peer, topic) -> entry
+libp2p_pt(state, indices, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
+| `state` | input | 8-byte-aligned initialized State extent |
+| `indices` | input | 8-byte-aligned 16-byte buffer containing little-endian u64 peer and topic slot indices, in that order |
+| `result` | output | 8-byte-aligned writable buffer for one little-endian u64 offset |
 
 ### Function does
 
-- Gives the [`PeerTopic`](#type-peertopic) entry at peer x topics + topic.
+- Returns status zero and writes the relative offset of the [`PeerTopic`](#type-peertopic) record at `peer * topic_count + topic`.
+- Requires both indices to be below the corresponding configured counts. Peer and topic counts are bounded by 65535 and 4096. The aligned table start follows the fixed header, and the full table of 64-byte records fits inside the independently accessible State extent without address wraparound. An empty axis admits no valid index on that axis.
+- Reads the two indices and the State's configured topic count and peer-by-topic table start. The State and input buffer remain unchanged. The output word is disjoint from the State, input, executable bytes and return state. Concurrent accesses may use memory disjoint from the routine's code, State extent, index buffer, output word and return state.
 
 ### Function never
 
@@ -328,8 +331,8 @@ libp2p_pt(peer, topic) -> entry
 
 - Role: L0.
 - Symbol: `libp2p_pt`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the entry, not a status.
-- Argument order: `peer`, `topic`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Callers reconstruct a native address by adding the returned offset to their State address.
+- Argument order: `state`, `indices`, `result`.
 
 ## Function `libp2p_topic_find`
 

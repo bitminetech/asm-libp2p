@@ -116,19 +116,36 @@ END_FUNCTION libp2p_topic_idx
     ld      a0, (\slot + 8)(sp)
 .endm
 
-/* libp2p_pt(peer index, topic index) -> the peer x topic entry. A leaf. */
+/* Resolve the configured peer-by-topic slot to a state-relative byte offset. */
 LOCAL_FUNCTION libp2p_pt
     UNWIND_END_PROLOGUE
-    ld      a2, ST_TOPIC_COUNT(s9)
-    mul     a0, a0, a2
-    add     a0, a0, a1
-    ld      a2, ST_PT_OFF(s9)
-    add     a2, s9, a2
-    li      a3, PT_SIZE
-    mul     a0, a0, a3
-    add     a0, a0, a2
+    ld      a3, ST_TOPIC_COUNT(a0)
+    ld      a4, 0(a1)
+    ld      a1, 8(a1)
+    mul     a3, a4, a3
+    add     a3, a3, a1
+    slli    a3, a3, 6
+    ld      a1, ST_PT_OFF(a0)
+    add     a3, a3, a1
+    sd      a3, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_pt
+
+/* Use private aligned words in the caller's fixed frame. */
+.macro PEER_TOPIC_AT slot
+    sd      a0, \slot(sp)
+    sd      a1, (\slot + 8)(sp)
+    sd      a4, (\slot + 24)(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 16)
+    call    libp2p_pt
+    ld      a0, (\slot + 16)(sp)
+    ld      a1, (\slot + 8)(sp)
+    ld      a4, (\slot + 24)(sp)
+    add     a0, s9, a0
+.endm
 
 /*
  * libp2p_topic_find(name, n) -> the topic slot with the name, or 0.
