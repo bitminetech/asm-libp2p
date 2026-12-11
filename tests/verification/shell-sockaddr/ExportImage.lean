@@ -13,12 +13,12 @@ private def emit (target layout : String) (bytes : List UInt8) (widths : List Na
 def main (args : List String) : IO Unit := do
   let [arch, system] := args | throw (IO.userError "expected architecture and operating system")
   let layout : Layout ← match system with
-    | "linux" => pure .linux
-    | "macos" => pure .macos
-    | "windows" => pure .windows
+    | "linux" => pure Layout.linux
+    | "macos" => pure Layout.macos
+    | "windows" => pure Layout.windows
     | _ => throw (IO.userError "unknown operating system")
   match arch, layout with
   | "arm64", _ => emit arch system (ARM64.requirements layout).image (List.replicate (ARM64.words layout).length 4)
-  | "x86_64", _ => emit arch system (X86_64.requirements layout).image ((X86_64.instructions layout).map (·.len))
-  | "riscv64", .linux => emit arch system RISCV64.requirements.image (RISCV64.sites.map (fun site => site.encoding.width))
+  | "x86_64", _ => emit arch system (X86_64.requirements layout).image ((X86_64.instructions layout).map X86.Instr.len)
+  | "riscv64", .linux => emit arch system RISCV64.requirements.image (RISCV64.sites.map (fun (site : RISCV64.Site) => site.encoding.width))
   | _, _ => throw (IO.userError "unsupported architecture and operating system")
