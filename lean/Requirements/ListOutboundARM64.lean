@@ -85,4 +85,28 @@ inductive FetchedTrace (base : Address) : List Access → State → State → Pr
       (tail : FetchedTrace base trace t u) :
       FetchedTrace base (observe s instructions[site.val]! :: trace) s u
 
+abbrev PeerWrite := Address × BitVec 8
+
+def patchState (s : State) (p : Address) (v : BitVec 8) : State :=
+  s.setMem (s.mem.write8 p v)
+
+def applyWrites (s : State) (writes : List PeerWrite) : State :=
+  writes.foldl (fun t w => patchState t w.1 w.2) s
+
+def CodeApart (a : Address) (trace : List Access) : Prop :=
+  ∀ event ∈ trace, ∀ i : Fin 4, event.1 + BitVec.ofNat 64 i.val ≠ a
+
+def DataApart (a : Address) (trace : List Access) : Prop :=
+  ∀ event ∈ trace, ∀ access, event.2 = some access →
+    ∀ i : Fin access.size, access.address + BitVec.ofNat 64 i.val ≠ a
+
+inductive Interleaves (base : Address) : List Access → State → State → Prop where
+  | done (s : State) : Interleaves base [] s s
+  | cpu {s t u event rest} : FetchedTrace base [event] s t →
+      Interleaves base rest t u → Interleaves base (event :: rest) s u
+  | peer {s t trace} (address : Address) (byte : BitVec 8)
+      (code : CodeApart address trace) (data : DataApart address trace)
+      (tail : Interleaves base trace (patchState s address byte) t) :
+      Interleaves base trace s t
+
 end Libp2p.ListOutbound.ARM64
