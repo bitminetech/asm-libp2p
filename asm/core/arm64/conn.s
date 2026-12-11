@@ -384,7 +384,7 @@ END_FUNCTION libp2p_conn_send_close
 
 /* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
 LOCAL_FUNCTION libp2p_on_accepted
-    ENTER   16
+    ENTER   160
     mov     x19, x0
     mov     x0, #0
     bl      libp2p_conn_new
@@ -414,7 +414,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     b       9f
 8:  mov     x0, x20                         /* no room: give the slot back */
     bl      libp2p_conn_free
-9:  LEAVE   16
+9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
 
 /*
@@ -423,7 +423,7 @@ END_FUNCTION libp2p_on_accepted
  * for QUIC, or DIAL_FAILED when no slot is free.
  */
 LOCAL_FUNCTION libp2p_on_dial
-    ENTER   16
+    ENTER   160
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_DIAL_TRANSPORT]
     lsl     x0, x0, #1
@@ -473,7 +473,7 @@ LOCAL_FUNCTION libp2p_on_dial
     b       9f
 8:  mov     x0, x20
     bl      libp2p_conn_free
-9:  LEAVE   16
+9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
 
 /* libp2p_on_connected(event): the TCP dial worked: propose /noise. */
