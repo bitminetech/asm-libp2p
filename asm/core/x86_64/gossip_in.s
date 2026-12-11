@@ -1941,15 +1941,15 @@ END_FUNCTION libp2p_seen_delivered
 
 /* libp2p_on_app_score(event): the application-specific score of a peer (P5). */
 LOCAL_FUNCTION libp2p_on_app_score
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     LIBP2P_EV_PEER(%rbx), %rdi
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 32
     test    %rax, %rax
     jz      9f
     mov     LIBP2P_EV_SCORE(%rbx), %rcx
     mov     %rcx, P_APP_SCORE(%rax)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_app_score
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
@@ -2158,7 +2158,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
     je      9f
     mov     LIBP2P_EV_PSEND_PEER(%rbx), %rdi
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
@@ -2202,7 +2202,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     ENTER   16
     mov     %rdi, %rbx
     mov     LIBP2P_EV_PSCORE_PEER(%rbx), %rdi
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %rdi

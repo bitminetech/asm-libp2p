@@ -1847,14 +1847,14 @@ END_FUNCTION libp2p_seen_delivered
 
 /* libp2p_on_app_score(event): the application-specific score of a peer (P5). */
 LOCAL_FUNCTION libp2p_on_app_score
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      a0, LIBP2P_EV_PEER(s1)
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 112
     beqz    a0, 9f
     ld      t0, LIBP2P_EV_SCORE(s1)
     sd      t0, P_APP_SCORE(a0)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_app_score
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
@@ -2068,7 +2068,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
     beqz    t0, 9f
     ld      a0, LIBP2P_EV_PSEND_PEER(s1)
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 112
     beqz    a0, 9f
     mv      s2, a0
     ld      t0, P_FLAGS(s2)
@@ -2108,7 +2108,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     ENTER   16
     mv      s1, a0
     ld      a0, LIBP2P_EV_PSCORE_PEER(s1)
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 112
     beqz    a0, 9f
     PEER_IDX FL
     mv      s2, a0

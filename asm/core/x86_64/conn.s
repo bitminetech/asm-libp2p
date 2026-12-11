@@ -567,9 +567,9 @@ END_FUNCTION libp2p_on_sent
  * rbx peer, rbp peer index.
  */
 LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   0
+    ENTER   16
     mov     LIBP2P_EV_PEER(%rdi), %rdi
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbx
@@ -595,7 +595,7 @@ LOCAL_FUNCTION libp2p_on_disconnect
     add     %r15, %rdi
     mov     $LIBP2P_REASON_CLOSED, %esi
     call    libp2p_conn_close
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_disconnect
 
 /* ---------------------------------------------------------------- Receiving */

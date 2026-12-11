@@ -885,10 +885,10 @@ END_FUNCTION libp2p_stream_remote_fin
  * not connected or no slot or heap block is free.
  */
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   160
+    ENTER   176
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_PEER]
-    bl      libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 256
     mov     x21, #LIBP2P_REASON_NO_PEER
     cbz     x0, 8f
     ldr     x9, [x0, #P_CONN]
@@ -924,7 +924,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     ldr     x9, [x19, #LIBP2P_EV_OPEN_TAG]
     str     x9, [x0, #LIBP2P_ACT_TAG]
     str     x21, [x0, #LIBP2P_ACT_REASON]
-9:  LEAVE   160
+9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */
