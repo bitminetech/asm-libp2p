@@ -1664,7 +1664,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     ENTER   160
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_HANDLE]
-    bl      libp2p_pend
+    LIVE_SLOT_LOOKUP libp2p_pend, 96
     cbz     x0, 9f
     mov     x20, x0
     ldr     w9, [x20, #PD_STATE]
@@ -1727,7 +1727,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ENTER   32
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_HANDLE]
-    bl      libp2p_pend
+    LIVE_SLOT_LOOKUP libp2p_pend, 96
     cbz     x0, 9f
     mov     x20, x0
     ldr     w9, [x20, #PD_STATE]

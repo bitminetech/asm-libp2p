@@ -1749,7 +1749,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     ENTER   160
     mov     %rdi, %rbx
     mov     LIBP2P_EV_HANDLE(%rbx), %rdi
-    call    libp2p_pend
+    LIVE_SLOT_LOOKUP libp2p_pend, 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
@@ -1812,7 +1812,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ENTER   32
     mov     %rdi, %rbx
     mov     LIBP2P_EV_HANDLE(%rbx), %rdi
-    call    libp2p_pend
+    LIVE_SLOT_LOOKUP libp2p_pend, 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
