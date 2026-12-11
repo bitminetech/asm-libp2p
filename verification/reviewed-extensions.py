@@ -208,6 +208,13 @@ REGISTRATIONS = (
          "tests/verify/topic_tidy_linked_image.py", "verification/topic-tidy/ExportImage.lean",
          "verification/topic-tidy/check.py"), (),
     ),
+    (
+        "DwRing", "fa9fc58ab3e6ec4d4fb4710b065684e2ca82fc58",
+        "13ffd6b5a04757e31b1f57c21e3224faa9c39cc7", "Pend",
+        ("tests/runner/dw-ring-linux.sh", "tests/runner/dw-ring.c",
+         "verification/dw-ring/ExportImage.lean", "verification/dw-ring/check.py",
+         "verification/dw-ring/check-linked.py"), (),
+    ),
 )
 
 
@@ -224,7 +231,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Zero", "ByteEquality") and (
+        if leaf in ("StreamIndex", "Zero", "ByteEquality") and (
+                repo / "lean/Reference/DwRing.lean").is_file():
+            # The extra pointer setup shifts the exact StreamIndex call in
+            # gossip_peer_up. Review the updated strict closure guards as well.
+            relocated = {
+                "StreamIndex": "tests/verify/stream_index_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = ("13ffd6b5a04757e31b1f57c21e3224faa9c39cc7" if leaf == "StreamIndex"
+                   else "03c5cfbe44863b6fad28b504e99cc7a9bfcdcfcc")
+            unchanged(repo, pin, revision, [relocated])
+        elif leaf in ("Zero", "ByteEquality") and (
                 repo / "lean/Reference/TopicTidy.lean").is_file():
             # The earlier guards pin TopicTidy sources and independently
             # exclude them from their expected and candidate closures.
