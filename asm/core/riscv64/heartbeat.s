@@ -161,19 +161,26 @@ LOCAL_FUNCTION libp2p_list_score
     ret
 END_FUNCTION libp2p_list_score
 
-/* libp2p_list_outbound(list, i) -> 1 when the peer at list[i] is outbound. A leaf. */
+/*
+ * libp2p_list_outbound(list, index, state, result) -> status 0.
+ * Read the aligned heartbeat list's selected u32 peer ID, and write the
+ * outbound flag as a u64. The caller supplies established list/table bounds.
+ */
 LOCAL_FUNCTION libp2p_list_outbound
     UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
     slli    a1, a1, 2
     add     a0, a0, a1
     lwu     a0, 0(a0)
-    ld      a1, ST_PEER_OFF(s9)
-    add     a1, s9, a1
+    ld      a1, ST_PEER_OFF(a2)
+    add     a1, a2, a1
     li      a2, P_SIZE
     mul     a0, a0, a2
     add     a0, a0, a1
     ld      a0, P_FLAGS(a0)
     andi    a0, a0, PF_OUTBOUND
+    sd      a0, 0(a3)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_list_outbound
 
@@ -422,8 +429,19 @@ END_FUNCTION libp2p_mesh_maintain
  * places of the last inbound kept peers.
  * s1 list, s2 kept, s3 count, s4 outbound kept, s5 i, s6 j.
  */
+/* The two words are disjoint from the borrowed list and state. */
+.macro LIST_OUTBOUND index
+    sd      \index, FL(sp)
+    mv      a0, s1
+    addi    a1, sp, FL
+    mv      a2, s9
+    addi    a3, sp, (FL + 8)
+    call    libp2p_list_outbound
+    ld      a0, (FL + 8)(sp)
+.endm
+
 LOCAL_FUNCTION libp2p_keep_outbound
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     bltu    a1, a2, 1f
@@ -432,9 +450,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     li      s4, 0
     li      s5, 0
 11: bgeu    s5, s2, 2f
-    mv      a0, s1
-    mv      a1, s5
-    call    libp2p_list_outbound
+    LIST_OUTBOUND s5
     add     s4, s4, a0
     addi    s5, s5, 1
     j       11b
@@ -443,15 +459,11 @@ LOCAL_FUNCTION libp2p_keep_outbound
 3:  CFG     t0, LIBP2P_CFG_D_OUT
     bgeu    s4, t0, 9f
     bgeu    s5, s3, 9f
-    mv      a0, s1
-    mv      a1, s5
-    call    libp2p_list_outbound
+    LIST_OUTBOUND s5
     beqz    a0, 5f
 4:  beqz    s6, 9f                          # an inbound kept peer to swap out
     addi    s6, s6, -1
-    mv      a0, s1
-    mv      a1, s6
-    call    libp2p_list_outbound
+    LIST_OUTBOUND s6
     bnez    a0, 4b
     slli    t0, s5, 2
     add     t0, s1, t0
@@ -464,7 +476,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     addi    s4, s4, 1
 5:  addi    s5, s5, 1
     j       3b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
 /*

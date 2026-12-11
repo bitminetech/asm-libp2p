@@ -161,15 +161,22 @@ LOCAL_FUNCTION libp2p_list_score
     ret
 END_FUNCTION libp2p_list_score
 
-/* libp2p_list_outbound(list, i) -> 1 when the peer at list[i] is outbound. A leaf. */
+/*
+ * libp2p_list_outbound(list, index, state, result) -> status 0.
+ * Read the aligned heartbeat list's selected u32 peer ID, and write the
+ * outbound flag as a u64. The caller supplies established list/table bounds.
+ */
 LOCAL_FUNCTION libp2p_list_outbound
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
     movl    (%rdi,%rsi,4), %eax
     imul    $P_SIZE, %rax, %rax
-    add     ST_PEER_OFF(%r15), %rax
-    add     %r15, %rax
+    add     ST_PEER_OFF(%rdx), %rax
+    add     %rdx, %rax
     mov     P_FLAGS(%rax), %rax
     and     $PF_OUTBOUND, %rax
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_list_outbound
 
@@ -424,8 +431,19 @@ END_FUNCTION libp2p_mesh_maintain
  * places of the last inbound kept peers.
  * rbx list, rbp kept, r12 count, r13 outbound kept, X23 i, X24 j.
  */
+/* The two words are disjoint from the borrowed list and state. */
+.macro LIST_OUTBOUND
+    mov     %rsi, 32(%rsp)
+    mov     %rbx, %rdi
+    lea     32(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     40(%rsp), %rcx
+    call    libp2p_list_outbound
+    mov     40(%rsp), %rax
+.endm
+
 LOCAL_FUNCTION libp2p_keep_outbound
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     cmp     %rdx, %rbp
@@ -436,8 +454,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
 1:  mov     X23(%rsp), %rsi
     cmp     %rbp, %rsi
     jae     2f
-    mov     %rbx, %rdi
-    call    libp2p_list_outbound
+    LIST_OUTBOUND
     add     %rax, %r13
     incq    X23(%rsp)
     jmp     1b
@@ -448,8 +465,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     mov     X23(%rsp), %rsi
     cmp     %r12, %rsi
     jae     9f
-    mov     %rbx, %rdi
-    call    libp2p_list_outbound
+    LIST_OUTBOUND
     test    %rax, %rax
     jz      5f
 4:  mov     X24(%rsp), %rsi                 /* an inbound kept peer to swap out */
@@ -457,8 +473,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     jz      9f
     dec     %rsi
     mov     %rsi, X24(%rsp)
-    mov     %rbx, %rdi
-    call    libp2p_list_outbound
+    LIST_OUTBOUND
     test    %rax, %rax
     jnz     4b
     mov     X23(%rsp), %rax
@@ -470,7 +485,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     inc     %r13
 5:  incq    X23(%rsp)
     jmp     3b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
 /*
