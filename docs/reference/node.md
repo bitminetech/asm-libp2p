@@ -1110,7 +1110,7 @@ The [model and trust inventory](../models/slot.md) records the state invariants 
 
 ## Function `libp2p_conn`
 
-Finds the live connection of a handle.
+Finds the live connection of a handle. See the [connection lookup model](../models/conn.md).
 
 ### Signature
 
