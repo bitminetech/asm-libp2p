@@ -1,4 +1,3 @@
-import Proofs.ByteComparisonRISCV64Unequal
 import Proofs.ByteComparisonRISCV64LocalMemory
 
 namespace Libp2p.ByteComparison.RISCV64
@@ -6,6 +5,11 @@ namespace Libp2p.ByteComparison.RISCV64
 open LeanRV64D
 open Discv5.Baseline
 open Libp2p.Copy.RISCV64 (Event applyPeers applyPeers_regs applyPeers_append)
+
+inductive Path (base : Address) : List Index → Machine → Machine → Prop where
+  | done (s : Machine) : Path base [] s s
+  | step {i : Index} {is : List Index} {s t u : Machine} :
+    Fetched base i s t → Path base is t u → Path base (i :: is) s u
 
 inductive LocalPath (p : Placement) (base : Address) (regions : List Region) :
     List Index → List Event → Machine → Machine → Prop where

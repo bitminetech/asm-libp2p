@@ -144,7 +144,7 @@ theorem invoke {p : Placement} {base job left right out sp ra : Address}
       rw [descC]
       exact mC
     obtain ⟨v, middle, frameV, pcV, stackV, statusV, memV⟩ :=
-      unequalPath e.boundary frameC e.descriptor e.result e.valid e.image e.even guardPC
+      unequalPath (regions := [⟨job, 48⟩]) e.boundary frameC e.descriptor (by simp) e.result e.valid e.image e.even guardPC
         (argC.trans jobScratch) outC nArg mArg
     have different : (readJob p c job).leaf.count ≠ (readJob p c job).rightLength := by
       rw [descC]

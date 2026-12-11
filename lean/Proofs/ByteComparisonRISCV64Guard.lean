@@ -1,4 +1,5 @@
 import Proofs.ByteComparisonRISCV64Dispatch
+import Proofs.ByteComparisonRISCV64LocalPath
 
 namespace Libp2p.ByteComparison.RISCV64
 
@@ -84,11 +85,6 @@ theorem rightShape : Shape right := by
   · decide
 
 
-inductive Path (base : Address) : List Index → Machine → Machine → Prop where
-  | done (s : Machine) : Path base [] s s
-  | step {i : Index} {is : List Index} {s t u : Machine} :
-    Fetched base i s t → Path base is t u → Path base (i :: is) s u
-
 def sideSites (side : Side) (extent offset : Address) : List Index :=
   [side.extent, side.offset, side.checkOffset] ++
     if extent.toNat < offset.toNat then [] else [side.subtract, side.checkCount]
@@ -98,15 +94,15 @@ def sideTarget (side : Side) (extent offset count : Address) : Index :=
 
 set_option maxRecDepth 4000
 set_option maxHeartbeats 500000
-theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {writes : List Region}
+theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {writes regions : List Region}
     {side : Side} (shape : Shape side) (boundary : Boundary p s base writes) (frame : Frame p writes s t)
-    (access : DescriptorAccess p s job) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (access : DescriptorAccess p s job) (protectedJob : (⟨job, 48⟩ : Region) ∈ regions) (valid : (⟨base, executableExtent⟩ : Region).Valid)
     (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
     (pc : t.regs.get? .PC = some (sitePC base side.extent)) (arg : GPR.descriptor.get t = some job)
     (countReg : side.countRegister.get t = some count) :
     let extent := descriptorWord p t job side.extentOffset
     let offset := descriptorWord p t job side.offsetOffset
-    ∃ u, Path base (sideSites side extent offset) t u ∧ Frame p writes s u ∧
+    ∃ events u, LocalPath p base regions (sideSites side extent offset) events t u ∧ Frame p writes s u ∧
       u.regs.get? .PC = some (sitePC base (sideTarget side extent offset count)) ∧
       u.mem = t.mem ∧ GPR.descriptor.get u = some job ∧
       GPR.count.get u = GPR.count.get t ∧ GPR.destOffset.get u = GPR.destOffset.get t ∧
@@ -114,22 +110,27 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
   intro extent offset
   let a := linearState base side.extent t .sourceOffset extent
   let b := linearState base side.offset a .mode offset
-  obtain ⟨one, frameA⟩ := descriptorFetch frame access shape.extent
+  obtain ⟨_, frameA⟩ := descriptorFetch frame access shape.extent
     (frame.codeAt boundary valid loaded even pc) arg
+  have one := descriptorLocal (frame.context boundary loaded valid even) boundary access
+    shape.extent protectedJob (access.span _ shape.extent.member) pc arg
   have pcA : a.regs.get? .PC = some (sitePC base side.offset) :=
     (linearPC base side.extent t .sourceOffset extent).trans (congrArg some (shape.toOffset base))
   have argA : GPR.descriptor.get a = some job :=
     (linearOther (by decide) base side.extent t extent : GPR.descriptor.get a = GPR.descriptor.get t).trans arg
-  obtain ⟨two, frameB⟩ := descriptorFetch frameA access shape.offset
+  obtain ⟨_, frameB⟩ := descriptorFetch frameA access shape.offset
     (frameA.codeAt boundary valid loaded even pcA) argA
+  have two := descriptorLocal (frameA.context boundary loaded valid even) boundary access
+    shape.offset protectedJob (access.span _ shape.offset.member) pcA argA
   have pcB : b.regs.get? .PC = some (sitePC base side.checkOffset) :=
     (linearPC base side.offset a .mode offset).trans (congrArg some (shape.toCheckOffset base))
   have extentB : GPR.sourceOffset.get b = some extent :=
     (linearOther (by decide) base side.offset a offset :
       GPR.sourceOffset.get b = GPR.sourceOffset.get a).trans (linearGet _ _ _ _ _)
   have offsetB : GPR.mode.get b = some offset := linearGet _ _ _ _ _
-  have code := frameB.codeAt boundary valid loaded even pcB
-  obtain ⟨compressed, _⟩ := boundary.profile _ (frameB.stage base side.checkOffset).stable
+  have localOffset := (frameB.context boundary loaded valid even).localBranch boundary pcB
+    shape.boundOffset extentB offsetB (regions := regions)
+
   have unchanged {r : GPR} (neExtent : r ≠ .sourceOffset) (neOffset : r ≠ .mode) :
       r.get b = r.get t :=
     (linearOther neOffset base side.offset a offset).trans
@@ -150,33 +151,31 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
     (spareLinear _ a .mode offset (by decide)).trans (spareLinear _ t .sourceOffset extent (by decide))
   by_cases gap : extent.toNat < offset.toNat
   · let u := redirect base side.checkOffset (sitePC base 18) b
-    have three : Fetched base side.checkOffset b u :=
-      code.taken shape.boundOffset (readStaged GPR.sourceOffset extentB)
-        (readStaged GPR.mode offsetB) (sitePC_even even 18) compressed gap
+    have three : LocalAt p base regions side.checkOffset b u := by
+      have taken : below extent offset := gap
+      simpa only [testState, decide_eq_true taken, if_true] using localOffset
     have same (r : GPR) : r.get u = r.get b := by
       simp only [u, redirect, staged, GPR.getPC, GPR.getNext]
-    refine ⟨u, ?_, frameB.redirect _ _ _, ?_, rfl,
+    refine ⟨[observation base side.extent t, observation base side.offset a, observation base side.checkOffset b], u, ?_, frameB.redirect _ _ _, ?_, rfl,
       (same _).trans ((unchanged (by decide) (by decide)).trans arg),
       (same _).trans (unchanged (by decide) (by decide)),
       (same _).trans (unchanged (by decide) (by decide)), (spareRedirect _ _ _).trans spB⟩
     · simpa only [sideSites, if_pos gap, List.append_nil] using
-        (Path.step one (Path.step two (Path.step three (Path.done u))))
+        (LocalPath.step one (LocalPath.step two (LocalPath.step three (LocalPath.done u))))
     · simp only [sideTarget, if_pos (Or.inl gap)]
       exact read_put _ _ _
   · let c := fallthrough base side.checkOffset b
     let d := linearState base side.subtract c .sourceOffset (extent - offset)
-    have three : Fetched base side.checkOffset b c :=
-      code.fallthrough shape.boundOffset (readStaged GPR.sourceOffset extentB)
-        (readStaged GPR.mode offsetB) (sitePC_even even 18) compressed gap
+    have three : LocalAt p base regions side.checkOffset b c := by
+      have passed : ¬below extent offset := gap
+      simpa only [testState, decide_eq_false passed, Bool.false_eq_true, if_false] using localOffset
     have frameC := frameB.fallthrough base side.checkOffset
     have pcC : c.regs.get? .PC = some (sitePC base side.subtract) :=
       (read_put _ _ _).trans (congrArg some (shape.toSubtract base))
     have leftC : GPR.sourceOffset.get c = some extent := (fallthroughGet _ _ _ _).trans extentB
     have rightC : GPR.mode.get c = some offset := (fallthroughGet _ _ _ _).trans offsetB
-    have four : Fetched base side.subtract c d :=
-      (frameC.codeAt boundary valid loaded even pcC).binary shape.subtract
-        (readStaged GPR.sourceOffset leftC) (readStaged GPR.mode rightC)
-        (GPR.sourceOffset.write _ _) ((GPR.sourceOffset.setNextPC _ _).trans (read_put _ _ _))
+    have four : LocalAt p base regions side.subtract c d :=
+      (frameC.context boundary loaded valid even).localBinary boundary pcC (left := .sourceOffset) (right := .mode) shape.subtract leftC rightC
     have frameD : Frame p writes s d :=
       (((frameC.stage base side.subtract).trans (Frame.putLocal p writes _ .x7 rfl _)).trans
         (Frame.putLocal p writes _ .PC rfl _))
@@ -191,16 +190,17 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
     have capacityD : GPR.sourceOffset.get d = some (extent - offset) := linearGet _ _ _ _ _
     have spD : d.regs.get? .x2 = t.regs.get? .x2 :=
       (spareLinear _ c .sourceOffset _ (by decide)).trans ((spareFallthrough _ b).trans spB)
-    have last := frameD.codeAt boundary valid loaded even pcD
-    obtain ⟨extension, _⟩ := boundary.profile _ (frameD.stage base side.checkCount).stable
+    have last := (frameD.context boundary loaded valid even).localBranch boundary pcD
+      shape.boundCount capacityD qtyD (regions := regions)
     by_cases short : (extent - offset).toNat < count.toNat
     · let u := redirect base side.checkCount (sitePC base 18) d
-      have five : Fetched base side.checkCount d u :=
-        last.taken shape.boundCount (readStaged GPR.sourceOffset capacityD)
-          (readStaged side.countRegister qtyD) (sitePC_even even 18) extension short
+      have five : LocalAt p base regions side.checkCount d u := by
+        have taken : below (extent - offset) count := short
+        simpa only [testState, decide_eq_true taken, if_true] using last
       have same (r : GPR) : r.get u = r.get d := by
         simp only [u, redirect, staged, GPR.getPC, GPR.getNext]
-      refine ⟨u, ?_, frameD.redirect _ _ _, ?_, rfl,
+      refine ⟨[observation base side.extent t, observation base side.offset a, observation base side.checkOffset b,
+        observation base side.subtract c, observation base side.checkCount d], u, ?_, frameD.redirect _ _ _, ?_, rfl,
         (same _).trans ((common (by decide) (by decide)).trans arg),
         (same _).trans (common (by decide) (by decide)),
         (same _).trans (common (by decide) (by decide)), (spareRedirect _ _ _).trans spD⟩
@@ -209,10 +209,11 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
       · simp only [sideTarget, if_pos (Or.inr short)]
         exact read_put _ _ _
     · let u := fallthrough base side.checkCount d
-      have five : Fetched base side.checkCount d u :=
-        last.fallthrough shape.boundCount (readStaged GPR.sourceOffset capacityD)
-          (readStaged side.countRegister qtyD) (sitePC_even even 18) extension short
-      refine ⟨u, ?_, frameD.fallthrough _ _, ?_, rfl,
+      have five : LocalAt p base regions side.checkCount d u := by
+        have passed : ¬below (extent - offset) count := short
+        simpa only [testState, decide_eq_false passed, Bool.false_eq_true, if_false] using last
+      refine ⟨[observation base side.extent t, observation base side.offset a, observation base side.checkOffset b,
+        observation base side.subtract c, observation base side.checkCount d], u, ?_, frameD.fallthrough _ _, ?_, rfl,
         (fallthroughGet _ _ _ _).trans ((common (by decide) (by decide)).trans arg),
         (fallthroughGet _ _ _ _).trans (common (by decide) (by decide)),
         (fallthroughGet _ _ _ _).trans (common (by decide) (by decide)), (spareFallthrough _ _).trans spD⟩

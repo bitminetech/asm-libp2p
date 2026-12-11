@@ -28,7 +28,7 @@ private theorem guardDecision {d : Descriptor} :
   rw [mismatch_guard]
   simp only [sideBad, not_or, and_assoc]
 
-private theorem outPreserved {p : Placement} {writes : List Region} {s t u : Machine}
+private theorem outPreserved {p : Placement} {writes regions : List Region} {s t u : Machine}
     (before : Frame p writes s t) (after : Frame p writes s u) :
     u.regs.get? .x13 = t.regs.get? .x13 :=
   (after.stable.registers .x13 rfl).trans (before.stable.registers .x13 rfl).symm
@@ -36,9 +36,9 @@ private theorem outPreserved {p : Placement} {writes : List Region} {s t u : Mac
 set_option Elab.async false
 set_option maxRecDepth 4000
 set_option maxHeartbeats 500000
-theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {writes : List Region}
+theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {writes regions : List Region}
     (boundary : Boundary p s base writes) (frame : Frame p writes s t)
-    (access : DescriptorAccess p s job) (output : MismatchOutput p s out writes)
+    (access : DescriptorAccess p s job) (protectedJob : (⟨job, 48⟩ : Region) ∈ regions) (output : MismatchOutput p s out writes)
     (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
     (even : base.toNat % 2 = 0) (pc : t.regs.get? .PC = some (sitePC base 5))
     (arg : GPR.descriptor.get t = some job) (ptr : t.regs.get? .x13 = some out)
@@ -50,8 +50,8 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
       u.regs.get? .x10 = some (if d.toJob.Valid then (0 : Address) else 1) ∧
       u.mem = if d.toJob.Valid then (patchWord t (p.physical out) 0).mem else t.mem := by
   intro d
-  obtain ⟨a, pathA, frameA, pcA, memA, argA, _, rightA, spA⟩ :=
-    sideGuard leftShape boundary frame access valid loaded even pc arg count
+  obtain ⟨_, a, pathA, frameA, pcA, memA, argA, _, rightA, spA⟩ :=
+    sideGuard leftShape boundary frame access protectedJob valid loaded even pc arg count
   by_cases badLeft : sideBad d.leaf.leftExtent d.leaf.leftOffset d.leaf.count
   · have rejectPC : a.regs.get? .PC = some (sitePC base 18) := by
       change a.regs.get? .PC = some (sitePC base (sideTarget left
@@ -63,7 +63,7 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
     have invalid : ¬d.toJob.Valid := fun good => (guardDecision.mp good).1 badLeft
     refine ⟨u, ?_, final, exitPC, sp.trans spA, ?_, ?_⟩
     · rw [unequalSites, if_pos badLeft]
-      exact pathA.append tail
+      exact pathA.path.append tail
     · rwa [if_neg invalid]
     · rw [if_neg invalid]
       exact mem.trans memA
@@ -72,8 +72,8 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
         d.leaf.leftExtent d.leaf.leftOffset d.leaf.count)) at pcA
       rw [sideTarget, if_neg (show ¬(_ ∨ _) from badLeft)] at pcA
       exact pcA
-    obtain ⟨b, pathB, frameB, pcB, memB, _, _, _, spB⟩ :=
-      sideGuard rightShape boundary frameA access valid loaded even rightPC argA (rightA.trans rightLength)
+    obtain ⟨_, b, pathB, frameB, pcB, memB, _, _, _, spB⟩ :=
+      sideGuard rightShape boundary frameA access protectedJob valid loaded even rightPC argA (rightA.trans rightLength)
     have memoryToDescriptor (offset : BitVec 12) :
         descriptorWord p a job offset = descriptorWord p t job offset := by
       unfold descriptorWord Placement.view
@@ -92,7 +92,7 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
       have invalid : ¬d.toJob.Valid := fun good => (guardDecision.mp good).2 badRight
       refine ⟨u, ?_, final, exitPC, sp.trans (spB.trans spA), ?_, ?_⟩
       · rw [unequalSites, if_neg badLeft, if_pos badRight]
-        exact pathA.append (pathB.append tail)
+        exact pathA.path.append (pathB.path.append tail)
       · rwa [if_neg invalid]
       · rw [if_neg invalid]
         exact mem.trans (memB.trans memA)
@@ -106,7 +106,7 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
       have good : d.toJob.Valid := guardDecision.mpr ⟨badLeft, badRight⟩
       refine ⟨u, ?_, final, exitPC, sp.trans (spStore.trans (spB.trans spA)), ?_, ?_⟩
       · rw [unequalSites, if_neg badLeft, if_neg badRight]
-        exact pathA.append (pathB.append (.step store tail))
+        exact pathA.path.append (pathB.path.append (.step store tail))
       · rwa [if_pos good]
       · rw [if_pos good]
         exact mem.trans (memStore.trans

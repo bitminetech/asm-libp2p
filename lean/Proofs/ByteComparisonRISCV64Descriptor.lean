@@ -44,6 +44,8 @@ structure DescriptorAccess (p : Placement) (initial : Machine) (job : Address) :
       .ok (.Virtaddr (jobAddress job offset)) t
   aligned : ∀ offset : BitVec 12, offset ∈ [0, 8, 16, 24, 32, 40] →
     (jobAddress job offset).toNat % 8 = 0
+  span : ∀ offset : BitVec 12, offset ∈ [0, 8, 16, 24, 32, 40] →
+    Span ⟨job, 48⟩ (jobAddress job offset) 8
   profile : ∀ t, Stable p initial t → UserRAM t
 
 theorem JobLoad.member {i : Index} {offset : BitVec 12} {dst : GPR}
