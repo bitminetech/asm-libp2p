@@ -1049,30 +1049,28 @@ LOCAL_FUNCTION libp2p_id_less
     ret
 END_FUNCTION libp2p_id_less
 
-/* libp2p_peer_conns(peer) -> the open connections bound to the peer. A leaf. */
+/* Count matching open records in the bounded connection table. */
 LOCAL_FUNCTION libp2p_peer_conns
     UNWIND_END_PROLOGUE
-    ldr     x1, [x27, #ST_PEER_OFF]
-    add     x1, x27, x1
-    sub     x1, x0, x1
-    mov     x2, #P_SIZE
-    udiv    x1, x1, x2
-    ldr     x2, [x27, #ST_CONN_OFF]
-    add     x2, x27, x2
-    ldr     x3, [x27, #ST_CONN_COUNT]
-    mov     x0, #0
-1:  cbz     x3, 9f
-    ldr     w4, [x2, #C_PHASE]
-    cmp     w4, #PH_OPEN
+    ldr     x3, [x0, #ST_CONN_OFF]
+    ldr     x4, [x0, #ST_CONN_COUNT]
+    ldr     x5, [x1]
+    mov     x6, #0
+1:  cbz     x4, 9f
+    add     x7, x0, x3
+    ldr     w8, [x7, #C_PHASE]
+    cmp     w8, #PH_OPEN
     b.ne    2f
-    ldr     x4, [x2, #C_PEER]
-    cmp     x4, x1
+    ldr     x8, [x7, #C_PEER]
+    cmp     x8, x5
     b.ne    2f
-    add     x0, x0, #1
-2:  add     x2, x2, #C_SIZE
-    sub     x3, x3, #1
+    add     x6, x6, #1
+2:  add     x3, x3, #C_SIZE
+    sub     x4, x4, #1
     b       1b
-9:  ret
+9:  str     x6, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_peer_conns
 
 /* Search a bounded connection table for the first matching state-relative offset. */
@@ -1253,14 +1251,19 @@ LOCAL_FUNCTION libp2p_peer_bind
     b       99f
 84: tst     x9, #CF_OUTBOUND                /* we dialled the peer again: the new one ends */
     b.ne    82f
-    mov     x0, x20                         /* the peer dialled us again: a secondary connection */
-    bl      libp2p_peer_conns
-    cmp     x0, #LIBP2P_PEER_CONNS
-    b.hs    82f
-    TABLE   x9, ST_PEER_OFF
+    TABLE   x9, ST_PEER_OFF                 /* the peer dialled us again: a secondary connection */
     sub     x9, x20, x9
     mov     x10, #P_SIZE
     udiv    x9, x9, x10
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      libp2p_peer_conns
+    ldr     x9, [sp, #104]
+    cmp     x9, #LIBP2P_PEER_CONNS
+    b.hs    82f
+    ldr     x9, [sp, #96]
     str     x9, [x19, #C_PEER]
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_REPORTED
