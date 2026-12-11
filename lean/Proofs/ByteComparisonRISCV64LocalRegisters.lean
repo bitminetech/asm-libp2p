@@ -97,4 +97,60 @@ theorem Context.localReturn {p : Placement} {base ra : Address} {writes regions 
     obtain ⟨c, l⟩ := boundary.profile _ (stable.stage base 23)
     exact code.ofRetired (retireReturn code.pc (by rwa [same]) even c l)
 
+
+theorem Context.localWriteGPR {p : Placement} {base value : Address} {writes regions : List Region}
+    {s t : Machine} {i : Index} (ctx : Context p base s t) (boundary : Boundary p s base writes)
+    (pc : t.regs.get? .PC = some (sitePC base i)) (dst : GPR)
+    (effect : ∀ u, u.regs = t.regs →
+      (Libp2p.Copy.RISCV64.executeScalar (siteAt i).scalar).run (staged base i u) =
+        .ok (.Retire_Success ()) (dst.set (staged base i u) value)) :
+    LocalAt p base regions i t
+      (put (dst.set (staged base i t) value) .PC (sequentialTarget base i)) := by
+  apply ctx.localRegisters boundary pc (fun u =>
+    put (dst.set (staged base i u) value) .PC (sequentialTarget base i))
+  · intro u peers
+    simp only [staged, GPR.set, put_peers]
+  · intro u same _ code
+    exact code.linear (effect u same) ((dst.setNextPC _ _).trans (read_put _ _ _))
+
+theorem Context.localLiteral {p : Placement} {base value : Address} {writes regions : List Region}
+    {s t : Machine} {i : Index} (ctx : Context p base s t) (boundary : Boundary p s base writes)
+    (pc : t.regs.get? .PC = some (sitePC base i)) {op : Address → Address} {dst : GPR}
+    (which : Immediate i (.Regidx 0) (.Regidx dst.index) op) (computed : op 0 = value) :
+    LocalAt p base regions i t
+      (put (dst.set (staged base i t) value) .PC (sequentialTarget base i)) := by
+  apply ctx.localWriteGPR boundary pc dst
+  intro u _
+  rw [← computed]
+  exact immediateEffect which rfl (dst.write _ _)
+
+theorem Context.localBinary {p : Placement} {base x y : Address} {writes regions : List Region}
+    {s t : Machine} {i : Index} (ctx : Context p base s t) (boundary : Boundary p s base writes)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    {op : Address → Address → Address} {left right dst : GPR}
+    (which : Binary i (.Regidx left.index) (.Regidx right.index) (.Regidx dst.index) op)
+    (lhs : left.get t = some x) (rhs : right.get t = some y) :
+    LocalAt p base regions i t
+      (put (dst.set (staged base i t) (op x y)) .PC (sequentialTarget base i)) := by
+  apply ctx.localWriteGPR boundary pc dst
+  intro u same
+  have getSame (r : GPR) : r.get u = r.get t := by cases r <;> simp only [GPR.get, same]
+  exact binaryEffect which (readStaged left ((getSame left).trans lhs))
+    (readStaged right ((getSame right).trans rhs)) (dst.write _ _)
+
+theorem Context.localCall {p : Placement} {base : Address} {writes regions : List Region} {s t : Machine}
+    (ctx : Context p base s t) (boundary : Boundary p s base writes)
+    (pc : t.regs.get? .PC = some (sitePC base 20))
+    (even : Sail.BitVec.access (callee base) 0 = 0#1) :
+    LocalAt p base regions 20 t (put (put (put (staged base 20 t) .nextPC (callee base)) .x1
+      (sequentialTarget base 20)) .PC (callee base)) := by
+  apply ctx.localRegisters boundary pc (fun u =>
+    put (put (put (staged base 20 u) .nextPC (callee base)) .x1
+      (sequentialTarget base 20)) .PC (callee base))
+  · intro u peers
+    simp only [staged, put_peers]
+  · intro u _ stable code
+    exact code.call even (boundary.profile _ (stable.stage base 20)).1
+
 end Libp2p.ByteComparison.RISCV64
+
