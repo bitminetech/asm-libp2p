@@ -23,7 +23,7 @@ def storeState (p : Placement) (base dst : Address) (wide : Bool) (s : Machine) 
 def storeMem (p : Placement) (wide : Bool) (dst : Address) (s : Machine) : Machine :=
   if wide then patchWord s (p.physical dst) 0 else patchByte s (p.physical dst) 0
 
-private theorem nextSite {base : Address} {i j : Index} (offset :
+theorem nextSite {base : Address} {i j : Index} (offset :
     (siteAt i).offset + (siteAt i).encoding.width = (siteAt j).offset) :
     sequentialTarget base i = sitePC base j := by
   simp only [sequentialTarget, sitePC, BitVec.add_assoc, ← BitVec.ofNat_add, offset]
@@ -43,11 +43,11 @@ private theorem branchGet (base : Address) (i t : Index) (s : Machine) (q : GPR)
     q.get (branchState base i t s) = q.get s := by
   simp [branchState, staged, GPR.getPC, GPR.getNext]
 
-private theorem quiet1 {i : Index} (h : AccessFree i) : ∀ j ∈ [i], AccessFree j := by
+theorem quiet1 {i : Index} (h : AccessFree i) : ∀ j ∈ [i], AccessFree j := by
   intro j member
   exact List.mem_singleton.mp member ▸ h
 
-private theorem quiet3 {i j k : Index} (a : AccessFree i) (b : AccessFree j) (c : AccessFree k) :
+theorem quiet3 {i j k : Index} (a : AccessFree i) (b : AccessFree j) (c : AccessFree k) :
     ∀ t ∈ [i,j,k], AccessFree t := by
   intro t member
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
