@@ -180,6 +180,13 @@ REGISTRATIONS = (
          "verification/peer/ExportImage.lean", "verification/peer/check.py",
          "verification/peer/check-linked.py"), (),
     ),
+    (
+        "GsReady", "63b07d356426fd0af1fe8abb437d394fd2e860a9",
+        "54bcbded17fcc35fc181156f6adf65c884e1bff7", "ConnLive",
+        ("tests/runner/gs-ready-vectors.sh", "tests/runner/gs-ready.c",
+         "tests/verify/gs_ready_linked_image.py", "verification/gs-ready/ExportImage.lean",
+         "verification/gs-ready/check.py"), (),
+    ),
 )
 
 
@@ -196,7 +203,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Slot", "PeerIdx", "TopicIdx", "Zero") and (
+        if leaf in ("StreamAt", "PeerTopicAt", "Zero", "ByteEquality") and (
+                repo / "lean/Reference/GsReady.lean").is_file():
+            # The two linked checkers pin exact moved edges. The two strict
+            # dependency guards admit only GsReady's pinned disjoint modules.
+            relocated = {
+                "StreamAt": "tests/verify/stream_at_linked_image.py",
+                "PeerTopicAt": "tests/verify/pt_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            archive = ("7120969e61d064f9440535c21f68b2fbbf093e42"
+                       if leaf in ("StreamAt", "PeerTopicAt")
+                       else "56563197bf6b6bd14682095764da676512634dc1")
+            unchanged(repo, archive, revision, [relocated])
+        elif leaf in ("Slot", "PeerIdx", "TopicIdx", "Zero") and (
                 repo / "lean/Reference/Peer.lean").is_file():
             # Pin the new direct Slot caller and moved partial-send/score edges.
             # Zero admits the exact Peer sources only outside its import closures.
