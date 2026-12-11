@@ -126,7 +126,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("PeerIdx", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
+        if leaf == "PeerAt" and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
+            relocated = "tests/verify/peer_at_linked_image.py"
+            unchanged(repo, "b69ec45244cd7a5a44c772b2b83aa91ba61d0631", revision, [relocated])
+        elif leaf in ("PeerIdx", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerTopicAt.lean").is_file():
             # PeerTopicAt appends 32 bytes to shared frames with unchanged
             # prior argument and result bytes at freshly resolved call edges.
             filename = {"PeerIdx": "peer_idx", "TopicAt": "topic_at", "TopicIdx": "topic_idx"}[leaf]
