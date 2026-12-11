@@ -280,4 +280,21 @@ theorem trace_access_within {base : Address} {count extent : Nat} {s : State}
   · subst access
     exact ⟨i, inside, rfl⟩
 
+theorem matches_reference {s : State} {list : List UInt32} {table : List (BitVec 64)}
+    (selected : list[(indexWord s).toNat]? = some (UInt32.ofBitVec (s.mem.read32 (listCell s))))
+    (flag : table[(peerNumber s).toNat]? = some (s.mem.read64 (flagsAddress s))) :
+    (lookup list table (indexWord s).toNat).map outcome = some (resultWord s) := by
+  have peer : (UInt32.ofBitVec (s.mem.read32 (listCell s))).toNat = (peerNumber s).toNat := by
+    change (s.mem.read32 (listCell s)).toNat = ((s.mem.read32 (listCell s)).setWidth 64).toNat
+    rw [BitVec.toNat_setWidth]
+    have bound := (s.mem.read32 (listCell s)).isLt
+    rw [Nat.mod_eq_of_lt]
+    omega
+  unfold lookup
+  rw [selected]
+  change (table[(UInt32.ofBitVec (s.mem.read32 (listCell s))).toNat]?.bind
+    (fun word => some (outbound word))).map outcome = _
+  rw [peer, flag]
+  rfl
+
 end Libp2p.ListOutbound.ARM64
