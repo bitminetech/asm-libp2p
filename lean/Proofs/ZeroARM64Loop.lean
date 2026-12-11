@@ -20,6 +20,7 @@ theorem bytePass {base : Address} {s : State}
     (after : ImageLoaded base (s.mem.write8 (s.readReg64 .x1) 0)) :
     ∃ t, Run base [17, 18, 19, 20, 21] s t ∧ t.pc = pcAt base 17 ∧
       t.mem = s.mem.write8 (s.readReg64 .x1) 0 ∧ t.status = s.status ∧
+      t.readReg64 .lr = s.readReg64 .lr ∧
       t.readReg64 .x1 = s.readReg64 .x1 + 1#64 ∧
       t.readReg64 .x4 = s.readReg64 .x4 - 1#64 := by
   let tested := s.advancePC
@@ -52,7 +53,7 @@ theorem bytePass {base : Address} {s : State}
       change s.pc + 4#64 + 4#64 + 4#64 + 4#64 + 18446744073709551600#64 = _
       rw [entry]; simp only [pcAt, BitVec.add_assoc]; rfl)
   exact ⟨_, first.trans (second.trans (third.trans (fourth.trans fifth))),
-    rfl, rfl, rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 set_option maxHeartbeats 1500000 in
 theorem wordPass {base : Address} {s : State}
@@ -62,6 +63,7 @@ theorem wordPass {base : Address} {s : State}
     (after : ImageLoaded base (s.mem.write64 (s.readReg64 .x1) 0)) :
     ∃ t, Run base [11, 12, 13, 14, 15, 16] s t ∧ t.pc = pcAt base 11 ∧
       t.mem = s.mem.write64 (s.readReg64 .x1) 0 ∧ t.status = s.status ∧
+      t.readReg64 .lr = s.readReg64 .lr ∧
       t.readReg64 .x1 = s.readReg64 .x1 + 8#64 ∧
       t.readReg64 .x4 = s.readReg64 .x4 - 8#64 := by
   let flags := (s.setPState (compareFlags (s.readReg64 .x4) 8)).advancePC
@@ -100,6 +102,6 @@ theorem wordPass {base : Address} {s : State}
       change s.pc + 4#64 + 4#64 + 4#64 + 4#64 + 4#64 + 18446744073709551596#64 = _
       rw [entry]; simp only [pcAt, BitVec.add_assoc]; rfl)
   exact ⟨_, first.trans (branch.trans (second.trans (third.trans (fourth.trans fifth)))),
-    rfl, rfl, rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Libp2p.Zero.ARM64
