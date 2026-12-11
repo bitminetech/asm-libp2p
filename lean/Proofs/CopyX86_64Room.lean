@@ -31,6 +31,66 @@ theorem overlapRejected_exact (destination source count : Val) :
         omega
       simp [h, different, show ¬ destination.toNat ≤ source.toNat by omega, ← Nat.not_le]
 
+private theorem operandReg (s : Cpu) (reg : GPR) : operandValue s (.reg reg) = s.regs.get reg := by
+  have mask (v : Val) : v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
+  simp [operandValue, Cpu.readOperand, Cpu.getReg, Value.trunc, Size.mask, mask]
+
+inductive RoomCheck : Site → Site → Site → Site → Site → Site → GPR → Val → Val → Prop where
+  | destination : RoomCheck 3 4 5 6 7 8 .r11 126 118
+  | source : RoomCheck 25 26 27 28 29 30 .r9 63 55
+
+theorem checkRoom {base : Val} {s : Cpu} {cmp jcc sub cmpCount jccCount next : Site}
+    {offset : GPR} {firstDisp secondDisp : Val}
+    (check : RoomCheck cmp jcc sub cmpCount jccCount next offset firstDisp secondDisp)
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base cmp)
+    (canJump : canonical (sitePC base 50) = true) :
+    ∃ t, Run base
+        (if comparison .b s.regs.rax (s.regs.get offset) then [cmp, jcc]
+          else [cmp, jcc, sub, cmpCount, jccCount]) s t ∧
+      t.rip = sitePC base
+        (if machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax then next else 50) ∧
+      t.ms = none ∧ t.mem = s.mem ∧
+      (t.regs = s.regs ∨ t.regs = s.regs.set .rax (s.regs.rax - s.regs.get offset)) := by
+  have firstPair : CompareBranch cmp jcc 50 sub .rax (.reg offset) 3 .b firstDisp := by
+    cases check
+    · exact .destinationOffset
+    · exact .sourceOffset
+  have secondPair : CompareBranch cmpCount jccCount 50 next .rax (.reg .r10) 3 .b secondDisp := by
+    cases check
+    · exact .destinationCount
+    · exact .sourceCount
+  have subtract : RegisterStep sub .rax offset (· - ·) := by
+    cases check
+    · exact .remainingDestination
+    · exact .remainingSource
+  obtain ⟨first, atSub, regs, mem, running⟩ := compareBranch firstPair image live pc canJump
+  rw [operandReg] at atSub
+  change _ = sitePC base (if comparison .b s.regs.rax (s.regs.get offset) then 50 else sub) at atSub
+  have exactRoom := roomRejected_exact s.regs.rax (s.regs.get offset) s.regs.r10
+  by_cases rejected : comparison .b s.regs.rax (s.regs.get offset) = true
+  · have room : machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax = false := by
+      simp [roomRejected, rejected] at exactRoom
+      exact exactRoom
+    refine ⟨_, ?_, ?_, running, mem, Or.inl regs⟩
+    · simpa only [rejected, if_true] using first
+    · simpa only [rejected, room, if_true, Bool.false_eq_true, if_false] using atSub
+  · have subPC : (step instructions[jcc.val]! (step instructions[cmp.val]! s)).rip = sitePC base sub := by simpa only [if_neg rejected] using atSub
+    have delta : offsets[sub.val] + 3 = offsets[cmpCount.val] := by cases check <;> rfl
+    obtain ⟨middle, atCount, midLive, midMem, midRegs⟩ :=
+      registerStep subtract delta (mem ▸ image) running subPC
+    obtain ⟨last, endPC, endRegs, endMem, endLive⟩ :=
+      compareBranch secondPair ((midMem.trans mem) ▸ image) midLive atCount canJump
+    rw [operandReg, midRegs, regs] at endPC
+    rw [midRegs, regs] at endRegs
+    change _ = sitePC base (if comparison .b (s.regs.rax - s.regs.get offset) s.regs.r10 then 50 else next) at endPC
+    have flipped : comparison .b (s.regs.rax - s.regs.get offset) s.regs.r10 =
+        !machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax := by
+      simpa [roomRejected, rejected] using exactRoom
+    refine ⟨_, ?_, ?_, endLive, endMem.trans (midMem.trans mem), Or.inr endRegs⟩
+    · simpa only [if_neg rejected] using first.trans (middle.trans last)
+    · rw [endPC, flipped]
+      cases machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax <;> rfl
+
 theorem formAddresses {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 30) :
     ∃ t, Run base [30, 31] s t ∧ t.rip = sitePC base 32 ∧ t.ms = none ∧ t.mem = s.mem ∧
