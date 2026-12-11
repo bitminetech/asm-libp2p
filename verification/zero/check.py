@@ -126,6 +126,14 @@ BASELINE = (
     "Proofs.VarintPutX86_64Concurrency",
     "+X86.Semantics",
 )
+# Later reviewed modules may coexist with Zero if their exact additions are
+# pinned and neither the expected nor the submitted Zero closure resolves them.
+LATER_REVIEWED = (
+    ("Conn", "bf50603ce4c787445a118f7427f259892d84d45a",
+     "c0d0a34369dc17c4ae864e75d000e13442036b52"),
+    ("Params", "7412477c8e3d5c964e71d8385229a9bdd0e508f8",
+     "b025f2a49742f727c83b1c61f69b00aa6fffe493"),
+)
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
 
@@ -133,12 +141,17 @@ open Lean
 
 def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
-  let roots := args.toArray.map fun module => { module := module.toName }
+  let expected := args.head? == some "expected"
+  let later := (args[1]?.getD "").splitOn ","
+  let roots := (args.drop 2).toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
   for module in env.header.moduleNames do
-    if module.toString.startsWith "Proofs.Zero" then
+    if expected && module.toString.startsWith "Proofs.Zero" then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
-  IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
+    if later.contains module.toString then
+      throw (IO.userError s!"later module in Zero closure: {module}")
+  let label := if expected then "EXPECTED IMPORTS PASS" else "ZERO IMPORT CLOSURE PASS"
+  IO.println s!"{label} {env.header.moduleNames.size} reviewed modules"
 """
 
 def output(command, **kwargs):
@@ -147,6 +160,22 @@ def output(command, **kwargs):
 
 def run(command, **kwargs):
     subprocess.run(command, check=True, **kwargs)
+
+
+def later_extensions(repo, revision):
+    paths = []
+    for name, base, pin in LATER_REVIEWED:
+        if not (repo / f"lean/Reference/{name}.lean").is_file():
+            continue
+        additions = SHARED["git"](repo, "diff", "--name-only", "--diff-filter=A",
+                                  base, pin, "--", "lean").splitlines()
+        if not additions or any(not re.fullmatch(
+                rf"lean/(Models|Proofs|Reference|Requirements)/{name}[A-Za-z0-9_]*\.lean", path
+                ) for path in additions):
+            raise SystemExit(f"unexpected module in the reviewed {name} registration")
+        SHARED["unchanged"](repo, pin, revision, additions)
+        paths.extend(additions)
+    return paths
 
 
 def validate(args):
@@ -170,18 +199,10 @@ def validate(args):
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/Zero*.lean", ":(exclude)lean/Models/Zero*.lean",
                         ":(exclude)lean/Requirements/Zero*.lean", ":(exclude)lean/Proofs/Zero*.lean"]
-    if (args.trusted / "lean/Reference/Conn.lean").is_file():
-        base = "bf50603ce4c787445a118f7427f259892d84d45a"
-        reviewed = "c0d0a34369dc17c4ae864e75d000e13442036b52"
-        modules = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
-                                 base, reviewed, "--", "lean").splitlines()
-        if not modules or any(not re.fullmatch(
-                r"lean/(Reference|Models|Requirements|Proofs)/Conn(?:ARM64|RISCV64|X86_64)?[A-Za-z0-9_]*\.lean", path)
-                for path in modules):
-            raise SystemExit("unexpected addition in the reviewed Conn closure")
-        SHARED["unchanged"](args.candidate, reviewed, args.commit, modules)
-        dependency_paths.extend(f":(exclude){name}" for name in modules)
-    SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
+    later = later_extensions(args.trusted, args.revision)
+    SHARED["unchanged"](args.candidate, parent, args.commit, [
+        *dependency_paths, *(f":(exclude){path}" for path in later),
+    ])
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
         if (args.trusted / source).exists():
@@ -251,7 +272,10 @@ def check(args, root):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    later = later_extensions(args.trusted, args.revision)
+    later_modules = ",".join(path.removeprefix("lean/").removesuffix(".lean").replace("/", ".")
+                             for path in later)
+    run(reviewed + ["--run", str(import_audit), "expected", later_modules, *expected_roots])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for filename in PROVIDERS:
@@ -269,6 +293,8 @@ def check(args, root):
         if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
             raise SystemExit(f"unexpected candidate artifact from {filename}")
         shutil.copyfile(artifact, modules / "Proofs" / artifact.name)
+    run(reviewed + ["--run", str(import_audit), "proof", later_modules,
+                    *(f"Proofs.Zero{isa}Equal" for isa in ARCHITECTURES)])
     for isa in ARCHITECTURES:
         filename = f"Zero{isa}Equal"
         prefix = f"Libp2p.Zero.{isa}"
