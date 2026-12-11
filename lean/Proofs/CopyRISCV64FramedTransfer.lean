@@ -182,4 +182,47 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
     finalSrc, finalDst, finalCount,
     sameScratch.trans ((regs .scratch (by decide)).trans ((keep _).trans threshold))⟩
 
+theorem Frame.startWord {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 26)) :
+    ∃ u, Run base [26] t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base 27) ∧ u.mem = t.mem ∧ GPR.scratch.get u = some 8 ∧
+      (∀ q : GPR, q ≠ .scratch → q.get u = q.get t) := by
+  let u := linearState base 26 .scratch 8 t
+  have ready : Fetched base 26 t u ∧ Frame p output s u :=
+    frame.literal boundary code pc (dst := .scratch) Immediate.eight
+  refine ⟨u, .single ready.1, ready.2, ?_, rfl, linearState_get, fun _ h => linearState_getOther h⟩
+  unfold u linearState
+  rw [read_put]
+  simp only [sitePC, sequentialTarget, BitVec.add_assoc]
+  rfl
+
+theorem Frame.stopWord {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {count : Word}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 27))
+    (remaining : GPR.count.get t = some count) (threshold : GPR.scratch.get t = some 8)
+    (done : count.toNat < (8 : Word).toNat) :
+    ∃ u, Run base [27] t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base 34) ∧ u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
+  obtain ⟨one, _⟩ := frame.branchCompare boundary code pc (left := .count) (right := .scratch)
+    Branch.wordDone remaining threshold
+  have taken : Fetched base 27 t (branchState base 27 34 t) := by
+    simpa only [testedState, decide_eq_true done, if_true] using one
+  exact ⟨_, .single taken, frame.branch base 27 34, read_put _ _ _, rfl, fun _ => branchState_get⟩
+
+theorem Frame.stopByte {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 34))
+    (remaining : GPR.count.get t = some 0) :
+    ∃ u, Run base [34] t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base 41) ∧ u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
+  obtain ⟨one, _⟩ := frame.branchCompareZero boundary code pc (left := .count)
+    Branch.byteDone remaining
+  have taken : Fetched base 34 t (branchState base 34 41 t) := by
+    simpa only [testedState, decide_true, if_true] using one
+  exact ⟨_, .single taken, frame.branch base 34 41, read_put _ _ _, rfl, fun _ => branchState_get⟩
+
 end Libp2p.Copy.RISCV64
