@@ -242,4 +242,89 @@ theorem sourceCheck {p : Placement} {base : Address} {s t : Machine}
     · intro q apart
       simp only [testedState_get, linearState_getOther apart, same]
 
+theorem selectMode {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {mode : Word}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 9))
+    (known : GPR.mode.get t = some mode) :
+    ∃ u, Fetched base 9 t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base (if mode = 0 then 18 else 10)) ∧
+      u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
+  obtain ⟨step, nextFrame⟩ := frame.branchCompareZero boundary code pc
+    (left := .mode) Branch.modeZero known
+  refine ⟨_, step, nextFrame, ?_, ?_, fun _ => testedState_get⟩
+  · split <;> rename_i h
+    · simp only [testedState, decide_eq_true h, if_true, branchState]
+      exact read_put _ _ _
+    · simp only [testedState, decide_eq_false h, Bool.false_eq_true, if_false, fallthrough]
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+  · unfold testedState
+    split <;> rfl
+
+theorem Frame.literal {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {i : Index} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    {dst : GPR} {op : Word → Word}
+    (which : Immediate i (.Regidx 0) (.Regidx dst.index) op) :
+    Fetched base i t (linearState base i dst (op 0) t) ∧
+      Frame p output s (linearState base i dst (op 0) t) :=
+  ⟨literalFetched (frame.fetchCode boundary code pc) which, frame.linear _ _ _ _⟩
+
+theorem modeOneCheck {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {mode : Word}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 10))
+    (known : GPR.mode.get t = some mode) :
+    ∃ u, Run base [10, 11] t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base (if mode ≠ 1 then 45 else 12)) ∧
+      u.mem = t.mem ∧ (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
+  let a := linearState base 10 .value 1 t
+  have oneReady : Fetched base 10 t a ∧ Frame p output s a :=
+    frame.literal boundary code pc (dst := .value) Immediate.modeOne
+  have pcA : a.regs.get? .PC = some (sitePC base 11) := by
+    unfold a linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  have modeA : GPR.mode.get a = some mode :=
+    (linearState_getOther (by decide : GPR.mode ≠ GPR.value)).trans known
+  obtain ⟨two, nextFrame⟩ := oneReady.2.branchCompare boundary code pcA
+    (left := .mode) (right := .value) Branch.wrongMode modeA linearState_get
+  refine ⟨_, .step oneReady.1 (.single two), nextFrame, ?_, ?_, ?_⟩
+  · split <;> rename_i h
+    · simp only [testedState, decide_eq_true h, if_true, branchState]
+      exact read_put _ _ _
+    · simp only [testedState, decide_eq_false h, Bool.false_eq_true, if_false, fallthrough]
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+  · unfold testedState
+    split <;> rfl
+  · intro q apart
+    simp only [testedState_get, a, linearState_getOther apart]
+
+theorem emptySourceCheck {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {extent : Word}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 12))
+    (known : GPR.scratch.get t = some extent) :
+    ∃ u, Fetched base 12 t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base (if extent ≠ 0 then 45 else 13)) ∧
+      u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
+  obtain ⟨step, nextFrame⟩ := frame.branchCompareZero boundary code pc
+    (left := .scratch) Branch.nonempty known
+  refine ⟨_, step, nextFrame, ?_, ?_, fun _ => testedState_get⟩
+  · split <;> rename_i h
+    · simp only [testedState, decide_eq_true h, if_true, branchState]
+      exact read_put _ _ _
+    · simp only [testedState, decide_eq_false h, Bool.false_eq_true, if_false, fallthrough]
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+  · unfold testedState
+    split <;> rfl
+
 end Libp2p.Copy.RISCV64
