@@ -33,7 +33,7 @@ theorem Run.first {base stop : Val} {s t u : Cpu} {sites : List Site} (run : Run
     obtain ⟨_, _, _, rfl⟩ := one
     exact .next notStop stepObserved (ih tail)
 
-private theorem callee_first {base stop localStop : Val} {s t u : Cpu}
+theorem callee_first {base stop localStop : Val} {s t u : Cpu}
     {sites : List ByteEquality.X86_64.Site} {first last : List Observation}
     (run : ByteEquality.X86_64.Observed (callee base) localStop sites first s t)
     (outside : ∀ i, stop ≠ ByteEquality.X86_64.sitePC (callee base) i)
@@ -88,13 +88,13 @@ theorem invocation {base : Val} {s : Cpu} (entry : Entry base s) :
       t.rip = returnAddress s ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8#64 ∧
       t.mem = resultMemory base s (outcome s) (callsLeaf s) ∧ t.regs.rax = statusWord (outcome s) := by
     by_cases matchLen : (descriptor s).count = rightLength s
-    · obtain ⟨u, v, t, front, body, back, ret, live, sp, mem, status⟩ := matched entry matchLen
+    · obtain ⟨u, v, t, front, body, back, ret, live, sp, mem, status, _, _, _, _⟩ := matched entry matchLen
       have endRun := back.first entry.outside (.done _ ret)
       have bodyRun := callee_first body entry.outsideCallee endRun
       have run := front.first entry.outside bodyRun
       have calls : callsLeaf s = true := decide_eq_true matchLen
       exact ⟨t, _, run, ret, live, sp, calls ▸ mem, status⟩
-    · obtain ⟨sites, t, localRun, ret, live, sp, mem, status⟩ := unmatched entry matchLen
+    · obtain ⟨t, localRun, ret, live, sp, mem, status⟩ := unmatched entry matchLen
       have run := localRun.first entry.outside (.done _ ret)
       have calls : callsLeaf s = false := decide_eq_false matchLen
       exact ⟨t, _, run, ret, live, sp, calls ▸ mem, status⟩

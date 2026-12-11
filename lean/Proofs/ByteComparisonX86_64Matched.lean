@@ -5,7 +5,7 @@ namespace Libp2p.ByteComparison.X86_64
 open X86
 open ByteEquality.X86_64 (descriptor)
 
-private structure LeafGeometry (u exemplar : Cpu) : Prop where
+structure LeafGeometry (u exemplar : Cpu) : Prop where
   memory : u.mem = exemplar.mem
   jobBase : u.regs.rdi = exemplar.regs.rdi
   leftBase : u.regs.rsi = exemplar.regs.rsi
@@ -13,14 +13,14 @@ private structure LeafGeometry (u exemplar : Cpu) : Prop where
   resultBase : u.regs.rcx = exemplar.regs.rcx
   stack : u.regs.rsp = exemplar.regs.rsp
 
-private theorem LeafGeometry.job {u v : Cpu} (same : LeafGeometry u v) : descriptor u = descriptor v := by
+theorem LeafGeometry.job {u v : Cpu} (same : LeafGeometry u v) : descriptor u = descriptor v := by
   simp only [descriptor, same.memory, same.jobBase]
 
-private theorem LeafGeometry.ret {u v : Cpu} (same : LeafGeometry u v) :
+theorem LeafGeometry.ret {u v : Cpu} (same : LeafGeometry u v) :
     ByteEquality.X86_64.returnAddress u = ByteEquality.X86_64.returnAddress v := by
   simp only [ByteEquality.X86_64.returnAddress, same.memory, same.stack]
 
-private theorem LeafGeometry.entry {base : Val} {u v : Cpu} (same : LeafGeometry u v)
+theorem LeafGeometry.entry {base : Val} {u v : Cpu} (same : LeafGeometry u v)
     (entry : ByteEquality.X86_64.Entry base v) (pc : u.rip = ByteEquality.X86_64.sitePC base 0)
     (live : u.ms = none) : ByteEquality.X86_64.Entry base u := by
   have jobArea : ByteEquality.X86_64.jobRegion u = ByteEquality.X86_64.jobRegion v := by
@@ -56,7 +56,7 @@ private theorem LeafGeometry.entry {base : Val} {u v : Cpu} (same : LeafGeometry
       codeApart := by rw [same.resultBase]; exact entry.codeApart
       returnApart := by rw [same.stack, same.resultBase]; exact entry.returnApart }
 
-private theorem LeafGeometry.outcome {u v : Cpu} (same : LeafGeometry u v) :
+theorem LeafGeometry.outcome {u v : Cpu} (same : LeafGeometry u v) :
     ByteEquality.X86_64.outcome u = ByteEquality.X86_64.outcome v := by
   have job := same.job
   unfold ByteEquality.X86_64.outcome
@@ -84,13 +84,15 @@ private theorem leafGeometry {base : Val} {s q u : Cpu}
   · rw [regs]
     exact sp
 
+def Cleared (s : Cpu) : Prop := s.regs.r8 = 0#64 ∧ s.regs.r9 = 0#64
+
 theorem finish {base : Val} {s u : Cpu} (entry : Entry base s) (calls : Bool)
     (pc : u.rip = sitePC base 21) (live : u.ms = none)
     (mem : u.mem = resultMemory base s (outcome s) calls)
     (stack : u.regs.rsp = s.regs.rsp - 8#64) (status : u.regs.rax = statusWord (outcome s)) :
     ∃ t, Run base [21, 22] u t ∧ t.rip = returnAddress s ∧ t.ms = none ∧
       t.regs.rsp = s.regs.rsp + 8#64 ∧ t.mem = resultMemory base s (outcome s) calls ∧
-      t.regs.rax = statusWord (outcome s) := by
+      t.regs.rax = statusWord (outcome s) ∧ (Cleared u → Cleared t) := by
   have pop : u.regs.rsp + 8#64 = s.regs.rsp := by rw [stack, BitVec.sub_add_cancel]
   have address : u.mem.readSize .q (u.regs.rsp + 8#64) = returnAddress s := by
     rw [pop, mem]
@@ -100,19 +102,24 @@ theorem finish {base : Val} {s u : Cpu} (entry : Entry base s) (calls : Bool)
     exact entry.canonicalReturn
   have image : ImageLoaded base u.mem := by rw [mem]; exact result_keeps_image entry _ calls
   obtain ⟨t, last, ret, running, regs, keep⟩ := return_step image live pc target
-  refine ⟨t, last, ret.trans address, running, ?_, keep.trans mem, ?_⟩
+  refine ⟨t, last, ret.trans address, running, ?_, keep.trans mem, ?_, ?_⟩
   · rw [regs]
     change (u.regs.rsp + 8#64) + 8#64 = _
     rw [pop]
   · rw [regs]
     exact status
+  · simp only [Cleared, regs]
+    exact id
 
 theorem matched {base : Val} {s : Cpu} (entry : Entry base s)
     (matching : (descriptor s).count = rightLength s) :
     ∃ u v t, Run base [0, 1, 2, 3, 4, 20] s u ∧
       ByteEquality.X86_64.Serial (callee base) u v ∧ Run base [21, 22] v t ∧
       t.rip = returnAddress s ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8#64 ∧
-      t.mem = resultMemory base s (outcome s) true ∧ t.regs.rax = statusWord (outcome s) := by
+      t.mem = resultMemory base s (outcome s) true ∧ t.regs.rax = statusWord (outcome s) ∧
+      LeafGeometry u (leafInput base s) ∧ v.regs.rsp = s.regs.rsp - 8#64 ∧
+      ByteEquality.X86_64.Entry (callee base) u ∧
+      ((ByteEquality.X86_64.descriptor s).toJob.Valid → Cleared t) := by
   obtain ⟨q, front, dPC, dMem, dLive, dRegs⟩ :=
     dispatch entry.image entry.live entry.pc (entry.canonicalPC 20)
   rw [if_pos matching] at dPC
@@ -124,7 +131,7 @@ theorem matched {base : Val} {s : Cpu} (entry : Entry base s)
     rw [linkPC]
     exact (BitVec.add_zero _).symm
   have leaf := shape.entry entry.leaf leafPC linkLive
-  obtain ⟨v, _, body, abi, out, st, _, _⟩ := ByteEquality.X86_64.execution leaf
+  obtain ⟨v, _, body, abi, out, st, scrub, _⟩ := ByteEquality.X86_64.execution leaf
   have pc : v.rip = sitePC base 21 := abi.1.trans (shape.ret.trans (leaf_return base s))
   have rsp : v.regs.rsp = s.regs.rsp - 8#64 := by
     have stackFrom := abi.2.2.1
@@ -140,7 +147,14 @@ theorem matched {base : Val} {s : Cpu} (entry : Entry base s)
     rw [st, ByteEquality.X86_64.expectedStatus, shape.outcome, leaf_outcome entry matching]
     rfl
   obtain ⟨t, back, final⟩ := finish entry true pc abi.2.1 result rsp code
-  exact ⟨u, v, t, front.trans link, body, back, final⟩
+  obtain ⟨ret, live, stack, bytes, status, cleared⟩ := final
+  refine ⟨u, v, t, front.trans link, body, back, ret, live, stack, bytes, status, shape, rsp, leaf, ?_⟩
+  intro valid
+  have acceptable : (descriptor u).toJob.Valid := by
+    rw [shape.job, rewriteDescriptor entry]
+    exact valid
+  have h := scrub acceptable
+  exact cleared ⟨h.1, h.2.1⟩
 
 #print axioms matched
 

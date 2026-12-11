@@ -20,6 +20,9 @@ private theorem guard_keeps {s q t : Cpu} (side : GuardSide) (ready : Ready s q)
 def bad (side : GuardSide) (q : Cpu) : Prop :=
   side.failedOffset q ∨ side.failedLength q
 
+instance (side : GuardSide) (q : Cpu) : Decidable (bad side q) :=
+  inferInstanceAs (Decidable (_ ∨ _))
+
 private theorem good_iff {s q : Cpu} (ready : Ready s q) :
     (job s).Valid ↔ ¬bad .left q ∧ ¬bad .right q := by
   obtain ⟨mem, _, pointer, _, left, right⟩ := ready
@@ -55,17 +58,46 @@ private theorem mismatch_ref {s : Cpu} (mismatch : (descriptor s).count ≠ righ
   apply evaluate_different_lengths
   exact fun e => mismatch (BitVec.eq_of_toNat_eq e)
 
+def publicReady (s : Cpu) : Cpu :=
+  {s with regs := {s.regs with rsp := s.regs.rsp - 8#64, r8 := (descriptor s).count, r9 := rightLength s}}
+
+def guardSites (s : Cpu) : List Site :=
+  let q := publicReady s
+  GuardSide.left.sites q ++ if bad .left q then [] else GuardSide.right.sites q
+
+def mismatchSites (s : Cpu) : List Site :=
+  [0, 1, 2, 3, 4] ++ guardSites s ++ (if (job s).Valid then [15, 16, 17] else [18, 19]) ++ [21, 22]
+
+private theorem ready_bad {s a : Cpu} (ready : Ready s a) (side : GuardSide) :
+    bad side a ↔ bad side (publicReady s) := by
+  obtain ⟨mem, _, pointer, _, left, right⟩ := ready
+  have length : a.regs.get side.lenReg = (publicReady s).regs.get side.lenReg := by
+    cases side
+    · exact left
+    · exact right
+  simp only [bad, GuardSide.failedOffset, GuardSide.failedLength, GuardSide.extent, GuardSide.offset, mem, pointer, length]
+  rfl
+
+private theorem ready_sites {s a : Cpu} (ready : Ready s a) (side : GuardSide) :
+    side.sites a = side.sites (publicReady s) := by
+  have fail : side.failedOffset a ↔ side.failedOffset (publicReady s) := by
+    simp only [GuardSide.failedOffset, GuardSide.extent, GuardSide.offset, ready.1, ready.2.2.1]
+    rfl
+  simp only [GuardSide.sites, fail]
+
 private theorem guards {base : Val} {s q : Cpu} (entry : Entry base s) (ready : Ready s q)
     (live : q.ms = none) (pc : q.rip = sitePC base 5) :
-    ∃ u sites, Run base sites q u ∧ Ready s u ∧ u.ms = none ∧
+    ∃ u, Run base (guardSites s) q u ∧ Ready s u ∧ u.ms = none ∧
       u.rip = sitePC base (if (job s).Valid then 15 else 18) := by
   have img : ImageLoaded base q.mem := by rw [ready.1]; exact entry.image
   obtain ⟨u, front, p, l, m, g⟩ := sideGuard .left img live pc (entry.canonicalPC 18)
   have left := guard_keeps .left ready m g
   by_cases failed : GuardSide.left.failedOffset q ∨ GuardSide.left.failedLength q
   · have no : ¬(job s).Valid := fun h => ((good_iff ready).mp h).1 failed
-    refine ⟨u, _, front, left, l, ?_⟩
-    simpa only [GuardSide.finalSite, if_pos failed, if_neg no] using p
+    have badPublic := (ready_bad ready .left).mp failed
+    refine ⟨u, ?_, left, l, ?_⟩
+    · simpa only [guardSites, if_pos badPublic, List.append_nil, ready_sites ready .left] using front
+    · simpa only [GuardSide.finalSite, if_pos failed, if_neg no] using p
   · have p' : u.rip = sitePC base 10 := by
       simp only [GuardSide.finalSite, if_neg failed, GuardSide.nextSite] at p
       exact p
@@ -81,16 +113,19 @@ private theorem guards {base : Val} {s q : Cpu} (entry : Entry base s) (ready : 
           simp only [bad, GuardSide.failedOffset, GuardSide.failedLength, GuardSide.extent, GuardSide.offset, m, pointer, length]
         exact equivalence .left
       exact failed (sides.mp h)
-    refine ⟨v, _, front.trans back, right, rl, ?_⟩
-    by_cases badRight : GuardSide.right.failedOffset u ∨ GuardSide.right.failedLength u
-    · have no : ¬(job s).Valid := fun h => ((good_iff left).mp h).2 badRight
-      simpa only [GuardSide.finalSite, if_pos badRight, if_neg no] using rp
-    · have yes : (job s).Valid := (good_iff left).mpr ⟨safeLeft, badRight⟩
-      simpa only [GuardSide.finalSite, if_neg badRight, if_pos yes, GuardSide.nextSite] using rp
+    have safePublic := fun h => failed ((ready_bad ready .left).mpr h)
+    refine ⟨v, ?_, right, rl, ?_⟩
+    · simpa only [guardSites, if_neg safePublic, ready_sites ready .left, ready_sites left .right] using front.trans back
+    · by_cases badRight : GuardSide.right.failedOffset u ∨ GuardSide.right.failedLength u
+      · have no : ¬(job s).Valid := fun h => ((good_iff left).mp h).2 badRight
+        simpa only [GuardSide.finalSite, if_pos badRight, if_neg no] using rp
+      · have yes : (job s).Valid := (good_iff left).mpr ⟨safeLeft, badRight⟩
+        simpa only [GuardSide.finalSite, if_neg badRight, if_pos yes, GuardSide.nextSite] using rp
+
 
 theorem unmatched {base : Val} {s : Cpu} (entry : Entry base s)
     (mismatch : (descriptor s).count ≠ rightLength s) :
-    ∃ sites t, Run base sites s t ∧ t.rip = returnAddress s ∧ t.ms = none ∧
+    ∃ t, Run base (mismatchSites s) s t ∧ t.rip = returnAddress s ∧ t.ms = none ∧
       t.regs.rsp = s.regs.rsp + 8#64 ∧
       t.mem = resultMemory base s (outcome s) false ∧ t.regs.rax = statusWord (outcome s) := by
   obtain ⟨q, dispatchRun, dPC, dMem, dLive, dRegs⟩ :=
@@ -98,9 +133,9 @@ theorem unmatched {base : Val} {s : Cpu} (entry : Entry base s)
   rw [if_neg mismatch] at dPC
   have shape : Ready s q :=
     ⟨dMem, by rw [dRegs], by rw [dRegs], by rw [dRegs], by rw [dRegs], by rw [dRegs]⟩
-  obtain ⟨p, _, guardRun, ready, pLive, pPC⟩ := guards entry shape dLive dPC
+  obtain ⟨p, guardRun, ready, pLive, pPC⟩ := guards entry shape dLive dPC
   have image : ImageLoaded base p.mem := by rw [ready.1]; exact entry.image
-  have prep : ∃ sites u, Run base sites p u ∧ u.rip = sitePC base 21 ∧ u.ms = none ∧
+  have prep : ∃ u, Run base (if (job s).Valid then [15, 16, 17] else [18, 19]) p u ∧ u.rip = sitePC base 21 ∧ u.ms = none ∧
       u.mem = resultMemory base s (outcome s) false ∧
       u.regs.rsp = s.regs.rsp - 8#64 ∧ u.regs.rax = statusWord (outcome s) := by
     have reference := mismatch_ref mismatch
@@ -114,15 +149,16 @@ theorem unmatched {base : Val} {s : Cpu} (entry : Entry base s)
         exact result_keeps_image entry _ false
       obtain ⟨u, localRun, pc, live, regs, out⟩ :=
         accept_path image pLive pPC (entry.canonicalPC 21) stable
-      exact ⟨_, u, localRun, pc, live, out.trans memory, by rw [regs]; exact ready.2.1,
+      exact ⟨u, by simpa only [if_pos valid] using localRun, pc, live, out.trans memory, by rw [regs]; exact ready.2.1,
         by rw [regs, reference]; rfl⟩
     · rw [if_neg valid] at pPC reference
       obtain ⟨u, localRun, pc, live, regs, out⟩ := reject_path image pLive pPC (entry.canonicalPC 21)
-      exact ⟨_, u, localRun, pc, live, by rw [out, ready.1, reference]; rfl,
+      exact ⟨u, by simpa only [if_neg valid] using localRun, pc, live, by rw [out, ready.1, reference]; rfl,
         by rw [regs]; exact ready.2.1, by rw [regs, reference]; rfl⟩
-  obtain ⟨_, u, localRun, pc, live, memory, sp, status⟩ := prep
-  obtain ⟨t, back, facts⟩ := finish entry false pc live memory sp status
-  exact ⟨_, t, dispatchRun.trans (guardRun.trans (localRun.trans back)), facts⟩
+  obtain ⟨u, localRun, pc, live, memory, sp, status⟩ := prep
+  obtain ⟨t, back, ret, running, rsp, bytes, code, _⟩ := finish entry false pc live memory sp status
+  exact ⟨t, by simpa only [mismatchSites, List.append_assoc] using
+    dispatchRun.trans (guardRun.trans (localRun.trans back)), ret, running, rsp, bytes, code⟩
 
 #print axioms unmatched
 

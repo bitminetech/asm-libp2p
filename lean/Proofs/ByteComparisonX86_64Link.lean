@@ -42,7 +42,7 @@ theorem leaf_return (base : Val) (s : Cpu) :
   change (s.mem.writeSize .q (callSlot s) (sitePC base 21)).readSize .q (callSlot s) = sitePC base 21
   exact readSize_writeSize_q _ _ _
 
-private theorem rewriteDescriptor {base : Val} {s : Cpu} (entry : Entry base s) :
+theorem rewriteDescriptor {base : Val} {s : Cpu} (entry : Entry base s) :
     descriptor (leafInput base s) = descriptor s := by
   have keep : Agree (savedMemory base s) s.mem s.regs.rdi 48 :=
     (show Agree s.mem s.mem s.regs.rdi 48 from fun _ _ => rfl).writeWord entry.slotApartJob
