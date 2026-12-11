@@ -44,7 +44,8 @@ SITES = {
         "loads": ("72e6", "62ea"),
         "destinations": ("0059b823", "005a3823", "0059b823", "0059b823",
                          "005a3823", "00593823", "0059bc23"),
-        "offsets": (0x5a, 0x8c, 0x4e, 0xb0, 0x220, 0x68, 0x6e),
+        # QRoom widens the forward empty-result branch before the QUIC event tag.
+        "offsets": (0x5a, 0x8c, 0x4e, 0xb0, 0x220, 0x68, 0x70),
     },
 }
 
