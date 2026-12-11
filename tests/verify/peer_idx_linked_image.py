@@ -46,24 +46,24 @@ FRAMES = {
 CALLERS = {
     "x86_64": {
         "libp2p_gossip_peer_up": (56, 32, "4883ec38", (60,)),
-        "libp2p_gossip_peer_down": (72, 32, "4883ec48", (38,)),
+        "libp2p_gossip_peer_down": (104, 32, "4883ec68", (38,)),
         "libp2p_on_partial_send": (56, 32, "4883ec38", (90,)),
         "libp2p_on_partial_score": (56, 32, "4883ec38", (55,)),
-        "libp2p_score": (72, 48, "4883ec48", (62,)),
+        "libp2p_score": (104, 48, "4883ec68", (62,)),
     },
     "arm64": {
         "libp2p_gossip_peer_up": (112, 96, "a9b97bfd", (60,)),
-        "libp2p_gossip_peer_down": (128, 96, "a9b87bfd", (52,)),
+        "libp2p_gossip_peer_down": (160, 96, "a9b67bfd", (52,)),
         "libp2p_on_partial_send": (112, 96, "a9b97bfd", (88,)),
         "libp2p_on_partial_score": (112, 96, "a9b97bfd", (64,)),
-        "libp2p_score": (128, 112, "a9b87bfd", (64,)),
+        "libp2p_score": (160, 112, "a9b67bfd", (64,)),
     },
     "riscv64": {
         "libp2p_gossip_peer_up": (128, 112, "7119", (50,)),
-        "libp2p_gossip_peer_down": (144, 112, "7175", (42,)),
+        "libp2p_gossip_peer_down": (176, 112, "7171", (42,)),
         "libp2p_on_partial_send": (128, 112, "7119", (72,)),
         "libp2p_on_partial_score": (128, 112, "7119", (50,)),
-        "libp2p_score": (144, 128, "7175", (54,)),
+        "libp2p_score": (176, 128, "7171", (54,)),
     },
 }
 
