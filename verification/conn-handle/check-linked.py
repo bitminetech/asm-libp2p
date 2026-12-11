@@ -19,29 +19,29 @@ SITES = {
     "x86_64": {
         "setup": "4c29f8 4889442428 4c89ff 488d742428 488d542430",
         "quic": "4c29f8 4889442448 4c89ff 488d742448 488d542450",
-        "slots": (40, 72), "frames": ("4883ec38", "4883ec58"),
+        "slots": (40, 72), "frames": ("4883ec38", "4881ecc8000000", "4881ece8000000"),
         "sources": ("4889d8", "4889e8", "4889e8", "4889d8", "4889d8"),
         "loads": ("488b442430", "488b442450"),
         "destinations": ("48894510", "4989442418", "4989442410", "48894510", "4989442410"),
-        "offsets": (0x66, 0x8f, 0xd3, 0x1e9, 0x81),
+        "offsets": (0x66, 0x140, 0x22e, 0x3f4, 0x84),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
         "quic": "f90043e3 aa1b03e0 910203e1 910223e2",
-        "slots": (96, 128), "frames": ("a9b97bfd", "a9b77bfd"),
+        "slots": (96, 128), "frames": ("a9b97bfd", "a9b07bfd", "a9ae7bfd"),
         "sources": ("cb1b0263", "cb1b0283", "cb1b0283", "cb1b0263", "cb1b0263"),
         "loads": ("f94037e3", "f94047e3"),
         "destinations": ("f9000a83", "f9000ea3", "f9000aa3", "f9000a83", "f9000aa3"),
-        "offsets": (0x78, 0x94, 0xd4, 0x1c0, 0x70),
+        "offsets": (0x78, 0x114, 0x1d4, 0x3a0, 0x70),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
         "quic": "e916 8566 090c 0930",
-        "slots": (112, 144), "frames": ("7119", "7135"),
+        "slots": (112, 144), "frames": ("7119", "716d", "7169"),
         "sources": ("419482b3", "419902b3", "419902b3", "419482b3", "419482b3"),
         "loads": ("72e6", "62ea"),
         "destinations": ("00593823", "0059bc23", "0059b823", "00593823", "005b3823"),
-        "offsets": (0x62, 0x76, 0xb2, 0x14c, 0x66),
+        "offsets": (0x62, 0xb4, 0x130, 0x24c, 0x66),
     },
 }
 
@@ -63,7 +63,8 @@ def check_callers(runner, target, isa, entry, listing, nm):
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
         match = int(function == "quic_gather")
-        frame = spec["frames"][match]
+        frame_class = 2 if match else int(function == "drain_conn")
+        frame = spec["frames"][frame_class]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
