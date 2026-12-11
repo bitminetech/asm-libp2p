@@ -507,9 +507,15 @@ LOCAL_FUNCTION libp2p_seen_add
     mov     %rbx, %rdi
     mov     %rbp, %rsi
     call    libp2p_hash
-    mov     %rax, %rcx
+    mov     %rax, 56(%rsp)
+    lea     ST_SEEN_COUNT(%r15), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_seen_args_keep
+    mov     40(%rsp), %rdi
+    add     %r15, %rdi
+    mov     48(%rsp), %rsi
     mov     X23(%rsp), %rdx
+    mov     56(%rsp), %rcx
     call    libp2p_idx_add
     mov     ST_SEEN_HEAD(%r15), %rax
     inc     %rax
@@ -522,13 +528,17 @@ LOCAL_FUNCTION libp2p_seen_add
     LEAVE   160
 END_FUNCTION libp2p_seen_add
 
-/* libp2p_seen_args_keep(): rdi the seen index and rsi its slots, leaving rdx and rcx as they are. A leaf. */
+/* libp2p_seen_args_keep(layout, result): aligned two-word buffers.
+   layout = {capacity, index offset}; result = {index offset, 2 * capacity}.
+   Returns status zero. */
 LOCAL_FUNCTION libp2p_seen_args_keep
     UNWIND_END_PROLOGUE
-    mov     ST_SEEN_INDEX_OFF(%r15), %rdi
-    add     %r15, %rdi
-    mov     ST_SEEN_COUNT(%r15), %rsi
-    shl     $1, %rsi
+    mov     8(%rdi), %rax
+    mov     (%rdi), %r8
+    add     %r8, %r8
+    mov     %rax, (%rsi)
+    mov     %r8, 8(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_seen_args_keep
 
