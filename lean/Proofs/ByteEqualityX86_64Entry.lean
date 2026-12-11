@@ -169,4 +169,51 @@ theorem registerStep {i next : Site} {dst src : GPR} {f : Val → Val → Val} {
     exact fallThrough base 3 nextSite
   exact ⟨single i image live entry, rip.trans atNext, running, mem, regs⟩
 
+inductive CompareBranch : Site → Site → Site → Site → GPR → Operand → Nat → Val → Prop where
+  | leftOffset : CompareBranch 2 3 36 4 .r8 (.reg .r9) 3 91
+  | leftCount : CompareBranch 6 7 36 8 .r8 (.reg .r10) 3 79
+  | rightOffset : CompareBranch 11 12 36 13 .r8 (.reg .r9) 3 63
+  | rightCount : CompareBranch 14 15 36 16 .r8 (.reg .r10) 3 55
+
+theorem compareBranch {a b target next : Site} {reg : GPR} {right : Operand}
+    {width : Nat} {disp base : Val} {s : Cpu}
+    (pair : CompareBranch a b target next reg right width disp)
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base a)
+    (canJump : canonical (sitePC base target) = true) :
+    let t := step instructions[b.val]! (step instructions[a.val]! s)
+    let taken := decide ((s.regs.get reg).toNat < (operandValue s right).toNat)
+    Run base [a, b] s t ∧ t.rip = sitePC base (if taken then target else next) ∧
+      t.regs = s.regs ∧ t.mem = s.mem ∧ t.ms = none := by
+  have compare : Compare a reg right width := by
+    cases pair
+    · exact .leftOffset
+    · exact .leftCount
+    · exact .rightOffset
+    · exact .rightCount
+  have branch : Branch b target next .b disp := by
+    cases pair
+    · exact .leftOffset
+    · exact .leftCount
+    · exact .rightOffset
+    · exact .rightCount
+  let tested := step instructions[a.val]! s
+  obtain ⟨testPC, testRegs, testMem, testLive, carry, _⟩ := compareEffect compare s live
+  have testedPC : tested.rip = sitePC base b := by
+    rw [testPC, pc]
+    apply fallThrough
+    cases pair <;> rfl
+  obtain ⟨jumpRun, jumpPC, jumpRegs, jumpMem, jumpLive⟩ :=
+    branchStep branch (s := tested) (testMem ▸ image) testLive testedPC canJump
+  change tested.flags.cf = decide ((s.regs.get reg).toNat < (operandValue s right).toNat) at carry
+  have condition : Cc.eval .b tested.flags =
+      decide ((s.regs.get reg).toNat < (operandValue s right).toNat) := carry
+  rw [condition] at jumpPC
+  exact ⟨(single a image live pc).trans jumpRun, jumpPC, jumpRegs.trans testRegs,
+    jumpMem.trans testMem, jumpLive⟩
+
+theorem operand_reg (s : Cpu) (reg : GPR) :
+    operandValue s (.reg reg) = s.regs.get reg := by
+  simp only [operandValue, Cpu.readOperand, Cpu.getReg, Value.trunc, Size.mask]
+  exact BitVec.and_allOnes
+
 end Libp2p.ByteEquality.X86_64
