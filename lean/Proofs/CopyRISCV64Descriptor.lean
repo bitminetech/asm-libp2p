@@ -1,0 +1,130 @@
+import Proofs.CopyRISCV64FramedSteps
+
+namespace Libp2p.Copy.RISCV64
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+def descriptorWord (p : Placement) (s : Machine) (job : Address) (offset : BitVec 12) : Word :=
+  extend_value false (mappedBytes (p.view s) (job + sign_extend (m := 64) offset) 8)
+
+def DescriptorReads (inputs : List Region) (job : Address) : Prop :=
+  ∀ offset : BitVec 12, offset ∈ [0, 8, 16, 24, 32, 40] →
+    let a := job + sign_extend (m := 64) offset
+    (∃ r ∈ inputs, Span r a 8) ∧ a.toNat % 8 = 0
+
+theorem destinationPrefix {p : Placement} {base job : Address} {s : Machine}
+    {inputs : List Region} {output : Region}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (pc : s.regs.get? .PC = some (sitePC base 0)) (arg : GPR.descriptor.get s = some job)
+    (reads : DescriptorReads inputs job) :
+    ∃ t, Run base [0, 1, 2] s t ∧ Frame p output s t ∧
+      t.regs.get? .PC = some (sitePC base 3) ∧ t.mem = s.mem ∧
+      GPR.count.get t = some (descriptorWord p s job 40) ∧
+      GPR.destOffset.get t = some (descriptorWord p s job 32) ∧
+      GPR.scratch.get t = some (descriptorWord p s job 16) ∧
+      (∀ q : GPR, q ≠ .count → q ≠ .destOffset → q ≠ .scratch → q.get t = q.get s) := by
+  let a := linearState base 0 .count (descriptorWord p s job 40) s
+  let b := linearState base 1 .destOffset (descriptorWord p s job 32) a
+  let c := linearState base 2 .scratch (descriptorWord p s job 16) b
+  have read40 := reads 40 (by simp)
+  obtain ⟨one, frameA⟩ := (Frame.refl p output s).load boundary code pc
+    (ptr := .descriptor) (dst := .count) LoadSite.count arg rfl read40.1 (fun _ => read40.2)
+  have pcA : a.regs.get? .PC = some (sitePC base 1) := by
+    unfold a linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  have argA : GPR.descriptor.get a = some job :=
+    (linearState_getOther (by decide : GPR.descriptor ≠ GPR.count)).trans arg
+  have read32 := reads 32 (by simp)
+  obtain ⟨two, frameB⟩ := frameA.load boundary code pcA
+    (ptr := .descriptor) (dst := .destOffset) LoadSite.destinationOffset argA rfl read32.1 (fun _ => read32.2)
+  have pcB : b.regs.get? .PC = some (sitePC base 2) := by
+    unfold b linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  have argB : GPR.descriptor.get b = some job :=
+    (linearState_getOther (by decide : GPR.descriptor ≠ GPR.destOffset)).trans argA
+  have read16 := reads 16 (by simp)
+  obtain ⟨three, frameC⟩ := frameB.load boundary code pcB
+    (ptr := .descriptor) (dst := .scratch) LoadSite.stateExtent argB rfl read16.1 (fun _ => read16.2)
+  refine ⟨c, .step one (.step two (.single three)), frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
+  · unfold c linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  · simp only [c, b, a, linearState_getOther (by decide : GPR.count ≠ GPR.scratch),
+      linearState_getOther (by decide : GPR.count ≠ GPR.destOffset), linearState_get]
+  · simp only [c, b, linearState_getOther (by decide : GPR.destOffset ≠ GPR.scratch), linearState_get]
+  · intro q count destOffset scratch
+    simp only [c, b, a, linearState_getOther scratch, linearState_getOther destOffset,
+      linearState_getOther count]
+
+def destinationCheckTrace (extent offset : Word) : List Index :=
+  if extent.toNat < offset.toNat then [3] else [3, 4, 5]
+
+theorem destinationCheck {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {extent offset count : Word}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 3))
+    (knownExtent : GPR.scratch.get t = some extent)
+    (knownOffset : GPR.destOffset.get t = some offset)
+    (knownCount : GPR.count.get t = some count) :
+    ∃ u, Run base (destinationCheckTrace extent offset) t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base
+        (if extent.toNat < offset.toNat ∨ (extent - offset).toNat < count.toNat then 43 else 6)) ∧
+      u.mem = t.mem ∧ (∀ q : GPR, q ≠ .scratch → q.get u = q.get t) := by
+  obtain ⟨one, frameA⟩ := frame.branchCompare boundary code pc
+    (left := .scratch) (right := .destOffset) Branch.destinationOffset knownExtent knownOffset
+  by_cases short : extent.toNat < offset.toNat
+  · rw [destinationCheckTrace, if_pos short]
+    have actual : Fetched base 3 t (branchState base 3 43 t) := by
+      simpa only [testedState, decide_eq_true short, if_true] using one
+    refine ⟨branchState base 3 43 t, .single actual, frame.branch base 3 43, ?_, rfl, ?_⟩
+    · rw [if_pos (Or.inl short)]
+      exact read_put _ _ _
+    · intro q _
+      exact branchState_get
+  · rw [destinationCheckTrace, if_neg short]
+    let a := fallthrough base 3 t
+    have first : Fetched base 3 t a := by
+      simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using one
+    have framed : Frame p output s a := by
+      simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using frameA
+    have pcA : a.regs.get? .PC = some (sitePC base 4) := by
+      unfold a fallthrough
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+    have same (q : GPR) : q.get a = q.get t := by
+      simp only [a, fallthrough, GPR.getPC, staged, GPR.getNext]
+    obtain ⟨two, frameB⟩ := framed.binary boundary code pcA
+      (left := .scratch) (right := .destOffset) (dst := .scratch) Binary.remainingDestination
+      ((same _).trans knownExtent) ((same _).trans knownOffset)
+    let b := linearState base 4 .scratch (extent - offset) a
+    have pcB : b.regs.get? .PC = some (sitePC base 5) := by
+      unfold b linearState
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+    have countB : GPR.count.get b = some count :=
+      (linearState_getOther (by decide : GPR.count ≠ GPR.scratch)).trans ((same _).trans knownCount)
+    obtain ⟨three, frameC⟩ := frameB.branchCompare boundary code pcB
+      (left := .scratch) (right := .count) Branch.destinationCount linearState_get countB
+    refine ⟨_, .step first (.step two (.single three)), frameC, ?_, ?_, ?_⟩
+    · simp only [short, false_or]
+      split <;> rename_i h
+      · simp only [testedState, decide_eq_true h, if_true, branchState]
+        exact read_put _ _ _
+      · simp only [testedState, decide_eq_false h, Bool.false_eq_true, if_false, fallthrough]
+        rw [read_put]
+        simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+        rfl
+    · unfold testedState
+      split <;> rfl
+    · intro q apart
+      simp only [testedState_get, linearState_getOther apart, same]
+
+end Libp2p.Copy.RISCV64

@@ -66,4 +66,54 @@ theorem Frame.binary {p : Placement} {base : Address} {s t : Machine}
       Frame p output s (linearState base i dst (op x y) t) :=
   ⟨binaryFetched (frame.fetchCode boundary code pc) which lhs rhs, frame.linear _ _ _ _⟩
 
+theorem sitePC_even {base : Address} (even : base.toNat % 2 = 0) (i : Index) :
+    Sail.BitVec.access (sitePC base i) 0 = 0#1 :=
+  Libp2p.VarintLength.RISCV64.aligned_offset base even _ (site_bounds (siteMember i)).2.1
+
+def fallthrough (base : Address) (i : Index) (s : Machine) : Machine :=
+  put (staged base i s) .PC (sequentialTarget base i)
+
+def testedState (base : Address) (i target : Index) (take : Bool) (s : Machine) : Machine :=
+  if take then branchState base i target s else fallthrough base i s
+
+@[simp] theorem testedState_get {base : Address} {i target : Index} {take : Bool} {s : Machine}
+    {q : GPR} : q.get (testedState base i target take s) = q.get s := by
+  cases take <;> simp [testedState, fallthrough, GPR.getPC, staged, GPR.getNext]
+
+theorem Frame.tested {p : Placement} {output : Region} {s t : Machine}
+    (frame : Frame p output s t) (base : Address) (i target : Index) (take : Bool) :
+    Frame p output s (testedState base i target take t) := by
+  cases take
+  · exact (frame.staged base i).put .PC _ rfl
+  · exact frame.branch base i target
+
+theorem Frame.branchCompare {p : Placement} {base : Address} {s t : Machine} {inputs : List Region}
+    {output : Region} {i target : Index} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    {left right : GPR} {disp : BitVec 13} {pred : Word → Word → Prop} {x y : Word}
+    [Decidable (pred x y)]
+    (which : Branch i disp (.Regidx left.index) (.Regidx right.index) target pred)
+    (lhs : left.get t = some x) (rhs : right.get t = some y) :
+    let u := testedState base i target (decide (pred x y)) t
+    Fetched base i t u ∧ Frame p output s u := by
+  have actual := branchFetched (frame.fetchCode boundary code pc) which lhs rhs (sitePC_even code.even target)
+    (boundary.profile _ (frame.staged base i).stable).1
+  exact ⟨by simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using actual,
+    frame.tested base i target _⟩
+
+theorem Frame.branchCompareZero {p : Placement} {base : Address} {s t : Machine} {inputs : List Region}
+    {output : Region} {i target : Index} (frame : Frame p output s t)
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    {left : GPR} {disp : BitVec 13} {pred : Word → Word → Prop} {x : Word}
+    [Decidable (pred x 0)]
+    (which : Branch i disp (.Regidx left.index) (.Regidx 0) target pred) (lhs : left.get t = some x) :
+    let u := testedState base i target (decide (pred x 0)) t
+    Fetched base i t u ∧ Frame p output s u := by
+  have actual := branchZeroFetched (frame.fetchCode boundary code pc) which lhs (sitePC_even code.even target)
+    (boundary.profile _ (frame.staged base i).stable).1
+  exact ⟨by simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using actual,
+    frame.tested base i target _⟩
+
 end Libp2p.Copy.RISCV64
