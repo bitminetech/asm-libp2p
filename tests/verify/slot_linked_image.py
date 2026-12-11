@@ -117,7 +117,16 @@ PEER_WRAPPER = {
                 "7139 fc06 ec2a f032 862e 53053283 e016 53853283 e416 0b800293 e816 858a 1034",
                 "7522 c909 62e2 92aa 0042a283 4305 00628363 4501 7282 00a2b023 4501 70e2 6121 8082"),
 }
-POINTER_WRAPPERS = {"Conn": CONN_WRAPPER, "Stream": STREAM_WRAPPER, "Peer": PEER_WRAPPER}
+PEND_WRAPPER = {
+    "x86_64": (48, 56, 32,
+               "4883ec38 4889d1 4889f2 488b8790050000 4889442420 488b8798050000 "
+               "4889442428 48c744243060000000 488d742420", "4883c438 c3"),
+    "arm64": (40, 48, 16, "a9bd7bfd 910003fd aa0203e3 aa0103e2 f942c804 f942cc05 "
+              "a90117e4 d2800c04 f90013e4 910043e1", "a8c37bfd d65f03c0"),
+    "riscv64": (28, 32, 0, "1101 ec06 86b2 862e 59053283 e016 59853283 e416 "
+                "06000293 e816 858a", "60e2 6105 8082"),
+}
+POINTER_WRAPPERS = {"Conn": CONN_WRAPPER, "Stream": STREAM_WRAPPER, "Peer": PEER_WRAPPER, "Pend": PEND_WRAPPER}
 
 
 def check_pointer_wrapper(owner, frame_data, address, positions, listing):

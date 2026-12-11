@@ -1047,38 +1047,45 @@ libp2p_mc_sent(entry, peer) -> 1 or 0
 
 ## Function `libp2p_pend`
 
-Finds the pending message of a handle.
+Finds the live pending-message slot identified by a handle.
 
 ### Signature
 
 ```
-libp2p_pend(handle) -> pending
+libp2p_pend(state, handle, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: a handle ([`Handle`](node.md#type-handle)) |
+| `state` | input | Initialized [Node state](node.md#type-state), aligned to eight bytes |
+| `handle` | input | Eight-byte, eight-byte-aligned little-endian [handle](node.md#type-handle) |
+| `offset` | output | Eight-byte, eight-byte-aligned little-endian offset relative to `state` |
+
+The initialized state supplies the pending-table offset at byte 1424 and the
+record count at byte 1432. Each record occupies 96 bytes. The state allocation
+supplies the extent independently. The output does not overlap the state,
+input, callee stack or code.
 
 ### Function does
 
-- Gives the live [`Pending`](#type-pending) slot, or 0.
-
-### Function never
-
-- Makes an OS call.
+- Writes zero for an out-of-range index, a mismatched generation, or a slot
+  with zero state. Otherwise writes the relative offset of the live
+  [pending record](#type-pending).
+- Returns status zero. The caller converts a nonzero offset to a native address.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Stack of its own: 64 bytes on x86-64 including the return address, 48 bytes on
+  ARM64, and 32 bytes on RISC-V. The called Slot routine has a separate frame.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_pend`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `handle`.
+- Role L0.
+- Local symbol `libp2p_pend`.
+- Core buffer and status ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order `state`, `handle`, `offset`.
 
 ## Function `libp2p_pend_free`
 
