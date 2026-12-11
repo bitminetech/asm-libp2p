@@ -2,7 +2,7 @@
 
 [`libp2p_pb_varint`](../reference/peer-ids.md#function-libp2p_pb_varint) and
 `libp2p_mplex_header` name the same linked entry. The
-[shared model](../../lean/Models/PBVarint.lean) uses the checked
+[shared model](../../lean/Models/PBVarint.lean) uses the placement-quantified
 [Mplex execution proofs](mplex-header.md) for the aligned two-word input,
 both calls to `libp2p_varint_put`, the 48-byte output, the return ABI,
 the exact instruction trace and the memory frame under finite disjoint
@@ -19,13 +19,19 @@ The separate equal statements are registered for
 [ARM64](../../lean/Requirements/PBVarintARM64Equal.lean),
 [x86-64](../../lean/Requirements/PBVarintX86_64Equal.lean) and
 [RISC-V](../../lean/Requirements/PBVarintRISCV64Equal.lean).
+Each `placement_equal` theorem inherits the exact branch encoding and
+mapping conditions of the corresponding Mplex proof. The original
+`equal` theorem specializes it at the reviewed fixed placement.
 The [linked verifier](../../verification/pb-varint/check-linked.py)
-checks both names and both writer destinations, plus the key-preparation
+checks both names, the complete relocated wrapper image and both resolved
+writer destinations, plus the key-preparation
 instruction sequences and their call destinations in `libp2p_key_proto`
 and `libp2p_gs_send_prune`. Each receipt identifies the linked runner
 and the immutable candidate and expected revisions. The macOS linker
 reports a zero extent for the alias. The other name supplies the owning
 text extent, and both map entries must identify the same archive member.
+COFF validation checks that the alias names the start of the owning
+unwind record.
 
 The [EthLib source pin](../../verification/pb-varint/lean/Imports/PROTOBUF-PIN.md)
 identifies the unchanged Protobuf module. The proof checker inherits the

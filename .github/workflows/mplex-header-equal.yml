@@ -138,7 +138,9 @@ jobs:
           grep -q "\"runner_sha256\": \"${expected_hash%% *}\"" "reviewed/mplex-$TARGET-image.txt"
           "${cmd[@]}" mplex mplex_first fallback streams_mplex | tee -a "$receipt"
           grep -q '^4 scenarios, 0 failures' "$receipt"
-          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "Libp2p.MplexHeader.$THEOREM.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
+          theorem="Libp2p.MplexHeader.$THEOREM.placement_equal"
+          grep -q "^AXIOMS PASS ${theorem}:" reviewed/mplex-proofs.txt
+          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "$theorem" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mplex-${{ matrix.target }}-receipt

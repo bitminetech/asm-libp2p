@@ -11,13 +11,19 @@ def OutputMatches (s u : State) : Prop :=
   PBVarint.Output u.mem.read8 (s.readReg64 .x1) (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0)))
     (UInt64.ofBitVec (s.mem.read64 (s.readReg64 .x0 + 8#64)))
 
-def ReferenceClaim : Prop := PBVarint.WireClaim ∧ ∀ base s, Entry base s →
+variable [placement : Placement]
+
+def PlacedReferenceClaim : Prop := PBVarint.WireClaim ∧ ∀ base s, Entry base s →
   ∃ u, Retires base s (publicTrace base s) u ∧ u.readReg64 .x0 = 0 ∧ OutputMatches s u
 
-/-- Two symbols at one linked entry share the exact code, ABI, frame and trace. -/
-def requirements : Requirements :=
-  { Libp2p.MplexHeader.ARM64.requirements with
-    image := Discv5.Baseline.arm64Image PBVarint.arm64Image
-    reference := ReferenceClaim }
+/-- The linked protobuf alias and Mplex share the complete instruction image and execution. -/
+def placedRequirements : Requirements :=
+  { Libp2p.MplexHeader.ARM64.placedRequirements with reference := PlacedReferenceClaim }
+
+def ReferenceClaim : Prop := @PlacedReferenceClaim fixedPlacement
+
+def requirements : Requirements := @placedRequirements fixedPlacement
+
+def PlacementClaim : Prop := ∀ p : Placement, Equal (@placedRequirements p)
 
 end Libp2p.PBVarint.ARM64

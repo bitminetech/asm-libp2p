@@ -2,6 +2,8 @@ import Requirements.MplexHeaderX86_64Equal
 
 namespace Libp2p.MplexHeader.X86_64
 
+variable [placement : Placement]
+
 open X86 Discv5.Baseline
 
 theorem refinement : ReferenceClaim := by
@@ -22,7 +24,7 @@ theorem retires_schedule : ConcurrencyClaim := by
   obtain ⟨u, run, zero, live, stack, ret, kept, ambient, first, second, frame⟩ := scheduled_execution base s e slots size safe
   exact ⟨u, run, zero, ⟨ret, stack, kept, live⟩, ambient, Output.ofRecords first second, frame⟩
 
-theorem equal : Equal requirements := by
+theorem placed_equal : Equal placedRequirements := by
   constructor
   · exact refinement
   · intro base s e
@@ -40,9 +42,15 @@ theorem equal : Equal requirements := by
   · intro base s e
     obtain ⟨u, replay, r, _, _⟩ := public_execution base s e
     exact ⟨u, replay, r.status, Output.ofRecords r.first r.second, r.ambient, r.frame⟩
-  · exact ⟨by decide +kernel, by decide +kernel, observed_steps⟩
+  · exact ⟨rfl, by decide +kernel, observed_steps⟩
   · intro base s e
     obtain ⟨u, replay, r, _, _⟩ := public_execution base s e
     exact ⟨u, replay, r.ambient⟩
+
+omit placement in
+theorem placement_equal : PlacementClaim := fun p => @placed_equal p
+
+omit placement in
+theorem equal : Equal requirements := placement_equal fixedPlacement
 
 end Libp2p.MplexHeader.X86_64

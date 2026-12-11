@@ -14,12 +14,14 @@ on its own stack and leaves wire compaction to the caller.
 
 The [ARM64](../../lean/Models/MplexHeaderARM64.lean),
 [x86-64](../../lean/Models/MplexHeaderX86_64.lean), and
-[RISC-V](../../lean/Models/MplexHeaderRISCV64.lean) models record the resolved
-instruction images. The [linked image checker](../../verification/mplex-header/check-linked.py)
+[RISC-V](../../lean/Models/MplexHeaderRISCV64.lean) models construct the exact instruction images from the displacement between
+the wrapper and writer. The [linked image checker](../../verification/mplex-header/check-linked.py)
 checks both direct call destinations, the wrapper bytes, and the previously
 verified [varint writer image](varint-put.md) in each final runner. It obtains
 symbol addresses and bytes through LLVM tools and uses the linker map for
-macOS local symbols.
+macOS local symbols. The checker reconstructs both complete branch encodings
+from their target symbol and requires exact wrapper byte equality. It also
+independently decodes each linked instruction and verifies its destination.
 
 The [ARM64 proof](../../lean/Proofs/MplexHeaderARM64.lean) checks the wrapper's
 stack and argument operations against the pinned semantics. Its serial
@@ -37,6 +39,13 @@ The [ARM64](../../lean/Proofs/MplexHeaderARM64Equal.lean),
 architectural execution to all 48 reference bytes and the zero status.
 Bounds are 140, 181, and 147 modeled instructions, respectively, including
 both writer calls. Each wrapper uses at most 32 bytes of private stack.
+The `placement_equal` theorems quantify over every displacement for which
+both calls encode exactly. ARM64 requires signed 26-bit word offsets.
+RISC-V requires signed 21-bit byte offsets divisible by two. x86-64
+requires signed 32-bit offsets from the respective return PCs and requires
+both those PCs to fall outside the writer's instruction starts. The original
+`equal` theorems specialize the common proof at the original displacements
+for the fixed protobuf adapters.
 The concurrency theorems admit any finite batch of permitted disjoint peer
 writes before each instruction. They preserve the results, return state,
 and memory frame relative to the same peer writes applied to the initial
@@ -62,7 +71,10 @@ The [pinned checker](../../verification/mplex-header/check.py) compiles the
 reviewed statements, ISA dependencies and unmodified EthLib source from a
 separate immutable checkout. It checks the candidate theorem types, audits
 the axiom closure, and replays the proofs through a fresh Lean 4.29.1 kernel.
-The required linked images and relocation offsets are exported by Lean.
+Lean exports the original wrapper images, the call sites and the
+independently verified writer images. The pinned check audits both the
+fixed and placement-quantified theorem and checks the expected import
+closure independently of the candidate proof.
 The [target workflow](../../.github/workflows/mplex-header-equal.yml) checks
 both writer destinations and both instruction images against each final
 runner, records the runner hash, and runs the Mplex scenarios on that runner.

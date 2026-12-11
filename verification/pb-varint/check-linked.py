@@ -83,7 +83,8 @@ def verify(target, build, model, objdump, nm):
         if image.count(signature) != 1:
             raise ValueError(f'{name}: the caller must contain one exact key adapter')
         offset = image.index(signature) + len(signature)
-        if PAIR['call_target'](isa, start + offset, image[offset:offset + width]) != alias:
+        instruction = image[offset:offset + width]
+        if len(instruction) != width or PAIR['call_target'](isa, start + offset, instruction) != alias:
             raise ValueError(f'{name}: the call after key preparation must reach the protobuf entry')
         edges[name] = {'call_address': start + offset, 'target': alias}
     return dict(record, function=PB, alias_of=MPLEX, alias_address=alias, callers=edges)

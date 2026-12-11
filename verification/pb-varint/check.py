@@ -33,6 +33,8 @@ PROTOBUF_SHA256 = "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 EXTENSIONS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "verification/reviewed-extensions.py"))
+PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / MPLEX / "reviewed-placement.py"))
+PB_PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / HERE / "reviewed-placement.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"PBVarint{isa}Equal" for isa in ARCHITECTURES)
 # Later type-2 header modules do not supply any earlier theorem or model.
@@ -156,12 +158,13 @@ def poll_events_exclusions(repo, revision):
     return [*(f":(exclude){path}" for path in files), *EXTENSIONS["exclusions"](repo, revision, registered)]
 
 
+
 def validate(args):
     for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
         SHARED["check_revision"](repo, revision)
         if SHARED["git"](repo, "status", "--porcelain", "--untracked-files=all"):
             raise SystemExit(f"{repo}: expected clean checkout")
-    if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+    if args.commit == args.revision or args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
         raise SystemExit("expected checkout must be separate")
     if Path(__file__).resolve() != args.trusted / HERE / "check.py":
         raise SystemExit("run this verifier from the pinned expected checkout")
@@ -172,8 +175,9 @@ def validate(args):
     allowed = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
     SHARED["unchanged"](args.candidate, args.revision, args.commit,
                         fixed + allowed + [f":(exclude){HERE / 'check.py'}"])
+    placement_files = PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, CHECKED_MPLEX, args.revision, [
-        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX),
+        ":(glob)lean/*/MplexHeader*.lean", str(MPLEX), *placement_files,
     ])
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision, [
         "lean", "verification/mplex-header", "tests/verification",
@@ -181,11 +185,12 @@ def validate(args):
         ":(exclude)lean/Models/PBVarint.lean", ":(exclude)lean/Reference/PBVarint.lean",
         *(f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS), *allowed,
         *(f":(exclude){path}" for path in LENGTH_HEADER_ADDITIONS),
-        *poll_events_exclusions(args.trusted, args.revision),
+        *poll_events_exclusions(args.trusted, args.revision), *placement_files,
     ])
+    pb_placement = PB_PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, VERIFIED_PBVARINT, args.revision, [
         ":(glob)lean/*/PBVarint*.lean", str(HERE),
-        f":(exclude){HERE / 'check.py'}",
+        f":(exclude){HERE / 'check.py'}", *pb_placement,
     ])
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
@@ -294,16 +299,23 @@ def check(args, root):
         theorem = f"{prefix}.equal"
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
-        check = output(reviewed + [
-            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
-            proof_module, expected_module, theorem, f"{prefix}.requirements", *CALLEES[isa],
-            f"Libp2p.MplexHeader.{isa}.equal",
+        prerequisites = [
+            *CALLEES[isa], f"Libp2p.MplexHeader.{isa}.placement_equal",
             "Libp2p.PBVarint.key_matches_caller", "Libp2p.PBVarint.caller_wire",
             "Libp2p.PBVarint.wire_eq_varints",
-        ])
-        print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
-        run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
-                        proof_module, theorem])
+        ]
+        checks = [
+            (theorem, f"{prefix}.requirements", CHECKS / "lean/CheckARM64Equal.lean"),
+            (f"{prefix}.placement_equal", f"{prefix}.PlacementClaim", MPLEX / "CheckPlacement.lean"),
+        ]
+        for name, requirement, checker in checks:
+            check = output(reviewed + [
+                "--run", str(args.trusted / checker),
+                proof_module, expected_module, name, requirement, *prerequisites,
+            ])
+            print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
+            run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
+                            proof_module, name])
     print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
 
 

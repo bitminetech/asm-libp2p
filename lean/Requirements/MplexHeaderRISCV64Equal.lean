@@ -3,6 +3,8 @@ import Proofs.MplexHeaderRISCV64Execution
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine)
 open Libp2p.VarintPut.RISCV64 (applyPeerWrites)
@@ -66,7 +68,7 @@ def EffectsClaim : Prop := AcrossEntries fun p s base input _ _ _ =>
   ∃ u, Invocation p base s (callTrace p s base input) u ∧
     u.tags = s.tags ∧ u.sailOutput = s.sailOutput ∧ u.cycleCount = s.cycleCount ∧ u.choiceState = s.choiceState
 
-def requirements : Requirements where
+def placedRequirements : Requirements where
   image := image.map UInt8.ofBitVec
   reference := ReferenceClaim
   abi := ABIClaim
@@ -77,5 +79,9 @@ def requirements : Requirements where
   disclosure := DisclosureClaim
   timing := TimingClaim
   effects := EffectsClaim
+
+def requirements : Requirements := @placedRequirements fixedPlacement
+
+def PlacementClaim : Prop := ∀ p : CallPlacement, Equal (@placedRequirements p)
 
 end Libp2p.MplexHeader.RISCV64

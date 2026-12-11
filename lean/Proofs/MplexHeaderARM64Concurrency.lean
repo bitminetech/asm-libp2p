@@ -1,6 +1,8 @@
 import Proofs.MplexHeaderARM64
 
 namespace Libp2p.MplexHeader.ARM64
+
+variable [placement : Placement]
 open Arm64
 set_option maxRecDepth 4096
 open VarintPut.ARM64 (Access applyStateWrites)
@@ -22,12 +24,14 @@ private theorem patched_fetch {base : BitVec 64} {s : State} {a : BitVec 64} {b 
   unfold Program.fetchMem
   rw [agree.canExec, agree.read32]
 
+omit placement in
 private theorem pair_separate {p a : BitVec 64} (away : ¬Span p 16 a) :
     (∀ i : Fin 8, p + BitVec.ofNat 64 i.val ≠ a) ∧
     (∀ i : Fin 8, p + 8#64 + BitVec.ofNat 64 i.val ≠ a) :=
   ⟨fun i h => away ⟨i.val, by omega, h.symm⟩,
     fun i h => away (subspan (offset := 8) (by decide) ⟨i.val, i.isLt, h.symm⟩)⟩
 
+omit placement in
 private theorem pair_store_patch (m : Arm64.Memory) (p a left right : BitVec 64) (b : BitVec 8)
     (away : ¬Span p 16 a) :
     (((m.write8 a b).write64 p left).write64 (p + 8#64) right) =
@@ -36,6 +40,7 @@ private theorem pair_store_patch (m : Arm64.Memory) (p a left right : BitVec 64)
   rw [write64_commute_patch _ _ _ _ _ (fun i => (f i).symm),
     write64_commute_patch _ _ _ _ _ (fun i => (g i).symm)]
 
+omit placement in
 private theorem pair_load_patch (m : Arm64.Memory) (p a : BitVec 64) (b : BitVec 8)
     (away : ¬Span p 16 a) :
     ((m.write8 a b).read64 p = m.read64 p ∧ (m.write8 a b).read64 (p + 8#64) = m.read64 (p + 8#64)) ∧
@@ -45,14 +50,17 @@ private theorem pair_load_patch (m : Arm64.Memory) (p a : BitVec 64) (b : BitVec
   exact ⟨⟨read64_patch _ _ _ _ f, read64_patch _ _ _ _ g⟩,
     ⟨canRead_patch _ _ _ _ f, canRead_patch _ _ _ _ g⟩⟩
 
+omit placement in
 private theorem canWrite_patch (s : State) (a p : BitVec 64) (b : BitVec 8) :
     (patchState s a b).mem.canWrite p 8 = s.mem.canWrite p 8 :=
   write8_allPerm _ _ _ _ _ _
 
+omit placement in
 private theorem observe_patch (s : State) (a : BitVec 64) (b : BitVec 8) (i : Instr) :
     observe (patchState s a b) i = observe s i := by
   cases i <;> rfl
 
+omit placement in
 private theorem stack_set_patch (s : State) (m : Arm64.Memory) (sp a : BitVec 64) (b : BitVec 8) :
     ((s.setMem (m.write8 a b)).writeReg64 .sp sp).advancePC =
       patchState ((s.setMem m).writeReg64 .sp sp).advancePC a b := by
@@ -112,6 +120,7 @@ private theorem load_arguments_peer (base : BitVec 64) (s : State) (a : BitVec 6
   rw [same0, same1]
   rfl
 
+omit placement in
 private theorem restore_regs_patch (s : State) (sp fp lr a : BitVec 64) (b : BitVec 8) :
     ((((patchState s a b).writeReg64 .sp sp).writeReg64 .x29 fp).writeReg64 .lr lr).advancePC =
       patchState (((s.writeReg64 .sp sp).writeReg64 .x29 fp).writeReg64 .lr lr).advancePC a b := by
@@ -164,6 +173,7 @@ private theorem instruction_peer (base : BitVec 64) (s : State) (a : BitVec 64) 
   · exact load_return_peer base s a b grant (safe.2 _ _ rfl)
   · exact ⟨trivial, rfl⟩
 
+omit placement in
 theorem observed_pc (s : State) (i : Instr) : (observe s i).1 = s.pc := by
   cases i <;> first | rfl | (rename_i width _ _ _ _; cases width <;> rfl)
 
@@ -283,9 +293,11 @@ def wrapperBody (base stack : BitVec 64) : List Access :=
 def wrapperEnd (base stack : BitVec 64) : List Access :=
   [(atSite base 8, some (stack, 16)), (atSite base 9, none)]
 
+omit placement in
 private theorem sp_after_pair (s : State) (m : Arm64.Memory) (x : BitVec 64) :
     ((s.setMem m).writeReg64 .sp x).advancePC.sp = x := rfl
 
+omit placement in
 private theorem sp_after_fp (s : State) : (s.writeReg64 .x29 s.sp).advancePC.sp = s.sp := rfl
 
 private theorem retire_start (base : BitVec 64) (s : State) (edges : PrologueFetched base s) :
@@ -442,6 +454,7 @@ def RecordMatches (m : Arm64.Memory) (address : BitVec 64) (value : UInt64) : Pr
     ((BitVec.ofNat 64 bytes.length) >>> (8 * i)).setWidth 8) ∧
   (∀ i, i < 16 → m.read8 (address + 8#64 + BitVec.ofNat 64 i) = bytes[i]?.getD 0)
 
+omit placement in
 private theorem record_of_writer (s : State) (m : Arm64.Memory) (result : BitVec 64) (value : UInt64)
     (pointer : s.readReg64 .x1 = result) (read : VarintPut.ARM64.value s = value)
     (output : VarintPut.ARM64.Output s m) : RecordMatches m result value := by
@@ -506,12 +519,14 @@ theorem public_execution (base : BitVec 64) (s : State) (entry : Entry base s) :
     · exact writer_within e2 (offsetIn := 8) (offsetOut := 24) in2 out2 (by decide) (by decide) event h
     · exact wrapper_within base s event (by simp [h])
 
+omit placement in
 private theorem writes_state (s : State) (writes : List PeerWrite) :
     applyStateWrites s writes = s.setMem (applyStateWrites s writes).mem := by
   induction writes generalizing s with
   | nil => cases s; rfl
   | cons w tail ih => exact ih (patchState s w.1 w.2)
 
+omit placement in
 private theorem writes_cells (s : State) (writes : List PeerWrite) (a : BitVec 64)
     (apart : ∀ w ∈ writes, a ≠ w.1) :
     (applyStateWrites s writes).mem.cells a = s.mem.cells a := by
@@ -522,6 +537,7 @@ private theorem writes_cells (s : State) (writes : List PeerWrite) (a : BitVec 6
     rw [ih _ (fun k hk => apart k (List.mem_cons_of_mem _ hk))]
     simp [patchState, State.setMem, Arm64.Memory.write8, apart w List.mem_cons_self]
 
+omit placement in
 private theorem writes_congr (s t : State) (writes : List PeerWrite) (a : BitVec 64)
     (same : s.mem.cells a = t.mem.cells a) :
     (applyStateWrites s writes).mem.cells a = (applyStateWrites t writes).mem.cells a := by
@@ -535,6 +551,7 @@ private theorem writes_congr (s t : State) (writes : List PeerWrite) (a : BitVec
       simp [Arm64.Memory.write8, Arm64.Memory.rawPerm, same]
     · simpa [Arm64.Memory.write8, hit] using same
 
+omit placement in
 private theorem record_preserved {m n : Arm64.Memory} {addr : BitVec 64} {value : UInt64}
     (output : RecordMatches m addr value) (same : Memory.Agree n m addr 24) :
     RecordMatches n addr value := by

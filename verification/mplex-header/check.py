@@ -49,7 +49,7 @@ def validate(args):
         SHARED["check_revision"](repo, revision)
         if SHARED["git"](repo, "status", "--porcelain", "--untracked-files=all"):
             raise SystemExit(f"{repo}: expected clean checkout")
-    if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+    if args.commit == args.revision or args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
         raise SystemExit("expected checkout must be separate")
     if Path(__file__).resolve() != args.trusted / HERE / "check.py":
         raise SystemExit("run this verifier from the pinned expected checkout")
@@ -142,8 +142,16 @@ def check(args, root):
             "Libp2p.MplexHeader.wire_matches_mplex", "Libp2p.MplexHeader.caller_wire",
         ])
         print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
-        run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
-                        proof_module, theorem])
+        placement_theorem = f"{prefix}.placement_equal"
+        check = output(reviewed + [
+            "--run", str(args.trusted / HERE / "CheckPlacement.lean"),
+            proof_module, expected_module, placement_theorem, f"{prefix}.PlacementClaim",
+            *CALLEES[isa], f"{prefix}.observed_steps", f"{prefix}.retires_schedule",
+        ])
+        print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
+        for checked in (theorem, placement_theorem):
+            run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
+                            proof_module, checked])
     print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
 
 

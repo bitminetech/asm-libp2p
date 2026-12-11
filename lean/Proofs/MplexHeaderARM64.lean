@@ -4,6 +4,8 @@ import Proofs.MplexHeader
 import Proofs.VarintLengthARM64Concurrency
 
 namespace Libp2p.MplexHeader.ARM64
+
+variable [placement : Placement]
 open Arm64
 
 theorem spill_return (base : BitVec 64) (s : State)
@@ -25,13 +27,13 @@ theorem branch_writer (base : BitVec 64) (s : State) :
         (s.writeReg64 .lr (atSite base 8)).setPC (writer base)) := by
   constructor
   · intro pc
-    change (s.writeReg64 .lr (s.pc + 4)).setPC (s.pc + (-0x65cc)) = _
+    change (s.writeReg64 .lr (s.pc + 4)).setPC (s.pc + firstDelta) = _
     rw [pc]
     rw [(call_targets base).1]
     rw [atSite, atSite, BitVec.add_assoc]
     rfl
   · intro pc
-    change (s.writeReg64 .lr (s.pc + 4)).setPC (s.pc + (-0x65dc)) = _
+    change (s.writeReg64 .lr (s.pc + 4)).setPC (s.pc + secondDelta) = _
     rw [pc]
     rw [(call_targets base).2]
     rw [atSite, atSite, BitVec.add_assoc]
@@ -90,6 +92,7 @@ theorem return_to_caller (base : BitVec 64) (s : State) :
 def enterStack (s : State) : BitVec 64 :=
   s.sp + 18446744073709551584#64
 
+omit placement in
 theorem sp_alignment (s : State) : s.spAligned = true ↔ s.sp.toNat % 16 = 0 := by
   simp only [State.spAligned, beq_iff_eq]
   constructor
@@ -100,6 +103,7 @@ theorem sp_alignment (s : State) : s.spAligned = true ↔ s.sp.toNat % 16 = 0 :=
     apply BitVec.eq_of_toNat_eq
     simpa [BitVec.toNat_and, ← Nat.and_two_pow_sub_one_eq_mod (n := 4)] using h
 
+omit placement in
 theorem enterStack_aligned (s : State) (aligned : s.sp.toNat % 16 = 0) :
     (enterStack s).toNat % 16 = 0 := by
   rw [enterStack, BitVec.toNat_add, Nat.mod_mod_of_dvd _ (show 16 ∣ 2^64 by decide)]
@@ -140,19 +144,23 @@ namespace Memory
 def Agree (m n : Arm64.Memory) (address : BitVec 64) (size : Nat) : Prop :=
   ∀ a, Span address size a → m.cells a = n.cells a
 
+omit placement in
 theorem Agree.first {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address (size + 1)) : m.cells address = n.cells address :=
   h address ⟨0, by omega, BitVec.add_zero _ |>.symm⟩
 
+omit placement in
 theorem Agree.tail {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address (size + 1)) : Agree m n (address + 1#64) size := by
   intro a member
   exact h a (subspan (offset := 1) (by omega) member)
 
+omit placement in
 theorem Agree.read8 {m n : Arm64.Memory} {address : BitVec 64} (h : m.cells address = n.cells address) :
     m.read8 address = n.read8 address := by
   simp only [Arm64.Memory.read8, h]
 
+omit placement in
 theorem Agree.allPerm {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address size) (p : Option Perm → Bool) :
     m.allPerm p address size = n.allPerm p address size := by
@@ -161,6 +169,7 @@ theorem Agree.allPerm {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
   | succ size ih => simp only [Arm64.Memory.allPerm, Arm64.Memory.perm,
       h.first, ih h.tail]
 
+omit placement in
 theorem Agree.allNoLazyFree {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address size) :
     m.allNoLazyFree address size = n.allNoLazyFree address size := by
@@ -169,34 +178,41 @@ theorem Agree.allNoLazyFree {m n : Arm64.Memory} {address : BitVec 64} {size : N
   | succ size ih => simp only [Arm64.Memory.allNoLazyFree, Arm64.Memory.isLazyFree,
       h.first, ih h.tail]
 
+omit placement in
 theorem Agree.canRead {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address size) :
     m.canRead address size = n.canRead address size := by
   simp only [Arm64.Memory.canRead, h.allPerm, h.allNoLazyFree]
 
+omit placement in
 theorem Agree.canWrite {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address size) :
     m.canWrite address size = n.canWrite address size := h.allPerm _
 
+omit placement in
 theorem Agree.canExec {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address size) :
     m.canExec address size = n.canExec address size := h.allPerm _
 
+omit placement in
 theorem Agree.atByte {m n : Arm64.Memory} {address : BitVec 64} {size : Nat}
     (h : Agree m n address size) (i : Fin size) :
     m.read8 (address + BitVec.ofNat 64 i.val) = n.read8 (address + BitVec.ofNat 64 i.val) :=
   Agree.read8 (h _ ⟨i.val, i.isLt, rfl⟩)
 
+omit placement in
 theorem Agree.read32 {m n : Arm64.Memory} {address : BitVec 64} (h : Agree m n address 4) :
     m.read32 address = n.read32 address := by
   have byte (i : Nat) (hi : i < 4) := h.atByte ⟨i, hi⟩
   simp only [Arm64.Memory.read32, byte 0 (by decide), byte 1 (by decide), byte 2 (by decide), byte 3 (by decide)]
 
+omit placement in
 theorem Agree.read64 {m n : Arm64.Memory} {address : BitVec 64} (h : Agree m n address 8) :
     m.read64 address = n.read64 address := by
   have byte (i : Nat) (hi : i < 8) := h.atByte ⟨i, hi⟩
   simp only [Arm64.Memory.read64, byte 0 (by decide), byte 1 (by decide), byte 2 (by decide), byte 3 (by decide), byte 4 (by decide), byte 5 (by decide), byte 6 (by decide), byte 7 (by decide)]
 
+omit placement in
 theorem write64_outside (m : Arm64.Memory) (p v a : BitVec 64)
     (outside : ¬Span p 8 a) : (m.write64 p v).cells a = m.cells a := by
   have apart (i : Nat) (hi : i < 8) : a ≠ p + BitVec.ofNat 64 i :=
@@ -206,14 +222,17 @@ theorem write64_outside (m : Arm64.Memory) (p v a : BitVec 64)
     if_neg (apart 3 (by decide)), if_neg (apart 4 (by decide)), if_neg (apart 5 (by decide)),
     if_neg (apart 6 (by decide)), if_neg (apart 7 (by decide))]
 
+omit placement in
 theorem Agree.write64 {m n : Arm64.Memory} {p q value : BitVec 64} {size : Nat}
     (agree : Agree m n q size) (apart : Disjoint q size p 8) : Agree (m.write64 p value) n q size :=
   fun a member => (write64_outside m p value a (apart a member)).trans (agree a member)
 
+omit placement in
 theorem Agree.trans {m n o : Arm64.Memory} {p : BitVec 64} {size : Nat}
     (h : Agree m n p size) (k : Agree n o p size) : Agree m o p size :=
   fun a span => (h a span).trans (k a span)
 
+omit placement in
 theorem Agree.subspan {m n : Arm64.Memory} {p : BitVec 64} {extent offset size : Nat}
     (h : Agree m n p extent) (fits : offset + size ≤ extent) :
     Agree m n (p + BitVec.ofNat 64 offset) size :=
@@ -226,6 +245,7 @@ theorem Agree.loaded {m n : Arm64.Memory} {base : BitVec 64}
   have state := agree.subspan (offset := 4 * site.val) (size := 4) (by omega)
   exact ⟨aligned, state.canExec.trans exec, state.read32.trans word⟩
 
+omit placement in
 theorem Agree.writerImage {m n : Arm64.Memory} {base : BitVec 64}
     (agree : Agree m n base 60) (source : VarintPut.ARM64.HasImage base n) :
     VarintPut.ARM64.HasImage base m := by
@@ -235,10 +255,12 @@ theorem Agree.writerImage {m n : Arm64.Memory} {base : BitVec 64}
   have state := agree.subspan (offset := 4 * site.val) (size := 4) (by omega)
   exact ⟨aligned, state.canExec.trans exec, state.read32.trans word⟩
 
+omit placement in
 theorem stack_subspan {p a : BitVec 64} (i : Fin 4)
     (member : Span (p + BitVec.ofNat 64 (8 * i.val)) 8 a) : Span p 32 a :=
   MplexHeader.subspan (by omega) member
 
+omit placement in
 theorem stack_slot_disjoint (base : BitVec 64) (i j : Fin 4) (distinct : i ≠ j) :
     Disjoint (base + BitVec.ofNat 64 (8 * i.val)) 8 (base + BitVec.ofNat 64 (8 * j.val)) 8 := by
   rintro a ⟨x, hx, ax⟩ ⟨y, hy, ay⟩
@@ -252,6 +274,7 @@ theorem stack_slot_disjoint (base : BitVec 64) (i j : Fin 4) (distinct : i ≠ j
   apply distinct
   exact Fin.ext (by omega)
 
+omit placement in
 theorem write8_canRead (m : Arm64.Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat)
     (grant : m.canRead q n = true) : (m.write8 p b).canRead q n = true := by
   have samePerm (a : BitVec 64) : (m.write8 p b).perm a = m.perm a := by
@@ -286,6 +309,7 @@ theorem write8_canRead (m : Arm64.Memory) (p q : BitVec 64) (b : BitVec 8) (n : 
     simp only [Arm64.Memory.canRead, Bool.and_eq_true] at next
     exact ⟨⟨by rw [samePerm]; exact rp, next.1⟩, noLazy q no, next.2⟩
 
+omit placement in
 theorem write64_canRead (m : Arm64.Memory) (p q : BitVec 64) (v : BitVec 64) (n : Nat)
     (grant : m.canRead q n = true) : (m.write64 p v).canRead q n = true := by
   unfold Arm64.Memory.write64
@@ -299,6 +323,7 @@ structure StackBoundary (s : State) : Prop where
   readSlot : ∀ i : Fin 4, s.mem.canRead (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 = true
   writeSlot : ∀ i : Fin 4, s.mem.canWrite (enterStack s + BitVec.ofNat 64 (8 * i.val)) 8 = true
 
+omit placement in
 theorem stack_writes_frame {s : State} {m : Arm64.Memory}
     {a : BitVec 64} {n : Nat} (separate : Disjoint a n (enterStack s) 32)
     (v : Fin 4 → BitVec 64) :
@@ -316,6 +341,7 @@ theorem stack_writes_frame {s : State} {m : Arm64.Memory}
     simpa [BitVec.add_assoc] using slot 3
   exact (((eq.write64 s0).write64 s1).write64 s2).write64 s3
 
+omit placement in
 theorem prologue_write_permissions (s : State) (stack : StackBoundary s) (i : Fin 4)
     (notFp : i ≠ 0) (notLr : i ≠ 1) :
     ((s.mem.write64 (enterStack s) (s.readReg64 .x29)).write64
@@ -369,6 +395,7 @@ structure Loan (m : Arm64.Memory) (input output : BitVec 64) : Prop where
   outputExtent : output.toNat + 24 ≤ 2^64
   separate : Disjoint input 8 output 24
 
+omit placement in
 theorem Loan.agree {m n : Arm64.Memory} {input output : BitVec 64} (loan : Loan m input output)
     (inputAgree : Memory.Agree n m input 8) (outputAgree : Memory.Agree n m output 24) :
     Loan n input output := by
@@ -388,6 +415,7 @@ theorem Loan.agree {m n : Arm64.Memory} {input output : BitVec 64} (loan : Loan 
       fun a ⟨i, hi, eq⟩ => outputAgree a ⟨i, by omega, eq⟩
     exact h.canWrite.trans loan.lengthWritable
 
+omit placement in
 theorem Loan.entry {s : State} {base : BitVec 64}
     (loan : Loan s.mem (s.readReg64 .x0) (s.readReg64 .x1))
     (loaded : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
@@ -401,6 +429,7 @@ theorem Loan.entry {s : State} {base : BitVec 64}
   · intro i hi j hj eq
     exact codeSeparate _ ⟨i, hi, rfl⟩ ⟨j, hj, eq⟩
 
+omit placement in
 /-- All projections refer to the same retirement run. -/
 theorem call (base : BitVec 64) (s : State) (entry : Entry base s) :
     ∃ final, Run base s final ∧ final.pc = s.readReg64 .lr ∧
@@ -518,6 +547,7 @@ theorem first_call_regs (base : BitVec 64) (s : State) (entry : Entry base s) :
   simp [State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
   exact ⟨sp, status, input, out, rfl⟩
 
+omit placement in
 theorem stack_word_read {m : Arm64.Memory} {stack : BitVec 64} (i j : Fin 4)
     (v : BitVec 64) (distinct : i ≠ j) :
     (m.write64 (stack + BitVec.ofNat 64 (8 * j.val)) v).read64
@@ -765,11 +795,13 @@ private theorem prologue_tail (base : BitVec 64) (s a b : State)
   unfold prologue
   rw [h0, h1]
 
+omit placement in
 private theorem save_projections (s : State) (saved : Arm64.Memory) (stack : BitVec 64) :
     let a := ((s.setMem saved).writeReg64 .sp stack).advancePC
     a.pc = s.pc + 4#64 ∧ a.mem = saved ∧ a.status = s.status := by
   simp [State.advancePC, State.writeReg64, State.setMem]
 
+omit placement in
 private theorem frame_projections (s : State) :
     let b := (s.writeReg64 .x29 s.sp).advancePC
     b.pc = s.pc + 4#64 ∧ b.mem = s.mem ∧ b.status = s.status := by
@@ -831,6 +863,7 @@ theorem prologue_fetched (base : BitVec 64) (s : State) (entry : Entry base s) :
     ⟨fetched_effect base 2 b _ imageB pb rb combined, w2'⟩,
     ⟨first_call_fetch base s entry, trivial⟩⟩
 
+omit placement in
 private theorem offsets_projections (s : State) (x y : BitVec 64) :
     (let a := (s.writeReg64 .x0 x).advancePC
      a.pc = s.pc + 4#64 ∧ a.mem = s.mem ∧ a.status = s.status) ∧
@@ -840,6 +873,7 @@ private theorem offsets_projections (s : State) (x y : BitVec 64) :
      c.pc = s.pc + 4#64 ∧ c.mem = s.mem ∧ c.status = s.status) := by
   simp [State.advancePC, State.writeReg64]
 
+omit placement in
 private theorem next_site (base : BitVec 64) (i : Fin 9) :
     atSite base ⟨i.val, by omega⟩ + 4#64 = atSite base ⟨i.val + 1, by omega⟩ := by
   unfold atSite
@@ -893,6 +927,7 @@ theorem middle_fetched (base : BitVec 64) (s : State) (image : loaded base s.mem
     ⟨fetched_effect base 5 a b imageA pa ra eb, trivial⟩, ⟨fetched_effect base 6 b c imageB pb rb ec, trivial⟩,
     ⟨fetched_effect base 7 c _ imageC pc' rc (middle_tail base s a b c ea eb ec), trivial⟩⟩
 
+omit placement in
 private theorem restore_projections (s : State) (stack fp lr : BitVec 64) :
     let a := (((s.writeReg64 .sp stack).writeReg64 .x29 fp).writeReg64 .lr lr).advancePC
     a.pc = s.pc + 4#64 ∧ a.mem = s.mem ∧ a.status = s.status := by
@@ -934,6 +969,7 @@ def EpilogueFetched (base : BitVec 64) (s : State) : Prop :=
 def ProtectedReg (r : Reg) : Prop :=
   r ≠ .x0 ∧ r ≠ .x1 ∧ r ≠ .x2 ∧ r ≠ .x3 ∧ r ≠ .x29 ∧ r ≠ .lr ∧ r ≠ .sp
 
+omit placement in
 private theorem read_write_other (s : State) (r q : Reg) (value : BitVec 64)
     (apart : q ≠ r) :
     (s.writeReg64 r value).readReg64 q = s.readReg64 q := by
@@ -941,6 +977,7 @@ private theorem read_write_other (s : State) (r q : Reg) (value : BitVec 64)
   split <;> try rfl
   all_goals split <;> simp_all
 
+omit placement in
 private theorem protected_write (s : State) (r : Reg) (keep : ProtectedReg r)
     (q : Reg) (touched : q = .x0 ∨ q = .x1 ∨ q = .x29 ∨ q = .lr ∨ q = .sp)
     (value : BitVec 64) : (s.writeReg64 q value).readReg64 r = s.readReg64 r := by
@@ -952,18 +989,23 @@ private theorem protected_write (s : State) (r : Reg) (keep : ProtectedReg r)
 abbrev noStackAmbient (s : State) : State :=
   { VarintPut.ARM64.ambient s with sp := 0 }
 
+omit placement in
 private theorem read_after_setPC (s : State) (pc : BitVec 64) (r : Reg) :
     (s.setPC pc).readReg64 r = s.readReg64 r := by cases r <;> rfl
 
+omit placement in
 private theorem read_after_setMem (s : State) (m : Arm64.Memory) (r : Reg) :
     (s.setMem m).readReg64 r = s.readReg64 r := by cases r <;> rfl
 
+omit placement in
 private theorem ambient_setPC (s : State) (pc : BitVec 64) :
     noStackAmbient (s.setPC pc) = noStackAmbient s := rfl
 
+omit placement in
 private theorem ambient_setMem (s : State) (m : Arm64.Memory) :
     noStackAmbient (s.setMem m) = noStackAmbient s := rfl
 
+omit placement in
 private theorem ambient_write (s : State) (r : Reg) (v : BitVec 64) :
     noStackAmbient (s.writeReg64 r v) = noStackAmbient s := by
   cases r <;> simp [noStackAmbient, VarintPut.ARM64.ambient, State.writeReg64]

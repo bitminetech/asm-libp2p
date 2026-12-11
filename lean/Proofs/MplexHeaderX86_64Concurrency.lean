@@ -2,6 +2,8 @@ import Proofs.MplexHeaderX86_64
 
 namespace Libp2p.MplexHeader.X86_64
 
+variable [placement : Placement]
+
 open X86
 open VarintPut.X86_64 (Observation RelatedPatch ReadEq StateEq applyStateWrites may_readN
   writeN_commute return_mem_change)
@@ -9,6 +11,7 @@ open VarintPut.X86_64 (Observation RelatedPatch ReadEq StateEq applyStateWrites 
 set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 2000000
 
+omit placement in
 private theorem locally_read_same {s : Cpu} {m : Mem} {a : Val} {b : BitVec 8}
     (memory : ReadEq m (s.mem.write a b)) (p : Val)
     (disjoint : ∀ j < 8, p + BitVec.ofNat 64 j ≠ a) :
@@ -17,6 +20,7 @@ private theorem locally_read_same {s : Cpu} {m : Mem} {a : Val} {b : BitVec 8}
   intro j hj
   rw [memory, Mem.read_write_ne _ _ _ _ (disjoint j hj)]
 
+omit placement in
 private theorem spill_state (s : Cpu) (running : s.ms = none) (r : GPR) (d : Val) (n : Nat) :
     step ⟨.mov .q (.mem {base := some .rsp, disp := d}) (.reg r), n⟩ s =
     {s with mem := s.mem.writeSize .q (s.regs.rsp + d) (s.regs.get r), rip := s.rip + BitVec.ofNat 64 n} := by
@@ -25,6 +29,7 @@ private theorem spill_state (s : Cpu) (running : s.ms = none) (r : GPR) (d : Val
     Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip, Ea.addr, Ea.offset,
     Regs.get, Value.trunc, Size.mask, full]
 
+omit placement in
 private theorem load_state (s : Cpu) (m : Mem) (running : s.ms = none) (r : GPR) (d : Val) (n : Nat)
     (read : m.readSize .q (s.regs.rsp + d) = s.mem.readSize .q (s.regs.rsp + d)) :
     let i : Instr := ⟨.mov .q (.reg r) (.mem {base := some .rsp, disp := d}), n⟩
@@ -33,6 +38,7 @@ private theorem load_state (s : Cpu) (m : Mem) (running : s.ms = none) (r : GPR)
     Cpu.readOperand, Cpu.readMem, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
     Ea.addr, Ea.offset, Regs.get, Value.writeView, read]
 
+omit placement in
 private theorem branch_state (s : Cpu) (running : s.ms = none) (disp : Val) :
     step ⟨.call (.rel disp), 5⟩ s =
     if canonical (s.rip + 5#64 + disp) then
@@ -44,6 +50,7 @@ private theorem branch_state (s : Cpu) (running : s.ms = none) (disp : Val) :
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.push, Cpu.setReg, Cpu.writeMem,
     Cpu.setRip, Regs.get, Regs.set, Value.writeView, Value.trunc, Size.mask]
 
+omit placement in
 private theorem peer_spill {s t : Cpu} {a : Val} {b : BitVec 8}
     (related : RelatedPatch s t a b) (running : s.ms = none) (r : GPR) (d : Val) (n : Nat)
     (away : ∀ j < 8, a ≠ s.regs.rsp + d + BitVec.ofNat 64 j) :
@@ -56,6 +63,7 @@ private theorem peer_spill {s t : Cpu} {a : Val} {b : BitVec 8}
   rw [clean, spill_state s running, spill_state {s with mem} running]
   exact ⟨rfl, writeN_commute bytes _ _ _ away⟩
 
+omit placement in
 private theorem peer_reload {s t : Cpu} {a : Val} {b : BitVec 8}
     (related : RelatedPatch s t a b) (running : s.ms = none) (r : GPR) (d : Val) (n : Nat)
     (away : ∀ j < 8, s.regs.rsp + d + BitVec.ofNat 64 j ≠ a) :
@@ -72,6 +80,7 @@ private theorem peer_reload {s t : Cpu} {a : Val} {b : BitVec 8}
   rw [(reload s running r d n).2.1]
   exact bytes
 
+omit placement in
 private theorem peer_call {s t : Cpu} {a : Val} {b : BitVec 8}
     (related : RelatedPatch s t a b) (running : s.ms = none) (disp : Val)
     (away : ∀ j < 8, a ≠ s.regs.rsp - 8#64 + BitVec.ofNat 64 j) :
@@ -87,6 +96,7 @@ private theorem peer_call {s t : Cpu} {a : Val} {b : BitVec 8}
   · simp only [RelatedPatch, Cpu.halt, running]
     exact ⟨True.intro, bytes⟩
 
+omit placement in
 private theorem peer_return {s t : Cpu} {a : Val} {b : BitVec 8}
     (related : RelatedPatch s t a b) (running : s.ms = none)
     (away : ∀ j < 8, s.regs.rsp + BitVec.ofNat 64 j ≠ a) :
@@ -103,6 +113,7 @@ private theorem peer_return {s t : Cpu} {a : Val} {b : BitVec 8}
   rw [unchanged]
   exact bytes
 
+omit placement in
 private theorem neutral_same (s : Cpu) (m : Mem) (running : s.ms = none)
     (g : GPR) (add : Bool) (value : Val) :
     let i : Instr := ⟨.bin (if add then .add else .sub) .q (.reg g) (.imm value), 4⟩
@@ -111,6 +122,7 @@ private theorem neutral_same (s : Cpu) (m : Mem) (running : s.ms = none)
     simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem, Cpu.readOperand,
       Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Cpu.setFlags]
 
+omit placement in
 private theorem peer_neutral {s t : Cpu} {a : Val} {b : BitVec 8}
     (related : RelatedPatch s t a b) (running : s.ms = none) (g : GPR) (add : Bool) (value : Val) :
     let i : Instr := ⟨.bin (if add then .add else .sub) .q (.reg g) (.imm value), 4⟩
@@ -183,6 +195,7 @@ inductive Step (base : Val) : Cpu → Observation → Cpu → Prop where
       i ∈ VarintPut.X86_64.instructions →
       Step base s (VarintPut.X86_64.observe s i) (step i s)
 
+omit placement in
 private theorem same_observe (s : Cpu) (m : Mem) (i : Instr) :
     observe {s with mem := m} i = observe s i := by
   unfold observe
@@ -363,8 +376,8 @@ theorem retire_prologue (base : Val) (s : Cpu) (entry : Entry base s) (edges : P
     rw [pc, atC, BitVec.add_sub_cancel]
   unfold wrapperPrologueTrace
   rw [← first, ← second, ← third, ← fourth]
-  exact .cpu (.localStep (by decide) t0) (.cpu (.localStep (by decide) t1)
-    (.cpu (.localStep (by decide) t2) (.cpu (.localStep (by decide) t3) (.done _))))
+  exact .cpu (.localStep (by change _ < 11; decide) t0) (.cpu (.localStep (by change _ < 11; decide) t1)
+    (.cpu (.localStep (by change _ < 11; decide) t2) (.cpu (.localStep (by change _ < 11; decide) t3) (.done _))))
 
 theorem retire_middle (base stack : Val) (s : Cpu) (edges : CallsFetched base s)
     (pc : s.rip = base + 18#64) (atSP : s.regs.rsp = stack + 8#64) :
@@ -397,8 +410,8 @@ theorem retire_middle (base stack : Val) (s : Cpu) (edges : CallsFetched base s)
     rw [pd, dsp, BitVec.add_sub_cancel]
   unfold wrapperMiddleTrace
   rw [← first, ← second, ← third, ← fourth, ← fifth]
-  exact .cpu (.localStep (by decide) t4) (.cpu (.localStep (by decide) t5)
-    (.cpu (.localStep (by decide) t6) (.cpu (.localStep (by decide) t7) (.cpu (.localStep (by decide) t8) (.done _)))))
+  exact .cpu (.localStep (by change _ < 11; decide) t4) (.cpu (.localStep (by change _ < 11; decide) t5)
+    (.cpu (.localStep (by change _ < 11; decide) t6) (.cpu (.localStep (by change _ < 11; decide) t7) (.cpu (.localStep (by change _ < 11; decide) t8) (.done _)))))
 
 theorem retire_epilogue (base stack : Val) (s : Cpu) (edges : EpilogueFetched base s)
     (pc : s.rip = base + 40#64) (atSP : s.regs.rsp = stack + 8#64) :
@@ -425,7 +438,7 @@ theorem retire_epilogue (base stack : Val) (s : Cpu) (edges : EpilogueFetched ba
     rw [pa, asp]
   unfold wrapperEpilogueTrace
   rw [← first, ← second]
-  exact .cpu (.localStep (by decide) t9) (.cpu (.localStep (by decide) t10) (.done _))
+  exact .cpu (.localStep (by change _ < 11; decide) t9) (.cpu (.localStep (by change _ < 11; decide) t10) (.done _))
 
 def publicWriter (base input out stack value : Val) : List Observation :=
   VarintPut.X86_64.setupTrace base input out ++
@@ -445,6 +458,7 @@ def MayRead (s : Cpu) (a : Val) : Prop :=
 def MayWrite (s : Cpu) (a : Val) : Prop :=
   Span s.regs.rsi 48 a ∨ Span (privateStack s) 32 a
 
+omit placement in
 private theorem wrapper_within (s : Cpu) (base : Val) (e : Observation)
     (seen : e ∈ wrapperPrologueTrace base (privateStack s) ++ wrapperMiddleTrace base (privateStack s) ++
       wrapperEpilogueTrace base (privateStack s)) :
@@ -500,6 +514,7 @@ def RecordMatches (m : Mem) (address value : Val) : Prop :=
     ((BitVec.ofNat 64 bytes.length) >>> (8 * i)).setWidth 8) ∧
   (∀ i, i < 16 → m.read (address + 8#64 + BitVec.ofNat 64 i) = bytes[i]?.getD 0)
 
+omit placement in
 private theorem record_of_writer (s : Cpu) (m : Mem) (result value : Val)
     (pointer : s.regs.rsi = result) (read : s.mem.readSize .q s.regs.rdi = value)
     (output : VarintPut.X86_64.Output s m) : RecordMatches m result value := by
@@ -566,12 +581,14 @@ theorem public_execution (base : Val) (s : Cpu) (entry : Entry base s) :
 def PeerLoan (base : Val) (s : Cpu) (a : Val) : Prop :=
   CodeSafe base a ∧ ¬MayRead s a ∧ ¬MayWrite s a
 
+omit placement in
 private theorem writes_cpu (s : Cpu) (writes : List (Val × BitVec 8)) :
     applyStateWrites s writes = {s with mem := (applyStateWrites s writes).mem} := by
   induction writes generalizing s with
   | nil => rfl
   | cons w tail ih => exact ih {s with mem := s.mem.write w.1 w.2}
 
+omit placement in
 private theorem writes_unchanged (s : Cpu) (writes : List (Val × BitVec 8)) (a : Val)
     (apart : ∀ w ∈ writes, w.1 ≠ a) :
     (applyStateWrites s writes).mem.read a = s.mem.read a := by
@@ -582,6 +599,7 @@ private theorem writes_unchanged (s : Cpu) (writes : List (Val × BitVec 8)) (a 
     rw [ih _ (fun k member => apart k (List.mem_cons_of_mem _ member))]
     exact Mem.read_write_ne _ _ _ _ (apart w List.mem_cons_self).symm
 
+omit placement in
 private theorem writes_same (s t : Cpu) (writes : List (Val × BitVec 8)) (a : Val)
     (same : s.mem.read a = t.mem.read a) :
     (applyStateWrites s writes).mem.read a = (applyStateWrites t writes).mem.read a := by
@@ -595,6 +613,7 @@ private theorem writes_same (s t : Cpu) (writes : List (Val × BitVec 8)) (a : V
       simp
     · simpa only [Mem.read_write_ne _ _ _ _ equal] using same
 
+omit placement in
 private theorem preserve_record {m n : Mem} {base value : Val}
     (result : RecordMatches m base value) (same : ∀ a, Span base 24 a → n.read a = m.read a) :
     RecordMatches n base value := by
@@ -645,6 +664,7 @@ theorem scheduled_execution (base : Val) (s : Cpu) (entry : Entry base s)
   · intro a outside
     exact (same.2 a).trans (writes_same serial s slots.flatten a (result.frame a outside))
 
+omit placement in
 private theorem fetch_in_span {base : Val} {s : Cpu} (addrs : List Nat) (width : Nat)
     (offsetsWithin : ∀ n ∈ addrs, n < width) (code : Option Instr)
     (fetches : (if (s.rip - base).toNat ∈ addrs then code else none) = some inst) :
@@ -655,6 +675,7 @@ private theorem fetch_in_span {base : Val} {s : Cpu} (addrs : List Nat) (width :
     rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel]
   · contradiction
 
+omit placement in
 private theorem observed_pc (s : Cpu) (i : Instr) :
     (VarintPut.X86_64.observe s i).pc = s.rip := by
   unfold VarintPut.X86_64.observe
@@ -665,7 +686,7 @@ theorem Step.code {base : Val} {s t : Cpu} {e : Observation} (edge : Step base s
   cases edge with
   | @localStep _ i inside fetched =>
     have code : Span base image.length s.rip := by
-      apply fetch_in_span offsets image.length (by decide +kernel) _ fetched.2.1
+      apply fetch_in_span offsets image.length (by change ∀ n ∈ offsets, n < 45; decide +kernel) _ fetched.2.1
     have pc : (observe s instructions[i]!).pc = s.rip := by
       unfold observe
       split

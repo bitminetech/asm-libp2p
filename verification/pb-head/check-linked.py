@@ -77,11 +77,14 @@ def verify(target, build, model, objdump, nm):
         if data.count(signature) != 1:
             raise ValueError(f"{caller}: expected one exact type-2 key adapter")
         offset = data.index(signature) + len(signature)
-        destination = PB["PAIR"]["call_target"](isa, start + offset, data[offset:offset + width])
+        instruction = data[offset:offset + width]
+        if len(instruction) != width:
+            raise ValueError(f"{caller}: truncated call after key preparation")
+        destination = PB["PAIR"]["call_target"](isa, start + offset, instruction)
         if destination != address:
             raise ValueError(f"{caller}: adapter call does not reach the protobuf header address")
         edges[caller] = {"call_address": start + offset, "target": address}
-    return dict(record, function=SYMBOL, aliases=[PB["MPLEX"], PB["PB"]],
+    return dict(record, function=SYMBOL, header_alias_address=address, aliases=[PB["MPLEX"], PB["PB"]],
                 callers=edges, varint_callers=record["callers"])
 
 

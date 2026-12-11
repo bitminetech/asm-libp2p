@@ -2,6 +2,8 @@ import Requirements.MplexHeaderRISCV64Equal
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine)
 open Libp2p.VarintPut.RISCV64 (applyPeerWrites)
@@ -31,7 +33,7 @@ theorem retires_schedule : ConcurrencyClaim := by
   exact ⟨applyPeerWrites u slots.flatten, run, fixed, ret, ra, stack, zero,
     Output.ofRecords first second, outside⟩
 
-theorem equal : Equal requirements := by
+theorem placed_equal : Equal placedRequirements := by
   constructor
   · exact refinement
   · intro p s base input out sp link e
@@ -55,10 +57,16 @@ theorem equal : Equal requirements := by
       traced_execution e
     subst trace
     exact ⟨u, run, zero, Output.ofRecords first second, stable, outside⟩
-  · exact ⟨by decide +kernel, by decide +kernel, observed_steps⟩
+  · exact ⟨rfl, by decide +kernel, observed_steps⟩
   · intro p s base input out sp link e
     obtain ⟨u, trace, run, _, canonical, _, stable, _⟩ := traced_execution e
     subst trace
     exact ⟨u, run, stable.tags, stable.effects, stable.cycles, stable.choices⟩
+
+omit placement in
+theorem placement_equal : PlacementClaim := fun p => @placed_equal p
+
+omit placement in
+theorem equal : Equal requirements := placement_equal fixedPlacement
 
 end Libp2p.MplexHeader.RISCV64

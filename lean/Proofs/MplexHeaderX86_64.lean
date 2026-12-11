@@ -4,12 +4,16 @@ import Proofs.MplexHeader
 import X86.Effects
 
 namespace Libp2p.MplexHeader.X86_64
+
+variable [placement : Placement]
 open X86
 
+omit placement in
 private theorem and_full (v : Val) :
     v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
 
 set_option linter.unusedSimpArgs false in
+omit placement in
 theorem spill (s : Cpu) (running : s.ms = none) (reg : GPR) (disp : Val) (width : Nat) :
     let after := step ⟨.mov .q (.mem {base := some .rsp, disp}) (.reg reg), width⟩ s
     after.mem = s.mem.writeSize .q (s.regs.rsp + disp) (s.regs.get reg) ∧
@@ -19,6 +23,7 @@ theorem spill (s : Cpu) (running : s.ms = none) (reg : GPR) (disp : Val) (width 
     Ea.addr, Ea.offset, Regs.get, Value.trunc, Size.mask, and_full]
 
 set_option linter.unusedSimpArgs false in
+omit placement in
 theorem reload (s : Cpu) (running : s.ms = none) (reg : GPR) (disp : Val) (width : Nat) :
     let after := step ⟨.mov .q (.reg reg) (.mem {base := some .rsp, disp}), width⟩ s
     after.regs = s.regs.set reg (s.mem.readSize .q (s.regs.rsp + disp)) ∧
@@ -28,6 +33,7 @@ theorem reload (s : Cpu) (running : s.ms = none) (reg : GPR) (disp : Val) (width
     Ea.addr, Ea.offset, Regs.get, Value.writeView]
 
 set_option linter.unusedSimpArgs false in
+omit placement in
 theorem call_effect (s : Cpu) (running : s.ms = none) (disp : Val)
     (target : canonical (s.rip + 5#64 + disp) = true) :
     let after := step ⟨.call (.rel disp), 5⟩ s
@@ -38,6 +44,7 @@ theorem call_effect (s : Cpu) (running : s.ms = none) (disp : Val)
     Cpu.setRip, Regs.get, Regs.set, target, Value.writeView, Value.trunc, Size.mask]
 
 set_option linter.unusedSimpArgs false in
+omit placement in
 theorem add_effect (s : Cpu) (running : s.ms = none) (reg : GPR) (value : Val) :
     let after := step ⟨.bin .add .q (.reg reg) (.imm value), 4⟩ s
     after.regs = s.regs.set reg (s.regs.get reg + value) ∧
@@ -109,17 +116,17 @@ theorem first_call_effect (base : Val) (s : Cpu) (atBase : s.rip = base)
     rw [s2'.2.2.1, s1'.2.2.1, s0.2.2.1, atBase]
     simp only [BitVec.add_assoc]
     rfl
-  have calleePC : c.rip + 5#64 + (-0x5f12) = writer base := by rw [next]; exact (call_targets base).1
-  have targetPC : canonical (c.rip + 5#64 + (-0x5f12)) = true := by
+  have calleePC : c.rip + 5#64 + placement.first = writer base := by rw [next]; exact (call_targets base).1
+  have targetPC : canonical (c.rip + 5#64 + placement.first) = true := by
     rw [calleePC]
     exact target
-  have s3 := call_effect c s2'.2.2.2 (-0x5f12) targetPC
+  have s3 := call_effect c s2'.2.2.2 placement.first targetPC
   change (step instructions[3]! c).rip = writer base ∧ (step instructions[3]! c).ms = none ∧ _ ∧ _
   refine ⟨s3.1.trans calleePC, s3.2.2.2, ?_, ?_⟩
-  · change (step ⟨.call (.rel (-0x5f12)), 5⟩ c).regs = _
+  · change (step ⟨.call (.rel placement.first), 5⟩ c).regs = _
     rw [s3.2.1, s2'.2.1, s1'.2.1, s0.1]
     simp [privateStack, BitVec.sub_sub]
-  · change (step ⟨.call (.rel (-0x5f12)), 5⟩ c).mem = _
+  · change (step ⟨.call (.rel placement.first), 5⟩ c).mem = _
     rw [s3.2.2.1, s2'.1, s1'.1, s0.2.1, next, s2'.2.1, s1'.2.1, s0.1]
     simp [privateStack, BitVec.sub_sub]
 
@@ -151,6 +158,7 @@ structure Entry (base : Val) (s : Cpu) : Prop where
   returnOutside : ¬Span base 45 (s.mem.readSize .q s.regs.rsp) ∧
     ¬Span (writer base) 68 (s.mem.readSize .q s.regs.rsp)
 
+omit placement in
 theorem privateStack_nat (s : Cpu) (h : 32 ≤ s.regs.rsp.toNat) :
     (privateStack s).toNat = s.regs.rsp.toNat - 32 := by
   unfold privateStack
@@ -158,6 +166,7 @@ theorem privateStack_nat (s : Cpu) (h : 32 ≤ s.regs.rsp.toNat) :
   · rfl
   · exact h
 
+omit placement in
 theorem stack_offset (s : Cpu) (offset : Val) :
     s.regs.rsp - 24#64 + offset = privateStack s + 8#64 + offset := by
   unfold privateStack
@@ -197,9 +206,8 @@ theorem first_call_entry (base : Val) (s : Cpu) (entry : Entry base s) :
       exact entry.stackCode _ ⟨i, hi, rfl⟩ ⟨j, by omega, h⟩
   · rw [returnPC]
     exact entry.firstContinuation
-  · rw [returnPC, writer, BitVec.sub_eq_add_neg, BitVec.neg_sub, BitVec.add_comm base 18#64,
-      BitVec.add_assoc, ← BitVec.add_assoc base, ← BitVec.sub_eq_add_neg base base, BitVec.sub_self, BitVec.zero_add]
-    decide +kernel
+  · rw [returnPC, relative_continuation]
+    exact placement.firstReturnOutside
   · rw [out]
     intro i hi j hj eq
     exact entry.outputWriter _ ⟨j, by omega, eq⟩ ⟨i, hi, rfl⟩
@@ -287,15 +295,15 @@ theorem second_call_effect (base : Val) (f : Cpu) (returned : f.rip = base + 18#
     rw [eb.2.2.1, ea.2.2.1, returned]
     simp only [BitVec.add_assoc]
     rfl
-  have calleePC : d.rip + 5#64 + (-0x5f28) = writer base := by rw [next]; exact (call_targets base).2
-  have target : canonical (d.rip + 5#64 + (-0x5f28)) = true := by
+  have calleePC : d.rip + 5#64 + placement.second = writer base := by rw [next]; exact (call_targets base).2
+  have target : canonical (d.rip + 5#64 + placement.second) = true := by
     rw [calleePC]
     exact canonicalWriter
-  have call := call_effect d ed.2.2.2 (-0x5f28) target
+  have call := call_effect d ed.2.2.2 placement.second target
   refine ⟨call.1.trans calleePC, call.2.2.2, ?_, ?_⟩
-  · change (step ⟨.call (.rel (-0x5f28)), 5⟩ d).regs = _
+  · change (step ⟨.call (.rel placement.second), 5⟩ d).regs = _
     rw [call.2.1, ed.1, ec.1, eb.1, ea.1, ea.2.1]
-  · change (step ⟨.call (.rel (-0x5f28)), 5⟩ d).mem = _
+  · change (step ⟨.call (.rel placement.second), 5⟩ d).mem = _
     rw [call.2.2.1, next, ed.2.1, ec.2.1, eb.2.1, ea.2.1, ed.1, ec.1, eb.1, ea.1]
 
 namespace Memory
@@ -303,6 +311,7 @@ namespace Memory
 def Agree (m n : Mem) (p : Val) (size : Nat) : Prop :=
   ∀ a, Span p size a → m.read a = n.read a
 
+omit placement in
 theorem Agree.readWord {m n : Mem} {p : Val} (h : Agree m n p 8) :
     m.readSize .q p = n.readSize .q p :=
   Mem.readN_congr _ _ _ 8 (fun i hi => h _ ⟨i, hi, rfl⟩)
@@ -315,6 +324,7 @@ theorem Agree.wrapperImage {m n : Mem} {p : Val}
   intro i hi
   rw [h _ ⟨i, by simpa using hi, rfl⟩]
 
+omit placement in
 theorem Agree.writerImage {m n : Mem} {p : Val}
     (h : Agree m n p 68) (loaded : VarintPut.X86_64.ImageLoaded p n) :
     VarintPut.X86_64.ImageLoaded p m := by
@@ -324,6 +334,7 @@ theorem Agree.writerImage {m n : Mem} {p : Val}
   intro i hi
   rw [h _ ⟨i, by simpa using hi, rfl⟩]
 
+omit placement in
 theorem Agree.writeWord {m n : Mem} {p q word : Val} {size : Nat}
     (h : Agree m n p size) (apart : Disjoint p size q 8) :
     Agree (m.writeSize .q q word) n p size := by
@@ -332,10 +343,12 @@ theorem Agree.writeWord {m n : Mem} {p q word : Val} {size : Nat}
     (fun j hj addr => apart a region ⟨j, hj, addr⟩)
   exact eq.trans (h a region)
 
+omit placement in
 theorem readWord_disjoint (m : Mem) (p q word : Val) (apart : Disjoint p 8 q 8) :
     (m.writeSize .q q word).readSize .q p = m.readSize .q p :=
   ((show Agree m m p 8 from fun _ _ => rfl).writeWord apart).readWord
 
+omit placement in
 theorem eightByteSlots (p : Val) {i j : Nat} (hi : i < 5) (hj : j < 5) (hne : i ≠ j) :
     Disjoint (p + BitVec.ofNat 64 (8 * i)) 8 (p + BitVec.ofNat 64 (8 * j)) 8 := by
   rintro a ⟨x, hx, ax⟩ ⟨y, hy, ay⟩
@@ -433,10 +446,8 @@ theorem second_call_facts (base : Val) (s f : Cpu) (entry : Entry base s)
     exact (image.writeWord apart).writerImage (first_call_entry base s entry).loaded
   · rw [returnPC]
     exact entry.secondContinuation
-  · rw [returnPC, writer, BitVec.sub_eq_add_neg, BitVec.neg_sub, BitVec.add_comm base 40#64,
-      BitVec.add_assoc, ← BitVec.add_assoc base, ← BitVec.sub_eq_add_neg base base,
-      BitVec.sub_self, BitVec.zero_add]
-    decide +kernel
+  · rw [returnPC, relative_continuation]
+    exact placement.secondReturnOutside
   · rw [out]
     intro i hi j hj eq
     exact entry.outputWriter _ (subspan (offset := 24) (by decide) ⟨j, hj, eq⟩) ⟨i, hi, rfl⟩
@@ -468,6 +479,7 @@ theorem second_call_facts (base : Val) (s f : Cpu) (entry : Entry base s)
 namespace Writer
 open Libp2p.VarintPut.X86_64
 
+omit placement in
 theorem deterministic {base stop : Val} {s t u : Cpu} {first second : List Observation}
     (a : Replay base stop s first t) (b : Replay base stop s second u) : t = u := by
   induction a generalizing u second with
@@ -483,6 +495,7 @@ theorem deterministic {base stop : Val} {s t u : Cpu} {first second : List Obser
       subst_vars
       exact ih rest
 
+omit placement in
 theorem call (base : Val) (s : Cpu) (entry : VarintPut.X86_64.Entry base s) :
     ∃ final, Run base s final ∧ final.regs.rax = 0 ∧ Output s final.mem ∧
       preservedRegs final.regs = preservedRegs s.regs ∧ final.regs.rsp = s.regs.rsp + 8 ∧
@@ -693,24 +706,25 @@ theorem fetched_ambient {base : Val} {i : Nat} {s t : Cpu}
 theorem prologue_ambient {base : Val} {s : Cpu} (run : PrologueFetched base s) :
     VarintPut.X86_64.ambient (firstCall s) = VarintPut.X86_64.ambient s := by
   obtain ⟨a, b, c, h0, h1, h2, h3⟩ := run
-  exact (fetched_ambient (by decide) h3).trans ((fetched_ambient (by decide) h2).trans
-    ((fetched_ambient (by decide) h1).trans (fetched_ambient (by decide) h0)))
+  exact (fetched_ambient (by change _ < 11; decide) h3).trans ((fetched_ambient (by change _ < 11; decide) h2).trans
+    ((fetched_ambient (by change _ < 11; decide) h1).trans (fetched_ambient (by change _ < 11; decide) h0)))
 
 theorem second_call_ambient {base : Val} {s : Cpu} (run : CallsFetched base s) :
     VarintPut.X86_64.ambient (secondCall s) = VarintPut.X86_64.ambient s := by
   obtain ⟨a, b, c, d, h4, h5, h6, h7, h8⟩ := run
-  exact (fetched_ambient (by decide) h8).trans ((fetched_ambient (by decide) h7).trans
-    ((fetched_ambient (by decide) h6).trans ((fetched_ambient (by decide) h5).trans
-      (fetched_ambient (by decide) h4))))
+  exact (fetched_ambient (by change _ < 11; decide) h8).trans ((fetched_ambient (by change _ < 11; decide) h7).trans
+    ((fetched_ambient (by change _ < 11; decide) h6).trans ((fetched_ambient (by change _ < 11; decide) h5).trans
+      (fetched_ambient (by change _ < 11; decide) h4))))
 
 theorem epilogue_ambient {base : Val} {s : Cpu} (run : EpilogueFetched base s) :
     VarintPut.X86_64.ambient (epilogue s) = VarintPut.X86_64.ambient s := by
   obtain ⟨a, h9, h10⟩ := run
-  exact (fetched_ambient (by decide) h10).trans (fetched_ambient (by decide) h9)
+  exact (fetched_ambient (by change _ < 11; decide) h10).trans (fetched_ambient (by change _ < 11; decide) h9)
 
 def privateAbi (r : Regs) : Regs :=
   { r with rax := 0, rcx := 0, rdx := 0, rdi := 0, rsi := 0, rsp := 0 }
 
+omit placement in
 private theorem writer_abi {first last : Regs}
     (same : VarintPut.X86_64.preservedRegs last = VarintPut.X86_64.preservedRegs first) :
     privateAbi last = privateAbi first := by

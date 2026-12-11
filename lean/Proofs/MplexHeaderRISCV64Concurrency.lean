@@ -3,6 +3,8 @@ import Proofs.VarintPutRISCV64Concurrency
 
 namespace Libp2p.MplexHeader.RISCV64
 
+variable [placement : CallPlacement]
+
 open LeanRV64D LeanRV64D.Functions Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (Machine region_contains_offset)
 open Libp2p.VarintPut.RISCV64 (applyPeerWrites applyPeerWrites_regs
@@ -39,7 +41,7 @@ theorem SafeWrites.image {p : Placement} {base input out sp : Address} {writes :
   have apart : ∀ w ∈ writes, p.physical (base + BitVec.ofNat 64 i) ≠ w.1 :=
     fun w h => (safe w h).2 (wrapperRegion base) (by simp) _
       (region_contains_offset (wrapperRegion base) valid i
-        (show i < executableExtent from Nat.lt_trans hi (by decide)))
+        (show i < executableExtent from Nat.lt_of_lt_of_le hi wrapper_extent))
   have unchanged : (p.view (applyPeerWrites s writes)).byteAt (base + BitVec.ofNat 64 i) =
       (p.view s).byteAt (base + BitVec.ofNat 64 i) := by
     clear loaded safe
@@ -51,6 +53,7 @@ theorem SafeWrites.image {p : Placement} {base input out sp : Address} {writes :
         view_patch_peer p s w.1 (base + BitVec.ofNat 64 i) w.2 (apart w (by simp))]
   exact unchanged.trans (loaded i hi)
 
+omit placement in
 theorem put_peers (s : Machine) (r : Register) (v : RegisterType r) (writes : List Peer) :
     put (applyPeerWrites s writes) r v = applyPeerWrites (put s r v) writes :=
   VarintPut.RISCV64.put_peers s r v writes
@@ -218,6 +221,7 @@ theorem Entry.return_closed {p : Placement} {s t : Machine} {base input out sp l
 namespace Writer
 open Libp2p.VarintPut.RISCV64
 
+omit placement in
 theorem call_closed {p : Placement} {s t : VarintPut.RISCV64.Machine} {base input out target : Address}
     {inputs : List Region} {output : Region}
     (e : VarintPut.RISCV64.Entry p s base input out target inputs output)
