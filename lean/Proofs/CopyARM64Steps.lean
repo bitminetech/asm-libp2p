@@ -79,4 +79,47 @@ theorem copyByte (base : Word) (s : State)
   simp [loaded, State.advancePC, State.writeReg64, State.setMem, State.readReg64,
     RegFile.read, RegFile.write, BitVec.add_assoc]
 
+theorem Run.trans {p : Program} {base : BitVec 64} {a b c : State} {xs ys : List (Fin 46)}
+    (ab : Run p base xs a b) (bc : Run p base ys b c) : Run p base (xs ++ ys) a c := by
+  induction ab with
+  | refl => exact bc
+  | step one _ ih => exact .step one (ih bc)
+
+theorem Run.first_return {p : Program} {base stop : BitVec 64} {s final : State} {trace}
+    (steps : Run p base trace s final)
+    (outside : ∀ i : Fin 46, stop ≠ base + BitVec.ofNat 64 (4 * i.val)) :
+    StepsUntil p (fun t => t.pc = stop) s final := by
+  induction steps with
+  | refl => exact .refl _
+  | @step index _ _ _ _ one _ ih =>
+    cases one with
+    | exec pc running fetched =>
+      exact .step (by simpa [pc] using Ne.symm (outside index)) (.exec running fetched) ih
+
+theorem fetch_instruction {base : BitVec 64} {memory : Arm64.Memory}
+    (loaded : ImageLoaded base memory) (i : Fin 46) :
+    (program base).fetchMem memory (base + BitVec.ofNat 64 (4 * i.val)) =
+      some (instructions[i.val]'(by exact i.isLt)) := by
+  obtain ⟨aligned, executable, word⟩ := loaded i
+  have decodes : decode words[i.val] = some (instructions[i.val]'(by exact i.isLt)) := by
+    have atSite := congrArg (fun list : List (Option Instr) => list[i.val]?) image_decode
+    dsimp only at atSite
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+      List.getElem?_eq_getElem (show i.val < instructions.length from i.isLt)] at atSite
+    exact Option.some.inj atSite
+  unfold Program.fetchMem
+  change (if false then none else if _ then none else if !_ then none else _) = _
+  simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word,
+    ne_eq, not_true_eq_false]
+  rw [getElem!_pos words i.val i.isLt]
+  exact decodes
+
+theorem step_instruction {base : BitVec 64} {s : State}
+    (loaded : ImageLoaded base s.mem) (running : s.status = .Running)
+    (i : Fin 46) (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    StepAt (program base) base i s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s) := by
+  apply StepAt.exec pc running
+  rw [pc]
+  exact fetch_instruction loaded i
+
 end Libp2p.Copy.ARM64

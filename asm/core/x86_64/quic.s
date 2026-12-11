@@ -193,7 +193,7 @@ LOCAL_FUNCTION libp2p_qev_drop
     mov     %rdx, LIBP2P_BL_COUNT(%rbx)
     mov     %rbp, %rdi
     lea     (%rbp,%r12), %rsi
-    COPY_PACKED 40
+    COPY_WITHIN 40, LIBP2P_QUIC_EVENTS
     LEAVE   160
 END_FUNCTION libp2p_qev_drop
 

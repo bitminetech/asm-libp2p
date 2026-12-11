@@ -355,3 +355,17 @@ theorem payloadTrace_bound (wide : Bool) (source destination count : Nat) :
   omega
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+/-- Every staging call succeeds using only the initialized prefix of each
+eight-byte temporary. The caller publishes exactly this prefix. -/
+theorem staged_chunk (remaining source state : Nat) (m : Memory) :
+    let n := min 8 remaining
+    let stage : Job := ⟨0, n, n, 0, 0, n⟩
+    runJob m stage source state = (0, reference m source state n) ∧ n ≤ remaining ∧ n ≤ 8 := by
+  dsimp only
+  simp [runJob, resolve, withinExtent]
+  exact ⟨Nat.min_le_right _ _, Nat.min_le_left _ _⟩
+
+end Libp2p.Copy

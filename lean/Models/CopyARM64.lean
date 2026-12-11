@@ -72,4 +72,17 @@ def ImageLoaded (base : BitVec 64) (memory : Arm64.Memory) : Prop :=
 theorem image_decode : words.map decode = instructions.map some := by
   decide +kernel
 
+/-- An instruction fetch from a known site of the resident leaf. -/
+inductive StepAt (p : Program) (base : BitVec 64) (index : Fin 46) : State → State → Prop where
+  | exec {s : State}
+      (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
+      (running : s.status = .Running)
+      (fetched : p.fetchMem s.mem s.pc = some (instructions[index.val]'index.isLt)) :
+      StepAt p base index s (p.evalInst (instructions[index.val]'index.isLt) s)
+
+inductive Run (p : Program) (base : BitVec 64) : List (Fin 46) → State → State → Prop where
+  | refl (s : State) : Run p base [] s s
+  | step {i trail s t final} : StepAt p base i s t → Run p base trail t final →
+      Run p base (i :: trail) s final
+
 end Libp2p.Copy.ARM64

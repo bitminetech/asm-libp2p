@@ -359,7 +359,7 @@ FUNCTION libp2p_init
     lea     ST_CONFIG(%rbp), %rdi
     mov     %rbx, %rsi
     mov     $LIBP2P_CFG_FIXED, %edx
-    COPY_PACKED (40 + IN_FRAME)
+    COPY_DIRECT (40 + IN_FRAME), %rbp, %rbx, ST_TABLES_END, LIBP2P_CFG_FIXED
     mov     LIBP2P_CFG_NOW(%rbx), %rax
     mov     %rax, ST_NOW(%rbp)
     mov     ST_PROTO_COUNT(%rbp), %rdx          /* the protocols */
@@ -384,7 +384,7 @@ FUNCTION libp2p_init
     lea     ST_PRIVATE_KEY(%rbp), %rdi
     lea     LIBP2P_CFG_PRIVATE_KEY(%rbx), %rsi
     mov     $32, %edx
-    COPY_PACKED (40 + IN_FRAME)
+    COPY_DIRECT (40 + IN_FRAME), %rbp, %rbx, ST_TABLES_END, LIBP2P_CFG_FIXED
     lea     ST_PUBLIC_KEY(%rbp), %rdi
     lea     (32 + IN_KEY)(%rsp), %rsi
     mov     %r13, %rdx

@@ -199,7 +199,7 @@ LOCAL_FUNCTION libp2p_qev_drop
     str     x2, [x19, #LIBP2P_BL_COUNT]
     mov     x0, x20
     add     x1, x20, x21
-    COPY_PACKED 96
+    COPY_WITHIN 96, LIBP2P_QUIC_EVENTS
     LEAVE   160
 END_FUNCTION libp2p_qev_drop
 

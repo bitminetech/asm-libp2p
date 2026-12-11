@@ -200,7 +200,7 @@ LOCAL_FUNCTION libp2p_qev_drop
     sd      a2, LIBP2P_BL_COUNT(s1)
     mv      a0, s2
     add     a1, s2, s3
-    COPY_PACKED FL
+    COPY_WITHIN FL, LIBP2P_QUIC_EVENTS
     LEAVE   160
 END_FUNCTION libp2p_qev_drop
 

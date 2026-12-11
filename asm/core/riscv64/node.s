@@ -347,7 +347,7 @@ FUNCTION libp2p_init
     addi    a0, s2, ST_CONFIG
     mv      a1, s1
     li      a2, LIBP2P_CFG_FIXED
-    COPY_PACKED (FL + IN_FRAME)
+    COPY_DIRECT (FL + IN_FRAME), s2, s1, ST_TABLES_END, LIBP2P_CFG_FIXED
     ld      t0, LIBP2P_CFG_NOW(s1)
     sd      t0, ST_NOW(s2)
     ld      a2, ST_PROTO_COUNT(s2)          # the protocols
@@ -376,7 +376,7 @@ FUNCTION libp2p_init
     addi    a0, s2, ST_PRIVATE_KEY
     addi    a1, s1, LIBP2P_CFG_PRIVATE_KEY
     li      a2, 32
-    COPY_PACKED (FL + IN_FRAME)
+    COPY_DIRECT (FL + IN_FRAME), s2, s1, ST_TABLES_END, LIBP2P_CFG_FIXED
     addi    a0, s2, ST_PUBLIC_KEY
     addi    a1, sp, (FL + IN_KEY)
     mv      a2, s4
