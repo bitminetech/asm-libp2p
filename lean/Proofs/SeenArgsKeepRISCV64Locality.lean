@@ -3,7 +3,6 @@ import Proofs.SeenArgsKeepRISCV64Interleavings
 import Proofs.VarintLengthRISCV64RAM
 import Proofs.ShellSizeRISCV64RAM
 import Proofs.VarintGetRISCV64Steps
-import Proofs.VarintLengthRISCV64RAM
 import Proofs.ShellEntryRISCV64Steps
 import Proofs.SeenArgsKeepReference
 

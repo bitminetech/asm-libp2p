@@ -78,11 +78,13 @@ def check(args, root):
     if ((args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1" or
             not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,")):
         raise SystemExit("unexpected Lean toolchain")
-    run(["lake", "build", "Requirements.SeenArgsKeep", "Proofs.ShellSizeARM64Steps",
-         "Proofs.ShellSizeX86_64Steps", "Proofs.VarintLengthARM64Concurrency",
-         "Proofs.VarintLengthX86_64Concurrency", "Proofs.ShellPollSetRISCV64Boundary",
+    run(["lake", "build", "Requirements.SeenArgsKeep", "X86.Effects",
+         "Proofs.ShellSizeARM64Steps", "Proofs.ShellSizeX86_64Steps",
+         "Proofs.VarintLengthARM64Concurrency", "Proofs.VarintLengthX86_64Concurrency",
+         "Proofs.RISCV64LinuxRAM", "Proofs.ShellPollSetRISCV64Boundary",
          "Proofs.ShellSizeRISCV64RAM", "Proofs.ShellSizeRISCV64Steps",
          "Proofs.VarintGetRISCV64Steps", "Proofs.ShellEntryRISCV64Steps",
+         "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintLengthRISCV64Output",
          "Proofs.VarintLengthRISCV64RAM"], cwd=args.trusted)
     trusted_path = output(["lake", "env", "printenv", "LEAN_PATH"], cwd=args.trusted)
     for folder in trusted_path.split(os.pathsep):
