@@ -1,6 +1,7 @@
 /*
  * asm-libp2p definitions, in assembler syntax.
  * The requirement entries are in docs/reference/.
+ * L0 libp2p_backoff_secs: docs/reference/gossipsub.md#function-libp2p_backoff_secs.
  * L0 libp2p_yamux_header: docs/reference/muxers.md#function-libp2p_yamux_header.
  *
  * All numbers are little-endian u64 unless a comment says otherwise. A

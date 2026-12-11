@@ -786,12 +786,27 @@ LOCAL_FUNCTION libp2p_rpc_partial
     LEAVE   288
 END_FUNCTION libp2p_rpc_partial
 
-/* libp2p_backoff_secs(ms) -> whole seconds, rounded up. A leaf. */
+/*
+ * libp2p_backoff_secs(ms, seconds): two aligned little-endian u64 words.
+ * High-half reciprocal multiply gives floor((ms >> 3) / 125).
+ * Increment when 1000 times the quotient differs from ms.
+ */
 LOCAL_FUNCTION libp2p_backoff_secs
     UNWIND_END_PROLOGUE
-    add     x0, x0, #999
-    mov     x1, #1000
-    udiv    x0, x0, x1
+    ldr     x3, [x0]
+    lsr     x2, x3, #3
+    movz    x4, #0xf7cf
+    movk    x4, #0xe353, lsl #16
+    movk    x4, #0x9ba5, lsl #32
+    movk    x4, #0x20c4, lsl #48
+    umulh   x2, x2, x4
+    lsr     x2, x2, #4
+    mov     x4, #1000
+    mul     x4, x2, x4
+    cmp     x4, x3
+    cinc    x2, x2, ne
+    str     x2, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_backoff_secs
 
@@ -811,9 +826,12 @@ LOCAL_FUNCTION libp2p_prune_to
     cmp     x10, x9
     csel    x9, x10, x9, hi
     str     x9, [x0, #PT_BACKOFF]
-    mov     x0, x21
+    /* Reuse the dead PEER_TOPIC_AT input pair after its result is used. */
+    str     x21, [sp, #128]
+    add     x0, sp, #128
+    add     x1, sp, #136
     bl      libp2p_backoff_secs
-    mov     x22, x0
+    ldr     x22, [sp, #136]
     mov     x0, x19
     PEER_AT 96
     mov     x23, x0

@@ -835,13 +835,26 @@ LOCAL_FUNCTION libp2p_rpc_partial
     LEAVE   288
 END_FUNCTION libp2p_rpc_partial
 
-/* libp2p_backoff_secs(ms) -> whole seconds, rounded up. A leaf. */
+/*
+ * libp2p_backoff_secs(ms, seconds): two aligned little-endian u64 words.
+ * High-half reciprocal multiply gives floor((ms >> 3) / 125).
+ * Increment when 1000 times the quotient differs from ms.
+ */
 LOCAL_FUNCTION libp2p_backoff_secs
     UNWIND_END_PROLOGUE
-    lea     999(%rdi), %rax
-    xor     %edx, %edx
-    mov     $1000, %ecx
-    div     %rcx
+    mov     (%rdi), %r8
+    mov     %r8, %rax
+    shr     $3, %rax
+    movabs  $0x20c49ba5e353f7cf, %rcx
+    mul     %rcx
+    shr     $4, %rdx
+    imul    $1000, %rdx, %rcx
+    xor     %eax, %eax
+    cmp     %r8, %rcx
+    setne   %al
+    add     %rdx, %rax
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_backoff_secs
 
@@ -862,9 +875,12 @@ LOCAL_FUNCTION libp2p_prune_to
     cmp     %rcx, %rdx
     cmova   %rdx, %rcx
     mov     %rcx, PT_BACKOFF(%rax)
-    mov     %r12, %rdi
+    /* Reuse the dead PEER_TOPIC_AT input pair after its result is used. */
+    mov     %r12, 64(%rsp)
+    lea     64(%rsp), %rdi
+    lea     72(%rsp), %rsi
     call    libp2p_backoff_secs
-    mov     %rax, %r13
+    mov     72(%rsp), %r13
     mov     %rbx, %rdi
     PEER_AT 32
     mov     %rax, X23(%rsp)

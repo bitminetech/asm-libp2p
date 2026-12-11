@@ -2358,38 +2358,46 @@ libp2p_rpc_partial(peer, p, n) -> 1 or 0
 
 ## Function `libp2p_backoff_secs`
 
-Gives milliseconds as whole seconds, rounded up.
+Rounds a public PRUNE backoff duration up from milliseconds to whole seconds. See the [verified model](../models/backoff-secs.md).
 
 ### Signature
 
 ```
-libp2p_backoff_secs(ms) -> seconds
+libp2p_backoff_secs(ms, seconds) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `ms` | input | u64 |
+| `ms` | input | Little-endian u64 |
+| `seconds` | output | Little-endian u64 |
+
+### Caller must
+
+- Supply two disjoint, accessible, 8-byte-aligned words. The output word must be writable and disjoint from code and the callee’s stack.
 
 ### Function does
 
-- Gives (ms + 999) / 1000.
+- Writes the smallest number of whole seconds that covers the input duration, including zero. All u64 inputs are accepted.
+- Returns status 0.
 
 ### Function never
 
 - Makes an OS call.
+- Reads the initial output bytes.
 
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The same instruction and data-address sequence runs for every input at a fixed placement. The duration and returned seconds are public.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_backoff_secs`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the seconds, not a status.
-- Argument order: `ms`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with one pointer per word and an integer status.
+- Argument order: `ms`, `seconds`.
 
 ## Function `libp2p_prune_to`
 
