@@ -1,4 +1,4 @@
-import Proofs.CopyRISCV64Reference
+import Proofs.CopyRISCV64Path
 
 namespace Libp2p.Copy.RISCV64
 
@@ -109,5 +109,84 @@ theorem Observed.unique {base : Address} {is : List Index} {xs ys : List Event} 
       cases same
       obtain ⟨events, endState⟩ := ih tail
       exact ⟨congrArg (_ :: ·) events, endState⟩
+
+def RunAccess (base : Address) (sites : List Index) (accesses : List DataAccess) (s t : Machine) : Prop :=
+  ∃ events, Observed base sites events s t ∧ events.flatMap Prod.snd = accesses
+
+theorem RunAccess.run {base : Address} {indices : List Index} {data : List DataAccess} {s t : Machine}
+    (observed : RunAccess base indices data s t) : Run base indices s t := by
+  obtain ⟨events, observed, flat⟩ := observed
+  clear flat
+  induction observed with
+  | done => exact .done _
+  | step one _ ih => exact .step one ih
+
+theorem RunAccess.single {base : Address} {i : Index} {data : List DataAccess} {s t : Machine}
+    (step : Fetched base i s t) (access : accessAt s i = data) : RunAccess base [i] data s t :=
+  ⟨[observation base i s], .step step (.done t), by simp only [List.flatMap_cons, observation,
+    List.flatMap_nil, List.append_nil, access]⟩
+
+theorem RunAccess.append {base : Address} {is js : List Index} {xs ys : List DataAccess} {s t u : Machine}
+    (left : RunAccess base is xs s t) (right : RunAccess base js ys t u) :
+    RunAccess base (is ++ js) (xs ++ ys) s u := by
+  obtain ⟨one, first, observedOne⟩ := left
+  obtain ⟨two, second, observedTwo⟩ := right
+  exact ⟨one ++ two, first.append second, by rw [List.flatMap_append, observedOne, observedTwo]⟩
+
+def AccessFree (i : Index) : Prop :=
+  match (siteAt i).scalar with
+  | .LOAD _ | .STORE _ => False
+  | _ => True
+
+theorem freeAccess_eq {i : Index} (noAccess : AccessFree i) (s : Machine) : accessAt s i = [] := by
+  unfold AccessFree at noAccess
+  unfold accessAt
+  generalize (siteAt i).scalar = instruction at noAccess ⊢
+  cases instruction <;> first | contradiction | rfl
+
+theorem Run.accessFree {base : Address} {indices : List Index} {s t : Machine}
+    (run : Run base indices s t) (free : ∀ i ∈ indices, AccessFree i) : RunAccess base indices [] s t := by
+  induction run with
+  | done => exact ⟨[], .done _, rfl⟩
+  | step one _ ih =>
+    have head := RunAccess.single one (freeAccess_eq (free _ (List.mem_cons_self)) _)
+    have tail := ih (fun i hi => free i (List.mem_cons_of_mem _ hi))
+    exact head.append tail
+
+theorem loadAccess {i : Index} {s : Machine} {ptr dst : GPR} {offset : BitVec 12}
+    {unsigned : Bool} {width : Nat} {address : Word}
+    (load : LoadSite i offset (.Regidx ptr.index) (.Regidx dst.index) unsigned width)
+    (reg : ptr.get s = some address) :
+    accessAt s i = [⟨address + sign_extend (m := 64) offset, width, false⟩] := by
+  have read := ptr.read reg
+  have shape {i : Index} {o : BitVec 12} {a b : regidx} {flag : Bool} {w : Nat}
+      (h : LoadSite i o a b flag w) : (siteAt i).scalar = .LOAD (o, a, b, flag, w) := by
+    cases h <;> rfl
+  unfold accessAt
+  rw [shape load]
+  simp only [read]
+  rfl
+
+theorem wordStoreAccess {s : Machine} {address : Word} (reg : GPR.dest.get s = some address) :
+    accessAt s 29 = [⟨address, 8, true⟩] := by
+  have read := GPR.dest.read reg
+  change (rX_bits (.Regidx 12)).run s = .ok address s at read
+  unfold accessAt
+  change (match (rX_bits (.Regidx 12)).run s with
+    | .ok base _ => [DataAccess.mk (base + 0#64) 8 true]
+    | .error _ _ => []) = _
+  rw [read]
+  simp only [BitVec.add_zero]
+
+theorem byteStoreAccess {s : Machine} {address : Word} (reg : GPR.dest.get s = some address) :
+    accessAt s 36 = [⟨address, 1, true⟩] := by
+  have read := GPR.dest.read reg
+  change (rX_bits (.Regidx 12)).run s = .ok address s at read
+  unfold accessAt
+  change (match (rX_bits (.Regidx 12)).run s with
+    | .ok base _ => [DataAccess.mk (base + 0#64) 1 true]
+    | .error _ _ => []) = _
+  rw [read]
+  simp only [BitVec.add_zero]
 
 end Libp2p.Copy.RISCV64
