@@ -1,15 +1,9 @@
+import Models.ByteEqualityARM64Contract
 import Proofs.ByteEqualityARM64Steps
 
 namespace Libp2p.ByteEquality.ARM64
 
 open Arm64
-
-def loopSites : List Site := [18, 19, 20, 21, 22, 23, 24]
-
-def loopEvents (base left right : Address) : List Event :=
-  [(pcAt base 18, []), (pcAt base 19, [⟨left, 1, false⟩]),
-   (pcAt base 20, [⟨right, 1, false⟩]), (pcAt base 21, []),
-   (pcAt base 22, []), (pcAt base 23, []), (pcAt base 24, [])]
 
 set_option linter.unusedSimpArgs false in
 theorem loopPass {base : Address} {s : State}
@@ -101,15 +95,6 @@ theorem loopPass {base : Address} {s : State}
   refine ⟨t, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · simpa only [loopSites, loopEvents, entry, pcU, pcV, pcW, pcX, pcY, pcZ,
       accessAt, instructions, List.cons_append, List.nil_append] using whole
-
-def byteAt (mem : Memory) (origin : Address) (i : Nat) : BitVec 8 :=
-  mem.read8 (origin + BitVec.ofNat 64 i)
-
-def repeatEvents (base left right : Address) (start : Nat) : Nat → List Event
-  | 0 => []
-  | n + 1 =>
-    loopEvents base (left + BitVec.ofNat 64 start) (right + BitVec.ofNat 64 start) ++
-      repeatEvents base left right (start + 1) n
 
 theorem repeatPass {base originL originR : Address} {s : State} (start n : Nat)
     (image : ImageLoaded base s.mem) (live : s.status = .Running)
