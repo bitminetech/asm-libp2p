@@ -54,7 +54,9 @@ theorem iterationTail {mapping : LinuxMapping} {base : Address} {s : Machine}
         (linearState base b .dest (dst + width) (linearState base a .source (src + width) s))
       CodeAt mapping base d afterC ∧ (currentlyEnabled .Ext_Zca).run (staged base d afterC) =
         .ok true (staged base d afterC)) :
-    ∃ t, Run base [a, b, c, d] s t ∧ t.regs.get? .PC = some (sitePC base head) ∧
+    ∃ t, t = branchState base d head (linearState base c .count (remaining + delta)
+        (linearState base b .dest (dst + width) (linearState base a .source (src + width) s))) ∧
+      Run base [a, b, c, d] s t ∧ t.regs.get? .PC = some (sitePC base head) ∧
       GPR.source.get t = some (src + width) ∧ GPR.dest.get t = some (dst + width) ∧
       GPR.count.get t = some (remaining + delta) ∧ t.mem = s.mem := by
   obtain ⟨aOp, bOp, cOp, dOp⟩ := tail.operations
@@ -73,7 +75,7 @@ theorem iterationTail {mapping : LinuxMapping} {base : Address} {s : Machine}
   have stepB := immediateFetched second bOp readB
   have stepC := immediateFetched third cOp readC
   have stepD := jumpFetched final dOp even compressed
-  refine ⟨branchState base d head afterC, .step stepA (.step stepB (.step stepC (.single stepD))),
+  refine ⟨branchState base d head afterC, rfl, .step stepA (.step stepB (.step stepC (.single stepD))),
     read_put _ _ _, ?_, ?_, ?_, rfl⟩
   · simp only [branchState_get, afterC, afterB, afterA,
       linearState_getOther (by decide : GPR.source ≠ GPR.count),
