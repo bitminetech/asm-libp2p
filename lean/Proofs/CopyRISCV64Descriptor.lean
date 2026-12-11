@@ -62,6 +62,56 @@ theorem destinationPrefix {p : Placement} {base job : Address} {s : Machine}
     simp only [c, b, a, linearState_getOther scratch, linearState_getOther destOffset,
       linearState_getOther count]
 
+theorem modePrefix {p : Placement} {base job : Address} {s t : Machine}
+    {inputs : List Region} {output : Region}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t)
+    (pc : t.regs.get? .PC = some (sitePC base 6)) (arg : GPR.descriptor.get t = some job)
+    (reads : DescriptorReads inputs job) :
+    ∃ u, Run base [6, 7, 8] t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base 9) ∧ u.mem = t.mem ∧
+      GPR.sourceOffset.get u = some (descriptorWord p t job 24) ∧
+      GPR.scratch.get u = some (descriptorWord p t job 8) ∧
+      GPR.mode.get u = some (descriptorWord p t job 0) ∧
+      (∀ q : GPR, q ≠ .sourceOffset → q ≠ .scratch → q ≠ .mode → q.get u = q.get t) := by
+  let a := linearState base 6 .sourceOffset (descriptorWord p t job 24) t
+  let b := linearState base 7 .scratch (descriptorWord p t job 8) a
+  let c := linearState base 8 .mode (descriptorWord p t job 0) b
+  have read24 := reads 24 (by simp)
+  obtain ⟨one, frameA⟩ := frame.load boundary code pc
+    (ptr := .descriptor) (dst := .sourceOffset) LoadSite.sourceOffset arg rfl read24.1 (fun _ => read24.2)
+  have pcA : a.regs.get? .PC = some (sitePC base 7) := by
+    unfold a linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  have argA : GPR.descriptor.get a = some job :=
+    (linearState_getOther (by decide : GPR.descriptor ≠ GPR.sourceOffset)).trans arg
+  have read8 := reads 8 (by simp)
+  obtain ⟨two, frameB⟩ := frameA.load boundary code pcA
+    (ptr := .descriptor) (dst := .scratch) LoadSite.sourceExtent argA rfl read8.1 (fun _ => read8.2)
+  have pcB : b.regs.get? .PC = some (sitePC base 8) := by
+    unfold b linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  have argB : GPR.descriptor.get b = some job :=
+    (linearState_getOther (by decide : GPR.descriptor ≠ GPR.scratch)).trans argA
+  have read0 := reads 0 (by simp)
+  obtain ⟨three, frameC⟩ := frameB.load boundary code pcB
+    (ptr := .descriptor) (dst := .mode) LoadSite.mode argB rfl read0.1 (fun _ => read0.2)
+  refine ⟨c, .step one (.step two (.single three)), frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
+  · unfold c linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  · simp only [c, b, a, linearState_getOther (by decide : GPR.sourceOffset ≠ GPR.mode),
+      linearState_getOther (by decide : GPR.sourceOffset ≠ GPR.scratch), linearState_get]
+  · simp only [c, b, linearState_getOther (by decide : GPR.scratch ≠ GPR.mode), linearState_get]
+  · intro q count destOffset scratch
+    simp only [c, b, a, linearState_getOther scratch, linearState_getOther destOffset,
+      linearState_getOther count]
+
 def destinationCheckTrace (extent offset : Word) : List Index :=
   if extent.toNat < offset.toNat then [3] else [3, 4, 5]
 
