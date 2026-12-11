@@ -1,3 +1,4 @@
+import Models.ZeroARM64Contract
 import Proofs.ZeroARM64Loop
 import Proofs.VarintLengthARM64Concurrency
 
@@ -5,10 +6,6 @@ namespace Libp2p.Zero.ARM64
 
 open Arm64
 open Libp2p.VarintLength.ARM64 (write64_outside write8_perm write8_allPerm)
-
-def Separated (base address : Address) (width : Nat) : Prop :=
-  ∀ (site : Site) (byte : Fin 4) (i : Nat), i < width →
-    pcAt base site + BitVec.ofNat 64 byte.val ≠ address + BitVec.ofNat 64 i
 
 theorem retainImageWord {base address : Address} {m : Arm64.Memory} (word : Address)
     (loaded : ImageLoaded base m) (separate : Separated base address 8) :
@@ -58,20 +55,6 @@ theorem retainImageByte {base address : Address} {m : Arm64.Memory} (byte : BitV
     simp only [Memory.read32, BitVec.add_zero] at known ⊢
     rw [h0, h1, h2, h3]
     exact known
-
-def width (wide : Bool) : Nat := if wide then 8 else 1
-
-def loopSite (wide : Bool) : Site := if wide then 11 else 17
-
-def iteration (wide : Bool) : List Site :=
-  if wide then [11, 12, 13, 14, 15, 16] else [17, 18, 19, 20, 21]
-
-def storeZero (wide : Bool) (m : Arm64.Memory) (dst : Address) : Arm64.Memory :=
-  if wide then m.write64 dst 0 else m.write8 dst 0
-
-def storeMany (wide : Bool) : Nat → Arm64.Memory → Address → Arm64.Memory
-  | 0, m, _ => m
-  | n + 1, m, dst => storeMany wide n (storeZero wide m dst) (dst + BitVec.ofNat 64 (width wide))
 
 theorem store_rights (wide : Bool) (m : Arm64.Memory) (dst ptr : Address) (n : Nat) :
     (storeZero wide m dst).canWrite ptr n = m.canWrite ptr n := by

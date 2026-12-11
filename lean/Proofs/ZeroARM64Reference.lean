@@ -7,9 +7,6 @@ open Arm64
 open Libp2p.Copy.ARM64 (byteOfWord)
 open Libp2p.VarintLength.ARM64 (read64_after_write64 write64_outside)
 
-def Shadow (m : Arm64.Memory) (plain : Zero.Memory) : Prop :=
-  ∀ a, a < 2^64 → UInt8.ofNat (m.read8 (BitVec.ofNat 64 a)).toNat = plain a
-
 private theorem readZeroWord (m : Arm64.Memory) (p : Address) (i : Fin 8) :
     (m.write64 p 0).read8 (p + BitVec.ofNat 64 i.val) = 0#8 := by
   rw [← byteOfWord, read64_after_write64]

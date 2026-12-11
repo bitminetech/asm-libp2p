@@ -4,11 +4,6 @@ namespace Libp2p.Zero.ARM64
 
 open Arm64
 
-def CanStore (wide : Bool) (base dst : Address) (memory : Arm64.Memory) (n : Nat) : Prop :=
-  ∀ i, i < n →
-    let address := dst + BitVec.ofNat 64 (width wide * i)
-    memory.canWrite address (width wide) = true ∧ Separated base address (width wide)
-
 theorem pass {wide : Bool} {base : Address} {s : State}
     (image : ImageLoaded base s.mem) (live : s.status = .Running)
     (entry : s.pc = pcAt base (loopSite wide)) (enough : width wide ≤ (s.readReg64 .x4).toNat)

@@ -63,8 +63,6 @@ theorem events_append {base : Address} {sites : List Site} {s t : State}
         ((program base).evalInst instructions[i.val]! u) ++ events base tail final)
     rw [getElem!_pos instructions i.val i.isLt, ih]
 
-def data (trace : List Event) : List DataAccess := trace.flatMap Prod.snd
-
 theorem data_append (a b : List Event) : data (a ++ b) = data a ++ data b := by
   simp [data]
 
@@ -87,11 +85,6 @@ theorem word_iteration_data (base : Address) (s : State) (enough : 8 ≤ (s.read
   rw [guard]
   change [] ++ [] ++ [(⟨s.readReg64 .x1 + 0#64, 8, true⟩ : DataAccess)] ++ [] ++ [] ++ [] = _
   simp
-
-def writes (wide : Bool) (start : Address) : Nat → List DataAccess
-  | 0 => []
-  | n + 1 => ⟨start, width wide, true⟩ ::
-      writes wide (start + BitVec.ofNat 64 (width wide)) n
 
 theorem repeat_data {wide : Bool} {base : Address} {s : State} (n : Nat)
     (image : ImageLoaded base s.mem) (live : s.status = .Running)
@@ -229,15 +222,6 @@ theorem finishWords_data {base : Address} {s : State}
     repeat_data (wide := true) words image live entry enough allowed, bytes]
   rfl
 
-def callData (job start : Address) (j : WordJob) : List DataAccess :=
-  [⟨job, 8, false⟩, ⟨job + 8#64, 8, false⟩] ++
-    (if j.extent.toNat < j.offset.toNat then [] else [⟨job + 16#64, 8, false⟩]) ++
-    (if valid j then
-      let words := if (j.offset &&& 7#64) = 0#64 then j.count.toNat / 8 else 0
-      writes true start words ++
-        writes false (start + BitVec.ofNat 64 (8 * words)) (j.count.toNat - words * 8)
-    else [])
-
 theorem call_data {base : Address} {s : State} (image : ImageLoaded base s.mem)
     (live : s.status = .Running) (entry : s.pc = pcAt base 0) (job : readable s)
     (state : valid (descriptor s) = true → writable base s) :
@@ -296,5 +280,31 @@ theorem call_data {base : Address} {s : State} (image : ImageLoaded base s.mem)
       simpa [aligned, writes, start] using exactData
   · simp only [show descriptor s = j by rfl, good]
     rfl
+
+private theorem access_shape (s t : State) (i : Site) :
+    (accessAt s i = [] ∧ accessAt t i = []) ∨
+    ∃ a b, accessAt s i = [a] ∧ accessAt t i = [b] := by
+  unfold accessAt
+  split <;> first | exact Or.inl ⟨rfl, rfl⟩ | exact Or.inr ⟨_, _, rfl, rfl⟩
+
+theorem Observed.public {base : Address} {sites : List Site} {s t a b : State}
+    {left right : List Event} (first : Observed base sites left s a)
+    (second : Observed base sites right t b) (accesses : data left = data right) :
+    left = right := by
+  induction first generalizing right t b with
+  | done => cases second; rfl
+  | @step i rest events u v final step _ ih =>
+    cases second with
+    | @step _ _ other _ _ _ opposite tail =>
+      have reads : accessAt u i ++ data events = accessAt t i ++ data other := accesses
+      have atFirst : u.pc = pcAt base i := by cases step; assumption
+      have atSecond : t.pc = pcAt base i := by cases opposite; assumption
+      obtain empty | ⟨l, r, seenL, seenR⟩ := access_shape u t i
+      · rw [empty.1, empty.2] at reads
+        change data events = data other at reads
+        rw [atFirst, atSecond, empty.1, empty.2, ih tail reads]
+      · rw [seenL, seenR] at reads
+        obtain ⟨same, rest⟩ := List.cons.inj reads
+        rw [atFirst, atSecond, seenL, seenR, same, ih tail rest]
 
 end Libp2p.Zero.ARM64

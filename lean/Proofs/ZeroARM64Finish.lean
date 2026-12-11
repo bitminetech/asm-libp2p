@@ -5,12 +5,6 @@ namespace Libp2p.Zero.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (compareFlags)
 
-def loopTrace (wide : Bool) (count : Nat) : List Site :=
-  let words := if wide then count / 8 else 0
-  (List.replicate words (iteration true)).flatten ++
-    (if wide then [11, 12] else []) ++
-    (List.replicate (count - words * 8) (iteration false)).flatten ++ [17, 22, 23]
-
 theorem finishBytes {base : Address} {s : State} (image : ImageLoaded base s.mem)
     (live : s.status = .Running) (entry : s.pc = pcAt base 17)
     (allowed : CanStore false base (s.readReg64 .x1) s.mem (s.readReg64 .x4).toNat) :
@@ -77,27 +71,6 @@ theorem storeMany_rights (wide : Bool) (n : Nat) (m : Arm64.Memory) (dst ptr : A
   induction n generalizing m dst with
   | zero => rfl
   | succ n ih => rw [storeMany, ih, store_rights]
-
-def writable (base : Address) (s : State) : Prop :=
-  let j := descriptor s
-  let start := s.readReg64 .x1 + j.offset
-  ∀ off width, off + width ≤ j.count.toNat →
-    s.mem.canWrite (start + BitVec.ofNat 64 off) width = true ∧
-    Separated base (start + BitVec.ofNat 64 off) width
-
-def callTrace (j : WordJob) : List Site :=
-  setupSites j ++ if valid j then
-    loopTrace (decide ((j.offset &&& 7#64) = 0#64)) j.count.toNat
-  else [24, 25]
-
-def outputMemory (s : State) : Arm64.Memory :=
-  let j := descriptor s
-  let start := s.readReg64 .x1 + j.offset
-  let words := if (j.offset &&& 7#64) = 0#64 then j.count.toNat / 8 else 0
-  if valid j then
-    storeMany false (j.count.toNat - 8 * words) (storeMany true words s.mem start)
-      (start + BitVec.ofNat 64 (8 * words))
-  else s.mem
 
 set_option maxHeartbeats 1500000 in
 theorem call {base : Address} {s : State} (image : ImageLoaded base s.mem)

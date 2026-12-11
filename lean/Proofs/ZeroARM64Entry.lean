@@ -5,15 +5,6 @@ namespace Libp2p.Zero.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (compareFlags)
 
-def descriptor (s : State) : WordJob :=
-  ⟨s.mem.read64 (s.readReg64 .x0), s.mem.read64 (s.readReg64 .x0 + 8#64),
-    s.mem.read64 (s.readReg64 .x0 + 16#64)⟩
-
-def readable (s : State) : Prop :=
-  s.mem.canRead (s.readReg64 .x0) 8 = true ∧
-    s.mem.canRead (s.readReg64 .x0 + 8#64) 8 = true ∧
-    s.mem.canRead (s.readReg64 .x0 + 16#64) 8 = true
-
 theorem offsetGuard {base : Address} {s : State}
     (image : ImageLoaded base s.mem) (live : s.status = .Running)
     (entry : s.pc = pcAt base 0) (granted : readable s) :
@@ -134,11 +125,6 @@ theorem selectLoop {base : Address} {s : State}
           BitVec.add_assoc]
         rfl
   exact ⟨_, first.trans (second.trans branch), rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-def setupSites (j : WordJob) : List Site :=
-  [0, 1, 2, 3] ++
-    if j.extent.toNat < j.offset.toNat then [] else
-      [4, 5, 6, 7] ++ if valid j then [8, 9, 10] else []
 
 theorem prepare {base : Address} {s : State} (image : ImageLoaded base s.mem)
     (live : s.status = .Running) (entry : s.pc = pcAt base 0) (granted : readable s) :

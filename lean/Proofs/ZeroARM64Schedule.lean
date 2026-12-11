@@ -7,14 +7,6 @@ open Libp2p.VarintLength.ARM64 (patchState applyStateWrites applyStateWrites_app
 
 open Libp2p.Copy.ARM64 (Spares Peer)
 
-inductive Scheduled (base : Address) : List (List Peer) → List Site → List Event → State → State → Prop where
-  | done (s : State) (last : List Peer) : Scheduled base [last] [] [] s (applyStateWrites s last)
-  | cpu {i : Site} {sites : List Site} {trail : List Event} {s t final : State} {later : List (List Peer)}
-      (first : List Peer) (one : StepAt base i (applyStateWrites s first) t)
-      (rest : Scheduled base later sites trail t final) :
-      Scheduled base (first :: later) (i :: sites)
-        (((applyStateWrites s first).pc, accessAt (applyStateWrites s first) i) :: trail) s final
-
 theorem fetchPatch (base : Address) (s : State) (peer : Address) (value : BitVec 8)
     (away : ∀ j : Fin 4, s.pc + BitVec.ofNat 64 j.val ≠ peer) :
     (program base).fetchMem (patchState s peer value).mem (patchState s peer value).pc =
