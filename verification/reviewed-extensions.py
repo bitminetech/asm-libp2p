@@ -217,7 +217,9 @@ REGISTRATIONS = (
     ),
     (
         "NoiseNonce", "af298d1a90b3d1f936d8de8b5979c41f0643478d",
-        "9feee93db4e8c3be1fe34b66b98b924f521b1ce5", None, (), (),
+        "9feee93db4e8c3be1fe34b66b98b924f521b1ce5", None,
+        ("tests/runner/tick_tables.py", "verification/noise-nonce/CheckExpectedImports.lean",
+         "verification/noise-nonce/check.py"), (),
     ),
 )
 
@@ -234,6 +236,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
+        if leaf == "NoiseNonce":
+            # Confirm every old source path was removed by the pinned relocation.
+            tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
         if leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/NoiseNonce.lean").is_file():
             # Both earlier verifiers independently exclude the exact moved Nonce modules
