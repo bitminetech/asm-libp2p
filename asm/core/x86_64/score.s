@@ -23,23 +23,42 @@
 1003:
 .endm
 
-/* libp2p_params(topic index) -> the TopicParams of a topic with parameters, or 0. A leaf. */
+/* Resolve a topic index to a portable scoring-parameter offset or zero. */
 LOCAL_FUNCTION libp2p_params
     UNWIND_END_PROLOGUE
-    imul    $T_SIZE, %rdi, %rax
-    add     ST_TOPIC_OFF(%r15), %rax
-    add     %r15, %rax
-    cmpq    $0, T_USED(%rax)
-    je      8f
-    testq   $TF_PARAMS, T_FLAGS(%rax)
-    jz      8f
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15)
-    je      8f
+    imul    $T_SIZE, (%rsi), %rax
+    add     ST_TOPIC_OFF(%rdi), %rax
+    lea     (%rdi,%rax), %rsi
     add     $T_PARAMS, %rax
-    ret
-8:  xor     %eax, %eax
+    xor     %ecx, %ecx
+    cmpq    $0, T_USED(%rsi)
+    cmove   %rcx, %rax
+    testq   $TF_PARAMS, T_FLAGS(%rsi)
+    cmove   %rcx, %rax
+    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_SCORING)(%rdi)
+    cmove   %rcx, %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_params
+
+/* Use the caller’s frame, then reconstruct a native address only if present. */
+.macro TOPIC_PARAMS slot, absent
+    mov     %rdi, \slot(%rsp)
+    mov     %rsi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_params
+    mov     (\slot + 8)(%rsp), %rax
+    mov     \slot(%rsp), %rdi
+    mov     (\slot + 16)(%rsp), %rsi
+    mov     (\slot + 24)(%rsp), %rdx
+    test    %rax, %rax
+    jz      \absent
+    add     %r15, %rax
+.endm
 
 /*
  * libp2p_score(peer) -> xmm0 the score of gossipsub v1.1:
@@ -65,9 +84,7 @@ LOCAL_FUNCTION libp2p_score
 1:  cmp     %r13, %r12
     jae     5f
     mov     %r12, %rdi
-    call    libp2p_params
-    test    %rax, %rax
-    jz      4f
+    TOPIC_PARAMS 64, 4f
     mov     %rax, X24(%rsp)
     mov     %rbp, %rdi
     mov     %r12, %rsi
@@ -212,9 +229,7 @@ LOCAL_FUNCTION libp2p_score_invalid
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %rdi
-    call    libp2p_params
-    test    %rax, %rax
-    jz      9f
+    TOPIC_PARAMS 32, 9f
     mov     %rbx, %rdi
     mov     %rbp, %rsi
     PEER_TOPIC_AT 32
@@ -238,9 +253,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rsi, %rdi
-    call    libp2p_params
-    test    %rax, %rax
-    jz      9f
+    TOPIC_PARAMS 32, 9f
     mov     %rax, %r13
     mov     %rbx, %rdi
     mov     %rbp, %rsi
@@ -327,7 +340,7 @@ END_FUNCTION libp2p_score_rejected
  * rbx peer index, rbp seen, r12 topic index.
  */
 LOCAL_FUNCTION libp2p_score_duplicate
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     movl    SN_TOPIC(%rbp), %r12d
@@ -349,9 +362,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
 2:  cmp     $SS_VALID, %rax
     jne     3f
     mov     %r12, %rdi
-    call    libp2p_params
-    test    %rax, %rax
-    jz      9f
+    TOPIC_PARAMS 32, 9f
     mov     SC_NOW(%r14), %rcx
     sub     SN_VALIDATED(%rbp), %rcx
     cmp     LIBP2P_TP_MESH_WINDOW_MS(%rax), %rcx
@@ -366,7 +377,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
     mov     %rbx, %rdi
     mov     %r12, %rsi
     call    libp2p_score_invalid
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_duplicate
 
 /*
@@ -379,9 +390,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %rdi
-    call    libp2p_params
-    test    %rax, %rax
-    jz      9f
+    TOPIC_PARAMS 32, 9f
     mov     %rax, %r12
     mov     %rbx, %rdi
     mov     %rbp, %rsi
@@ -440,9 +449,7 @@ LOCAL_FUNCTION libp2p_score_decay
 2:  cmp     ST_TOPIC_COUNT(%r15), %r12
     jae     3f
     mov     %r12, %rdi
-    call    libp2p_params
-    test    %rax, %rax
-    jz      21f
+    TOPIC_PARAMS 64, 21f
     mov     %rax, %r13
     mov     %rbp, %rdi
     mov     %r12, %rsi

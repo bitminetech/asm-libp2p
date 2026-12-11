@@ -35,23 +35,28 @@ Peer scores of gossipsub.
 
 ## Function `libp2p_params`
 
-Gives the score parameters of a topic.
+Gives the State-relative byte offset of a topic's score parameters.
 
 ### Signature
 
 ```
-libp2p_params(topic) -> params
+libp2p_params(state, topic_index, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | input | u64: a topic slot index |
+| `state` | input | Eight-byte-aligned initialized State extent |
+| `topic_index` | input | Eight-byte-aligned little-endian u64 index into the topic table |
+| `result` | output | Eight-byte-aligned writable buffer for a little-endian u64 offset |
 
 ### Function does
 
-- Gives the [`TopicParams`](#type-topicparams) of a topic in use with parameters, when scoring is on; else 0.
+- Writes the offset of the complete [`TopicParams`](#type-topicparams) record if the indexed topic is used, its flags include `TF_PARAMS`, and scoring is nonzero. Writes zero for all other outcomes. Returns status zero.
+- Requires an index below the configured topic count. The maximum topic count is 4096. The aligned table begins beyond the fixed State header. The independently readable State extent includes the fixed header and complete configured table of 456-byte topics without address wraparound.
+- Reads the public index and topic table offset, then the topic's usage and flags and the scoring configuration. The instruction path and data addresses are independent of the values of the three checks. The result exposes the record offset or absence. The score parameters themselves are never read.
+- Preserves State and the input word. The result word is disjoint from State, the input word, code and return storage. Concurrent accesses require disjoint memory and their own permissions.
 
 ### Function never
 
@@ -65,8 +70,8 @@ libp2p_params(topic) -> params
 
 - Role: L0.
 - Symbol: `libp2p_params`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the parameters or 0, not a status.
-- Argument order: `topic`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Callers add their State address to a nonzero result.
+- Argument order: `state`, `topic_index`, `result`.
 
 ## Function `libp2p_score`
 

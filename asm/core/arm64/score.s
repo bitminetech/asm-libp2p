@@ -5,25 +5,40 @@
  * fadd), so every ISA gets the same scores. Included by gossip.s.
  */
 
-/* libp2p_params(topic index) -> the TopicParams of a topic with parameters, or 0. A leaf. */
+/* Resolve a topic index to a portable scoring-parameter offset or zero. */
 LOCAL_FUNCTION libp2p_params
     UNWIND_END_PROLOGUE
-    ldr     x1, [x27, #ST_TOPIC_OFF]
-    add     x1, x27, x1
-    mov     x2, #T_SIZE
-    madd    x1, x0, x2, x1
-    ldr     x2, [x1, #T_USED]
-    cbz     x2, 8f
-    ldr     x2, [x1, #T_FLAGS]
-    tst     x2, #TF_PARAMS
-    b.eq    8f
-    ldr     x2, [x27, #(ST_CONFIG + LIBP2P_CFG_SCORING)]
-    cbz     x2, 8f
-    add     x0, x1, #T_PARAMS
-    ret
-8:  mov     x0, #0
+    ldr     x1, [x1]
+    ldr     x3, [x0, #ST_TOPIC_OFF]
+    mov     x4, #T_SIZE
+    madd    x1, x1, x4, x3
+    add     x3, x0, x1
+    add     x1, x1, #T_PARAMS
+    ldr     x4, [x3, #T_USED]
+    cmp     x4, #0
+    csel    x1, xzr, x1, eq
+    ldr     x4, [x3, #T_FLAGS]
+    tst     x4, #TF_PARAMS
+    csel    x1, xzr, x1, eq
+    ldr     x4, [x0, #(ST_CONFIG + LIBP2P_CFG_SCORING)]
+    cmp     x4, #0
+    csel    x1, xzr, x1, eq
+    str     x1, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_params
+
+/* Use the caller’s frame, then reconstruct a native address only if present. */
+.macro TOPIC_PARAMS slot, absent
+    str     x0, [sp, #\slot]
+    mov     x0, x27
+    add     x1, sp, #\slot
+    add     x2, sp, #(\slot + 8)
+    bl      libp2p_params
+    ldr     x0, [sp, #(\slot + 8)]
+    cbz     x0, \absent
+    add     x0, x27, x0
+.endm
 
 /*
  * libp2p_score(peer) -> d0 the score of gossipsub v1.1:
@@ -46,8 +61,7 @@ LOCAL_FUNCTION libp2p_score
 1:  cmp     x21, x22
     b.hs    5f
     mov     x0, x21
-    bl      libp2p_params
-    cbz     x0, 4f
+    TOPIC_PARAMS 128, 4f
     mov     x24, x0
     mov     x0, x20
     mov     x1, x21
@@ -196,8 +210,7 @@ LOCAL_FUNCTION libp2p_score_invalid
     mov     x19, x0
     mov     x20, x1
     mov     x0, x1
-    bl      libp2p_params
-    cbz     x0, 9f
+    TOPIC_PARAMS 96, 9f
     mov     x0, x19
     mov     x1, x20
     PEER_TOPIC_AT 96
@@ -219,8 +232,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     mov     x20, x1
     mov     x21, x2
     mov     x0, x1
-    bl      libp2p_params
-    cbz     x0, 9f
+    TOPIC_PARAMS 96, 9f
     mov     x22, x0
     mov     x0, x19
     mov     x1, x20
@@ -294,7 +306,7 @@ END_FUNCTION libp2p_score_rejected
  * the validation. Invalid: an invalid message of the peer.
  */
 LOCAL_FUNCTION libp2p_score_duplicate
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     ldr     w21, [x20, #SN_TOPIC]
@@ -316,8 +328,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
 2:  cmp     x9, #SS_VALID
     b.ne    3f
     mov     x0, x21
-    bl      libp2p_params
-    cbz     x0, 9f
+    TOPIC_PARAMS 96, 9f
     ldr     x9, [x28, #SC_NOW]
     ldr     x10, [x20, #SN_VALIDATED]
     sub     x9, x9, x10
@@ -334,7 +345,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
     mov     x0, x19
     mov     x1, x21
     bl      libp2p_score_invalid
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_duplicate
 
 /*
@@ -346,8 +357,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     mov     x19, x0
     mov     x20, x1
     mov     x0, x1
-    bl      libp2p_params
-    cbz     x0, 9f
+    TOPIC_PARAMS 96, 9f
     mov     x21, x0
     mov     x0, x19
     mov     x1, x20
@@ -409,8 +419,7 @@ LOCAL_FUNCTION libp2p_score_decay
     cmp     x21, x9
     b.hs    3f
     mov     x0, x21
-    bl      libp2p_params
-    cbz     x0, 21f
+    TOPIC_PARAMS 128, 21f
     mov     x22, x0
     mov     x0, x20
     mov     x1, x21
