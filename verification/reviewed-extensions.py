@@ -209,6 +209,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             archive = ("f6b5cd768050f467ca0af7395e9c3f650e9d99b0" if leaf == "Zero"
                        else "ce88657b32f510d3e356026f76d4a1788280050c")
             unchanged(repo, archive, revision, [relocated])
+        elif leaf == "ByteEquality" and (repo / "lean/Reference/Peer.lean").is_file():
+            relocated = "verification/byte-equality/check.py"
+            unchanged(repo, "84424cae004187130cd5bfc5cea9cdec02a676b8", revision, [relocated])
         elif leaf in ("WakeAt", "Room", "ByteEquality", "Zero") and (
                 repo / "lean/Reference/ConnLive.lean").is_file():
             # ConnLive moves only the drain edges and adds a disjoint proof closure.
