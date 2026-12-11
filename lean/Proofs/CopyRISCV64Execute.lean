@@ -8,15 +8,12 @@ open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
 theorem alignmentMask_zero {src dst : Word} (h : alignmentMask src dst = 0) :
     src.toNat % 8 = 0 ∧ dst.toNat % 8 = 0 := by
-  have h' : alignmentMask src dst = 0#64 := h
-  change BitVec.and (BitVec.or src dst) 7#64 = 0#64 at h'
-  clear h
-  have rem : src % 8#64 = 0#64 ∧ dst % 8#64 = 0#64 := by bv_decide
-  constructor
-  · have eq := congrArg BitVec.toNat rem.1
-    exact eq
-  · have eq := congrArg BitVec.toNat rem.2
-    exact eq
+  have masked := congrArg BitVec.toNat h
+  simp only [alignmentMask, BitVec.toNat_and, BitVec.toNat_or] at masked
+  change (src.toNat ||| dst.toNat) &&& (2^3-1) = 0 at masked
+  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.or_mod_two_pow] at masked
+  rw [← Nat.le_zero, ← Nat.le_zero]
+  exact ⟨masked ▸ Nat.left_le_or, masked ▸ Nat.right_le_or⟩
 
 def wide (src dst : Word) : Bool := decide (alignmentMask src dst = 0)
 
