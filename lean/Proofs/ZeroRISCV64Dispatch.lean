@@ -6,11 +6,6 @@ open LeanRV64D LeanRV64D.Functions
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (GPR Word)
 
-def wide (offset : Word) : Bool := decide (offset &&& 7#64 = 0#64)
-
-def dispatchSites (offset : Word) : List Index :=
-  [6, 7, 8] ++ if wide offset then [9] else []
-
 set_option maxHeartbeats 1200000 in
 theorem Frame.dispatch {p : Placement} {base dst : Address} {s t : Machine}
     {inputs : List Region} {output : Region} (frame : Frame p output s t)

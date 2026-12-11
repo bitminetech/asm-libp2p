@@ -7,8 +7,8 @@ namespace Libp2p.Zero.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-open Libp2p.Copy.RISCV64 (DataAccess Event UserRAM Word GPR)
-open Libp2p.VarintPut.RISCV64 (OrdinaryWordWrite OrdinaryByteWrite patchByte)
+open Libp2p.Copy.RISCV64 (DataAccess Event UserRAM Word GPR applyPeers)
+open Libp2p.VarintPut.RISCV64 (OrdinaryWordWrite OrdinaryByteWrite patchByte patchWord)
 
 inductive FirstReturn (base target : Address) : List Index → Machine → Machine → Prop where
   | stop {s : Machine} (returned : s.regs.get? .PC = some target) : FirstReturn base target [] s s
@@ -117,5 +117,96 @@ def linearState (base : Address) (i : Index) (dst : GPR) (v : Word) (s : Machine
 
 def branchState (base : Address) (i target : Index) (s : Machine) : Machine :=
   put (put (staged base i s) .nextPC (sitePC base target)) .PC (sitePC base target)
+
+def DescriptorReads (inputs : List Region) (job : Address) : Prop :=
+  ∀ offset : BitVec 12, offset ∈ [0, 8, 16] →
+    let a := job + sign_extend (m := 64) offset
+    (∃ r ∈ inputs, Span r a 8) ∧ a.toNat % 8 = 0
+
+def descriptorWord (p : Placement) (s : Machine) (job : Address) (offset : BitVec 12) : Word :=
+  extend_value false (mappedBytes (p.view s) (job + sign_extend (m := 64) offset) 8)
+
+def descriptorAccess (job : Address) (offset : BitVec 12) : DataAccess :=
+  ⟨job + sign_extend (m := 64) offset, 8, false⟩
+
+def readJob (p : Placement) (s : Machine) (job : Address) : WordJob :=
+  ⟨descriptorWord p s job 0, descriptorWord p s job 8, descriptorWord p s job 16⟩
+
+def validationTrace (j : WordJob) : List Index :=
+  [0, 1, 2] ++ if j.extent.toNat < j.offset.toNat then [] else [3, 4, 5]
+
+def validationAccess (j : WordJob) (job : Address) : List DataAccess :=
+  ([0, 8] ++ if j.extent.toNat < j.offset.toNat then [] else [16]).map (descriptorAccess job)
+
+def width (wide : Bool) : Nat := if wide then 8 else 1
+
+def head (wide : Bool) : Index := if wide then 10 else 15
+
+def iteration (wide : Bool) : List Index :=
+  if wide then [10, 11, 12, 13, 14] else [15, 16, 17, 18, 19]
+
+def storeState (p : Placement) (base dst : Address) (wide : Bool) (s : Machine) : Machine :=
+  if wide then
+    put (patchWord (staged base 11 s) (p.physical dst) 0) .PC (sequentialTarget base 11)
+  else
+    put (patchByte (staged base 16 s) (p.physical dst) 0) .PC (sequentialTarget base 16)
+
+def storeMem (p : Placement) (wide : Bool) (dst : Address) (s : Machine) : Machine :=
+  if wide then patchWord s (p.physical dst) 0 else patchByte s (p.physical dst) 0
+
+def writes (wide : Bool) : Nat → Address → List DataAccess
+  | 0, _ => []
+  | n + 1, dst => ⟨dst, width wide, true⟩ ::
+      writes wide n (dst + BitVec.ofNat 64 (width wide))
+
+def storeMany (p : Placement) (wide : Bool) : Nat → Address → Machine → Machine
+  | 0, _, s => s
+  | n + 1, dst, s =>
+    storeMany p wide n (dst + BitVec.ofNat 64 (width wide)) (storeMem p wide dst s)
+
+def Writable (wide : Bool) (output : Region) (dst : Address) (n : Nat) : Prop :=
+  ∀ k < n, let p := dst + BitVec.ofNat 64 (width wide * k)
+    Span output p (width wide) ∧ (wide = true → p.toNat % 8 = 0)
+
+def wide (offset : Word) : Bool := decide (offset &&& 7#64 = 0#64)
+
+def dispatchSites (offset : Word) : List Index :=
+  [6, 7, 8] ++ if wide offset then [9] else []
+
+def payloadSites (useWords : Bool) (n : Nat) : List Index :=
+  let words := if useWords then n / 8 else 0
+  (List.replicate words (iteration true)).flatten ++
+    (if useWords then [10] else []) ++
+    (List.replicate (n - words * 8) (iteration false)).flatten ++ [15]
+
+def payloadWrites (useWords : Bool) (n : Nat) (dst : Address) : List DataAccess :=
+  let words := if useWords then n / 8 else 0
+  writes true words dst ++ writes false (n - words * 8) (dst + BitVec.ofNat 64 (8 * words))
+
+def payloadMem (p : Placement) (useWords : Bool) (n : Nat) (dst : Address) (t : Machine) : Machine :=
+  let words := if useWords then n / 8 else 0
+  storeMany p false (n - words * 8) (dst + BitVec.ofNat 64 (8 * words)) (storeMany p true words dst t)
+
+def callSites (j : WordJob) : List Index :=
+  validationTrace j ++ if valid j then dispatchSites j.offset ++ payloadSites (wide j.offset) j.count.toNat ++ [20,21]
+    else [22,23]
+
+def callAccess (j : WordJob) (job dst : Address) : List DataAccess :=
+  validationAccess j job ++ if valid j then payloadWrites (wide j.offset) j.count.toNat (dst + j.offset) else []
+
+def resultMemory (p : Placement) (s : Machine) (dst : Address) (j : WordJob) : Machine :=
+  if valid j then payloadMem p (wide j.offset) j.count.toNat (dst + j.offset) s else s
+
+inductive Scheduled (base target : Address) :
+    List (List Peer) → List Index → List Event → Machine → Machine → Prop where
+  | done {s : Machine} (group : List Peer) :
+    (applyPeers s group).regs.get? .PC = some target →
+    Scheduled base target [group] [] [] s (applyPeers s group)
+  | step {i : Index} {indices : List Index} {event : Event} {events : List Event}
+      {s t u : Machine} {group : List Peer} {groups : List (List Peer)} :
+    sitePC base i ≠ target → Fetched base i (applyPeers s group) t →
+    observation base i (applyPeers s group) = event →
+    Scheduled base target groups indices events t u →
+    Scheduled base target (group :: groups) (i :: indices) (event :: events) s u
 
 end Libp2p.Zero.RISCV64

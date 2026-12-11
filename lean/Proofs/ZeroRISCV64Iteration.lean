@@ -7,22 +7,6 @@ open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (GPR Word)
 open Libp2p.VarintPut.RISCV64 (patchWord patchByte)
 
-def width (wide : Bool) : Nat := if wide then 8 else 1
-
-def head (wide : Bool) : Index := if wide then 10 else 15
-
-def iteration (wide : Bool) : List Index :=
-  if wide then [10, 11, 12, 13, 14] else [15, 16, 17, 18, 19]
-
-def storeState (p : Placement) (base dst : Address) (wide : Bool) (s : Machine) : Machine :=
-  if wide then
-    put (patchWord (staged base 11 s) (p.physical dst) 0) .PC (sequentialTarget base 11)
-  else
-    put (patchByte (staged base 16 s) (p.physical dst) 0) .PC (sequentialTarget base 16)
-
-def storeMem (p : Placement) (wide : Bool) (dst : Address) (s : Machine) : Machine :=
-  if wide then patchWord s (p.physical dst) 0 else patchByte s (p.physical dst) 0
-
 theorem nextSite {base : Address} {i j : Index} (offset :
     (siteAt i).offset + (siteAt i).encoding.width = (siteAt j).offset) :
     sequentialTarget base i = sitePC base j := by

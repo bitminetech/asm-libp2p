@@ -7,20 +7,6 @@ open LeanRV64D LeanRV64D.Functions
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (GPR Word DataAccess)
 
-def writes (wide : Bool) : Nat → Address → List DataAccess
-  | 0, _ => []
-  | n + 1, dst => ⟨dst, width wide, true⟩ ::
-      writes wide n (dst + BitVec.ofNat 64 (width wide))
-
-def storeMany (p : Placement) (wide : Bool) : Nat → Address → Machine → Machine
-  | 0, _, s => s
-  | n + 1, dst, s =>
-    storeMany p wide n (dst + BitVec.ofNat 64 (width wide)) (storeMem p wide dst s)
-
-def Writable (wide : Bool) (output : Region) (dst : Address) (n : Nat) : Prop :=
-  ∀ k < n, let p := dst + BitVec.ofNat 64 (width wide * k)
-    Span output p (width wide) ∧ (wide = true → p.toNat % 8 = 0)
-
 theorem storeMany_mem (p : Placement) (wide : Bool) (n : Nat) (dst : Address)
     {s t : Machine} (same : s.mem = t.mem) :
     (storeMany p wide n dst s).mem = (storeMany p wide n dst t).mem := by

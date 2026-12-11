@@ -6,20 +6,6 @@ open LeanRV64D LeanRV64D.Functions
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (GPR Word DataAccess)
 
-def payloadSites (useWords : Bool) (n : Nat) : List Index :=
-  let words := if useWords then n / 8 else 0
-  (List.replicate words (iteration true)).flatten ++
-    (if useWords then [10] else []) ++
-    (List.replicate (n - words * 8) (iteration false)).flatten ++ [15]
-
-def payloadWrites (useWords : Bool) (n : Nat) (dst : Address) : List DataAccess :=
-  let words := if useWords then n / 8 else 0
-  writes true words dst ++ writes false (n - words * 8) (dst + BitVec.ofNat 64 (8 * words))
-
-def payloadMem (p : Placement) (useWords : Bool) (n : Nat) (dst : Address) (t : Machine) : Machine :=
-  let words := if useWords then n / 8 else 0
-  storeMany p false (n - words * 8) (dst + BitVec.ofNat 64 (8 * words)) (storeMany p true words dst t)
-
 theorem finishBytes {p : Placement} {base dst : Address} {s t : Machine}
     {inputs : List Region} {output : Region} (frame : Frame p output s t)
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)

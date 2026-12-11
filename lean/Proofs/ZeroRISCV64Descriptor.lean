@@ -6,26 +6,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (GPR Word DataAccess)
 
-def DescriptorReads (inputs : List Region) (job : Address) : Prop :=
-  ∀ offset : BitVec 12, offset ∈ [0, 8, 16] →
-    let a := job + sign_extend (m := 64) offset
-    (∃ r ∈ inputs, Span r a 8) ∧ a.toNat % 8 = 0
-
-def descriptorWord (p : Placement) (s : Machine) (job : Address) (offset : BitVec 12) : Word :=
-  extend_value false (mappedBytes (p.view s) (job + sign_extend (m := 64) offset) 8)
-
-def descriptorAccess (job : Address) (offset : BitVec 12) : DataAccess :=
-  ⟨job + sign_extend (m := 64) offset, 8, false⟩
-
-def readJob (p : Placement) (s : Machine) (job : Address) : WordJob :=
-  ⟨descriptorWord p s job 0, descriptorWord p s job 8, descriptorWord p s job 16⟩
-
-def validationTrace (j : WordJob) : List Index :=
-  [0, 1, 2] ++ if j.extent.toNat < j.offset.toNat then [] else [3, 4, 5]
-
-def validationAccess (j : WordJob) (job : Address) : List DataAccess :=
-  ([0, 8] ++ if j.extent.toNat < j.offset.toNat then [] else [16]).map (descriptorAccess job)
-
 @[simp] theorem linearGet (base : Address) (i : Index) (r : GPR) (v : Word) (s : Machine) :
     r.get (linearState base i r v s) = some v := by
   simp [linearState, GPR.getPC, GPR.getSet]

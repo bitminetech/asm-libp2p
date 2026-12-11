@@ -7,16 +7,6 @@ open LeanRV64D LeanRV64D.Functions
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (GPR Word DataAccess)
 
-def callSites (j : WordJob) : List Index :=
-  validationTrace j ++ if valid j then dispatchSites j.offset ++ payloadSites (wide j.offset) j.count.toNat ++ [20,21]
-    else [22,23]
-
-def callAccess (j : WordJob) (job dst : Address) : List DataAccess :=
-  validationAccess j job ++ if valid j then payloadWrites (wide j.offset) j.count.toNat (dst + j.offset) else []
-
-def resultMemory (p : Placement) (s : Machine) (dst : Address) (j : WordJob) : Machine :=
-  if valid j then payloadMem p (wide j.offset) j.count.toNat (dst + j.offset) s else s
-
 theorem entryWordRoom {dst : Address} {j : WordJob} {output : Region}
     (span : Span output (dst + j.offset) j.count.toNat)
     (align : dst.toNat % 8 = 0) (alignedOffset : wide j.offset = true) :
