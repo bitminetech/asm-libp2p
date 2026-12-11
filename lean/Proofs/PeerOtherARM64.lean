@@ -6,9 +6,13 @@ set_option maxRecDepth 4096
 set_option linter.unusedSimpArgs false
 open Libp2p.VarintLength.ARM64 (ambient write64_outside)
 
+def Contains (start : Word) (length : Nat) (p : Word) : Prop :=
+  ∃ i : Fin length, p = start + BitVec.ofNat 64 i.val
+
 structure CallBoundary (base : Word) (s : State) (extent table excluded : Nat)
     (entries : List Entry) : Prop where
   code : HasImage base s.mem
+  codeExtent : base.toNat + 84 ≤ 2^64
   start : s.pc = base
   running : s.status = .Running
   layout : Geometry (s.readReg64 .x0).toNat extent table entries.length
@@ -25,6 +29,18 @@ structure CallBoundary (base : Word) (s : State) (extent table excluded : Nat)
   separateCode : ∀ (i : Fin 21) (j : Fin 4) (k : Fin 8),
     base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
       s.readReg64 .x2 + BitVec.ofNat 64 k.val
+  resultOutsideState : ∀ k : Fin 8, ¬ Contains (s.readReg64 .x0) extent
+    (s.readReg64 .x2 + BitVec.ofNat 64 k.val)
+  resultOutsideQuery : ∀ k : Fin 8, ¬ Contains (s.readReg64 .x1) 16
+    (s.readReg64 .x2 + BitVec.ofNat 64 k.val)
+  resultOutsideReturn : ∀ k : Fin 8, ¬ Contains (s.readReg64 .lr) 4
+    (s.readReg64 .x2 + BitVec.ofNat 64 k.val)
+  returnOutsideLeaf : ∀ i : Fin 21, s.readReg64 .lr ≠ base + BitVec.ofNat 64 (4 * i.val)
+  returnExecutable : s.mem.canExec (s.readReg64 .lr) 4 = true
+  returnAlignment : (s.readReg64 .lr).toNat % 4 = 0
+  stateAlignment : (s.readReg64 .x0).toNat % 8 = 0
+  queryExtent : (s.readReg64 .x1).toNat + 16 ≤ 2^64
+  resultExtent : (s.readReg64 .x2).toNat + 8 ≤ 2^64
   stackAlignment : s.sp.toNat % 16 = 0
   queryAlignment : (s.readReg64 .x1).toNat % 8 = 0
   resultAlignment : (s.readReg64 .x2).toNat % 8 = 0
@@ -181,14 +197,20 @@ def observePath (s : State) : List Nat → List Observation
   | [] => []
   | i :: rest => (s.pc, accesses s instructions[i]!) :: observePath (stepEffect s i) rest
 
+inductive ObservedStep (base : Word) : State → Observation → State → Prop
+  | retire {s : State} (site : Fin 21)
+      (running : s.status = .Running)
+      (fetch : (program base).fetchMem s.mem s.pc = some instructions[site.val])
+      (grant : permitted s instructions[site.val]) :
+      ObservedStep base s (s.pc, accesses s instructions[site.val])
+        ((program base).evalInst instructions[site.val] s)
+
 inductive ObservedRun (base : Word) : State → List Observation → State → Prop
   | done (s : State) : ObservedRun base s [] s
-  | next {s t : State} {inst : Instr} {rest : List Observation}
-      (running : s.status = .Running)
-      (fetch : (program base).fetchMem s.mem s.pc = some inst)
-      (grant : permitted s inst)
-      (following : ObservedRun base ((program base).evalInst inst s) rest t) :
-      ObservedRun base s ((s.pc, accesses s inst) :: rest) t
+  | next {s u t : State} {event : Observation} {rest : List Observation}
+      (current : ObservedStep base s event u)
+      (following : ObservedRun base u rest t) :
+      ObservedRun base s (event :: rest) t
 
 theorem Located.observed {base : Word} {s : State} {path : List Nat}
     (located : Located base s path) : ObservedRun base s (observePath s path) (roll s path) := by
@@ -202,7 +224,8 @@ theorem Located.observed {base : Word} {s : State} {path : List Nat}
     have effect := effect grant
     simp only [roll, observePath, getElem!_pos instructions i bound]
     rw [← effect]
-    exact .next running (by simpa only [pc] using fetch) grant (by rw [effect]; exact ih next)
+    exact .next (.retire ⟨i, bound⟩ running (by simpa only [pc] using fetch) grant)
+      (by rw [effect]; exact ih next)
 
 theorem observed_call {base : Word} {s : State} {extent table excluded : Nat} {entries : List Entry}
     (entry : CallBoundary base s extent table excluded entries) :
