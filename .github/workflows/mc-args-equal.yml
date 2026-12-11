@@ -79,8 +79,10 @@ jobs:
           for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do
             runner=runner
             vector=mc-args-test
-            [[ "$target" != windows-* ]] || runner=runner
-            vector=mc-args-test.exe
+            if [[ "$target" == windows-* ]]; then
+              runner=runner.exe
+              vector=mc-args-test.exe
+            fi
             docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
               --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
               -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
