@@ -168,6 +168,8 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("ActionShrink", "f1b3d2cdf35a1ded1b9eb6bfda5af7fb2dc21f4f",
+         "3b7c0a8da3c7cd81b30c442b0218c6dca979cd4c"),
         ("McArgs", "3412b500ae51391be26eda1007011a8f7c33903a",
          "38fc95857de11681fdfbe641998bb69cb5197536"),
         ("SeenArgsKeep", "e8f7c9d4e8f257b7967ed0b34cf3f848180bf584",
