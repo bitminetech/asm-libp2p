@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Check an isolated QRoom provider against the pinned ByteList execution model."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import stat
+import subprocess
+import tempfile
+
+HERE = Path("verification/qroom")
+AUDIT = Path("tests/verification/lean")
+SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tests/verification/check-yamux-pinned.py"))
+BASE_EXPECTED = "fd9f397b29995e3b43ba5756b5340b56aa7f1fb5"
+BASE_CANDIDATE = "c28c7059a7bb504bc6fcdc35d898d139d8ee7bdd"
+PROVIDER = "lean/Proofs/QRoom.lean"
+ISAS = ("ARM64", "X86_64", "RISCV64")
+IMPORTS = """import Lean
+open Lean
+def main : IO Unit := do
+  initSearchPath (← findSysroot)
+  let env ← importModules #[{module := `Requirements.QRoom}] {} (loadExts := false)
+  let forbidden := ["Proofs.QRoom", "Proofs.ListOutbound", "Proofs.PeerOther"]
+  for module in env.header.moduleNames do
+    if forbidden.any (fun prefix => module.toString.startsWith prefix) then
+      throw (IO.userError s!"candidate provider in expected requirements: {module}")
+  IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
+"""
+
+
+def output(command, **kwargs):
+    return subprocess.check_output(command, text=True, **kwargs).strip()
+
+
+def run(command, **kwargs):
+    subprocess.run(command, check=True, **kwargs)
+
+
+def validate(args):
+    git = SHARED["git"]
+    for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
+        SHARED["check_revision"](repo, revision)
+        if git(repo, "status", "--porcelain", "--untracked-files=all"):
+            raise SystemExit(f"{repo}: expected clean checkout")
+    if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+        raise SystemExit("the expected checkout must be separate")
+    if Path(__file__).resolve() != args.trusted / HERE / "check.py":
+        raise SystemExit("run this verifier from the reviewed checkout")
+    if git(args.trusted, "ls-tree", args.revision, PROVIDER):
+        raise SystemExit("candidate provider exists in the reviewed tree")
+    prior = git(args.candidate, "diff", "--name-only", "--diff-filter=A", BASE_EXPECTED,
+                BASE_CANDIDATE, "--", ":(glob)lean/Proofs/PeerOther*.lean",
+                ":(glob)lean/Proofs/ListOutbound*.lean").splitlines()
+    if len(prior) != 46:
+        raise SystemExit("unexpected earlier provider set")
+    run(["git", "-C", str(args.candidate), "diff", "--exit-code", BASE_CANDIDATE,
+         args.commit, "--", *prior])
+    excludes = [f":(exclude){p}" for p in [PROVIDER, *prior]]
+    run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
+         args.commit, "--", ".", *excludes])
+
+
+def check(args, root):
+    validate(args)
+    lean = Path(shutil.which("lean")).resolve()
+    if ((args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1" or
+            not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,")):
+        raise SystemExit("unexpected Lean toolchain")
+    run(["lake", "build", "Requirements.QRoom", *(f"Proofs.ShellRoom{i}Equal" for i in ISAS)],
+        cwd=args.trusted)
+    trusted_path = output(["lake", "env", "printenv", "LEAN_PATH"], cwd=args.trusted)
+    for folder in trusted_path.split(os.pathsep):
+        if (Path(folder) / "Proofs/QRoom.olean").exists():
+            raise SystemExit("candidate artifact exists in expected search path")
+    image = output(args.docker + ["build", "--quiet", str(args.trusted / "platform/linux")]).splitlines()[-1]
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise SystemExit("invalid verifier container identity")
+
+    source = root / "source"
+    (source / "Proofs").mkdir(parents=True)
+    provider = source / "Proofs/QRoom.lean"
+    provider.write_bytes(subprocess.check_output(
+        ["git", "-C", str(args.candidate), "show", f"{args.commit}:{PROVIDER}"]))
+    expected_imports = source / "CheckExpectedImports.lean"
+    expected_imports.write_text(IMPORTS)
+    overlay = root / "overlay"
+    proof_dir = overlay / "Proofs"
+    trusted_proofs = args.trusted / ".lake/build/lib/lean/Proofs"
+    shutil.copytree(trusted_proofs, proof_dir)
+    emitted = root / "emitted"
+    emitted.mkdir()
+
+    def sandbox(path, writable=False):
+        command = args.docker + [
+            "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=1777",
+            "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges", "-w", str(root),
+            "-v", f"{root}:{root}:ro", "-v", f"{args.trusted}:{args.trusted}:ro",
+            "-v", f"{lean.parent.parent}:{lean.parent.parent}:ro",
+        ]
+        if writable:
+            command += ["-v", f"{emitted}:{emitted}:rw"]
+        return command + [image, "env", f"LEAN_PATH={path}", f"PATH={lean.parent}:/usr/bin:/bin",
+                          str(lean), "--tstack=400000"]
+
+    expected = sandbox(trusted_path)
+    run(expected + ["--run", str(expected_imports)])
+    model = output(expected + ["--run", str(args.trusted / HERE / "ExportImage.lean")])
+    args.export.write_text(json.dumps(json.loads(model), sort_keys=True) + "\n")
+
+    artifact = emitted / "QRoom.olean"
+    run(sandbox(trusted_path, writable=True) + ["-DwarningAsError=true", f"--root={source}",
+                                              "-o", str(artifact), str(provider)])
+    if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
+        raise SystemExit("unexpected proof artifact")
+    shutil.copyfile(artifact, proof_dir / artifact.name)
+    audited = sandbox(f"{overlay}:{trusted_path}")
+    for isa in ISAS:
+        prefix = f"Libp2p.QRoom.{isa}"
+        checked = output(audited + ["--run", str(args.trusted / AUDIT / "CheckARM64Equal.lean"),
+                                   "Proofs.QRoom", "Requirements.QRoom", f"{prefix}.equal",
+                                   f"{prefix}.requirements", f"Libp2p.ShellRoom.{isa}.equal",
+                                   "Libp2p.QRoom.capacity"])
+        print(next(line for line in checked.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
+        run(audited + ["--run", str(args.trusted / AUDIT / "ReplayPreliminary.lean"),
+                       "Proofs.QRoom", f"{prefix}.equal"])
+    print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--trusted", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--export", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--docker", nargs="+", default=["docker"])
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="qroom-") as root:
+        check(args, Path(root))
+
+
+if __name__ == "__main__":
+    main()
