@@ -261,3 +261,52 @@ theorem machineForwardSafe_exact (src dst count : Word) :
     omega
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+theorem wordPlan_exact (job : WordJob) (source state : Word) :
+    wordPlan job source state =
+      match resolve job.toJob source.toNat state.toNat with
+      | none => (failureStatus job.toJob, none)
+      | some r => (0, some (BitVec.ofNat 64 r.source, BitVec.ofNat 64 r.destination, BitVec.ofNat 64 r.count)) := by
+  have mz : job.mode = 0 ↔ job.mode.toNat = 0 := by
+    rw [← BitVec.toNat_inj]; rfl
+  have mo : job.mode = 1 ↔ job.mode.toNat = 1 := by
+    rw [← BitVec.toNat_inj]; rfl
+  have sz : job.sourceExtent = 0 ↔ job.sourceExtent.toNat = 0 := by
+    rw [← BitVec.toNat_inj]; rfl
+  have safe : machineForwardSafe job.sourceOffset job.destinationOffset job.count = true ↔
+      ForwardSafe job.sourceOffset.toNat job.destinationOffset.toNat job.count.toNat := by
+    simp [machineForwardSafe_exact, ForwardSafe]
+  by_cases dst : withinExtent job.destinationOffset.toNat job.count.toNat job.stateExtent.toNat = true
+  · by_cases mode : job.mode = 0
+    · by_cases src : withinExtent job.sourceOffset.toNat job.count.toNat job.sourceExtent.toNat = true <;>
+        simp [wordPlan, resolve, failureStatus, validMode, WordJob.toJob, machineRoom_exact,
+          mode, dst, src, BitVec.ofNat_add]
+    · have notZero := (not_congr mz).mp mode
+      by_cases valid : job.mode.toNat = 1 ∧ job.sourceExtent.toNat = 0 ∧
+          ForwardSafe job.sourceOffset.toNat job.destinationOffset.toNat job.count.toNat
+      · obtain ⟨one, empty, order⟩ := valid
+        by_cases src : withinExtent job.sourceOffset.toNat job.count.toNat job.stateExtent.toNat = true <;>
+          simp [wordPlan, resolve, failureStatus, validMode, WordJob.toJob, machineRoom_exact,
+            dst, mo.mpr one, sz.mpr empty,
+            show _ from order, safe.mpr order, src, BitVec.ofNat_add]
+      · have invalid : job.mode ≠ 1 ∨ job.sourceExtent ≠ 0 ∨
+            (!machineForwardSafe job.sourceOffset job.destinationOffset job.count) = true := by
+          by_cases one : job.mode = 1
+          · by_cases empty : job.sourceExtent = 0
+            · have unordered : ¬ForwardSafe job.sourceOffset.toNat job.destinationOffset.toNat job.count.toNat :=
+                fun order => valid ⟨mo.mp one, sz.mp empty, order⟩
+              exact Or.inr (Or.inr (by simpa using (not_congr safe).mpr unordered))
+            · exact Or.inr (Or.inl empty)
+          · exact Or.inl one
+        have rejected : job.mode ≠ 0#64 := mode
+        have invalidMode : job.mode ≠ 1#64 ∨ job.sourceExtent ≠ 0#64 ∨
+            machineForwardSafe job.sourceOffset job.destinationOffset job.count = false := by
+          simpa using invalid
+        simp [wordPlan, resolve, failureStatus, validMode, WordJob.toJob, machineRoom_exact,
+          notZero, dst, show ¬(_ ∧ _ ∧ _) from valid]
+        rw [if_neg rejected, if_pos invalidMode]
+  · simp [wordPlan, resolve, failureStatus, WordJob.toJob, machineRoom_exact, dst]
+
+end Libp2p.Copy

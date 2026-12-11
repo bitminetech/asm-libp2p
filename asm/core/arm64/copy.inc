@@ -44,7 +44,7 @@
     ret
 8:  mov     x0, #1
     ret
-9:  mov     x0, #6
+9:  mov     x0, #LIBP2P_INVALID_CONFIG
     ret
 .endm
 

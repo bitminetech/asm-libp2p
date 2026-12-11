@@ -54,3 +54,32 @@ def machineForwardSafe (sourceOffset destinationOffset count : Word) : Bool :=
     decide (count.toNat ≤ (destinationOffset - sourceOffset).toNat)
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+structure WordJob where
+  mode : Word
+  sourceExtent : Word
+  stateExtent : Word
+  sourceOffset : Word
+  destinationOffset : Word
+  count : Word
+
+def WordJob.toJob (job : WordJob) : Job :=
+  ⟨job.mode.toNat, job.sourceExtent.toNat, job.stateExtent.toNat,
+    job.sourceOffset.toNat, job.destinationOffset.toNat, job.count.toNat⟩
+
+/-- Branch order shared by the three instruction streams. -/
+def wordPlan (job : WordJob) (source state : Word) : Nat × Option (Word × Word × Word) :=
+  if !machineRoom job.destinationOffset job.count job.stateExtent then (1, none)
+  else if job.mode = 0 then
+    if machineRoom job.sourceOffset job.count job.sourceExtent then
+      (0, some (source + job.sourceOffset, state + job.destinationOffset, job.count))
+    else (1, none)
+  else if job.mode ≠ 1 ∨ job.sourceExtent ≠ 0 ∨
+      !machineForwardSafe job.sourceOffset job.destinationOffset job.count then (2, none)
+  else if machineRoom job.sourceOffset job.count job.stateExtent then
+    (0, some (state + job.sourceOffset, state + job.destinationOffset, job.count))
+  else (1, none)
+
+end Libp2p.Copy

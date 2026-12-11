@@ -57,7 +57,7 @@ def resolve (job : Job) (source state : Nat) : Option Range := do
 
 def failureStatus (job : Job) : Nat :=
   if !withinExtent job.destinationOffset job.count job.stateExtent then 1
-  else if !validMode job then 6
+  else if !validMode job then 2
   else 1
 
 def runJob (memory : Memory) (job : Job) (source state : Nat) : Nat × Memory :=

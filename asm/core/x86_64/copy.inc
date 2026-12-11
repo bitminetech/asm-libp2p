@@ -52,7 +52,7 @@
     ret
 8:  mov     $(1), %eax
     ret
-9:  mov     $(6), %eax
+9:  mov     $(LIBP2P_INVALID_CONFIG), %eax
     ret
 .endm
 

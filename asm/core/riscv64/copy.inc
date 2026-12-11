@@ -45,7 +45,7 @@
     ret
 8:  li      a0, 1
     ret
-9:  li      a0, 6
+9:  li      a0, LIBP2P_INVALID_CONFIG
     ret
 .endm
 

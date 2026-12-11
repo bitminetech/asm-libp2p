@@ -51,7 +51,7 @@ int main(void) {
             for (uint64_t count = 0; count != 34; ++count) {
                 const struct copy_job external = {0, 64, 64, src, dst, count};
                 const struct copy_job same = {1, 0, 64, src, dst, count};
-                const uint64_t status = dst <= src || src + count <= dst ? 0 : 6;
+                const uint64_t status = dst <= src || src + count <= dst ? 0 : 2;
                 if (check(external, 0) || check(same, status)) {
                     return 1;
                 }
@@ -74,9 +74,9 @@ int main(void) {
         {{0, 64, 64, 0, 0, UINT64_MAX}, 1},
         {{0, 64, 64, UINT64_MAX, 0, 0}, 1},
         {{1, 0, 64, 64, 0, 1}, 1},
-        {{1, 1, 64, 0, 0, 1}, 6},
-        {{2, 64, 64, 0, 0, 1}, 6},
-        {{UINT64_MAX, 64, 64, 0, 0, 1}, 6},
+        {{1, 1, 64, 0, 0, 1}, 2},
+        {{2, 64, 64, 0, 0, 1}, 2},
+        {{UINT64_MAX, 64, 64, 0, 0, 1}, 2},
     };
     for (unsigned i = 0; i < sizeof boundary / sizeof boundary[0]; ++i) {
         if (check(boundary[i].job, boundary[i].status)) {
