@@ -68,10 +68,21 @@ CALLERS = {
 }
 
 
+# Peer migrates first in these handlers. The adjacent portable lookup
+# sequences and the lifetime of their reused slots are checked independently.
+PEER_MIGRATED_EDGES = {
+    "x86_64": {"libp2p_on_partial_send": (124,), "libp2p_on_partial_score": (89,)},
+    "arm64": {"libp2p_on_partial_send": (120,), "libp2p_on_partial_score": (96,)},
+    "riscv64": {"libp2p_on_partial_send": (86,), "libp2p_on_partial_score": (64,)},
+}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
+        if (ROOT / "lean/Reference/Peer.lean").is_file():
+            edges = PEER_MIGRATED_EDGES[isa].get(owner, edges)
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 16 > extent:

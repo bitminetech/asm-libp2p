@@ -1236,18 +1236,22 @@ Finds the connected peer of a handle.
 ### Signature
 
 ```
-libp2p_peer(handle) -> peer
+libp2p_peer(state, handle, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: a handle ([`Handle`](#type-handle)) |
+| `state` | input | Pointer to the initialized, aligned [State](#type-state) allocation |
+| `handle` | input | Pointer to a separate aligned little-endian u64 [Handle](#type-handle) |
+| `offset` | output | Pointer to a separate aligned little-endian u64 |
 
 ### Function does
 
-- Gives the [`Peer`](connections.md#type-peer) slot of the handle when the peer is connected, else 0.
+- Writes the offset in State of the indexed [Peer](connections.md#type-peer) with the requested generation and connected state.
+- Writes zero when the index is out of bounds, the generation differs, or the slot is free or disconnected.
+- Returns status zero and preserves State and the input word.
 
 ### Function never
 
@@ -1255,14 +1259,14 @@ libp2p_peer(handle) -> peer
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Uses 88 bytes of local stack on x86-64, plus two eight-byte return addresses, 80 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_peer`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `handle`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state, handle, offset`.
 
 ## Function `libp2p_handle`
 
