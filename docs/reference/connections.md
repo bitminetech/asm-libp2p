@@ -274,18 +274,25 @@ Gives the handle of a connection slot.
 ### Signature
 
 ```
-libp2p_conn_handle(conn) -> handle
+libp2p_conn_handle(state, input, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | [`Connection`](connections.md#type-connection) slot |
+| `state` | input | Mapped [State](node.md#type-state) containing the initialized connection table |
+| `input` | input | Address of an aligned little-endian u64 containing the selected connection's byte offset from State |
+| `output` | output | Address of a separate aligned little-endian u64 for the packed handle |
+
+The caller supplies an existing record from a validated connection table. The
+input and output words and the call frame are disjoint from State and each
+other.
 
 ### Function does
 
 - Gives the index and generation of the slot as a [`Handle`](node.md#type-handle).
+- Returns `LIBP2P_OK` (zero).
 
 ### Function never
 
@@ -293,14 +300,16 @@ libp2p_conn_handle(conn) -> handle
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Peak stack use: 72 bytes on x86-64, including both return addresses, 48 bytes on ARM64 and 32 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_conn_handle`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the handle, not a status.
-- Argument order: `conn`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `input`, `output`.
+
+See the [connection handle model](../models/conn-handle.md).
 
 ## Function `libp2p_conn_free`
 

@@ -798,9 +798,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     bl      libp2p_qevent
     cbz     x0, 7f
     mov     x21, x0
-    mov     x0, x19
-    bl      libp2p_conn_handle
-    str     x0, [x21, #QUIC_EV_TAG]
+    CONN_HANDLE x19, x21, QUIC_EV_TAG, 128
     ldr     x9, [x19, #C_QSOCK]
     str     x9, [x21, #QUIC_EV_DIAL_SOCKET]
     add     x0, x21, #QUIC_EV_DIAL_ADDR

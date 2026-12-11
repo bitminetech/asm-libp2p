@@ -1109,9 +1109,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     j       3b
 7:  beqz    s4, 8f
     sd      s4, LIBP2P_ACT_SEND_COUNT(s2)
-    mv      a0, s1
-    call    libp2p_conn_handle
-    sd      a0, LIBP2P_ACT_CONN(s2)
+    CONN_HANDLE s1, s2, LIBP2P_ACT_CONN, 112
     addi    a1, s4, (LIBP2P_ACT_SEND_DATA + 7)
     andi    a1, a1, -8
     mv      a0, s2

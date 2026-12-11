@@ -1087,9 +1087,7 @@ LOCAL_FUNCTION libp2p_drain_conn
 7:  test    %r13, %r13
     jz      8f
     mov     %r13, LIBP2P_ACT_SEND_COUNT(%rbp)
-    mov     %rbx, %rdi
-    call    libp2p_conn_handle
-    mov     %rax, LIBP2P_ACT_CONN(%rbp)
+    CONN_HANDLE %rbx, %rbp, LIBP2P_ACT_CONN, 40
     lea     (LIBP2P_ACT_SEND_DATA + 7)(%r13), %rsi
     and     $-8, %rsi
     mov     %rbp, %rdi

@@ -1046,9 +1046,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     b       3b
 7:  cbz     x22, 8f
     str     x22, [x20, #LIBP2P_ACT_SEND_COUNT]
-    mov     x0, x19
-    bl      libp2p_conn_handle
-    str     x0, [x20, #LIBP2P_ACT_CONN]
+    CONN_HANDLE x19, x20, LIBP2P_ACT_CONN, 96
     add     x1, x22, #(LIBP2P_ACT_SEND_DATA + 7)
     and     x1, x1, #~7
     mov     x0, x20

@@ -179,12 +179,41 @@ LOCAL_FUNCTION libp2p_conn_new
 9:  LEAVE   0
 END_FUNCTION libp2p_conn_new
 
-/* libp2p_conn_handle(conn) -> its handle. */
+/* Pack the handle for an existing State-relative connection record. */
 LOCAL_FUNCTION libp2p_conn_handle
-    ENTER   32
-    HANDLE_LOOKUP ST_CONN_OFF, HANDLE_CONN_SCALE, a0, 112
-    LEAVE   32
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      t0, 0(sp)
+    ld      t0, ST_CONN_OFF(a0)
+    sd      t0, 8(sp)
+    li      t0, HANDLE_CONN_SCALE
+    sd      t0, 16(sp)
+    mv      a1, sp
+    call    libp2p_handle
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_handle
+
+/* The caller reserves its aligned relative-offset input in its frame. */
+.macro CONN_HANDLE slot, output, field, off
+    sub     t0, \slot, s9
+    sd      t0, \off(sp)
+    mv      a0, s9
+    addi    a1, sp, \off
+    addi    a2, sp, (\off + 8)
+    call    libp2p_conn_handle
+    ld      t0, (\off + 8)(sp)
+    sd      t0, \field(\output)
+.endm
 
 /* libp2p_conn_free(conn): the slot becomes free. */
 LOCAL_FUNCTION libp2p_conn_free
@@ -328,7 +357,7 @@ END_FUNCTION libp2p_conn_close
  * asm-quic CLOSE.
  */
 LOCAL_FUNCTION libp2p_conn_send_close
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      t0, C_FLAGS(s1)
     andi    t1, t0, CF_QUIC
@@ -347,17 +376,15 @@ LOCAL_FUNCTION libp2p_conn_send_close
 1:  andi    t0, t0, ~CF_NEED_CLOSE
     sd      t0, C_FLAGS(s1)
     mv      s2, a0
-    mv      a0, s1
-    call    libp2p_conn_handle
-    sd      a0, LIBP2P_ACT_CONN(s2)
-9:  LEAVE   0
+    CONN_HANDLE s1, s2, LIBP2P_ACT_CONN, 112
+9:  LEAVE   16
 END_FUNCTION libp2p_conn_send_close
 
 /* ---------------------------------------------------------------- Shell events */
 
 /* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
 LOCAL_FUNCTION libp2p_on_accepted
-    ENTER   160
+    ENTER   16
     mv      s1, a0
     li      a0, 0
     call    libp2p_conn_new
@@ -383,13 +410,11 @@ LOCAL_FUNCTION libp2p_on_accepted
     beqz    s3, 8f
     ld      t0, LIBP2P_EV_TOKEN(s1)
     sd      t0, LIBP2P_ACT_TOKEN(s3)
-    mv      a0, s2
-    call    libp2p_conn_handle
-    sd      a0, LIBP2P_ACT_ADOPT_CONN(s3)
+    CONN_HANDLE s2, s3, LIBP2P_ACT_ADOPT_CONN, 112
     j       9f
 8:  mv      a0, s2                          # no room: give the slot back
     call    libp2p_conn_free
-9:  LEAVE   160
+9:  LEAVE   16
 END_FUNCTION libp2p_on_accepted
 
 /*
@@ -398,7 +423,7 @@ END_FUNCTION libp2p_on_accepted
  * for QUIC, or DIAL_FAILED when no slot is free.
  */
 LOCAL_FUNCTION libp2p_on_dial
-    ENTER   160
+    ENTER   16
     mv      s1, a0
     ld      a0, LIBP2P_EV_DIAL_TRANSPORT(s1)
     slli    a0, a0, 1
@@ -440,9 +465,7 @@ LOCAL_FUNCTION libp2p_on_dial
     call    libp2p_action
     mv      s3, a0
     beqz    s3, 8f
-    mv      a0, s2
-    call    libp2p_conn_handle
-    sd      a0, LIBP2P_ACT_CONN(s3)
+    CONN_HANDLE s2, s3, LIBP2P_ACT_CONN, 112
     addi    a0, s3, LIBP2P_ACT_DIAL_ADDR
     addi    a1, s2, C_ADDR
     li      a2, LIBP2P_ADDR_SIZE
@@ -450,7 +473,7 @@ LOCAL_FUNCTION libp2p_on_dial
     j       9f
 8:  mv      a0, s2
     call    libp2p_conn_free
-9:  LEAVE   160
+9:  LEAVE   16
 END_FUNCTION libp2p_on_dial
 
 /* libp2p_on_connected(event): the TCP dial worked: propose /noise. */

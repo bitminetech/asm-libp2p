@@ -809,9 +809,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     test    %rax, %rax
     jz      7f
     mov     %rax, %r12
-    mov     %rbx, %rdi
-    call    libp2p_conn_handle
-    mov     %rax, QUIC_EV_TAG(%r12)
+    CONN_HANDLE %rbx, %r12, QUIC_EV_TAG, 72
     mov     C_QSOCK(%rbx), %rax
     mov     %rax, QUIC_EV_DIAL_SOCKET(%r12)
     lea     QUIC_EV_DIAL_ADDR(%r12), %rdi
