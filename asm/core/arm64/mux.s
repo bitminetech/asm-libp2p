@@ -1046,17 +1046,24 @@ LOCAL_FUNCTION libp2p_drain_conn
 7:  cbz     x22, 8f
     str     x22, [x20, #LIBP2P_ACT_SEND_COUNT]
     CONN_HANDLE x19, x20, LIBP2P_ACT_CONN, 96
-    add     x1, x22, #(LIBP2P_ACT_SEND_DATA + 7)
-    and     x1, x1, #~7
-    mov     x0, x20
+    add     x9, x22, #(LIBP2P_ACT_SEND_DATA + 7)
+    and     x9, x9, #~7
+    str     x9, [sp, #96]
+    add     x0, sp, #96
+    mov     x1, x20
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x2, x2, #LIBP2P_BL_COUNT
     bl      libp2p_action_shrink
     ldr     x9, [x19, #C_INFLIGHT]
     add     x9, x9, x22
     str     x9, [x19, #C_INFLIGHT]
     mov     x0, #1
     b       99f
-8:  mov     x0, x20                         /* nothing after all: drop the action */
-    mov     x1, #0
+8:  str     xzr, [sp, #96]                /* nothing after all: drop the action */
+    add     x0, sp, #96
+    mov     x1, x20
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x2, x2, #LIBP2P_BL_COUNT
     bl      libp2p_action_shrink
     mov     x0, #0
 99: LEAVE   176

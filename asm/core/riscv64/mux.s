@@ -1109,17 +1109,24 @@ LOCAL_FUNCTION libp2p_drain_conn
 7:  beqz    s4, 8f
     sd      s4, LIBP2P_ACT_SEND_COUNT(s2)
     CONN_HANDLE s1, s2, LIBP2P_ACT_CONN, 112
-    addi    a1, s4, (LIBP2P_ACT_SEND_DATA + 7)
-    andi    a1, a1, -8
-    mv      a0, s2
+    addi    t0, s4, (LIBP2P_ACT_SEND_DATA + 7)
+    andi    t0, t0, -8
+    sd      t0, FL(sp)
+    addi    a0, sp, FL
+    mv      a1, s2
+    ld      a2, SC_ACTIONS(s10)
+    addi    a2, a2, LIBP2P_BL_COUNT
     call    libp2p_action_shrink
     ld      t0, C_INFLIGHT(s1)
     add     t0, t0, s4
     sd      t0, C_INFLIGHT(s1)
     li      a0, 1
     j       99f
-8:  mv      a0, s2                          # nothing after all: drop the action
-    li      a1, 0
+8:  sd      zero, FL(sp)                   # nothing after all: drop the action
+    addi    a0, sp, FL
+    mv      a1, s2
+    ld      a2, SC_ACTIONS(s10)
+    addi    a2, a2, LIBP2P_BL_COUNT
     call    libp2p_action_shrink
     li      a0, 0
 99: LEAVE   176

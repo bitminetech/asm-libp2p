@@ -420,18 +420,22 @@ LOCAL_FUNCTION libp2p_room
 END_FUNCTION libp2p_room
 
 /*
- * libp2p_action_shrink(action, size): makes the last action size bytes long
- * (a multiple of 8, at most its size). A leaf.
+ * libp2p_action_shrink(requested size, action size, list byte count).
+ * The three disjoint aligned words borrow the request and two fields from the
+ * action list. The action is last and the requested size is zero or an
+ * aligned valid size within the original entry. Updates both state words,
+ * dropping the entry when the requested size is zero. Returns status zero.
  */
 LOCAL_FUNCTION libp2p_action_shrink
     UNWIND_END_PROLOGUE
-    ldr     x2, [x0, #LIBP2P_ACT_SIZE]
-    str     x1, [x0, #LIBP2P_ACT_SIZE]
-    sub     x2, x2, x1
-    ldr     x3, [x28, #SC_ACTIONS]
-    ldr     x4, [x3, #LIBP2P_BL_COUNT]
-    sub     x4, x4, x2
-    str     x4, [x3, #LIBP2P_BL_COUNT]
+    ldr     x9, [x0]
+    ldr     x10, [x1]
+    ldr     x11, [x2]
+    sub     x10, x10, x9
+    sub     x11, x11, x10
+    str     x9, [x1]
+    str     x11, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_action_shrink
 

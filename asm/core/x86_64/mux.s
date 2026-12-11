@@ -1087,15 +1087,22 @@ LOCAL_FUNCTION libp2p_drain_conn
     jz      8f
     mov     %r13, LIBP2P_ACT_SEND_COUNT(%rbp)
     CONN_HANDLE %rbx, %rbp, LIBP2P_ACT_CONN, 40
-    lea     (LIBP2P_ACT_SEND_DATA + 7)(%r13), %rsi
-    and     $-8, %rsi
-    mov     %rbp, %rdi
+    lea     (LIBP2P_ACT_SEND_DATA + 7)(%r13), %rax
+    and     $-8, %rax
+    mov     %rax, 40(%rsp)
+    lea     40(%rsp), %rdi
+    mov     %rbp, %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    add     $LIBP2P_BL_COUNT, %rdx
     call    libp2p_action_shrink
     add     %r13, C_INFLIGHT(%rbx)
     mov     $1, %eax
     jmp     99f
-8:  mov     %rbp, %rdi                      /* nothing after all: drop the action */
-    xor     %esi, %esi
+8:  movq    $0, 40(%rsp)                    /* nothing after all: drop the action */
+    lea     40(%rsp), %rdi
+    mov     %rbp, %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    add     $LIBP2P_BL_COUNT, %rdx
     call    libp2p_action_shrink
 98: xor     %eax, %eax
     jmp     99f
