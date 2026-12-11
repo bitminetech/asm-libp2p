@@ -84,11 +84,42 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
     return [f":(exclude){path}" for path in providers]
 
 
+def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
+    """Admit exact providers whose independent requirements are already registered."""
+    checkpoints = (
+        ("QRoom", "c3226a898a50399f8b67784f99f9508676513b3f",
+         "d149c84f5d64489a4affd2f08e59f486a0f5fb42"),
+        ("ListScore", "d5e9129e623d99bbbc5e487d4587d5f21498a8f9",
+         "db574f7ff93e60a878dac42182f7522f43386a63"),
+    )
+    excluded = []
+    for name, reviewed, verified in checkpoints:
+        ref = f"lean/Reference/{name}.lean"
+        if not git(repo, "ls-tree", trusted, ref):
+            continue
+        proof_paths = f":(glob)lean/Proofs/{name}*.lean"
+        providers = git(repo, "diff", "--name-only", "--diff-filter=A", trusted, commit,
+                        "--", proof_paths).splitlines()
+        if not providers:
+            continue
+        registered = git(repo, "diff", "--name-only", "--diff-filter=A", reviewed, verified,
+                         "--", proof_paths).splitlines()
+        if providers != registered:
+            raise SystemExit(f"{name} providers differ from the independently checked submission")
+        semantic = [ref, f":(glob)lean/Models/{name}*.lean", f":(glob)lean/Requirements/{name}*.lean"]
+        for first, second, checked in ((reviewed, trusted, semantic), (verified, commit, providers)):
+            subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                            first, second, "--", *checked], check=True)
+        excluded.extend(f":(exclude){path}" for path in providers)
+    return excluded
+
+
 def unchanged(candidate: Path, trusted: str, commit: str, paths: list[str]) -> None:
     extensions = []
     if "lean" in paths or "." in paths:
         extensions = (peer_other_provider_exclusions(candidate, trusted, commit)
-                      + list_outbound_provider_exclusions(candidate, trusted, commit))
+                      + list_outbound_provider_exclusions(candidate, trusted, commit)
+                      + later_provider_exclusions(candidate, trusted, commit))
     subprocess.run(['git', '-C', str(candidate), 'diff', '--exit-code', '--name-only', trusted, commit,
                     '--', *paths, *extensions], check=True)
 

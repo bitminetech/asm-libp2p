@@ -133,6 +133,10 @@ LATER_REVIEWED = (
      "acaf840d9545e93d858283de809e11d3b3afd798"),
     ("ByteComparison", "291885ec1a88f792207f95d23a1bcbbca2b8029e",
      "ab98f688cf3cbec4bae0c8d4c430906553928b73"),
+    ("QRoom", "c28c7059a7bb504bc6fcdc35d898d139d8ee7bdd",
+     "d149c84f5d64489a4affd2f08e59f486a0f5fb42"),
+    ("ListScore", "c28c7059a7bb504bc6fcdc35d898d139d8ee7bdd",
+     "db574f7ff93e60a878dac42182f7522f43386a63"),
     ("ListOutbound", "5101e9fe51b07d4fb7995ad6cc3147d61a796714",
      "72b0de75316756be313d7178a419acfdc4693e30"),
     ("PeerOther", "be60a01cebbb894125193e8c44d6e442f223f637",
@@ -206,6 +210,10 @@ def later_extensions(repo, revision, submission):
             audit = {"PeerOther": "peer_other_provider_exclusions",
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
+        elif name in ("QRoom", "ListScore"):
+            reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
+            SHARED["unchanged"](repo, pin, revision, reviewed)
+            SHARED["later_provider_exclusions"](repo, revision, submission)
         else:
             SHARED["unchanged"](repo, pin, revision, additions)
         paths.extend(additions)

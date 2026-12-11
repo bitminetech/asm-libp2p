@@ -54,8 +54,9 @@ def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
   let roots := args.toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
+  let forbidden := ["Proofs.ListScore", "Proofs.QRoom", "Proofs.ListOutbound", "Proofs.PeerOther"]
   for module in env.header.moduleNames do
-    if module.toString.startsWith "Proofs.ListScore" then
+    if forbidden.any (fun name => module.toString.startsWith name) then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
