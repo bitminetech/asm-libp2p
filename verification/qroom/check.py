@@ -26,7 +26,7 @@ def main : IO Unit := do
   let env ← importModules #[{module := `Requirements.QRoom}] {} (loadExts := false)
   let forbidden := ["Proofs.QRoom", "Proofs.ListOutbound", "Proofs.PeerOther"]
   for module in env.header.moduleNames do
-    if forbidden.any (fun prefix => module.toString.startsWith prefix) then
+    if forbidden.any (fun provider => module.toString.startsWith provider) then
       throw (IO.userError s!"candidate provider in expected requirements: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
