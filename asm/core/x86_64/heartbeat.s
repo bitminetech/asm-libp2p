@@ -595,7 +595,7 @@ END_FUNCTION libp2p_fanout_maintain
  * X26 the first window then the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   224
+    ENTER   256
     mov     %rdi, %rbx
     TOPIC_AT (32 + 32)
     mov     %rax, %rbp
@@ -617,7 +617,15 @@ LOCAL_FUNCTION libp2p_emit_gossip
     jae     4f
     cmp     $(SC_IDS_SIZE / 16), %r13
     jae     4f
+    mov     %r15, %rdi
+    lea     256(%rsp), %rsi
+    lea     264(%rsp), %rdx
+    lea     272(%rsp), %rcx
+    lea     280(%rsp), %r8
     call    libp2p_mc_args
+    mov     272(%rsp), %rdx
+    mov     280(%rsp), %rcx
+    add     %r15, %rdx
     mov     X23(%rsp), %rax
     imul    %rcx, %rax
     add     %rdx, %rax
@@ -760,5 +768,5 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     %rax, (%r12,%rcx,8)
     incq    X23(%rsp)
     jmp     8b
-9:  LEAVE   224
+9:  LEAVE   256
 END_FUNCTION libp2p_emit_gossip

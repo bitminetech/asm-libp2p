@@ -593,7 +593,7 @@ END_FUNCTION libp2p_fanout_maintain
  * the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   224
+    ENTER   256
     mv      s1, a0
     TOPIC_AT (FL + 32)
     mv      s2, a0
@@ -612,7 +612,15 @@ LOCAL_FUNCTION libp2p_emit_gossip
     bgeu    s5, t0, 4f
     li      t0, (SC_IDS_SIZE / 16)
     bgeu    s4, t0, 4f
+    mv      a0, s9
+    addi    a1, sp, 336
+    addi    a2, sp, 344
+    addi    a3, sp, 352
+    addi    a4, sp, 360
     call    libp2p_mc_args
+    ld      a2, 352(sp)
+    ld      a3, 360(sp)
+    add     a2, s9, a2
     mul     a0, s5, a3
     add     a0, a0, a2
     ld      t0, MC_USED(a0)
@@ -737,5 +745,5 @@ LOCAL_FUNCTION libp2p_emit_gossip
     sd      a0, 0(t0)
     addi    s5, s5, 1
     j       8b
-9:  LEAVE   224
+9:  LEAVE   256
 END_FUNCTION libp2p_emit_gossip

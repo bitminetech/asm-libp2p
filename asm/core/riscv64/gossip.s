@@ -561,25 +561,39 @@ END_FUNCTION libp2p_seen_expire
 
 /* ---------------------------------------------------------------- Message cache */
 
-/* libp2p_mc_args(): a0 index, a1 slots, a2 entries, a3 stride of the message cache. A leaf. */
+/* libp2p_mc_args(state, index_offset, slots, entries_offset, stride) -> status. */
 LOCAL_FUNCTION libp2p_mc_args
     UNWIND_END_PROLOGUE
-    ld      a0, ST_MC_INDEX_OFF(s9)
-    add     a0, s9, a0
-    ld      a1, ST_MC_COUNT(s9)
-    slli    a1, a1, 1
-    ld      a2, ST_MC_OFF(s9)
-    add     a2, s9, a2
-    ld      a3, ST_MC_STRIDE(s9)
+    ld      a5, ST_MC_INDEX_OFF(a0)
+    sd      a5, 0(a1)
+    ld      a5, ST_MC_COUNT(a0)
+    slli    a5, a5, 1
+    sd      a5, 0(a2)
+    ld      a5, ST_MC_OFF(a0)
+    sd      a5, 0(a3)
+    ld      a5, ST_MC_STRIDE(a0)
+    sd      a5, 0(a4)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_mc_args
 
 /* libp2p_mc_find(id, n) -> the message cache entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_mc_find
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 120
+    addi    a3, sp, 128
+    addi    a4, sp, 136
     call    libp2p_mc_args
+    ld      a0, 112(sp)
+    ld      a1, 120(sp)
+    ld      a2, 128(sp)
+    ld      a3, 136(sp)
+    add     a2, s9, a2
+    add     a0, s9, a0
     mv      s3, a2
     mv      s4, a3
     mv      a4, s1
@@ -591,7 +605,7 @@ LOCAL_FUNCTION libp2p_mc_find
     add     a0, a0, s3
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mc_find
 
 /* libp2p_mc_tail() -> a0 the oldest message cache entry or 0, a1 its index. A leaf. */
@@ -616,7 +630,7 @@ END_FUNCTION libp2p_mc_tail
 
 /* libp2p_mc_drop_tail(): the oldest message cache entry leaves, with its data. */
 LOCAL_FUNCTION libp2p_mc_drop_tail
-    ENTER   0
+    ENTER   32
     call    libp2p_mc_tail
     beqz    a0, 9f
     mv      s1, a0
@@ -624,13 +638,24 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     ld      a0, MC_DATA(s1)
     call    libp2p_heap_free
     sd      zero, MC_USED(s1)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 120
+    addi    a3, sp, 128
+    addi    a4, sp, 136
     call    libp2p_mc_args
+    ld      a0, 112(sp)
+    ld      a1, 120(sp)
+    ld      a2, 128(sp)
+    ld      a3, 136(sp)
+    add     a2, s9, a2
+    add     a0, s9, a0
     mv      a4, s2
     call    libp2p_idx_del
     ld      t0, ST_MC_USED(s9)
     addi    t0, t0, -1
     sd      t0, ST_MC_USED(s9)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mc_drop_tail
 
 /*
@@ -639,7 +664,7 @@ END_FUNCTION libp2p_mc_drop_tail
  * full the oldest entry goes first.
  */
 LOCAL_FUNCTION libp2p_mc_put
-    ENTER   160
+    ENTER   192
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -650,7 +675,15 @@ LOCAL_FUNCTION libp2p_mc_put
     bltu    t0, t1, 1f
     call    libp2p_mc_drop_tail
 1:  ld      s6, ST_MC_HEAD(s9)
+    mv      a0, s9
+    addi    a1, sp, 272
+    addi    a2, sp, 280
+    addi    a3, sp, 288
+    addi    a4, sp, 296
     call    libp2p_mc_args
+    ld      a2, 288(sp)
+    ld      a3, 296(sp)
+    add     a2, s9, a2
     mul     s7, s6, a3
     add     s7, s7, a2
     mv      a0, s7
@@ -687,7 +720,7 @@ LOCAL_FUNCTION libp2p_mc_put
     ld      t0, ST_MC_USED(s9)
     addi    t0, t0, 1
     sd      t0, ST_MC_USED(s9)
-    LEAVE   160
+    LEAVE   192
 END_FUNCTION libp2p_mc_put
 
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. */
