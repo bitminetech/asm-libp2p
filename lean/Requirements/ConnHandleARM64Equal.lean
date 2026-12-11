@@ -73,4 +73,6 @@ def requirements : Discv5.Baseline.Requirements where
   timing := TimingClaim
   effects := EffectsClaim
 
+def PlacementClaim : Prop := ∀ p : Placement, Discv5.Baseline.Equal (@requirements p)
+
 end Libp2p.ConnHandle.ARM64

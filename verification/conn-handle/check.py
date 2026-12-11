@@ -169,8 +169,9 @@ def check(args, root):
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
         check = output(reviewed + [
-            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
-            proof_module, expected_module, theorem, f"{prefix}.requirements",
+            "--run", str(args.trusted / "verification/mplex-header/CheckPlacement.lean"),
+            proof_module, expected_module, theorem, f"{prefix}.PlacementClaim",
+            f"Libp2p.Handle.{isa}.equal", f"Libp2p.Handle.{isa}.refinement", f"{prefix}.Retires.schedule",
         ])
         print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
         run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
