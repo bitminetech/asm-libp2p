@@ -448,70 +448,77 @@ END_FUNCTION libp2p_wake_at
 
 /* ---------------------------------------------------------------- Slots and handles */
 
-/*
- * libp2p_slot(table field, count field, stride, handle) -> the slot of a live
- * handle, or 0: the index is below the count, the generation matches and
- * the slot is in use (a nonzero u32 at offset 4). A leaf.
- */
+/* Slot lookup on an explicit state, table descriptor, handle and result. */
 LOCAL_FUNCTION libp2p_slot
     UNWIND_END_PROLOGUE
-    add     a4, s9, a1
-    ld      a4, 0(a4)
-    slli    a5, a3, 32
+    ld      a4, 0(a2)
+    slli    a5, a4, 32
     srli    a5, a5, 32
-    bgeu    a5, a4, 8f
-    add     a4, s9, a0
-    ld      a4, 0(a4)
-    add     a4, s9, a4
-    mul     a5, a5, a2
-    add     a4, a4, a5
-    lwu     a6, 0(a4)
-    srli    a7, a3, 32
-    bne     a6, a7, 8f
-    lwu     a6, 4(a4)
+    ld      a6, 8(a1)
+    li      a7, 0
+    bgeu    a5, a6, 8f
+    ld      a6, 16(a1)
+    mul     a5, a5, a6
+    ld      a6, 0(a1)
+    add     a5, a5, a6
+    add     t0, a0, a5
+    ld      a6, 0(t0)
+    slli    t0, a6, 32
+    srli    t0, t0, 32
+    srli    a4, a4, 32
+    bne     t0, a4, 8f
+    srli    a6, a6, 32
     beqz    a6, 8f
-    mv      a0, a4
-    ret
-8:  li      a0, 0
+    mv      a7, a5
+8:  sd      a7, 0(a3)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_slot
 
+/* Existing native callers borrow five words in their private frame. */
+.macro SLOT_LOOKUP field, stride
+    sd      a0, 136(sp)
+    ld      t0, \field(s9)
+    sd      t0, 112(sp)
+    ld      t0, (\field + 8)(s9)
+    sd      t0, 120(sp)
+    li      t0, \stride
+    sd      t0, 128(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 136
+    addi    a3, sp, 144
+    call    libp2p_slot
+    ld      a0, 144(sp)
+    beqz    a0, 991f
+    add     a0, s9, a0
+991:
+.endm
+
 /* libp2p_conn(handle) -> the connection slot, or 0. */
 LOCAL_FUNCTION libp2p_conn
-    FRAME
-    mv      a3, a0
-    li      a0, ST_CONN_OFF
-    li      a1, ST_CONN_COUNT
-    li      a2, C_SIZE
-    call    libp2p_slot
-    UNFRAME
+    ENTER   48
+    SLOT_LOOKUP ST_CONN_OFF, C_SIZE
+    LEAVE   48
 END_FUNCTION libp2p_conn
 
 /* libp2p_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION libp2p_stream
-    FRAME
-    mv      a3, a0
-    li      a0, ST_STREAM_OFF
-    li      a1, ST_STREAM_COUNT
-    li      a2, S_SIZE
-    call    libp2p_slot
-    UNFRAME
+    ENTER   48
+    SLOT_LOOKUP ST_STREAM_OFF, S_SIZE
+    LEAVE   48
 END_FUNCTION libp2p_stream
 
 /* libp2p_peer(handle) -> the peer slot of a connected peer, or 0. */
 LOCAL_FUNCTION libp2p_peer
-    FRAME
-    mv      a3, a0
-    li      a0, ST_PEER_OFF
-    li      a1, ST_PEER_COUNT
-    li      a2, P_SIZE
-    call    libp2p_slot
+    ENTER   48
+    SLOT_LOOKUP ST_PEER_OFF, P_SIZE
     beqz    a0, 9f
     lw      t0, P_STATE(a0)
     li      t1, PS_CONNECTED
     beq     t0, t1, 9f
     li      a0, 0
-9:  UNFRAME
+9:  LEAVE   48
 END_FUNCTION libp2p_peer
 
 /*
