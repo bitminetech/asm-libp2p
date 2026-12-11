@@ -472,7 +472,7 @@ LOCAL_FUNCTION libp2p_q_connected
     mov     QUIC_ACT_TAG(%rbx), %rdi
     test    %rdi, %rdi
     jz      1f
-    call    libp2p_conn
+    CONN_LOOKUP 40
     mov     %rax, %rbp
     test    %rbp, %rbp
     jz      8f
@@ -510,10 +510,10 @@ END_FUNCTION libp2p_q_connected
 
 /* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */
 LOCAL_FUNCTION libp2p_q_dial_failed
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     QUIC_ACT_TAG(%rbx), %rdi
-    call    libp2p_conn
+    CONN_LOOKUP 40
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
@@ -528,7 +528,7 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     call    libp2p_conn_teardown
     mov     %rbp, %rdi
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
 
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */

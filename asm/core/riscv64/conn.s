@@ -478,9 +478,9 @@ END_FUNCTION libp2p_on_dial
 
 /* libp2p_on_connected(event): the TCP dial worked: propose /noise. */
 LOCAL_FUNCTION libp2p_on_connected
-    ENTER   0
+    ENTER   16
     ld      a0, LIBP2P_EV_CONN(a0)
-    call    libp2p_conn
+    CONN_LOOKUP 112
     beqz    a0, 9f
     mv      s1, a0
     ld      t0, C_FLAGS(s1)
@@ -502,14 +502,14 @@ LOCAL_FUNCTION libp2p_on_connected
     lla     a1, 432b
     li      a2, 7
     call    libp2p_conn_out
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_connected
 
 /* libp2p_on_dial_failed(event): the TCP dial failed: DIAL_FAILED, and the slot is free. */
 LOCAL_FUNCTION libp2p_on_dial_failed
-    ENTER   0
+    ENTER   16
     ld      a0, LIBP2P_EV_CONN(a0)
-    call    libp2p_conn
+    CONN_LOOKUP 112
     beqz    a0, 9f
     mv      s1, a0
     ld      t0, C_FLAGS(s1)
@@ -525,14 +525,14 @@ LOCAL_FUNCTION libp2p_on_dial_failed
     call    libp2p_conn_teardown
 1:  mv      a0, s1
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
 
 /* libp2p_on_closed(event): the shell closed the TCP socket: teardown when it was live, and the slot is free. */
 LOCAL_FUNCTION libp2p_on_closed
-    ENTER   0
+    ENTER   16
     ld      a0, LIBP2P_EV_CONN(a0)
-    call    libp2p_conn
+    CONN_LOOKUP 112
     beqz    a0, 9f
     mv      s1, a0
     ld      t0, C_FLAGS(s1)
@@ -546,15 +546,15 @@ LOCAL_FUNCTION libp2p_on_closed
     call    libp2p_conn_teardown
 1:  mv      a0, s1
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_closed
 
 /* libp2p_on_sent(event): the shell wrote count bytes of the connection. */
 LOCAL_FUNCTION libp2p_on_sent
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      a0, LIBP2P_EV_CONN(s1)
-    call    libp2p_conn
+    CONN_LOOKUP 112
     beqz    a0, 9f
     ld      t0, C_INFLIGHT(a0)
     ld      t1, LIBP2P_EV_COUNT(s1)
@@ -562,7 +562,7 @@ LOCAL_FUNCTION libp2p_on_sent
     mv      t1, t0
 1:  sub     t0, t0, t1
     sd      t0, C_INFLIGHT(a0)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_sent
 
 /*
@@ -614,7 +614,7 @@ LOCAL_FUNCTION libp2p_on_received
     addi    s2, s1, LIBP2P_EV_DATA
     ld      s3, LIBP2P_EV_COUNT(s1)
     ld      a0, LIBP2P_EV_CONN(s1)
-    call    libp2p_conn
+    CONN_LOOKUP 112
     beqz    a0, 9f
     mv      s1, a0
     ld      t0, C_FLAGS(s1)

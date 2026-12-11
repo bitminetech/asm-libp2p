@@ -444,12 +444,41 @@ END_FUNCTION libp2p_slot
     csel    x0, x4, xzr, ne
 .endm
 
-/* libp2p_conn(handle) -> the connection slot, or 0. */
+/* libp2p_conn(state, handleIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_conn
-    ENTER   48
-    SLOT_LOOKUP ST_CONN_OFF, C_SIZE
-    LEAVE   48
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    mov     x3, x2
+    mov     x2, x1
+    ldr     x4, [x0, #ST_CONN_OFF]
+    ldr     x5, [x0, #ST_CONN_COUNT]
+    stp     x4, x5, [sp, #16]
+    mov     x4, #C_SIZE
+    str     x4, [sp, #32]
+    add     x1, sp, #16
+    bl      libp2p_slot
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn
+
+/* Resolve a scalar handle already loaded by an event consumer. */
+.macro CONN_LOOKUP off
+    str     x0, [sp, #\off]
+    mov     x0, x27
+    add     x1, sp, #\off
+    add     x2, sp, #(\off + 8)
+    bl      libp2p_conn
+    ldr     x0, [sp, #(\off + 8)]
+    add     x4, x27, x0
+    cmp     x0, #0
+    csel    x0, x4, xzr, ne
+.endm
 
 /* libp2p_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION libp2p_stream
