@@ -109,7 +109,8 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
     ∃ u, Path base (sideSites side extent offset) t u ∧ Frame p writes s u ∧
       u.regs.get? .PC = some (sitePC base (sideTarget side extent offset count)) ∧
       u.mem = t.mem ∧ GPR.descriptor.get u = some job ∧
-      GPR.count.get u = GPR.count.get t ∧ GPR.destOffset.get u = GPR.destOffset.get t := by
+      GPR.count.get u = GPR.count.get t ∧ GPR.destOffset.get u = GPR.destOffset.get t ∧
+      u.regs.get? .x2 = t.regs.get? .x2 := by
   intro extent offset
   let a := linearState base side.extent t .sourceOffset extent
   let b := linearState base side.offset a .mode offset
@@ -133,6 +134,20 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
       r.get b = r.get t :=
     (linearOther neOffset base side.offset a offset).trans
       (linearOther neExtent base side.extent t extent)
+  have spareLinear (i : Index) (state : Machine) (r : GPR) (v : Address)
+      (different : (.x2 : Register) ≠ r.reg) :
+      (linearState base i state r v).regs.get? .x2 = state.regs.get? .x2 :=
+    (read_put_other _ .PC .x2 _ (by decide)).trans
+      ((read_put_other _ r.reg .x2 _ different).trans (read_put_other _ .nextPC .x2 _ (by decide)))
+  have spareRedirect (i : Index) (target : Address) (state : Machine) :
+      (redirect base i target state).regs.get? .x2 = state.regs.get? .x2 :=
+    (read_put_other _ .PC .x2 _ (by decide)).trans
+      ((read_put_other _ .nextPC .x2 _ (by decide)).trans (read_put_other _ .nextPC .x2 _ (by decide)))
+  have spareFallthrough (i : Index) (state : Machine) :
+      (fallthrough base i state).regs.get? .x2 = state.regs.get? .x2 :=
+    (read_put_other _ .PC .x2 _ (by decide)).trans (read_put_other _ .nextPC .x2 _ (by decide))
+  have spB : b.regs.get? .x2 = t.regs.get? .x2 :=
+    (spareLinear _ a .mode offset (by decide)).trans (spareLinear _ t .sourceOffset extent (by decide))
   by_cases gap : extent.toNat < offset.toNat
   · let u := redirect base side.checkOffset (sitePC base 18) b
     have three : Fetched base side.checkOffset b u :=
@@ -143,7 +158,7 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
     refine ⟨u, ?_, frameB.redirect _ _ _, ?_, rfl,
       (same _).trans ((unchanged (by decide) (by decide)).trans arg),
       (same _).trans (unchanged (by decide) (by decide)),
-      (same _).trans (unchanged (by decide) (by decide))⟩
+      (same _).trans (unchanged (by decide) (by decide)), (spareRedirect _ _ _).trans spB⟩
     · simpa only [sideSites, if_pos gap, List.append_nil] using
         (Path.step one (Path.step two (Path.step three (Path.done u))))
     · simp only [sideTarget, if_pos (Or.inl gap)]
@@ -174,6 +189,8 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
     have qtyD : side.countRegister.get d = some count :=
       (common shape.countNotExtent shape.countNotOffset).trans countReg
     have capacityD : GPR.sourceOffset.get d = some (extent - offset) := linearGet _ _ _ _ _
+    have spD : d.regs.get? .x2 = t.regs.get? .x2 :=
+      (spareLinear _ c .sourceOffset _ (by decide)).trans ((spareFallthrough _ b).trans spB)
     have last := frameD.codeAt boundary valid loaded even pcD
     obtain ⟨extension, _⟩ := boundary.profile _ (frameD.stage base side.checkCount).stable
     by_cases short : (extent - offset).toNat < count.toNat
@@ -186,7 +203,7 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
       refine ⟨u, ?_, frameD.redirect _ _ _, ?_, rfl,
         (same _).trans ((common (by decide) (by decide)).trans arg),
         (same _).trans (common (by decide) (by decide)),
-        (same _).trans (common (by decide) (by decide))⟩
+        (same _).trans (common (by decide) (by decide)), (spareRedirect _ _ _).trans spD⟩
       · rw [sideSites, if_neg gap]
         exact .step one (.step two (.step three (.step four (.step five (.done u)))))
       · simp only [sideTarget, if_pos (Or.inr short)]
@@ -198,7 +215,7 @@ theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {wr
       refine ⟨u, ?_, frameD.fallthrough _ _, ?_, rfl,
         (fallthroughGet _ _ _ _).trans ((common (by decide) (by decide)).trans arg),
         (fallthroughGet _ _ _ _).trans (common (by decide) (by decide)),
-        (fallthroughGet _ _ _ _).trans (common (by decide) (by decide))⟩
+        (fallthroughGet _ _ _ _).trans (common (by decide) (by decide)), (spareFallthrough _ _).trans spD⟩
       · rw [sideSites, if_neg gap]
         exact .step one (.step two (.step three (.step four (.step five (.done u)))))
       · rw [sideTarget, if_neg (fun h => h.elim gap short)]
