@@ -54,6 +54,13 @@ REGISTRATIONS = (
          "tests/verify/peer_at_linked_image.py", "verification/peer-at/ExportImage.lean",
          "verification/peer-at/check.py"), (),
     ),
+    (
+        "TopicAt", "5c862ba35261c567348b80558983f58b08e9f943",
+        "19681d41ca3b094ec4fc62c9b36bf73de15f1c1f", "PeerAt",
+        ("tests/runner/topic-at-vectors.sh", "tests/runner/topic-at.c",
+         "tests/verify/topic_at_linked_image.py", "verification/topic-at/ExportImage.lean",
+         "verification/topic-at/check.py"), (),
+    ),
 )
 
 
@@ -69,14 +76,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf == "Handle" and (repo / "lean/Reference/PeerAt.lean").is_file():
+        relocated = None
+        if leaf in ("Handle", "PeerAt") and (repo / "lean/Reference/TopicAt.lean").is_file():
+            # TopicAt reuses the existing slots and moves direct edges.
+            relocated = ("tests/verify/handle_linked_image.py" if leaf == "Handle"
+                         else "tests/verify/peer_at_linked_image.py")
+            unchanged(repo, "19681d41ca3b094ec4fc62c9b36bf73de15f1c1f", revision, [relocated])
+        elif leaf == "Handle" and (repo / "lean/Reference/PeerAt.lean").is_file():
             # PeerAt enlarges five shared frames; the Handle argument and result
             # bytes and every semantic source remain under the original pin.
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
-            tools_at_checkpoint = [path for path in tools if path != relocated]
-        else:
-            tools_at_checkpoint = tools
+        tools_at_checkpoint = [path for path in tools if path != relocated]
         unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
