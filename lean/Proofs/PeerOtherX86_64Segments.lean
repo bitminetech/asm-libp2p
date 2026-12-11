@@ -3,10 +3,27 @@ import Models.PeerOtherX86_64Contract
 
 namespace Libp2p.PeerOther.X86_64
 open X86
+open Libp2p.VarintPut.X86_64 (Observation)
 
 def roll (s : Cpu) : List Nat → Cpu
   | [] => s
   | i :: rest => roll (stepEffect s i) rest
+
+def eventPath (s : Cpu) : List Nat → List Observation
+  | [] => []
+  | i :: rest => observationAt s i :: eventPath (stepEffect s i) rest
+
+theorem eventPath_length (s : Cpu) (path : List Nat) :
+    (eventPath s path).length = path.length := by
+  induction path generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp [eventPath, ih]
+
+theorem eventPath_append (s : Cpu) (front back : List Nat) :
+    eventPath s (front ++ back) = eventPath s front ++ eventPath (roll s front) back := by
+  induction front generalizing s with
+  | nil => rfl
+  | cons i rest ih => simp only [List.cons_append, eventPath, roll, ih]
 
 def record (s : Cpu) : Entry :=
   let address := s.regs.rdi + s.regs.rax
@@ -135,6 +152,56 @@ theorem segment_effect (base : Val) (s : Cpu) (pc : s.rip = base + 21#64)
     t.regs.rax = part.cursor ∧ t.regs.rcx = part.count ∧
     t.regs.r8 = s.regs.r8 ∧ t.regs.r9 = s.regs.r9 :=
   projected_effect s _ (segment_covered s) (segment_projected base s pc can backDelta backOffset)
+
+def sliceEvents (back : Val) (s : Slice) : List Nat → List Observation
+  | [] => []
+  | i :: rest =>
+    let data := if i = 8 then some (s.state + s.cursor + 4#64, 4)
+      else if i = 10 then some (s.state + s.cursor + 16#64, 8) else none
+    ⟨s.pc, instructions[i]!.len, data, none⟩ :: sliceEvents back (opWith back s i) rest
+
+theorem eventPath_slice (s : Cpu) (path : List Nat) (covered : ∀ i ∈ path, 4 ≤ i ∧ i ≤ 16) :
+    eventPath s path = sliceEvents backDelta (slice s) path := by
+  induction path generalizing s with
+  | nil => rfl
+  | cons i rest ih =>
+    obtain ⟨lo, hi⟩ := covered i (by simp)
+    rw [eventPath, sliceEvents, ih (stepEffect s i) (fun j h => covered j (by simp [h])),
+      slice_step s i lo hi]
+    have sites : i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨
+      i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 := by omega
+    rcases sites with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+set_option linter.unusedSimpArgs false in
+private theorem segment_slice_events (base : Val) (s : Cpu) (pc : s.rip = base + 21#64)
+    (can : Branches base) (back : Val) :
+    sliceEvents back (slice s) (scanSegment s).sites =
+      (scanSegment s).sites.map (middleEvent base s.regs.rdi s.regs.rax) := by
+  have atLoop := can.loop
+  have atAdvance := can.advance
+  have atAbsent := can.absent
+  have atFinish := can.finish
+  unfold scanSegment
+  dsimp only
+  split <;> try split <;> try split <;> try split
+  all_goals try dsimp only
+  all_goals simp only [record, BitVec.add_assoc] at *
+  all_goals try
+    have lookupNe : s.regs.r8 ≠ s.mem.readSize .q (s.regs.rdi + (s.regs.rax + 16#64)) :=
+      Ne.symm (by assumption)
+  all_goals try
+    have lookupEq : s.regs.r8 = s.mem.readSize .q (s.regs.rdi + (s.regs.rax + 16#64)) := by
+      apply Classical.byContradiction
+      intro unequal
+      exact (show ¬ (s.mem.readSize .q (s.regs.rdi + (s.regs.rax + 16#64)) ≠ s.regs.r8)
+        from by assumption) (Ne.symm unequal)
+  all_goals simp [sliceEvents, opWith, slice, offsets, middleEvent, BitVec.add_assoc, pc, *]
+
+theorem segment_events (base : Val) (s : Cpu) (pc : s.rip = base + 21#64)
+    (can : Branches base) :
+    eventPath s (scanSegment s).sites =
+      (scanSegment s).sites.map (middleEvent base s.regs.rdi s.regs.rax) :=
+  (eventPath_slice s _ (segment_covered s)).trans (segment_slice_events base s pc can backDelta)
 
 private theorem code_right (rights : Rights) (base : Val) (grant : CodeRights rights base)
     (i : Fin 20) :

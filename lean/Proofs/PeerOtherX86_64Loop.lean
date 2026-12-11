@@ -67,7 +67,8 @@ theorem scan_execution (rights : Rights) (base : Val) (s : Cpu) (entries : List 
     let t := roll s path
     Located rights base s path ∧ t.rip = base + 60#64 ∧ t.mem = s.mem ∧ t.ms = none ∧
     t.regs.rdx = s.regs.rdx ∧
-    t.regs.rax = BitVec.ofNat 64 (search (s.regs.r8) excluded cursor entries).1 := by
+    t.regs.rax = BitVec.ofNat 64 (search (s.regs.r8) excluded cursor entries).1 ∧
+    eventPath s path = scanTrace base s.regs.rdi s.regs.r8 excluded cursor entries := by
   induction entries generalizing s cursor with
   | nil =>
     have zero : s.regs.rcx = 0#64 := countReg
@@ -78,9 +79,11 @@ theorem scan_execution (rights : Rights) (base : Val) (s : Cpu) (entries : List 
     simp [scanSegment, zero] at effect
     dsimp only [List.length_nil, scanSites, search]
     rw [← noRecord] at effect
-    refine ⟨loc, ?_, effect.2.1, effect.2.2.1.trans running, effect.2.2.2.2.1, effect.2.2.2.2.2.1⟩
-    rw [effect.1, pc, BitVec.add_assoc]
-    rfl
+    refine ⟨loc, ?_, effect.2.1, effect.2.2.1.trans running, effect.2.2.2.2.1, effect.2.2.2.2.2.1, ?_⟩
+    · rw [effect.1, pc, BitVec.add_assoc]
+      rfl
+    · rw [segment_events base s pc branches, noRecord, cursorReg]
+      rfl
   | cons entry entries ih =>
     let part := scanSegment s
     let after := roll s part.sites
@@ -111,7 +114,9 @@ theorem scan_execution (rights : Rights) (base : Val) (s : Cpu) (entries : List 
         Located rights base s path ∧ t.rip = base + 60#64 ∧ t.mem = s.mem ∧ t.ms = none ∧
         t.regs.rdx = s.regs.rdx ∧
         t.regs.rax =
-          BitVec.ofNat 64 (search (s.regs.r8) excluded (cursor + stride) entries).1 := by
+          BitVec.ofNat 64 (search (s.regs.r8) excluded (cursor + stride) entries).1 ∧
+        eventPath s path = part.sites.map (middleEvent base s.regs.rdi (BitVec.ofNat 64 cursor)) ++
+          scanTrace base s.regs.rdi s.regs.r8 excluded (cursor + stride) entries := by
       have newAt : after.rip = base + 21#64 := by rw [atPC, delta, BitVec.add_zero, pc]
       have readAgain : TableAt rights after.mem (after.regs.rdi) (cursor + stride) entries := by
         rw [memory, stateReg]
@@ -121,7 +126,7 @@ theorem scan_execution (rights : Rights) (base : Val) (s : Cpu) (entries : List 
       have nextCount : after.regs.rcx = BitVec.ofNat 64 entries.length := by
         rw [newCount, countValue, countReg, List.length_cons, countDecreases]
       have nextExc : after.regs.r9 = BitVec.ofNat 64 excluded := nextExclusion.trans excludedReg
-      obtain ⟨nextLocation, endPC, endMem, endLive, endOut, endValue⟩ :=
+      obtain ⟨nextLocation, endPC, endMem, endLive, endOut, endValue, endEvents⟩ :=
         ih after (cursor + stride) (by rwa [memory]) newAt (live.trans running) readAgain
           nextCursor nextExc nextCount restFit nextCountFit
       have expandPath : scanSites s (entry :: entries).length =
@@ -129,19 +134,24 @@ theorem scan_execution (rights : Rights) (base : Val) (s : Cpu) (entries : List 
         change (if part.resume then part.sites ++ scanSites after entries.length else part.sites) = _
         rw [if_pos again]
       dsimp only
-      rw [expandPath, roll_append]
-      exact ⟨located.append nextLocation, endPC, endMem.trans memory, endLive, endOut.trans outReg,
-        by
-          change after.regs.r8 = _ at peerReg
-          rw [peerReg] at endValue
-          exact endValue⟩
+      rw [expandPath, roll_append, eventPath_append]
+      refine ⟨located.append nextLocation, endPC, endMem.trans memory, endLive, endOut.trans outReg, ?_, ?_⟩
+      · change after.regs.r8 = _ at peerReg
+        rw [peerReg] at endValue
+        exact endValue
+      · change eventPath s part.sites ++ eventPath after (scanSites after entries.length) = _
+        change after.regs.rdi = _ at stateReg
+        change after.regs.r8 = _ at peerReg
+        rw [endEvents, stateReg, peerReg]
+        change eventPath s (scanSegment s).sites ++ _ = _
+        rw [segment_events base s pc branches, cursorReg]
     by_cases skip : cursor = excluded
     · have eq := excludedHere.mpr skip
       have loop := recur (by simp [part, scanSegment, countPos, eq])
         (by simp [part, scanSegment, countPos, eq])
         (by simp [part, scanSegment, countPos, eq])
         (by simp [part, scanSegment, countPos, eq])
-      simpa only [search, if_pos skip] using loop
+      simpa only [search, scanTrace, if_pos skip, part, scanSegment, if_neg countPos, if_pos eq] using loop
     · have ne : s.regs.rax ≠ s.regs.r9 := fun h => skip (excludedHere.mp h)
       by_cases phase : entry.phase = 6#32
       · by_cases same : entry.peer = s.regs.r8
@@ -162,16 +172,21 @@ theorem scan_execution (rights : Rights) (base : Val) (s : Cpu) (entries : List 
           rw [reduced]
           exact ⟨located, endPC, memory, live.trans running, outReg,
             by simpa only [search, if_neg skip, if_neg (not_not_intro phase),
-              if_neg (not_not_intro same)] using endValue⟩
+              if_neg (not_not_intro same)] using endValue,
+            by
+              rw [segment_events base s pc branches, cursorReg]
+              simp [part, scanSegment, scanTrace, skip, countPos, ne, decoded, phase, same]⟩
         · have loop := recur (by simp [part, scanSegment, countPos, ne, decoded, phase, same])
             (by simp [part, scanSegment, countPos, ne, decoded, phase, same])
             (by simp [part, scanSegment, countPos, ne, decoded, phase, same])
             (by simp [part, scanSegment, countPos, ne, decoded, phase, same])
-          simpa only [search, if_neg skip, if_neg (not_not_intro phase), if_pos same] using loop
+          simpa only [search, scanTrace, if_neg skip, if_neg (not_not_intro phase), if_pos same,
+            part, scanSegment, if_neg countPos, if_neg ne, decoded] using loop
       · have loop := recur (by simp [part, scanSegment, countPos, ne, decoded, phase])
           (by simp [part, scanSegment, countPos, ne, decoded, phase])
           (by simp [part, scanSegment, countPos, ne, decoded, phase])
           (by simp [part, scanSegment, countPos, ne, decoded, phase])
-        simpa only [search, if_neg skip, if_pos phase] using loop
+        simpa only [search, scanTrace, if_neg skip, if_pos phase, part, scanSegment,
+          if_neg countPos, if_neg ne, decoded] using loop
 
 end Libp2p.PeerOther.X86_64

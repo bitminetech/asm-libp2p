@@ -5,16 +5,6 @@ open X86
 open Libp2p.VarintPut.X86_64 (Region Observation)
 open Libp2p.VarintLength.X86_64 (writeN_outside)
 
-def eventPath (s : Cpu) : List Nat → List Observation
-  | [] => []
-  | i :: rest => observationAt s i :: eventPath (stepEffect s i) rest
-
-theorem eventPath_length (s : Cpu) (path : List Nat) :
-    (eventPath s path).length = path.length := by
-  induction path generalizing s with
-  | nil => rfl
-  | cons i rest ih => simp [eventPath, ih]
-
 theorem Located.firstReturn {rights : Rights} {base stop : Val} {s : Cpu} {path : List Nat}
     (ready : Located rights base s path) (finishes : (roll s path).rip = stop)
     (outside : ∀ i ∈ offsets, base + BitVec.ofNat 64 i ≠ stop) :
@@ -32,12 +22,6 @@ theorem Located.firstReturn {rights : Rights} {base stop : Val} {s : Cpu} {path 
           rw [getElem!_pos instructions i (show i < instructions.length from bound20)]
           have effect : step instructions[i] s = stepEffect s i := instruction_effect ⟨i, bound20⟩ s live
           exact effect.symm ▸ ih next finishes)
-
-def Preserved (s t : Cpu) : Prop :=
-  t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧ t.regs.r12 = s.regs.r12 ∧
-  t.regs.r13 = s.regs.r13 ∧ t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
-  t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rsi ∧
-  t.fsBase = s.fsBase ∧ t.gsBase = s.gsBase ∧ t.xmm = s.xmm ∧ t.mxcsr = s.mxcsr ∧ t.mmx = s.mmx
 
 private theorem preservedStep (s : Cpu) (back : Val) (i : Nat) (bound : i < 20) :
     Preserved s (stepEffectWith back s i) := by
@@ -216,8 +200,11 @@ theorem exitState {rights : Rights} {base : Val} {s t : Cpu}
 theorem call {rights : Rights} {base : Val} {s : Cpu}
     {extent table excluded : Nat} {rows : List Entry}
     (entry : Boundary rights base s extent table excluded rows) :
-    ∃ final trace, FirstReturn rights base (s.mem.readSize .q s.regs.rsp) s trace final ∧
-      trace.length ≤ 11 * (rows.length + 1) + 7 ∧
+    ∃ final, FirstReturn rights base (s.mem.readSize .q s.regs.rsp) s
+      (publicTrace base s.regs.rdi s.regs.rsi s.regs.rdx s.regs.rsp
+        (s.mem.readSize .q s.regs.rsi) excluded table rows) final ∧
+      (publicTrace base s.regs.rdi s.regs.rsi s.regs.rdx s.regs.rsp
+        (s.mem.readSize .q s.regs.rsi) excluded table rows).length ≤ 11 * (rows.length + 1) + 7 ∧
       final.regs.rax = 0#64 ∧ final.ms = none ∧ final.regs.rsp = s.regs.rsp + 8#64 ∧ Preserved s final ∧
       final.mem = s.mem.writeSize .q s.regs.rdx
         (BitVec.ofNat 64 (reference (s.mem.readSize .q s.regs.rsi) excluded table rows)) := by
@@ -239,7 +226,7 @@ theorem call {rights : Rights} {base : Val} {s : Cpu}
   have tableReadable : TableAt rights initial.mem initial.regs.rdi table rows := by
     rw [memoryLoop, stateLoop]
     exact entry.records
-  obtain ⟨checked, atExit, memoryExit, liveExit, outExit, value⟩ :=
+  obtain ⟨checked, atExit, memoryExit, liveExit, outExit, value, observed⟩ :=
     scan_execution rights base initial rows table excluded entry.branches entry.code
       (by rw [memoryLoop]; exact entry.codeImage) atLoop liveLoop tableReadable cursor skip remaining
       (by omega) exceptFits countFits
@@ -260,8 +247,23 @@ theorem call {rights : Rights} {base : Val} {s : Cpu}
   have frame := ready.preserved
   rw [finalSame] at run frame
   have traceBound : path.length ≤ 11 * (rows.length + 1) := scanSites_length initial rows.length
-  refine ⟨_, _, run, ?_, status, live, stack, frame, ?_⟩
-  · rw [eventPath_length]
+  have traceEq : eventPath s ([0,1,2,3] ++ (path ++ [17,18,19])) =
+      publicTrace base s.regs.rdi s.regs.rsi s.regs.rdx s.regs.rsp
+        (s.mem.readSize .q s.regs.rsi) excluded table rows := by
+    rw [eventPath_append, eventPath_append, observed, stateLoop, key]
+    have entryPC := entry.entry
+    have headEvents : eventPath s [0,1,2,3] = setupTrace base s.regs.rdi s.regs.rsi := by
+      simp [eventPath, setupTrace, observationAt, stepEffectWith, load, Cpu.setReg, Cpu.setRip,
+        Regs.set, Value.writeView, entryPC, BitVec.add_assoc, instructions, sites]
+    have tailPC : after.rip = base + 60#64 := atExit
+    have tailEvents : eventPath after [17,18,19] = exitTrace base s.regs.rdx s.regs.rsp := by
+      simp [eventPath, exitTrace, observationAt, stepEffectWith, zero, Cpu.setReg, Cpu.setRip,
+        Cpu.setFlags, Cpu.undefBit, Regs.set, Value.writeView, tailPC, totalOut, totalRsp,
+        BitVec.add_assoc, instructions, sites]
+    rw [headEvents, tailEvents]
+    rfl
+  refine ⟨_, traceEq ▸ run, ?_, status, live, stack, frame, ?_⟩
+  · rw [← traceEq, eventPath_length]
     simp only [List.length_append, List.length_cons, List.length_nil]
     omega
   · rw [memFinal, value, key, search_reference]
