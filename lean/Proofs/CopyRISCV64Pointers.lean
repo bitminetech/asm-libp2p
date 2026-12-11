@@ -40,8 +40,6 @@ theorem formPointers {p : Placement} {base : Address} {s t : Machine}
   · intro q srcApart dstApart
     simp only [b, a, linearState_getOther dstApart, linearState_getOther srcApart]
 
-def alignmentMask (src dst : Word) : Word := (src ||| dst) &&& 7
-
 theorem alignmentCheck {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {src dst : Word}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)

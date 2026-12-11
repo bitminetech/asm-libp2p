@@ -7,17 +7,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (patchByte patchWord)
 
-abbrev Peer := Address × BitVec 8
-
-def applyPeer (s : Machine) (peer : Peer) : Machine := patchByte s peer.1 peer.2
-
-structure PeerSafe (p : Placement) (base : Address) (inputs : List Region) (output : Region)
-    (peer : Address) : Prop where
-  ordinary : p.ordinary peer
-  code : ∀ a, (⟨base, executableExtent⟩ : Region).Contains a → p.physical a ≠ peer
-  readable : ∀ r ∈ inputs, ∀ a, r.Contains a → p.physical a ≠ peer
-  writable : ∀ a, output.Contains a → p.physical a ≠ peer
-
 theorem Stable.peer {p : Placement} {s t : Machine} (stable : Stable p s t)
     (peer : Peer) (ordinary : p.ordinary peer.1) : Stable p s (patchByte t peer.1 peer.2) :=
   ⟨⟨stable.1.registers, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩, stable.2.trans (RAMFrame.insert ordinary _)⟩
@@ -105,15 +94,10 @@ theorem PeerSafe.byteWrite {p : Placement} {base dst : Address} {inputs : List R
       patchByte (patchByte t (p.physical dst) value) peer.1 peer.2 :=
   Libp2p.VarintLength.RISCV64.patchByte_commute t _ _ _ _ (safe.writable dst inside).symm
 
-def applyPeers (s : Machine) (peers : List Peer) : Machine := peers.foldl applyPeer s
-
 @[simp] theorem applyPeers_nil (s : Machine) : applyPeers s [] = s := rfl
 
 theorem applyPeers_cons (s : Machine) (peer : Peer) (rest : List Peer) :
     applyPeers s (peer :: rest) = applyPeers (applyPeer s peer) rest := rfl
-
-def SafeBatch (p : Placement) (base : Address) (inputs : List Region) (output : Region)
-    (peers : List Peer) : Prop := ∀ peer ∈ peers, PeerSafe p base inputs output peer.1
 
 theorem applyPeers_append (s : Machine) (a b : List Peer) :
     applyPeers s (a ++ b) = applyPeers (applyPeers s a) b :=

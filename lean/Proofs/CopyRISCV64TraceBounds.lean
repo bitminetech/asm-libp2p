@@ -5,10 +5,6 @@ namespace Libp2p.Copy.RISCV64
 open LeanRV64D LeanRV64D.Functions
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
-def AccessWithin (inputs : List Region) (output : Region) (access : DataAccess) : Prop :=
-  if access.write then Span output access.address access.width
-  else ∃ r ∈ inputs, Span r access.address access.width
-
 theorem copyAccesses_within {width n : Nat} {src dst : Address}
     {inputs : List Region} {output : Region}
     (readable : ∃ r ∈ inputs, Span r src (width * n))

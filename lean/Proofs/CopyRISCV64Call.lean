@@ -5,23 +5,6 @@ namespace Libp2p.Copy.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
-def callTracePlan (job : WordJob) (plan : Nat × Option (Word × Word × Word)) : List Index :=
-  validationTrace job ++ match plan.2 with
-  | some (source, destination, count) => fullPayloadTrace source destination count ++ [41, 42]
-  | none => if plan.1 = 1 then [43, 44] else [45, 46]
-
-def callTrace (job : WordJob) (src dst : Word) : List Index :=
-  callTracePlan job (wordPlan job src dst)
-
-def callAccessPlan (job : WordJob) (arg : Address) (plan : Nat × Option (Word × Word × Word)) :
-    List DataAccess :=
-  validationAccess job arg ++ match plan.2 with
-  | some (source, destination, count) => fullPayloadAccess source destination count
-  | none => []
-
-def callAccess (job : WordJob) (arg : Address) (src dst : Word) : List DataAccess :=
-  callAccessPlan job arg (wordPlan job src dst)
-
 theorem Exit.accessFree {i j : Index} {status : Word} (exit : Exit i j status) :
     ∀ k ∈ [i, j], AccessFree k := by
   intro k hit

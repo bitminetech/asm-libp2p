@@ -15,20 +15,6 @@ theorem alignmentMask_zero {src dst : Word} (h : alignmentMask src dst = 0) :
   rw [← Nat.le_zero, ← Nat.le_zero]
   exact ⟨masked ▸ Nat.left_le_or, masked ▸ Nat.right_le_or⟩
 
-def wide (src dst : Word) : Bool := decide (alignmentMask src dst = 0)
-
-def fullPayloadTrace (src dst count : Word) : List Index :=
-  let words := wideCount (wide src dst) count.toNat
-  [23, 24, 25] ++
-    (if wide src dst then [26] ++ (List.replicate words wordBody).flatten ++ [27] else []) ++
-    (List.replicate (count.toNat - 8 * words) byteBody).flatten ++ [34]
-
-def fullPayloadAccess (src dst count : Word) : List DataAccess :=
-  let words := wideCount (wide src dst) count.toNat
-  copyAccesses 8 words src dst ++
-    copyAccesses 1 (count.toNat - 8 * words) (src + BitVec.ofNat 64 (8 * words))
-      (dst + BitVec.ofNat 64 (8 * words))
-
 def payloadMachine (p : Placement) (src dst count : Word) (t : Machine) : Machine :=
   let words := wideCount (wide src dst) count.toNat
   copyBytes p (count.toNat - 8 * words) (src + BitVec.ofNat 64 (8 * words))

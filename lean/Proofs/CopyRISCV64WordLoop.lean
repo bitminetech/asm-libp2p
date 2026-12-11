@@ -6,8 +6,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (patchWord patchWord_mem_congr)
 
-def wordBody : List Index := [27, 28, 29, 30, 31, 32, 33]
-
 def copyWords (p : Placement) : Nat → Address → Address → Machine → Machine
   | 0, _, _, t => t
   | n + 1, src, dst, t =>

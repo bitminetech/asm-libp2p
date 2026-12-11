@@ -1,3 +1,4 @@
+import Models.CopyRISCV64Contract
 import Proofs.CopyRISCV64Retire
 import Proofs.RISCV64LinuxRAMData
 import Proofs.VarintPutRISCV64RAM
@@ -9,11 +10,6 @@ open Sail.ConcurrencyInterfaceV1.PreSail
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (OrdinaryWordWrite OrdinaryByteWrite patchWord patchByte
   virtualWordWrite virtualByteWrite)
-
-structure UserRAM (s : Machine) : Prop where
-  mstatus : ∃ bits : BitVec 64, s.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
-  user : s.regs.get? .cur_privilege = some .User
-  translation : ∃ mode, (translationMode .User).run s = .ok mode s
 
 theorem readRAM {mapping : LinuxMapping} {s : Machine} {ptr : regidx}
     {base offset address : Address} {width : Nat}

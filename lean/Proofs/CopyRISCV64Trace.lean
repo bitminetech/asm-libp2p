@@ -1,3 +1,4 @@
+import Models.CopyRISCV64Contract
 import Proofs.CopyRISCV64Path
 
 namespace Libp2p.Copy.RISCV64
@@ -37,37 +38,6 @@ theorem Fetched.unique {base : Address} {i j : Index} {s t u : Machine}
   have runs := left.retired.symm.trans right.retired
   cases runs
   exact ⟨rfl, rfl⟩
-
-structure DataAccess where
-  address : Address
-  width : Nat
-  write : Bool
-  deriving DecidableEq
-
-abbrev Event := Address × List DataAccess
-
-/-- Observations project the effective address and width from the actual expanded Sail instruction.
-The execution theorems establish that each data operation uses ordinary unmasked RAM. -/
-def accessAt (s : Machine) (i : Index) : List DataAccess :=
-  match (siteAt i).scalar with
-  | .LOAD (offset, reg, _, _, width) =>
-    match (rX_bits reg).run s with
-    | .ok base _ => [⟨base + sign_extend (m := 64) offset, width, false⟩]
-    | .error _ _ => []
-  | .STORE (offset, _, reg, width) =>
-    match (rX_bits reg).run s with
-    | .ok base _ => [⟨base + sign_extend (m := 64) offset, width, true⟩]
-    | .error _ _ => []
-  | _ => []
-
-def observation (base : Address) (i : Index) (s : Machine) : Event :=
-  (sitePC base i, accessAt s i)
-
-inductive Observed (base : Address) : List Index → List Event → Machine → Machine → Prop where
-  | done (s : Machine) : Observed base [] [] s s
-  | step {i : Index} {trail : List Index} {events : List Event} {s t u : Machine} :
-      Fetched base i s t → Observed base trail events t u →
-      Observed base (i :: trail) (observation base i s :: events) s u
 
 theorem Run.observed {base : Address} {indices : List Index} {s t : Machine}
     (run : Run base indices s t) : ∃ events, Observed base indices events s t := by
@@ -109,9 +79,6 @@ theorem Observed.unique {base : Address} {is : List Index} {xs ys : List Event} 
       cases same
       obtain ⟨events, endState⟩ := ih tail
       exact ⟨congrArg (_ :: ·) events, endState⟩
-
-def RunAccess (base : Address) (sites : List Index) (accesses : List DataAccess) (s t : Machine) : Prop :=
-  ∃ events, Observed base sites events s t ∧ events.flatMap Prod.snd = accesses
 
 theorem RunAccess.run {base : Address} {indices : List Index} {data : List DataAccess} {s t : Machine}
     (observed : RunAccess base indices data s t) : Run base indices s t := by

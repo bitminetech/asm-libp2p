@@ -1,3 +1,4 @@
+import Models.CopyRISCV64Contract
 import Proofs.CopyRISCV64Transfer
 
 namespace Libp2p.Copy.RISCV64
@@ -20,12 +21,6 @@ theorem Run.append {base : Address} {xs ys : List Index} {s t u : Machine}
   induction left with
   | done => exact right
   | step one _ ih => exact .step one (ih right)
-
-inductive FirstReturn (base target : Address) : List Index → Machine → Machine → Prop where
-  | stop {s : Machine} (returned : s.regs.get? .PC = some target) : FirstReturn base target [] s s
-  | step {i : Index} {tail : List Index} {s t u : Machine}
-      (outside : sitePC base i ≠ target) (fetch : Fetched base i s t)
-      (rest : FirstReturn base target tail t u) : FirstReturn base target (i :: tail) s u
 
 theorem Run.firstReturn {base target : Address} {trail : List Index} {s t : Machine}
     (run : Run base trail s t) (returned : t.regs.get? .PC = some target)

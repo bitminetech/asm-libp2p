@@ -6,13 +6,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (patchByte)
 
-def byteBody : List Index := [34, 35, 36, 37, 38, 39, 40]
-
-def copyAccesses (width : Nat) : Nat → Address → Address → List DataAccess
-  | 0, _, _ => []
-  | n + 1, src, dst => ⟨src, width, false⟩ :: ⟨dst, width, true⟩ ::
-    copyAccesses width n (src + BitVec.ofNat 64 width) (dst + BitVec.ofNat 64 width)
-
 def copyBytes (p : Placement) : Nat → Address → Address → Machine → Machine
   | 0, _, _, t => t
   | n + 1, src, dst, t =>

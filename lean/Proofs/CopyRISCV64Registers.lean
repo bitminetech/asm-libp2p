@@ -5,49 +5,6 @@ namespace Libp2p.Copy.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.RISCV64.LinuxRAM (run_read read_put_other read_put)
 open Discv5.Baseline (Address)
-abbrev Word := BitVec 64
-
-inductive GPR where
-  | count | destOffset | sourceOffset | descriptor | source | dest | mode | scratch | value
-  deriving DecidableEq
-
-def GPR.index : GPR → BitVec 5
-  | .count => 5
-  | .destOffset => 6
-  | .sourceOffset => 7
-  | .descriptor => 10
-  | .source => 11
-  | .dest => 12
-  | .mode => 28
-  | .scratch => 29
-  | .value => 30
-
-def GPR.reg : GPR → Register
-  | .count => .x5
-  | .destOffset => .x6
-  | .sourceOffset => .x7
-  | .descriptor => .x10
-  | .source => .x11
-  | .dest => .x12
-  | .mode => .x28
-  | .scratch => .x29
-  | .value => .x30
-
-def GPR.cast (r : GPR) : Word → RegisterType r.reg := by
-  cases r <;> exact id
-
-def GPR.get (r : GPR) (s : Machine) : Option Word :=
-  match r with
-  | .count => s.regs.get? .x5
-  | .destOffset => s.regs.get? .x6
-  | .sourceOffset => s.regs.get? .x7
-  | .descriptor => s.regs.get? .x10
-  | .source => s.regs.get? .x11
-  | .dest => s.regs.get? .x12
-  | .mode => s.regs.get? .x28
-  | .scratch => s.regs.get? .x29
-  | .value => s.regs.get? .x30
-
 def GPR.set (r : GPR) (s : Machine) (v : Word) : Machine :=
   put s r.reg (r.cast v)
 

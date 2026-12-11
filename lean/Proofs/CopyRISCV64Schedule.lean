@@ -89,18 +89,6 @@ theorem LocalAccess.close {p : Placement} {base target : Address} {inputs : List
   obtain ⟨original, trace, exactAccess⟩ := walk.trace
   exact ⟨events, closed, observed, (congrArg (List.flatMap Prod.snd) (observed.unique trace).1).trans exactAccess⟩
 
-inductive Scheduled (base target : Address) :
-    List (List Peer) → List Index → List Event → Machine → Machine → Prop where
-  | done {s : Machine} (group : List Peer) :
-    (applyPeers s group).regs.get? .PC = some target →
-    Scheduled base target [group] [] [] s (applyPeers s group)
-  | step {i : Index} {indices : List Index} {event : Event} {events : List Event}
-      {s t u : Machine} {group : List Peer} {groups : List (List Peer)} :
-    sitePC base i ≠ target → Fetched base i (applyPeers s group) t →
-    observation base i (applyPeers s group) = event →
-    Scheduled base target groups indices events t u →
-    Scheduled base target (group :: groups) (i :: indices) (event :: events) s u
-
 theorem SafeBatch.append {p : Placement} {base : Address} {inputs : List Region} {output : Region}
     {a b : List Peer} (first : SafeBatch p base inputs output a) (second : SafeBatch p base inputs output b) :
     SafeBatch p base inputs output (a ++ b) := by

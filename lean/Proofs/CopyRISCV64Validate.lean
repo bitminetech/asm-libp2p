@@ -6,10 +6,6 @@ namespace Libp2p.Copy.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
-def readCopyJob (p : Placement) (s : Machine) (job : Address) : WordJob :=
-  ⟨descriptorWord p s job 0, descriptorWord p s job 8, descriptorWord p s job 16,
-    descriptorWord p s job 24, descriptorWord p s job 32, descriptorWord p s job 40⟩
-
 theorem descriptorWord_mem {p : Placement} {s t : Machine} (same : s.mem = t.mem)
     (job : Address) (i : BitVec 12) : descriptorWord p s job i = descriptorWord p t job i := by
   unfold descriptorWord Placement.view
@@ -24,31 +20,6 @@ theorem unsafeOverlap (source destination count : Word) :
     machineForwardSafe source destination count = false ↔
       source.toNat < destination.toNat ∧ (destination - source).toNat < count.toNat := by
   simp only [machineForwardSafe, Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_le]
-
-def validationTrace (job : WordJob) : List Index :=
-  let destination := [0, 1, 2] ++ destinationCheckTrace job.stateExtent job.destinationOffset
-  if !machineRoom job.destinationOffset job.count job.stateExtent then destination
-  else
-    let mode := destination ++ [6, 7, 8, 9]
-    if job.mode = 0 then mode ++ sourceCheckTrace job.sourceExtent job.sourceOffset ++
-      (if machineRoom job.sourceOffset job.count job.sourceExtent then [21, 22] else [])
-    else if job.mode ≠ 1 then mode ++ [10, 11]
-    else if job.sourceExtent ≠ 0 then mode ++ [10, 11, 12]
-    else
-      let overlap := mode ++ [10, 11, 12] ++ overlapTrace job.sourceOffset job.destinationOffset
-      if !machineForwardSafe job.sourceOffset job.destinationOffset job.count then overlap
-      else overlap ++ [16, 17] ++ sourceCheckTrace job.stateExtent job.sourceOffset ++
-        (if machineRoom job.sourceOffset job.count job.stateExtent then [21, 22] else [])
-
-def validationAccess (job : WordJob) (arg : Address) : List DataAccess :=
-  (([40, 32, 16] : List (BitVec 12)) ++
-    if !machineRoom job.destinationOffset job.count job.stateExtent then []
-    else [24, 8, 0] ++
-      if job.mode = 0 then []
-      else if job.mode ≠ 1 then []
-      else if job.sourceExtent ≠ 0 then []
-      else if !machineForwardSafe job.sourceOffset job.destinationOffset job.count then []
-      else [16]).map (descriptorAccess arg)
 
 private theorem destinationFree (extent offset : Word) :
     ∀ i ∈ destinationCheckTrace extent offset, AccessFree i := by

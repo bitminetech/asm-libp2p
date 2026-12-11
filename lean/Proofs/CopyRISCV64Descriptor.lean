@@ -5,12 +5,6 @@ namespace Libp2p.Copy.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
-def descriptorWord (p : Placement) (s : Machine) (job : Address) (offset : BitVec 12) : Word :=
-  extend_value false (mappedBytes (p.view s) (job + sign_extend (m := 64) offset) 8)
-
-def descriptorAccess (job : Address) (offset : BitVec 12) : DataAccess :=
-  ⟨job + sign_extend (m := 64) offset, 8, false⟩
-
 def DescriptorReads (inputs : List Region) (job : Address) : Prop :=
   ∀ offset : BitVec 12, offset ∈ [0, 8, 16, 24, 32, 40] →
     let a := job + sign_extend (m := 64) offset
@@ -121,9 +115,6 @@ theorem modePrefix {p : Placement} {base job : Address} {s t : Machine}
     simp only [c, b, a, linearState_getOther scratch, linearState_getOther destOffset,
       linearState_getOther count]
 
-def destinationCheckTrace (extent offset : Word) : List Index :=
-  if extent.toNat < offset.toNat then [3] else [3, 4, 5]
-
 theorem destinationCheck {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {extent offset count : Word}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
@@ -185,9 +176,6 @@ theorem destinationCheck {p : Placement} {base : Address} {s t : Machine}
       split <;> rfl
     · intro q apart
       simp only [testedState_get, linearState_getOther apart, same]
-
-def sourceCheckTrace (extent offset : Word) : List Index :=
-  if extent.toNat < offset.toNat then [18] else [18, 19, 20]
 
 theorem sourceCheck {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {extent offset count : Word}
@@ -336,9 +324,6 @@ theorem emptySourceCheck {p : Placement} {base : Address} {s t : Machine}
       rfl
   · unfold testedState
     split <;> rfl
-
-def overlapTrace (srcOffset dstOffset : Word) : List Index :=
-  if dstOffset.toNat ≤ srcOffset.toNat then [13] else [13, 14, 15]
 
 theorem overlapCheck {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {srcOffset dstOffset count : Word}

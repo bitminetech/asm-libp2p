@@ -6,12 +6,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (patchByte patchWord)
 
-def memoryView (p : Placement) (t : Machine) : Memory := fun a =>
-  if a < 2^64 then UInt8.ofBitVec ((p.view t).byteAt (BitVec.ofNat 64 a)) else 0
-
-def IsolatedWrites (p : Placement) (output : Region) : Prop :=
-  ∀ a b, output.Contains a → p.physical a = p.physical b → a = b
-
 theorem memoryView_congr {p : Placement} {s t : Machine} (same : s.mem = t.mem) :
     memoryView p s = memoryView p t := by unfold memoryView Placement.view; rw [same]
 

@@ -7,12 +7,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (patchByte)
 
-def peerView (p : Placement) (before : Memory) (peer : Peer) : Memory := fun a =>
-  if a < 2^64 ∧ p.physical (BitVec.ofNat 64 a) = peer.1 then UInt8.ofBitVec peer.2 else before a
-
-def applyPeerView (p : Placement) (initial : Memory) (peers : List Peer) : Memory :=
-  peers.foldl (peerView p) initial
-
 theorem memoryView_peer (p : Placement) (s : Machine) (peer : Peer) :
     memoryView p (applyPeer s peer) = peerView p (memoryView p s) peer := by
   funext a
