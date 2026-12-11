@@ -1,4 +1,4 @@
-import Models.PeerOtherARM64
+import Models.PeerOtherARM64Contract
 import Proofs.ShellSizeARM64Steps
 import Proofs.ShellAddressARM64Steps
 
@@ -8,14 +8,6 @@ open Arm64
 
 private abbrev Val := BitVec 64
 open Libp2p.VarintLength.ARM64 (compareFlags)
-
-abbrev permitted (s : State) : Instr → Prop
-  | .ldr _ width _ _ mode => s.mem.canRead (evalAddrMode s mode).1 width.bytes = true
-  | .ldp .W64 false _ _ mode =>
-    let addr := (evalAddrMode s mode).1
-    s.mem.canRead addr 8 = true ∧ s.mem.canRead (addr + 8) 8 = true
-  | .str width _ mode => s.mem.canWrite (evalAddrMode s mode).1 width.bytes = true
-  | _ => True
 
 def write (s : State) (r : Reg) (value : Val) : State := (s.writeReg64 r value).advancePC
 

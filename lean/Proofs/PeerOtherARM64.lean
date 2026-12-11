@@ -6,45 +6,6 @@ set_option maxRecDepth 4096
 set_option linter.unusedSimpArgs false
 open Libp2p.VarintLength.ARM64 (ambient write64_outside)
 
-def Contains (start : Word) (length : Nat) (p : Word) : Prop :=
-  ∃ i : Fin length, p = start + BitVec.ofNat 64 i.val
-
-structure CallBoundary (base : Word) (s : State) (extent table excluded : Nat)
-    (entries : List Entry) : Prop where
-  code : HasImage base s.mem
-  codeExtent : base.toNat + 84 ≤ 2^64
-  start : s.pc = base
-  running : s.status = .Running
-  layout : Geometry (s.readReg64 .x0).toNat extent table entries.length
-  excludedInTable : ∃ i < entries.length, excluded = table + i * stride
-  ownsRecords : TableAt s.mem (s.readReg64 .x0) table entries
-  tableHeader : s.mem.read64 (s.readReg64 .x0 + 1296#64) = BitVec.ofNat 64 table
-  countHeader : s.mem.read64 (s.readReg64 .x0 + 1304#64) = BitVec.ofNat 64 entries.length
-  readTableHeader : s.mem.canRead (s.readReg64 .x0 + 1296#64) 8 = true
-  readCountHeader : s.mem.canRead (s.readReg64 .x0 + 1304#64) 8 = true
-  readPeer : s.mem.canRead (s.readReg64 .x1) 8 = true
-  readExcluded : s.mem.canRead (s.readReg64 .x1 + 8#64) 8 = true
-  excludeHeader : s.mem.read64 (s.readReg64 .x1 + 8#64) = BitVec.ofNat 64 excluded
-  writeResult : s.mem.canWrite (s.readReg64 .x2) 8 = true
-  separateCode : ∀ (i : Fin 21) (j : Fin 4) (k : Fin 8),
-    base + BitVec.ofNat 64 (4 * i.val) + BitVec.ofNat 64 j.val ≠
-      s.readReg64 .x2 + BitVec.ofNat 64 k.val
-  resultOutsideState : ∀ k : Fin 8, ¬ Contains (s.readReg64 .x0) extent
-    (s.readReg64 .x2 + BitVec.ofNat 64 k.val)
-  resultOutsideQuery : ∀ k : Fin 8, ¬ Contains (s.readReg64 .x1) 16
-    (s.readReg64 .x2 + BitVec.ofNat 64 k.val)
-  resultOutsideReturn : ∀ k : Fin 8, ¬ Contains (s.readReg64 .lr) 4
-    (s.readReg64 .x2 + BitVec.ofNat 64 k.val)
-  returnOutsideLeaf : ∀ i : Fin 21, s.readReg64 .lr ≠ base + BitVec.ofNat 64 (4 * i.val)
-  returnExecutable : s.mem.canExec (s.readReg64 .lr) 4 = true
-  returnAlignment : (s.readReg64 .lr).toNat % 4 = 0
-  stateAlignment : (s.readReg64 .x0).toNat % 8 = 0
-  queryExtent : (s.readReg64 .x1).toNat + 16 ≤ 2^64
-  resultExtent : (s.readReg64 .x2).toNat + 8 ≤ 2^64
-  stackAlignment : s.sp.toNat % 16 = 0
-  queryAlignment : (s.readReg64 .x1).toNat % 8 = 0
-  resultAlignment : (s.readReg64 .x2).toNat % 8 = 0
-
 def callSites (s : State) (count : Nat) : List Nat :=
   setupSites ++ scanSites (roll s setupSites) count ++ returnSites
 
@@ -178,39 +139,9 @@ theorem call_frame {base : Word} {s : State} {extent table excluded : Nat} {entr
   rw [(call_execution entry).2.2.2.1]
   exact write64_outside _ _ _ _ out
 
-inductive Access where
-  | read (address : Word) (width : Nat)
-  | write (address : Word) (width : Nat)
-  deriving DecidableEq
-
-def accesses (s : State) : Instr → List Access
-  | .ldr _ width _ _ mode => [.read (evalAddrMode s mode).1 width.bytes]
-  | .ldp .W64 false _ _ mode =>
-    let address := (evalAddrMode s mode).1
-    [.read address 8, .read (address + 8) 8]
-  | .str width _ mode => [.write (evalAddrMode s mode).1 width.bytes]
-  | _ => []
-
-abbrev Observation := Word × List Access
-
 def observePath (s : State) : List Nat → List Observation
   | [] => []
   | i :: rest => (s.pc, accesses s instructions[i]!) :: observePath (stepEffect s i) rest
-
-inductive ObservedStep (base : Word) : State → Observation → State → Prop
-  | retire {s : State} (site : Fin 21)
-      (running : s.status = .Running)
-      (fetch : (program base).fetchMem s.mem s.pc = some instructions[site.val])
-      (grant : permitted s instructions[site.val]) :
-      ObservedStep base s (s.pc, accesses s instructions[site.val])
-        ((program base).evalInst instructions[site.val] s)
-
-inductive ObservedRun (base : Word) : State → List Observation → State → Prop
-  | done (s : State) : ObservedRun base s [] s
-  | next {s u t : State} {event : Observation} {rest : List Observation}
-      (current : ObservedStep base s event u)
-      (following : ObservedRun base u rest t) :
-      ObservedRun base s (event :: rest) t
 
 theorem Located.observed {base : Word} {s : State} {path : List Nat}
     (located : Located base s path) : ObservedRun base s (observePath s path) (roll s path) := by

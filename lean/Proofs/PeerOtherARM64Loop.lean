@@ -25,19 +25,6 @@ def scanSites (s : State) : Nat → List Nat
     let part := scanSegment s
     if part.resume then part.sites ++ scanSites (roll s part.sites) remaining else part.sites
 
-def loadedEntry (memory : Memory) (state : Word) (offset : Nat) : Entry :=
-  let p := state + BitVec.ofNat 64 offset
-  ⟨memory.read32 (p + 4#64), memory.read64 (p + 16#64)⟩
-
-def TableAt (memory : Memory) (state : Word) (cursor : Nat) : List Entry → Prop
-  | [] => True
-  | entry :: rest =>
-    let p := state + BitVec.ofNat 64 cursor
-    loadedEntry memory state cursor = entry ∧
-    memory.canRead (p + 4#64) 4 = true ∧
-    memory.canRead (p + 16#64) 8 = true ∧
-    TableAt memory state (cursor + stride) rest
-
 private theorem cursorAdvance (cursor : Nat) :
     BitVec.ofNat 64 cursor + 1680 = BitVec.ofNat 64 (cursor + stride) := by
   rw [BitVec.ofNat_add]

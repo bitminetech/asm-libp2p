@@ -8,11 +8,6 @@ set_option linter.unusedSimpArgs false
 open Libp2p.VarintLength.ARM64 (patchState applyStateWrites applyStateWrites_append
   read64_patch write64_commute_patch write8_allPerm patch_setPC)
 
-def Separate (event : Observation) (address : Word) : Prop :=
-  (∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ address) ∧
-  (∀ p n, Access.read p n ∈ event.2 ∨ Access.write p n ∈ event.2 →
-    ∀ j : Fin n, p + BitVec.ofNat 64 j.val ≠ address)
-
 private theorem read32_patch (m : Memory) (p a : Word) (b : BitVec 8)
     (apart : ∀ j : Fin 4, p + BitVec.ofNat 64 j.val ≠ a) :
     (m.write8 a b).read32 p = m.read32 p := by
@@ -166,22 +161,6 @@ theorem ObservedStep.patch {base : Word} {s t : State} {event : Observation}
     rw [same, instruction_effect base i _ grant', step_patch s i a b apart,
       ← instruction_effect base i s grant] at next
     exact next
-
-abbrev Write := Word × BitVec 8
-
-def Disjoint (writes : List Write) (events : List Observation) : Prop :=
-  ∀ w ∈ writes, ∀ event ∈ events, Separate event w.1
-
-inductive Interleaves (base : Word) : State → List Observation → State → Prop
-  | done (s : State) : Interleaves base s [] s
-  | cpu {s u t : State} {event : Observation} {rest : List Observation}
-      (one : ObservedStep base s event u) (tail : Interleaves base u rest t) :
-      Interleaves base s (event :: rest) t
-  | peer {s t : State} {events : List Observation} (a : Word) (b : BitVec 8)
-      (apart : ∀ event ∈ events, Separate event a)
-      (allowed : s.mem.canWrite a 1 = true)
-      (later : Interleaves base (patchState s a b) events t) :
-      Interleaves base s events t
 
 theorem ObservedRun.patch {base : Word} {s t : State} {events : List Observation}
     (run : ObservedRun base s events t) (a : Word) (b : BitVec 8)

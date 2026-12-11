@@ -3,8 +3,6 @@ import Proofs.PeerOtherARM64Steps
 namespace Libp2p.PeerOther.ARM64
 open Arm64
 
-abbrev Word := BitVec 64
-
 def roll (s : State) : List Nat → State
   | [] => s
   | i :: rest => roll (stepEffect s i) rest
