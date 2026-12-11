@@ -138,7 +138,9 @@ jobs:
           grep -q "\"runner_sha256\": \"${expected_hash%% *}\"" "reviewed/pb-varint-$TARGET-image.txt"
           "${cmd[@]}" peer_id gossip gossip_lazy secondary scoring | tee -a "$receipt"
           grep -q '^5 scenarios, 0 failures' "$receipt"
-          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "Libp2p.PBVarint.$THEOREM.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
+          theorem="Libp2p.PBVarint.$THEOREM.placement_equal"
+          grep -Fq "AXIOMS PASS ${theorem}:" reviewed/pb-varint-proofs.txt
+          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "$theorem" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pb-varint-${{ matrix.target }}-receipt

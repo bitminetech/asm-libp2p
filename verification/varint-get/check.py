@@ -25,6 +25,7 @@ CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 EXTENSIONS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "verification/reviewed-extensions.py"))
 PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / MPLEX / "reviewed-placement.py"))
+PB_PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / PB_VARINT / "reviewed-placement.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"VarintGet{isa}Equal" for isa in ARCHITECTURES)
 EXPECTED_IMPORT_AUDIT = r"""
@@ -107,8 +108,9 @@ def validate(args):
     original_lake = SHARED["git"](args.trusted, "show", f"{INTEGRATED_BASE}:lakefile.toml")
     extensions = EXTENSIONS["exclusions"](args.trusted, args.revision, original_lake)
     placement_files = PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
+    pb_placement = PB_PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision,
-                        fixed + exclusions + allowed + extensions + placement_files +
+                        fixed + exclusions + allowed + extensions + placement_files + pb_placement +
                         [":(exclude)verification/varint-get", f':(exclude){EXTENSIONS["CHECKER"]}'])
     for name in PROVIDERS:
         path = f"lean/Proofs/{name}.lean"

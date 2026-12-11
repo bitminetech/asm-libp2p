@@ -5,8 +5,8 @@ namespace Libp2p.PBVarint.RISCV64
 
 open Discv5.Baseline
 
-theorem equal : Equal requirements :=
-  let shared := Libp2p.MplexHeader.RISCV64.equal
+theorem placement_equal : PlacementClaim := fun p =>
+  let shared := Libp2p.MplexHeader.RISCV64.placement_equal p
   { reference := ⟨wire_claim, shared.reference.2⟩
     abi := shared.abi
     memorySafety := shared.memorySafety
@@ -16,5 +16,7 @@ theorem equal : Equal requirements :=
     disclosure := shared.disclosure
     timing := shared.timing
     effects := shared.effects }
+
+theorem equal : Equal requirements := placement_equal Libp2p.MplexHeader.RISCV64.fixedPlacement
 
 end Libp2p.PBVarint.RISCV64

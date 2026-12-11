@@ -18,6 +18,7 @@ PB_VARINT = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
 CHECKED_MPLEX = "3bcea042b5190e74d13bbb551053438ac692067f"
 INTEGRATED_BASE = "7d82aa64afe4096edd095327e30b57a0fec2cd22"
+PB_VARINT_RELOCATIONS_SHA256 = "9b77940910293261d524a90e2b2bbf4a48defd329415d6ba5b51870e3321c623"
 PB_VARINT_PLACEMENT_SHA256 = "290efeaa69fad8031e2166431b86601cc7789fe93a4035bc881f136e03b46a7c"
 PB_VARINT_COMPAT_SHA256 = "733bd7af70b69471fa2083074c97b18e5eae2098857ceb113bf9efe76340f9a7"
 PB_VARINT_POLL_EVENTS_SHA256 = "a05462679093a31dd3b2668f4092878a3aeb1bd88a4f8751858319f6aa3261f0"
@@ -41,6 +42,7 @@ CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
 EXTENSIONS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "verification/reviewed-extensions.py"))
 PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / MPLEX / "reviewed-placement.py"))
+PB_PLACEMENT = runpy.run_path(str(Path(__file__).resolve().parents[2] / PB_VARINT / "reviewed-placement.py"))
 ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = tuple(f"PBHead{isa}Equal" for isa in ARCHITECTURES)
 EXPECTED_IMPORT_AUDIT = r"""
@@ -175,17 +177,20 @@ def validate(args):
     SHARED["unchanged"](args.trusted, CHECKED_MPLEX, args.revision, [
         ":(glob)lean/*/MplexHeader*.lean", str(MPLEX), *placement_files,
     ])
+    pb_placement = PB_PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, INTEGRATED_BASE, args.revision, [
         "lean", str(MPLEX), str(PB_VARINT), "tests/verification",
         ".gitmodules", "lean-toolchain", "lakefile.toml", "lake-manifest.json",
         f":(exclude){PB_VARINT / 'check.py'}",
         ":(exclude)lean/Models/PBHead.lean", ":(exclude)lean/Reference/PBHead.lean",
         *(f":(exclude)lean/Requirements/{name}.lean" for name in PROVIDERS), *allowed,
-        *poll_events_exclusions(args.trusted, args.revision), *placement_files,
+        *poll_events_exclusions(args.trusted, args.revision), *placement_files, *pb_placement,
     ])
     prior_checker = args.trusted / PB_VARINT / "check.py"
     approved_checker = PB_VARINT_COMPAT_SHA256
-    if placement_files:
+    if pb_placement:
+        approved_checker = PB_VARINT_RELOCATIONS_SHA256
+    elif placement_files:
         approved_checker = PB_VARINT_PLACEMENT_SHA256
     elif any((args.trusted / f"lean/Reference/{leaf}.lean").is_file() for leaf, *_ in EXTENSIONS["REGISTRATIONS"]):
         approved_checker = PB_VARINT_EXTENSIONS_SHA256
