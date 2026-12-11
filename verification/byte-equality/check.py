@@ -127,7 +127,7 @@ def main (args : List String) : IO Unit := do
     if expected && module.toString.startsWith "Proofs.ByteEquality" then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
     if ["Reference.Room", "Models.Room", "Proofs.Room", "Requirements.Room"].any
-        (fun prefix => module.toString.startsWith prefix) then
+        (fun namespacePrefix => module.toString.startsWith namespacePrefix) then
       throw (IO.userError s!"later Room module in ByteEquality closure: {module}")
   let label := if expected then "EXPECTED IMPORTS PASS" else "BYTE EQUALITY IMPORTS PASS"
   IO.println s!"{label} {env.header.moduleNames.size} reviewed modules"
