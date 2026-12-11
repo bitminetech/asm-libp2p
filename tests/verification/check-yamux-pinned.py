@@ -87,6 +87,10 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("SeenArgsKeep", "78489722653b02877421106ab74ab05f747528e2",
+         "979292e521277b9a67961a2081fd2f0e26e3c904"),
+        ("SeenArgs", "f5871904371d335ed1848418bcfd1bd044b0d4a3",
+         "a475d90c54b444246f111a3227626ca7b9421622"),
         ("BackoffSecs", "7e7fe614f98be27d5908c8b8f790dd477d4f2707",
          "1e9be56d3eaf4e6a658cf7608dcec5413f419773"),
         ("QRoom", "c3226a898a50399f8b67784f99f9508676513b3f",
@@ -99,16 +103,20 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ref = f"lean/Reference/{name}.lean"
         if not git(repo, "ls-tree", trusted, ref):
             continue
-        proof_paths = f":(glob)lean/Proofs/{name}*.lean"
+        proof_paths = [f":(glob)lean/Proofs/{name}*.lean"]
+        semantic = [ref, f":(glob)lean/Models/{name}*.lean", f":(glob)lean/Requirements/{name}*.lean"]
+        if name == "SeenArgs":
+            proof_paths.append(":(exclude,glob)lean/Proofs/SeenArgsKeep*.lean")
+            semantic.extend((":(exclude,glob)lean/Models/SeenArgsKeep*.lean",
+                             ":(exclude,glob)lean/Requirements/SeenArgsKeep*.lean"))
         providers = git(repo, "diff", "--name-only", "--diff-filter=A", trusted, commit,
-                        "--", proof_paths).splitlines()
+                        "--", *proof_paths).splitlines()
         if not providers:
             continue
         registered = git(repo, "diff", "--name-only", "--diff-filter=A", reviewed, verified,
-                         "--", proof_paths).splitlines()
+                         "--", *proof_paths).splitlines()
         if providers != registered:
             raise SystemExit(f"{name} providers differ from the independently checked submission")
-        semantic = [ref, f":(glob)lean/Models/{name}*.lean", f":(glob)lean/Requirements/{name}*.lean"]
         for first, second, checked in ((reviewed, trusted, semantic), (verified, commit, providers)):
             subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
                             first, second, "--", *checked], check=True)

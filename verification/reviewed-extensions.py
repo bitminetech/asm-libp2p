@@ -255,6 +255,20 @@ REGISTRATIONS = (
          "verification/backoff-secs/ExportImage.lean", "verification/backoff-secs/check-linked.py",
          "verification/backoff-secs/check.py", "verification/backoff-secs/vectors.c"), (),
     ),
+    (
+        "SeenArgsKeep", "e8f7c9d4e8f257b7967ed0b34cf3f848180bf584",
+        "78489722653b02877421106ab74ab05f747528e2", "ShellRoom",
+        ("verification/seen-args-keep/ExportImage.lean", "verification/seen-args-keep/check-linked.py",
+         "verification/seen-args-keep/check.py", "verification/seen-args-keep/vectors.c",
+         "verification/seen-args-keep/vectors.sh"), (),
+    ),
+    (
+        "SeenArgs", "e8f7c9d4e8f257b7967ed0b34cf3f848180bf584",
+        "f5871904371d335ed1848418bcfd1bd044b0d4a3", None,
+        ("tests/runner/seen-args-vectors.sh", "verification/seen-args/CheckVectors.lean",
+         "verification/seen-args/ExportImage.lean", "verification/seen-args/check-linked.py",
+         "verification/seen-args/check.py", "verification/seen-args/vectors.c"), (),
+    ),
 )
 
 
@@ -264,6 +278,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     reviewed_builds = {}
     score_guard_pin = "94012f89def5f84cc9ad14541474620296514904"
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
+    seen_args_guard_pin = "c99acfe35c5ceaf9caf11e50a501c33e47e2a614"
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -279,6 +294,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "StreamHandle" and (repo / "lean/Reference/QRoom.lean").is_file():
             relocated = "verification/stream-handle/check-linked.py"
             unchanged(repo, "feccaf97c75f3c16194b283ab022078dcf49c024", revision, [relocated])
+        elif (repo / "lean/Reference/SeenArgs.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
+            unchanged(repo, seen_args_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/BackoffSecs.lean").is_file() and leaf in ("PeerAt", "TopicAt", "Zero", "ByteEquality"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
@@ -533,7 +551,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/BackoffSecs.lean").is_file():
+            if (repo / "lean/Reference/SeenArgs.lean").is_file():
+                guard_pin = seen_args_guard_pin
+            elif (repo / "lean/Reference/BackoffSecs.lean").is_file():
                 guard_pin = backoff_guard_pin
             elif (repo / "lean/Reference/ListScore.lean").is_file():
                 guard_pin = score_guard_pin
