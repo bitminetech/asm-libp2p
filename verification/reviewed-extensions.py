@@ -131,6 +131,13 @@ REGISTRATIONS = (
          "verification/zero/check-linked.py", "verification/zero/vectors.c",
          "verification/zero/vectors-linux.sh"), (),
     ),
+    (
+        "Conn", "bf50603ce4c787445a118f7427f259892d84d45a",
+        "c0d0a34369dc17c4ae864e75d000e13442036b52", "ConnHandle",
+        ("tests/runner/conn-lookup-linux.sh", "tests/runner/conn-lookup.c",
+         "verification/conn/ExportImage.lean", "verification/conn/check.py",
+         "verification/conn/check-linked.py"), (),
+    ),
 )
 
 
@@ -147,7 +154,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("StreamAt", "StreamIndex", "PeerIdx") and (
+        if leaf in ("Slot", "Zero") and (repo / "lean/Reference/Conn.lean").is_file():
+            # Conn forwards explicit input and output to Slot. Its independent
+            # sources are pinned when checking Zero's prior source closure.
+            relocated = ("tests/verify/slot_linked_image.py" if leaf == "Slot"
+                         else "verification/zero/check.py")
+            unchanged(repo, "d44f16d6e4da7990c5f2c406342eb75134781df1", revision, [relocated])
+        elif leaf in ("StreamAt", "StreamIndex", "PeerIdx") and (
                 repo / "lean/Reference/Zero.lean").is_file():
             # Zero reuses part of the Copy workspace between completed calls
             # in quic_gather and appends a separate descriptor in gossip_peer_up.

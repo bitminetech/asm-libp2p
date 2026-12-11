@@ -461,12 +461,39 @@ END_FUNCTION libp2p_slot
     cmovne  %r8, %rax
 .endm
 
-/* libp2p_conn(handle) -> the connection slot, or 0. */
+/* libp2p_conn(state, handleIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_conn
-    ENTER   48
-    SLOT_LOOKUP ST_CONN_OFF, C_SIZE
-    LEAVE   48
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdx, %rcx
+    mov     %rsi, %rdx
+    mov     ST_CONN_OFF(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_CONN_COUNT(%rdi), %rax
+    mov     %rax, 40(%rsp)
+    movq    $C_SIZE, 48(%rsp)
+    lea     32(%rsp), %rsi
+    call    libp2p_slot
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn
+
+/* Resolve a scalar handle already loaded by an event consumer. */
+.macro CONN_LOOKUP off
+    mov     %rdi, \off(%rsp)
+    mov     %r15, %rdi
+    lea     \off(%rsp), %rsi
+    lea     (\off + 8)(%rsp), %rdx
+    call    libp2p_conn
+    mov     (\off + 8)(%rsp), %rax
+    lea     (%r15,%rax), %r8
+    test    %rax, %rax
+    cmovne  %r8, %rax
+.endm
 
 /* libp2p_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION libp2p_stream
