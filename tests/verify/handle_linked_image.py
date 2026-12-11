@@ -138,6 +138,29 @@ PORTABLE_CONNECTION = {
                 "60e2 6105 8082"),
 }
 
+PORTABLE_STREAM = {
+    "x86_64": (44, 56, 32,
+               "4883ec38 488b06 4889442420 488b8720050000 4889442428 48b84e6f7ad301000000 4889442430 488d742420",
+               "4883c438 c3"),
+    "arm64": (44, 48, 16,
+              "a9bd7bfd 910003fd f9400023 f9000be3 f9429003 f9000fe3 d28de9c3 f2ba6f43 f2c00023 f90013e3 910043e1",
+              "a8c37bfd d65f03c0"),
+    "riscv64": (34, 32, 0,
+                "1101 ec06 0005b283 e016 52053283 e416 001d32b7 7a728293 02b2 f4e28293 e816 858a",
+                "60e2 6105 8082"),
+}
+
+PORTABLE_STREAM_MS = {
+    "x86_64": (875, 88, "4883ec58"),
+    "arm64": (696, 144, "a9b77bfd"),
+    "riscv64": (610, 160, "7135"),
+}
+
+PORTABLE_WRAPPERS = {
+    "libp2p_conn_handle": PORTABLE_CONNECTION,
+    "libp2p_stream_handle": PORTABLE_STREAM,
+}
+
 
 def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {entry[0]: i for i, entry in enumerate(listing)}
@@ -146,8 +169,8 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         owner = "libp2p_" + owner
         symbol = linked_address(runner, target, 1, nm, owner)
         start = positions[symbol]
-        if owner == "libp2p_conn_handle":
-            portable_offset, portable_frame, descriptor, before, after = PORTABLE_CONNECTION[isa]
+        if owner in PORTABLE_WRAPPERS:
+            portable_offset, portable_frame, descriptor, before, after = PORTABLE_WRAPPERS[owner][isa]
             prefix, suffix = before.split(), after.split()
             if listing[start][1] == prefix[0]:
                 call = positions[symbol + portable_offset]
@@ -164,6 +187,11 @@ def check_callers(runner, target, isa, leaf, nm, listing):
                 instruction = positions.get(symbol + delta)
                 if instruction is None or listing[instruction][1] != encoding:
                     raise ValueError(f"{runner}: {owner} immediate operand differs at +{delta:#x}")
+        if owner == "libp2p_stream_ms":
+            moved, extent, larger = PORTABLE_STREAM_MS[isa]
+            allocation_index = start + (len(SAVED[isa].split()) if isa == "x86_64" else 0)
+            if listing[allocation_index][1] == larger:
+                offset, frame, allocation = moved, extent, larger
         call = positions[symbol + offset]
         save = SAVED[isa].split()
         prologue = save + [allocation] if isa == "x86_64" else [allocation] + save
