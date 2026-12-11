@@ -138,31 +138,61 @@ libp2p_peer_id_proto(dst, proto, n) -> length
 
 ## Function `libp2p_qroom`
 
-Gives the bytes left in the event list for asm-quic.
+Reads the remaining ByteList capacity for events sent to asm-quic.
 
 ### Signature
 
 ```
-libp2p_qroom() -> bytes
+libp2p_qroom(events, room) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `events` | input | Three-word ByteList header containing total size, payload offset and bytes in use |
+| `room` | output | An 8-byte unsigned byte count |
+
+### Returns
+
+- `0` after writing the remaining capacity. A full list produces a zero byte count.
+
+### Caller must
+
+- Supply an accessible 24-byte header and a writable 8-byte result, both aligned to 8 bytes and disjoint from each other and the callee's stack.
+- Keep both buffers exclusively available as declared for the duration of the call.
+- In `libp2p_quic_emit`, borrow the header of the initialized QUIC event list from the serialized libp2p state. The initialized list starts its byte part at offset 24 and its aligned used count fits within the part.
 
 ### Function does
 
-- Gives the size of the list less its 24-byte header and its bytes.
+- Writes `max(0, size - offset - count)` using unsigned byte counts.
+- On an initialized list, the result plus used bytes equals the capacity of its byte part.
+- Reads only the three public header words. The previous result bytes have no effect.
 
 ### Function never
 
-- Makes an OS call.
+- Reads event payloads or changes the list.
+- Retains either pointer, issues an external effect or calls another function.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Modeled instructions: 9 on x86-64, 10 on ARM64, and 13 on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qroom`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the byte count, not a status.
+- Convention: the core ABI for each ISA.
+- Argument order: `events`, `room`.
+
+### Reference
+
+- [ByteList room and initialized event capacity](../../lean/Reference/QRoom.lean)
+
+### Proofs
+
+- `equal` checks the full ByteList reader image and the capacity invariant on the initialized QUIC event list. [Expected Lean statement](../../lean/Requirements/QRoom.lean)
 
 ## Function `libp2p_qevent`
 

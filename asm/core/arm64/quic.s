@@ -109,15 +109,18 @@ END_FUNCTION libp2p_peer_id_proto
 
 /* ---------------------------------------------------------------- Events for asm-quic */
 
-/* libp2p_qroom() -> the bytes left in the event list for asm-quic. A leaf. */
+/* libp2p_qroom(events, room): write the remaining ByteList capacity. */
 LOCAL_FUNCTION libp2p_qroom
     UNWIND_END_PROLOGUE
-    ldr     x1, [x27, #ST_QEV_OFF]
-    add     x1, x27, x1
-    ldr     x0, [x1, #LIBP2P_BL_SIZE]
-    sub     x0, x0, #LIBP2P_BL_FIXED
-    ldr     x2, [x1, #LIBP2P_BL_COUNT]
-    sub     x0, x0, x2
+    ldr     x9, [x0, #LIBP2P_BL_SIZE]
+    ldr     x10, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x11, [x0, #LIBP2P_BL_COUNT]
+    subs    x9, x9, x10
+    csel    x9, xzr, x9, lo
+    subs    x9, x9, x11
+    csel    x9, xzr, x9, lo
+    str     x9, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_qroom
 
@@ -727,7 +730,10 @@ LOCAL_FUNCTION libp2p_quic_emit
     mov     x10, #LIBP2P_QUIC_WRITE
     cmp     x25, x10
     csel    x25, x25, x10, lo
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qroom
+    ldr     x0, [sp, #96]
     cmp     x0, #(QUIC_EV_WRITE_DATA + 8)
     b.ls    80f
     sub     x0, x0, #(QUIC_EV_WRITE_DATA + 8)
