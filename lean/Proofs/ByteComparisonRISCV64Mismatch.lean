@@ -17,29 +17,31 @@ structure ExitShape (status : Address) (start jump : Index) (disp : BitVec 21) :
   statusWrite : Immediate start (.Regidx 0) (.Regidx 10) (· + status)
   transfer : Jump jump disp
   sequential : ∀ base, sequentialTarget base start = sitePC base jump
+  cleanStart : start ∈ cleanSites
+  cleanJump : jump ∈ cleanSites
 
 theorem successShape : ExitShape 0 16 17 10 := by
-  refine ⟨.success, .success, ?_⟩
+  refine ⟨.success, .success, ?_, by decide, by decide⟩
   intro base
   change base + 60#64 + 2#64 = base + 62#64
   rw [BitVec.add_assoc]
   rfl
 
 theorem rejectShape : ExitShape 1 18 19 6 := by
-  refine ⟨.reject, .rejected, ?_⟩
+  refine ⟨.reject, .rejected, ?_, by decide, by decide⟩
   intro base
   change base + 64#64 + 2#64 = base + 66#64
   rw [BitVec.add_assoc]
   rfl
 
 set_option maxRecDepth 4000
-theorem statusExit {p : Placement} {base status : Address} {start jump : Index} {disp : BitVec 21}
+theorem statusExit {p : Placement} {base status job sp out : Address} {start jump : Index} {disp : BitVec 21}
     {s t : Machine} {writes regions : List Region}
     (boundary : Boundary p s base writes) (frame : Frame p writes s t)
     (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
     (even : base.toNat % 2 = 0) (pc : t.regs.get? .PC = some (sitePC base start))
     (shape : ExitShape status start jump disp) :
-    ∃ events u, LocalPath p base regions [start, jump] events t u ∧ Frame p writes s u ∧
+    ∃ u, LocalPath p base regions [start, jump] ([start, jump].map (publicEvent base job sp out)) t u ∧ Frame p writes s u ∧
       u.regs.get? .PC = some (sitePC base 21) ∧ u.regs.get? .x10 = some status ∧
       u.mem = t.mem ∧ u.regs.get? .x2 = t.regs.get? .x2 := by
   let a := linearState base start t .descriptor status
@@ -62,7 +64,12 @@ theorem statusExit {p : Placement} {base status : Address} {start jump : Index} 
   have stackA : a.regs.get? .x2 = t.regs.get? .x2 :=
     (read_put_other _ .PC .x2 _ (by decide)).trans
       ((read_put_other _ .x10 .x2 _ (by decide)).trans (read_put_other _ .nextPC .x2 _ (by decide)))
-  exact ⟨_, u, .step one (.step two (.done u)), frameA.redirect _ _ _, read_put _ _ _,
+  have oneEvent : observation base start t = publicEvent base job sp out start := cleanAccess shape.cleanStart
+  have twoEvent : observation base jump a = publicEvent base job sp out jump := cleanAccess shape.cleanJump
+  have localPath : LocalPath p base regions [start, jump] ([start, jump].map (publicEvent base job sp out)) t u := by
+    simp only [List.map_cons, List.map_nil, ← oneEvent, ← twoEvent]
+    exact .step one (.step two (.done u))
+  exact ⟨u, localPath, frameA.redirect _ _ _, read_put _ _ _,
     (same .x10 (by decide) (by decide)).trans statusA, rfl,
     (same .x2 (by decide) (by decide)).trans stackA⟩
 

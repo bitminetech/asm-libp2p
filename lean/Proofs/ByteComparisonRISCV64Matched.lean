@@ -57,7 +57,8 @@ theorem matchedCall {p : Placement} {base job left right out sp : Address}
       ByteEquality.RISCV64.ClosedRun p (callee base) (sequentialTarget base 20) inputs ⟨out, 8⟩
         (ByteEquality.RISCV64.callSites (ByteEquality.RISCV64.readJob p a job))
         (ByteEquality.RISCV64.callEvents (callee base) job left right out (ByteEquality.RISCV64.readJob p a job))
-        a u := by
+        a u ∧
+      ByteEquality.RISCV64.Entry p (callee base) job left right out (sequentialTarget base 20) inputs a := by
   intro a
   have shift : callee base = base + BitVec.ofNat 64 (2 ^ 64 - 112) := by
     rw [callee, BitVec.sub_eq_add_neg]
@@ -129,6 +130,6 @@ theorem matchedCall {p : Placement} {base job left right out sp : Address}
   exact ⟨u, first, run, result, frameA.trans (Frame.leaf output leafFrame),
     abi.1.trans (congrArg some next),
     (abi.2.registers .x2 rfl).trans ((keepReg .x2 (by decide) (by decide) (by decide)).trans spArg),
-    leafFrame, clear, closed⟩
+    leafFrame, clear, closed, entry⟩
 
 end Libp2p.ByteComparison.RISCV64
