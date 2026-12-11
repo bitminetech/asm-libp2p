@@ -116,9 +116,7 @@ def verify(args, root):
     # Give overlapping prefixes one directory containing pinned baseline
     # artifacts and the nonce artifacts compiled below from source.
     project_artifacts = args.trusted / '.lake/build/lib/lean'
-    # The EthLib overlay starts empty. The baseline may contain same-named
-    # files built for a different source revision.
-    for prefix in ('Models', 'Proofs', 'Reference', 'Requirements'):
+    for prefix in ('Models', 'Proofs', 'Reference', 'Requirements', 'EthLib'):
         source = project_artifacts / prefix
         target = modules / prefix
         if source.is_dir():
@@ -157,6 +155,11 @@ def verify(args, root):
     for module in ('Compat.EthLibNoise', 'Compat.EthLibPowMod'):
         compile_module(module, pinned / 'lean')
     for module in ETHLIB:
+        # Keep baseline-only imports, but remove every artifact variant of this
+        # module before building it from the pinned Nonce EthLib revision.
+        artifact = module_path(modules, module, '.olean')
+        for existing in artifact.parent.glob(artifact.stem + '.*'):
+            existing.unlink()
         compile_module(module, pinned / 'lean/Imports', setup=SETUPS.get(module))
     for module in (*COMMON, *(module for isa in ARCHITECTURES for module in MODULES[isa])):
         compile_module(module, args.trusted / 'lean')
