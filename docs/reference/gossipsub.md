@@ -294,7 +294,10 @@ The function performs no OS operations. Its only stack access is the existing ei
 
 ### ABI
 
-Role L0. The symbol `libp2p_topic_idx` is local to its object. The core ABI passes the three buffer addresses in signature order and returns status in the integer result register.
+- Role: L0.
+- Symbol: `libp2p_topic_idx`, local to its object.
+- Convention: the core ABI passes the three buffer addresses in signature order and returns status in the integer result register.
+- Argument order: `state`, `offset`, `index`.
 
 [Natural-number reference](../../lean/Reference/TopicIdx.lean) · [Model and verification](../models/topic-idx.md)
 
