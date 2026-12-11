@@ -571,9 +571,9 @@ END_FUNCTION libp2p_on_sent
  * s1 peer, s2 peer index.
  */
 LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   0
+    ENTER   16
     ld      a0, LIBP2P_EV_PEER(a0)
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 112
     beqz    a0, 9f
     mv      s1, a0
     TABLE   t0, ST_PEER_OFF
@@ -598,7 +598,7 @@ LOCAL_FUNCTION libp2p_on_disconnect
     add     a0, t1, t0
     li      a1, LIBP2P_REASON_CLOSED
     call    libp2p_conn_close
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_disconnect
 
 /* ---------------------------------------------------------------- Receiving */

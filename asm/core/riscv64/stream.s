@@ -888,10 +888,10 @@ END_FUNCTION libp2p_stream_remote_fin
  * s1 event, s2 conn, s3 reason, s4 count, s5 proposals.
  */
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   160
+    ENTER   176
     mv      s1, a0
     ld      a0, LIBP2P_EV_PEER(s1)
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 272
     li      s3, LIBP2P_REASON_NO_PEER
     beqz    a0, 8f
     ld      t0, P_CONN(a0)
@@ -928,7 +928,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     ld      t0, LIBP2P_EV_OPEN_TAG(s1)
     sd      t0, LIBP2P_ACT_TAG(a0)
     sd      s3, LIBP2P_ACT_REASON(a0)
-9:  LEAVE   160
+9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */

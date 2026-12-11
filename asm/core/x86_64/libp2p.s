@@ -535,16 +535,38 @@ LOCAL_FUNCTION libp2p_stream
     SLOT_POINTER_BODY ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION libp2p_stream
 
-/* libp2p_peer(handle) -> the peer slot of a connected peer, or 0. */
+/* libp2p_peer(state, handleIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_peer
-    ENTER   48
-    SLOT_LOOKUP ST_PEER_OFF, P_SIZE
+    sub     $(88), %rsp
+    UNWIND_ALLOC 88
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 56(%rsp)
+    mov     %rdx, 64(%rsp)
+    mov     %rsi, %rdx
+    mov     ST_PEER_OFF(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_PEER_COUNT(%rdi), %rax
+    mov     %rax, 40(%rsp)
+    movq    $P_SIZE, 48(%rsp)
+    lea     32(%rsp), %rsi
+    lea     72(%rsp), %rcx
+    call    libp2p_slot
+    mov     72(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    xor     %ecx, %ecx
-    cmpl    $PS_CONNECTED, P_STATE(%rax)
-    cmovne  %rcx, %rax
-9:  LEAVE   48
+    mov     56(%rsp), %rcx
+    add     %rax, %rcx
+    xor     %edx, %edx
+    cmpl    $PS_CONNECTED, P_STATE(%rcx)
+    cmovne  %rdx, %rax
+9:  mov     64(%rsp), %rdx
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(88), %rsp
+    UNWIND_FREE 88
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer
 
 /* Build a handle from a checked input descriptor and borrowed state. */

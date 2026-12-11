@@ -899,10 +899,10 @@ END_FUNCTION libp2p_stream_remote_fin
  * rbx event, rbp conn, r12 reason, r13 count, X23 the proposals.
  */
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   160
+    ENTER   176
     mov     %rdi, %rbx
     mov     LIBP2P_EV_PEER(%rbx), %rdi
-    call    libp2p_peer
+    LIVE_SLOT_LOOKUP libp2p_peer, 192
     mov     $LIBP2P_REASON_NO_PEER, %r12d
     test    %rax, %rax
     jz      8f
@@ -938,7 +938,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     mov     LIBP2P_EV_OPEN_TAG(%rbx), %rcx
     mov     %rcx, LIBP2P_ACT_TAG(%rax)
     mov     %r12, LIBP2P_ACT_REASON(%rax)
-9:  LEAVE   160
+9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */

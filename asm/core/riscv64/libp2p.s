@@ -569,16 +569,43 @@ LOCAL_FUNCTION libp2p_stream
     SLOT_POINTER_BODY ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION libp2p_stream
 
-/* libp2p_peer(handle) -> the peer slot of a connected peer, or 0. */
+/* libp2p_peer(state, handleIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_peer
-    ENTER   48
-    SLOT_LOOKUP ST_PEER_OFF, P_SIZE
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 56(sp)
+    UNWIND_SAVE ra, 56
+    UNWIND_END_PROLOGUE
+    sd      a0, 24(sp)
+    sd      a2, 32(sp)
+    mv      a2, a1
+    ld      t0, ST_PEER_OFF(a0)
+    sd      t0, 0(sp)
+    ld      t0, ST_PEER_COUNT(a0)
+    sd      t0, 8(sp)
+    li      t0, P_SIZE
+    sd      t0, 16(sp)
+    mv      a1, sp
+    addi    a3, sp, 40
+    call    libp2p_slot
+    ld      a0, 40(sp)
     beqz    a0, 9f
-    lw      t0, P_STATE(a0)
+    ld      t0, 24(sp)
+    add     t0, t0, a0
+    lw      t0, P_STATE(t0)
     li      t1, PS_CONNECTED
     beq     t0, t1, 9f
     li      a0, 0
-9:  LEAVE   48
+9:  ld      t0, 32(sp)
+    sd      a0, 0(t0)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 56(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer
 
 /* Build a handle from a checked input descriptor and borrowed state. */
