@@ -154,15 +154,21 @@ LOCAL_FUNCTION libp2p_heartbeat
     LEAVE   32
 END_FUNCTION libp2p_heartbeat
 
-/* libp2p_list_score(list, i) -> d0 the heartbeat score of the peer at list[i]. A leaf. */
+/*
+ * libp2p_list_score(list, index, state, result) -> status 0.
+ * Copy the selected peer's eight score bytes to the caller's result word.
+ */
 LOCAL_FUNCTION libp2p_list_score
     UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
     ldr     w0, [x0, x1, lsl #2]
-    ldr     x1, [x27, #ST_PEER_OFF]
-    add     x1, x27, x1
+    ldr     x1, [x2, #ST_PEER_OFF]
+    add     x1, x2, x1
     mov     x2, #P_SIZE
     madd    x0, x0, x2, x1
-    ldr     d0, [x0, #P_SCORE]
+    ldr     x0, [x0, #P_SCORE]
+    str     x0, [x3]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_list_score
 
@@ -188,22 +194,30 @@ END_FUNCTION libp2p_list_outbound
 
 /* libp2p_sort_score(list, count): the list in falling order of score (insertion sort). */
 LOCAL_FUNCTION libp2p_sort_score
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, #1
 1:  cmp     x21, x20
     b.hs    9f
     ldr     w22, [x19, x21, lsl #2]
+    str     x21, [sp, #96]
     mov     x0, x19
-    mov     x1, x21
+    add     x1, sp, #96
+    mov     x2, x27
+    add     x3, sp, #112
     bl      libp2p_list_score
-    fmov    d16, d0
     mov     x23, x21
 2:  cbz     x23, 3f
+    sub     x9, x23, #1
+    str     x9, [sp, #96]
     mov     x0, x19
-    sub     x1, x23, #1
+    add     x1, sp, #96
+    mov     x2, x27
+    add     x3, sp, #104
     bl      libp2p_list_score
+    ldr     d0, [sp, #104]
+    ldr     d16, [sp, #112]
     fcmp    d0, d16
     b.ge    3f
     sub     x9, x23, #1
@@ -214,7 +228,7 @@ LOCAL_FUNCTION libp2p_sort_score
 3:  str     w22, [x19, x23, lsl #2]
     add     x21, x21, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_sort_score
 
 /* libp2p_add_from_list(topic index, count): the first count peers of the list join the mesh. */
@@ -379,10 +393,14 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     x0, x21
     mov     x1, x22
     bl      libp2p_sort_score
+    lsr     x9, x22, #1
+    str     x9, [sp, #144]
     mov     x0, x21
-    lsr     x1, x22, #1
-    bl      libp2p_list_score                   /* the median */
-    fmov    d16, d0
+    add     x1, sp, #144
+    mov     x2, x27
+    add     x3, sp, #152
+    bl      libp2p_list_score
+    ldr     d16, [sp, #152]
     ldr     d1, [x27, #(ST_CONFIG + LIBP2P_CFG_OPPORTUNISTIC_THRESHOLD)]
     fcmp    d16, d1
     b.ge    9f
