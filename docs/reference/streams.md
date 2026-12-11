@@ -181,21 +181,41 @@ libp2p_stream_conn(stream) -> connection
 
 ## Function `libp2p_stream_handle`
 
-Gives the handle of a stream slot.
-
 ### Signature
 
 ```
-libp2p_stream_handle(stream) -> handle
+libp2p_stream_handle(state, stream_offset, handle_out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `state` | input | Aligned initialized [State](node.md#type-state) buffer containing the selected stream |
+| `stream_offset` | input | Separate aligned little-endian 64-bit offset from State to the selected [Stream](#type-stream) record |
+| `handle_out` | output | Separate aligned eight-byte [Handle](node.md#type-handle) buffer |
 
 ### Function does
+
+- Writes the generation in the upper 32 bits and the slot index in the lower 32 bits, in little-endian order.
+- Returns status zero.
+
+### Function never
+
+- Changes State or makes an OS call.
+
+### Limits
+
+- Stack of its own: 64 bytes on x86-64 including the return address, 48 bytes on ARM64, and 32 bytes on RISC-V.
+
+### ABI
+
+- Role: L0.
+- Symbol: `libp2p_stream_handle`, local to its object.
+- Convention: the explicit-buffer core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `stream_offset`, `handle_out`.
+
+## Function does
 
 - Gives the index and generation of the slot as a [`Handle`](node.md#type-handle).
 

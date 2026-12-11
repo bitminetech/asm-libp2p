@@ -689,7 +689,7 @@ END_FUNCTION libp2p_q_acked
  * s1 conn, s2 stream, s3 event, s5 flags, s6 asm-quic stream, s7 bytes.
  */
 LOCAL_FUNCTION libp2p_quic_emit
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     ld      s5, S_FLAGS(s2)
@@ -711,9 +711,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     mv      s3, a0
     ld      t0, C_QUIC(s1)
     sd      t0, QUIC_EV_CONN(s3)
-    mv      a0, s2
-    call    libp2p_stream_handle
-    sd      a0, QUIC_EV_OPEN_TAG(s3)
+    STREAM_HANDLE s2, s3, QUIC_EV_OPEN_TAG, 112
     andi    s5, s5, ~SF_SYN
 2:  beqz    s6, 90f                         # waiting for STREAM_OPENED
 3:  ld      t0, S_Q_HEAD(s2)                # data, within the window
@@ -774,7 +772,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     j       99f
 80: sd      s5, S_FLAGS(s2)
     li      a0, 1
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_quic_emit
 
 /*
