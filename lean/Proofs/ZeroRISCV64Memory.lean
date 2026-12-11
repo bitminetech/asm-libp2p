@@ -1,5 +1,5 @@
 import Proofs.ZeroRISCV64Fetch
-import Proofs.CopyRISCV64Registers
+import Models.ZeroRISCV64Contract
 
 namespace Libp2p.Zero.RISCV64
 
@@ -10,9 +10,6 @@ open Discv5.RISCV64.LinuxRAM
 open Libp2p.Copy.RISCV64 (executeScalar readRAM UserRAM)
 open Libp2p.VarintPut.RISCV64
   (OrdinaryWordWrite OrdinaryByteWrite patchWord patchByte virtualWordWrite virtualByteWrite)
-
-def staged (base : Address) (i : Index) (s : Machine) : Machine :=
-  put s .nextPC (sequentialTarget base i)
 
 structure CodeAt (mapping : LinuxMapping) (base : Address) (i : Index) (s : Machine) : Prop where
   image : ImageMapped mapping base
