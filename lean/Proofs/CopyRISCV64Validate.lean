@@ -99,7 +99,7 @@ theorem validateSource {p : Placement} {base : Address} {s t : Machine}
     (sourceOffset : GPR.sourceOffset.get t = some srcOffset)
     (destinationOffset : GPR.destOffset.get t = some dstOffset)
     (extentReg : GPR.scratch.get t = some extent) (countReg : GPR.count.get t = some count) :
-    ∃ u, RunAccess base (sourceCheckTrace extent srcOffset ++
+    ∃ u, LocalAccess p base inputs output (sourceCheckTrace extent srcOffset ++
       if machineRoom srcOffset count extent then [21, 22] else []) [] t u ∧ Frame p output s u ∧
       u.mem = t.mem ∧ planReady base
         (if machineRoom srcOffset count extent then (0, some (src + srcOffset, dst + dstOffset, count))
@@ -147,7 +147,7 @@ theorem validateShared {p : Placement} {base arg dst : Address} {s t : Machine}
     (src : GPR.sourceOffset.get t = some (readCopyJob p s arg).sourceOffset)
     (offset : GPR.destOffset.get t = some (readCopyJob p s arg).destinationOffset)
     (count : GPR.count.get t = some (readCopyJob p s arg).count) :
-    ∃ u, RunAccess base (sharedTrace (readCopyJob p s arg))
+    ∃ u, LocalAccess p base inputs output (sharedTrace (readCopyJob p s arg))
       (if !machineForwardSafe (readCopyJob p s arg).sourceOffset (readCopyJob p s arg).destinationOffset
         (readCopyJob p s arg).count then [] else [descriptorAccess arg 16]) t u ∧ Frame p output s u ∧
       u.mem = t.mem ∧ planReady base (sharedPlan (readCopyJob p s arg) dst) u := by
@@ -191,10 +191,10 @@ theorem validate {p : Placement} {base arg src dst : Address} {s : Machine}
     (pc : s.regs.get? .PC = some (sitePC base 0)) (reads : DescriptorReads inputs arg)
     (argument : GPR.descriptor.get s = some arg)
     (source : GPR.source.get s = some src) (destination : GPR.dest.get s = some dst) :
-    ∃ t, RunAccess base (validationTrace (readCopyJob p s arg)) (validationAccess (readCopyJob p s arg) arg) s t ∧ Frame p output s t ∧
+    ∃ t, LocalAccess p base inputs output (validationTrace (readCopyJob p s arg)) (validationAccess (readCopyJob p s arg) arg) s t ∧ Frame p output s t ∧
       t.mem = s.mem ∧ planReady base (wordPlan (readCopyJob p s arg) src dst) t := by
   let j := readCopyJob p s arg
-  change ∃ t, RunAccess base (validationTrace j) (validationAccess j arg) s t ∧ Frame p output s t ∧
+  change ∃ t, LocalAccess p base inputs output (validationTrace j) (validationAccess j arg) s t ∧ Frame p output s t ∧
     t.mem = s.mem ∧ planReady base (wordPlan j src dst) t
   obtain ⟨a, pre, fa, pca, ma, countA, dstOffA, extentA, keptA⟩ :=
     destinationPrefix boundary code pc argument reads
@@ -220,7 +220,7 @@ theorem validate {p : Placement} {base arg src dst : Address} {s : Machine}
   obtain ⟨c, desc, fc, pcc, mc, srcOffC, srcExtentC, modeC, keptC⟩ :=
     modePrefix boundary code fb pcb argB reads
   obtain ⟨d, mode, fd, pcd, md, keptD⟩ := selectMode boundary code fc pcc modeC
-  have modeLog := RunAccess.single mode (freeAccess_eq (show AccessFree 9 from trivial) c)
+  have modeLog := LocalAccess.single mode (freeAccess_eq (show AccessFree 9 from trivial) c)
   have pathToMode := (pre.append destLog).append (desc.append modeLog)
   have endMode : d.mem = s.mem := md.trans (mc.trans endDest)
   have srcOffD : GPR.sourceOffset.get d = some j.sourceOffset := by
@@ -270,7 +270,7 @@ theorem validate {p : Placement} {base arg src dst : Address} {s : Machine}
   rw [if_neg wrong] at pce
   obtain ⟨f, checkEmpty, ff, pcf, mf, keptF⟩ :=
     emptySourceCheck boundary code fe pce ((keptE .scratch (by decide)).trans extentD)
-  have emptyLog := RunAccess.single checkEmpty (freeAccess_eq (show AccessFree 12 from trivial) e)
+  have emptyLog := LocalAccess.single checkEmpty (freeAccess_eq (show AccessFree 12 from trivial) e)
   have pathToMode := (pathToMode.append modeOneLog).append emptyLog
   have endChecks : f.mem = s.mem := mf.trans (me.trans endMode)
   by_cases notEmpty : j.sourceExtent ≠ 0

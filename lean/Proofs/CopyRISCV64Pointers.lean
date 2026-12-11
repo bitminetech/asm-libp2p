@@ -12,7 +12,7 @@ theorem formPointers {p : Placement} {base : Address} {s t : Machine}
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (sourceOffset : GPR.sourceOffset.get t = some srcOffset)
     (destinationOffset : GPR.destOffset.get t = some dstOffset) :
-    ∃ u, Run base [21, 22] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [21, 22] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 23) ∧ u.mem = t.mem ∧
       GPR.source.get u = some (src + srcOffset) ∧ GPR.dest.get u = some (dst + dstOffset) ∧
       (∀ q : GPR, q ≠ .source → q ≠ .dest → q.get u = q.get t) := by
@@ -47,7 +47,7 @@ theorem alignmentCheck {p : Placement} {base : Address} {s t : Machine}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
     (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 23))
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst) :
-    ∃ u, Run base [23, 24, 25] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [23, 24, 25] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base (if alignmentMask src dst ≠ 0 then 34 else 26)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q ≠ .scratch → q.get u = q.get t) := by
   let a := linearState base 23 .scratch (src ||| dst) t

@@ -13,7 +13,7 @@ theorem Frame.transferWord {p : Placement} {base src dst : Address} {s t : Machi
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (srcInput : ∃ r ∈ inputs, Span r src 8) (dstOutput : Span output dst 8)
     (srcAligned : src.toNat % 8 = 0) (dstAligned : dst.toNat % 8 = 0) :
-    ∃ u, RunAccess base [28, 29] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output [28, 29] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 30) ∧
       u.mem = (Libp2p.VarintPut.RISCV64.patchWord t (p.physical dst) (extend_value false (mappedBytes (p.view t) src 8))).mem ∧
       (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
@@ -24,15 +24,29 @@ theorem Frame.transferWord {p : Placement} {base src dst : Address} {s t : Machi
     rw [read_put]
     simp only [sitePC, sequentialTarget, BitVec.add_assoc]
     rfl
-  have read := frame.readPayload boundary (i := 28) (Or.inr rfl) srcInput (fun _ => srcAligned)
+  have load := (frame.context boundary code).localLoad boundary pc (ptr := .source) (dst := .value)
+    LoadSite.word source (show src + 0#64 = src from BitVec.add_zero _) srcInput (fun _ => srcAligned)
   have stagedFrame := frameA.staged base 29
-  have write := boundary.write _ stagedFrame.stable dst dstOutput dstAligned
-  have storeCode : CodeAt (p.view t) base 29 a := frameA.fetchCode boundary code pcA
-  obtain ⟨u, eq, run, next, mem, regs⟩ :=
-    wordTransfer source destination (frame.fetchCode boundary code pc) read storeCode write dstAligned
-  refine ⟨u, run, ?_, next, mem, regs⟩
-  rw [eq]
-  exact (stagedFrame.patchWord boundary dst _ dstOutput).put .PC _ rfl
+  have readDst : GPR.dest.get a = some dst :=
+    (linearState_getOther (by decide : GPR.dest ≠ GPR.value)).trans destination
+  have store := (frameA.context boundary code).localWordStore boundary pcA readDst
+    linearState_get dstOutput dstAligned
+  have readTrace : accessAt t 28 = [⟨src, 8, false⟩] := by
+    have access := loadAccess (ptr := .source) (dst := .value) LoadSite.word source
+    change accessAt t 28 = [⟨src + 0#64, 8, false⟩] at access
+    rw [BitVec.add_zero] at access
+    exact access
+  have trace := (LocalAccess.single load readTrace).append
+    (LocalAccess.single store (wordStoreAccess readDst))
+  refine ⟨_, trace, (stagedFrame.patchWord boundary dst _ dstOutput).put .PC _ rfl, ?_, rfl, ?_⟩
+  · rw [read_put]
+    simp only [sitePC, sequentialTarget, BitVec.add_assoc]
+    rfl
+  · intro q apart
+    rw [GPR.getPC]
+    change q.get (RISCV64.put a .nextPC _) = _
+    rw [GPR.getNext]
+    exact linearState_getOther apart
 
 theorem Frame.transferByte {p : Placement} {base src dst : Address} {s t : Machine}
     {inputs : List Region} {output : Region} (frame : Frame p output s t)
@@ -40,7 +54,7 @@ theorem Frame.transferByte {p : Placement} {base src dst : Address} {s t : Machi
     (pc : t.regs.get? .PC = some (sitePC base 35))
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (srcInput : ∃ r ∈ inputs, Span r src 1) (dstOutput : output.Contains dst) :
-    ∃ u, RunAccess base [35, 36] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output [35, 36] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 37) ∧
       u.mem = (patchByte t (p.physical dst) ((extend_value true (mappedBytes (p.view t) src 1)).truncate 8)).mem ∧
       (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
@@ -51,15 +65,29 @@ theorem Frame.transferByte {p : Placement} {base src dst : Address} {s t : Machi
     rw [read_put]
     simp only [sitePC, sequentialTarget, BitVec.add_assoc]
     rfl
-  have read := frame.readPayload boundary (i := 35) (Or.inl rfl) srcInput (fun h => False.elim ((by decide : (1 : Nat) ≠ 8) h))
+  have load := (frame.context boundary code).localLoad boundary pc (ptr := .source) (dst := .value)
+    LoadSite.byte source (show src + 0#64 = src from BitVec.add_zero _) srcInput (fun h => False.elim ((by decide : (1 : Nat) ≠ 8) h))
   have stagedFrame := frameA.staged base 36
-  have write := boundary.writeByte _ stagedFrame.stable dst dstOutput
-  have storeCode : CodeAt (p.view t) base 36 a := frameA.fetchCode boundary code pcA
-  obtain ⟨u, eq, run, next, mem, regs⟩ :=
-    byteTransfer source destination (frame.fetchCode boundary code pc) read storeCode write
-  refine ⟨u, run, ?_, next, mem, regs⟩
-  rw [eq]
-  exact (stagedFrame.patch dst _ dstOutput (boundary.ordinaryOutput dst dstOutput)).put .PC _ rfl
+  have readDst : GPR.dest.get a = some dst :=
+    (linearState_getOther (by decide : GPR.dest ≠ GPR.value)).trans destination
+  have store := (frameA.context boundary code).localByteStore boundary pcA readDst
+    linearState_get dstOutput
+  have readTrace : accessAt t 35 = [⟨src, 1, false⟩] := by
+    have access := loadAccess (ptr := .source) (dst := .value) LoadSite.byte source
+    change accessAt t 35 = [⟨src + 0#64, 1, false⟩] at access
+    rw [BitVec.add_zero] at access
+    exact access
+  have trace := (LocalAccess.single load readTrace).append
+    (LocalAccess.single store (byteStoreAccess readDst))
+  refine ⟨_, trace, (stagedFrame.patch dst _ dstOutput (boundary.ordinaryOutput dst dstOutput)).put .PC _ rfl, ?_, rfl, ?_⟩
+  · rw [read_put]
+    simp only [sitePC, sequentialTarget, BitVec.add_assoc]
+    rfl
+  · intro q apart
+    rw [GPR.getPC]
+    change q.get (RISCV64.put a .nextPC _) = _
+    rw [GPR.getNext]
+    exact linearState_getOther apart
 
 theorem Tail.successors {base : Address} {a b c d head : Index} {width delta : Word}
     (tail : Tail a b c d head width delta) :
@@ -75,7 +103,7 @@ theorem Frame.iterationTail {p : Placement} {base : Address} {s t : Machine}
     (pc : t.regs.get? .PC = some (sitePC base a))
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (count : GPR.count.get t = some remaining) :
-    ∃ u, Run base [a, b, c, d] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [a, b, c, d] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base head) ∧
       GPR.source.get u = some (src + width) ∧ GPR.dest.get u = some (dst + width) ∧
       GPR.count.get u = some (remaining + delta) ∧ u.mem = t.mem ∧ GPR.scratch.get u = GPR.scratch.get t := by
@@ -95,16 +123,26 @@ theorem Frame.iterationTail {p : Placement} {base : Address} {s t : Machine}
   have zPC : z.regs.get? .PC = some (sitePC base d) := by
     unfold z linearState
     rw [read_put, cd]
-  have last := boundary.profile _ (fz.staged base d).stable
-  obtain ⟨u, eq, run, headPC, srcReg, dstReg, countReg, mem⟩ :=
-    RISCV64.iterationTail tail source destination count (frame.fetchCode boundary code pc)
-      (fx.fetchCode boundary code xPC) (fy.fetchCode boundary code yPC) (sitePC_even code.even head)
-      ⟨fz.fetchCode boundary code zPC, last.1⟩
-  refine ⟨u, run, ?_, headPC, srcReg, dstReg, countReg, mem, ?_⟩
-  · rw [eq]
-    exact fz.branch base d head
-  · rw [eq]
-    simp only [branchState_get, linearState_getOther (by decide : GPR.scratch ≠ GPR.count),
+  obtain ⟨opA, opB, opC, opD⟩ := tail.operations
+  have readB : GPR.dest.get x = some dst :=
+    (linearState_getOther (by decide : GPR.dest ≠ GPR.source)).trans destination
+  have readC : GPR.count.get y = some remaining := by
+    rw [linearState_getOther (by decide : GPR.count ≠ GPR.dest),
+      linearState_getOther (by decide : GPR.count ≠ GPR.source)]
+    exact count
+  have one := (frame.context boundary code).localImmediate boundary pc opA source
+  have two := (fx.context boundary code).localImmediate boundary xPC opB readB
+  have three := (fy.context boundary code).localImmediate boundary yPC opC readC
+  have four := (fz.context boundary code).localJump boundary zPC opD
+  refine ⟨branchState base d head z, .step one (.step two (.step three (.single four))),
+    fz.branch base d head, read_put _ _ _, ?_, ?_, ?_, rfl, ?_⟩
+  · simp only [branchState_get, z, y, x,
+      linearState_getOther (by decide : GPR.source ≠ GPR.count),
+      linearState_getOther (by decide : GPR.source ≠ GPR.dest), linearState_get]
+  · simp only [branchState_get, z, y,
+      linearState_getOther (by decide : GPR.dest ≠ GPR.count), linearState_get]
+  · simp only [branchState_get, z, linearState_get]
+  · simp only [branchState_get, z, y, x, linearState_getOther (by decide : GPR.scratch ≠ GPR.count),
       linearState_getOther (by decide : GPR.scratch ≠ GPR.dest),
       linearState_getOther (by decide : GPR.scratch ≠ GPR.source)]
 
@@ -115,7 +153,7 @@ theorem Frame.iterationByte {p : Placement} {base src dst : Address} {s t : Mach
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (remaining : GPR.count.get t = some count) (nonempty : count ≠ 0)
     (srcInput : ∃ r ∈ inputs, Span r src 1) (dstOutput : output.Contains dst) :
-    ∃ u, RunAccess base [34, 35, 36, 37, 38, 39, 40] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output [34, 35, 36, 37, 38, 39, 40] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 34) ∧
       u.mem = (patchByte t (p.physical dst) ((extend_value true (mappedBytes (p.view t) src 1)).truncate 8)).mem ∧
       GPR.source.get u = some (src + 1) ∧ GPR.dest.get u = some (dst + 1) ∧
@@ -123,7 +161,7 @@ theorem Frame.iterationByte {p : Placement} {base src dst : Address} {s t : Mach
   let a := fallthrough base 34 t
   obtain ⟨test, fa⟩ := frame.branchCompareZero boundary code pc
     (left := .count) Branch.byteDone remaining
-  have testA : Fetched base 34 t a := by
+  have testA : LocalAt p base inputs output 34 t a := by
     simpa only [testedState, decide_eq_false nonempty, Bool.false_eq_true, if_false] using test
   have frameA : Frame p output s a := by
     simpa only [testedState, decide_eq_false nonempty, Bool.false_eq_true, if_false] using fa
@@ -141,7 +179,7 @@ theorem Frame.iterationByte {p : Placement} {base src dst : Address} {s t : Mach
   have countB := (regs .count (by decide)).trans ((keep _).trans remaining)
   obtain ⟨u, tail, finalFrame, finalPC, finalSrc, finalDst, finalCount, sameMem, _⟩ :=
     frameB.iterationTail boundary code Tail.byte pcB srcB dstB countB
-  have branchTrace := RunAccess.single testA (freeAccess_eq (show AccessFree 34 from trivial) t)
+  have branchTrace := LocalAccess.single testA (freeAccess_eq (show AccessFree 34 from trivial) t)
   have tailTrace := tail.accessFree (by
     intro i mem
     simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
@@ -158,7 +196,7 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
     (remaining : GPR.count.get t = some count) (threshold : GPR.scratch.get t = some (8 : Word)) (wordReady : ¬count.toNat < (8 : Word).toNat)
     (srcInput : ∃ r ∈ inputs, Span r src 8) (dstOutput : Span output dst 8)
     (srcAligned : src.toNat % 8 = 0) (dstAligned : dst.toNat % 8 = 0) :
-    ∃ u, RunAccess base [27, 28, 29, 30, 31, 32, 33] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output [27, 28, 29, 30, 31, 32, 33] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 27) ∧
       u.mem = (Libp2p.VarintPut.RISCV64.patchWord t (p.physical dst) (extend_value false (mappedBytes (p.view t) src 8))).mem ∧
       GPR.source.get u = some (src + 8) ∧ GPR.dest.get u = some (dst + 8) ∧
@@ -166,7 +204,7 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
   let a := fallthrough base 27 t
   obtain ⟨test, fa⟩ := frame.branchCompare boundary code pc
     (left := .count) (right := .scratch) Branch.wordDone remaining threshold
-  have testA : Fetched base 27 t a := by
+  have testA : LocalAt p base inputs output 27 t a := by
     simpa only [testedState, decide_eq_false wordReady, Bool.false_eq_true, if_false] using test
   have frameA : Frame p output s a := by
     simpa only [testedState, decide_eq_false wordReady, Bool.false_eq_true, if_false] using fa
@@ -184,7 +222,7 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
   have countB := (regs .count (by decide)).trans ((keep _).trans remaining)
   obtain ⟨u, tail, finalFrame, finalPC, finalSrc, finalDst, finalCount, sameMem, sameScratch⟩ :=
     frameB.iterationTail boundary code Tail.word pcB srcB dstB countB
-  have branchTrace := RunAccess.single testA (freeAccess_eq (show AccessFree 27 from trivial) t)
+  have branchTrace := LocalAccess.single testA (freeAccess_eq (show AccessFree 27 from trivial) t)
   have tailTrace := tail.accessFree (by
     intro i mem
     simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
@@ -194,15 +232,16 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
     finalSrc, finalDst, finalCount,
     sameScratch.trans ((regs .scratch (by decide)).trans ((keep _).trans threshold))⟩
 
+set_option maxHeartbeats 800000 in
 theorem Frame.startWord {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region}
     (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
     (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 26)) :
-    ∃ u, Run base [26] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [26] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 27) ∧ u.mem = t.mem ∧ GPR.scratch.get u = some 8 ∧
       (∀ q : GPR, q ≠ .scratch → q.get u = q.get t) := by
   let u := linearState base 26 .scratch 8 t
-  have ready : Fetched base 26 t u ∧ Frame p output s u :=
+  have ready : LocalAt p base inputs output 26 t u ∧ Frame p output s u :=
     frame.literal boundary code pc (dst := .scratch) Immediate.eight
   refine ⟨u, .single ready.1, ready.2, ?_, rfl, linearState_get, fun _ h => linearState_getOther h⟩
   unfold u linearState
@@ -216,11 +255,11 @@ theorem Frame.stopWord {p : Placement} {base : Address} {s t : Machine}
     (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 27))
     (remaining : GPR.count.get t = some count) (threshold : GPR.scratch.get t = some 8)
     (done : count.toNat < (8 : Word).toNat) :
-    ∃ u, Run base [27] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [27] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 34) ∧ u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
   obtain ⟨one, _⟩ := frame.branchCompare boundary code pc (left := .count) (right := .scratch)
     Branch.wordDone remaining threshold
-  have taken : Fetched base 27 t (branchState base 27 34 t) := by
+  have taken : LocalAt p base inputs output 27 t (branchState base 27 34 t) := by
     simpa only [testedState, decide_eq_true done, if_true] using one
   exact ⟨_, .single taken, frame.branch base 27 34, read_put _ _ _, rfl, fun _ => branchState_get⟩
 
@@ -229,11 +268,11 @@ theorem Frame.stopByte {p : Placement} {base : Address} {s t : Machine}
     (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
     (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 34))
     (remaining : GPR.count.get t = some 0) :
-    ∃ u, Run base [34] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [34] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 41) ∧ u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
   obtain ⟨one, _⟩ := frame.branchCompareZero boundary code pc (left := .count)
     Branch.byteDone remaining
-  have taken : Fetched base 34 t (branchState base 34 41 t) := by
+  have taken : LocalAt p base inputs output 34 t (branchState base 34 41 t) := by
     simpa only [testedState, decide_true, if_true] using one
   exact ⟨_, .single taken, frame.branch base 34 41, read_put _ _ _, rfl, fun _ => branchState_get⟩
 

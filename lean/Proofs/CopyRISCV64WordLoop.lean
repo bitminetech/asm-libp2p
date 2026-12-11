@@ -47,7 +47,7 @@ theorem Frame.words {p : Placement} {base src dst : Address} {s t : Machine}
     (srcAligned : src.toNat % 8 = 0) (dstAligned : dst.toNat % 8 = 0)
     (srcInput : ∀ i < n, ∃ r ∈ inputs, Span r (src + BitVec.ofNat 64 (8 * i)) 8)
     (dstOutput : ∀ i < n, Span output (dst + BitVec.ofNat 64 (8 * i)) 8) :
-    ∃ u, RunAccess base ((List.replicate n wordBody).flatten ++ [27]) (copyAccesses 8 n src dst) t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output ((List.replicate n wordBody).flatten ++ [27]) (copyAccesses 8 n src dst) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 34) ∧ u.mem = (copyWords p n src dst t).mem ∧
       GPR.source.get u = some (src + BitVec.ofNat 64 (8 * n)) ∧
       GPR.dest.get u = some (dst + BitVec.ofNat 64 (8 * n)) ∧

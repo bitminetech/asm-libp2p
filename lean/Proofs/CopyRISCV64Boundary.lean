@@ -191,4 +191,30 @@ theorem Frame.branch {p : Placement} {output : Region} {s t : Machine}
     Frame p output s (branchState base i target t) :=
   (((frame.staged base i).put .nextPC _ rfl).put .PC _ rfl)
 
+structure InvocationCode (p : Placement) (base : Address) (initial : Machine) : Prop where
+  valid : (⟨base, executableExtent⟩ : Region).Valid
+  image : ImageMapped (p.view initial) base
+  even : base.toNat % 2 = 0
+
+theorem sitePC_even {base : Address} (even : base.toNat % 2 = 0) (i : Index) :
+    Sail.BitVec.access (sitePC base i) 0 = 0#1 :=
+  Libp2p.VarintLength.RISCV64.aligned_offset base even _ (site_bounds (siteMember i)).2.1
+
+def fallthrough (base : Address) (i : Index) (s : Machine) : Machine :=
+  put (staged base i s) .PC (sequentialTarget base i)
+
+def testedState (base : Address) (i target : Index) (take : Bool) (s : Machine) : Machine :=
+  if take then branchState base i target s else fallthrough base i s
+
+@[simp] theorem testedState_get {base : Address} {i target : Index} {take : Bool} {s : Machine}
+    {q : GPR} : q.get (testedState base i target take s) = q.get s := by
+  cases take <;> simp [testedState, fallthrough, GPR.getPC, staged, GPR.getNext]
+
+theorem Frame.tested {p : Placement} {output : Region} {s t : Machine}
+    (frame : Frame p output s t) (base : Address) (i target : Index) (take : Bool) :
+    Frame p output s (testedState base i target take t) := by
+  cases take
+  · exact (frame.staged base i).put .PC _ rfl
+  · exact frame.branch base i target
+
 end Libp2p.Copy.RISCV64

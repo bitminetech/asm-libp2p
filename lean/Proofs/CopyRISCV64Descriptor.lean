@@ -21,7 +21,7 @@ theorem destinationPrefix {p : Placement} {base job : Address} {s : Machine}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
     (pc : s.regs.get? .PC = some (sitePC base 0)) (arg : GPR.descriptor.get s = some job)
     (reads : DescriptorReads inputs job) :
-    ∃ t, RunAccess base [0, 1, 2] ([40, 32, 16].map (descriptorAccess job)) s t ∧ Frame p output s t ∧
+    ∃ t, LocalAccess p base inputs output [0, 1, 2] ([40, 32, 16].map (descriptorAccess job)) s t ∧ Frame p output s t ∧
       t.regs.get? .PC = some (sitePC base 3) ∧ t.mem = s.mem ∧
       GPR.count.get t = some (descriptorWord p s job 40) ∧
       GPR.destOffset.get t = some (descriptorWord p s job 32) ∧
@@ -53,9 +53,9 @@ theorem destinationPrefix {p : Placement} {base job : Address} {s : Machine}
   have read16 := reads 16 (by simp)
   obtain ⟨three, frameC⟩ := frameB.load boundary code pcB
     (ptr := .descriptor) (dst := .scratch) LoadSite.stateExtent argB rfl read16.1 (fun _ => read16.2)
-  have trace := (RunAccess.single one (loadAccess (ptr := .descriptor) (dst := .count) LoadSite.count arg)).append
-    ((RunAccess.single two (loadAccess (ptr := .descriptor) (dst := .destOffset) LoadSite.destinationOffset argA)).append
-    (RunAccess.single three (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.stateExtent argB)))
+  have trace := (LocalAccess.single one (loadAccess (ptr := .descriptor) (dst := .count) LoadSite.count arg)).append
+    ((LocalAccess.single two (loadAccess (ptr := .descriptor) (dst := .destOffset) LoadSite.destinationOffset argA)).append
+    (LocalAccess.single three (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.stateExtent argB)))
   refine ⟨c, trace, frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
   · unfold c linearState
     rw [read_put]
@@ -74,7 +74,7 @@ theorem modePrefix {p : Placement} {base job : Address} {s t : Machine}
     (frame : Frame p output s t)
     (pc : t.regs.get? .PC = some (sitePC base 6)) (arg : GPR.descriptor.get t = some job)
     (reads : DescriptorReads inputs job) :
-    ∃ u, RunAccess base [6, 7, 8] ([24, 8, 0].map (descriptorAccess job)) t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output [6, 7, 8] ([24, 8, 0].map (descriptorAccess job)) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 9) ∧ u.mem = t.mem ∧
       GPR.sourceOffset.get u = some (descriptorWord p t job 24) ∧
       GPR.scratch.get u = some (descriptorWord p t job 8) ∧
@@ -106,9 +106,9 @@ theorem modePrefix {p : Placement} {base job : Address} {s t : Machine}
   have read0 := reads 0 (by simp)
   obtain ⟨three, frameC⟩ := frameB.load boundary code pcB
     (ptr := .descriptor) (dst := .mode) LoadSite.mode argB rfl read0.1 (fun _ => read0.2)
-  have trace := (RunAccess.single one (loadAccess (ptr := .descriptor) (dst := .sourceOffset) LoadSite.sourceOffset arg)).append
-    ((RunAccess.single two (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.sourceExtent argA)).append
-    (RunAccess.single three (loadAccess (ptr := .descriptor) (dst := .mode) LoadSite.mode argB)))
+  have trace := (LocalAccess.single one (loadAccess (ptr := .descriptor) (dst := .sourceOffset) LoadSite.sourceOffset arg)).append
+    ((LocalAccess.single two (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.sourceExtent argA)).append
+    (LocalAccess.single three (loadAccess (ptr := .descriptor) (dst := .mode) LoadSite.mode argB)))
   refine ⟨c, trace, frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
   · unfold c linearState
     rw [read_put]
@@ -131,7 +131,7 @@ theorem destinationCheck {p : Placement} {base : Address} {s t : Machine}
     (knownExtent : GPR.scratch.get t = some extent)
     (knownOffset : GPR.destOffset.get t = some offset)
     (knownCount : GPR.count.get t = some count) :
-    ∃ u, Run base (destinationCheckTrace extent offset) t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output (destinationCheckTrace extent offset) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base
         (if extent.toNat < offset.toNat ∨ (extent - offset).toNat < count.toNat then 43 else 6)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q ≠ .scratch → q.get u = q.get t) := by
@@ -139,7 +139,7 @@ theorem destinationCheck {p : Placement} {base : Address} {s t : Machine}
     (left := .scratch) (right := .destOffset) Branch.destinationOffset knownExtent knownOffset
   by_cases short : extent.toNat < offset.toNat
   · rw [destinationCheckTrace, if_pos short]
-    have actual : Fetched base 3 t (branchState base 3 43 t) := by
+    have actual : LocalAt p base inputs output 3 t (branchState base 3 43 t) := by
       simpa only [testedState, decide_eq_true short, if_true] using one
     refine ⟨branchState base 3 43 t, .single actual, frame.branch base 3 43, ?_, rfl, ?_⟩
     · rw [if_pos (Or.inl short)]
@@ -148,7 +148,7 @@ theorem destinationCheck {p : Placement} {base : Address} {s t : Machine}
       exact branchState_get
   · rw [destinationCheckTrace, if_neg short]
     let a := fallthrough base 3 t
-    have first : Fetched base 3 t a := by
+    have first : LocalAt p base inputs output 3 t a := by
       simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using one
     have framed : Frame p output s a := by
       simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using frameA
@@ -196,7 +196,7 @@ theorem sourceCheck {p : Placement} {base : Address} {s t : Machine}
     (knownExtent : GPR.scratch.get t = some extent)
     (knownOffset : GPR.sourceOffset.get t = some offset)
     (knownCount : GPR.count.get t = some count) :
-    ∃ u, Run base (sourceCheckTrace extent offset) t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output (sourceCheckTrace extent offset) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base
         (if extent.toNat < offset.toNat ∨ (extent - offset).toNat < count.toNat then 43 else 21)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q ≠ .scratch → q.get u = q.get t) := by
@@ -204,7 +204,7 @@ theorem sourceCheck {p : Placement} {base : Address} {s t : Machine}
     (left := .scratch) (right := .sourceOffset) Branch.sourceOffset knownExtent knownOffset
   by_cases short : extent.toNat < offset.toNat
   · rw [sourceCheckTrace, if_pos short]
-    have actual : Fetched base 18 t (branchState base 18 43 t) := by
+    have actual : LocalAt p base inputs output 18 t (branchState base 18 43 t) := by
       simpa only [testedState, decide_eq_true short, if_true] using one
     refine ⟨branchState base 18 43 t, .single actual, frame.branch base 18 43, ?_, rfl, ?_⟩
     · rw [if_pos (Or.inl short)]
@@ -213,7 +213,7 @@ theorem sourceCheck {p : Placement} {base : Address} {s t : Machine}
       exact branchState_get
   · rw [sourceCheckTrace, if_neg short]
     let a := fallthrough base 18 t
-    have first : Fetched base 18 t a := by
+    have first : LocalAt p base inputs output 18 t a := by
       simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using one
     have framed : Frame p output s a := by
       simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using frameA
@@ -256,7 +256,7 @@ theorem selectMode {p : Placement} {base : Address} {s t : Machine}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
     (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 9))
     (known : GPR.mode.get t = some mode) :
-    ∃ u, Fetched base 9 t u ∧ Frame p output s u ∧
+    ∃ u, LocalAt p base inputs output 9 t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base (if mode = 0 then 18 else 10)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
   obtain ⟨step, nextFrame⟩ := frame.branchCompareZero boundary code pc
@@ -278,20 +278,21 @@ theorem Frame.literal {p : Placement} {base : Address} {s t : Machine}
     (pc : t.regs.get? .PC = some (sitePC base i))
     {dst : GPR} {op : Word → Word}
     (which : Immediate i (.Regidx 0) (.Regidx dst.index) op) :
-    Fetched base i t (linearState base i dst (op 0) t) ∧
+    LocalAt p base inputs output i t (linearState base i dst (op 0) t) ∧
       Frame p output s (linearState base i dst (op 0) t) :=
-  ⟨literalFetched (frame.fetchCode boundary code pc) which, frame.linear _ _ _ _⟩
+  ⟨(frame.context boundary code).localLiteral boundary pc which, frame.linear _ _ _ _⟩
 
+set_option maxHeartbeats 800000 in
 theorem modeOneCheck {p : Placement} {base : Address} {s t : Machine}
     {inputs : List Region} {output : Region} {mode : Word}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
     (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 10))
     (known : GPR.mode.get t = some mode) :
-    ∃ u, Run base [10, 11] t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output [10, 11] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base (if mode ≠ 1 then 45 else 12)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
   let a := linearState base 10 .value 1 t
-  have oneReady : Fetched base 10 t a ∧ Frame p output s a :=
+  have oneReady : LocalAt p base inputs output 10 t a ∧ Frame p output s a :=
     frame.literal boundary code pc (dst := .value) Immediate.modeOne
   have pcA : a.regs.get? .PC = some (sitePC base 11) := by
     unfold a linearState
@@ -320,7 +321,7 @@ theorem emptySourceCheck {p : Placement} {base : Address} {s t : Machine}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
     (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 12))
     (known : GPR.scratch.get t = some extent) :
-    ∃ u, Fetched base 12 t u ∧ Frame p output s u ∧
+    ∃ u, LocalAt p base inputs output 12 t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base (if extent ≠ 0 then 45 else 13)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q.get u = q.get t) := by
   obtain ⟨step, nextFrame⟩ := frame.branchCompareZero boundary code pc
@@ -346,7 +347,7 @@ theorem overlapCheck {p : Placement} {base : Address} {s t : Machine}
     (knownExtent : GPR.sourceOffset.get t = some srcOffset)
     (knownOffset : GPR.destOffset.get t = some dstOffset)
     (knownCount : GPR.count.get t = some count) :
-    ∃ u, Run base (overlapTrace srcOffset dstOffset) t u ∧ Frame p output s u ∧
+    ∃ u, LocalRun p base inputs output (overlapTrace srcOffset dstOffset) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base
         (if srcOffset.toNat < dstOffset.toNat ∧ (dstOffset - srcOffset).toNat < count.toNat then 45 else 16)) ∧
       u.mem = t.mem ∧ (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
@@ -354,7 +355,7 @@ theorem overlapCheck {p : Placement} {base : Address} {s t : Machine}
     (left := .sourceOffset) (right := .destOffset) Branch.ordered knownExtent knownOffset
   by_cases short : dstOffset.toNat ≤ srcOffset.toNat
   · rw [overlapTrace, if_pos short]
-    have actual : Fetched base 13 t (branchState base 13 16 t) := by
+    have actual : LocalAt p base inputs output 13 t (branchState base 13 16 t) := by
       simpa only [testedState, decide_eq_true short, if_true] using one
     refine ⟨branchState base 13 16 t, .single actual, frame.branch base 13 16, ?_, rfl, ?_⟩
     · rw [if_neg (fun h => (Nat.not_lt_of_ge short) h.1)]
@@ -363,7 +364,7 @@ theorem overlapCheck {p : Placement} {base : Address} {s t : Machine}
       exact branchState_get
   · rw [overlapTrace, if_neg short]
     let a := fallthrough base 13 t
-    have first : Fetched base 13 t a := by
+    have first : LocalAt p base inputs output 13 t a := by
       simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using one
     have framed : Frame p output s a := by
       simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using frameA
@@ -407,18 +408,13 @@ theorem withinSource {p : Placement} {base job dst : Address} {s t : Machine}
     (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 16))
     (arg : GPR.descriptor.get t = some job) (state : GPR.dest.get t = some dst)
     (reads : DescriptorReads inputs job) :
-    ∃ u, RunAccess base [16, 17] [descriptorAccess job 16] t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output [16, 17] [descriptorAccess job 16] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 18) ∧ u.mem = t.mem ∧
       GPR.source.get u = some dst ∧ GPR.scratch.get u = some (descriptorWord p t job 16) ∧
       (∀ q : GPR, q ≠ .source → q ≠ .scratch → q.get u = q.get t) := by
   let a := linearState base 16 .source dst t
-  have move : Fetched base 16 t a := by
-    have readZero : (rX_bits (.Regidx 0)).run (staged base 16 t) = .ok 0 (staged base 16 t) := rfl
-    have step := (frame.fetchCode boundary code pc).linear .source _
-      (binaryEffect Binary.stateSource readZero (GPR.dest.readStaged state) (GPR.source.write _ _))
-    change Fetched base 16 t (linearState base 16 .source (0#64 + dst) t) at step
-    rw [BitVec.zero_add] at step
-    exact step
+  have move : LocalAt p base inputs output 16 t a := by
+    exact (frame.context boundary code).localMoveState boundary pc state
   have frameA : Frame p output s a := frame.linear base 16 .source dst
   have pcA : a.regs.get? .PC = some (sitePC base 17) := by
     unfold a linearState
@@ -431,8 +427,8 @@ theorem withinSource {p : Placement} {base job dst : Address} {s t : Machine}
   obtain ⟨load, nextFrame⟩ := frameA.load boundary code pcA (ptr := .descriptor)
     (dst := .scratch) LoadSite.withinExtent argA rfl read16.1 (fun _ => read16.2)
   let b := linearState base 17 .scratch (descriptorWord p t job 16) a
-  have trace := (RunAccess.single move (freeAccess_eq (show AccessFree 16 from trivial) t)).append
-    (RunAccess.single load (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.withinExtent argA))
+  have trace := (LocalAccess.single move (freeAccess_eq (show AccessFree 16 from trivial) t)).append
+    (LocalAccess.single load (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.withinExtent argA))
   refine ⟨b, trace, nextFrame, ?_, rfl, ?_, linearState_get, ?_⟩
   · unfold b linearState
     rw [read_put]

@@ -1,4 +1,4 @@
-import Proofs.CopyRISCV64TraceBounds
+import Proofs.CopyRISCV64Boundary
 import Proofs.VarintLengthRISCV64Concurrency
 
 namespace Libp2p.Copy.RISCV64
@@ -53,13 +53,13 @@ theorem Context.codeAt {p : Placement} {s t : Machine} {base : Address}
     (context : Context p base s t) (boundary : Boundary p s base inputs output)
     {i : Index} (pc : t.regs.get? .PC = some (sitePC base i)) : CodeAt (p.view t) base i t := by
   have bounds := (site_bounds (siteMember i)).1
-  have word : Span ⟨base, executableExtent⟩ (sitePC base i) 4 := site_exec_footprint context.valid i
+  have word : Span ⟨base, executableExtent⟩ (sitePC base i) 4 := code_span base context.valid _ 4 bounds
   have lower : Span ⟨base, executableExtent⟩ (sitePC base i) 2 :=
     code_span base context.valid _ 2 (by omega)
   have upper : Span ⟨base, executableExtent⟩ (sitePC base i + 2#64) 2 := by
     change Span ⟨base, executableExtent⟩
       (base + BitVec.ofNat 64 (siteAt i).offset + BitVec.ofNat 64 2) 2
-    rw [advanceAddress]
+    rw [Libp2p.VarintLength.RISCV64.address_offset]
     exact code_span base context.valid _ 2 (by omega)
   obtain ⟨compressed, landing⟩ := boundary.profile t context.stable
   exact ⟨context.image, context.even, compressed, landing, pc,

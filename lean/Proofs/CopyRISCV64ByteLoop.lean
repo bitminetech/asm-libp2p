@@ -51,7 +51,7 @@ theorem Frame.bytes {p : Placement} {base src dst : Address} {s t : Machine}
     (remaining : GPR.count.get t = some (BitVec.ofNat 64 n)) (bound : n < 2^64)
     (srcInput : ∀ i < n, ∃ r ∈ inputs, Span r (src + BitVec.ofNat 64 i) 1)
     (dstOutput : ∀ i < n, output.Contains (dst + BitVec.ofNat 64 i)) :
-    ∃ u, RunAccess base ((List.replicate n byteBody).flatten ++ [34]) (copyAccesses 1 n src dst) t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output ((List.replicate n byteBody).flatten ++ [34]) (copyAccesses 1 n src dst) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 41) ∧ u.mem = (copyBytes p n src dst t).mem := by
   induction n generalizing t src dst with
   | zero =>

@@ -282,7 +282,7 @@ theorem invoke_reference {p : Placement} {base arg src dst target : Address} {s 
     (link : s.regs.get? .x1 = some target) (even : Sail.BitVec.access target 0 = 0#1)
     (outside : ∀ i : Index, sitePC base i ≠ target) :
     ∃ t, FirstReturn base target (callTrace (readCopyJob p s arg) src dst) s t ∧
-      RunAccess base (callTrace (readCopyJob p s arg) src dst) (callAccess (readCopyJob p s arg) arg src dst) s t ∧
+      LocalAccess p base inputs ⟨dst, (readCopyJob p s arg).stateExtent.toNat⟩ (callTrace (readCopyJob p s arg) src dst) (callAccess (readCopyJob p s arg) arg src dst) s t ∧
       Frame p ⟨dst, (readCopyJob p s arg).stateExtent.toNat⟩ s t ∧
       (GPR.descriptor.get t |>.map BitVec.toNat) =
         some (runJob (memoryView p s) (readCopyJob p s arg).toJob src.toNat dst.toNat).1 ∧

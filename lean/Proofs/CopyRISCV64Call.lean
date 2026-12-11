@@ -75,13 +75,13 @@ theorem invoke {p : Placement} {base arg src dst target : Address} {s : Machine}
       (wordPlan (readCopyJob p s arg) src dst).2 = some (source, destination, count) →
         (∃ r ∈ inputs, Span r source count.toNat) ∧ Span output destination count.toNat) :
     ∃ t, FirstReturn base target (callTrace (readCopyJob p s arg) src dst) s t ∧
-      RunAccess base (callTrace (readCopyJob p s arg) src dst) (callAccess (readCopyJob p s arg) arg src dst) s t ∧
+      LocalAccess p base inputs output (callTrace (readCopyJob p s arg) src dst) (callAccess (readCopyJob p s arg) arg src dst) s t ∧
       Frame p output s t ∧ t.mem = (callMachine p (readCopyJob p s arg) src dst s).mem ∧
       GPR.descriptor.get t = some (BitVec.ofNat 64 (wordPlan (readCopyJob p s arg) src dst).1) := by
   let job := readCopyJob p s arg
   let plan := wordPlan job src dst
   change ∃ t, FirstReturn base target (callTracePlan job plan) s t ∧
-    RunAccess base (callTracePlan job plan) (callAccessPlan job arg plan) s t ∧ Frame p output s t ∧
+    LocalAccess p base inputs output (callTracePlan job plan) (callAccessPlan job arg plan) s t ∧ Frame p output s t ∧
     t.mem = (callMachinePlan p plan s).mem ∧ GPR.descriptor.get t = some (BitVec.ofNat 64 plan.1)
   obtain ⟨a, validated, fa, ma, ready⟩ := validate boundary code pc reads argument source destination
   have linkA : a.regs.get? .x1 = some target := (fa.stable.1.registers .x1 rfl).trans link
@@ -93,9 +93,9 @@ theorem invoke {p : Placement} {base arg src dst target : Address} {s : Machine}
       obtain ⟨t, finish, frame, returned, status, same⟩ :=
         fa.finish boundary code Exit.tooSmall ready linkA even
       have log := validated.append (finish.accessFree Exit.tooSmall.accessFree)
-      have observed : RunAccess base (callTracePlan job plan) (callAccessPlan job arg plan) s t := by
+      have observed : LocalAccess p base inputs output (callTracePlan job plan) (callAccessPlan job arg plan) s t := by
         simpa only [callTracePlan, callAccessPlan, path, low, if_true, List.append_nil] using log
-      refine ⟨t, observed.run.firstReturn returned outside, observed, frame,
+      refine ⟨t, observed.path.run.firstReturn returned outside, observed, frame,
         ?_, ?_⟩
       · simpa only [callMachinePlan, path] using same.trans ma
       · simpa only [low] using status
@@ -105,9 +105,9 @@ theorem invoke {p : Placement} {base arg src dst target : Address} {s : Machine}
       obtain ⟨t, finish, frame, returned, status, same⟩ :=
         fa.finish boundary code Exit.invalid ready linkA even
       have log := validated.append (finish.accessFree Exit.invalid.accessFree)
-      have observed : RunAccess base (callTracePlan job plan) (callAccessPlan job arg plan) s t := by
+      have observed : LocalAccess p base inputs output (callTracePlan job plan) (callAccessPlan job arg plan) s t := by
         simpa only [callTracePlan, callAccessPlan, path, if_neg bad, List.append_nil] using log
-      refine ⟨t, observed.run.firstReturn returned outside, observed, frame,
+      refine ⟨t, observed.path.run.firstReturn returned outside, observed, frame,
         ?_, ?_⟩
       · simpa only [callMachinePlan, path] using same.trans ma
       · simpa only [invalid] using status
@@ -122,9 +122,9 @@ theorem invoke {p : Placement} {base arg src dst target : Address} {s : Machine}
       fb.finish boundary code Exit.success pcb linkB even
     have success : plan.1 = 0 := planSuccess job src dst inAddr outAddr count path
     have log := (validated.append copied).append (finish.accessFree Exit.success.accessFree)
-    have observed : RunAccess base (callTracePlan job plan) (callAccessPlan job arg plan) s t := by
+    have observed : LocalAccess p base inputs output (callTracePlan job plan) (callAccessPlan job arg plan) s t := by
       simpa only [callTracePlan, callAccessPlan, path, List.append_nil, List.append_assoc] using log
-    refine ⟨t, observed.run.firstReturn returned outside, observed, frame, ?_, ?_⟩
+    refine ⟨t, observed.path.run.firstReturn returned outside, observed, frame, ?_, ?_⟩
     · simpa only [callMachinePlan, path]
         using same.trans (mb.trans (payloadMachine_mem inAddr outAddr count ma))
     · simpa only [success] using status

@@ -56,7 +56,7 @@ theorem Frame.payload {p : Placement} {base : Address} {s t : Machine}
     (remaining : GPR.count.get t = some count)
     (readable : ∃ r ∈ inputs, Span r src count.toNat)
     (writable : Span output dst count.toNat) :
-    ∃ u, RunAccess base (fullPayloadTrace src dst count) (fullPayloadAccess src dst count) t u ∧ Frame p output s u ∧
+    ∃ u, LocalAccess p base inputs output (fullPayloadTrace src dst count) (fullPayloadAccess src dst count) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 41) ∧ u.mem = (payloadMachine p src dst count t).mem := by
   obtain ⟨a, tested, fa, pca, ma, kept⟩ := alignmentCheck boundary code frame pc source destination
   have logged := tested.accessFree (by
