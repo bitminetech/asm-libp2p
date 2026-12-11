@@ -197,7 +197,7 @@ def check(args, root):
 
     # Lean resolves module prefixes through the first matching project directory.
     # Populate that directory with the reviewed prerequisites before the overlay.
-    for area in ("Reference", "Models", "Requirements", "Proofs"):
+    for area in ("Reference", "Models", "Requirements", "Proofs", "EthLib"):
         source = project_artifacts / area
         if source.is_dir():
             shutil.copytree(source, modules / area, ignore=shutil.ignore_patterns("ByteEquality*"))
@@ -233,7 +233,7 @@ def check(args, root):
         ],
     }, sort_keys=True) + "\n")
     artifact = modules / "EthLib/Base/Bytes.olean"
-    artifact.parent.mkdir(parents=True)
+    artifact.parent.mkdir(parents=True, exist_ok=True)
     run(compiler + [f"--root={upstream.parents[2]}", f"--setup={setup}",
                     "-o", str(artifact), str(upstream)])
     print("ETHLIB SOURCE PASS 1db5572e8a2fe0b0404741f619511cb9f2a496ef EthLib.Base.Bytes", flush=True)
