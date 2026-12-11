@@ -4,6 +4,10 @@ libp2p over TCP and QUIC for an Ethereum consensus client, in assembly.
 
 Standard: [asm-standard@0db3e07](https://github.com/bitminetech/asm-standard/blob/0db3e07f58a9ba89c5b6a46925b179de265ee7e8/ARCHITECTURE.md)
 
+## Formal verification
+
+The Noise nonce has a [model and trust inventory](docs/models/noise-nonce.md) and Lean proofs for [ARM64](lean/Proofs/NoiseNonceARM64Equal.lean), [x86-64](lean/Proofs/NoiseNonceX86_64Equal.lean), and [RISC-V](lean/Proofs/NoiseNonceRISCV64Equal.lean).
+
 <!-- CI generates the supported platforms panel here. -->
 <table><tr><td>
 

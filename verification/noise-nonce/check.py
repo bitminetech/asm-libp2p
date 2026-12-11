@@ -74,9 +74,9 @@ def validate_checkout(args):
     if output(git(args.trusted, 'status', '--porcelain', '--untracked-files=all')):
         raise SystemExit('expected checkout must be clean')
     fixed = ['.gitmodules', 'lean', 'lean-toolchain', 'lakefile.toml', 'lake-manifest.json',
-             'platform', 'tests/runner', str(CHECKS), str(NONCE), 'docs/reference/noise.md',
+             'platform', 'tests/runner', str(CHECKS), str(NONCE), 'docs/reference/noise.md', 'docs/models/noise-nonce.md',
              '.github/workflows/ci.yml']
-    except_proofs = [f':(exclude){NONCE}/lean/Proofs/NoiseNonce{isa}Equal.lean' for isa in ARCHITECTURES]
+    except_proofs = [f':(exclude)lean/Proofs/NoiseNonce{isa}Equal.lean' for isa in ARCHITECTURES]
     run(git(args.candidate, 'diff', '--quiet', args.revision, args.commit, '--', *fixed, *except_proofs))
     if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
         raise SystemExit('unexpected toolchain pin')
@@ -116,7 +116,9 @@ def verify(args, root):
     # Give overlapping prefixes one directory containing pinned baseline
     # artifacts and the nonce artifacts compiled below from source.
     project_artifacts = args.trusted / '.lake/build/lib/lean'
-    for prefix in ('Models', 'Proofs', 'Reference', 'Requirements', 'EthLib'):
+    # The EthLib overlay starts empty. The baseline may contain same-named
+    # files built for a different source revision.
+    for prefix in ('Models', 'Proofs', 'Reference', 'Requirements'):
         source = project_artifacts / prefix
         target = modules / prefix
         if source.is_dir():
@@ -157,7 +159,10 @@ def verify(args, root):
     for module in ETHLIB:
         compile_module(module, pinned / 'lean/Imports', setup=SETUPS.get(module))
     for module in (*COMMON, *(module for isa in ARCHITECTURES for module in MODULES[isa])):
-        compile_module(module, pinned / 'lean')
+        compile_module(module, args.trusted / 'lean')
+
+    expected_roots = tuple(f'Requirements.NoiseNonce{isa}Equal' for isa in ARCHITECTURES)
+    run(lean_sandbox() + ['--run', str(pinned / 'CheckExpectedImports.lean'), *expected_roots])
 
     for isa in ARCHITECTURES:
         proof = f'Proofs.NoiseNonce{isa}Equal'
@@ -165,7 +170,7 @@ def verify(args, root):
         namespace = f'Libp2p.NoiseNonce.{isa}'
         source = module_path(candidate_source, proof)
         source.parent.mkdir(parents=True, exist_ok=True)
-        git_path = module_path(NONCE / 'lean', proof)
+        git_path = module_path(Path('lean'), proof)
         source.write_bytes(subprocess.check_output(git(args.candidate, 'show', f'{args.commit}:{git_path}')))
         # Candidate Lean can run elaboration commands. Mount the built
         # expected closure read-only and accept only the named proof object.

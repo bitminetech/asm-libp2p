@@ -190,15 +190,15 @@ The functional reference is [`EthLib.Networking.Noise.cipherNonce`](https://gith
 
 | Proof ID | Targets | Expected requirements |
 |---|---|---|
-| `equal` | Linux, Windows and macOS ARM64 | [`Libp2p.NoiseNonce.ARM64.requirements`](../../verification/noise-nonce/lean/Requirements/NoiseNonceARM64Equal.lean) |
-| `equal` | Linux, Windows and macOS x86-64 | [`Libp2p.NoiseNonce.X86_64.requirements`](../../verification/noise-nonce/lean/Requirements/NoiseNonceX86_64Equal.lean) |
-| `equal` | Linux RISC-V 64 | [`Libp2p.NoiseNonce.RISCV64.requirements`](../../verification/noise-nonce/lean/Requirements/NoiseNonceRISCV64Equal.lean) |
+| `equal` | Linux, Windows and macOS ARM64 | [`Libp2p.NoiseNonce.ARM64.requirements`](../../lean/Requirements/NoiseNonceARM64Equal.lean) |
+| `equal` | Linux, Windows and macOS x86-64 | [`Libp2p.NoiseNonce.X86_64.requirements`](../../lean/Requirements/NoiseNonceX86_64Equal.lean) |
+| `equal` | Linux RISC-V 64 | [`Libp2p.NoiseNonce.RISCV64.requirements`](../../lean/Requirements/NoiseNonceRISCV64Equal.lean) |
 
 The loader and runtime provide the linked instruction image, executable placement, and ordinary memory grants. The immediate caller establishes the buffer loans, alignment, stack and return assumptions. The RISC-V entry uses Sail's Linux user-mode RAM profile with Zca enabled, Zicfilp disabled and stable address translation. Peer byte stores may occur between instructions in disjoint ordinary memory.
 
 The model treats code placement, invocation and return addresses, stack location, and buffer addresses as public. The counter is data, and the caller may disclose its prescribed encoding through the output nonce. The caller governs invocation timing and how the output is published. Instruction timing uses fixed-count shifts, moves, ordinary RAM access and return under the pinned ISA profiles. The proof compares the architectural trace, including the two output store addresses, and uses the instruction timing classifications in the linked requirements.
 
-The [proof closure and verifier](../../verification/noise-nonce) check the expected baseline, allowed axioms, fresh-kernel replay and exact linked instruction bytes. The trust boundary includes Lean, the pinned ISA semantics, the assembler, linker, link-map and symbol handling, and LLVM artifact extraction.
+The [model and trust inventory](../models/noise-nonce.md) explains the assumptions. The [proof verifier](../../verification/noise-nonce) checks the expected baseline, allowed axioms, fresh-kernel replay and exact linked instruction bytes. The trust boundary includes Lean, the pinned ISA semantics, the assembler, linker, link-map and symbol handling, and LLVM artifact extraction.
 
 ## Function `libp2p_ns_encrypt_hash`
 

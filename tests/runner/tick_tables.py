@@ -16,20 +16,67 @@ function. A function with no tests of its own (an L0 helper) is tested
 through the functions that call it: it gets a tick when every L2 function
 that reaches it on that target passed there. A function documented for
 some OSes ("- OS:" line) gets ticks on those OSes only. A missing results
-file leaves the cells of its target empty. The proof cells stay empty: CI checks no
-proofs.
+file leaves the cells of its target empty. An optional exact proof receipt
+can fill the equal column after its pinned revisions and runners match.
 """
 
+import argparse
 import glob
+import hashlib
 import os
 import re
 import sys
+from pathlib import Path
 
 OSES = ("linux", "windows", "macos")
 ISAS = (("x86_64", "x86-64"), ("arm64", "ARM64"), ("riscv64", "RISC-V"))
 SUPPORTED = {(o, i) for o in OSES for i, _ in ISAS} - {("windows", "riscv64"), ("macos", "riscv64")}
 TICK = "✅"
 MARKER = "<!-- CI generates the tick table for each function here. -->"
+
+
+EQUAL_RECEIPTS = {"libp2p_ns_nonce": "Libp2p.NoiseNonce"}
+PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
+
+
+def equal_receipts(path, candidate, expected, build_dir):
+    """Return verified (function, OS, ISA) entries from this build's receipt."""
+    if (path is None or not re.fullmatch(r"[0-9a-f]{40}", candidate or "") or
+            not re.fullmatch(r"[0-9a-f]{40}", expected or "") or candidate == expected):
+        return set()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return set()
+    for label, commit in (("candidate", candidate), ("expected", expected)):
+        if [line for line in lines if line.startswith(label + " ")] != [f"{label} {commit}"]:
+            return set()
+    if not any(re.fullmatch(r"EXPECTED IMPORTS PASS [1-9][0-9]* reviewed modules", line)
+               for line in lines):
+        return set()
+    verified = set()
+    for function, namespace in EQUAL_RECEIPTS.items():
+        for os_name, isa in SUPPORTED:
+            target = f"{os_name}-{isa}"
+            theorem = f"{namespace}.{isa.upper()}.equal"
+            axiom_prefix = f"AXIOMS PASS {theorem}: "
+            axioms = [line[len(axiom_prefix):] for line in lines if line.startswith(axiom_prefix)]
+            if len(axioms) != 1 or not re.fullmatch(r"#\[[A-Za-z., ]*\]", axioms[0]):
+                continue
+            names = axioms[0][2:-1].split(", ") if axioms[0][2:-1] else []
+            if not set(names) <= PERMITTED_AXIOMS or lines.count(f"KERNEL PASS {theorem}") != 1:
+                continue
+            links = [line for line in lines if line.startswith(f"{target}: {function} ")]
+            if len(links) != 1:
+                continue
+            link = re.fullmatch(
+                rf"{target}: {function} linked at 0x[0-9a-f]+, [1-9][0-9]* bytes; runner sha256 ([0-9a-f]{{64}})",
+                links[0])
+            runner = Path(build_dir, target, "runner.exe" if os_name == "windows" else "runner")
+            if link and runner.is_file() and not runner.is_symlink():
+                if hashlib.sha256(runner.read_bytes()).hexdigest() == link[1]:
+                    verified.add((function, os_name, isa))
+    return verified
 
 
 OS_NAMES = {"Linux": "linux", "Windows": "windows", "macOS": "macos"}
@@ -107,16 +154,20 @@ def tick(function, role, os_name, isa, results_dir, graph, roles):
     return bool(tested_by) and tested_by <= ok
 
 
-def table(function, role, results_dir, graphs, roles):
+def table(function, role, results_dir, graphs, roles, verified):
     lines = [f"### `{function}`", "", "| ISA | Linux | Windows | macOS | `equal` |", "|---|---|---|---|---|"]
     for isa, label in ISAS:
         cells = [TICK if tick(function, role, o, isa, results_dir, graphs[(o, isa)], roles) else "" for o in OSES]
-        lines.append("| " + " | ".join([label] + cells + [""]) + " |")
+        applicable = {(function, o, isa) for o in OSES
+                      if (o, isa) in SUPPORTED and o in os_of.get(function, {o})}
+        equal = TICK if applicable and applicable <= verified else ""
+        lines.append("| " + " | ".join([label] + cells + [equal]) + " |")
     return "\n".join(lines)
 
 
-def main(results_dir, build_dir):
+def main(results_dir, build_dir, receipt=None, candidate=None, expected=None):
     docs = documented()
+    verified = equal_receipts(receipt, candidate, expected, build_dir)
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
     for path, functions in docs:
@@ -127,7 +178,7 @@ def main(results_dir, build_dir):
             sys.exit(f"{path}: no Results section")
         end = re.search(r"^## ", text[m.end():], re.M)
         rest = text[m.end() + end.start():] if end else ""
-        tables = "\n\n".join(table(f, r, results_dir, graphs, roles) for f, r in functions)
+        tables = "\n\n".join(table(f, r, results_dir, graphs, roles, verified) for f, r in functions)
         new = text[: m.end()] + "\n" + MARKER + "\n\n" + tables + "\n" + ("\n" + rest if rest else "")
         if new != text:
             with open(path, "w", encoding="utf-8") as f:
@@ -136,6 +187,10 @@ def main(results_dir, build_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: tick_tables.py RESULTS_DIR BUILD_DIR")
-    main(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("results_dir")
+    parser.add_argument("build_dir")
+    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--candidate")
+    parser.add_argument("--expected")
+    main(**vars(parser.parse_args()))
