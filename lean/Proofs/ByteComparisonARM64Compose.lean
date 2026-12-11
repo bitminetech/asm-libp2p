@@ -3,7 +3,7 @@ import Proofs.ByteComparisonARM64Memory
 namespace Libp2p.ByteComparison.ARM64
 
 open Arm64
-open ByteEquality.ARM64 (Address Event x5)
+open ByteEquality.ARM64 (Address Event x5 x7 x8 x9)
 open Discv5.Baseline (Region)
 open Libp2p.MplexHeader (Disjoint Span subspan)
 open Libp2p.MplexHeader.ARM64.Memory (Agree)
@@ -241,6 +241,10 @@ theorem leaf_entry {base : Address} {s : State} (entry : Entry base s) :
   · rw [atLeaf_mem, a3]
     exact (frame_preserves entry.frameApartOutput).canWrite.trans entry.leaf.outputWrite
 
+def Cleared (s : State) : Prop :=
+  s.readReg64 x7 = 0#64 ∧ s.readReg64 x8 = 0#64 ∧ s.readReg64 x9 = 0#64 ∧
+    s.pstate = VarintLength.ARM64.compareFlags 0 0
+
 theorem run_equal_branch {base : Address} {s : State} (entry : Entry base s)
     (matching : leftLength s = rightLength s) :
     ∃ t, Run base (frameEvents base s ++ lengthEvents base s ++ [(pcAt base 20, [])] ++
@@ -248,7 +252,8 @@ theorem run_equal_branch {base : Address} {s : State} (entry : Entry base s)
       t.pc = continuation base ∧ t.status = s.status ∧
       t.mem = Libp2p.ByteEquality.ARM64.resultMemory (atLeaf base s) ∧
       t.readReg64 .x0 = Libp2p.ByteEquality.ARM64.expectedStatus (atLeaf base s) ∧
-      Libp2p.ByteEquality.ARM64.Preserves (atLeaf base s) t := by
+      Libp2p.ByteEquality.ARM64.Preserves (atLeaf base s) t ∧
+      ((Libp2p.ByteEquality.ARM64.descriptor s).toJob.Valid → Cleared t) := by
   have first := entry_to_ready entry
   have lengthEq :=  compare_lengths entry
   have pc : (ready base s).pc = pcAt base 20 := by
@@ -260,13 +265,16 @@ theorem run_equal_branch {base : Address} {s : State} (entry : Entry base s)
     rw [ready_mem]
     exact Agree.comparisonImage (frame_preserves entry.frameApartImage) entry.image
   have branch := equal_dispatch image pc live
-  obtain ⟨t, run, ret, finalLive, memory, status, _⟩ :=
+  obtain ⟨t, run, ret, finalLive, memory, status, clear⟩ :=
     Libp2p.ByteEquality.ARM64.call (leaf_entry entry)
   have calleeRun : Run base (Libp2p.ByteEquality.ARM64.trace (callee base) (atLeaf base s))
       (atLeaf base s) t := by
     have full := Run.callee run (Run.done t)
     simpa only [List.append_nil] using full
-  exact ⟨t, (first.trans branch).trans calleeRun, ret.trans (atLeaf_return base s),
-    finalLive.trans (atLeaf_live base s), memory, status, run.preserves⟩
+  refine ⟨t, (first.trans branch).trans calleeRun, ret.trans (atLeaf_return base s),
+    finalLive.trans (atLeaf_live base s), memory, status, run.preserves, fun valid => ?_⟩
+  apply clear
+  rw [atLeaf_descriptor entry]
+  exact valid
 
 end Libp2p.ByteComparison.ARM64

@@ -23,7 +23,9 @@ theorem invocation {base : Address} {s : State} (entry : Entry base s) :
       t.readReg64 .x29 = s.readReg64 .x29 ∧ t.readReg64 .lr = s.readReg64 .lr ∧
       t.mem = outputMemory s (outcome s) ∧ t.readReg64 .x0 = statusWord (outcome s) := by
     by_cases eq : leftLength s = rightLength s
-    · simpa only [invocationEvents, if_pos eq, List.append_assoc] using equal_invocation entry eq
+    · obtain ⟨t, run, ret, live, sp, fp, lr, mem, status, _⟩ := equal_invocation entry eq
+      exact ⟨t, by simpa only [invocationEvents, if_pos eq, List.append_assoc] using run,
+        ret, live, sp, fp, lr, mem, status⟩
     · simpa only [invocationEvents, if_neg eq, List.append_assoc] using unequal_invocation entry eq
   obtain ⟨t, run, final⟩ := first
   exact ⟨t, run, run.steps_until entry.outside entry.outsideLeaf, final⟩

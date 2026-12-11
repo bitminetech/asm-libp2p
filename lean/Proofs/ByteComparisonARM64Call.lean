@@ -65,8 +65,9 @@ theorem equal_invocation {base : Address} {s : State} (entry : Entry base s)
         Libp2p.ByteEquality.ARM64.trace (callee base) (atLeaf base s) ++ returnEvents base s) s t ∧
       t.pc = s.readReg64 .lr ∧ t.status = s.status ∧ t.sp = s.sp ∧
       t.readReg64 .x29 = s.readReg64 .x29 ∧ t.readReg64 .lr = s.readReg64 .lr ∧
-      t.mem = outputMemory s (outcome s) ∧ t.readReg64 .x0 = statusWord (outcome s) := by
-  obtain ⟨u, run, pc, live, memory, status, preserved⟩ := run_equal_branch entry matching
+      t.mem = outputMemory s (outcome s) ∧ t.readReg64 .x0 = statusWord (outcome s) ∧
+      ((Libp2p.ByteEquality.ARM64.descriptor s).toJob.Valid → Cleared t) := by
+  obtain ⟨u, run, pc, live, memory, status, preserved, clear⟩ := run_equal_branch entry matching
   have sp : u.sp = frameBase s :=
     (congrArg State.sp preserved.1).trans (atLeaf_sp base s)
   have arg := atLeaf_arg base s (arg := .x3) (by decide) (by decide) (by decide) (by decide) (by decide)
@@ -75,6 +76,7 @@ theorem equal_invocation {base : Address} {s : State} (entry : Entry base s)
   rw [Libp2p.ByteEquality.ARM64.expectedStatus, equal_reference entry matching] at status
   obtain ⟨last, ret, exitLive, exitSp, exitFP, exitLR, exitMem, exitStatus⟩ :=
     finish_call entry pc sp live mem
-  exact ⟨returned u, run.trans last, ret, exitLive, exitSp, exitFP, exitLR, exitMem, exitStatus.trans status⟩
+  refine ⟨returned u, run.trans last, ret, exitLive, exitSp, exitFP, exitLR, exitMem, exitStatus.trans status, fun valid => ?_⟩
+  exact clear valid
 
 end Libp2p.ByteComparison.ARM64
