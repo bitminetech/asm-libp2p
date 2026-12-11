@@ -26,6 +26,12 @@ def fullPayloadTrace (src dst count : Word) : List Index :=
     (if wide src dst then [26] ++ (List.replicate words wordBody).flatten ++ [27] else []) ++
     (List.replicate (count.toNat - 8 * words) byteBody).flatten ++ [34]
 
+def fullPayloadAccess (src dst count : Word) : List DataAccess :=
+  let words := wideCount (wide src dst) count.toNat
+  copyAccesses 8 words src dst ++
+    copyAccesses 1 (count.toNat - 8 * words) (src + BitVec.ofNat 64 (8 * words))
+      (dst + BitVec.ofNat 64 (8 * words))
+
 def payloadMachine (p : Placement) (src dst count : Word) (t : Machine) : Machine :=
   let words := wideCount (wide src dst) count.toNat
   copyBytes p (count.toNat - 8 * words) (src + BitVec.ofNat 64 (8 * words))
@@ -50,9 +56,13 @@ theorem Frame.payload {p : Placement} {base : Address} {s t : Machine}
     (remaining : GPR.count.get t = some count)
     (readable : ∃ r ∈ inputs, Span r src count.toNat)
     (writable : Span output dst count.toNat) :
-    ∃ u, Run base (fullPayloadTrace src dst count) t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base (fullPayloadTrace src dst count) (fullPayloadAccess src dst count) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 41) ∧ u.mem = (payloadMachine p src dst count t).mem := by
   obtain ⟨a, tested, fa, pca, ma, kept⟩ := alignmentCheck boundary code frame pc source destination
+  have logged := tested.accessFree (by
+    intro i hit
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+    rcases hit with rfl | rfl | rfl <;> trivial)
   have sa := (kept .source (by decide)).trans source
   have da := (kept .dest (by decide)).trans destination
   have ca := (kept .count (by decide)).trans remaining
@@ -89,8 +99,14 @@ theorem Frame.payload {p : Placement} {base : Address} {s t : Machine}
       fc.bytes boundary code pcc sc dc cc (by omega) srcTail dstTail
     have tailEq : count.toNat - 8 * words = tail := by omega
     refine ⟨u, ?_, stable, pcU, ?_⟩
-    · simpa only [fullPayloadTrace, yesWide, wideCount, if_true, ← show words = count.toNat / 8 from rfl,
-        tailEq, List.append_assoc] using ((tested.append start).append copied).append last
+    · have started := start.accessFree (by
+        intro i hit
+        simp only [List.mem_singleton] at hit
+        subst i
+        trivial)
+      simpa only [fullPayloadTrace, fullPayloadAccess, yesWide, wideCount, if_true,
+        ← show words = count.toNat / 8 from rfl, tailEq, List.append_assoc, List.nil_append]
+        using ((logged.append started).append copied).append last
     · have folded := (copyWords_mem (p := p) words src dst (mb.trans ma))
       have exactMem := mem.trans (copyBytes_mem (p := p) tail _ _ (mc.trans folded))
       simpa only [payloadMachine, yesWide, wideCount, if_true, ← show words = count.toNat / 8 from rfl,
@@ -103,8 +119,10 @@ theorem Frame.payload {p : Placement} {base : Address} {s t : Machine}
       fa.bytes boundary code pca sa da (countBits.symm ▸ ca) count.isLt srcBytes
         (fun i hi => span_member writable hi)
     refine ⟨u, ?_, stable, pcU, ?_⟩
-    · simpa only [fullPayloadTrace, noWide, wideCount, Bool.false_eq_true, if_false,
-        Nat.mul_zero, Nat.sub_zero, List.append_nil, List.append_assoc] using tested.append copied
+    · simpa only [fullPayloadTrace, fullPayloadAccess, noWide, wideCount, Bool.false_eq_true, if_false,
+        Nat.mul_zero, Nat.sub_zero, List.append_nil, List.append_assoc,
+        show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero, copyAccesses, List.nil_append]
+        using logged.append copied
     · simpa only [payloadMachine, noWide, wideCount, Bool.false_eq_true, if_false,
         Nat.mul_zero, Nat.sub_zero, show BitVec.ofNat 64 0 = 0#64 by rfl, BitVec.add_zero, copyWords]
         using mem.trans (copyBytes_mem count.toNat src dst ma)

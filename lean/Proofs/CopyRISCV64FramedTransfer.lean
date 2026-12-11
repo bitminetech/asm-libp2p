@@ -13,7 +13,7 @@ theorem Frame.transferWord {p : Placement} {base src dst : Address} {s t : Machi
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (srcInput : ∃ r ∈ inputs, Span r src 8) (dstOutput : Span output dst 8)
     (srcAligned : src.toNat % 8 = 0) (dstAligned : dst.toNat % 8 = 0) :
-    ∃ u, Run base [28, 29] t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base [28, 29] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 30) ∧
       u.mem = (Libp2p.VarintPut.RISCV64.patchWord t (p.physical dst) (extend_value false (mappedBytes (p.view t) src 8))).mem ∧
       (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
@@ -40,7 +40,7 @@ theorem Frame.transferByte {p : Placement} {base src dst : Address} {s t : Machi
     (pc : t.regs.get? .PC = some (sitePC base 35))
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (srcInput : ∃ r ∈ inputs, Span r src 1) (dstOutput : output.Contains dst) :
-    ∃ u, Run base [35, 36] t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base [35, 36] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 37) ∧
       u.mem = (patchByte t (p.physical dst) ((extend_value true (mappedBytes (p.view t) src 1)).truncate 8)).mem ∧
       (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
@@ -115,7 +115,7 @@ theorem Frame.iterationByte {p : Placement} {base src dst : Address} {s t : Mach
     (source : GPR.source.get t = some src) (destination : GPR.dest.get t = some dst)
     (remaining : GPR.count.get t = some count) (nonempty : count ≠ 0)
     (srcInput : ∃ r ∈ inputs, Span r src 1) (dstOutput : output.Contains dst) :
-    ∃ u, Run base [34, 35, 36, 37, 38, 39, 40] t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base [34, 35, 36, 37, 38, 39, 40] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 34) ∧
       u.mem = (patchByte t (p.physical dst) ((extend_value true (mappedBytes (p.view t) src 1)).truncate 8)).mem ∧
       GPR.source.get u = some (src + 1) ∧ GPR.dest.get u = some (dst + 1) ∧
@@ -141,7 +141,13 @@ theorem Frame.iterationByte {p : Placement} {base src dst : Address} {s t : Mach
   have countB := (regs .count (by decide)).trans ((keep _).trans remaining)
   obtain ⟨u, tail, finalFrame, finalPC, finalSrc, finalDst, finalCount, sameMem, _⟩ :=
     frameB.iterationTail boundary code Tail.byte pcB srcB dstB countB
-  exact ⟨u, .step testA (transfer.append tail), finalFrame, finalPC, sameMem.trans write,
+  have branchTrace := RunAccess.single testA (freeAccess_eq (show AccessFree 34 from trivial) t)
+  have tailTrace := tail.accessFree (by
+    intro i mem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl | rfl <;> trivial)
+  have log := branchTrace.append (transfer.append tailTrace)
+  exact ⟨u, log, finalFrame, finalPC, sameMem.trans write,
     finalSrc, finalDst, finalCount⟩
 
 theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Machine}
@@ -152,7 +158,7 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
     (remaining : GPR.count.get t = some count) (threshold : GPR.scratch.get t = some (8 : Word)) (wordReady : ¬count.toNat < (8 : Word).toNat)
     (srcInput : ∃ r ∈ inputs, Span r src 8) (dstOutput : Span output dst 8)
     (srcAligned : src.toNat % 8 = 0) (dstAligned : dst.toNat % 8 = 0) :
-    ∃ u, Run base [27, 28, 29, 30, 31, 32, 33] t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base [27, 28, 29, 30, 31, 32, 33] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 27) ∧
       u.mem = (Libp2p.VarintPut.RISCV64.patchWord t (p.physical dst) (extend_value false (mappedBytes (p.view t) src 8))).mem ∧
       GPR.source.get u = some (src + 8) ∧ GPR.dest.get u = some (dst + 8) ∧
@@ -178,7 +184,13 @@ theorem Frame.iterationWord {p : Placement} {base src dst : Address} {s t : Mach
   have countB := (regs .count (by decide)).trans ((keep _).trans remaining)
   obtain ⟨u, tail, finalFrame, finalPC, finalSrc, finalDst, finalCount, sameMem, sameScratch⟩ :=
     frameB.iterationTail boundary code Tail.word pcB srcB dstB countB
-  exact ⟨u, .step testA (transfer.append tail), finalFrame, finalPC, sameMem.trans write,
+  have branchTrace := RunAccess.single testA (freeAccess_eq (show AccessFree 27 from trivial) t)
+  have tailTrace := tail.accessFree (by
+    intro i mem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl | rfl <;> trivial)
+  have log := branchTrace.append (transfer.append tailTrace)
+  exact ⟨u, log, finalFrame, finalPC, sameMem.trans write,
     finalSrc, finalDst, finalCount,
     sameScratch.trans ((regs .scratch (by decide)).trans ((keep _).trans threshold))⟩
 

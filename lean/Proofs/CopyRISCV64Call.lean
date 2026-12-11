@@ -102,7 +102,7 @@ theorem invoke {p : Placement} {base arg src dst target : Address} {s : Machine}
     have success : plan.1 = 0 := planSuccess job src dst inAddr outAddr count path
     refine ⟨t, ?_, frame, ?_, ?_⟩
     · simpa only [callTracePlan, path, List.append_assoc]
-        using ((validated.append copied).append finish).firstReturn returned outside
+        using ((validated.append copied.run).append finish).firstReturn returned outside
     · simpa only [callMachinePlan, path]
         using same.trans (mb.trans (payloadMachine_mem inAddr outAddr count ma))
     · simpa only [success] using status

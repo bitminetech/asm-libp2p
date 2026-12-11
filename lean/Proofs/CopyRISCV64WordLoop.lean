@@ -47,7 +47,7 @@ theorem Frame.words {p : Placement} {base src dst : Address} {s t : Machine}
     (srcAligned : src.toNat % 8 = 0) (dstAligned : dst.toNat % 8 = 0)
     (srcInput : ∀ i < n, ∃ r ∈ inputs, Span r (src + BitVec.ofNat 64 (8 * i)) 8)
     (dstOutput : ∀ i < n, Span output (dst + BitVec.ofNat 64 (8 * i)) 8) :
-    ∃ u, Run base ((List.replicate n wordBody).flatten ++ [27]) t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base ((List.replicate n wordBody).flatten ++ [27]) (copyAccesses 8 n src dst) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 34) ∧ u.mem = (copyWords p n src dst t).mem ∧
       GPR.source.get u = some (src + BitVec.ofNat 64 (8 * n)) ∧
       GPR.dest.get u = some (dst + BitVec.ofNat 64 (8 * n)) ∧
@@ -59,7 +59,12 @@ theorem Frame.words {p : Placement} {base src dst : Address} {s t : Machine}
       change rest % 2^64 < 8
       rwa [Nat.mod_eq_of_lt (by omega)]
     obtain ⟨u, stop, stable, next, mem, kept⟩ := frame.stopWord boundary code pc count threshold low
-    refine ⟨u, stop, stable, next, mem, ?_, ?_, (kept _).trans count⟩
+    have trace := stop.accessFree (by
+      intro i hit
+      simp only [List.mem_singleton] at hit
+      subst i
+      trivial)
+    refine ⟨u, trace, stable, next, mem, ?_, ?_, (kept _).trans count⟩
     · simpa using (kept _).trans source
     · simpa using (kept _).trans destination
   | succ n ih =>
@@ -84,7 +89,8 @@ theorem Frame.words {p : Placement} {base src dst : Address} {s t : Machine}
       ih frameMid pcMid srcMid dstMid countEq thresholdMid (by omega)
         (addWord_aligned srcAligned) (addWord_aligned dstAligned) sources destinations
     refine ⟨u, ?_, finalFrame, next, finalMem.trans (copyWords_mem n _ _ memMid), ?_, ?_, finalCount⟩
-    · exact List.append_assoc wordBody _ [27] ▸ one.append more
+    · have log := one.append more
+      exact List.append_assoc wordBody _ [27] ▸ log
     · rw [finalSrc]
       change some (src + BitVec.ofNat 64 8 + BitVec.ofNat 64 (8 * n)) = _
       rw [BitVec.add_assoc, ← BitVec.ofNat_add, show 8 + 8 * n = 8 * (n + 1) by omega]

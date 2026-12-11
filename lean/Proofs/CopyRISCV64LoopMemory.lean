@@ -1,4 +1,5 @@
 import Proofs.CopyRISCV64LoopTail
+import Proofs.CopyRISCV64Trace
 
 namespace Libp2p.Copy.RISCV64
 
@@ -27,7 +28,7 @@ theorem wordTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
     (aligned : dst.toNat % 8 = 0) :
     ∃ t, t = put (patchWord (staged base 29 (wordLoaded mapping base src s)) physical
         (extend_value false (mappedBytes mapping src 8))) .PC (sequentialTarget base 29) ∧
-      Run base [28, 29] s t ∧
+      RunAccess base [28, 29] [⟨src, 8, false⟩, ⟨dst, 8, true⟩] s t ∧
       t.regs.get? .PC = some (sitePC base 30) ∧
       t.mem = (patchWord s physical (extend_value false (mappedBytes mapping src 8))).mem ∧
       (∀ q : GPR, q ≠ .value → q.get t = q.get s) := by
@@ -40,7 +41,14 @@ theorem wordTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
   have readDst : GPR.dest.get middle = some dst :=
     (linearState_getOther (by decide : GPR.dest ≠ GPR.value)).trans destination
   have fetchStore := wordStoreFetched store readDst linearState_get write aligned
-  refine ⟨_, rfl, .step fetchLoad (.single fetchStore), ?_, rfl, ?_⟩
+  have readTrace : accessAt s 28 = [⟨src, 8, false⟩] := by
+    have access := loadAccess (ptr := .source) (dst := .value) LoadSite.word source
+    change accessAt s 28 = [⟨src + 0#64, 8, false⟩] at access
+    rw [BitVec.add_zero] at access
+    exact access
+  have trace := (RunAccess.single fetchLoad readTrace).append
+    (RunAccess.single fetchStore (wordStoreAccess readDst))
+  refine ⟨_, rfl, trace, ?_, rfl, ?_⟩
   · rw [read_put]
     simp only [sitePC, sequentialTarget, BitVec.add_assoc]
     rfl
@@ -57,7 +65,7 @@ theorem byteTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
     (write : OrdinaryByteWrite (staged base 36 (byteLoaded mapping base src s)) dst physical) :
     ∃ t, t = put (patchByte (staged base 36 (byteLoaded mapping base src s)) physical
         ((extend_value true (mappedBytes mapping src 1)).truncate 8)) .PC (sequentialTarget base 36) ∧
-      Run base [35, 36] s t ∧
+      RunAccess base [35, 36] [⟨src, 1, false⟩, ⟨dst, 1, true⟩] s t ∧
       t.regs.get? .PC = some (sitePC base 37) ∧
       t.mem = (patchByte s physical ((extend_value true (mappedBytes mapping src 1)).truncate 8)).mem ∧
       (∀ q : GPR, q ≠ .value → q.get t = q.get s) := by
@@ -70,7 +78,14 @@ theorem byteTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
   have readDst : GPR.dest.get middle = some dst :=
     (linearState_getOther (by decide : GPR.dest ≠ GPR.value)).trans destination
   have fetchStore := byteStoreFetched store readDst linearState_get write
-  refine ⟨_, rfl, .step fetchLoad (.single fetchStore), ?_, rfl, ?_⟩
+  have readTrace : accessAt s 35 = [⟨src, 1, false⟩] := by
+    have access := loadAccess (ptr := .source) (dst := .value) LoadSite.byte source
+    change accessAt s 35 = [⟨src + 0#64, 1, false⟩] at access
+    rw [BitVec.add_zero] at access
+    exact access
+  have trace := (RunAccess.single fetchLoad readTrace).append
+    (RunAccess.single fetchStore (byteStoreAccess readDst))
+  refine ⟨_, rfl, trace, ?_, rfl, ?_⟩
   · rw [read_put]
     simp only [sitePC, sequentialTarget, BitVec.add_assoc]
     rfl

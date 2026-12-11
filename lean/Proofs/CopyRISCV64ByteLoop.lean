@@ -8,6 +8,11 @@ open Libp2p.VarintPut.RISCV64 (patchByte)
 
 def byteBody : List Index := [34, 35, 36, 37, 38, 39, 40]
 
+def copyAccesses (width : Nat) : Nat → Address → Address → List DataAccess
+  | 0, _, _ => []
+  | n + 1, src, dst => ⟨src, width, false⟩ :: ⟨dst, width, true⟩ ::
+    copyAccesses width n (src + BitVec.ofNat 64 width) (dst + BitVec.ofNat 64 width)
+
 def copyBytes (p : Placement) : Nat → Address → Address → Machine → Machine
   | 0, _, _, t => t
   | n + 1, src, dst, t =>
@@ -46,12 +51,17 @@ theorem Frame.bytes {p : Placement} {base src dst : Address} {s t : Machine}
     (remaining : GPR.count.get t = some (BitVec.ofNat 64 n)) (bound : n < 2^64)
     (srcInput : ∀ i < n, ∃ r ∈ inputs, Span r (src + BitVec.ofNat 64 i) 1)
     (dstOutput : ∀ i < n, output.Contains (dst + BitVec.ofNat 64 i)) :
-    ∃ u, Run base ((List.replicate n byteBody).flatten ++ [34]) t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base ((List.replicate n byteBody).flatten ++ [34]) (copyAccesses 1 n src dst) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 41) ∧ u.mem = (copyBytes p n src dst t).mem := by
   induction n generalizing t src dst with
   | zero =>
     obtain ⟨u, done, stable, next, mem, _⟩ := frame.stopByte boundary code pc remaining
-    exact ⟨u, done, stable, next, mem⟩
+    have trace := done.accessFree (by
+      intro i hit
+      simp only [List.mem_singleton] at hit
+      subst i
+      trivial)
+    exact ⟨u, trace, stable, next, mem⟩
   | succ n ih =>
     have src0 : ∃ r ∈ inputs, Span r src 1 := by
       simpa only [BitVec.add_zero] using srcInput 0 (Nat.zero_lt_succ n)
@@ -70,7 +80,8 @@ theorem Frame.bytes {p : Placement} {base src dst : Address} {s t : Machine}
     obtain ⟨u, rest, finalFrame, endPC, finalMem⟩ :=
       ih frameMid pcMid srcMid dstMid countEq (by omega) sources destinations
     refine ⟨u, ?_, finalFrame, endPC, ?_⟩
-    · exact List.append_assoc byteBody _ [34] ▸ one.append rest
+    · have log := one.append rest
+      exact List.append_assoc byteBody _ [34] ▸ log
     · rw [byteValue] at memMid
       exact finalMem.trans (copyBytes_mem n _ _ memMid)
 
