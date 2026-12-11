@@ -143,4 +143,123 @@ theorem prepareLeft {p : Placement} {base job left right : Address} {s : Machine
         exact ⟨pcU, linearGet ..,
           (linearOther (by decide : GPR.sourceOffset ≠ .source) ..).trans ((getF _).trans countE)⟩
 
+set_option maxHeartbeats 3000000 in
+theorem prepareRight {p : Placement} {base job right leftStart : Address} {s t : Machine}
+    {inputs : List Region} {output : Region}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (mem : t.mem = s.mem)
+    (pc : t.regs.get? .PC = some (sitePC base 7)) (arg : GPR.descriptor.get t = some job)
+    (leftReg : GPR.source.get t = some leftStart) (rightReg : GPR.dest.get t = some right)
+    (countReg : GPR.sourceOffset.get t = some (readJob p s job).count)
+    (reads : DescriptorReads inputs job) :
+    let j := readJob p s job
+    ∃ u, LocalLog p base inputs output (rightSites j) ((rightSites j).map (setupEvent base job)) t u ∧
+      Frame p output s u ∧ u.mem = s.mem ∧
+      (if rightOffsetBad j ∨ rightCountBad j then u.regs.get? .PC = some (sitePC base 32)
+       else u.regs.get? .PC = some (sitePC base 16) ∧ GPR.source.get u = some leftStart ∧
+         GPR.dest.get u = some (right + j.rightOffset) ∧ GPR.sourceOffset.get u = some j.count ∧
+         GPR.mode.get u = some 0) := by
+  let j := readJob p s job
+  change ∃ u, LocalLog p base inputs output (rightSites j) ((rightSites j).map (setupEvent base job)) t u ∧
+    Frame p output s u ∧ u.mem = s.mem ∧
+    (if rightOffsetBad j ∨ rightCountBad j then u.regs.get? .PC = some (sitePC base 32)
+     else u.regs.get? .PC = some (sitePC base 16) ∧ GPR.source.get u = some leftStart ∧
+       GPR.dest.get u = some (right + j.rightOffset) ∧ GPR.sourceOffset.get u = some j.count ∧
+       GPR.mode.get u = some 0)
+  let a := linearState base 7 .count j.rightExtent t
+  let b := linearState base 8 .destOffset j.rightOffset a
+  obtain ⟨loadA, frameA⟩ := frame.descriptorStep boundary code pc
+    (dst := .count) .rightExtent arg reads (by simp) rfl mem
+  have pcA : a.regs.get? .PC = some (sitePC base 8) := linearPC
+    (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+  have argA : GPR.descriptor.get a = some job := (linearOther (by decide) ..).trans arg
+  obtain ⟨loadB, frameB⟩ := frameA.descriptorStep boundary code pcA
+    (dst := .destOffset) .rightOffset argA reads (by simp) rfl mem
+  have pcB : b.regs.get? .PC = some (sitePC base 9) := linearPC
+    (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+  have extentB : GPR.count.get b = some j.rightExtent := by
+    rw [linearOther (by decide : GPR.count ≠ .destOffset)]; exact linearGet ..
+  have offsetB : GPR.destOffset.get b = some j.rightOffset := linearGet ..
+  have getB {r : GPR} (x : r ≠ .count) (y : r ≠ .destOffset) : r.get b = r.get t := by
+    rw [linearOther y, linearOther x]
+  let c := testedState base 9 32 (decide (rightOffsetBad j)) b
+  obtain ⟨guard, frameC⟩ := frameB.branchCompare boundary code pcB
+    (left := .count) (right := .destOffset) .rightOffset extentB offsetB
+  have checked : LocalAt p base inputs output 9 b c := guard
+  have frontOffset := loadA.append (loadB.append (LocalLog.single checked (show accessAt b 9 = [] from rfl)))
+  have pcC : c.regs.get? .PC = some (sitePC base (if decide (rightOffsetBad j) then 32 else 10)) :=
+    testedPC (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+  have getC (r : GPR) : r.get c = r.get b := testedRegisters r
+  have memC : c.mem = s.mem := testedMemory.trans mem
+  by_cases badOffset : rightOffsetBad j
+  · refine ⟨c, ?_, frameC, memC, ?_⟩
+    · simpa only [rightSites, if_pos badOffset] using frontOffset
+    · simpa [badOffset] using pcC
+  · have pcC' : c.regs.get? .PC = some (sitePC base 10) := by simpa [badOffset] using pcC
+    let capacity := j.rightExtent - j.rightOffset
+    let d := linearState base 10 .count capacity c
+    obtain ⟨subtract, frameD⟩ := frameC.binary boundary code pcC'
+      (left := .count) (right := .destOffset) (dst := .count) .rightCapacity
+      ((getC _).trans extentB) ((getC _).trans offsetB) rfl
+    have getD {r : GPR} (apart : r ≠ .count) : r.get d = r.get b :=
+      (linearOther apart ..).trans (getC _)
+    have pcD : d.regs.get? .PC = some (sitePC base 11) := linearPC
+      (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+    have countD : GPR.sourceOffset.get d = some j.count :=
+      (getD (by decide)).trans ((getB (by decide) (by decide)).trans countReg)
+    let e := testedState base 11 32 (decide (rightCountBad j)) d
+    obtain ⟨guardCount, frameE⟩ := frameD.branchCompare boundary code pcD
+      (left := .count) (right := .sourceOffset) .rightCount (linearGet ..) countD
+    have checkedCount : LocalAt p base inputs output 11 d e := guardCount
+    have front := frontOffset.append ((LocalLog.single subtract (show accessAt c 10 = [] from rfl)).append
+      (LocalLog.single checkedCount (show accessAt d 11 = [] from rfl)))
+    have pcE : e.regs.get? .PC = some (sitePC base (if decide (rightCountBad j) then 32 else 12)) :=
+      testedPC (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+    have getE (r : GPR) : r.get e = r.get d := testedRegisters r
+    have unchanged {r : GPR} (x : r ≠ .count) (y : r ≠ .destOffset) : r.get e = r.get t :=
+      (getE _).trans ((getD x).trans (getB x y))
+    have memE : e.mem = s.mem := testedMemory.trans memC
+    by_cases badCount : rightCountBad j
+    · refine ⟨e, ?_, frameE, memE, ?_⟩
+      · simpa only [rightSites, if_neg badOffset, if_pos badCount, List.append_nil] using front
+      · simpa [badOffset, badCount] using pcE
+    · have pcE' : e.regs.get? .PC = some (sitePC base 12) := by simpa [badCount] using pcE
+      have rightE := (unchanged (r := .dest) (by decide) (by decide)).trans rightReg
+      have offE : GPR.destOffset.get e = some j.rightOffset := by
+        rw [getE, getD (by decide)]
+        exact offsetB
+      let f := linearState base 12 .dest (right + j.rightOffset) e
+      obtain ⟨form, frameF⟩ := frameE.binary boundary code pcE'
+        (left := .dest) (right := .destOffset) (dst := .dest) .rightAddress rightE offE rfl
+      have pcF : f.regs.get? .PC = some (sitePC base 13) := linearPC
+        (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+      let g := linearState base 13 .count 0 f
+      obtain ⟨clearG, frameG⟩ := frameF.literal boundary code pcF (dst := .count) .initLeft rfl
+      have pcG : g.regs.get? .PC = some (sitePC base 14) := linearPC
+        (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+      let h := linearState base 14 .destOffset 0 g
+      obtain ⟨clearH, frameH⟩ := frameG.literal boundary code pcG (dst := .destOffset) .initRight rfl
+      have pcH : h.regs.get? .PC = some (sitePC base 15) := linearPC
+        (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+      let u := linearState base 15 .mode 0 h
+      obtain ⟨clearU, frameU⟩ := frameH.literal boundary code pcH (dst := .mode) .initDifference rfl
+      have pcU : u.regs.get? .PC = some (sitePC base 16) := linearPC
+        (by rw [sequentialTarget, sitePC, sitePC, BitVec.add_assoc]; rfl)
+      have keep {r : GPR} (x : r ≠ .mode) (y : r ≠ .destOffset) (z : r ≠ .count) : r.get u = r.get f := by
+        rw [linearOther x, linearOther y, linearOther z]
+      refine ⟨u, ?_, frameU, memE, ?_⟩
+      · simpa only [rightSites, if_neg badOffset, if_neg badCount] using
+          front.append ((LocalLog.single form (show accessAt e 12 = [] from rfl)).append
+            ((LocalLog.single clearG (show accessAt f 13 = [] from rfl)).append
+            ((LocalLog.single clearH (show accessAt g 14 = [] from rfl)).append
+              (LocalLog.single clearU (show accessAt h 15 = [] from rfl)))))
+      · simp only [badOffset, badCount, or_self, if_false]
+        exact ⟨pcU, (keep (by decide) (by decide) (by decide)).trans
+          ((linearOther (by decide : GPR.source ≠ .dest) ..).trans
+          ((unchanged (by decide) (by decide)).trans leftReg)),
+          (keep (by decide) (by decide) (by decide)).trans (linearGet ..),
+          (keep (by decide) (by decide) (by decide)).trans
+          ((linearOther (by decide : GPR.sourceOffset ≠ .dest) ..).trans ((getE _).trans countD)),
+          linearGet ..⟩
+
 end Libp2p.ByteEquality.RISCV64
