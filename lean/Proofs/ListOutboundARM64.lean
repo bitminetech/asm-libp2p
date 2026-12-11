@@ -297,4 +297,43 @@ theorem matches_reference {s : State} {list : List UInt32} {table : List (BitVec
   rw [peer, flag]
   rfl
 
+theorem output_frame (s : State) (address : Address)
+    (outside : ¬ Span (s.readReg64 x3) 8 address) :
+    (afterReturn s).mem.cells address = s.mem.cells address := by
+  have apart (i : Nat) (hi : i < 8) :
+      address ≠ s.readReg64 x3 + BitVec.ofNat 64 i := fun same => outside ⟨i, hi, same⟩
+  change (resultMemory s).cells address = _
+  simp only [resultMemory, Memory.write64, Memory.write8,
+    if_neg (apart 0 (by decide)), if_neg (apart 1 (by decide)),
+    if_neg (apart 2 (by decide)), if_neg (apart 3 (by decide)),
+    if_neg (apart 4 (by decide)), if_neg (apart 5 (by decide)),
+    if_neg (apart 6 (by decide)), if_neg (apart 7 (by decide))]
+
+theorem permissions_preserved (s : State) (a : Address) :
+    (afterReturn s).mem.perm a = s.mem.perm a := by
+  change (resultMemory s).perm a = _
+  have preserve (m : Memory) (p a : Address) (b : BitVec 8) :
+      (m.write8 p b).perm a = m.perm a := by
+    by_cases eq : a = p
+    · subst a
+      simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+      cases m.cells p with
+      | none => rfl
+      | some cell =>
+        obtain ⟨permission, byte⟩ := cell
+        cases permission <;> rfl
+    · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+  simp only [resultMemory, Memory.write64, preserve]
+
+theorem registers_preserved (s : State) (i : BitVec 5)
+    (h0 : i ≠ 0#5) (h1 : i ≠ 1#5) (h2 : i ≠ 2#5) :
+    (afterReturn s).readReg64 (.gpr i) = s.readReg64 (.gpr i) := by
+  simp [afterReturn, afterStatus, afterOutput, afterMask, afterFlags, afterPeer,
+    afterStride, afterTableBase, afterTable, afterList, afterIndex, State.setPC,
+    State.setMem, State.advancePC, State.readReg64, State.writeReg64,
+    RegFile.read, RegFile.write, h0, h1, h2]
+
+theorem effects_preserved (s : State) :
+    (afterReturn s).trace = s.trace ∧ (afterReturn s).status = s.status := ⟨rfl, rfl⟩
+
 end Libp2p.ListOutbound.ARM64
