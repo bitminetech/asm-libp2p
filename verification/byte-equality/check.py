@@ -168,6 +168,8 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("GsReady", "63b07d356426fd0af1fe8abb437d394fd2e860a9",
+         "54bcbded17fcc35fc181156f6adf65c884e1bff7"),
         ("Peer", "6141eccdacf9237180aa0581804c0453cc2c0679",
          "ce88657b32f510d3e356026f76d4a1788280050c"),
         ("Room", "9e1a7853df6436bea6afc88390363b7c96e96d83",
