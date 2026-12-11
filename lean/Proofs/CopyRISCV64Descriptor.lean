@@ -327,4 +327,108 @@ theorem emptySourceCheck {p : Placement} {base : Address} {s t : Machine}
   · unfold testedState
     split <;> rfl
 
+def overlapTrace (srcOffset dstOffset : Word) : List Index :=
+  if dstOffset.toNat ≤ srcOffset.toNat then [13] else [13, 14, 15]
+
+theorem overlapCheck {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {srcOffset dstOffset count : Word}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 13))
+    (knownExtent : GPR.sourceOffset.get t = some srcOffset)
+    (knownOffset : GPR.destOffset.get t = some dstOffset)
+    (knownCount : GPR.count.get t = some count) :
+    ∃ u, Run base (overlapTrace srcOffset dstOffset) t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base
+        (if srcOffset.toNat < dstOffset.toNat ∧ (dstOffset - srcOffset).toNat < count.toNat then 45 else 16)) ∧
+      u.mem = t.mem ∧ (∀ q : GPR, q ≠ .value → q.get u = q.get t) := by
+  obtain ⟨one, frameA⟩ := frame.branchCompare boundary code pc
+    (left := .sourceOffset) (right := .destOffset) Branch.ordered knownExtent knownOffset
+  by_cases short : dstOffset.toNat ≤ srcOffset.toNat
+  · rw [overlapTrace, if_pos short]
+    have actual : Fetched base 13 t (branchState base 13 16 t) := by
+      simpa only [testedState, decide_eq_true short, if_true] using one
+    refine ⟨branchState base 13 16 t, .single actual, frame.branch base 13 16, ?_, rfl, ?_⟩
+    · rw [if_neg (fun h => (Nat.not_lt_of_ge short) h.1)]
+      exact read_put _ _ _
+    · intro q _
+      exact branchState_get
+  · rw [overlapTrace, if_neg short]
+    let a := fallthrough base 13 t
+    have first : Fetched base 13 t a := by
+      simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using one
+    have framed : Frame p output s a := by
+      simpa only [testedState, decide_eq_false short, Bool.false_eq_true, if_false] using frameA
+    have pcA : a.regs.get? .PC = some (sitePC base 14) := by
+      unfold a fallthrough
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+    have same (q : GPR) : q.get a = q.get t := by
+      simp only [a, fallthrough, GPR.getPC, staged, GPR.getNext]
+    obtain ⟨two, frameB⟩ := framed.binary boundary code pcA
+      (left := .destOffset) (right := .sourceOffset) (dst := .value) Binary.gap
+      ((same _).trans knownOffset) ((same _).trans knownExtent)
+    let b := linearState base 14 .value (dstOffset - srcOffset) a
+    have pcB : b.regs.get? .PC = some (sitePC base 15) := by
+      unfold b linearState
+      rw [read_put]
+      simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+      rfl
+    have countB : GPR.count.get b = some count :=
+      (linearState_getOther (by decide : GPR.count ≠ GPR.value)).trans ((same _).trans knownCount)
+    obtain ⟨three, frameC⟩ := frameB.branchCompare boundary code pcB
+      (left := .value) (right := .count) Branch.overlap linearState_get countB
+    refine ⟨_, .step first (.step two (.single three)), frameC, ?_, ?_, ?_⟩
+    · simp only [Nat.lt_of_not_ge short, true_and]
+      split <;> rename_i h
+      · simp only [testedState, decide_eq_true h, if_true, branchState]
+        exact read_put _ _ _
+      · simp only [testedState, decide_eq_false h, Bool.false_eq_true, if_false, fallthrough]
+        rw [read_put]
+        simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+        rfl
+    · unfold testedState
+      split <;> rfl
+    · intro q apart
+      simp only [testedState_get, linearState_getOther apart, same]
+
+theorem withinSource {p : Placement} {base job dst : Address} {s t : Machine}
+    {inputs : List Region} {output : Region}
+    (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
+    (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 16))
+    (arg : GPR.descriptor.get t = some job) (state : GPR.dest.get t = some dst)
+    (reads : DescriptorReads inputs job) :
+    ∃ u, Run base [16, 17] t u ∧ Frame p output s u ∧
+      u.regs.get? .PC = some (sitePC base 18) ∧ u.mem = t.mem ∧
+      GPR.source.get u = some dst ∧ GPR.scratch.get u = some (descriptorWord p t job 16) ∧
+      (∀ q : GPR, q ≠ .source → q ≠ .scratch → q.get u = q.get t) := by
+  let a := linearState base 16 .source dst t
+  have move : Fetched base 16 t a := by
+    have readZero : (rX_bits (.Regidx 0)).run (staged base 16 t) = .ok 0 (staged base 16 t) := rfl
+    have step := (frame.fetchCode boundary code pc).linear .source _
+      (binaryEffect Binary.stateSource readZero (GPR.dest.readStaged state) (GPR.source.write _ _))
+    change Fetched base 16 t (linearState base 16 .source (0#64 + dst) t) at step
+    rw [BitVec.zero_add] at step
+    exact step
+  have frameA : Frame p output s a := frame.linear base 16 .source dst
+  have pcA : a.regs.get? .PC = some (sitePC base 17) := by
+    unfold a linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  have argA : GPR.descriptor.get a = some job :=
+    (linearState_getOther (by decide : GPR.descriptor ≠ GPR.source)).trans arg
+  have read16 := reads 16 (by simp)
+  obtain ⟨load, nextFrame⟩ := frameA.load boundary code pcA (ptr := .descriptor)
+    (dst := .scratch) LoadSite.withinExtent argA rfl read16.1 (fun _ => read16.2)
+  let b := linearState base 17 .scratch (descriptorWord p t job 16) a
+  refine ⟨b, .step move (.single load), nextFrame, ?_, rfl, ?_, linearState_get, ?_⟩
+  · unfold b linearState
+    rw [read_put]
+    simp only [sequentialTarget, sitePC, BitVec.add_assoc]
+    rfl
+  · simp only [b, a, linearState_getOther (by decide : GPR.source ≠ GPR.scratch), linearState_get]
+  · intro q source scratch
+    simp only [b, a, linearState_getOther scratch, linearState_getOther source]
+
 end Libp2p.Copy.RISCV64
