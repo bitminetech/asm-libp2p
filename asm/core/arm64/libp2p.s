@@ -61,19 +61,44 @@ LOCAL_FUNCTION libp2p_zero
     ret
 END_FUNCTION libp2p_zero
 
-/* libp2p_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. */
+/* libp2p_equal(job, left, right, result) -> status. */
 LOCAL_FUNCTION libp2p_equal
     UNWIND_END_PROLOGUE
-    mov     x4, #0
-1:  cbz     x2, 2f
-    ldrb    w3, [x0], #1
-    ldrb    w5, [x1], #1
-    eor     w3, w3, w5
-    orr     x4, x4, x3
-    sub     x2, x2, #1
+    ldp     x4, x5, [x0]
+    cmp     x4, x5
+    b.lo    5f
+    sub     x4, x4, x5
+    ldr     x6, [x0, #32]
+    cmp     x4, x6
+    b.lo    5f
+    add     x1, x1, x5
+    ldp     x4, x5, [x0, #16]
+    cmp     x4, x5
+    b.lo    5f
+    sub     x4, x4, x5
+    cmp     x4, x6
+    b.lo    5f
+    add     x2, x2, x5
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+1:  cbz     x6, 2f
+    ldrb    w8, [x1], #1
+    ldrb    w9, [x2], #1
+    eor     w8, w8, w9
+    orr     w7, w7, w8
+    sub     x6, x6, #1
     b       1b
-2:  cmp     x4, #0
-    cset    x0, eq
+2:  cmp     x7, #0
+    cset    x7, eq
+    str     x7, [x3]
+    mov     x7, xzr
+    mov     x8, xzr
+    mov     x9, xzr
+    cmp     xzr, xzr
+    mov     x0, xzr
+    ret
+5:  mov     x0, #1
     ret
 END_FUNCTION libp2p_equal
 

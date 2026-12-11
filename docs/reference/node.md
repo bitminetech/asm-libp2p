@@ -616,41 +616,49 @@ constants and the callee stack. The selected offset may be unaligned.
 
 ## Function `libp2p_equal`
 
-Compares n bytes.
+Compares the selected subranges of two independently accessible byte buffers.
 
 ### Signature
 
 ```
-libp2p_equal(a, b, n) -> 1 or 0
+libp2p_equal(job, left, right, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `a` | input | n bytes |
-| `b` | input | n bytes |
-| `n` | input | u64 |
+| `job` | input | Five little-endian u64 words in 40 bytes, aligned to 8 bytes |
+| `left` | input | Byte buffer of the independently established left extent, aligned to 8 bytes |
+| `right` | input | Byte buffer of the independently established right extent, aligned to 8 bytes |
+
+The job fields in order are left extent, left offset, right extent, right
+offset, and count. The caller establishes the extents and may pass
+overlapping read-only buffers. Their complete ranges fit in the address
+space.
+
+### Outputs
+
+| Name | Role | Type |
+|---|---|---|
+| `result` | output | Little-endian u64 aligned to 8 bytes, disjoint from inputs, code and the callee stack |
 
 ### Function does
 
-- Gives 1 when the bytes are equal, else 0.
-- Reads every byte: its time depends only on `n`.
-
-### Function never
-
-- Makes an OS call.
+- Returns status 0 and writes 1 for equal subranges and 0 for unequal subranges. Two empty subranges are equal.
+- Returns status 1 for an offset or count outside either accessible extent, leaving the result unchanged.
+- Reads both selected subranges in full on success. Job fields, buffer addresses and access permissions are public. The compared bytes are secret and only the equality result is disclosed.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 including the return address, 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_equal`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 1 or 0, not a status.
-- Argument order: `a`, `b`, `n`.
+- Convention: the core buffer and status ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `job`, `left`, `right`, `result`.
 
 ## Function `libp2p_compare`
 

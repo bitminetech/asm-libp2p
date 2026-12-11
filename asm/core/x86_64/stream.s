@@ -486,7 +486,7 @@ END_FUNCTION libp2p_stream_propose
  * length.
  */
 LOCAL_FUNCTION libp2p_stream_is_proposal
-    ENTER   0
+    ENTER   48
     mov     %rdi, %rbx
     mov     S_PROPOSALS(%rbx), %rax
     test    %rax, %rax
@@ -504,16 +504,25 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     mov     S_MS_NEED(%rbx), %rax
     mov     S_MS_LEN(%rbx), %rcx
     sub     %rax, %rcx
-    lea     S_MS_BUF(%rbx,%rax), %rdi       /* the message */
     lea     1(%r12), %rdx
     cmp     %rdx, %rcx
     jne     8f
-    lea     LIBP2P_PROTO_BYTES(%rbp), %rsi
-    mov     %r12, %rdx
+    movq    $S_MS_CAP, 40(%rsp)
+    mov     %rax, 48(%rsp)
+    movq    $LIBP2P_MAX_PROTOCOL, 56(%rsp)
+    movq    $0, 64(%rsp)
+    mov     %r12, 72(%rsp)
+    lea     40(%rsp), %rdi
+    lea     S_MS_BUF(%rbx), %rsi
+    lea     LIBP2P_PROTO_BYTES(%rbp), %rdx
+    lea     80(%rsp), %rcx
     call    libp2p_equal
+    test    %rax, %rax
+    jnz     8f
+    mov     80(%rsp), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_stream_is_proposal
 
 /*
