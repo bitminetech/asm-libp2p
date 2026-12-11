@@ -39,3 +39,20 @@ A rejected job leaves the output untouched. The comparison temporaries
 are cleared before the callee returns. The machine claim concerns
 retired instructions and modeled addresses in the ordinary user-memory
 profile.
+
+The [ARM64](../../lean/Requirements/ByteEqualityARM64Equal.lean),
+[x86-64](../../lean/Requirements/ByteEqualityX86_64Equal.lean), and
+[RISC-V](../../lean/Requirements/ByteEqualityRISCV64Equal.lean) requirements
+register the byte image and the nine equality obligations. The x86-64
+proof treats the architectural auxiliary flag as an undefined public
+oracle choice. The RISC-V proof covers the four-byte instruction fetch at
+the final compressed return, including mapped padding past the symbol.
+
+The [independent checker](../../verification/byte-equality/check.py)
+rebuilds the pinned reference and requirements before admitting candidate
+proofs, checks the allowed axioms, and replays the proof terms in a fresh
+kernel. The [linked image check](../../verification/byte-equality/check-linked.py)
+compares the exported bytes to the function address in each runner.
+The [direct vectors](../../verification/byte-equality/vectors.c) exercise
+the descriptor ABI, every mismatch position in the tested ranges, empty
+and overlapping inputs, invalid unsigned bounds, and output sentinels.
