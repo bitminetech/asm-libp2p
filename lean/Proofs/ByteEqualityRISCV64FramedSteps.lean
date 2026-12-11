@@ -113,4 +113,47 @@ theorem Frame.finish {p : Placement} {base target : Address} {s t : Machine}
     read_put _ _ _, ?_, rfl⟩
   simp [u, middle, setStatus, Libp2p.ByteEquality.RISCV64.staged, GPR.getPC, GPR.getNext, GPR.getSet]
 
+@[simp] theorem linearGet (base : Address) (i : Index) (r : GPR) (v : Word) (s : Machine) :
+    r.get (linearState base i r v s) = some v := by
+  simp [linearState, GPR.getPC, GPR.getSet]
+
+theorem linearOther {r q : GPR} (apart : q ≠ r) (base : Address) (i : Index) (v : Word) (s : Machine) :
+    q.get (linearState base i r v s) = q.get s := by
+  simp [linearState, staged, GPR.getPC, GPR.getNext, GPR.getSetOther apart]
+
+theorem linearPC {base : Address} {i j : Index} {r : GPR} {v : Word} {s : Machine}
+    (next : sequentialTarget base i = sitePC base j) :
+    (linearState base i r v s).regs.get? .PC = some (sitePC base j) := by
+  unfold linearState
+  rw [read_put, next]
+
+theorem Frame.payload {p : Placement} {base address : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {i : Index} {src dst : GPR}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base i))
+    (which : PayloadLoadSite i (.Regidx src.index) (.Regidx dst.index))
+    (reg : src.get t = some address) (readable : ∃ r ∈ inputs, Span r address 1)
+    (permitted : volatile dst.reg = true) :
+    let next := linearState base i dst (extend_value true (mappedBytes (p.view t) address 1)) t
+    LocalAt p base inputs output i t next ∧ Frame p output s next :=
+  ⟨(frame.context boundary code).localPayload boundary pc which reg readable, frame.linear _ _ _ _ permitted⟩
+
+theorem Frame.literal {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {i : Index} {dst : GPR} {op : Word → Word}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base i))
+    (which : Immediate i (.Regidx 0) (.Regidx dst.index) op) (permitted : volatile dst.reg = true) :
+    LocalAt p base inputs output i t (linearState base i dst (op 0) t) ∧
+      Frame p output s (linearState base i dst (op 0) t) :=
+  ⟨(frame.context boundary code).localLiteral boundary pc which, frame.linear _ _ _ _ permitted⟩
+
+theorem Frame.result {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {x : Word}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (pc : t.regs.get? .PC = some (sitePC base 25))
+    (known : GPR.mode.get t = some x) :
+    let next := linearState base 25 .mode (if x = 0 then 1 else 0) t
+    LocalAt p base inputs output 25 t next ∧ Frame p output s next :=
+  ⟨(frame.context boundary code).localResult boundary pc known, frame.linear _ _ _ _ rfl⟩
+
 end Libp2p.ByteEquality.RISCV64
