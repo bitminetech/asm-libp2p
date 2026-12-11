@@ -50,7 +50,8 @@ theorem checkRoom {base : Val} {s : Cpu} {cmp jcc sub cmpCount jccCount next : S
       t.rip = sitePC base
         (if machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax then next else 50) ∧
       t.ms = none ∧ t.mem = s.mem ∧
-      (t.regs = s.regs ∨ t.regs = s.regs.set .rax (s.regs.rax - s.regs.get offset)) := by
+      t.regs = (if comparison .b s.regs.rax (s.regs.get offset)
+        then s.regs else s.regs.set .rax (s.regs.rax - s.regs.get offset)) := by
   have firstPair : CompareBranch cmp jcc 50 sub .rax (.reg offset) 3 .b firstDisp := by
     cases check
     · exact .destinationOffset
@@ -71,9 +72,10 @@ theorem checkRoom {base : Val} {s : Cpu} {cmp jcc sub cmpCount jccCount next : S
   · have room : machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax = false := by
       simp [roomRejected, rejected] at exactRoom
       exact exactRoom
-    refine ⟨_, ?_, ?_, running, mem, Or.inl regs⟩
+    refine ⟨_, ?_, ?_, running, mem, ?_⟩
     · simpa only [rejected, if_true] using first
     · simpa only [rejected, room, if_true, Bool.false_eq_true, if_false] using atSub
+    · simpa only [if_pos rejected] using regs
   · have subPC : (step instructions[jcc.val]! (step instructions[cmp.val]! s)).rip = sitePC base sub := by simpa only [if_neg rejected] using atSub
     have delta : offsets[sub.val] + 3 = offsets[cmpCount.val] := by cases check <;> rfl
     obtain ⟨middle, atCount, midLive, midMem, midRegs⟩ :=
@@ -86,10 +88,11 @@ theorem checkRoom {base : Val} {s : Cpu} {cmp jcc sub cmpCount jccCount next : S
     have flipped : comparison .b (s.regs.rax - s.regs.get offset) s.regs.r10 =
         !machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax := by
       simpa [roomRejected, rejected] using exactRoom
-    refine ⟨_, ?_, ?_, endLive, endMem.trans (midMem.trans mem), Or.inr endRegs⟩
+    refine ⟨_, ?_, ?_, endLive, endMem.trans (midMem.trans mem), ?_⟩
     · simpa only [if_neg rejected] using first.trans (middle.trans last)
     · rw [endPC, flipped]
       cases machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax <;> rfl
+    · simpa only [if_neg rejected] using endRegs
 
 theorem readDestination {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0) :
@@ -156,6 +159,45 @@ theorem chooseMode {base : Val} {s : Cpu}
         tMem.trans (bMem.trans mem), tLive⟩
       · simpa only [if_neg bad] using first.trans (second.trans third)
       · simpa [separate, bad] using acceptedPC
+
+theorem checkOverlap {base : Val} {s : Cpu}
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 17)
+    (orderedJump : canonical (sitePC base 23) = true)
+    (invalidJump : canonical (sitePC base 52) = true) :
+    ∃ t, Run base (if comparison .be s.regs.r11 s.regs.r9 then [17, 18]
+          else [17, 18, 19, 20, 21, 22]) s t ∧
+      t.rip = sitePC base (if machineForwardSafe s.regs.r9 s.regs.r11 s.regs.r10 then 23 else 52) ∧
+      t.mem = s.mem ∧ t.ms = none ∧
+      (t.regs = s.regs ∨ t.regs = s.regs.set .r8 (s.regs.r11 - s.regs.r9)) := by
+  obtain ⟨first, nextPC, regs, mem, running⟩ :=
+    compareBranch .order image live pc orderedJump
+  rw [operandReg] at nextPC
+  change _ = sitePC base (if comparison .be s.regs.r11 s.regs.r9 then 23 else 19) at nextPC
+  have exactCheck := overlapRejected_exact s.regs.r11 s.regs.r9 s.regs.r10
+  by_cases ordered : comparison .be s.regs.r11 s.regs.r9 = true
+  · have safe : machineForwardSafe s.regs.r9 s.regs.r11 s.regs.r10 = true := by
+      simpa [overlapRejected, ordered] using exactCheck
+    refine ⟨_, ?_, ?_, mem, running, Or.inl regs⟩
+    · simpa only [if_pos ordered] using first
+    · simpa only [if_pos ordered, if_pos safe] using nextPC
+  · rw [if_neg ordered] at nextPC ⊢
+    obtain ⟨second, atGap, aLive, aMem, aRegs⟩ :=
+      registerStep (next := 20) .copyGap (by rfl) (mem ▸ image) running nextPC
+    obtain ⟨third, atCmp, bLive, bMem, bRegs⟩ :=
+      registerStep (next := 21) .gap (by rfl) ((aMem.trans mem) ▸ image) aLive atGap
+    obtain ⟨fourth, atEnd, tRegs, tMem, tLive⟩ :=
+      compareBranch .overlap ((bMem.trans (aMem.trans mem)) ▸ image) bLive atCmp invalidJump
+    rw [operandReg, bRegs, aRegs, regs] at atEnd
+    rw [bRegs, aRegs, regs] at tRegs
+    change _ = sitePC base (if comparison .b (s.regs.r11 - s.regs.r9) s.regs.r10 then 52 else 23) at atEnd
+    have diff : comparison .b (s.regs.r11 - s.regs.r9) s.regs.r10 =
+        !machineForwardSafe s.regs.r9 s.regs.r11 s.regs.r10 := by
+      simpa [overlapRejected, ordered] using exactCheck
+    refine ⟨_, first.trans (second.trans (third.trans fourth)), ?_,
+      tMem.trans (bMem.trans (aMem.trans mem)), tLive, Or.inr ?_⟩
+    · rw [atEnd, diff]
+      cases machineForwardSafe s.regs.r9 s.regs.r11 s.regs.r10 <;> rfl
+    · exact tRegs
 
 theorem formAddresses {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 30) :
