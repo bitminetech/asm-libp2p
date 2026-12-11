@@ -45,6 +45,7 @@ structure Entry (base : Val) (s : State) (extent : Nat) (pick : Selection extent
   outputInput : Disjoint (output s) 8 (input s) 8
   wrapperFrame : Disjoint base 56 (frame s) 48
   calleeFrame : Disjoint (leaf base) 44 (frame s) 48
+  codeSeparate : Disjoint base 56 (leaf base) 44
   outputWrapper : Disjoint (output s) 8 base 56
   outputCallee : Disjoint (output s) 8 (leaf base) 44
   resumeOutside : ¬ Span (leaf base) 44 (site base 12)
@@ -87,7 +88,8 @@ def leafAccess (event : Handle.ARM64.Access) : Access :=
 
 inductive Step (base : Val) : State → State → Access → Prop
   | caller : WrapperStep base s t event → Step base s t event
-  | callee : Handle.ARM64.ObservedStep (leaf base) s t event → Step base s t (leafAccess event)
+  | callee : Span (leaf base) 44 event.1 →
+      Handle.ARM64.ObservedStep (leaf base) s t event → Step base s t (leafAccess event)
 
 inductive Retires (base : Val) : List Access → State → State → Prop
   | done (s : State) : Retires base [] s s
