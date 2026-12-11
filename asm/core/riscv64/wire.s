@@ -105,7 +105,7 @@ END_FUNCTION libp2p_varint_len
 
 /* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
 LOCAL_FUNCTION libp2p_pb_bytes
-    ENTER   48
+    ENTER   208
     mv      s1, a2
     mv      s2, a3
     slli    a1, a1, 3
@@ -115,8 +115,8 @@ LOCAL_FUNCTION libp2p_pb_bytes
     VARINT_PUT 112
     mv      a1, s1
     mv      a2, s2
-    call    libp2p_copy
-    LEAVE   48
+    COPY_PACKED (FL + 48)
+    LEAVE   208
 END_FUNCTION libp2p_pb_bytes
 
 /* Declare this sibling before the owning function so COFF names the
@@ -229,7 +229,7 @@ END_FUNCTION libp2p_peer_id
 
 /* libp2p_der_int(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
 LOCAL_FUNCTION libp2p_der_int
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     li      s3, 32
@@ -252,8 +252,8 @@ LOCAL_FUNCTION libp2p_der_int
     addi    a0, a0, 1
 3:  mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
-    LEAVE   0
+    COPY_PACKED FL
+    LEAVE   160
 END_FUNCTION libp2p_der_int
 
 /* libp2p_der_encode(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
@@ -280,7 +280,7 @@ END_FUNCTION libp2p_der_encode
  * INTEGER of at most 32 bytes of value.
  */
 LOCAL_FUNCTION libp2p_der_get
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     sub     t0, a2, a1
     li      t1, 2
@@ -313,11 +313,11 @@ LOCAL_FUNCTION libp2p_der_get
     add     a0, s1, t0
     mv      a1, s2
     mv      a2, s4
-    call    libp2p_copy
+    COPY_PACKED FL
     mv      a0, s3
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_der_get
 
 /*
@@ -372,7 +372,7 @@ END_FUNCTION libp2p_der_decode
 .set SS_HASH, 80                        /* 32 bytes */
 .set SS_SIG, 112                        /* 64 bytes */
 LOCAL_FUNCTION libp2p_sign_static
-    ENTER   0, 192
+    ENTER   160, 192
     addi    s1, sp, FL
     li      t0, 80
     sd      t0, SS_MSG(s1)
@@ -383,10 +383,10 @@ LOCAL_FUNCTION libp2p_sign_static
     addi    a0, s1, (SS_MSG + 24)
     lla     a1, 400b
     li      a2, NOISE_SIG_PREFIX
-    call    libp2p_copy
+    COPY_PACKED (FL + 192)
     addi    a1, s9, ST_NOISE_PUB
     li      a2, 32
-    call    libp2p_copy
+    COPY_PACKED (FL + 192)
     ld      t0, ST_KEY_TYPE(s9)
     li      t1, LIBP2P_KEY_ED25519
     bne     t0, t1, 1f
@@ -425,7 +425,7 @@ LOCAL_FUNCTION libp2p_sign_static
     call    libp2p_pb_bytes
     sub     a0, a0, s2
     sd      a0, ST_PAYLOAD_LEN(s9)
-    LEAVE   0, 192
+    LEAVE   160, 192
 END_FUNCTION libp2p_sign_static
 
 /*
@@ -441,7 +441,7 @@ END_FUNCTION libp2p_sign_static
 .set VS_VALID, 176
 .set VS_KEY, 184                        /* 40 bytes */
 LOCAL_FUNCTION libp2p_verify_static
-    ENTER   0, 224
+    ENTER   160, 224
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -457,14 +457,14 @@ LOCAL_FUNCTION libp2p_verify_static
     addi    a0, sp, (FL + VS_MSG + 24)
     lla     a1, 400b
     li      a2, NOISE_SIG_PREFIX
-    call    libp2p_copy
+    COPY_PACKED (FL + 224)
     mv      a1, s6
     li      a2, 32
-    call    libp2p_copy
+    COPY_PACKED (FL + 224)
     addi    a0, sp, (FL + VS_KEY)           # the key, aligned
     mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
+    COPY_PACKED (FL + 224)
     li      t0, LIBP2P_KEY_ED25519
     bne     s1, t0, 1f
     li      t0, 32
@@ -474,7 +474,7 @@ LOCAL_FUNCTION libp2p_verify_static
     addi    a0, sp, (FL + VS_SIG)
     mv      a1, s4
     li      a2, 64
-    call    libp2p_copy
+    COPY_PACKED (FL + 224)
     addi    a0, sp, (FL + VS_KEY)
     addi    a1, sp, (FL + VS_MSG)
     addi    a2, sp, (FL + VS_SIG)
@@ -506,7 +506,7 @@ LOCAL_FUNCTION libp2p_verify_static
     ld      a0, (FL + VS_VALID)(sp)
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0, 224
+9:  LEAVE   160, 224
 END_FUNCTION libp2p_verify_static
 
 /*

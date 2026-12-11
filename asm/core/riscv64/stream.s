@@ -272,7 +272,7 @@ END_FUNCTION libp2p_stream_failed
  * stream (one heap chunk), 0 when the heap has no block for them.
  */
 LOCAL_FUNCTION libp2p_stream_queue
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -291,7 +291,7 @@ LOCAL_FUNCTION libp2p_stream_queue
     addi    a0, s5, CH_DATA
     mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
+    COPY_PACKED FL
     ld      t0, S_Q_TAIL(s1)
     li      t1, NONE
     bne     t0, t1, 1f
@@ -305,7 +305,7 @@ LOCAL_FUNCTION libp2p_stream_queue
     add     t0, t0, s3
     sd      t0, S_Q_BYTES(s1)
     li      a0, 1
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_queue
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
@@ -505,7 +505,7 @@ END_FUNCTION libp2p_stream_find_proto
  * STREAM_DATA for the application, RPCs for gossipsub.
  */
 LOCAL_FUNCTION libp2p_stream_data
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -546,7 +546,7 @@ LOCAL_FUNCTION libp2p_stream_data
     addi    a0, s4, LIBP2P_ACT_SD_DATA
     mv      a1, s2
     mv      a2, s3
-    call    libp2p_copy
+    COPY_PACKED FL
     j       9f
 3:  li      t1, SK_GOSSIP_IN
     bne     t0, t1, 9f
@@ -558,7 +558,7 @@ LOCAL_FUNCTION libp2p_stream_data
 8:  mv      a0, s1                          # not multistream: reset the stream
     li      a1, LIBP2P_REASON_PROTOCOL
     call    libp2p_stream_abort
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
 
 /*
@@ -842,7 +842,7 @@ END_FUNCTION libp2p_stream_remote_fin
  * s1 event, s2 conn, s3 reason, s4 count, s5 proposals.
  */
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     ld      a0, LIBP2P_EV_PEER(s1)
     call    libp2p_peer
@@ -867,7 +867,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     addi    a1, s1, LIBP2P_EV_OPEN_PROTOCOLS
     li      t0, LIBP2P_PROTO_SIZE
     mul     a2, s4, t0
-    call    libp2p_copy
+    COPY_PACKED FL
     mv      a0, s2
     li      a1, SK_APP
     ld      a2, LIBP2P_EV_OPEN_TAG(s1)
@@ -882,7 +882,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     ld      t0, LIBP2P_EV_OPEN_TAG(s1)
     sd      t0, LIBP2P_ACT_TAG(a0)
     sd      s3, LIBP2P_ACT_REASON(a0)
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */

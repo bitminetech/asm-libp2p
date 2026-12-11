@@ -19,7 +19,7 @@
 
 /* libp2p_ns_mixhash(conn, data, n): h = SHA-256(h || data). n is at most 65536. */
 LOCAL_FUNCTION libp2p_ns_mixhash
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -33,14 +33,14 @@ LOCAL_FUNCTION libp2p_ns_mixhash
     add     x0, x22, #LIBP2P_BL_FIXED
     add     x1, x19, #C_NS_H
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x22
     add     x1, x19, #C_NS_H
     CALL_GLOBAL crypto_sha256
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_ns_mixhash
 
 /*
@@ -48,7 +48,7 @@ END_FUNCTION libp2p_ns_mixhash
  * bytes at the OKM of the scratch, then ck = the first 32.
  */
 LOCAL_FUNCTION libp2p_ns_hkdf
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -62,7 +62,7 @@ LOCAL_FUNCTION libp2p_ns_hkdf
     add     x0, x22, #24
     add     x1, x19, #C_NS_CK
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     add     x23, x22, #56                   /* ikm */
     add     x9, x21, #LIBP2P_BL_FIXED
     str     x9, [x23]
@@ -72,7 +72,7 @@ LOCAL_FUNCTION libp2p_ns_hkdf
     add     x0, x23, #24
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x9, #SC_HMAC_SIZE
     str     x9, [x28, #SC_HMAC]
     mov     x0, x22
@@ -105,24 +105,24 @@ LOCAL_FUNCTION libp2p_ns_hkdf
     add     x0, x19, #C_NS_CK
     add     x1, x28, #SC_OKM + LIBP2P_BL_FIXED
     mov     x2, #32
-    bl      libp2p_copy
-    LEAVE   0
+    COPY_PACKED 96
+    LEAVE   160
 END_FUNCTION libp2p_ns_hkdf
 
 /* libp2p_ns_mixkey(conn, ikm): MixKey of a 32-byte DH output: ck and k from HKDF, n = 0. */
 LOCAL_FUNCTION libp2p_ns_mixkey
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x2, #32
     bl      libp2p_ns_hkdf
     add     x0, x19, #C_NS_K
     add     x1, x28, #SC_OKM + LIBP2P_BL_FIXED + 32
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     str     xzr, [x19, #C_NS_N]
     mov     x9, #1
     str     x9, [x19, #C_NS_HASK]
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_ns_mixkey
 
 /*
@@ -148,7 +148,7 @@ END_FUNCTION libp2p_ns_nonce
  * what it wrote.
  */
 LOCAL_FUNCTION libp2p_ns_encrypt_hash
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -158,7 +158,7 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     mov     x0, x22                         /* no key: the plaintext */
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x23, x21
     b       2f
 1:  SCR     x24, SC_PLAIN
@@ -170,7 +170,7 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     add     x0, x24, #24
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x9, #(LIBP2P_BL_FIXED + 32)     /* ad = h */
     str     x9, [x28, #SC_AAD]
     mov     x9, #LIBP2P_BL_FIXED
@@ -180,7 +180,7 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     add     x0, x28, #SC_AAD + 24
     add     x1, x19, #C_NS_H
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     add     x0, x19, #C_NS_N
     add     x1, x28, #SC_NONCE
     bl      libp2p_ns_nonce
@@ -200,13 +200,13 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     mov     x0, x22
     add     x1, x25, #LIBP2P_BL_FIXED
     mov     x2, x23
-    bl      libp2p_copy
+    COPY_PACKED 96
 2:  mov     x0, x19
     mov     x1, x22
     mov     x2, x23
     bl      libp2p_ns_mixhash
     add     x0, x22, x23
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_ns_encrypt_hash
 
 /*
@@ -215,7 +215,7 @@ END_FUNCTION libp2p_ns_encrypt_hash
  * with k set. DecryptAndHash: MixHash of the n bytes at src after.
  */
 LOCAL_FUNCTION libp2p_ns_decrypt_hash
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -230,7 +230,7 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     add     x0, x24, #24
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     b       2f
 1:  cmp     x21, #16
     b.lo    8f
@@ -243,7 +243,7 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     add     x0, x25, #24
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x9, #(LIBP2P_BL_FIXED + 32)
     str     x9, [x28, #SC_AAD]
     mov     x9, #LIBP2P_BL_FIXED
@@ -253,7 +253,7 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     add     x0, x28, #SC_AAD + 24
     add     x1, x19, #C_NS_H
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     add     x0, x19, #C_NS_N
     add     x1, x28, #SC_NONCE
     bl      libp2p_ns_nonce
@@ -277,7 +277,7 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     mov     x0, #0
     b       9f
 8:  mov     x0, #1
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_ns_decrypt_hash
 
 /* libp2p_ns_dh(conn, private, public) -> 0, after MixKey(DH(private, public)); 1 when the DH result is all zero. */
@@ -329,16 +329,16 @@ END_FUNCTION libp2p_noise_out
  * empty payload, with its 2-byte length.
  */
 LOCAL_FUNCTION libp2p_noise_begin
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     add     x0, x19, #C_NS_H
     adr     x1, 420b
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     add     x0, x19, #C_NS_CK
     adr     x1, 420b
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     str     xzr, [x19, #C_NS_HASK]
     str     xzr, [x19, #C_NS_N]
     str     xzr, [x19, #C_NS_STEP]
@@ -366,7 +366,7 @@ LOCAL_FUNCTION libp2p_noise_begin
     add     x0, x20, #2
     add     x1, x19, #C_NS_EPUB
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     add     x1, x19, #C_NS_EPUB
     mov     x2, #32
@@ -375,7 +375,7 @@ LOCAL_FUNCTION libp2p_noise_begin
     mov     x1, x19
     mov     x2, #0
     bl      libp2p_ns_mixhash
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_noise_begin
 
 /*
@@ -467,7 +467,7 @@ END_FUNCTION libp2p_noise_payload
  * sends with k1 and the responder with k2. Sets the transport flag.
  */
 LOCAL_FUNCTION libp2p_noise_split
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x1, x19
     mov     x2, #0
@@ -481,11 +481,11 @@ LOCAL_FUNCTION libp2p_noise_split
     add     x0, x19, #C_TX_K
     mov     x1, x22
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     add     x0, x19, #C_RX_K
     mov     x1, x23
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     str     xzr, [x19, #C_TX_N]
     str     xzr, [x19, #C_RX_N]
     ldr     x9, [x19, #C_FLAGS]
@@ -494,7 +494,7 @@ LOCAL_FUNCTION libp2p_noise_split
     add     x0, x19, #C_NS_E                /* forget the ephemeral key */
     mov     x1, #32
     bl      libp2p_zero
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_noise_split
 
 /*
@@ -506,7 +506,7 @@ END_FUNCTION libp2p_noise_split
  * hold the transport keys.
  */
 LOCAL_FUNCTION libp2p_noise_message
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -522,7 +522,7 @@ LOCAL_FUNCTION libp2p_noise_message
     add     x0, x19, #C_NS_RE
     mov     x1, x20
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     add     x1, x19, #C_NS_RE
     mov     x2, #32
@@ -546,7 +546,7 @@ LOCAL_FUNCTION libp2p_noise_message
     add     x0, x23, #2
     add     x1, x19, #C_NS_EPUB
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     add     x1, x19, #C_NS_EPUB
     mov     x2, #32
@@ -587,7 +587,7 @@ LOCAL_FUNCTION libp2p_noise_message
     add     x0, x19, #C_NS_RS
     SCR     x1, (SC_PLAIN + LIBP2P_BL_FIXED)
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     add     x1, x19, #C_NS_E
     add     x2, x19, #C_NS_RS
@@ -617,7 +617,7 @@ LOCAL_FUNCTION libp2p_noise_message
     add     x0, x19, #C_NS_RE
     mov     x1, x20
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     add     x1, x19, #C_NS_RE
     mov     x2, #32
@@ -635,7 +635,7 @@ LOCAL_FUNCTION libp2p_noise_message
     add     x0, x19, #C_NS_RS
     SCR     x1, (SC_PLAIN + LIBP2P_BL_FIXED)
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x19
     add     x1, x19, #C_NS_E
     add     x2, x19, #C_NS_RS
@@ -696,7 +696,7 @@ LOCAL_FUNCTION libp2p_noise_message
 80: mov     x0, #1
     b       99f
 81: mov     x0, #2
-99: LEAVE   0
+99: LEAVE   160
 END_FUNCTION libp2p_noise_message
 
 /* ---------------------------------------------------------------- Transport */
@@ -707,7 +707,7 @@ END_FUNCTION libp2p_noise_message
  * (at most 65519) with the send key, its nonce and an empty ad.
  */
 LOCAL_FUNCTION libp2p_noise_seal
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -719,7 +719,7 @@ LOCAL_FUNCTION libp2p_noise_seal
     add     x0, x24, #LIBP2P_BL_FIXED
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
 1:  add     x9, x21, #LIBP2P_BL_FIXED
     str     x9, [x24]
     mov     x9, #LIBP2P_BL_FIXED
@@ -750,8 +750,8 @@ LOCAL_FUNCTION libp2p_noise_seal
     add     x0, x22, #2
     add     x1, x25, #LIBP2P_BL_FIXED
     mov     x2, x9
-    bl      libp2p_copy
-    LEAVE   0
+    COPY_PACKED 96
+    LEAVE   160
 END_FUNCTION libp2p_noise_seal
 
 /*
@@ -760,7 +760,7 @@ END_FUNCTION libp2p_noise_seal
  * length) decrypted with the receive key; 1 when the tag does not match.
  */
 LOCAL_FUNCTION libp2p_noise_open
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -775,7 +775,7 @@ LOCAL_FUNCTION libp2p_noise_open
     add     x0, x25, #24
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x9, #LIBP2P_BL_FIXED
     str     x9, [x28, #SC_EMPTY]
     str     x9, [x28, #SC_EMPTY + 8]
@@ -800,5 +800,5 @@ LOCAL_FUNCTION libp2p_noise_open
     mov     x0, #0
     b       9f
 8:  mov     x0, #1
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_noise_open

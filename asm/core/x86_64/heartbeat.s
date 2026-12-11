@@ -562,7 +562,7 @@ END_FUNCTION libp2p_fanout_maintain
  * X26 the first window then the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   64
+    ENTER   224
     mov     %rdi, %rbx
     TOPIC_AT (32 + 32)
     mov     %rax, %rbp
@@ -712,7 +712,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     %rcx, LIBP2P_ACT_PL_COUNT(%rax)
     lea     LIBP2P_ACT_PL_TOPIC(%rax), %rdi
     lea     T_NAME(%rbp), %rsi
-    call    libp2p_copy
+    COPY_PACKED (40 + 64)
     mov     X25(%rsp), %r12
     add     X23(%rsp), %r12                 /* the list of the action */
     movq    $0, X23(%rsp)
@@ -727,5 +727,5 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     %rax, (%r12,%rcx,8)
     incq    X23(%rsp)
     jmp     8b
-9:  LEAVE   64
+9:  LEAVE   224
 END_FUNCTION libp2p_emit_gossip

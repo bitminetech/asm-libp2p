@@ -23,31 +23,14 @@
 .include "state.inc"
 .include "platform.inc"
 .include "frame.inc"
+.include "copy.inc"
 
 /* ---------------------------------------------------------------- Byte helpers */
 
-/* libp2p_copy(dst, src, n) -> dst + n. dst is below src, or the regions do not overlap. */
+/* libp2p_copy(job, source, state) -> status. */
 LOCAL_FUNCTION libp2p_copy
     UNWIND_END_PROLOGUE
-    or      t0, a0, a1
-    andi    t0, t0, 7
-    bnez    t0, 2f
-    li      t1, 8
-1:  bltu    a2, t1, 2f
-    ld      t2, 0(a1)
-    sd      t2, 0(a0)
-    addi    a0, a0, 8
-    addi    a1, a1, 8
-    addi    a2, a2, -8
-    j       1b
-2:  beqz    a2, 3f
-    lbu     t2, 0(a1)
-    sb      t2, 0(a0)
-    addi    a0, a0, 1
-    addi    a1, a1, 1
-    addi    a2, a2, -1
-    j       2b
-3:  ret
+    COPY_BODY
 END_FUNCTION libp2p_copy
 
 /* libp2p_zero(dst, n) -> dst + n. */
@@ -281,7 +264,7 @@ END_FUNCTION libp2p_heap_free
  * Extra: sp + FL the ByteList (64 bytes), sp + FL + 64 the block.
  */
 LOCAL_FUNCTION libp2p_random
-    ENTER   0, 96
+    ENTER   160, 96
     mv      s2, a0
     mv      s3, a1
 1:  beqz    s3, 9f
@@ -312,10 +295,10 @@ LOCAL_FUNCTION libp2p_random
 2:  sub     s3, s3, a2
     mv      a0, s2
     addi    a1, sp, (FL + 64)
-    call    libp2p_copy
+    COPY_PACKED (FL + 96)
     mv      s2, a0
     j       1b
-9:  LEAVE   0, 96
+9:  LEAVE   160, 96
 END_FUNCTION libp2p_random
 
 /* libp2p_random_below(n) -> a random number below n, for n of 1 or more. */

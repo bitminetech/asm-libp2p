@@ -154,7 +154,7 @@ END_FUNCTION libp2p_mux_error
 
 /* libp2p_yamux_feed(conn, p, n) -> bytes taken: frame data, or header bytes; a whole header is handled. */
 LOCAL_FUNCTION libp2p_yamux_feed
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -172,7 +172,7 @@ LOCAL_FUNCTION libp2p_yamux_feed
     add     a0, a0, s4
     mv      a1, s2
     mv      a2, s5
-    call    libp2p_copy
+    COPY_PACKED FL
     add     s4, s4, s5
     sd      s4, C_MX_HLEN(s1)
     li      t0, 12
@@ -181,7 +181,7 @@ LOCAL_FUNCTION libp2p_yamux_feed
     mv      a0, s1
     call    libp2p_yamux_frame
 8:  mv      a0, s5
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_yamux_feed
 
 /* rd = the n (2 or 4) bytes at base + off, big endian. Uses tmp. */
@@ -579,7 +579,7 @@ END_FUNCTION libp2p_mplex_header
  * s1 stream, s2 dst, s3 the chunk, s4 its block, s5 bytes.
  */
 LOCAL_FUNCTION libp2p_chunk_take
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     ld      s3, S_Q_HEAD(s1)
@@ -595,7 +595,7 @@ LOCAL_FUNCTION libp2p_chunk_take
     addi    a1, s4, CH_DATA
     add     a1, a1, t1
     mv      a2, s5
-    call    libp2p_copy
+    COPY_PACKED FL
     ld      t1, CH_DONE(s4)
     add     t1, t1, s5
     sd      t1, CH_DONE(s4)
@@ -612,7 +612,7 @@ LOCAL_FUNCTION libp2p_chunk_take
 2:  mv      a0, s3
     call    libp2p_heap_free
 9:  mv      a0, s5
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_chunk_take
 
 /*
@@ -743,7 +743,7 @@ END_FUNCTION libp2p_yamux_emit
  * s7 1 when we opened it, s8 bytes. The name: sp + FL, backwards.
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   0, 112
+    ENTER   160, 112
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -818,7 +818,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     MPLEX_HEADER_CALL FL + 32
     addi    a1, s3, 16
     mv      a2, s8
-    call    libp2p_copy
+    COPY_PACKED (FL + 112)
     mv      s3, a0
     j       3b
 4:  andi    t0, s5, SF_FIN
@@ -843,7 +843,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     ori     s5, s5, SF_DEAD
 90: sd      s5, S_FLAGS(s2)
     mv      a0, s3
-    LEAVE   0, 112
+    LEAVE   160, 112
 END_FUNCTION libp2p_mplex_emit
 
 /*
@@ -1017,7 +1017,7 @@ END_FUNCTION libp2p_drain
  * s6 bytes of one message, s7 the plaintext, s8 bytes in it.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     CFG     t1, LIBP2P_CFG_SEND_WINDOW
     ld      t2, C_INFLIGHT(s1)
@@ -1060,7 +1060,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mv      a0, s3
     addi    a1, s1, C_OUT
     mv      a2, s8
-    call    libp2p_copy
+    COPY_PACKED FL
     mv      s4, s8
     mv      a0, s1
     mv      a1, s8
@@ -1086,7 +1086,7 @@ LOCAL_FUNCTION libp2p_drain_conn
 32: mv      a0, s7
     addi    a1, s1, C_OUT
     mv      a2, s8
-    call    libp2p_copy
+    COPY_PACKED FL
     mv      a0, s1
     mv      a1, s8
     call    libp2p_out_drop
@@ -1125,20 +1125,20 @@ LOCAL_FUNCTION libp2p_drain_conn
     li      a1, 0
     call    libp2p_action_shrink
     li      a0, 0
-99: LEAVE   0
+99: LEAVE   160
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
 LOCAL_FUNCTION libp2p_out_drop
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     ld      t0, C_OUT_LEN(s1)
     sub     a2, t0, a1
     sd      a2, C_OUT_LEN(s1)
     addi    a0, s1, C_OUT
     add     a1, a0, a1
-    call    libp2p_copy
-    LEAVE   0
+    COPY_WITHIN FL, C_OUT_CAP
+    LEAVE   160
 END_FUNCTION libp2p_out_drop
 
 /*

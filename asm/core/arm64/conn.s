@@ -29,30 +29,30 @@
 
 /* libp2p_ms_put(dst, str, n) -> dst after one multistream message: varint(n), then the n bytes (the newline included). */
 LOCAL_FUNCTION libp2p_ms_put
-    ENTER   48
+    ENTER   208
     mov     x19, x1
     mov     x20, x2
     mov     x1, x20
     VARINT_PUT 96
     mov     x1, x19
     mov     x2, x20
-    bl      libp2p_copy
-    LEAVE   48
+    COPY_PACKED (96 + 48)
+    LEAVE   208
 END_FUNCTION libp2p_ms_put
 
 /* libp2p_ms_put_proto(dst, bytes, n) -> dst after the message of a protocol ID: varint(n + 1), the bytes, a newline. */
 LOCAL_FUNCTION libp2p_ms_put_proto
-    ENTER   48
+    ENTER   208
     mov     x19, x1
     mov     x20, x2
     add     x1, x20, #1
     VARINT_PUT 96
     mov     x1, x19
     mov     x2, x20
-    bl      libp2p_copy
+    COPY_PACKED (96 + 48)
     mov     w9, #10
     strb    w9, [x0], #1
-    LEAVE   48
+    LEAVE   208
 END_FUNCTION libp2p_ms_put_proto
 
 /*
@@ -357,7 +357,7 @@ END_FUNCTION libp2p_conn_send_close
 
 /* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
 LOCAL_FUNCTION libp2p_on_accepted
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x0, #0
     bl      libp2p_conn_new
@@ -373,7 +373,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     add     x0, x20, #C_ADDR
     add     x1, x19, #LIBP2P_EV_ACCEPTED_ADDR
     mov     x2, #LIBP2P_ADDR_SIZE
-    bl      libp2p_copy
+    COPY_DIRECT 96, x20, x19, C_SIZE, LIBP2P_EV_ACCEPTED_SIZE
     mov     w9, #PH_SECURITY
     str     w9, [x20, #C_PHASE]
     mov     x0, #LIBP2P_ACTION_ADOPT
@@ -389,7 +389,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     b       9f
 8:  mov     x0, x20                         /* no room: give the slot back */
     bl      libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
 
 /*
@@ -398,7 +398,7 @@ END_FUNCTION libp2p_on_accepted
  * for QUIC, or DIAL_FAILED when no slot is free.
  */
 LOCAL_FUNCTION libp2p_on_dial
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_DIAL_TRANSPORT]
     lsl     x0, x0, #1
@@ -420,13 +420,13 @@ LOCAL_FUNCTION libp2p_on_dial
     add     x0, x20, #C_ADDR
     add     x1, x19, #LIBP2P_EV_DIAL_ADDR
     mov     x2, #LIBP2P_ADDR_SIZE
-    bl      libp2p_copy
+    COPY_DIRECT 96, x20, x19, C_SIZE, LIBP2P_EV_DIAL_SIZE
     ldr     x9, [x19, #LIBP2P_EV_DIAL_ID_LEN]
     str     x9, [x20, #C_EXP_ID_LEN]
     add     x0, x20, #C_EXP_ID
     add     x1, x19, #LIBP2P_EV_DIAL_ID
     mov     x2, x9
-    bl      libp2p_copy
+    COPY_DIRECT 96, x20, x19, C_SIZE, LIBP2P_EV_DIAL_SIZE
     ldr     x9, [x20, #C_FLAGS]
     tst     x9, #CF_QUIC
     b.eq    2f
@@ -446,11 +446,11 @@ LOCAL_FUNCTION libp2p_on_dial
     add     x0, x21, #LIBP2P_ACT_DIAL_ADDR
     add     x1, x20, #C_ADDR
     mov     x2, #LIBP2P_ADDR_SIZE
-    bl      libp2p_copy
+    COPY_DIRECT 96, x21, x20, LIBP2P_ACT_DIAL_SIZE, C_SIZE
     b       9f
 8:  mov     x0, x20
     bl      libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
 
 /* libp2p_on_connected(event): the TCP dial worked: propose /noise. */
@@ -584,7 +584,7 @@ END_FUNCTION libp2p_on_disconnect
  * x19 conn, x20 data, x21 bytes left.
  */
 LOCAL_FUNCTION libp2p_on_received
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     add     x20, x19, #LIBP2P_EV_DATA
     ldr     x21, [x19, #LIBP2P_EV_COUNT]
@@ -612,7 +612,7 @@ LOCAL_FUNCTION libp2p_on_received
     add     x0, x0, x9
     mov     x1, x20
     mov     x2, x22
-    bl      libp2p_copy
+    COPY_PACKED 96
     ldr     x9, [x19, #C_RX_LEN]
     add     x9, x9, x22
     str     x9, [x19, #C_RX_LEN]
@@ -624,7 +624,7 @@ LOCAL_FUNCTION libp2p_on_received
 8:  mov     x0, x19
     mov     x1, #LIBP2P_REASON_CLOSED
     bl      libp2p_conn_close
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_received
 
 /* libp2p_conn_live(conn) -> 1 while the connection is in an upgrade phase or open, else 0. A leaf. */
@@ -646,7 +646,7 @@ END_FUNCTION libp2p_conn_live
  * x19 conn, x20 position, x21 the buffer, x22 bytes in it.
  */
 LOCAL_FUNCTION libp2p_conn_process
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, #0
 1:  mov     x0, x19
@@ -726,7 +726,7 @@ LOCAL_FUNCTION libp2p_conn_process
     add     x1, x21, x20
     sub     x2, x22, x20
     str     x2, [x19, #C_RX_LEN]
-    bl      libp2p_copy
+    COPY_PACKED 96
     b       99f
 90: mov     x0, x19
     mov     x1, #LIBP2P_REASON_HANDSHAKE
@@ -738,7 +738,7 @@ LOCAL_FUNCTION libp2p_conn_process
 91: mov     x0, x19
     mov     x1, #LIBP2P_REASON_PEER_ID
 92: bl      libp2p_conn_close
-99: LEAVE   0
+99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
 /*
@@ -1078,7 +1078,7 @@ END_FUNCTION libp2p_peer_other
  * x19 conn, x20 peer, x21 other conn, x22 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   32
+    ENTER   192
     mov     x19, x0
     ldr     x9, [x19, #C_EXP_ID_LEN]
     cbz     x9, 1f
@@ -1163,7 +1163,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     add     x1, x19, #C_RID
     ldr     x2, [x19, #C_RID_LEN]
     str     x2, [x20, #P_ID_LEN]
-    bl      libp2p_copy
+    COPY_DIRECT (96 + 32), x20, x19, P_SIZE, C_SIZE
 5:  TABLE   x9, ST_CONN_OFF                 /* fill in the peer */
     sub     x9, x19, x9
     mov     x10, #C_SIZE
@@ -1178,7 +1178,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     add     x0, x20, #P_IP
     add     x1, x19, #C_ADDR + LIBP2P_ADDR_IP
     mov     x2, #16
-    bl      libp2p_copy
+    COPY_DIRECT (96 + 32), x20, x19, P_SIZE, C_SIZE
     ldr     x9, [x19, #C_ADDR + LIBP2P_ADDR_FAMILY]
     str     x9, [x20, #P_IP_FAMILY]
     TABLE   x9, ST_PEER_OFF
@@ -1204,12 +1204,12 @@ LOCAL_FUNCTION libp2p_peer_bind
     add     x0, x21, #LIBP2P_ACT_PC_ADDR
     add     x1, x19, #C_ADDR
     mov     x2, #LIBP2P_ADDR_SIZE
-    bl      libp2p_copy
+    COPY_DIRECT (96 + 32), x21, x19, LIBP2P_ACT_PC_SIZE, C_SIZE
     ldr     x2, [x20, #P_ID_LEN]
     str     x2, [x21, #LIBP2P_ACT_PC_ID_LEN]
     add     x0, x21, #LIBP2P_ACT_PC_ID
     add     x1, x20, #P_ID
-    bl      libp2p_copy
+    COPY_DIRECT (96 + 32), x21, x20, LIBP2P_ACT_PC_SIZE, P_SIZE
     ldr     x9, [x19, #C_FLAGS]             /* LIBP2P_QUIC for a QUIC connection */
     ubfx    x9, x9, #10, #1
     str     x9, [x21, #LIBP2P_ACT_PC_TRANSPORT]
@@ -1242,7 +1242,7 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mov     x0, x19
     mov     x1, #LIBP2P_REASON_LIMIT
     bl      libp2p_conn_close
-99: LEAVE   32
+99: LEAVE   192
 END_FUNCTION libp2p_peer_bind
 .endm
 
@@ -1305,7 +1305,7 @@ END_FUNCTION libp2p_peer_release
  * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
  */
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   32
+    ENTER   192
     mov     x19, x0
     bl      libp2p_gossip_peer_down
     mov     x0, #LIBP2P_ACTION_PEER_DISCONNECTED
@@ -1319,7 +1319,7 @@ LOCAL_FUNCTION libp2p_peer_down
     str     x2, [x20, #LIBP2P_ACT_PD_ID_LEN]
     add     x0, x20, #LIBP2P_ACT_PD_ID
     add     x1, x19, #P_ID
-    bl      libp2p_copy
+    COPY_DIRECT (96 + 32), x20, x19, LIBP2P_ACT_PD_SIZE, P_SIZE
 1:  mov     x9, #NONE
     str     x9, [x19, #P_CONN]
     str     x9, [x19, #P_GS_OUT]
@@ -1339,5 +1339,5 @@ LOCAL_FUNCTION libp2p_peer_down
     b       9f
 2:  mov     x0, x19
     bl      libp2p_peer_release
-9:  LEAVE   32
+9:  LEAVE   192
 END_FUNCTION libp2p_peer_down
