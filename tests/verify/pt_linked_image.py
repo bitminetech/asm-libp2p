@@ -60,7 +60,7 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (168,)),
            'libp2p_score_mesh_leave': (128, 96, 'a9b87bfd', (108,)),
            'libp2p_score_decay': (160, 128, 'a9b67bfd', (184,)),
            'libp2p_mesh_maintain': (160, 128, 'a9b67bfd', (140,)),
-           'libp2p_fanout_maintain': (160, 128, 'a9b67bfd', (176, 436))},
+           'libp2p_fanout_maintain': (160, 128, 'a9b67bfd', (176, 444))},
  'x86_64': {'libp2p_gossip_peer_down': (104, 64, '4883ec68', (185,)),
             'libp2p_rpc_sub': (88, 48, '4883ec58', (295, 496)),
             'libp2p_prune_to': (104, 64, '4883ec68', (51,)),
@@ -79,7 +79,7 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (168,)),
             'libp2p_score_mesh_leave': (72, 32, '4883ec48', (125,)),
             'libp2p_score_decay': (104, 64, '4883ec68', (222,)),
             'libp2p_mesh_maintain': (104, 64, '4883ec68', (142,)),
-            'libp2p_fanout_maintain': (104, 64, '4883ec68', (167, 465))},
+            'libp2p_fanout_maintain': (104, 64, '4883ec68', (167, 475))},
  'riscv64': {'libp2p_gossip_peer_down': (176, 144, '7171', (112,)),
              'libp2p_rpc_sub': (160, 128, '7135', (186, 300)),
              'libp2p_prune_to': (176, 144, '7171', (46,)),
@@ -98,7 +98,7 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (168,)),
              'libp2p_score_mesh_leave': (144, 112, '7175', (70,)),
              'libp2p_score_decay': (176, 144, '7171', (118,)),
              'libp2p_mesh_maintain': (176, 144, '7171', (88,)),
-             'libp2p_fanout_maintain': (176, 144, '7171', (116, 300))}}
+             'libp2p_fanout_maintain': (176, 144, '7171', (116, 304))}}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):
