@@ -16,7 +16,7 @@
  * /meshsub/1.1.0 to propose.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_up
-    ENTER   16
+    ENTER   48
     mov     %rdi, %rbx
     movq    $0, P_DW_HEAD(%rbx)
     movq    $0, P_DW_COUNT(%rbx)
@@ -25,7 +25,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     call    libp2p_dw_ring
     mov     %rax, %rdi
     imul    $DW_SIZE, (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %rsi
-    call    libp2p_zero
+    ZERO_FULL 56
     imul    $C_SIZE, P_CONN(%rbx), %rdi
     add     ST_CONN_OFF(%r15), %rdi
     add     %r15, %rdi
@@ -41,7 +41,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     mov     %rax, %rdi
     STREAM_INDEX 32
     mov     %rax, P_GS_OUT(%rbx)
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION libp2p_gossip_peer_up
 
 /*

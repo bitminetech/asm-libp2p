@@ -1307,7 +1307,7 @@ END_FUNCTION libp2p_peer_evict
 
 /* libp2p_peer_release(peer): the slot becomes free, and so do its peer x topic entries. */
 LOCAL_FUNCTION libp2p_peer_release
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     sw      zero, P_STATE(s1)
     TABLE   t0, ST_PEER_OFF
@@ -1321,8 +1321,8 @@ LOCAL_FUNCTION libp2p_peer_release
     TABLE   a0, ST_PT_OFF
     add     a0, a0, t0
     mul     a1, t1, t2
-    call    libp2p_zero
-    LEAVE   0
+    ZERO_FULL FL
+    LEAVE   32
 END_FUNCTION libp2p_peer_release
 
 /*

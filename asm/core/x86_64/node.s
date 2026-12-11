@@ -350,7 +350,7 @@ FUNCTION libp2p_init
     mov     %rax, X23(%rsp)
     lea     8(%rbp), %rdi
     lea     -8(%rax), %rsi
-    call    libp2p_zero
+    ZERO_RANGE (40 + IN_FRAME), %rbp, ST_SIZE(%rbp)
     movq    $LIBP2P_STATE_VERSION, ST_VERSION(%rbp)
     lea     ST_TABLES(%rbp), %rdi
     lea     32(%rsp), %rsi

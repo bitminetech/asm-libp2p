@@ -494,7 +494,8 @@ LOCAL_FUNCTION libp2p_noise_split
     sd      t0, C_FLAGS(s1)
     addi    a0, s1, C_NS_E                  # forget the ephemeral key
     li      a1, 32
-    call    libp2p_zero
+    li      t0, C_SIZE
+    ZERO_RANGE FL, s1, t0
     LEAVE   160
 END_FUNCTION libp2p_noise_split
 

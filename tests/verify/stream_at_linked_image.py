@@ -50,7 +50,7 @@ CALLERS = {
         "libp2p_mux_gather": (152, 112, "4881ec98000000", None, ((573, 1),)),
         "libp2p_conn_pending": (72, 32, "4883ec48", None, ((85, 0),)),
         "libp2p_gs_push": (72, 32, "4883ec48", None, ((62, 0),)),
-        "libp2p_quic_gather": (232, 32, "4881ece8000000", None, ((922, 0),)),
+        "libp2p_quic_gather": (232, 32, "4881ece8000000", None, ((955, 0),)),
     },
     "arm64": {
         "libp2p_stream_new": (128, 96, "a9b87bfd", None, ((260, 0),)),
@@ -61,7 +61,7 @@ CALLERS = {
         "libp2p_mux_gather": (208, 176, "a9b87bfd", 'd10143ff', ((492, 1),)),
         "libp2p_conn_pending": (128, 96, "a9b87bfd", None, ((88, 0),)),
         "libp2p_gs_push": (128, 96, "a9b87bfd", None, ((68, 0),)),
-        "libp2p_quic_gather": (288, 96, "a9ae7bfd", None, ((760, 0),)),
+        "libp2p_quic_gather": (288, 96, "a9ae7bfd", None, ((788, 0),)),
     },
     "riscv64": {
         "libp2p_stream_new": (144, 112, "7175", None, ((188, 0),)),
@@ -72,7 +72,7 @@ CALLERS = {
         "libp2p_mux_gather": (224, 192, "7115", None, ((548, 1),)),
         "libp2p_conn_pending": (144, 112, "7175", None, ((70, 0),)),
         "libp2p_gs_push": (144, 112, "7175", None, ((50, 0),)),
-        "libp2p_quic_gather": (304, 112, "7169", None, ((508, 0),)),
+        "libp2p_quic_gather": (304, 112, "7169", None, ((526, 0),)),
     },
 }
 
