@@ -22,40 +22,17 @@ private theorem payloadSiteBound (n : Nat) (i : Site) (h : i ∈ payloadSites n)
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at tail
     rcases tail with rfl | rfl <;> decide
 
-private theorem planKinds (s : Cpu) :
+theorem planKinds (s : Cpu) :
     callPlan s = (1, none) ∨ callPlan s = (2, none) ∨
       ∃ src dst count, callPlan s = (0, some (src, dst, count)) := by
   unfold callPlan wordPlan
   repeat' split
   all_goals first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr ⟨_, _, _, rfl⟩)
 
-def returnAddress (s : Cpu) : Val :=
-  s.mem.readSize .q s.regs.rsp
-
 def outcomeMemory (s : Cpu) : Mem :=
   match (callPlan s).2 with
   | none => s.mem
   | some (src, dst, count) => payloadMemory s.mem src dst count.toNat
-
-def outcomeSites (plan : Nat × Option (Word × Word × Word)) : List Site :=
-  match plan.2 with
-  | none => if plan.1 = 1 then [50, 51] else [52, 53]
-  | some (_, _, count) => payloadSites count.toNat ++ [48, 49]
-
-def callSites (s : Cpu) : List Site :=
-  validationSites (readJob s) ++ outcomeSites (callPlan s)
-
-def returnAccess (stack : Val) : List Access :=
-  [quiet, (some (stack, 8), none)]
-
-def outcomeAccess (stack : Val) (plan : Nat × Option (Word × Word × Word)) : List Access :=
-  (match plan.2 with
-   | none => []
-   | some (src, dst, count) => payloadAccess src dst count) ++ returnAccess stack
-
-def callAccess (s : Cpu) : List Access :=
-  (validationSites (readJob s)).map (descriptorAccess s.regs.rdi) ++
-    outcomeAccess s.regs.rsp (callPlan s)
 
 theorem exitAccess {i j : Site} {code : Val} (why : Exit i j code) (s : Cpu) (live : s.ms = none) :
     (logEvents [i, j] s).map Observation.access = returnAccess s.regs.rsp := by
@@ -66,11 +43,6 @@ theorem exitAccess {i j : Site} {code : Val} (why : Exit i j code) (s : Cpu) (li
     change [quiet, (some ((step instructions[_]! s).regs.rsp, 8), none)] = _
     rw [rsp]
     rfl
-
-def ABIFrame (s t : Cpu) : Prop :=
-  t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
-  t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧ t.regs.r14 = s.regs.r14 ∧
-  t.regs.r15 = s.regs.r15 ∧ t.regs.rdi = s.regs.rdi
 
 private theorem finishInvocation {base : Val} {s a : Cpu} {sites : List Site} {i j : Site} {code : Val}
     (before : Run base sites s a) (kept : Saves s a) (loaded : ImageLoaded base a.mem)

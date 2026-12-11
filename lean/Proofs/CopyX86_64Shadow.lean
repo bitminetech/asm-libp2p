@@ -4,12 +4,6 @@ namespace Libp2p.Copy.X86_64
 
 open X86
 
-def byteView (m : Mem) : Copy.Memory :=
-  fun a => UInt8.ofBitVec (m.read (BitVec.ofNat 64 a))
-
-def Shadow (m : Mem) (pure : Copy.Memory) : Prop :=
-  ∀ a < 2^64, byteView m a = pure a
-
 private theorem read_written_byte (m : Mem) (base value : Val) (n i : Nat)
     (hi : i < n) (small : n ≤ 8) :
     (m.writeN base value n).read (base + BitVec.ofNat 64 i) = (value >>> (8 * i)).setWidth 8 := by
@@ -172,9 +166,6 @@ theorem payloadMemory_exact (m : Mem) (src dst count : Nat)
   have tail : count - 8 * (count / 8) = count % 8 := by omega
   simpa [payloadMemory, BitVec.ofNat_add, wordBytes, words, remainder, passWidth, payloadCopy, wideCount, tail]
     using done
-
-def expected (s : Cpu) : Nat × Copy.Memory :=
-  runJob (byteView s.mem) (readJob s).toJob s.regs.rsi.toNat s.regs.rdx.toNat
 
 theorem outcomeReference {s : Cpu}
     (layout : Layout (readJob s).toJob s.regs.rsi.toNat s.regs.rdx.toNat) :

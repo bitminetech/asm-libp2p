@@ -4,9 +4,6 @@ namespace Libp2p.Copy.X86_64
 
 open X86
 
-def comparison (cc : Cc) (lhs rhs : Val) : Bool :=
-  Cc.eval cc { (default : Flags) with cf := decide (lhs.toNat < rhs.toNat), zf := lhs == rhs }
-
 inductive CompareBranch : Site → Site → Site → Site → GPR → Operand → Nat → Cc → Val → Prop where
   | destinationOffset : CompareBranch 3 4 50 5 .rax (.reg .r11) 3 .b 126
   | destinationCount : CompareBranch 6 7 50 8 .rax (.reg .r10) 3 .b 118

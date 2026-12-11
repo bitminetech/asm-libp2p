@@ -6,23 +6,6 @@ open X86
 open Libp2p.VarintPut.X86_64 (Observation observe observe_mem RelatedPatch ReadEq StateEq
   applyStateWrites applyStateWrites_append)
 
-abbrev Peer := Val × BitVec 8
-
-def Spares (w : Peer) (o : Observation) : Prop :=
-  (∀ p n, o.read = some (p, n) → ∀ i < n, p + BitVec.ofNat 64 i ≠ w.1) ∧
-  (∀ p n, o.write = some (p, n) → ∀ i < n, w.1 ≠ p + BitVec.ofNat 64 i)
-
-def SparesImage (base : Val) (w : Peer) : Prop :=
-  ∀ i < image.length, base + BitVec.ofNat 64 i ≠ w.1
-
-inductive Observed (base stop : Val) : List Site → List Observation → Cpu → Cpu → Prop where
-  | done (s : Cpu) : s.rip = stop → Observed base stop [] [] s s
-  | next {i s t tail events} :
-      s.rip = sitePC base i → s.ms = none → s.rip ≠ stop →
-      fetch base s = some instructions[i.val]! →
-      Observed base stop tail events (step instructions[i.val]! s) t →
-      Observed base stop (i :: tail) (observe s instructions[i.val]! :: events) s t
-
 theorem Observed.events {base stop : Val} {s t : Cpu} {steps : List Site} {events : List Observation}
     (run : Observed base stop steps events s t) : events = logEvents steps s := by
   induction run with
@@ -85,17 +68,6 @@ theorem Observed.patches {base stop : Val} {s t : Cpu} {steps : List Site} {even
       (fun p h => data p (List.mem_cons_of_mem _ h))
     have stable : StateEq {t with mem := t.mem.write w.1 w.2} a := related
     exact ⟨t', laterRun, (stable.writes later).trans same⟩
-
-inductive Scheduled (base stop : Val) : List (List Peer) → List Site → List Observation → Cpu → Cpu → Prop where
-  | done (s : Cpu) (last : List Peer) : s.rip = stop →
-      Scheduled base stop [last] [] [] s (applyStateWrites s last)
-  | next {s u t : Cpu} {first : List Peer} {later : List (List Peer)} {i : Site}
-      {tail : List Site} {events : List Observation} :
-      u = applyStateWrites s first →
-      u.rip = sitePC base i → u.ms = none → u.rip ≠ stop →
-      fetch base u = some instructions[i.val]! →
-      Scheduled base stop later tail events (step instructions[i.val]! u) t →
-      Scheduled base stop (first :: later) (i :: tail) (observe u instructions[i.val]! :: events) s t
 
 theorem Observed.schedule {base stop : Val} {s t : Cpu} {steps : List Site} {events : List Observation}
     (run : Observed base stop steps events s t) (slots : List (List Peer))

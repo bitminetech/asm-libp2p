@@ -4,13 +4,6 @@ namespace Libp2p.Copy.X86_64
 
 open X86
 
-def readJob (s : Cpu) : WordJob :=
-  let word (offset : Val) := s.mem.readSize .q (s.regs.rdi + offset)
-  ⟨word 0, word 8, word 16, word 24, word 32, word 40⟩
-
-def destinationSites (j : WordJob) : List Site :=
-  [0, 1, 2] ++ if comparison .b j.stateExtent j.destinationOffset then [3, 4] else [3, 4, 5, 6, 7]
-
 theorem validateDestination {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0)
     (jump : canonical (sitePC base 50) = true) :
@@ -37,10 +30,6 @@ theorem validateDestination {base : Val} {s : Cpu}
     r.set .rax (if comparison .b j.stateExtent j.destinationOffset then j.stateExtent
       else j.stateExtent - j.destinationOffset)
   cases comparison .b j.stateExtent j.destinationOffset <;> rfl
-
-def sourceSites (r : Regs) : List Site :=
-  (if comparison .b r.rax r.r9 then [25, 26] else [25, 26, 27, 28, 29]) ++
-    if machineRoom r.r9 r.r10 r.rax then [30, 31] else []
 
 theorem validateSource {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 25)
@@ -82,25 +71,9 @@ theorem useStateSource {base : Val} {s : Cpu}
   rw [tRegs, aRegs, aMem]
   rfl
 
-def modeSites (r : Regs) : List Site :=
-  if r.rcx = 0#64 then [11, 12]
-  else if r.rcx ≠ 1#64 then [11, 12, 13, 14] else [11, 12, 13, 14, 15, 16]
-
-def overlapSites (r : Regs) : List Site :=
-  if comparison .be r.r11 r.r9 then [17, 18] else [17, 18, 19, 20, 21, 22]
-
-abbrev badMode (r : Regs) : Prop :=
-  r.rcx ≠ 1#64 ∨ r.rax ≠ 0#64
-
 def acceptedSourceMode (r : Regs) : Prop :=
   r.rcx = 0#64 ∨
     (¬ badMode r ∧ machineForwardSafe r.r9 r.r11 r.r10 = true)
-
-def selectionSites (r : Regs) : List Site :=
-  modeSites r ++
-    if r.rcx = 0#64 ∨ badMode r then []
-    else overlapSites r ++
-      if machineForwardSafe r.r9 r.r11 r.r10 then [23, 24] else []
 
 theorem selectSource {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 11)
@@ -165,31 +138,8 @@ theorem selectSource {base : Val} {s : Cpu}
       exact (h.elim separate (fun h => safe h.2)).elim
     · simpa only [if_neg safe] using afterOverlap
 
-def callPlan (s : Cpu) : Nat × Option (Word × Word × Word) :=
-  wordPlan (readJob s) s.regs.rsi s.regs.rdx
-
 def planSite (p : Nat × Option (Word × Word × Word)) : Site :=
   if p.1 = 1 then 50 else if p.1 = 2 then 52 else 32
-
-def selectionRegs (j : WordJob) : Regs :=
-  { (default : Regs) with
-    rcx := j.mode
-    rax := j.sourceExtent
-    r9 := j.sourceOffset
-    r11 := j.destinationOffset
-    r10 := j.count }
-
-def sourceRegs (j : WordJob) : Regs :=
-  { (selectionRegs j) with rax := if j.mode = 0#64 then j.sourceExtent else j.stateExtent }
-
-def validationSites (j : WordJob) : List Site :=
-  destinationSites j ++
-    if machineRoom j.destinationOffset j.count j.stateExtent then
-      [8, 9, 10] ++ selectionSites (selectionRegs j) ++
-        (if j.mode = 0#64 ∨ ((j.mode = 1#64 ∧ j.sourceExtent = 0#64) ∧
-            machineForwardSafe j.sourceOffset j.destinationOffset j.count = true)
-          then sourceSites (sourceRegs j) else [])
-    else []
 
 private theorem validationSiteBounds (j : WordJob) (r c : Regs) (i : Site) :
     i ∈ destinationSites j ++ [8, 9, 10] ++ selectionSites r ++ sourceSites c → i.val < 32 := by

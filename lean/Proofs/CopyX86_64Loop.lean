@@ -5,11 +5,7 @@ namespace Libp2p.Copy.X86_64
 open X86
 open Libp2p.VarintPut.X86_64 (observe)
 
-def passWidth (wide : Bool) : Nat := if wide then 8 else 1
-
 def passSite (wide : Bool) : Site := if wide then 32 else 40
-
-def passSites (wide : Bool) : List Site := if wide then [32, 33] ++ wordBody else [40, 41] ++ byteBody
 
 def passMemory (wide : Bool) (m : Mem) (source destination : Val) : Mem :=
   if wide then m.writeSize .q destination (m.readSize .q source)
@@ -195,10 +191,6 @@ def payloadMemory (m : Mem) (source destination : Val) (count : Nat) : Mem :=
   let offset := BitVec.ofNat 64 (8 * words)
   passesMemory false (count % 8) (passesMemory true words m source destination)
     (source + offset) (destination + offset)
-
-def payloadSites (count : Nat) : List Site :=
-  (List.replicate (count / 8) (passSites true)).flatten ++ [32, 33] ++
-    (List.replicate (count % 8) (passSites false)).flatten ++ [40, 41]
 
 theorem runPayload {base : Val} {s : Cpu}
     (loaded : ImageLoaded base s.mem) (live : s.ms = none) (entry : s.rip = sitePC base 32)

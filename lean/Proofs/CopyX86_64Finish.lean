@@ -49,12 +49,6 @@ theorem finish {i j : Site} {code base : Val} {s : Cpu}
   · rw [instruction, final.2.1, aMem]
   · rw [instruction, final.2.2.2]
 
-/-- Fetched x86 transitions with an explicit stop test before each step. -/
-inductive BeforeReturn (base stop : Val) : Nat → Cpu → Cpu → Prop where
-  | done (s : Cpu) : BeforeReturn base stop 0 s s
-  | next {site s t final n} : s.rip ≠ stop → StepAt base site s t →
-      BeforeReturn base stop n t final → BeforeReturn base stop (n + 1) s final
-
 theorem firstReturn {base stop : Val} {s t : Cpu} {sites : List Site}
     (run : Run base sites s t) (outside : ∀ site : Site, stop ≠ sitePC base site) :
     BeforeReturn base stop sites.length s t := by

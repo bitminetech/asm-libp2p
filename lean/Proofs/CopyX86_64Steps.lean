@@ -1,4 +1,4 @@
-import Models.CopyX86_64
+import Models.CopyX86_64Contract
 import Proofs.Copy
 import Proofs.VarintPutX86_64
 
@@ -33,7 +33,7 @@ theorem copyByte (s : Cpu) (running : s.ms = none) :
     Cpu.setRip, Regs.get, Regs.set, Ea.addr, Ea.offset, Value.trunc, Size.mask, Value.writeView,
     and_full, BitVec.add_assoc]
 
-private theorem byteView (old : Val) (byte : BitVec 8) :
+private theorem byteRegisterView (old : Val) (byte : BitVec 8) :
     (Value.writeView .b old (byte.setWidth 64)).truncate 8 = byte := by
   simp [Value.writeView, Value.trunc, Size.mask, BitVec.truncate_eq_setWidth,
     BitVec.setWidth_or, BitVec.setWidth_and]
@@ -44,7 +44,7 @@ theorem copyByte_memory (s : Cpu) (running : s.ms = none) :
       s.mem.write s.regs.rdx (s.mem.read s.regs.rsi) := by
   rw [(copyByte s running).1, Libp2p.VarintPut.X86_64.write_byte]
   simpa [Mem.readSize, Mem.readN, Size.bytes] using
-    congrArg (s.mem.write s.regs.rdx) (byteView s.regs.rcx (s.mem.read s.regs.rsi))
+    congrArg (s.mem.write s.regs.rdx) (byteRegisterView s.regs.rcx (s.mem.read s.regs.rsi))
 
 set_option linter.unusedSimpArgs false in
 theorem addWordSource (s : Cpu) (running : s.ms = none) :
@@ -113,12 +113,8 @@ namespace Libp2p.Copy.X86_64
 open X86
 
 
-
 def replay (sites : List Site) (s : Cpu) : Cpu :=
   sites.foldl (fun before site => step instructions[site.val]! before) s
-
-def wordBody : List Site := [34, 35, 36, 37, 38, 39]
-def byteBody : List Site := [42, 43, 44, 45, 46, 47]
 
 theorem jumpBack (s : Cpu) (site : Site) (displacement : Val)
     (instruction : instructions[site.val]! = ⟨.jmp (.rel displacement), 2⟩)

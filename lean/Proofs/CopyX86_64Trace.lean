@@ -134,10 +134,6 @@ theorem byteLoopHead {base : Val} {s : Cpu} (loaded : ImageLoaded base s.mem)
     rw [effect, if_neg empty]
     exact ⟨rfl, compare.2.1, compare.2.2.1, live⟩
 
-def Separated (base address : Val) (size : Nat) : Prop :=
-  ∀ i < image.length, ∀ j < size,
-    base + BitVec.ofNat 64 i ≠ address + BitVec.ofNat 64 j
-
 set_option maxHeartbeats 650000 in
 theorem retainImageWord {base address : Val} {memory : Mem} (value : Val)
     (loaded : ImageLoaded base memory) (separate : Separated base address 8) :
