@@ -820,7 +820,7 @@ END_FUNCTION libp2p_dw_ring
  * x19 id, x20 n, x21 entry, x22 entries left, x23 heartbeat number.
  */
 LOCAL_FUNCTION libp2p_dontwant
-    ENTER   0
+    ENTER   48
     mov     x19, x1
     mov     x20, x2
     CFG     x22, LIBP2P_CFG_DONTWANT_SLOTS
@@ -836,10 +836,17 @@ LOCAL_FUNCTION libp2p_dontwant
     CFG     x11, LIBP2P_CFG_DONTWANT_TTL
     cmp     x10, x11
     b.hs    2f
-    add     x0, x21, #DW_ID
-    mov     x1, x19
-    mov     x2, x20
+    mov     x9, #LIBP2P_MAX_MSG_ID
+    stp     x9, xzr, [sp, #96]
+    stp     x9, xzr, [sp, #112]
+    str     x20, [sp, #128]
+    add     x0, sp, #96
+    add     x1, x21, #DW_ID
+    mov     x2, x19
+    add     x3, sp, #136
     bl      libp2p_equal
+    cbnz    x0, 2f
+    ldr     x0, [sp, #136]
     cbnz    x0, 7f
 2:  add     x21, x21, #DW_SIZE
     subs    x22, x22, #1
@@ -847,7 +854,7 @@ LOCAL_FUNCTION libp2p_dontwant
 8:  mov     x0, #0
     b       9f
 7:  mov     x0, #1
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_dontwant
 
 /* ---------------------------------------------------------------- RPCs out */

@@ -861,7 +861,7 @@ END_FUNCTION libp2p_dw_ring
  * rbx id, rbp n, r12 entry, r13 entries left.
  */
 LOCAL_FUNCTION libp2p_dontwant
-    ENTER   0
+    ENTER   48
     mov     %rsi, %rbx
     mov     %rdx, %rbp
     mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %r13
@@ -875,11 +875,19 @@ LOCAL_FUNCTION libp2p_dontwant
     sub     DW_HB(%r12), %rax
     cmp     (ST_CONFIG + LIBP2P_CFG_DONTWANT_TTL)(%r15), %rax
     jae     2f
-    lea     DW_ID(%r12), %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
+    movq    $LIBP2P_MAX_MSG_ID, 40(%rsp)
+    movq    $0, 48(%rsp)
+    movq    $LIBP2P_MAX_MSG_ID, 56(%rsp)
+    movq    $0, 64(%rsp)
+    mov     %rbp, 72(%rsp)
+    lea     40(%rsp), %rdi
+    lea     DW_ID(%r12), %rsi
+    mov     %rbx, %rdx
+    lea     80(%rsp), %rcx
     call    libp2p_equal
     test    %rax, %rax
+    jnz     2f
+    cmpq    $0, 80(%rsp)
     jnz     7f
 2:  add     $DW_SIZE, %r12
     dec     %r13
@@ -887,7 +895,7 @@ LOCAL_FUNCTION libp2p_dontwant
 8:  xor     %eax, %eax
     jmp     9f
 7:  mov     $1, %eax
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_dontwant
 
 /* ---------------------------------------------------------------- RPCs out */
