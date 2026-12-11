@@ -226,7 +226,7 @@ LOCAL_FUNCTION libp2p_topic_tidy
 9:  ret
 END_FUNCTION libp2p_topic_tidy
 
-/* libp2p_gs_ready(peer) -> 1 when the peer is connected and our gossipsub stream to it is open. A leaf. */
+/* Read the readiness fields of a bounded peer slot and write one Boolean word. */
 LOCAL_FUNCTION libp2p_gs_ready
     UNWIND_END_PROLOGUE
     xor     %eax, %eax
@@ -235,9 +235,10 @@ LOCAL_FUNCTION libp2p_gs_ready
     testq   $PF_GOSSIP, P_FLAGS(%rdi)
     jz      9f
     cmpq    $NONE, P_GS_OUT(%rdi)
-    je      9f
-    mov     $1, %eax
-9:  ret
+    setne   %al
+9:  mov     %rax, (%rsi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_gs_ready
 
 /* ---------------------------------------------------------------- Hash indexes of message IDs */
@@ -930,7 +931,7 @@ LOCAL_FUNCTION libp2p_gs_push
     ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    call    libp2p_gs_ready
+    GS_READY 32
     test    %rax, %rax
     jz      8f
     mov     P_GS_OUT(%rbx), %rdi
@@ -1433,7 +1434,7 @@ END_FUNCTION libp2p_gs_idontwant
 
 /* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. rbx topic, rbp subscribe, r12 peer, r13 left. */
 LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     TABLE   %r12, ST_PEER_OFF
@@ -1441,7 +1442,7 @@ LOCAL_FUNCTION libp2p_gs_announce
 1:  test    %r13, %r13
     jz      9f
     mov     %r12, %rdi
-    call    libp2p_gs_ready
+    GS_READY 32
     test    %rax, %rax
     jz      2f
     mov     %r12, %rdi
@@ -1451,7 +1452,7 @@ LOCAL_FUNCTION libp2p_gs_announce
 2:  add     $P_SIZE, %r12
     dec     %r13
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_announce
 
 .include "gossip_in.s"

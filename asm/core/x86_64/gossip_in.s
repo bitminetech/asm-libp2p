@@ -1316,7 +1316,7 @@ LOCAL_FUNCTION libp2p_candidates
     PEER_AT (32 + 16)
     mov     %rax, X25(%rsp)
     mov     %rax, %rdi
-    call    libp2p_gs_ready
+    GS_READY (32 + 16)
     test    %rax, %rax
     jz      2f
     mov     X25(%rsp), %rax

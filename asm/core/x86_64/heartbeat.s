@@ -258,7 +258,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     PEER_AT 32
     mov     %rax, X24(%rsp)
     mov     %rax, %rdi
-    call    libp2p_gs_ready
+    GS_READY 32
     test    %rax, %rax
     jz      11f
     mov     X24(%rsp), %rax
@@ -506,7 +506,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     PEER_AT 32
     mov     %rax, X23(%rsp)
     mov     %rax, %rdi
-    call    libp2p_gs_ready
+    GS_READY 32
     test    %rax, %rax
     jz      21f
     mov     X23(%rsp), %rax

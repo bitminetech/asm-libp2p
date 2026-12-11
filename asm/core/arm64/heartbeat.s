@@ -255,7 +255,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     x0, x23
     PEER_AT 96
     mov     x24, x0
-    bl      libp2p_gs_ready
+    GS_READY 96
     cbz     x0, 11f
     ldr     d0, [x24, #P_SCORE]
     fcmp    d0, #0.0
@@ -489,7 +489,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     mov     x0, x21
     PEER_AT 96
     mov     x23, x0
-    bl      libp2p_gs_ready
+    GS_READY 96
     cbz     x0, 21f
     ldr     d0, [x23, #P_SCORE]
     ldr     d1, [x27, #(ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)]

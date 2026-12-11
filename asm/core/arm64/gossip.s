@@ -228,21 +228,22 @@ LOCAL_FUNCTION libp2p_topic_tidy
 9:  ret
 END_FUNCTION libp2p_topic_tidy
 
-/* libp2p_gs_ready(peer) -> 1 when the peer is connected and our gossipsub stream to it is open. A leaf. */
+/* Read the readiness fields of a bounded peer slot and write one Boolean word. */
 LOCAL_FUNCTION libp2p_gs_ready
     UNWIND_END_PROLOGUE
-    ldr     w1, [x0, #P_STATE]
-    cmp     w1, #PS_CONNECTED
+    ldr     w2, [x0, #P_STATE]
+    cmp     w2, #PS_CONNECTED
     b.ne    8f
-    ldr     x1, [x0, #P_FLAGS]
-    tst     x1, #PF_GOSSIP
+    ldr     x2, [x0, #P_FLAGS]
+    tst     x2, #PF_GOSSIP
     b.eq    8f
-    ldr     x1, [x0, #P_GS_OUT]
-    cmn     x1, #1
-    b.eq    8f
-    mov     x0, #1
-    ret
-8:  mov     x0, #0
+    ldr     x2, [x0, #P_GS_OUT]
+    cmn     x2, #1
+    cset    x2, ne
+    b       9f
+8:  mov     x2, #0
+9:  str     x2, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_gs_ready
 
@@ -889,7 +890,7 @@ LOCAL_FUNCTION libp2p_gs_push
     ENTER   32
     mov     x19, x0
     mov     x20, x1
-    bl      libp2p_gs_ready
+    GS_READY 96
     cbz     x0, 8f
     ldr     x0, [x19, #P_GS_OUT]
     STREAM_AT 96
@@ -1359,14 +1360,14 @@ END_FUNCTION libp2p_gs_idontwant
 
 /* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. */
 LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     TABLE   x21, ST_PEER_OFF
     ldr     x22, [x27, #ST_PEER_COUNT]
 1:  cbz     x22, 9f
     mov     x0, x21
-    bl      libp2p_gs_ready
+    GS_READY 96
     cbz     x0, 2f
     mov     x0, x21
     mov     x1, x19
@@ -1375,7 +1376,7 @@ LOCAL_FUNCTION libp2p_gs_announce
 2:  add     x21, x21, #P_SIZE
     sub     x22, x22, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_announce
 
 .include "gossip_in.s"

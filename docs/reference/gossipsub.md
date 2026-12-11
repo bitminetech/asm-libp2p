@@ -445,38 +445,40 @@ libp2p_topic_tidy(topic)
 
 ## Function `libp2p_gs_ready`
 
-Tells whether our gossipsub stream to a peer is open.
+Reports whether the outbound GossipSub stream to a peer is ready to send RPCs.
 
 ### Signature
 
 ```
-libp2p_gs_ready(peer) -> 1 or 0
+libp2p_gs_ready(peer, ready) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
+| `peer` | input | Pointer to an 8-byte-aligned [Peer](connections.md#type-peer) slot with at least 88 independently accessible readable bytes |
+| `ready` | output | Pointer to a disjoint, writable, 8-byte-aligned unsigned little-endian word |
+
+The caller derives the readable extent independently of the field values. The result word is disjoint from the borrowed peer range, code and return frame.
 
 ### Function does
 
-- Gives 1 when the peer is connected and our stream to it is negotiated, else 0.
-
-### Function never
-
-- Makes an OS call.
+- Reads the 32-bit state at offset 4. For CONNECTED (1), reads the 64-bit flags at offset 72. When bit 1 is set, reads the 64-bit outbound stream index at offset 80.
+- Writes a full word of 1 when all three gates pass, including the outbound index differing from the all-ones `NONE` sentinel. Index zero is allowed. Writes a full word of 0 otherwise.
+- Returns status 0 and preserves the peer and ABI-preserved state. The function performs no external effects.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RV64.
+- The state comparison and the GossipSub-open bit determine the public access path. The outbound index affects the Boolean result.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gs_ready`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 1 or 0, not a status.
-- Argument order: `peer`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with status in the ordinary integer return register.
+- Argument order: `peer`, `ready`.
 
 ## Function `libp2p_idx_find`
 

@@ -1243,7 +1243,7 @@ LOCAL_FUNCTION libp2p_candidates
     mov     x0, x22
     PEER_AT (96 + 16)
     mov     x25, x0
-    bl      libp2p_gs_ready
+    GS_READY (96 + 16)
     cbz     x0, 2f
     ldr     d0, [x25, #P_SCORE]
     ldr     d1, [sp, #96]

@@ -1237,7 +1237,7 @@ LOCAL_FUNCTION libp2p_candidates
     mv      a0, s4
     PEER_AT (FL + 16)
     mv      s7, a0
-    call    libp2p_gs_ready
+    GS_READY (FL + 16)
     beqz    a0, 2f
     fld     fa0, P_SCORE(s7)
     fld     fa1, FL(sp)

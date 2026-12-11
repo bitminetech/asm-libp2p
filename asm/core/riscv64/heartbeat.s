@@ -264,7 +264,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s5
     PEER_AT FL
     mv      s6, a0
-    call    libp2p_gs_ready
+    GS_READY FL
     beqz    a0, 11f
     fld     fa0, P_SCORE(s6)
     fmv.d.x ft0, zero
@@ -502,7 +502,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     mv      a0, s3
     PEER_AT FL
     mv      s5, a0
-    call    libp2p_gs_ready
+    GS_READY FL
     beqz    a0, 21f
     fld     fa0, P_SCORE(s5)
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(s9)

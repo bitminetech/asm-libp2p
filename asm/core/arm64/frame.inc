@@ -125,3 +125,10 @@
     bl      libp2p_conn_live
     ldr     x0, [sp, #(\slot + 8)]
 .endm
+
+/* Check the borrowed peer record and reload the Boolean from a caller-owned word. */
+.macro GS_READY slot
+    add     x1, sp, #\slot
+    bl      libp2p_gs_ready
+    ldr     x0, [sp, #\slot]
+.endm

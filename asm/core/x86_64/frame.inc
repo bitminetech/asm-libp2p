@@ -133,3 +133,10 @@
     call    libp2p_conn_live
     mov     (\slot + 8)(%rsp), %rax
 .endm
+
+/* Check the borrowed peer record and reload the Boolean from a caller-owned word. */
+.macro GS_READY slot
+    lea     \slot(%rsp), %rsi
+    call    libp2p_gs_ready
+    mov     \slot(%rsp), %rax
+.endm
