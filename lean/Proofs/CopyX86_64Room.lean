@@ -31,7 +31,7 @@ theorem overlapRejected_exact (destination source count : Val) :
         omega
       simp [h, different, show ¬ destination.toNat ≤ source.toNat by omega, ← Nat.not_le]
 
-private theorem operandReg (s : Cpu) (reg : GPR) : operandValue s (.reg reg) = s.regs.get reg := by
+theorem operandReg (s : Cpu) (reg : GPR) : operandValue s (.reg reg) = s.regs.get reg := by
   have mask (v : Val) : v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
   simp [operandValue, Cpu.readOperand, Cpu.getReg, Value.trunc, Size.mask, mask]
 
@@ -122,6 +122,40 @@ theorem readSource {base : Val} {s : Cpu}
   refine ⟨_, first.trans (second.trans third), atEleven, tLive, tMem.trans (bMem.trans aMem), ?_⟩
   rw [tRegs, bRegs, aRegs, bMem, aMem]
   rfl
+
+theorem chooseMode {base : Val} {s : Cpu}
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 11)
+    (separateJump : canonical (sitePC base 25) = true)
+    (invalidJump : canonical (sitePC base 52) = true) :
+    ∃ t, Run base (if s.regs.rcx = 0#64 then [11, 12] else
+        if s.regs.rcx ≠ 1#64 then [11, 12, 13, 14] else [11, 12, 13, 14, 15, 16]) s t ∧
+      t.rip = sitePC base (if s.regs.rcx = 0#64 then 25 else
+        if s.regs.rcx ≠ 1#64 ∨ s.regs.rax ≠ 0#64 then 52 else 17) ∧
+      t.regs = s.regs ∧ t.mem = s.mem ∧ t.ms = none := by
+  obtain ⟨first, nextPC, regs, mem, running⟩ := testBranch .mode image live pc separateJump
+  simp only [Cc.eval, Regs.get, beq_iff_eq] at nextPC
+  change _ = sitePC base (if s.regs.rcx = 0#64 then 25 else 13) at nextPC
+  by_cases separate : s.regs.rcx = 0#64
+  · exact ⟨_, by simpa only [if_pos separate] using first,
+      by simpa only [if_pos separate] using nextPC, regs, mem, running⟩
+  · rw [if_neg separate] at nextPC ⊢
+    obtain ⟨second, checkedPC, bRegs, bMem, bLive⟩ :=
+      compareBranch .mode (mem ▸ image) running nextPC invalidJump
+    change _ = sitePC base (if comparison .ne _ (1#64) then 52 else 15) at checkedPC
+    have negBeq (x y : Val) : ((! (x == y)) = true) ↔ x ≠ y := by simp
+    simp only [comparison, Cc.eval, regs, Regs.get, negBeq] at checkedPC
+    by_cases bad : s.regs.rcx ≠ 1#64
+    · refine ⟨_, ?_, ?_, bRegs.trans regs, bMem.trans mem, bLive⟩
+      · simpa only [if_pos bad] using first.trans second
+      · simpa [separate, bad] using checkedPC
+    · rw [if_neg bad] at checkedPC
+      obtain ⟨third, acceptedPC, tRegs, tMem, tLive⟩ :=
+        testBranch .extent ((bMem.trans mem) ▸ image) bLive checkedPC invalidJump
+      simp only [Cc.eval, bRegs, regs, Regs.get, negBeq] at acceptedPC
+      refine ⟨_, ?_, ?_, tRegs.trans (bRegs.trans regs),
+        tMem.trans (bMem.trans mem), tLive⟩
+      · simpa only [if_neg bad] using first.trans (second.trans third)
+      · simpa [separate, bad] using acceptedPC
 
 theorem formAddresses {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 30) :
