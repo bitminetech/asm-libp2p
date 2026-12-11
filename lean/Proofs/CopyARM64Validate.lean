@@ -110,4 +110,103 @@ theorem rangeGuard {a b c d e next : Site} {offset : Reg}
       rfl, rfl, rfl, rfl, rfl, rfl⟩
     simp only [final, State.setPC, false_or, short, extent, skip, count]
 
+theorem descriptorMode {base : Word} {s : State}
+    (image : ImageLoaded base s.mem) (live : s.status = .Running) (entry : s.pc = sitePC base 8)
+    (granted : readableDescriptor s) :
+    let get (offset : Word) := s.mem.read64 (s.readReg64 .x0 + offset)
+    ∃ t, Observed base
+      [(sitePC base 8, [⟨s.readReg64 .x0 + 24, 8, false⟩]),
+       (sitePC base 9, [⟨s.readReg64 .x0 + 8, 8, false⟩]),
+       (sitePC base 10, [⟨s.readReg64 .x0 + 0, 8, false⟩])] s t ∧
+      t.pc = sitePC base 11 ∧ t.mem = s.mem ∧ t.status = s.status ∧
+      t.readReg64 .x0 = s.readReg64 .x0 ∧ t.readReg64 .x1 = s.readReg64 .x1 ∧
+      t.readReg64 .x2 = s.readReg64 .x2 ∧ t.readReg64 .x3 = s.readReg64 .x3 ∧
+      t.readReg64 .x4 = s.readReg64 .x4 ∧ t.readReg64 .x5 = get 24 ∧
+      t.readReg64 .x7 = get 8 ∧ t.readReg64 .x6 = get 0 := by
+  let a := (s.writeReg64 .x5 (s.mem.read64 (s.readReg64 .x0 + 24))).advancePC
+  let b := (a.writeReg64 .x7 (s.mem.read64 (s.readReg64 .x0 + 8))).advancePC
+  let t := (b.writeReg64 .x6 (s.mem.read64 (s.readReg64 .x0 + 0))).advancePC
+  have first := descriptorStep .source image live entry (granted 3)
+  have pcA : a.pc = sitePC base 9 := first.2.1.trans (nextAt rfl)
+  have grantA : a.mem.canRead (a.readReg64 .x0 + 8) 8 = true := granted 1
+  have second := descriptorStep .sourceExtent (s := a) image live pcA grantA
+  change Observed base [(sitePC base 9, [⟨s.readReg64 .x0 + 8, 8, false⟩])] a b ∧ _ at second
+  have pcB : b.pc = sitePC base 10 := second.2.1.trans (nextAt rfl)
+  have grantB : b.mem.canRead (b.readReg64 .x0 + 0) 8 = true := granted 0
+  have third := descriptorStep .mode (s := b) image live pcB grantB
+  change Observed base [(sitePC base 10, [⟨s.readReg64 .x0 + 0, 8, false⟩])] b t ∧ _ at third
+  refine ⟨t, first.1.trans (second.1.trans third.1), third.2.1.trans (nextAt rfl),
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem formAddresses {base : Word} {s : State}
+    (image : ImageLoaded base s.mem) (live : s.status = .Running)
+    (entry : s.pc = sitePC base 27) :
+    ∃ t, Observed base [(sitePC base 27, []), (sitePC base 28, [])] s t ∧
+      t.pc = sitePC base 29 ∧ t.mem = s.mem ∧ t.status = s.status ∧
+      t.readReg64 .x1 = s.readReg64 .x1 + s.readReg64 .x5 ∧
+      t.readReg64 .x2 = s.readReg64 .x2 + s.readReg64 .x4 ∧
+      t.readReg64 .x3 = s.readReg64 .x3 := by
+  let a := (s.writeReg64 .x1 (s.readReg64 .x1 + s.readReg64 .x5)).advancePC
+  let t := (a.writeReg64 .x2 (s.readReg64 .x2 + s.readReg64 .x4)).advancePC
+  have first := registerStep .sourceAddress image live entry
+  have pcA : a.pc = sitePC base 28 := first.2.1.trans (nextAt rfl)
+  have second := registerStep .destinationAddress (s := a) image live pcA
+  exact ⟨t, first.1.trans second.1, second.2.1.trans (nextAt rfl), rfl, rfl, rfl, rfl, rfl⟩
+
+def routeSites (mode sourceExtent destination source count : Word) : List Site :=
+  if mode = 0 then [11]
+  else if mode ≠ 1 then [11, 12, 13]
+  else if sourceExtent ≠ 0 then [11, 12, 13, 14]
+  else if destination.toNat ≤ source.toNat then [11, 12, 13, 14, 15, 16, 20, 21]
+  else if destination.toNat - source.toNat < count.toNat then [11, 12, 13, 14, 15, 16, 17, 18, 19]
+  else [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+
+abbrev modeInvalid (mode sourceExtent destination source count : Word) : Prop :=
+  mode ≠ 0 ∧ (mode ≠ 1 ∨ sourceExtent ≠ 0 ∨
+    (source.toNat < destination.toNat ∧ destination.toNat - source.toNat < count.toNat))
+
+theorem overlapGuard {base : Word} {s : State}
+    (image : ImageLoaded base s.mem) (live : s.status = .Running)
+    (entry : s.pc = sitePC base 15) :
+    let dst := (s.readReg64 .x4).toNat
+    let src := (s.readReg64 .x5).toNat
+    let count := (s.readReg64 .x3).toNat
+    let bad := src < dst ∧ dst - src < count
+    let sites : List Site := if dst ≤ src then [15, 16] else [15, 16, 17, 18, 19]
+    ∃ t, Observed base (sites.map fun i => (sitePC base i, [])) s t ∧
+      t.pc = sitePC base (if bad then 44 else 20) ∧ t.mem = s.mem ∧
+      t.status = s.status ∧ t.readReg64 .x0 = s.readReg64 .x0 ∧
+      t.readReg64 .x1 = s.readReg64 .x1 ∧ t.readReg64 .x2 = s.readReg64 .x2 ∧
+      t.readReg64 .x3 = s.readReg64 .x3 ∧ t.readReg64 .x4 = s.readReg64 .x4 ∧
+      t.readReg64 .x5 = s.readReg64 .x5 := by
+  let tested := ((s.setPState (Libp2p.VarintLength.ARM64.compareFlags
+    (s.readReg64 .x4) (s.readReg64 .x5))).advancePC)
+  have first := modeGuard .ordered image live entry
+  dsimp only
+  by_cases forward : (s.readReg64 .x4).toNat ≤ (s.readReg64 .x5).toNat
+  · have safe : ¬ ((s.readReg64 .x5).toNat < (s.readReg64 .x4).toNat ∧
+        (s.readReg64 .x4).toNat - (s.readReg64 .x5).toNat < (s.readReg64 .x3).toNat) := by omega
+    rw [if_pos forward, if_neg safe]
+    refine ⟨tested.setPC (sitePC base 20), ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simpa only [if_true, if_pos forward, List.map_cons, List.map_nil] using first.1
+  · let a := tested.setPC (sitePC base 17)
+    have advance : sitePC base 16 + 4 = sitePC base 17 := nextAt rfl
+    have firstRun : Observed base [(sitePC base 15, []), (sitePC base 16, [])] s a := by
+      simpa only [if_true, if_neg forward, advance] using first.1
+    let b := (a.writeReg64 .x8 (s.readReg64 .x4 - s.readReg64 .x5)).advancePC
+    have second := registerStep .gap (s := a) image live rfl
+    have bpc : b.pc = sitePC base 18 := second.2.1.trans (nextAt rfl)
+    have third := lowerGuard .overlap (s := b) image live bpc
+    have gap : (b.readReg64 .x8).toNat =
+        (s.readReg64 .x4).toNat - (s.readReg64 .x5).toNat :=
+      Libp2p.Copy.subtraction_nat _ _ (by omega)
+    have keep : b.readReg64 .x3 = s.readReg64 .x3 := rfl
+    have finish : sitePC base 19 + 4 = sitePC base 20 := nextAt rfl
+    have thirdRun := third.1
+    rw [gap, keep, finish] at thirdRun
+    rw [if_neg forward]
+    refine ⟨_, firstRun.trans (second.1.trans thirdRun), ?_, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [State.setPC, Nat.lt_of_not_ge forward, true_and, apply_ite (sitePC base)]
+
 end Libp2p.Copy.ARM64
