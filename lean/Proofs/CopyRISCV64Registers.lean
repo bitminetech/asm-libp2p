@@ -110,6 +110,43 @@ structure CodeAt (mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping) (base : Addres
   lower : Discv5.RISCV64.LinuxRAM.OrdinaryRead mapping s (sitePC base i) 2 (.InstructionFetch ())
   higher : Discv5.RISCV64.LinuxRAM.OrdinaryRead mapping s (sitePC base i + 2#64) 2 (.InstructionFetch ())
 
+theorem CodeAt.ofRetired {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
+    {base : Address} {i : Index} {s t : Machine} (code : CodeAt mapping base i s)
+    (retired : (retireDecoded (siteAt i).encoding.width (siteAt i).instr).run s = .ok true t) :
+    Fetched base i s t :=
+  ⟨code.pc, fetch_site code.image code.baseEven code.compressed (siteMember i)
+    code.pc code.word code.lower code.higher,
+    decoded_with_extensions s code.compressed code.landing (siteMember i), retired⟩
+
+theorem branchFetched {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
+    {base : Address} {i target : Index} {s : Machine} (code : CodeAt mapping base i s)
+    {left right : GPR} {disp : BitVec 13} {pred : Word → Word → Prop} {x y : Word}
+    [Decidable (pred x y)]
+    (which : Branch i disp (.Regidx left.index) (.Regidx right.index) target pred)
+    (readLeft : left.get s = some x) (readRight : right.get s = some y)
+    (even : Sail.BitVec.access (sitePC base target) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run (staged base i s) = .ok true (staged base i s)) :
+    Fetched base i s (if pred x y then
+      put (put (staged base i s) .nextPC (sitePC base target)) .PC (sitePC base target)
+      else put (staged base i s) .PC (sequentialTarget base i)) :=
+  code.ofRetired (retireBranch which code.pc (left.readStaged readLeft) (right.readStaged readRight)
+    even compressed)
+
+theorem jumpFetched {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
+    {base : Address} {i j : Index} {s : Machine} (code : CodeAt mapping base i s) (which : JumpBack i j)
+    (even : Sail.BitVec.access (sitePC base j) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run (staged base i s) = .ok true (staged base i s)) :
+    Fetched base i s (put (put (staged base i s) .nextPC (sitePC base j)) .PC (sitePC base j)) :=
+  code.ofRetired (retireJumpBack which code.pc even compressed)
+
+theorem returnFetched {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping}
+    {base target : Address} {i : Index} {s : Machine} (code : CodeAt mapping base i s) (which : Return i)
+    (link : s.regs.get? .x1 = some target) (even : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run (staged base i s) = .ok true (staged base i s))
+    (landing : (currentlyEnabled .Ext_Zicfilp).run (staged base i s) = .ok false (staged base i s)) :
+    Fetched base i s (put (put (staged base i s) .nextPC target) .PC target) :=
+  code.ofRetired (retireReturn which code.pc link even compressed landing)
+
 theorem CodeAt.linear {mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping} {base : Address} {i : Index}
     {s : Machine} (code : CodeAt mapping base i s) (dst : GPR) (v : Word)
     (effect : (executeScalar (siteAt i).scalar).run (staged base i s) =
