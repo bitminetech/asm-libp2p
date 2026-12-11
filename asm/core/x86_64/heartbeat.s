@@ -13,7 +13,7 @@
  * rbx slot, rbp slots left, r12 now.
  */
 LOCAL_FUNCTION libp2p_gossip_timers
-    ENTER   0
+    ENTER   16
     mov     SC_NOW(%r14), %r12
     TABLE   %rbx, ST_PEND_OFF
     mov     ST_PEND_COUNT(%r15), %rbp
@@ -34,10 +34,10 @@ LOCAL_FUNCTION libp2p_gossip_timers
     mov     %rbx, %rdi
     call    libp2p_pend_free
     jmp     2f
-11: call    libp2p_wake_at
+11: WAKE_AT 32
     jmp     2f
 12: mov     %r12, %rdi                      /* no room: next step */
-    call    libp2p_wake_at
+    WAKE_AT 32
 2:  add     $PD_SIZE, %rbx
     dec     %rbp
     jmp     1b
@@ -53,7 +53,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     mov     %rbx, %rdi
     call    libp2p_peer_release
     jmp     41f
-42: call    libp2p_wake_at
+42: WAKE_AT 32
 41: add     $P_SIZE, %rbx
     dec     %rbp
     jmp     4b
@@ -67,8 +67,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     cmp     %r12, %rax
     cmovbe  %rdx, %rax
     mov     %rax, ST_HEARTBEAT_AT(%r15)
-6:  mov     ST_HEARTBEAT_AT(%r15), %rdi
-    call    libp2p_wake_at
+6:  WAKE_AT_FIELD %r15, ST_HEARTBEAT_AT
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15)
     je      9f
     cmp     ST_DECAY_AT(%r15), %r12         /* score decay */
@@ -81,9 +80,8 @@ LOCAL_FUNCTION libp2p_gossip_timers
     cmp     %r12, %rax
     cmovbe  %rdx, %rax
     mov     %rax, ST_DECAY_AT(%r15)
-8:  mov     ST_DECAY_AT(%r15), %rdi
-    call    libp2p_wake_at
-9:  LEAVE   0
+8:  WAKE_AT_FIELD %r15, ST_DECAY_AT
+9:  LEAVE   16
 END_FUNCTION libp2p_gossip_timers
 
 /*

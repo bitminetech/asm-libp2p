@@ -373,14 +373,29 @@ LOCAL_FUNCTION libp2p_action_shrink
     ret
 END_FUNCTION libp2p_action_shrink
 
-/* libp2p_wake_at(time): the next step is due by time at the latest. A leaf. */
+/* Requests an earlier wakeup using disjoint aligned u64 fields. */
 LOCAL_FUNCTION libp2p_wake_at
     UNWIND_END_PROLOGUE
-    cmp     SC_WAKE(%r14), %rdi
+    mov     (%rsi), %rcx
+    cmp     (%rdi), %rcx
     jae     1f
-    mov     %rdi, SC_WAKE(%r14)
-1:  ret
+    mov     %rcx, (%rdi)
+1:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_wake_at
+
+/* A computed time uses a caller-owned u64 slot. */
+.macro WAKE_AT slot
+    mov     %rdi, \slot(%rsp)
+    WAKE_AT_FIELD %rsp, \slot
+.endm
+
+.macro WAKE_AT_FIELD base, off
+    lea     \off(\base), %rsi
+    lea     SC_WAKE(%r14), %rdi
+    call    libp2p_wake_at
+.endm
+
 
 /* ---------------------------------------------------------------- Slots and handles */
 
@@ -505,6 +520,7 @@ END_FUNCTION libp2p_alloc_slot
 .include "mux.s"
 .include "gossip.s"
 .include "quic.s"
+.include "varint-get.s"
 
 /* Protocol literals after the executable core preserve the verified distance
  * between the Mplex header and its direct varint writer calls. */
@@ -513,3 +529,32 @@ END_FUNCTION libp2p_alloc_slot
 .Llibp2p_ms_meshsub_v13:
     .ascii  "/meshsub/1.3.0\n"
     .p2align 2
+
+/* libp2p_pb_size(field*, length*, size*) -> status.
+ * The result buffer is written only when the byte count fits in a u64. */
+LOCAL_FUNCTION libp2p_pb_size
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %r8
+    mov     (%rsi), %r9
+    shl     $3, %r8
+    or      $2, %r8
+    mov     %r9, %r10
+    mov     $2, %ecx
+1:  cmp     $128, %r8
+    jb      2f
+    shr     $7, %r8
+    inc     %rcx
+    jmp     1b
+2:  cmp     $128, %r10
+    jb      3f
+    shr     $7, %r10
+    inc     %rcx
+    jmp     2b
+3:  add     %rcx, %r9
+    jc      4f
+    mov     %r9, (%rdx)
+    xor     %eax, %eax
+    ret
+4:  mov     $LIBP2P_PB_SIZE_OVERFLOW, %eax
+    ret
+END_FUNCTION libp2p_pb_size

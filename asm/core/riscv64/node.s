@@ -824,8 +824,7 @@ FUNCTION libp2p_step
     add     s5, s5, t0
     addi    s7, s7, 1
     j       3b
-4:  ld      a0, SC_NOW(s10)                 # events left: the next step is due now
-    call    libp2p_wake_at
+4:  WAKE_AT_FIELD s10, SC_NOW                 # events left: the next step is due now
 
     /* Timers, the drain, WAKEUP. */
 5:  sd      s7, LIBP2P_RESULT_ACCEPTED(s4)
@@ -970,7 +969,7 @@ END_FUNCTION libp2p_free_kept
  * s1 connection, s2 connections left, s3 now.
  */
 LOCAL_FUNCTION libp2p_timers
-    ENTER   0
+    ENTER   16
     ld      s3, SC_NOW(s10)
     TABLE   s1, ST_CONN_OFF
     ld      s2, ST_CONN_COUNT(s9)
@@ -992,10 +991,10 @@ LOCAL_FUNCTION libp2p_timers
 12: mv      a0, s1
     call    libp2p_conn_close
     j       2f
-11: call    libp2p_wake_at
+11: WAKE_AT 112
 2:  addi    s1, s1, C_SIZE
     addi    s2, s2, -1
     j       1b
 3:  call    libp2p_gossip_timers
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_timers

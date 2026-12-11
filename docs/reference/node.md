@@ -503,7 +503,7 @@ libp2p_timers()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -991,33 +991,52 @@ Brings the next wakeup forward to a time.
 ### Signature
 
 ```
-libp2p_wake_at(time)
+libp2p_wake_at(deadline, time) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `time` | input | u64: ms |
+| `deadline` | input/output | Aligned eight-byte little-endian deadline in ms |
+| `time` | input | Aligned eight-byte little-endian proposed time in ms, disjoint from deadline |
+
+### Caller must
+
+- Lend readable, disjoint eight-byte words aligned to eight bytes and grant exclusive writes to `deadline` for the duration of the call.
+- Permit disclosure of both times through branch, memory-access and instruction-count observations. Deadline values form part of the public scheduling interface.
 
 ### Function does
 
-- Keeps the earlier of `time` and the wakeup time so far.
+- Stores the proposed time when it is earlier than the deadline by unsigned comparison.
+- Returns status 0.
 
 ### Function never
 
-- Makes an OS call.
+- Changes `time`, accesses any other data except the x86-64 return slot, calls another function or issues an OS operation.
 
 ### Limits
 
+- Retires at most seven ARM64 instructions or six x86-64 and RISC-V instructions.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_wake_at`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `time`.
+- Convention: the core pointer ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `deadline`, `time`.
+### Reference
+
+- [Unsigned deadline minimum](../../lean/Reference/WakeAt.lean)
+
+### Proofs
+
+| Proof ID | Expected statement |
+|---|---|
+| `equal` | [ARM64](../../lean/Requirements/WakeAtARM64Equal.lean), [x86-64](../../lean/Requirements/WakeAtX86_64Equal.lean), [RISC-V](../../lean/Requirements/WakeAtRISCV64Equal.lean) |
+
+The [model and trust inventory](../models/wake-at.md) records the entry assumptions and receipt workflow.
 
 ## Function `libp2p_slot`
 

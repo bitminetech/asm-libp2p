@@ -1,0 +1,50 @@
+"""Register independently reviewed additions outside earlier import graphs."""
+from pathlib import Path
+import re
+import runpy
+
+CHECKER = "verification/reviewed-extensions.py"
+SHARED = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                            "tests/verification/check-yamux-pinned.py"))
+git = SHARED["git"]
+unchanged = SHARED["unchanged"]
+
+REGISTRATIONS = (
+    (
+        "WakeAt", "043fea83aad67f7c2f98f09a663164fcb2496554",
+        "3d646f4b336e41a0690a62754e36bde083c6d643", "VarintPut",
+        ("tests/runner/wake-at-linux.sh", "tests/runner/wake-at.c",
+         "tests/verify/wake_at_linked_image.py", "verification/wake-at/ExportImage.lean",
+         "verification/wake-at/check.py"), (),
+    ),
+    (
+        "ShellSockaddr", "e7adacb000b1dc3aeeac1db84377b4fbb7e08d7d",
+        "34c20351c72709300b244ee5f6bc2d6d9ac9fbad", "ShellRoom",
+        ("tests/runner/check_shell_sockaddr_linked_images.py",
+         "tests/verification/check-shell-sockaddr-pinned.py",
+         "tests/verification/shell-sockaddr/ExportImage.lean"),
+        ("platform/linux/build.sh", "platform/macos/build.sh", "platform/windows/build.sh"),
+    ),
+)
+
+
+def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
+    """Pin every admitted path to its immutable independent checkpoint."""
+    paths = []
+    for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
+        if not (repo / f"lean/Reference/{leaf}.lean").is_file():
+            continue
+        modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
+        if not modules or any(not re.fullmatch(
+                rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                for path in modules):
+            raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
+        unchanged(repo, checkpoint, revision, [*modules, *tools, *build_scripts])
+        paths.extend((*modules, *tools, *build_scripts))
+        before = f'"Reference.{predecessor}",'
+        if registered_lake.count(before) != 1:
+            raise SystemExit(f"cannot locate Lake registration predecessor for {leaf}")
+        registered_lake = registered_lake.replace(before, f'{before} "Reference.{leaf}",', 1)
+    if git(repo, "show", f"{revision}:lakefile.toml") != registered_lake:
+        raise SystemExit("Lake manifest differs from the reviewed Reference registrations")
+    return [f":(exclude){path}" for path in [*paths, "lakefile.toml"]]

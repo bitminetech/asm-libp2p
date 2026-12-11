@@ -12,7 +12,7 @@
  * x19 slot, x20 slots left, x21 now.
  */
 LOCAL_FUNCTION libp2p_gossip_timers
-    ENTER   0
+    ENTER   16
     ldr     x21, [x28, #SC_NOW]
     TABLE   x19, ST_PEND_OFF
     ldr     x20, [x27, #ST_PEND_COUNT]
@@ -33,10 +33,10 @@ LOCAL_FUNCTION libp2p_gossip_timers
     mov     x0, x19
     bl      libp2p_pend_free
     b       2f
-11: bl      libp2p_wake_at
+11: WAKE_AT 96
     b       2f
 12: mov     x0, x21                         /* no room: next step */
-    bl      libp2p_wake_at
+    WAKE_AT 96
 2:  add     x19, x19, #PD_SIZE
     sub     x20, x20, #1
     b       1b
@@ -52,7 +52,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     mov     x0, x19
     bl      libp2p_peer_release
     b       41f
-42: bl      libp2p_wake_at
+42: WAKE_AT 96
 41: add     x19, x19, #P_SIZE
     sub     x20, x20, #1
     b       4b
@@ -67,8 +67,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     cmp     x9, x21
     csel    x9, x11, x9, ls
     str     x9, [x27, #ST_HEARTBEAT_AT]
-6:  ldr     x0, [x27, #ST_HEARTBEAT_AT]
-    bl      libp2p_wake_at
+6:  WAKE_AT_FIELD x27, ST_HEARTBEAT_AT
     CFG     x9, LIBP2P_CFG_SCORING
     cbz     x9, 9f
     ldr     x9, [x27, #ST_DECAY_AT]         /* score decay */
@@ -82,9 +81,8 @@ LOCAL_FUNCTION libp2p_gossip_timers
     cmp     x9, x21
     csel    x9, x11, x9, ls
     str     x9, [x27, #ST_DECAY_AT]
-8:  ldr     x0, [x27, #ST_DECAY_AT]
-    bl      libp2p_wake_at
-9:  LEAVE   0
+8:  WAKE_AT_FIELD x27, ST_DECAY_AT
+9:  LEAVE   16
 END_FUNCTION libp2p_gossip_timers
 
 /*

@@ -839,8 +839,7 @@ FUNCTION libp2p_step
     mov     %rax, X23(%rsp)
     incq    X25(%rsp)
     jmp     3b
-4:  mov     SC_NOW(%r14), %rdi              /* events left: the next step is due now */
-    call    libp2p_wake_at
+4:  WAKE_AT_FIELD %r14, SC_NOW              /* events left: the next step is due now */
 
     /* Timers, the drain, WAKEUP. */
 5:  mov     X25(%rsp), %rax
@@ -986,7 +985,7 @@ END_FUNCTION libp2p_free_kept
  * rbx connection, rbp connections left, r12 now.
  */
 LOCAL_FUNCTION libp2p_timers
-    ENTER   0
+    ENTER   16
     mov     SC_NOW(%r14), %r12
     TABLE   %rbx, ST_CONN_OFF
     mov     ST_CONN_COUNT(%r15), %rbp
@@ -1009,10 +1008,10 @@ LOCAL_FUNCTION libp2p_timers
     mov     %rbx, %rdi
     call    libp2p_conn_close
     jmp     2f
-11: call    libp2p_wake_at
+11: WAKE_AT 32
 2:  add     $C_SIZE, %rbx
     dec     %rbp
     jmp     1b
 3:  call    libp2p_gossip_timers
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_timers

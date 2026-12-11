@@ -405,8 +405,7 @@ LOCAL_FUNCTION libp2p_quic_actions
     str     xzr, [x27, #ST_QACT_DONE]
     mov     x0, #1
     b       9f
-8:  ldr     x0, [x28, #SC_NOW]
-    bl      libp2p_wake_at
+8:  WAKE_AT_FIELD x28, SC_NOW
     mov     x0, #0
 9:  LEAVE   0
 END_FUNCTION libp2p_quic_actions
@@ -868,7 +867,7 @@ END_FUNCTION libp2p_quic_gather
  * x19 rounds left, x20 the event list.
  */
 LOCAL_FUNCTION libp2p_quic_pump
-    ENTER   0
+    ENTER   16
     ldr     x20, [x27, #ST_QEV_OFF]
     add     x20, x27, x20
     mov     x19, #16
@@ -903,17 +902,15 @@ LOCAL_FUNCTION libp2p_quic_pump
     ldr     x0, [x9]
     bl      libp2p_qev_drop
     b       1b
-6:  ldr     x0, [x28, #SC_NOW]              /* rounds used up */
-    bl      libp2p_wake_at
+6:  WAKE_AT_FIELD x28, SC_NOW              /* rounds used up */
 7:  ldr     x9, [x20, #LIBP2P_BL_COUNT]
     cbz     x9, 71f
-    ldr     x0, [x28, #SC_NOW]
-    bl      libp2p_wake_at
+    WAKE_AT_FIELD x28, SC_NOW
     b       9f
 71: ldr     x9, [x27, #ST_QUIC_WAKE]
     add     x9, x9, #999
     mov     x10, #1000
     udiv    x0, x9, x10
-    bl      libp2p_wake_at
-9:  LEAVE   0
+    WAKE_AT 96
+9:  LEAVE   16
 END_FUNCTION libp2p_quic_pump

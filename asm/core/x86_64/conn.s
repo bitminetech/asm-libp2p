@@ -69,7 +69,7 @@ END_FUNCTION libp2p_ms_put_proto
 .set MS_NEED, 16
 .set MS_BUF, 24
 LOCAL_FUNCTION libp2p_ms_take
-    ENTER   0
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -90,7 +90,7 @@ LOCAL_FUNCTION libp2p_ms_take
     mov     %rax, X23(%rsp)
     lea     MS_BUF(%rbx), %rdi
     lea     (%rdi,%rcx), %rsi
-    call    libp2p_varint_get
+    VARINT_GET
     cmp     $NONE, %rdx
     je      8f
     test    %rdx, %rdx
@@ -116,7 +116,7 @@ LOCAL_FUNCTION libp2p_ms_take
     jmp     9f
 8:  mov     X23(%rsp), %rax
     mov     $2, %edx
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_ms_take
 
 /* libp2p_ms_is(ms, str, n) -> 1 when the message in ms is the n bytes at str, else 0. */

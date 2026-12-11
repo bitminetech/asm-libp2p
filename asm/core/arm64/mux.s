@@ -322,7 +322,7 @@ END_FUNCTION libp2p_yamux_stream
  * one at a time until both varints of the header are whole.
  */
 LOCAL_FUNCTION libp2p_mplex_feed
-    ENTER   0
+    ENTER   48
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -344,7 +344,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     str     x22, [x19, #C_MX_HLEN]
     add     x0, x19, #C_MX_HDR
     add     x1, x0, x22
-    bl      libp2p_varint_get
+    VARINT_GET
     cmn     x1, #1
     b.eq    80f
     cbz     x1, 2b
@@ -353,7 +353,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     add     x0, x0, x1
     add     x1, x19, #C_MX_HDR
     add     x1, x1, x22
-    bl      libp2p_varint_get
+    VARINT_GET
     cmn     x1, #1
     b.eq    80f
     cbz     x1, 2b
@@ -366,7 +366,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
 80: mov     x0, x19
     bl      libp2p_mux_error
 8:  mov     x0, x23
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
 
 /*
@@ -944,8 +944,7 @@ LOCAL_FUNCTION libp2p_drain
 3:  add     x19, x19, #C_SIZE
     sub     x20, x20, #1
     b       1b
-8:  ldr     x0, [x28, #SC_NOW]
-    bl      libp2p_wake_at
+8:  WAKE_AT_FIELD x28, SC_NOW
 9:  LEAVE   0
 END_FUNCTION libp2p_drain
 

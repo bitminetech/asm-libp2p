@@ -161,41 +161,59 @@ The value and buffer addresses are public; unrelated memory and machine resource
 
 ## Function `libp2p_varint_get`
 
-Reads an unsigned varint.
+Reads a protobuf-compatible unsigned varint with a value below 2^63.
 
 ### Signature
 
 ```
-libp2p_varint_get(src, end) -> value, bytes
+libp2p_varint_get(prefix, extents, result) -> status
 ```
 
 ### Arguments
 
-| Name | Role | Type |
+| Name | Role | Layout |
 |---|---|---|
-| `src` | input | the bytes up to `end` |
-| `end` | input | u64: the address after the bytes |
+| `prefix` | input | First `staged` bytes of the original input |
+| `extents` | input | 16 bytes with little-endian u64 words `staged` at offset 0 and `original` at offset 8 |
+| `result` | output | 16 bytes with little-endian u64 words `value` at offset 0 and `bytes` at offset 8 |
+
+### Caller must
+
+- Establish each buffer's accessible extent independently of the encoded words. Align the three buffers to eight bytes and give the function exclusive ownership of the result for the duration of the call. Keep the result disjoint from the inputs, executable image and return state.
+- Provide a staged extent of `min(10, original)` and copy exactly that prefix from an accessible original slice. An empty original slice has a zero staged extent.
+- Provide ordinary user-mode memory and the target ABI's entry stack and return state. The x86-64 return word is readable and separate from the result.
 
 ### Function does
 
-- Gives the value and the bytes the varint takes.
-- Gives bytes 0 when the bytes end before the varint does.
-- Gives bytes `NONE` when the varint passes 64 bits or its value is 2^63 or more.
+- Returns status zero and writes both result words. A complete value has a byte count from 1 through 10, including accepted non-minimal encodings.
+- Writes zero for both words on an incomplete prefix. A tenth byte of `0x80` or `0x81` counts as incomplete only when the original input ends there.
+- Writes zero value and `NONE` byte count (all ones) on malformed input. This includes a terminal tenth byte above zero, a tenth continuation whose payload exceeds one, and a continuation at byte ten when more input exists.
+- Reads the two descriptor words, then at most ten prefix bytes in order within the staged extent. The first terminating byte ends the read sequence. The original extent decides the ten-byte continuation case.
 
 ### Function never
 
-- Makes an OS call.
+- Reads beyond the staged prefix, writes outside the two result words or retains any argument buffer.
+- Calls another function, acquires a resource or issues an operating-system action.
 
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The function makes no calls and retains no buffers.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_varint_get`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the value in x0, rax or a0 and the bytes in x1, rdx or a1.
-- Argument order: `src`, `end`.
+- The three pointer arguments and status use the register convention in ARCHITECTURE.md section 6.
+- The input bytes, extents and addresses are public. Peer writes must avoid the executable image, input, output and return footprints. Peers may share reads of input buffers.
+
+### Verification
+
+- `equal` on Linux, macOS and Windows x86-64 uses the [expected x86-64 statement](../../lean/Requirements/VarintGetX86_64Equal.lean).
+- `equal` on Linux, macOS and Windows ARM64 uses the [expected ARM64 statement](../../lean/Requirements/VarintGetARM64Equal.lean).
+- `equal` on Linux RISC-V uses the [expected RISC-V statement](../../lean/Requirements/VarintGetRISCV64Equal.lean).
+
+The [model and trust inventory](../models/varint-get.md) specifies the artifact identity, architectural timing and user-memory profiles.
 
 ## Function `libp2p_pb_next`
 
@@ -226,7 +244,7 @@ libp2p_pb_next(p, end) -> found, field, type, value, length, next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -328,39 +346,39 @@ Each output record holds a little-endian u64 byte count followed by 16 bytes con
 
 ## Function `libp2p_pb_size`
 
-Gives the bytes of a protobuf field of wire type 2.
+Computes the encoded size of a length-delimited protobuf field.
 
 ### Signature
 
 ```
-libp2p_pb_size(field, n) -> bytes
+libp2p_pb_size(field, n, out) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `field` | input | u64: the field number |
-| `n` | input | u64: bytes of the value |
+| `field` | input | 8-byte aligned pointer to the little-endian u64 field number |
+| `n` | input | 8-byte aligned pointer to the little-endian u64 payload length |
+| `out` | output | 8-byte aligned pointer to an independent little-endian u64 result |
 
-### Function does
+Returns zero and writes the key, length, and payload's combined byte count when it
+fits in a u64. Returns `LIBP2P_PB_SIZE_OVERFLOW` (5) and leaves the output alone
+if the sum exceeds the result range. The key argument is computed modulo
+2^64 from the field number and wire type 2, matching the pinned encoder.
 
-- Gives the bytes of the key, the length and the value.
+### Contract
 
-### Function never
+- Caller must supply readable, aligned input words and an exclusive writable
+  result slot outside the inputs, executable code, and the return slot.
+- Function does read both words and store one complete result on success.
+- Function never accesses the payload or writes the output on overflow.
 
-- Makes an OS call.
+- Role: L0. The symbol is local to its object.
+- Own stack use is 8 bytes on x86-64 (return address) and zero on ARM64 and RISC-V.
 
-### Limits
+### Reference
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
-
-### ABI
-
-- Role: L0.
-- Symbol: `libp2p_pb_size`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the byte count, not a status.
-- Argument order: `field`, `n`.
+- [Pinned EthLib size reference](../../lean/Reference/PBSize.lean)
+- [Instruction models and trust inventory](../models/pb-size.md)
 
 ## Function `libp2p_key_proto`
 

@@ -1019,7 +1019,7 @@ END_FUNCTION libp2p_observed
  * s7 protocol, s8 protocols left. Key at sp + FL, observed at sp + FL + 48.
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   64, 80
+    ENTER   96, 80
     mv      s1, a0
     addi    a0, sp, FL
     ld      a1, ST_KEY_TYPE(s9)
@@ -1040,15 +1040,15 @@ LOCAL_FUNCTION libp2p_identify
     ld      s4, (FL + 48)(sp)
     li      a0, 1                           # the size
     mv      a1, s3
-    call    libp2p_pb_size
+    PB_SIZE_CALL 256, 272, 0, 9f
     mv      s2, a0
     li      a0, 4
     mv      a1, s4
-    call    libp2p_pb_size
+    PB_SIZE_CALL 256, 272, 0, 9f
     add     s2, s2, a0
     li      a0, 3
     li      a1, 14
-    call    libp2p_pb_size
+    PB_SIZE_CALL 256, 272, 0, 9f
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V12    # and /meshsub/1.2.0
     CFG     t1, LIBP2P_CFG_GOSSIPSUB_V13    # and /meshsub/1.3.0
     add     t0, t0, t1
@@ -1061,7 +1061,7 @@ LOCAL_FUNCTION libp2p_identify
 1:  beqz    s8, 2f
     li      a0, 3
     ld      a1, LIBP2P_PROTO_LEN(s7)
-    call    libp2p_pb_size
+    PB_SIZE_CALL 256, 272, 0, 9f
     add     s2, s2, a0
     addi    s7, s7, LIBP2P_PROTO_SIZE
     addi    s8, s8, -1
@@ -1069,12 +1069,12 @@ LOCAL_FUNCTION libp2p_identify
 2:  CFG     a1, LIBP2P_CFG_PV_LEN
     beqz    a1, 3f
     li      a0, 5
-    call    libp2p_pb_size
+    PB_SIZE_CALL 256, 272, 0, 9f
     add     s2, s2, a0
 3:  CFG     a1, LIBP2P_CFG_AGENT_LEN
     beqz    a1, 4f
     li      a0, 6
-    call    libp2p_pb_size
+    PB_SIZE_CALL 256, 272, 0, 9f
     add     s2, s2, a0
 4:  mv      a0, s2
     sd      a0, 192(sp)
@@ -1142,5 +1142,5 @@ LOCAL_FUNCTION libp2p_identify
 9:  ld      t0, S_FLAGS(s1)                 # then FIN
     ori     t0, t0, SF_FIN
     sd      t0, S_FLAGS(s1)
-    LEAVE   64, 80
+    LEAVE   96, 80
 END_FUNCTION libp2p_identify

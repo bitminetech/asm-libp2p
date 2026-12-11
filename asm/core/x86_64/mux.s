@@ -326,7 +326,7 @@ END_FUNCTION libp2p_yamux_stream
  * varint.
  */
 LOCAL_FUNCTION libp2p_mplex_feed
-    ENTER   0
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -349,7 +349,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     mov     %r13, C_MX_HLEN(%rbx)
     lea     C_MX_HDR(%rbx), %rdi
     lea     (%rdi,%r13), %rsi
-    call    libp2p_varint_get
+    VARINT_GET
     cmp     $NONE, %rdx
     je      80f
     test    %rdx, %rdx
@@ -357,7 +357,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     mov     %rax, X24(%rsp)
     lea     C_MX_HDR(%rbx,%rdx), %rdi
     lea     C_MX_HDR(%rbx,%r13), %rsi
-    call    libp2p_varint_get
+    VARINT_GET
     cmp     $NONE, %rdx
     je      80f
     test    %rdx, %rdx
@@ -371,7 +371,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
 8:  mov     X23(%rsp), %rax
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
 
 /*
@@ -974,8 +974,7 @@ LOCAL_FUNCTION libp2p_drain
 3:  add     $C_SIZE, %rbx
     dec     %rbp
     jmp     1b
-8:  mov     SC_NOW(%r14), %rdi
-    call    libp2p_wake_at
+8:  WAKE_AT_FIELD %r14, SC_NOW
 9:  LEAVE   0
 END_FUNCTION libp2p_drain
 
