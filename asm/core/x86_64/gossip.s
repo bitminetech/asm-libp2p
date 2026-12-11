@@ -396,25 +396,38 @@ END_FUNCTION libp2p_idx_del
 
 /* ---------------------------------------------------------------- Seen cache */
 
-/* libp2p_seen_args(): rdi index, rsi slots, rdx entries, rcx stride of the seen cache. A leaf. */
+/* libp2p_seen_args(state, index_offset, slots, entries_offset, stride) -> status. */
 LOCAL_FUNCTION libp2p_seen_args
     UNWIND_END_PROLOGUE
-    mov     ST_SEEN_INDEX_OFF(%r15), %rdi
-    add     %r15, %rdi
-    mov     ST_SEEN_COUNT(%r15), %rsi
-    shl     $1, %rsi
-    mov     ST_SEEN_OFF(%r15), %rdx
-    add     %r15, %rdx
-    mov     $SN_SIZE, %ecx
+    mov     ST_SEEN_INDEX_OFF(%rdi), %rax
+    mov     %rax, (%rsi)
+    mov     ST_SEEN_COUNT(%rdi), %rax
+    shl     $1, %rax
+    mov     %rax, (%rdx)
+    mov     ST_SEEN_OFF(%rdi), %rax
+    mov     %rax, (%rcx)
+    movq    $SN_SIZE, (%r8)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_seen_args
 
 /* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_seen_find
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    lea     48(%rsp), %rcx
+    lea     56(%rsp), %r8
     call    libp2p_seen_args
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+    mov     48(%rsp), %rdx
+    mov     56(%rsp), %rcx
+    add     %r15, %rdi
+    add     %r15, %rdx
     mov     %rbx, %r8
     mov     %rbp, %r9
     mov     %rdx, %r12
@@ -425,12 +438,12 @@ LOCAL_FUNCTION libp2p_seen_find
     add     %r12, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_seen_find
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. rbx used, rbp tail. */
 LOCAL_FUNCTION libp2p_seen_drop_tail
-    ENTER   0
+    ENTER   32
     mov     ST_SEEN_USED(%r15), %rbx
     test    %rbx, %rbx
     jz      9f
@@ -441,12 +454,23 @@ LOCAL_FUNCTION libp2p_seen_drop_tail
     xor     %edx, %edx
     div     %rcx
     mov     %rdx, %rbp
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    lea     48(%rsp), %rcx
+    lea     56(%rsp), %r8
     call    libp2p_seen_args
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+    mov     48(%rsp), %rdx
+    mov     56(%rsp), %rcx
+    add     %r15, %rdi
+    add     %r15, %rdx
     mov     %rbp, %r8
     call    libp2p_idx_del
     dec     %rbx
     mov     %rbx, ST_SEEN_USED(%r15)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_seen_drop_tail
 
 /* libp2p_seen_tail() -> the oldest seen entry, or 0. A leaf. */
