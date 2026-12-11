@@ -229,38 +229,48 @@ libp2p_peer_idx(peer) -> index
 
 ## Function `libp2p_topic_at`
 
-Gives the topic slot of an index.
+Gives the state-relative byte offset of an indexed topic record.
 
 ### Signature
 
 ```
-libp2p_topic_at(index) -> topic
+libp2p_topic_at(state, index, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `index` | input | u64: a topic slot index |
+| `state` | input | The well-formed portable State value |
+| `index` | input | A little-endian u64 topic slot index |
+| `offset` | output | A little-endian u64 state-relative byte offset |
+
+### Caller must
+
+- Supply 8-byte-aligned buffers. Provide the readable extent of the State from its allocation and supply a readable eight-byte index and a writable eight-byte result.
+- Establish that the topic-table offset and count describe the aligned topic part of the State beyond its 2,008-byte fixed header and that the complete table fits within the State extent. The index is strictly less than that count. The topic table has at most 4,096 records, each 456 bytes wide.
+- Keep both inputs stable through return. Keep the output disjoint from the inputs, code and return storage. Peers may access separately owned disjoint storage.
+- Treat buffer addresses and return control as public. The table offset and index may be disclosed through the result.
 
 ### Function does
 
-- Gives the address of the slot.
-
-### Function never
-
-- Makes an OS call.
+- Read the index and the topic-table offset in State bytes 1344–1351. Compute the table offset plus 456 times the index, write it to the result and return status zero. The caller-established table extent bounds the complete selected record and the arithmetic.
+- Preserve all input bytes. The function reads no topic record and performs no OS action.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+The leaf allocates zero private stack bytes. An x86-64 return consumes the existing eight-byte return slot.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_topic_at`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot, not a status.
-- Argument order: `index`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `index`, `offset`.
+
+### Reference
+
+[Peer slot offset reference](../../lean/Reference/TopicAt.lean).
 
 ## Function `libp2p_topic_idx`
 

@@ -120,7 +120,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     ld      s2, ST_TOPIC_COUNT(s9)
 5:  bgeu    s1, s2, 7f
     mv      a0, s1
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      s3, a0
     ld      t0, T_USED(s3)
     beqz    t0, 6f
@@ -249,7 +249,7 @@ END_FUNCTION libp2p_add_from_list
 LOCAL_FUNCTION libp2p_mesh_maintain
     ENTER   32
     mv      s1, a0
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      s2, a0
     SCR     s3, SC_LIST
     li      s5, 0                           # mesh peers not ready or below 0
@@ -475,7 +475,7 @@ END_FUNCTION libp2p_keep_outbound
 LOCAL_FUNCTION libp2p_fanout_maintain
     ENTER   32
     mv      s1, a0
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      s2, a0
     ld      t0, SC_NOW(s10)
     ld      t1, T_FANOUT_LAST(s2)
@@ -565,7 +565,7 @@ END_FUNCTION libp2p_fanout_maintain
 LOCAL_FUNCTION libp2p_emit_gossip
     ENTER   64
     mv      s1, a0
-    call    libp2p_topic_at
+    TOPIC_AT (FL + 32)
     mv      s2, a0
     SCR     s3, SC_IDS
     li      s4, 0

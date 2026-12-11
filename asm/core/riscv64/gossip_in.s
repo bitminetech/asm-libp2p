@@ -50,7 +50,7 @@ END_FUNCTION libp2p_gossip_peer_up
  * s7 flags.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_down
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_peer_idx
     mv      s2, a0
@@ -59,7 +59,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     ld      s4, ST_TOPIC_COUNT(s9)
 1:  bgeu    s3, s4, 9f
     mv      a0, s3
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      s5, a0
     ld      t0, T_USED(s5)
     beqz    t0, 3f
@@ -89,7 +89,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     call    libp2p_topic_tidy
 3:  addi    s3, s3, 1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gossip_peer_down
 
 /*
@@ -818,7 +818,7 @@ LOCAL_FUNCTION libp2p_prune_to
     PEER_AT FL
     mv      s5, a0
     mv      a0, s2
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      a1, a0
     mv      a0, s5
     mv      a2, s4
@@ -1094,7 +1094,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     call    libp2p_mc_sent
     beqz    a0, 1b
     ld      a0, MC_TOPIC(s5)
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      a1, a0
     mv      a0, s4
     ld      a2, MC_DATA(s5)
@@ -1180,7 +1180,7 @@ LOCAL_FUNCTION libp2p_mesh_add
     ld      t0, SC_NOW(s10)
     sd      t0, PT_GRAFT_TIME(a0)
     mv      a0, s2
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      s3, a0
     ld      t0, T_MESH(s3)
     addi    t0, t0, 1
@@ -1194,7 +1194,7 @@ END_FUNCTION libp2p_mesh_add
 
 /* libp2p_mesh_remove(peer index, topic index): the peer leaves our mesh of the topic, with the mesh failure penalty. */
 LOCAL_FUNCTION libp2p_mesh_remove
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     call    libp2p_score_mesh_leave
@@ -1205,11 +1205,11 @@ LOCAL_FUNCTION libp2p_mesh_remove
     andi    t0, t0, ~PTF_MESH
     sd      t0, PT_FLAGS(a0)
     mv      a0, s2
-    call    libp2p_topic_at
+    TOPIC_AT FL
     ld      t0, T_MESH(a0)
     addi    t0, t0, -1
     sd      t0, T_MESH(a0)
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_mesh_remove
 
 /*
@@ -1763,7 +1763,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ld      a4, PD_DATA_LEN(s2)
     call    libp2p_mc_put
     ld      a0, PD_TOPIC(s2)
-    call    libp2p_topic_at
+    TOPIC_AT FL
     mv      s5, a0
     li      t0, 0xFFF0000000000000
     fmv.d.x fa0, t0
@@ -1917,17 +1917,17 @@ END_FUNCTION libp2p_partial_flags
  * s1 topic index, s2 the peer's flags.
  */
 LOCAL_FUNCTION libp2p_wants_partial
-    ENTER   0
+    ENTER   32
     mv      s1, a1
     call    libp2p_partial_flags
     mv      s2, a0
     mv      a0, s1
-    call    libp2p_topic_at
+    TOPIC_AT FL
     ld      t0, T_FLAGS(a0)
     srli    t0, t0, 3                       # TF_SUPPORTS_PARTIAL
     and     a0, s2, t0                      # and LIBP2P_PARTIAL_REQUESTS of the peer
     andi    a0, a0, 1
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_wants_partial
 
 /*
@@ -1936,17 +1936,17 @@ END_FUNCTION libp2p_wants_partial
  * s1 topic index, s2 the peer's flags.
  */
 LOCAL_FUNCTION libp2p_sends_partial
-    ENTER   0
+    ENTER   32
     mv      s1, a1
     call    libp2p_partial_flags
     srli    s2, a0, 1                       # LIBP2P_PARTIAL_SUPPORTS of the peer
     mv      a0, s1
-    call    libp2p_topic_at
+    TOPIC_AT FL
     ld      t0, T_FLAGS(a0)
     srli    t0, t0, 2                       # TF_REQUESTS_PARTIAL
     and     a0, s2, t0
     andi    a0, a0, 1
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_sends_partial
 
 /*

@@ -127,7 +127,7 @@ LOCAL_FUNCTION libp2p_heartbeat
 5:  cmp     %rbp, %rbx
     jae     7f
     mov     %rbx, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, %r12
     cmpq    $0, T_USED(%r12)
     je      6f
@@ -242,7 +242,7 @@ END_FUNCTION libp2p_add_from_list
 LOCAL_FUNCTION libp2p_mesh_maintain
     ENTER   32
     mov     %rdi, %rbx
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, %rbp
     SCR     %r12, SC_LIST
     movq    $0, X23(%rsp)                   /* mesh peers not ready or below 0 */
@@ -482,7 +482,7 @@ END_FUNCTION libp2p_keep_outbound
 LOCAL_FUNCTION libp2p_fanout_maintain
     ENTER   32
     mov     %rdi, %rbx
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, %rbp
     mov     SC_NOW(%r14), %rax
     sub     T_FANOUT_LAST(%rbp), %rax
@@ -564,7 +564,7 @@ END_FUNCTION libp2p_fanout_maintain
 LOCAL_FUNCTION libp2p_emit_gossip
     ENTER   64
     mov     %rdi, %rbx
-    call    libp2p_topic_at
+    TOPIC_AT (32 + 32)
     mov     %rax, %rbp
     SCR     %r12, SC_IDS
     xor     %r13d, %r13d

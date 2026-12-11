@@ -1,0 +1,19 @@
+# Topic table lookup model
+
+[`libp2p_topic_at`](../reference/gossipsub.md#function-libp2p_topic_at) takes an initialized State and an aligned little-endian u64 index. It writes an aligned little-endian u64 State-relative offset and returns status zero. The initialized State layout, including the topic-table fields at bytes 1344 and 1352 and the 456-byte Topic stride, is pinned to the [repository State specification](../reference/node.md) at revision `5c862ba35261c567348b80558983f58b08e9f943`. The [reference](../../lean/Reference/TopicAt.lean) expresses the lookup using natural-number arithmetic.
+
+The entry conditions require an independently readable State allocation, an aligned table offset past its 2,008-byte fixed header and at most 4,096 records within the allocation. The index must be strictly less than the count. The result word is writable and separate from the stable inputs, code and control-return storage. The proof derives that the selected record is aligned and fits entirely inside the State, so computing the offset with 64-bit machine operations cannot wrap. The leaf reads the index and the table offset. It leaves the records and their contents untouched. All original call sites pass their own separate index and result words and reconstruct a native pointer in the caller.
+
+## Execution and observations
+
+| ISA | Retired instructions | Existing return storage | Proof |
+|---|---:|---|---|
+| ARM64 | 7 | Link register | [Expected](../../lean/Requirements/TopicAtARM64Equal.lean), [equal](../../lean/Proofs/TopicAtARM64Equal.lean) |
+| x86-64 | 5 | Eight-byte return word | [Expected](../../lean/Requirements/TopicAtX86_64Equal.lean), [equal](../../lean/Proofs/TopicAtX86_64Equal.lean) |
+| RISC-V | 8 | Link register | [Expected](../../lean/Requirements/TopicAtRISCV64Equal.lean), [equal](../../lean/Proofs/TopicAtRISCV64Equal.lean) |
+
+The fixed instruction and data-address traces depend only on public code and pointer locations. Neither the input index nor the stored table offset affects those traces. The leaf preserves nonvolatile registers and all memory outside the output, uses no private stack, performs no subordinate calls and has no OS effects. Each concurrency proof admits any finite sequence of ordinary peer stores to disjoint, separately owned memory at instruction boundaries. RISC-V protects the physical backing of the State, code, separately owned argument words and return landing bytes. The architectural timing model accounts for the fixed instruction sequences and public addresses. Physical instruction latencies, speculation and cache policy remain platform assumptions.
+
+The proof uses Lean 4.29.1, ARM64 semantics at `b0f729accbc21a0413e7ca4e1da43fa45b5f2e1b`, x86lean at `2a32a6ec0b5ddfe625f3720ac647082830390917`, sail-riscv-lean at `51c635c460125ac87955d061fcd902ce03b8011f` and Sail at `079463134b9c50450b8393e1566a09fc492a34d9`. ARM64 verifies fetched instruction words. x86-64 uses the scoped decoder checked against independent LLVM disassembly. RISC-V verifies mixed-width fetch, Sail decode and compressed expansion in the Linux user-mode ordinary RAM profile, with M and Zca enabled and Zicfilp disabled. Its executable mapping includes two bytes beyond the 22-byte leaf for the final aligned fetch.
+
+The [verifier](../../verification/topic-at/check.py) builds the independent expected import closure, checks the theorem statements and allowed axioms, and replays the proof in a fresh Lean kernel. The [linked checker](../../tests/verify/topic_at_linked_image.py) checks the leaf bytes and 12 resolved call sites for each target. The [direct vectors](../../tests/runner/topic-at.c) exercise the first, interior and highest legal index with adjacent result canaries and compare the original State byte-for-byte. The [workflow](../../.github/workflows/topic-at-equal.yml) runs ordinary scenarios on the exact seven linked images.

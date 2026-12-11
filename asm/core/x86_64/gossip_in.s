@@ -51,7 +51,7 @@ END_FUNCTION libp2p_gossip_peer_up
  * rbx peer, rbp peer index, r12 topic index, r13 topics, X23 topic, X24 entry.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_down
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     call    libp2p_peer_idx
     mov     %rax, %rbp
@@ -62,7 +62,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
 1:  cmp     %r13, %r12
     jae     9f
     mov     %r12, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, X23(%rsp)
     cmpq    $0, T_USED(%rax)
     je      3f
@@ -89,7 +89,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     call    libp2p_topic_tidy
 3:  inc     %r12
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gossip_peer_down
 
 /*
@@ -869,7 +869,7 @@ LOCAL_FUNCTION libp2p_prune_to
     PEER_AT 32
     mov     %rax, X23(%rsp)
     mov     %rbp, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, %rsi
     mov     X23(%rsp), %rdi
     mov     %r13, %rdx
@@ -1173,7 +1173,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     jz      1b
     mov     X23(%rsp), %rax
     mov     MC_TOPIC(%rax), %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, %rsi
     mov     %r13, %rdi
     mov     X23(%rsp), %rax
@@ -1261,7 +1261,7 @@ LOCAL_FUNCTION libp2p_mesh_add
     mov     SC_NOW(%r14), %rcx
     mov     %rcx, PT_GRAFT_TIME(%rax)
     mov     %rbp, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, %r12
     incq    T_MESH(%r12)
     mov     %rbx, %rdi
@@ -1274,7 +1274,7 @@ END_FUNCTION libp2p_mesh_add
 
 /* libp2p_mesh_remove(peer index, topic index): the peer leaves our mesh of the topic, with the mesh failure penalty. */
 LOCAL_FUNCTION libp2p_mesh_remove
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     call    libp2p_score_mesh_leave
@@ -1283,9 +1283,9 @@ LOCAL_FUNCTION libp2p_mesh_remove
     call    libp2p_pt
     andq    $~PTF_MESH, PT_FLAGS(%rax)
     mov     %rbp, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     decq    T_MESH(%rax)
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_mesh_remove
 
 /*
@@ -1848,7 +1848,7 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     PD_DATA_LEN(%rbp), %r8
     call    libp2p_mc_put
     mov     PD_TOPIC(%rbp), %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     %rax, X23(%rsp)
     movabs  $0xFFF0000000000000, %rax
     movq    %rax, %xmm0
@@ -2002,17 +2002,17 @@ END_FUNCTION libp2p_partial_flags
  * rbx topic index, rbp the peer's flags.
  */
 LOCAL_FUNCTION libp2p_wants_partial
-    ENTER   0
+    ENTER   32
     mov     %rsi, %rbx
     call    libp2p_partial_flags
     mov     %rax, %rbp
     mov     %rbx, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     T_FLAGS(%rax), %rax
     shr     $3, %rax                        /* TF_SUPPORTS_PARTIAL */
     and     %rbp, %rax                      /* and LIBP2P_PARTIAL_REQUESTS of the peer */
     and     $1, %eax
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_wants_partial
 
 /*
@@ -2021,18 +2021,18 @@ END_FUNCTION libp2p_wants_partial
  * rbx topic index, rbp the peer's flags.
  */
 LOCAL_FUNCTION libp2p_sends_partial
-    ENTER   0
+    ENTER   32
     mov     %rsi, %rbx
     call    libp2p_partial_flags
     shr     $1, %rax                        /* LIBP2P_PARTIAL_SUPPORTS of the peer */
     mov     %rax, %rbp
     mov     %rbx, %rdi
-    call    libp2p_topic_at
+    TOPIC_AT 32
     mov     T_FLAGS(%rax), %rax
     shr     $2, %rax                        /* TF_REQUESTS_PARTIAL */
     and     %rbp, %rax
     and     $1, %eax
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_sends_partial
 
 /*

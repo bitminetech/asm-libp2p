@@ -48,14 +48,31 @@ LOCAL_FUNCTION libp2p_peer_idx
     ret
 END_FUNCTION libp2p_peer_idx
 
-/* libp2p_topic_at(index) -> the topic slot. A leaf. */
+/* Resolve a well-formed topic index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_topic_at
     UNWIND_END_PROLOGUE
-    imul    $T_SIZE, %rdi, %rax
-    add     ST_TOPIC_OFF(%r15), %rax
-    add     %r15, %rax
+    imul    $T_SIZE, (%rsi), %rax
+    add     ST_TOPIC_OFF(%rdi), %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_topic_at
+
+/* Convert only at the caller, using aligned private slots in its fixed frame. */
+.macro TOPIC_AT slot
+    mov     %rdi, \slot(%rsp)
+    mov     %rsi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_topic_at
+    mov     (\slot + 8)(%rsp), %rax
+    mov     \slot(%rsp), %rdi
+    mov     (\slot + 16)(%rsp), %rsi
+    mov     (\slot + 24)(%rsp), %rdx
+    add     %r15, %rax
+.endm
 
 /* libp2p_topic_idx(topic) -> its index. A leaf. */
 LOCAL_FUNCTION libp2p_topic_idx

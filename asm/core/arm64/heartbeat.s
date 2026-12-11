@@ -128,7 +128,7 @@ LOCAL_FUNCTION libp2p_heartbeat
 5:  cmp     x19, x20
     b.hs    7f
     mov     x0, x19
-    bl      libp2p_topic_at
+    TOPIC_AT 96
     mov     x21, x0
     ldr     x9, [x21, #T_USED]
     cbz     x9, 6f
@@ -239,7 +239,7 @@ END_FUNCTION libp2p_add_from_list
 LOCAL_FUNCTION libp2p_mesh_maintain
     ENTER   32
     mov     x19, x0
-    bl      libp2p_topic_at
+    TOPIC_AT 96
     mov     x20, x0
     SCR     x21, SC_LIST
     mov     x23, #0                         /* mesh peers not ready or below 0 */
@@ -459,7 +459,7 @@ END_FUNCTION libp2p_keep_outbound
 LOCAL_FUNCTION libp2p_fanout_maintain
     ENTER   32
     mov     x19, x0
-    bl      libp2p_topic_at
+    TOPIC_AT 96
     mov     x20, x0
     ldr     x9, [x28, #SC_NOW]
     ldr     x10, [x20, #T_FANOUT_LAST]
@@ -550,7 +550,7 @@ END_FUNCTION libp2p_fanout_maintain
 LOCAL_FUNCTION libp2p_emit_gossip
     ENTER   64
     mov     x19, x0
-    bl      libp2p_topic_at
+    TOPIC_AT (96 + 32)
     mov     x20, x0
     SCR     x21, SC_IDS
     mov     x22, #0
