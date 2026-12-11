@@ -173,4 +173,53 @@ theorem payloadMemory_exact (m : Mem) (src dst count : Nat)
   simpa [payloadMemory, BitVec.ofNat_add, wordBytes, words, remainder, passWidth, payloadCopy, wideCount, tail]
     using done
 
+def expected (s : Cpu) : Nat × Copy.Memory :=
+  runJob (byteView s.mem) (readJob s).toJob s.regs.rsi.toNat s.regs.rdx.toNat
+
+theorem outcomeReference {s : Cpu}
+    (layout : Layout (readJob s).toJob s.regs.rsi.toNat s.regs.rdx.toNat) :
+    (callPlan s).1 = (expected s).1 ∧ Shadow (outcomeMemory s) (expected s).2 := by
+  have bridge := plan_runJob (byteView s.mem) layout
+  refine ⟨congrArg Prod.fst bridge, ?_⟩
+  have view := congrArg Prod.snd bridge
+  change (match (callPlan s).2 with
+    | none => byteView s.mem
+    | some (src, dst, count) => reference (byteView s.mem) src.toNat dst.toNat count.toNat) =
+      (expected s).2 at view
+  rw [← view]
+  cases plan : (callPlan s).2 with
+  | none => simp only [outcomeMemory, plan]; exact fun _ _ => rfl
+  | some range =>
+    obtain ⟨src, dst, count⟩ := range
+    obtain ⟨r, resolved, source, dest, length⟩ := plan_ranges layout plan
+    obtain ⟨safe, _, _⟩ := resolved_bounds _ _ _ _ layout resolved
+    obtain ⟨srcFit, dstFit⟩ := resolved_fit layout resolved
+    rw [source, dest, length] at safe
+    rw [source, length] at srcFit
+    rw [dest, length] at dstFit
+    unfold outcomeMemory
+    rw [plan]
+    simpa only [BitVec.ofNat_toNat] using
+      payloadMemory_exact s.mem src.toNat dst.toNat count.toNat (by omega) (by omega) safe
+
+theorem invokeReference {base : Val} {s : Cpu}
+    (imageLoaded : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0)
+    (codePC : ∀ i : Site, canonical (sitePC base i) = true)
+    (canReturn : canonical (returnAddress s) = true)
+    (outside : ∀ i : Site, returnAddress s ≠ sitePC base i)
+    (layout : Layout (readJob s).toJob s.regs.rsi.toNat s.regs.rdx.toNat)
+    (code : ∀ i < image.length, ¬Within s.regs.rdx.toNat (readJob s).stateExtent.toNat
+      (base + BitVec.ofNat 64 i).toNat)
+    (stack : ∀ i < 8, ¬Within s.regs.rdx.toNat (readJob s).stateExtent.toNat
+      (s.regs.rsp + BitVec.ofNat 64 i).toNat) :
+    ∃ t, Run base (callSites s) s t ∧ BeforeReturn base (returnAddress s) (callSites s).length s t ∧
+      t.rip = returnAddress s ∧ t.regs.rax = BitVec.ofNat 64 (expected s).1 ∧
+      ABIFrame s t ∧ t.ms = none ∧ Shadow t.mem (expected s).2 := by
+  obtain ⟨t, run, before, endPC, status, frame, running, memory⟩ :=
+    invoke imageLoaded live pc codePC canReturn outside
+      (fun _ _ _ => payloadRightsFromLayout layout code stack)
+  obtain ⟨statusEq, bytes⟩ := outcomeReference layout
+  exact ⟨t, run, before, endPC, status.trans (congrArg (BitVec.ofNat 64) statusEq),
+    frame, running, memory.symm ▸ bytes⟩
+
 end Libp2p.Copy.X86_64
