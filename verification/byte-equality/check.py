@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Check the byte equality theorems against an independently pinned closure."""
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import stat
+import subprocess
+import tempfile
+
+HERE = Path("verification/byte-equality")
+CHECKS = Path("tests/verification")
+SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
+ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
+PROVIDERS = (
+    "ByteEquality",
+    "ByteEqualityARM64Steps",
+    "ByteEqualityARM64Guards",
+    "ByteEqualityARM64Setup",
+    "ByteEqualityARM64Loop",
+    "ByteEqualityARM64Finish",
+    "ByteEqualityARM64Call",
+    "ByteEqualityARM64Bounds",
+    "ByteEqualityARM64Schedule",
+    "ByteEqualityARM64Locality",
+    "ByteEqualityARM64Frame",
+    "ByteEqualityARM64Equal",
+    "ByteEqualityRISCV64Decode",
+    "ByteEqualityRISCV64Fetch",
+    "ByteEqualityRISCV64Scalar",
+    "ByteEqualityRISCV64Branches",
+    "ByteEqualityRISCV64Memory",
+    "ByteEqualityRISCV64Retire",
+    "ByteEqualityRISCV64RegisterSteps",
+    "ByteEqualityRISCV64Boundary",
+    "ByteEqualityRISCV64Locality",
+    "ByteEqualityRISCV64LocalTransfer",
+    "ByteEqualityRISCV64LocalScalar",
+    "ByteEqualityRISCV64Path",
+    "ByteEqualityRISCV64Trace",
+    "ByteEqualityRISCV64LocalPath",
+    "ByteEqualityRISCV64FramedSteps",
+    "ByteEqualityRISCV64SetupSteps",
+    "ByteEqualityRISCV64Setup",
+    "ByteEqualityRISCV64Finish",
+    "ByteEqualityRISCV64Loop",
+    "ByteEqualityRISCV64Repeat",
+    "ByteEqualityRISCV64Call",
+    "ByteEqualityRISCV64Reference",
+    "ByteEqualityRISCV64Schedule",
+    "ByteEqualityRISCV64Bounds",
+    "ByteEqualityRISCV64Equal",
+    "ByteEqualityX86_64Steps",
+    "ByteEqualityX86_64Entry",
+    "ByteEqualityX86_64Loop",
+    "ByteEqualityX86_64Finish",
+    "ByteEqualityX86_64Setup",
+    "ByteEqualityX86_64Trace",
+    "ByteEqualityX86_64Frame",
+    "ByteEqualityX86_64Data",
+    "ByteEqualityX86_64Call",
+    "ByteEqualityX86_64Bounds",
+    "ByteEqualityX86_64Locality",
+    "ByteEqualityX86_64Schedule",
+    "ByteEqualityX86_64Equal",
+)
+EXPECTED_MODULES = (
+    "Reference/ByteEquality",
+    "Models/ByteEqualityARM64",
+    "Models/ByteEqualityARM64Contract",
+    "Models/ByteEqualityRISCV64",
+    "Models/ByteEqualityRISCV64Contract",
+    "Models/ByteEqualityX86_64",
+    "Models/ByteEqualityX86_64Trace",
+    "Models/ByteEqualityX86_64Contract",
+    "Requirements/ByteEqualityARM64Equal",
+    "Requirements/ByteEqualityRISCV64Equal",
+    "Requirements/ByteEqualityX86_64Equal",
+)
+BASELINE = (
+    "+Arm64.Trusted.ISA.Semantics",
+    "+X86.Semantics",
+    "Models.CopyARM64Contract",
+    "Models.CopyARM64Trace",
+    "Models.CopyRISCV64",
+    "Models.CopyRISCV64Contract",
+    "Models.RISCV64Placement",
+    "Models.VarintLengthARM64",
+    "Models.VarintLengthX86_64Trace",
+    "Models.VarintPutX86_64",
+    "Models.ZeroX86_64Trace",
+    "Proofs.Baseline",
+    "Proofs.Copy",
+    "Proofs.CopyARM64Locality",
+    "Proofs.CopyARM64Steps",
+    "Proofs.CopyRISCV64Locality",
+    "Proofs.CopyRISCV64Path",
+    "Proofs.CopyRISCV64Reference",
+    "Proofs.CopyRISCV64Registers",
+    "Proofs.CopyRISCV64Transfer",
+    "Proofs.CopyX86_64Steps",
+    "Proofs.RISCV64LinuxRAM",
+    "Proofs.VarintLengthARM64",
+    "Proofs.VarintLengthARM64Concurrency",
+    "Proofs.VarintLengthRISCV64Concurrency",
+    "Proofs.VarintLengthRISCV64Fetch",
+    "Proofs.VarintLengthX86_64",
+    "Proofs.VarintPutX86_64Concurrency",
+    "Proofs.ZeroRISCV64Memory",
+)
+EXPECTED_IMPORT_AUDIT = r"""
+import Lean
+
+open Lean
+
+def main (args : List String) : IO Unit := do
+  initSearchPath (← findSysroot)
+  let roots := args.toArray.map fun module => { module := module.toName }
+  let env ← importModules roots {} (loadExts := false)
+  for module in env.header.moduleNames do
+    if module.toString.startsWith "Proofs.ByteEquality" then
+      throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
+  IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
+"""
+
+def output(command, **kwargs):
+    return subprocess.check_output(command, text=True, **kwargs).strip()
+
+
+def run(command, **kwargs):
+    subprocess.run(command, check=True, **kwargs)
+
+
+def validate(args):
+    for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
+        SHARED["check_revision"](repo, revision)
+        if SHARED["git"](repo, "status", "--porcelain", "--untracked-files=all"):
+            raise SystemExit(f"{repo}: expected clean checkout")
+    if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+        raise SystemExit("expected checkout must be separate")
+    if args.commit == args.revision:
+        raise SystemExit("expected and candidate revisions must differ")
+    if Path(__file__).resolve() != args.trusted / HERE / "check.py":
+        raise SystemExit("run this verifier from the pinned expected checkout")
+    fixed = [".gitmodules", "lean", "lean-toolchain", "lakefile.toml", "lake-manifest.json",
+             "platform", "tests/runner", "tests/verification", "tests/verify",
+             "verification", "docs/models/byte-equality.md", "docs/reference/node.md", "asm",
+             ".github/workflows"]
+    providers = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
+    SHARED["unchanged"](args.candidate, args.revision, args.commit, fixed + providers)
+    parent = "7412477c8e3d5c964e71d8385229a9bdd0e508f8"
+    dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
+                        ":(exclude)lean/Reference/ByteEquality*.lean", ":(exclude)lean/Models/ByteEquality*.lean",
+                        ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
+    SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
+    for name in PROVIDERS:
+        source = f"lean/Proofs/{name}.lean"
+        if (args.trusted / source).exists():
+            pinned = SHARED["git"](args.trusted, "rev-parse", f"{args.revision}:{source}")
+            submitted = SHARED["git"](args.candidate, "rev-parse", f"{args.commit}:{source}")
+            if pinned != submitted:
+                raise SystemExit(f"{source}: differing inert source in reviewed tree")
+    if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
+        raise SystemExit("unexpected toolchain registration")
+
+
+def check(args, root):
+    validate(args)
+    lean = Path(shutil.which("lean")).resolve()
+    if not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,"):
+        raise SystemExit("unexpected Lean binary")
+    run(["lake", "build", *BASELINE], cwd=args.trusted)
+    baseline_path = output(["lake", "env", "printenv", "LEAN_PATH"], cwd=args.trusted)
+    project_artifacts = args.trusted / ".lake/build/lib/lean"
+    image = output(args.docker + ["build", "--quiet", str(args.trusted / "platform/linux")]).splitlines()[-1]
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        raise SystemExit("unexpected artifact verifier image identity")
+    modules = root / "modules"
+    staged_source = root / "candidate"
+
+    def sandbox(lean_path, root_mode="ro", writable=None):
+        mounts = ["-w", str(root), "-v", f"{root}:{root}:{root_mode}",
+                  "-v", f"{args.trusted}:{args.trusted}:ro",
+                  "-v", f"{lean.parent.parent}:{lean.parent.parent}:ro"]
+        if writable is not None:
+            mounts += ["-v", f"{writable}:{writable}:rw"]
+        return args.docker + [
+            "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=1777",
+            "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            *mounts, image, "env", f"LEAN_PATH={lean_path}", f"PATH={lean.parent}:/usr/bin:/bin",
+        ]
+
+    # Lean resolves module prefixes through the first matching project directory.
+    # Populate that directory with the reviewed prerequisites before the overlay.
+    for area in ("Reference", "Models", "Requirements", "Proofs", "EthLib"):
+        source = project_artifacts / area
+        if source.is_dir():
+            shutil.copytree(source, modules / area, ignore=shutil.ignore_patterns("ByteEquality*"))
+        else:
+            (modules / area).mkdir(parents=True, exist_ok=True)
+    module_path = f"{modules}:{baseline_path}"
+    compiler = sandbox(module_path, "rw") + [str(lean), "--tstack=400000", "-DwarningAsError=true"]
+
+    source_root = args.trusted / "lean"
+
+    upstream = args.trusted / "verification/mplex-header/lean/Imports/EthLib/Base/Bytes.lean"
+    alias = args.trusted / "verification/noise-nonce/lean/Compat/EthLibNoise.lean"
+    for source, digest in (
+        (upstream, "2dfdb04016ba5e7516e3740e99ff9f2238c572e3df3896c851376bf35481984b"),
+        (alias, "9b614d6aca4165855d62b7941566459a8ebb96f91949b9b5860db585f7d8a518"),
+    ):
+        if sha256(source.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f"changed pinned reference input: {source}")
+    header = upstream.read_bytes()
+    if not re.match(rb"module\r?\n", header) or re.search(
+        rb"^\s*(?:public |private )?import ", header, re.M
+    ):
+        raise SystemExit("unexpected EthLib.Base.Bytes import header")
+    compatibility = modules / "Compat/EthLibNoise.olean"
+    compatibility.parent.mkdir(parents=True)
+    run(compiler + [f"--root={alias.parents[1]}", "-o", str(compatibility), str(alias)])
+    setup = root / "EthLib.Base.Bytes.setup.json"
+    setup.write_text(json.dumps({
+        "name": "EthLib.Base.Bytes", "isModule": True, "importArts": {}, "dynlibs": [],
+        "plugins": [], "options": {}, "imports": [
+            {"module": name, "importAll": False, "isExported": True, "isMeta": False}
+            for name in ("Init", "Compat.EthLibNoise")
+        ],
+    }, sort_keys=True) + "\n")
+    artifact = modules / "EthLib/Base/Bytes.olean"
+    artifact.parent.mkdir(parents=True, exist_ok=True)
+    run(compiler + [f"--root={upstream.parents[2]}", f"--setup={setup}",
+                    "-o", str(artifact), str(upstream)])
+    print("ETHLIB SOURCE PASS 1db5572e8a2fe0b0404741f619511cb9f2a496ef EthLib.Base.Bytes", flush=True)
+
+    def compile_reviewed(module):
+        run(compiler + [f"--root={source_root}", "-o", str(modules / f"{module}.olean"),
+                        str(source_root / f"{module}.lean")])
+
+    for module in EXPECTED_MODULES:
+        compile_reviewed(module)
+    expected_roots = [module.replace("/", ".") for module in EXPECTED_MODULES]
+    audit = [str(lean), "--tstack=400000"]
+    reviewed = sandbox(module_path) + audit
+    export_source = args.trusted / HERE / "ExportImage.lean"
+    run(compiler + [f"--root={args.trusted / HERE}", "-o", str(modules / "ExportImage.olean"),
+                    str(export_source)])
+    expected_roots.append("ExportImage")
+    for name in PROVIDERS:
+        paths = [modules, *(Path(path) for path in baseline_path.split(os.pathsep))]
+        if any(list((path / "Proofs").glob(f"{name}.olean*")) for path in paths):
+            raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
+    import_audit = root / "CheckExpectedImports.lean"
+    import_audit.write_text(EXPECTED_IMPORT_AUDIT)
+    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    exported = output(reviewed + ["--run", str(export_source)])
+    args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
+    for filename in PROVIDERS:
+        candidate = staged_source / "Proofs" / f"{filename}.lean"
+        candidate.parent.mkdir(parents=True, exist_ok=True)
+        path = f"lean/Proofs/{filename}.lean"
+        candidate.write_bytes(subprocess.check_output(["git", "-C", str(args.candidate), "show",
+                                                      f"{args.commit}:{path}"]))
+        emitted = root / f"emitted-{filename}"
+        emitted.mkdir()
+        artifact = emitted / f"{filename}.olean"
+        run(sandbox(module_path, writable=emitted) + audit + [
+            "-DwarningAsError=true", f"--root={staged_source}", "-o", str(artifact), str(candidate),
+        ])
+        if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
+            raise SystemExit(f"unexpected candidate artifact from {filename}")
+        shutil.copyfile(artifact, modules / "Proofs" / artifact.name)
+    for isa in ARCHITECTURES:
+        filename = f"ByteEquality{isa}Equal"
+        prefix = f"Libp2p.ByteEquality.{isa}"
+        theorem = f"{prefix}.equal"
+        proof_module = f"Proofs.{filename}"
+        expected_module = f"Requirements.{filename}"
+        check = output(reviewed + [
+            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
+            proof_module, expected_module, theorem, f"{prefix}.requirements",
+        ])
+        print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
+        run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
+                        proof_module, theorem])
+    print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--trusted", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--export", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--docker", nargs="+", default=["docker"])
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="byte-equality-") as tmp:
+        check(args, Path(tmp))
+
+
+if __name__ == "__main__":
+    main()
