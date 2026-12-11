@@ -287,6 +287,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
     seen_args_guard_pin = "c99acfe35c5ceaf9caf11e50a501c33e47e2a614"
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
+    mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -302,6 +303,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "StreamHandle" and (repo / "lean/Reference/QRoom.lean").is_file():
             relocated = "verification/stream-handle/check-linked.py"
             unchanged(repo, "feccaf97c75f3c16194b283ab022078dcf49c024", revision, [relocated])
+        elif (repo / "lean/Reference/McArgs.lean").is_file() and leaf in ("Handle", "ByteComparison", "PeerAt", "TopicAt"):
+            relocated = {
+                "Handle": "tests/verify/handle_linked_image.py",
+                "ByteComparison": "tests/verify/handle_linked_image.py",
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+            }[leaf]
+            unchanged(repo, mc_args_link_pin, revision, [relocated])
         elif (repo / "lean/Reference/McArgs.lean").is_file() and leaf in ("SeenArgs", "Zero", "ByteEquality"):
             relocated = {
                 "SeenArgs": "verification/seen-args/check.py",
