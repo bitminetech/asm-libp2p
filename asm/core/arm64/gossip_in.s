@@ -13,7 +13,7 @@
  * /meshsub/1.1.0 to propose.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_up
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     str     xzr, [x19, #P_DW_HEAD]
     str     xzr, [x19, #P_DW_COUNT]
@@ -36,9 +36,9 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     add     x4, x4, #1
     bl      libp2p_stream_open
     cbz     x0, 9f
-    bl      libp2p_stream_index
+    STREAM_INDEX 96
     str     x0, [x19, #P_GS_OUT]
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gossip_peer_up
 
 /*
@@ -142,7 +142,7 @@ END_FUNCTION libp2p_gossip_out_ready
 LOCAL_FUNCTION libp2p_gossip_in_ready
     ENTER   32
     mov     x19, x0
-    bl      libp2p_stream_index
+    STREAM_INDEX 96
     mov     x20, x0
     ldr     x0, [x19, #S_PEER]
     PEER_AT 96

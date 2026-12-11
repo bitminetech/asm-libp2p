@@ -6,17 +6,30 @@
 
 /* ---------------------------------------------------------------- Stream slots */
 
-/* libp2p_stream_index(stream) -> its slot index. A leaf. */
+/* Invert the stream table geometry using the stream stride's modular reciprocal. */
 LOCAL_FUNCTION libp2p_stream_index
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    sub     ST_STREAM_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $S_SIZE, %ecx
-    div     %rcx
+    mov     (%rsi), %rax
+    sub     ST_STREAM_OFF(%rdi), %rax
+    movabs  $HANDLE_STREAM_SCALE, %rcx
+    imul    %rcx, %rax
+    shr     $5, %rax
+    mov     %eax, %eax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_stream_index
+
+/* Translate the existing caller's native address at the portable boundary. */
+.macro STREAM_INDEX slot
+    sub     %r15, %rdi
+    mov     %rdi, \slot(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_stream_index
+    mov     (\slot + 8)(%rsp), %rax
+.endm
 
 /* Resolve a well-formed stream index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_stream_at
@@ -105,7 +118,7 @@ LOCAL_FUNCTION libp2p_stream_new
     mov     %rax, S_NEXT(%r13)
     mov     %rax, X24(%rsp)
     mov     %r13, %rdi
-    call    libp2p_stream_index
+    STREAM_INDEX 32
     mov     %rax, X23(%rsp)
     mov     X24(%rsp), %rdi
     cmp     $NONE, %rdi
@@ -132,7 +145,7 @@ LOCAL_FUNCTION libp2p_stream_free
     call    libp2p_stream_conn
     mov     %rax, %rbp
     mov     %rbx, %rdi
-    call    libp2p_stream_index
+    STREAM_INDEX 32
     mov     %rax, %r12
     mov     S_NEXT(%rbx), %r13
     mov     S_PREV(%rbx), %rax

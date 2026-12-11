@@ -202,7 +202,7 @@ END_FUNCTION libp2p_yamux_feed
  * s1 conn, s2 type, s3 flags, s4 ID, s5 length, s6 stream.
  */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     addi    t0, s1, C_MX_HDR
     lbu     t1, 0(t0)
@@ -245,7 +245,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     li      t0, NONE
     beqz    s6, 3f
     mv      a0, s6
-    call    libp2p_stream_index
+    STREAM_INDEX FL
     mv      t0, a0
 3:  sd      t0, C_MX_STREAM(s1)
     li      t1, YT_DATA
@@ -267,7 +267,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     j       99f
 80: mv      a0, s1
     call    libp2p_mux_error
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_yamux_frame
 
 /*
@@ -387,7 +387,7 @@ END_FUNCTION libp2p_mplex_feed
  * s1 conn, s2 ID, s3 flag, s4 length, s5 stream.
  */
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     srli    s2, a1, 3
     andi    s3, a1, 7
@@ -428,7 +428,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     mv      s5, a0
     beqz    s5, 9f                          # no such stream: drop the data
     mv      a0, s5
-    call    libp2p_stream_index
+    STREAM_INDEX FL
     sd      a0, C_MX_STREAM(s1)
     li      t0, MP_MSG_INITIATOR
     bgeu    t0, s3, 9f
@@ -444,7 +444,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     j       99f
 80: mv      a0, s1
     call    libp2p_mux_error
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_mplex_frame
 
 /* ---------------------------------------------------------------- Frame output */

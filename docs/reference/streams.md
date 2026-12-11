@@ -61,27 +61,32 @@ Streams: open, read, write and close.
 
 ## Function `libp2p_stream_index`
 
-Gives the slot index of a stream.
+Gives the slot index of a stream record from its state-relative byte offset.
 
 ### Signature
 
 ```
-libp2p_stream_index(stream) -> index
+libp2p_stream_index(state, offset, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `state` | input | The well-formed portable State value |
+| `offset` | input | A little-endian u64 byte offset from the beginning of State |
+| `index` | output | A little-endian u64 stream slot index |
 
 ### Function does
 
-- Gives the index of the slot in the stream table.
+- Divides the difference between `offset` and the stream table start at State byte 1312 by the 368-byte stream stride. Writes all eight bytes of the index and returns status 0.
+- Accepts offsets of the form `start + 368 * index` for a slot less than the table count at State byte 1320. The complete table fits in State, starts at or beyond byte 2008, and has at most 1048576 records. The internal callers supply matching offsets by subtracting the State base from a live record address. Offsets outside this form are outside the input contract.
+- Requires an independently readable State and input word and a separate writable output word. All three pointers are 8-byte aligned, and their ranges fit the native address space. The execution reads only the State table start and the input word.
+- Allows a finite number of peer byte writes outside the code, State, argument words and active return data. The access addresses and instruction path depend only on public call placement.
 
 ### Function never
 
-- Makes an OS call.
+- Reads stream payload or generation, changes State or its input word, or calls the OS.
 
 ### Limits
 
@@ -91,8 +96,8 @@ libp2p_stream_index(stream) -> index
 
 - Role: L0.
 - Symbol: `libp2p_stream_index`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the index, not a status.
-- Argument order: `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Status uses the normal integer return register, and all three arguments are explicit pointers.
+- Argument order: `state`, `offset`, `index`.
 
 ## Function `libp2p_stream_at`
 

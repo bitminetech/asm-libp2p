@@ -184,7 +184,7 @@ END_FUNCTION libp2p_yamux_feed
  * rbx conn, rbp type, r12 flags, r13 ID, X23 length, X24 stream.
  */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     lea     C_MX_HDR(%rbx), %rax
     cmpb    $0, (%rax)
@@ -232,7 +232,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     test    %rax, %rax
     jz      3f
     mov     %rax, %rdi
-    call    libp2p_stream_index
+    STREAM_INDEX 32
     mov     %rax, C_MX_STREAM(%rbx)
 3:  cmp     $YT_DATA, %rbp
     jne     4f
@@ -259,7 +259,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     jmp     99f
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_yamux_frame
 
 /*
@@ -380,7 +380,7 @@ END_FUNCTION libp2p_mplex_feed
  * rbx conn, rbp ID, r12 flag, r13 length.
  */
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     shr     $3, %rbp
@@ -425,7 +425,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     test    %rax, %rax
     jz      9f                              /* no such stream: drop the data */
     mov     %rax, %rdi
-    call    libp2p_stream_index
+    STREAM_INDEX 32
     mov     %rax, C_MX_STREAM(%rbx)
     cmp     $MP_MSG_INITIATOR, %r12
     jbe     9f
@@ -441,7 +441,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     jmp     99f
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_mplex_frame
 
 /* ---------------------------------------------------------------- Frame output */
