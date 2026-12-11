@@ -192,7 +192,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "ByteEquality": "verification/byte-equality/check.py",
                 "Zero": "verification/zero/check.py",
             }[leaf]
-            unchanged(repo, "40add276b7de4c7b45dcd1cfcc8addac9ae0ef30", revision, [relocated])
+            room_archive = ("9e36b7393bed7a209ec2974104b9e68b1b4ad7f0"
+                            if leaf == "ByteEquality"
+                            else "40add276b7de4c7b45dcd1cfcc8addac9ae0ef30")
+            unchanged(repo, room_archive, revision, [relocated])
         elif leaf == "Zero" and (repo / "lean/Reference/ByteEquality.lean").is_file():
             # Zero excludes the separately pinned equality sources from both import closures.
             relocated = "verification/zero/check.py"
