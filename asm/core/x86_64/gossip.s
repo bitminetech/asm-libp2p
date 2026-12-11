@@ -101,7 +101,7 @@ END_FUNCTION libp2p_topic_find
 
 /* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
 LOCAL_FUNCTION libp2p_topic_get
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     call    libp2p_topic_find
@@ -124,7 +124,7 @@ LOCAL_FUNCTION libp2p_topic_get
     lea     T_NAME(%r13), %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     %rbx, %rdi
     mov     %rbp, %rsi
     call    libp2p_hash
@@ -132,7 +132,7 @@ LOCAL_FUNCTION libp2p_topic_get
     mov     %r13, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_topic_get
 
 /* libp2p_topic_tidy(topic): a topic nobody uses and without score parameters becomes free. A leaf. */
@@ -393,7 +393,7 @@ END_FUNCTION libp2p_seen_tail
  * rbx id, rbp n, r12 topic, r13 status, X23 head, X24 entry.
  */
 LOCAL_FUNCTION libp2p_seen_add
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -416,7 +416,7 @@ LOCAL_FUNCTION libp2p_seen_add
     lea     SN_ID(%rax), %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     X24(%rsp), %rax
     mov     SC_NOW(%r14), %rcx
     mov     %rcx, SN_TIME(%rax)
@@ -437,7 +437,7 @@ LOCAL_FUNCTION libp2p_seen_add
 2:  mov     %rax, ST_SEEN_HEAD(%r15)
     incq    ST_SEEN_USED(%r15)
     mov     X24(%rsp), %rax
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_seen_add
 
 /* libp2p_seen_args_keep(): rdi the seen index and rsi its slots, leaving rdx and rcx as they are. A leaf. */
@@ -549,7 +549,7 @@ END_FUNCTION libp2p_mc_drop_tail
  * rbx id, rbp n, r12 topic, r13 data, X23 length, X24 head, X25 entry.
  */
 LOCAL_FUNCTION libp2p_mc_put
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -574,7 +574,7 @@ LOCAL_FUNCTION libp2p_mc_put
     lea     MC_ID(%rax), %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     X25(%rsp), %rax
     mov     %r12, MC_TOPIC(%rax)
     mov     %r13, MC_DATA(%rax)
@@ -600,7 +600,7 @@ LOCAL_FUNCTION libp2p_mc_put
     xor     %eax, %eax
 2:  mov     %rax, ST_MC_HEAD(%r15)
     incq    ST_MC_USED(%r15)
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_mc_put
 
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. rbx heartbeats, rbp mcache_len. */
@@ -700,7 +700,7 @@ END_FUNCTION libp2p_pend_status
  * rbx peer index, rbp id, r12 n, r13 promise, X23 promises left.
  */
 LOCAL_FUNCTION libp2p_promise_add
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -721,8 +721,8 @@ LOCAL_FUNCTION libp2p_promise_add
     lea     PR_ID(%r13), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED 40
+9:  LEAVE   160
 END_FUNCTION libp2p_promise_add
 
 /* libp2p_promise_keep(id, n): the message came: every promise of it is kept. rbx id, rbp n, r12 promise, r13 left. */

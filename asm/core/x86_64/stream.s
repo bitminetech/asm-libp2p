@@ -242,7 +242,7 @@ END_FUNCTION libp2p_stream_failed
  * rbx stream, rbp src, r12 n, r13 the chunk (a state offset of its payload).
  */
 LOCAL_FUNCTION libp2p_stream_queue
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -261,7 +261,7 @@ LOCAL_FUNCTION libp2p_stream_queue
     lea     CH_DATA(%rax), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     S_Q_TAIL(%rbx), %rax
     cmp     $NONE, %rax
     jne     1f
@@ -271,7 +271,7 @@ LOCAL_FUNCTION libp2p_stream_queue
 2:  mov     %r13, S_Q_TAIL(%rbx)
     add     %r12, S_Q_BYTES(%rbx)
     mov     $1, %eax
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_queue
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
@@ -487,7 +487,7 @@ END_FUNCTION libp2p_stream_find_proto
  * rbx stream, rbp p, r12 n, r13 the action.
  */
 LOCAL_FUNCTION libp2p_stream_data
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -530,7 +530,7 @@ LOCAL_FUNCTION libp2p_stream_data
     lea     LIBP2P_ACT_SD_DATA(%r13), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     jmp     9f
 3:  cmp     $SK_GOSSIP_IN, %rax
     jne     9f
@@ -542,7 +542,7 @@ LOCAL_FUNCTION libp2p_stream_data
 8:  mov     %rbx, %rdi                      /* not multistream: reset the stream */
     mov     $LIBP2P_REASON_PROTOCOL, %esi
     call    libp2p_stream_abort
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
 
 /*
@@ -830,7 +830,7 @@ END_FUNCTION libp2p_stream_remote_fin
  * rbx event, rbp conn, r12 reason, r13 count, X23 the proposals.
  */
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     LIBP2P_EV_PEER(%rbx), %rdi
     call    libp2p_peer
@@ -852,7 +852,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     lea     (%r15,%rax), %rdi
     lea     LIBP2P_EV_OPEN_PROTOCOLS(%rbx), %rsi
     imul    $LIBP2P_PROTO_SIZE, %r13, %rdx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     %rbp, %rdi
     mov     $SK_APP, %esi
     mov     LIBP2P_EV_OPEN_TAG(%rbx), %rdx
@@ -869,7 +869,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     mov     LIBP2P_EV_OPEN_TAG(%rbx), %rcx
     mov     %rcx, LIBP2P_ACT_TAG(%rax)
     mov     %r12, LIBP2P_ACT_REASON(%rax)
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */

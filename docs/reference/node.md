@@ -513,45 +513,48 @@ libp2p_timers()
 
 ## Function `libp2p_copy`
 
-Copies n bytes.
+Copies bytes forward between bounded buffers.
 
 ### Signature
 
 ```
-libp2p_copy(dst, src, n) -> dst + n
+libp2p_copy(job, source, state) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n bytes |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `job` | input | 48 bytes, six little-endian u64 words |
+| `source` | input | `source_extent` readable bytes |
+| `state` | state | `state_extent` readable and writable bytes |
+
+The job words are mode, source extent, state extent, source offset, destination
+offset, and count, in that order.
 
 ### Caller must
 
-- Keep the regions apart, or `dst` below `src`.
+- Supply separate 8-byte-aligned buffers and establish the declared extents independently.
+- Use mode 0 to copy from source to state.
+- Use mode 1 to copy within state. Supply a separate valid empty source and set source extent to zero.
 
 ### Function does
 
-- Copies the bytes forward, from the first.
-
-### Function never
-
-- Writes more than `dst`.
-- Makes an OS call.
+- Check both ranges before accessing payload bytes. In mode 1, permit identical
+  offsets, a destination below the source, or disjoint ranges.
+- Copy count bytes and return `LIBP2P_OK`. A zero count accesses no payload bytes.
+- Return `LIBP2P_BUFFER_TOO_SMALL` for an out-of-bounds range and
+  `LIBP2P_INVALID_CONFIG` for an invalid mode, nonzero source extent in
+  mode 1, or unsupported overlap. On rejection it leaves all buffers intact.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_copy`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns `dst` + `n`, not a status.
-- Argument order: `dst`, `src`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `job`, `source`, `state`.
 
 ## Function `libp2p_zero`
 

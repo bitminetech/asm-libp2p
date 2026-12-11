@@ -164,7 +164,7 @@ END_FUNCTION libp2p_gossip_in_ready
  * s1 stream, s2 p, s3 bytes left, s4 RPC length, s5 got, s6 bytes, s7 block.
  */
 LOCAL_FUNCTION libp2p_gossip_rx
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -210,7 +210,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
     add     a0, a0, s5
     mv      a1, s2
     mv      a2, s6
-    call    libp2p_copy
+    COPY_PACKED FL
 4:  add     s2, s2, s6
     sub     s3, s3, s6
     add     s5, s5, s6
@@ -236,7 +236,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
 8:  mv      a0, s1
     li      a1, LIBP2P_REASON_PROTOCOL
     call    libp2p_stream_abort
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_gossip_rx
 
 /*
@@ -328,7 +328,7 @@ END_FUNCTION libp2p_field_bytes
 
 /* libp2p_peer_topic(peer index, topic, subscribed): PEER_TOPIC for the application. */
 LOCAL_FUNCTION libp2p_peer_topic
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -351,8 +351,8 @@ LOCAL_FUNCTION libp2p_peer_topic
     sd      a2, LIBP2P_ACT_PT_TOPIC_LEN(s4)
     addi    a0, s4, LIBP2P_ACT_PT_TOPIC
     addi    a1, s2, T_NAME
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED FL
+9:  LEAVE   160
 END_FUNCTION libp2p_peer_topic
 
 /*
@@ -477,7 +477,7 @@ END_FUNCTION libp2p_rpc_sub
  * s7 its length, s8 1 when a signing field is there.
  */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   16
+    ENTER   176
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -539,7 +539,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     add     a0, s9, a0
     mv      a1, s4
     mv      a2, s5
-    call    libp2p_copy
+    COPY_PACKED (FL + 16)
     sd      s1, PD_PEER(s6)
     sd      s3, PD_TOPIC(s6)
     sd      s5, PD_DATA_LEN(s6)
@@ -573,11 +573,11 @@ LOCAL_FUNCTION libp2p_rpc_msg
     sd      a2, LIBP2P_ACT_MSG_TOPIC_LEN(s7)
     addi    a0, s7, LIBP2P_ACT_MSG_TOPIC
     addi    a1, s2, T_NAME
-    call    libp2p_copy
+    COPY_PACKED (FL + 16)
     j       9f
 8:  mv      a0, s6
     call    libp2p_pend_free
-9:  LEAVE   16
+9:  LEAVE   176
 END_FUNCTION libp2p_rpc_msg
 
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
@@ -681,7 +681,7 @@ END_FUNCTION libp2p_ctl_extensions
  * topic flags.
  */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   48
+    ENTER   208
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -792,10 +792,10 @@ LOCAL_FUNCTION libp2p_rpc_partial
     addi    a0, s8, LIBP2P_ACT_PM_TOPIC
     mv      a1, s4
     mv      a2, s5
-    call    libp2p_copy
+    COPY_PACKED (FL + 48)
     li      s8, 1
 9:  mv      a0, s8
-    LEAVE   48
+    LEAVE   208
 END_FUNCTION libp2p_rpc_partial
 
 /* libp2p_backoff_secs(ms) -> whole seconds, rounded up. A leaf. */
@@ -1127,7 +1127,7 @@ END_FUNCTION libp2p_ctl_iwant
  * s8 entry.
  */
 LOCAL_FUNCTION libp2p_ctl_idontwant
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -1173,9 +1173,9 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
     addi    a0, s8, DW_ID
     mv      a1, a3
     mv      a2, a4
-    call    libp2p_copy
+    COPY_PACKED FL
     j       1b
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_ctl_idontwant
 
 /* ---------------------------------------------------------------- Mesh */
@@ -1511,7 +1511,7 @@ END_FUNCTION libp2p_on_unsubscribe
  * s6 list, s7 count, s8 i.
  */
 LOCAL_FUNCTION libp2p_on_publish
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     li      s5, 0
     addi    a0, s1, LIBP2P_EV_PUB_ID
@@ -1536,7 +1536,7 @@ LOCAL_FUNCTION libp2p_on_publish
     add     a1, a1, t0
     add     a0, s9, s4
     ld      a2, LIBP2P_EV_PUB_DATA_LEN(s1)
-    call    libp2p_copy
+    COPY_PACKED FL
     addi    a0, s1, LIBP2P_EV_PUB_ID
     ld      a1, LIBP2P_EV_PUB_ID_LEN(s1)
     mv      a2, s3
@@ -1607,9 +1607,9 @@ LOCAL_FUNCTION libp2p_on_publish
     sd      a2, LIBP2P_ACT_PUB_ID_LEN(s6)
     addi    a0, s6, LIBP2P_ACT_PUB_ID
     addi    a1, s1, LIBP2P_EV_PUB_ID
-    call    libp2p_copy
+    COPY_PACKED FL
     sd      s5, LIBP2P_ACT_PUB_PEERS(s6)
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_publish
 
 /*
@@ -1673,7 +1673,7 @@ END_FUNCTION libp2p_fanout_list
  * s1 event, s2 pending, s3 seen.
  */
 LOCAL_FUNCTION libp2p_on_message_id
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     ld      a0, LIBP2P_EV_HANDLE(s1)
     call    libp2p_pend
@@ -1686,7 +1686,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     sd      a2, PD_ID_LEN(s2)
     addi    a0, s2, PD_ID
     addi    a1, s1, LIBP2P_EV_MSG_ID
-    call    libp2p_copy
+    COPY_PACKED FL
     addi    a0, s2, PD_ID
     ld      a1, PD_ID_LEN(s2)
     call    libp2p_promise_keep
@@ -1721,7 +1721,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     mv      a0, s2
     li      a1, LIBP2P_MSG_NEW
     call    libp2p_pend_status
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_message_id
 
 /*
@@ -1871,7 +1871,7 @@ END_FUNCTION libp2p_on_app_score
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
 LOCAL_FUNCTION libp2p_on_topic_params
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     addi    a0, s1, LIBP2P_EV_TP_TOPIC
     ld      a1, LIBP2P_EV_TP_TOPIC_LEN(s1)
@@ -1881,11 +1881,11 @@ LOCAL_FUNCTION libp2p_on_topic_params
     addi    a0, s2, T_PARAMS
     addi    a1, s1, LIBP2P_EV_TP_PARAMS
     li      a2, LIBP2P_TP_SIZE
-    call    libp2p_copy
+    COPY_PACKED FL
     ld      t0, T_FLAGS(s2)
     ori     t0, t0, TF_PARAMS
     sd      t0, T_FLAGS(s2)
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_topic_params
 
 /* ---------------------------------------------------------------- Partial messages */
@@ -1971,7 +1971,7 @@ END_FUNCTION libp2p_sends_partial
  * s7 count, then the action, s8 entry.
  */
 LOCAL_FUNCTION libp2p_on_partial_peers
-    ENTER   0
+    ENTER   160
     mv      s1, a0
     li      s5, 0
     call    libp2p_score_all
@@ -2045,7 +2045,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     sd      s5, LIBP2P_ACT_PL_COUNT(s7)
     addi    a0, s7, LIBP2P_ACT_PL_TOPIC
     addi    a1, s1, LIBP2P_EV_PP_TOPIC
-    call    libp2p_copy
+    COPY_PACKED FL
     add     s8, s7, s6
     li      s6, 0
 6:  bgeu    s6, s5, 9f
@@ -2067,7 +2067,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     addi    s8, s8, 16
     addi    s6, s6, 1
     j       6b
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_partial_peers
 
 /*

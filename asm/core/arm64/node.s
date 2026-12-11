@@ -302,7 +302,7 @@ END_FUNCTION libp2p_state_size
 .set IN_BL, IN_KEY + 48
 .set IN_FRAME, IN_BL + 64
 FUNCTION libp2p_init
-    ENTER   0, IN_FRAME
+    ENTER   160, IN_FRAME
     mov     x19, x0
     mov     x20, x1
     mov     x27, x1
@@ -340,11 +340,11 @@ FUNCTION libp2p_init
     add     x0, x20, #ST_TABLES
     mov     x1, sp
     mov     x2, #(ST_TABLES_END - ST_TABLES)
-    bl      libp2p_copy
+    COPY_PACKED (96 + IN_FRAME)
     add     x0, x20, #ST_CONFIG
     mov     x1, x19
     mov     x2, #LIBP2P_CFG_FIXED
-    bl      libp2p_copy
+    COPY_PACKED (96 + IN_FRAME)
     ldr     x9, [x19, #LIBP2P_CFG_NOW]
     str     x9, [x20, #ST_NOW]
     ldr     x2, [x20, #ST_PROTO_COUNT]          /* the protocols */
@@ -354,7 +354,7 @@ FUNCTION libp2p_init
     add     x0, x20, x0
     ldr     x1, [x19, #LIBP2P_CFG_PROTOCOLS]
     add     x1, x19, x1
-    bl      libp2p_copy
+    COPY_PACKED (96 + IN_FRAME)
     mov     x9, #56                             /* DRBG key = SHA-256(entropy) */
     str     x9, [sp, #IN_BL]
     mov     x9, #LIBP2P_BL_FIXED
@@ -364,7 +364,7 @@ FUNCTION libp2p_init
     add     x0, sp, #(IN_BL + 24)
     add     x1, x19, #LIBP2P_CFG_ENTROPY
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED (96 + IN_FRAME)
     add     x0, sp, #IN_BL
     add     x1, x20, #ST_DRBG_KEY
     CALL_GLOBAL crypto_sha256
@@ -373,11 +373,11 @@ FUNCTION libp2p_init
     add     x0, x20, #ST_PRIVATE_KEY
     add     x1, x19, #LIBP2P_CFG_PRIVATE_KEY
     mov     x2, #32
-    bl      libp2p_copy
+    COPY_PACKED (96 + IN_FRAME)
     add     x0, x20, #ST_PUBLIC_KEY
     add     x1, sp, #IN_KEY
     mov     x2, x22
-    bl      libp2p_copy
+    COPY_PACKED (96 + IN_FRAME)
     str     x22, [x20, #ST_PUBLIC_LEN]
     add     x0, x20, #ST_PEER_ID
     ldr     x1, [x20, #ST_KEY_TYPE]
@@ -463,7 +463,7 @@ FUNCTION libp2p_init
     add     x1, x20, x1
     CALL_GLOBAL quic_init
 6:  mov     x0, #LIBP2P_OK
-99: LEAVE   0, IN_FRAME
+99: LEAVE   160, IN_FRAME
 END_FUNCTION libp2p_init
 
 /* ---------------------------------------------------------------- Event checks */

@@ -21,7 +21,7 @@
  * rbx config, rbp dst.
  */
 LOCAL_FUNCTION libp2p_quic_config
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rbp, %rdi
@@ -34,7 +34,7 @@ LOCAL_FUNCTION libp2p_quic_config
     lea     QUIC_CFG_KEY(%rbp), %rdi
     lea     LIBP2P_CFG_PRIVATE_KEY(%rbx), %rsi
     mov     $32, %edx
-    call    libp2p_copy
+    COPY_DIRECT 40, %rbp, %rbx, QUIC_CFG_SIZE, LIBP2P_CFG_FIXED
     mov     LIBP2P_CFG_MAX_CONNECTIONS(%rbx), %rax
     mov     %rax, QUIC_CFG_CONNS(%rbp)
     mov     LIBP2P_CFG_MAX_STREAMS(%rbx), %rax
@@ -62,7 +62,7 @@ LOCAL_FUNCTION libp2p_quic_config
     mov     %rax, QUIC_CFG_FLAGS(%rbp)
     mov     LIBP2P_CFG_QUIC_SENT(%rbx), %rax
     mov     %rax, QUIC_CFG_SENT(%rbp)
-    LEAVE   0
+    LEAVE   160
 END_FUNCTION libp2p_quic_config
 
 /*
@@ -72,7 +72,7 @@ END_FUNCTION libp2p_quic_config
  * rbx dst, rbp proto, r12 n. A ByteList of 24 + 128 bytes at 32(%rsp).
  */
 LOCAL_FUNCTION libp2p_peer_id_proto
-    ENTER   0, 160
+    ENTER   160, 160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -83,7 +83,7 @@ LOCAL_FUNCTION libp2p_peer_id_proto
     lea     2(%rbx), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
+    COPY_PACKED (40 + 160)
     lea     2(%r12), %rax
     jmp     9f
 1:  movq    $152, (32 + LIBP2P_BL_SIZE)(%rsp)
@@ -92,14 +92,14 @@ LOCAL_FUNCTION libp2p_peer_id_proto
     lea     (32 + LIBP2P_BL_FIXED)(%rsp), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    libp2p_copy
+    COPY_PACKED (40 + 160)
     movb    $0x12, (%rbx)
     movb    $0x20, 1(%rbx)
     lea     32(%rsp), %rdi
     lea     2(%rbx), %rsi
     CALL_GLOBAL crypto_sha256
     mov     $34, %eax
-9:  LEAVE   0, 160
+9:  LEAVE   160, 160
 END_FUNCTION libp2p_peer_id_proto
 
 /* ---------------------------------------------------------------- Events for asm-quic */
@@ -175,7 +175,7 @@ END_FUNCTION libp2p_qreset
  * rbx list, rbp first event, r12 bytes dropped, r13 bytes in the list.
  */
 LOCAL_FUNCTION libp2p_qev_drop
-    ENTER   0
+    ENTER   160
     mov     ST_QEV_OFF(%r15), %rbx
     add     %r15, %rbx
     lea     LIBP2P_BL_FIXED(%rbx), %rbp
@@ -193,8 +193,8 @@ LOCAL_FUNCTION libp2p_qev_drop
     mov     %rdx, LIBP2P_BL_COUNT(%rbx)
     mov     %rbp, %rdi
     lea     (%rbp,%r12), %rsi
-    call    libp2p_copy
-    LEAVE   0
+    COPY_PACKED 40
+    LEAVE   160
 END_FUNCTION libp2p_qev_drop
 
 /*
@@ -202,7 +202,7 @@ END_FUNCTION libp2p_qev_drop
  * asm-quic as a DATAGRAM event of the same fields.
  */
 LOCAL_FUNCTION libp2p_on_datagram
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     $QUIC_EVENT_DATAGRAM, %edi
     mov     LIBP2P_EV_SIZE(%rbx), %rsi
@@ -213,8 +213,8 @@ LOCAL_FUNCTION libp2p_on_datagram
     lea     16(%rbx), %rsi
     mov     LIBP2P_EV_SIZE(%rbx), %rdx
     sub     $16, %rdx
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED 40
+9:  LEAVE   160
 END_FUNCTION libp2p_on_datagram
 
 /* ---------------------------------------------------------------- Handles of asm-quic */
@@ -444,7 +444,7 @@ END_FUNCTION libp2p_quic_action
 
 /* libp2p_q_send(action): an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     $LIBP2P_ACTION_SEND_DATAGRAM, %edi
     mov     QUIC_ACT_SIZE(%rbx), %rsi
@@ -455,8 +455,8 @@ LOCAL_FUNCTION libp2p_q_send
     lea     16(%rbx), %rsi
     mov     QUIC_ACT_SIZE(%rbx), %rdx
     sub     $16, %rdx
-    call    libp2p_copy
-9:  LEAVE   0
+    COPY_PACKED 40
+9:  LEAVE   160
 END_FUNCTION libp2p_q_send
 
 /*
@@ -467,7 +467,7 @@ END_FUNCTION libp2p_q_send
  * rbx action, rbp conn.
  */
 LOCAL_FUNCTION libp2p_q_connected
-    ENTER   0
+    ENTER   160
     mov     %rdi, %rbx
     mov     QUIC_ACT_TAG(%rbx), %rdi
     test    %rdi, %rdi
@@ -489,7 +489,7 @@ LOCAL_FUNCTION libp2p_q_connected
     lea     C_ADDR(%rbp), %rdi
     lea     QUIC_ACT_C_ADDR(%rbx), %rsi
     mov     $LIBP2P_ADDR_SIZE, %edx
-    call    libp2p_copy
+    COPY_PACKED 40
     mov     QUIC_ACT_C_SOCKET(%rbx), %rax
     mov     %rax, C_QSOCK(%rbp)
 2:  mov     QUIC_ACT_CONN(%rbx), %rdi
@@ -505,7 +505,7 @@ LOCAL_FUNCTION libp2p_q_connected
     jmp     9f
 8:  mov     QUIC_ACT_CONN(%rbx), %rdi
     call    libp2p_qclose
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_q_connected
 
 /* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */
@@ -792,7 +792,7 @@ END_FUNCTION libp2p_quic_emit
  * rbx conn, rbp connections left, r12 stream index, r13 stream, X23 result.
  */
 LOCAL_FUNCTION libp2p_quic_gather
-    ENTER   0
+    ENTER   160
     TABLE   %rbx, ST_CONN_OFF
     mov     ST_CONN_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
@@ -817,7 +817,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     lea     QUIC_EV_DIAL_ADDR(%r12), %rdi
     lea     C_ADDR(%rbx), %rsi
     mov     $LIBP2P_ADDR_SIZE, %edx
-    call    libp2p_copy
+    COPY_PACKED 40
     lea     QUIC_EV_PEER(%r12), %rdi
     mov     $QUIC_PEER_MAX, %esi
     call    libp2p_zero
@@ -825,7 +825,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     mov     %rdx, QUIC_EV_PEER_LEN(%r12)
     lea     QUIC_EV_PEER(%r12), %rdi
     lea     C_EXP_ID(%rbx), %rsi
-    call    libp2p_copy
+    COPY_PACKED 40
     andq    $~CF_QDIAL, C_FLAGS(%rbx)
 2:  testq   $CF_NEED_CLOSE, C_FLAGS(%rbx)
     jz      3f
@@ -862,7 +862,7 @@ LOCAL_FUNCTION libp2p_quic_gather
 7:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_quic_gather
 
 /*

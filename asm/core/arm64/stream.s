@@ -248,7 +248,7 @@ END_FUNCTION libp2p_stream_failed
  * stream (one heap chunk), 0 when the heap has no block for them.
  */
 LOCAL_FUNCTION libp2p_stream_queue
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -267,7 +267,7 @@ LOCAL_FUNCTION libp2p_stream_queue
     add     x0, x23, #CH_DATA
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     ldr     x9, [x19, #S_Q_TAIL]
     cmn     x9, #1
     b.ne    1f
@@ -281,7 +281,7 @@ LOCAL_FUNCTION libp2p_stream_queue
     add     x9, x9, x21
     str     x9, [x19, #S_Q_BYTES]
     mov     x0, #1
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_queue
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
@@ -488,7 +488,7 @@ END_FUNCTION libp2p_stream_find_proto
  * STREAM_DATA for the application, RPCs for gossipsub.
  */
 LOCAL_FUNCTION libp2p_stream_data
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -530,7 +530,7 @@ LOCAL_FUNCTION libp2p_stream_data
     add     x0, x22, #LIBP2P_ACT_SD_DATA
     mov     x1, x20
     mov     x2, x21
-    bl      libp2p_copy
+    COPY_PACKED 96
     b       9f
 3:  cmp     x9, #SK_GOSSIP_IN
     b.ne    9f
@@ -542,7 +542,7 @@ LOCAL_FUNCTION libp2p_stream_data
 8:  mov     x0, x19                         /* not multistream: reset the stream */
     mov     x1, #LIBP2P_REASON_PROTOCOL
     bl      libp2p_stream_abort
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
 
 /*
@@ -827,7 +827,7 @@ END_FUNCTION libp2p_stream_remote_fin
  * not connected or no slot or heap block is free.
  */
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   0
+    ENTER   160
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_PEER]
     bl      libp2p_peer
@@ -851,7 +851,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     add     x1, x19, #LIBP2P_EV_OPEN_PROTOCOLS
     mov     x9, #LIBP2P_PROTO_SIZE
     mul     x2, x22, x9
-    bl      libp2p_copy
+    COPY_PACKED 96
     mov     x0, x20
     mov     x1, #SK_APP
     ldr     x2, [x19, #LIBP2P_EV_OPEN_TAG]
@@ -866,7 +866,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     ldr     x9, [x19, #LIBP2P_EV_OPEN_TAG]
     str     x9, [x0, #LIBP2P_ACT_TAG]
     str     x21, [x0, #LIBP2P_ACT_REASON]
-9:  LEAVE   0
+9:  LEAVE   160
 END_FUNCTION libp2p_on_open_stream
 
 /* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */
