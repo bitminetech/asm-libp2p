@@ -61,6 +61,13 @@ REGISTRATIONS = (
          "tests/verify/topic_at_linked_image.py", "verification/topic-at/ExportImage.lean",
          "verification/topic-at/check.py"), (),
     ),
+    (
+        "StreamAt", "de11aefccac70bc79fe74cb5e0135db024f43c8a",
+        "18730a6258dc154f6950eafee324e01b26c48de2", "TopicAt",
+        ("tests/runner/stream-at-vectors.sh", "tests/runner/stream-at.c",
+         "tests/verify/stream_at_linked_image.py", "verification/stream-at/ExportImage.lean",
+         "verification/stream-at/check.py"), (),
+    ),
 )
 
 
