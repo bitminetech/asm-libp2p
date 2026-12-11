@@ -482,9 +482,15 @@ LOCAL_FUNCTION libp2p_seen_add
     mv      a0, s1
     mv      a1, s2
     call    libp2p_hash
-    mv      a3, a0
+    sd      a0, (FL + 16)(sp)
+    addi    a0, s9, ST_SEEN_COUNT
+    addi    a1, sp, FL
     call    libp2p_seen_args_keep
+    ld      a0, FL(sp)
+    add     a0, s9, a0
+    ld      a1, (FL + 8)(sp)
     mv      a2, s5
+    ld      a3, (FL + 16)(sp)
     call    libp2p_idx_add
     ld      t0, ST_SEEN_HEAD(s9)
     addi    t0, t0, 1
@@ -499,13 +505,17 @@ LOCAL_FUNCTION libp2p_seen_add
     LEAVE   160
 END_FUNCTION libp2p_seen_add
 
-/* libp2p_seen_args_keep(): a0 the seen index and a1 its slots, leaving a2 and a3 as they are. A leaf. */
+/* libp2p_seen_args_keep(layout, result): aligned two-word buffers.
+   layout = {capacity, index offset}; result = {index offset, 2 * capacity}.
+   Returns status zero. */
 LOCAL_FUNCTION libp2p_seen_args_keep
     UNWIND_END_PROLOGUE
-    ld      a0, ST_SEEN_INDEX_OFF(s9)
-    add     a0, s9, a0
-    ld      a1, ST_SEEN_COUNT(s9)
-    slli    a1, a1, 1
+    ld      t0, 8(a0)
+    ld      t1, 0(a0)
+    add     t1, t1, t1
+    sd      t0, 0(a1)
+    sd      t1, 8(a1)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_seen_args_keep
 
