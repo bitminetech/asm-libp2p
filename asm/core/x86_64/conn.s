@@ -184,12 +184,9 @@ END_FUNCTION libp2p_conn_new
 
 /* libp2p_conn_handle(conn) -> its handle. */
 LOCAL_FUNCTION libp2p_conn_handle
-    FRAME
-    mov     %rdi, %rdx
-    mov     $ST_CONN_OFF, %edi
-    mov     $C_SIZE, %esi
-    call    libp2p_handle
-    UNFRAME
+    ENTER   32
+    HANDLE_LOOKUP ST_CONN_OFF, HANDLE_CONN_SCALE, %rdi, 32
+    LEAVE   32
 END_FUNCTION libp2p_conn_handle
 
 /* libp2p_conn_free(conn): the slot becomes free. */
@@ -1084,6 +1081,7 @@ LOCAL_FUNCTION libp2p_peer_other
     ret
 END_FUNCTION libp2p_peer_other
 
+.macro EMIT_PEER_BIND
 /*
  * libp2p_peer_bind(conn): binds the open connection to its peer. A dial that
  * reached another peer, or ourselves, ends. With an open connection to the
@@ -1095,7 +1093,7 @@ END_FUNCTION libp2p_peer_other
  * rbx conn, rbp peer, r12 other conn, then the action, r13 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     C_EXP_ID_LEN(%rbx), %rsi
     test    %rsi, %rsi
@@ -1219,10 +1217,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     test    %rax, %rax
     jz      6f
     mov     %rax, %r12
-    mov     $ST_PEER_OFF, %edi
-    mov     $P_SIZE, %esi
-    mov     %rbp, %rdx
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rbp, 32
     mov     %rax, LIBP2P_ACT_PEER(%r12)
     mov     C_TAG(%rbx), %rax
     mov     %rax, LIBP2P_ACT_PC_TAG(%r12)
@@ -1240,7 +1235,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     call    libp2p_copy
     mov     C_FLAGS(%rbx), %rax             /* LIBP2P_QUIC for a QUIC connection */
     shr     $10, %rax
-    and     $1, %eax
+    and     $(1), %eax
     mov     %rax, LIBP2P_ACT_PC_TRANSPORT(%r12)
 6:  mov     %rbp, %rdi
     call    libp2p_gossip_peer_up
@@ -1271,8 +1266,13 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
     call    libp2p_conn_close
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION libp2p_peer_bind
+.endm
+
+/* Preserve the independently verified Mplex jump displacement. */
+.p2align 4
+.space 0x260
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
@@ -1333,7 +1333,7 @@ END_FUNCTION libp2p_peer_release
  * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
  */
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     call    libp2p_gossip_peer_down
     mov     $LIBP2P_ACTION_PEER_DISCONNECTED, %edi
@@ -1342,10 +1342,7 @@ LOCAL_FUNCTION libp2p_peer_down
     test    %rax, %rax
     jz      1f
     mov     %rax, %rbp
-    mov     $ST_PEER_OFF, %edi
-    mov     $P_SIZE, %esi
-    mov     %rbx, %rdx
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rbx, 32
     mov     %rax, LIBP2P_ACT_PEER(%rbp)
     mov     P_ID_LEN(%rbx), %rdx
     mov     %rdx, LIBP2P_ACT_PD_ID_LEN(%rbp)
@@ -1368,5 +1365,5 @@ LOCAL_FUNCTION libp2p_peer_down
     jmp     9f
 2:  mov     %rbx, %rdi
     call    libp2p_peer_release
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_peer_down

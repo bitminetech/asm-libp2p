@@ -359,6 +359,13 @@
 .set PD_SEEN, 88                        /* the seen entry, once the ID came */
 .set PD_SIZE, 96
 
+/* For each table, stride * scale is 32 modulo 2^37. Handle formation
+ * extracts product bits 5 through 36 after multiplying a slot displacement. */
+.set HANDLE_CONN_SCALE, 0x1b1fb1fb2
+.set HANDLE_STREAM_SCALE, 0x1d37a6f4e
+.set HANDLE_PEER_SCALE, 0x3a6f4de9c
+.set HANDLE_PEND_SCALE, 0xaaaaaaab
+
 /* Pending states. */
 .set PDS_FREE, 0
 .set PDS_WAIT_ID, 1

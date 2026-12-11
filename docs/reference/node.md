@@ -1191,29 +1191,36 @@ libp2p_peer(handle) -> peer
 
 ## Function `libp2p_handle`
 
-Gives the handle of a slot.
+Packs the index and generation of an existing table slot.
 
 ### Signature
 
 ```
-libp2p_handle(table, stride, slot) -> handle
+libp2p_handle(state, input, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `table` | input | u64: the state field of the table offset |
-| `stride` | input | u64: bytes of a slot |
-| `slot` | input | a slot of the table |
+| `state` | input | Initialized node-state buffer with its allocation extent known to the caller |
+| `input` | input | Three little-endian u64 words containing the slot offset, table start offset, and table scale |
+| `out` | output | One little-endian u64 word receiving the handle |
+
+The buffers are disjoint and eight-byte aligned. Both offsets are relative to
+`state`. The caller supplies an existing slot at an exact stride boundary
+within the selected table. The table scales for connection, stream, peer, and
+pending slots are respectively `0x1b1fb1fb2`, `0x1d37a6f4e`, `0x3a6f4de9c`,
+and `0xaaaaaaab`.
 
 ### Function does
 
-- Gives the slot index in the low 32 bits and the generation of the slot in the high 32 bits.
+- Gives the slot index in the low 32 bits and the generation in the high 32 bits.
+- Returns `LIBP2P_OK`.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or changes the node state.
 
 ### Limits
 
@@ -1223,8 +1230,9 @@ libp2p_handle(table, stride, slot) -> handle
 
 - Role: L0.
 - Symbol: `libp2p_handle`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the handle, not a status.
-- Argument order: `table`, `stride`, `slot`.
+- Argument order: `state`, `input`, `out`.
+
+See the [verification model](../models/handle.md).
 
 ## Function `libp2p_alloc_slot`
 

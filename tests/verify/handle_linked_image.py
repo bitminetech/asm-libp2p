@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Compare linked Handle instructions and portable caller frames with the reviewed images."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+
+shared = runpy.run_path(str(Path(__file__).with_name("wake_at_linked_image.py")))
+ROOT, TARGETS = shared["ROOT"], shared["TARGETS"]
+linked_address = shared["linked_address"]
+text_bytes = shared["text_bytes"]
+disassembly = shared["disassembly"]
+LEAF = "libp2p_handle"
+
+X86 = (
+    (0, 3, "mov rcx, qword ptr [rsi]"),
+    (3, 3, "mov rax, rcx"),
+    (6, 4, "sub rax, qword ptr [rsi + 0x8]"),
+    (10, 5, "imul rax, qword ptr [rsi + 0x10]"),
+    (15, 4, "shr rax, 0x5"),
+    (19, 2, "mov eax, eax"),
+    (21, 3, "mov ecx, dword ptr [rdi + rcx]"),
+    (24, 4, "shl rcx, 0x20"),
+    (28, 3, "or rax, rcx"),
+    (31, 3, "mov qword ptr [rdx], rax"),
+    (34, 2, "xor eax, eax"),
+    (36, 1, "ret"),
+)
+
+# Shared saved-register sequences after the stack-allocation instruction,
+# except on x86 where the pushes precede it.
+SAVED = {
+    "x86_64": "53 55 4154 4155 4156 4157",
+    "arm64": "910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+    "riscv64": "e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+}
+# Each row fixes the call's offset from its owner, the allocation size and
+# encoding, the aligned descriptor offset, and the exact argument-setup and
+# result-load bytes. The 32-byte descriptor/result region begins after the
+# original locals and saved registers.
+CALLS = {
+    "x86_64": (
+        ("conn_handle", 65, 72, "4883ec48", 32,
+         "4889fa 4c29fa 4889542420 498b8710050000 4889442428 48b8b21ffbb101000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("peer_down", 96, 72, "4883ec48", 32,
+         "4889da 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("stream_handle", 65, 72, "4883ec48", 32,
+         "4889fa 4c29fa 4889542420 498b8720050000 4889442428 48b84e6f7ad301000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("stream_ms", 819, 72, "4883ec48", 32,
+         "4889d2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("pend_status", 94, 72, "4883ec48", 32,
+         "4889da 4c29fa 4889542420 498b8790050000 4889442428 48b8abaaaaaa00000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("peer_topic", 112, 72, "4883ec48", 32,
+         "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("rpc_msg", 442, 88, "4883ec58", 48,
+         "488b542408 4c29fa 4889542430 498b8790050000 4889442438 48b8abaaaaaa00000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
+        ("rpc_msg", 520, 88, "4883ec58", 48,
+         "4889c2 4c29fa 4889542430 498b8730050000 4889442438 48b89cdef4a603000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
+        ("rpc_partial", 467, 120, "4883ec78", 80,
+         "4889c2 4c29fa 4889542450 498b8730050000 4889442458 48b89cdef4a603000000 4889442460 4c89ff 488d742450 488d542468", "488b442468"),
+        ("on_partial_peers", 433, 72, "4883ec48", 32,
+         "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("emit_gossip", 732, 72, "4883ec48", 32,
+         "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+        ("peer_bind", 634, 72, "4883ec48", 32,
+         "4889ea 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
+    ),
+    "arm64": (
+        ("conn_handle", 72, 128, "a9b87bfd", 96,
+         "cb1b0003 f90033e3 f9428b63 f90037e3 d283f643 f2b63f63 f2c00023 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("peer_down", 100, 128, "a9b87bfd", 96,
+         "cb1b0263 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("stream_handle", 72, 128, "a9b87bfd", 96,
+         "cb1b0003 f90033e3 f9429363 f90037e3 d28de9c3 f2ba6f43 f2c00023 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("stream_ms", 656, 128, "a9b87bfd", 96,
+         "cb1b0043 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("pend_status", 96, 128, "a9b87bfd", 96,
+         "cb1b0263 f90033e3 f942cb63 f90037e3 d2955563 f2b55543 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("peer_topic", 120, 128, "a9b87bfd", 96,
+         "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("rpc_msg", 376, 144, "a9b77bfd", 112,
+         "cb1b0303 f9003be3 f942cb63 f9003fe3 d2955563 f2b55543 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
+        ("rpc_msg", 440, 144, "a9b77bfd", 112,
+         "cb1b0003 f9003be3 f9429b63 f9003fe3 d29bd383 f2b4de83 f2c00063 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
+        ("rpc_partial", 376, 176, "a9b57bfd", 144,
+         "cb1b0003 f9004be3 f9429b63 f9004fe3 d29bd383 f2b4de83 f2c00063 f90053e3 aa1b03e0 910243e1 9102a3e2", "f94057e0"),
+        ("on_partial_peers", 368, 128, "a9b87bfd", 96,
+         "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("emit_gossip", 600, 128, "a9b87bfd", 96,
+         "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+        ("peer_bind", 548, 128, "a9b87bfd", 96,
+         "cb1b0283 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
+    ),
+    "riscv64": (
+        ("conn_handle", 62, 144, "7175", 112,
+         "419502b3 f896 510cb283 fc96 000d92b7 fd928293 02b6 fb228293 e116 8566 188c 0130", "652a"),
+        ("peer_down", 82, 144, "7175", 112,
+         "419482b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
+        ("stream_handle", 62, 144, "7175", 112,
+         "419502b3 f896 520cb283 fc96 001d32b7 7a728293 02b2 f4e28293 e116 8566 188c 0130", "652a"),
+        ("stream_ms", 586, 144, "7175", 112,
+         "419602b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
+        ("pend_status", 80, 144, "7175", 112,
+         "419482b3 f896 590cb283 fc96 000ab2b7 aab28293 02b2 aab28293 e116 8566 188c 0130", "652a"),
+        ("peer_topic", 94, 144, "7175", 112,
+         "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
+        ("rpc_msg", 284, 160, "7135", 128,
+         "419b02b3 e116 590cb283 e516 000ab2b7 aab28293 02b2 aab28293 e916 8566 010c 0930", "656a"),
+        ("rpc_msg", 334, 160, "7135", 128,
+         "419502b3 e116 530cb283 e516 001d32b7 7a728293 02b6 e9c28293 e916 8566 010c 0930", "656a"),
+        ("rpc_partial", 288, 192, "7131", 160,
+         "419502b3 f116 530cb283 f516 001d32b7 7a728293 02b6 e9c28293 f916 8566 110c 1930", "756a"),
+        ("on_partial_peers", 320, 144, "7175", 112,
+         "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
+        ("emit_gossip", 518, 144, "7175", 112,
+         "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
+        ("peer_bind", 480, 144, "7175", 112,
+         "419902b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
+    ),
+}
+
+
+def check_callers(runner, target, isa, leaf, nm, listing):
+    positions = {entry[0]: i for i, entry in enumerate(listing)}
+    expected = {}
+    for owner, offset, frame, allocation, slot, setup, result in CALLS[isa]:
+        if target == "macos-x86_64" and owner == "peer_bind":
+            offset = 636
+        owner = "libp2p_" + owner
+        symbol = linked_address(runner, target, 1, nm, owner)
+        start = positions[symbol]
+        call = positions[symbol + offset]
+        save = SAVED[isa].split()
+        prologue = save + [allocation] if isa == "x86_64" else [allocation] + save
+        if slot % 8 != 0 or slot + 32 > frame:
+            raise ValueError(f"{owner}: descriptor and output are outside the aligned frame")
+        if [row[1] for row in listing[start:start + len(prologue)]] != prologue:
+            raise ValueError(f"{runner}: {owner} saved-register or stack allocation mismatch")
+        prefix = setup.split()
+        if [row[1] for row in listing[call - len(prefix):call]] != prefix:
+            raise ValueError(f"{runner}: {owner} Handle argument setup differs at +{offset}")
+        if listing[call + 1][1] != result:
+            raise ValueError(f"{runner}: {owner} Handle result load differs at +{offset}")
+        expected[symbol + offset] = {"caller": owner, "offset": offset, "frame": frame,
+                                     "descriptor_slot": slot, "output_slot": slot + 24}
+
+    linked = set()
+    for address, _, operation in listing:
+        branch = re.match(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)", operation)
+        if branch and int(branch[1], 16) == leaf:
+            linked.add(address)
+    if linked != expected.keys():
+        raise ValueError(f"{runner}: Handle call sites differ: {sorted(linked ^ expected.keys())}")
+    return list(expected.values())
+
+
+def check_x86(listing, leaf, size):
+    decoded = []
+    for address, raw, op in listing:
+        if not leaf <= address < leaf + size:
+            continue
+        decoded.append((address - leaf, len(raw) // 2, op))
+    if tuple(decoded) != X86:
+        raise ValueError(f"x86 Handle decode differs: {decoded}")
+    return len(decoded)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("target", choices=TARGETS)
+    parser.add_argument("--runner", type=Path)
+    parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--objdump", default="llvm-objdump")
+    parser.add_argument("--nm", default="llvm-nm")
+    options = parser.parse_args()
+    os_name, isa = options.target.split("-", 1)
+    runner = options.runner or ROOT / "build" / options.target / ("runner.exe" if os_name == "windows" else "runner")
+    model = json.loads(options.model.read_text())
+    if set(model) != {"arm64", "x86_64", "riscv64"}:
+        raise ValueError("expected three checked Handle instruction images")
+    expected = bytes(model[isa])
+    leaf = linked_address(runner, options.target, len(expected), options.nm, LEAF)
+    actual = text_bytes(runner, leaf, len(expected), options.objdump)
+    if expected != actual:
+        raise ValueError(f"{runner}: Handle image differs at {leaf:#x}")
+    listing = disassembly(runner, options.objdump, isa)
+    result = {
+        "target": options.target,
+        "entry": LEAF,
+        "address": leaf,
+        "image_bytes": len(actual),
+        "image_sha256": hashlib.sha256(actual).hexdigest(),
+        "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
+        "calls": check_callers(runner, options.target, isa, leaf, options.nm, listing),
+    }
+    if isa == "x86_64":
+        result["decoded_instructions"] = check_x86(listing, leaf, len(expected))
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

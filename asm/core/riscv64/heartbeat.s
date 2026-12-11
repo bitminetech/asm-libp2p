@@ -563,7 +563,7 @@ END_FUNCTION libp2p_fanout_maintain
  * the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_topic_at
     mv      s2, a0
@@ -701,14 +701,11 @@ LOCAL_FUNCTION libp2p_emit_gossip
     add     t0, s6, t0
     lwu     a0, 0(t0)
     call    libp2p_peer_at
-    mv      a2, a0
-    li      a0, ST_PEER_OFF
-    li      a1, P_SIZE
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 112
     slli    t0, s5, 3
     add     t0, s3, t0
     sd      a0, 0(t0)
     addi    s5, s5, 1
     j       8b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_emit_gossip

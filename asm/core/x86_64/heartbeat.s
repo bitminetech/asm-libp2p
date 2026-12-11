@@ -562,7 +562,7 @@ END_FUNCTION libp2p_fanout_maintain
  * X26 the first window then the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     call    libp2p_topic_at
     mov     %rax, %rbp
@@ -722,13 +722,10 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     X24(%rsp), %rcx
     movl    (%rcx,%rax,4), %edi
     call    libp2p_peer_at
-    mov     %rax, %rdx
-    mov     $ST_PEER_OFF, %edi
-    mov     $P_SIZE, %esi
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rax, 32
     mov     X23(%rsp), %rcx
     mov     %rax, (%r12,%rcx,8)
     incq    X23(%rsp)
     jmp     8b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_emit_gossip

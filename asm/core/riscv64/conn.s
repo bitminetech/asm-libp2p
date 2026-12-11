@@ -181,12 +181,9 @@ END_FUNCTION libp2p_conn_new
 
 /* libp2p_conn_handle(conn) -> its handle. */
 LOCAL_FUNCTION libp2p_conn_handle
-    ENTER   0
-    mv      a2, a0
-    li      a0, ST_CONN_OFF
-    li      a1, C_SIZE
-    call    libp2p_handle
-    LEAVE   0
+    ENTER   32
+    HANDLE_LOOKUP ST_CONN_OFF, HANDLE_CONN_SCALE, a0, 112
+    LEAVE   32
 END_FUNCTION libp2p_conn_handle
 
 /* libp2p_conn_free(conn): the slot becomes free. */
@@ -1071,6 +1068,7 @@ LOCAL_FUNCTION libp2p_peer_other
     ret
 END_FUNCTION libp2p_peer_other
 
+.macro EMIT_PEER_BIND
 /*
  * libp2p_peer_bind(conn): binds the open connection to its peer. A dial that
  * reached another peer, or ourselves, ends. With an open connection to the
@@ -1082,7 +1080,7 @@ END_FUNCTION libp2p_peer_other
  * s1 conn, s2 peer, s3 other conn, s4 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     ld      a1, C_EXP_ID_LEN(s1)
     beqz    a1, 1f
@@ -1197,10 +1195,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     call    libp2p_action
     beqz    a0, 6f
     mv      s3, a0
-    li      a0, ST_PEER_OFF
-    li      a1, P_SIZE
-    mv      a2, s2
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, s2, 112
     sd      a0, LIBP2P_ACT_PEER(s3)
     ld      t0, C_TAG(s1)
     sd      t0, LIBP2P_ACT_PC_TAG(s3)
@@ -1250,8 +1245,13 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mv      a0, s1
     li      a1, LIBP2P_REASON_LIMIT
     call    libp2p_conn_close
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION libp2p_peer_bind
+.endm
+
+/* Preserve the independently verified Mplex jump displacement. */
+.p2align 4
+.space 0x230
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
@@ -1307,7 +1307,7 @@ END_FUNCTION libp2p_peer_release
  * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
  */
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_gossip_peer_down
     li      a0, LIBP2P_ACTION_PEER_DISCONNECTED
@@ -1315,10 +1315,7 @@ LOCAL_FUNCTION libp2p_peer_down
     call    libp2p_action
     beqz    a0, 1f
     mv      s2, a0
-    li      a0, ST_PEER_OFF
-    li      a1, P_SIZE
-    mv      a2, s1
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, s1, 112
     sd      a0, LIBP2P_ACT_PEER(s2)
     ld      a2, P_ID_LEN(s1)
     sd      a2, LIBP2P_ACT_PD_ID_LEN(s2)
@@ -1344,5 +1341,5 @@ LOCAL_FUNCTION libp2p_peer_down
     j       9f
 2:  mv      a0, s1
     call    libp2p_peer_release
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_peer_down

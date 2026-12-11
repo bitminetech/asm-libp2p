@@ -674,7 +674,7 @@ END_FUNCTION libp2p_pend_free
 
 /* libp2p_pend_status(pending, status): MESSAGE_STATUS for the application. */
 LOCAL_FUNCTION libp2p_pend_status
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     $LIBP2P_ACTION_MESSAGE_STATUS, %edi
@@ -683,13 +683,10 @@ LOCAL_FUNCTION libp2p_pend_status
     test    %rax, %rax
     jz      9f
     mov     %rax, %r12
-    mov     $ST_PEND_OFF, %edi
-    mov     $PD_SIZE, %esi
-    mov     %rbx, %rdx
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, %rbx, 32
     mov     %rax, LIBP2P_ACT_HANDLE(%r12)
     mov     %rbp, LIBP2P_ACT_STATUS(%r12)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_pend_status
 
 /* ---------------------------------------------------------------- IWANT promises */

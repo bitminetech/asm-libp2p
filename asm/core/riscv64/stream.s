@@ -42,12 +42,9 @@ END_FUNCTION libp2p_stream_conn
 
 /* libp2p_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION libp2p_stream_handle
-    ENTER   0
-    mv      a2, a0
-    li      a0, ST_STREAM_OFF
-    li      a1, S_SIZE
-    call    libp2p_handle
-    LEAVE   0
+    ENTER   32
+    HANDLE_LOOKUP ST_STREAM_OFF, HANDLE_STREAM_SCALE, a0, 112
+    LEAVE   32
 END_FUNCTION libp2p_stream_handle
 
 /*
@@ -605,7 +602,7 @@ END_FUNCTION libp2p_stream_reset
  * s1 stream, s2 flags.
  */
 LOCAL_FUNCTION libp2p_stream_ms
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     ld      s2, S_FLAGS(s1)
     andi    t0, s2, SF_GOT_HEADER
@@ -750,9 +747,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     li      t2, P_SIZE
     mul     t0, t0, t2
     add     a2, t1, t0
-    li      a0, ST_PEER_OFF
-    li      a1, P_SIZE
-    call    libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a2, 112
     sd      a0, LIBP2P_ACT_SI_PEER(s4)
     sd      s3, LIBP2P_ACT_SI_PROTOCOL(s4)
     j       99f
@@ -766,7 +761,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mv      a0, s1
     li      a1, LIBP2P_REASON_PROTOCOL
     call    libp2p_stream_abort
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION libp2p_stream_ms
 
 /*

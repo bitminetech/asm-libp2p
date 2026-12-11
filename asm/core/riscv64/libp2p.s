@@ -521,22 +521,42 @@ LOCAL_FUNCTION libp2p_peer
 9:  LEAVE   48
 END_FUNCTION libp2p_peer
 
-/*
- * libp2p_handle(table field, stride, slot) -> the handle of a slot: its index,
- * and its generation in the high 32 bits. A leaf.
- */
+/* Build a handle from a checked input descriptor and borrowed state. */
 LOCAL_FUNCTION libp2p_handle
     UNWIND_END_PROLOGUE
-    add     a3, s9, a0
+    ld      a3, 0(a1)
+    ld      a4, 8(a1)
+    sub     a4, a3, a4
+    ld      a1, 16(a1)
+    mul     a4, a4, a1
+    slli    a4, a4, 27
+    srli    a4, a4, 32
+    add     a3, a0, a3
+    .option push
+    .option norvc
     ld      a3, 0(a3)
-    add     a3, s9, a3
-    sub     a3, a2, a3
-    divu    a3, a3, a1
-    lwu     a4, 0(a2)
-    slli    a4, a4, 32
-    or      a0, a3, a4
+    .option pop
+    slli    a3, a3, 32
+    or      a4, a4, a3
+    sd      a4, 0(a2)
+    li      a0, LIBP2P_OK
     ret
 END_FUNCTION libp2p_handle
+
+/* Build the portable descriptor in this caller's reserved local frame. */
+.macro HANDLE_LOOKUP field, scale, slot, off
+    sub     t0, \slot, s9
+    sd      t0, \off(sp)
+    ld      t0, \field(s9)
+    sd      t0, (\off + 8)(sp)
+    li      t0, \scale
+    sd      t0, (\off + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, \off
+    addi    a2, sp, (\off + 24)
+    call    libp2p_handle
+    ld      a0, (\off + 24)(sp)
+.endm
 
 /*
  * libp2p_alloc_slot(table field, count field, stride) -> a free slot, zeroed
@@ -614,3 +634,6 @@ LOCAL_FUNCTION libp2p_pb_size
 4:  li      a0, LIBP2P_PB_SIZE_OVERFLOW
     ret
 END_FUNCTION libp2p_pb_size
+
+EMIT_PEER_BIND
+.purgem EMIT_PEER_BIND

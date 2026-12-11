@@ -40,12 +40,9 @@ END_FUNCTION libp2p_stream_conn
 
 /* libp2p_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION libp2p_stream_handle
-    ENTER   0
-    mov     x2, x0
-    mov     x0, #ST_STREAM_OFF
-    mov     x1, #S_SIZE
-    bl      libp2p_handle
-    LEAVE   0
+    ENTER   32
+    HANDLE_LOOKUP ST_STREAM_OFF, HANDLE_STREAM_SCALE, x0, 96
+    LEAVE   32
 END_FUNCTION libp2p_stream_handle
 
 /*
@@ -615,7 +612,7 @@ END_FUNCTION libp2p_stream_reset
  * an application protocol is selected, anything else gets na.
  */
 LOCAL_FUNCTION libp2p_stream_ms
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     ldr     x20, [x19, #S_FLAGS]
     tst     x20, #SF_GOT_HEADER
@@ -761,9 +758,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     TABLE   x9, ST_PEER_OFF
     mov     x10, #P_SIZE
     madd    x2, x0, x10, x9
-    mov     x0, #ST_PEER_OFF
-    mov     x1, #P_SIZE
-    bl      libp2p_handle
+    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, x2, 96
     str     x0, [x22, #LIBP2P_ACT_SI_PEER]
     str     x21, [x22, #LIBP2P_ACT_SI_PROTOCOL]
     b       99f
@@ -777,7 +772,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     x0, x19
     mov     x1, #LIBP2P_REASON_PROTOCOL
     bl      libp2p_stream_abort
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION libp2p_stream_ms
 
 /*
