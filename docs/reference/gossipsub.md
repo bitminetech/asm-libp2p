@@ -842,17 +842,31 @@ libp2p_seen_expire()
 
 ## Function `libp2p_mc_args`
 
-Gives the hash index arguments of the message cache.
+Gives the portable hash index metadata of the message cache.
 
 ### Signature
 
 ```
-libp2p_mc_args() -> index, slots, entries, stride
+libp2p_mc_args(state, index_offset, slots, entries_offset, stride) -> status
 ```
+
+### Arguments
+
+- `state` points to initialized node state, aligned to 8 bytes. The complete message-cache entry and index parts fit in that state.
+- Each output points to a separate, writable 8-byte word aligned to 8 bytes. The output words are disjoint from state, code, and the callee stack.
+
+### Outputs
+
+- `index_offset` is the byte offset of the hash index from the start of state.
+- `slots` is the number of 4-byte index slots, twice the configured message-cache capacity.
+- `entries_offset` is the byte offset of the message-cache entries from the start of state.
+- `stride` is the configured entry width in bytes. It includes 80 fixed bytes and two bits per peer, rounded up to 8-byte words.
+- Status is zero on the initialized-state contract.
 
 ### Function does
 
-- Gives the index, its slots (twice the capacity), the entry table and the entry stride.
+- Reads the four message-cache layout words and leaves state bytes unchanged.
+- The original callers form native addresses from the offsets when accessing their respective index slots or message entries.
 
 ### Function never
 
@@ -866,7 +880,8 @@ libp2p_mc_args() -> index, slots, entries, stride
 
 - Role: L0.
 - Symbol: `libp2p_mc_args`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the values in x0 to x3 on ARM64, a0 to a3 on RISC-V, and rdi, rsi, rdx, rcx on x86-64: the arguments of `libp2p_idx_find`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `index_offset`, `slots`, `entries_offset`, `stride`.
 
 ## Function `libp2p_mc_find`
 
@@ -4381,9 +4396,9 @@ A peer joined or left a topic.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [equal](../../lean/Proofs/McArgsX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [equal](../../lean/Proofs/McArgsARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [equal](../../lean/Proofs/McArgsRISCV64Equal.lean) |
 
 ### `libp2p_mc_find`
 

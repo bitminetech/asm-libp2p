@@ -578,7 +578,7 @@ END_FUNCTION libp2p_fanout_maintain
  * count, x23 i, x24 list, x25 count, then the action, x26 partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   224
+    ENTER   256
     mov     x19, x0
     TOPIC_AT (96 + 32)
     mov     x20, x0
@@ -598,7 +598,14 @@ LOCAL_FUNCTION libp2p_emit_gossip
     MOV64   x9, (SC_IDS_SIZE / 16)
     cmp     x22, x9
     b.hs    4f
+    mov     x0, x27
+    add     x1, sp, #320
+    add     x2, sp, #328
+    add     x3, sp, #336
+    add     x4, sp, #344
     bl      libp2p_mc_args
+    ldp     x2, x3, [sp, #336]
+    add     x2, x27, x2
     madd    x0, x23, x3, x2
     ldr     x9, [x0, #MC_USED]
     cbz     x9, 3f
@@ -704,5 +711,5 @@ LOCAL_FUNCTION libp2p_emit_gossip
     str     x0, [x21, x23, lsl #3]
     add     x23, x23, #1
     b       8b
-9:  LEAVE   224
+9:  LEAVE   256
 END_FUNCTION libp2p_emit_gossip
