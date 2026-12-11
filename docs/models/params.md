@@ -1,0 +1,15 @@
+# Scoring parameter lookup
+
+`libp2p_params` reads an aligned topic index and returns a status of zero with an aligned little-endian output word. The word is the state-relative offset of the selected `TopicParams` record when the topic is used, the `TF_PARAMS` bit is set and scoring is enabled. Otherwise the word is zero. The six original scoring callers reconstruct a native address only for a nonzero result. [Function contract](../reference/scoring.md#function-libp2p_params)
+
+The independent reference pins the State, configuration, topic table and scoring record layouts at `7412477c8e3d5c964e71d8385229a9bdd0e508f8`. The public index is in the configured table of at most 4096 records. The State has an independently accessible extent that contains the header and entire table. Each record occupies 456 bytes. The two full-width topic guards are at bytes 0 and 8, the full-width scoring enable word is at State byte 920, and the parameter record occupies topic bytes 320 through 455. The specification checks alignment and the complete returned record's bounds. [State](../reference/node.md) · [Scoring](../reference/scoring.md) · [Natural-number reference](../../lean/Reference/Params.lean)
+
+| ISA | Retired instructions | Model, requirements and theorem |
+|---|---:|---|
+| ARM64 | 18 | [Model](../../lean/Models/ParamsARM64.lean), [requirements](../../lean/Requirements/ParamsARM64Equal.lean), [equal](../../lean/Proofs/ParamsARM64Equal.lean) |
+| x86-64 | 14 | [Model](../../lean/Models/ParamsX86_64.lean), [requirements](../../lean/Requirements/ParamsX86_64Equal.lean), [equal](../../lean/Proofs/ParamsX86_64Equal.lean) |
+| RV64 | 20 | [Model](../../lean/Models/ParamsRISCV64.lean), [requirements](../../lean/Requirements/ParamsRISCV64Equal.lean), [equal](../../lean/Proofs/ParamsRISCV64Equal.lean) |
+
+The guard values change neither the executed path nor any access address. The trace uses the public state and buffer addresses and the configured table position for the index. Only the output word changes. Permitted finite peer stores stay outside the code, state, buffers and return ranges. Architectural timing covers retire counts and addresses. The model abstracts caches, speculation and physical instruction latency. Linux RV64 requires mapped ordinary user RAM with M and Zca enabled and Zicfilp disabled. The x86-64 state uses canonical addresses and relies on the caller to establish the stated permissions. [Shared model pins](peer-at.md)
+
+The independent replay validates the expected closure, checks the declaration's allowed axioms and replays the proof in a fresh kernel. Each target receipt ties the leaf image and the original caller setup and result handling to the linked runner. Direct vectors exercise every guard combination, high bits of all three guard words, zero and last indices, displaced tables, status and memory canaries. [Verifier](../../verification/params/check.py) · [Linked checker](../../tests/verify/params_linked_image.py) · [Vectors](../../tests/runner/params.c) · [Target receipts](../../.github/workflows/params-equal.yml)

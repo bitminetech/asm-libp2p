@@ -20,26 +20,42 @@
 1001:
 .endm
 
-/* libp2p_params(topic index) -> the TopicParams of a topic with parameters, or 0. A leaf. */
+/* Resolve a topic index to a portable scoring-parameter offset or zero. */
 LOCAL_FUNCTION libp2p_params
     UNWIND_END_PROLOGUE
-    ld      a1, ST_TOPIC_OFF(s9)
-    add     a1, s9, a1
-    li      a2, T_SIZE
-    mul     a0, a0, a2
-    add     a1, a1, a0
-    ld      a2, T_USED(a1)
-    beqz    a2, 8f
-    ld      a2, T_FLAGS(a1)
-    andi    a2, a2, TF_PARAMS
-    beqz    a2, 8f
-    ld      a2, (ST_CONFIG + LIBP2P_CFG_SCORING)(s9)
-    beqz    a2, 8f
-    addi    a0, a1, T_PARAMS
-    ret
-8:  li      a0, 0
+    ld      a1, 0(a1)
+    ld      a3, ST_TOPIC_OFF(a0)
+    li      a4, T_SIZE
+    mul     a1, a1, a4
+    add     a1, a1, a3
+    add     a4, a0, a1
+    ld      a3, T_USED(a4)
+    sltu    a3, zero, a3
+    ld      a4, T_FLAGS(a4)
+    andi    a4, a4, TF_PARAMS
+    srli    a4, a4, 1
+    and     a3, a3, a4
+    ld      a4, (ST_CONFIG + LIBP2P_CFG_SCORING)(a0)
+    sltu    a4, zero, a4
+    and     a3, a3, a4
+    addi    a1, a1, T_PARAMS
+    mul     a1, a1, a3
+    sd      a1, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_params
+
+/* Use the caller’s frame, then reconstruct a native address only if present. */
+.macro TOPIC_PARAMS slot, absent
+    sd      a0, \slot(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 8)
+    call    libp2p_params
+    ld      a0, (\slot + 8)(sp)
+    beqz    a0, \absent
+    add     a0, s9, a0
+.endm
 
 /*
  * libp2p_score(peer) -> fa0 the score of gossipsub v1.1:
@@ -61,8 +77,7 @@ LOCAL_FUNCTION libp2p_score
     ld      s4, ST_TOPIC_COUNT(s9)
 1:  bgeu    s3, s4, 5f
     mv      a0, s3
-    call    libp2p_params
-    beqz    a0, 4f
+    TOPIC_PARAMS 144, 4f
     mv      s6, a0
     mv      a0, s2
     mv      a1, s3
@@ -209,8 +224,7 @@ LOCAL_FUNCTION libp2p_score_invalid
     mv      s1, a0
     mv      s2, a1
     mv      a0, a1
-    call    libp2p_params
-    beqz    a0, 9f
+    TOPIC_PARAMS 112, 9f
     mv      a0, s1
     mv      a1, s2
     PEER_TOPIC_AT 112
@@ -233,8 +247,7 @@ LOCAL_FUNCTION libp2p_score_delivery
     mv      s2, a1
     mv      s3, a2
     mv      a0, a1
-    call    libp2p_params
-    beqz    a0, 9f
+    TOPIC_PARAMS 112, 9f
     mv      s4, a0
     mv      a0, s1
     mv      a1, s2
@@ -312,7 +325,7 @@ END_FUNCTION libp2p_score_rejected
  * s1 peer index, s2 seen, s3 topic index.
  */
 LOCAL_FUNCTION libp2p_score_duplicate
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     lwu     s3, SN_TOPIC(s2)
@@ -336,8 +349,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
 2:  li      t1, SS_VALID
     bne     t0, t1, 3f
     mv      a0, s3
-    call    libp2p_params
-    beqz    a0, 9f
+    TOPIC_PARAMS 112, 9f
     ld      t0, SC_NOW(s10)
     ld      t1, SN_VALIDATED(s2)
     sub     t0, t0, t1
@@ -353,7 +365,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
     mv      a0, s1
     mv      a1, s3
     call    libp2p_score_invalid
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_duplicate
 
 /*
@@ -365,8 +377,7 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     mv      s1, a0
     mv      s2, a1
     mv      a0, a1
-    call    libp2p_params
-    beqz    a0, 9f
+    TOPIC_PARAMS 112, 9f
     mv      s3, a0
     mv      a0, s1
     mv      a1, s2
@@ -425,8 +436,7 @@ LOCAL_FUNCTION libp2p_score_decay
 2:  ld      t0, ST_TOPIC_COUNT(s9)
     bgeu    s3, t0, 3f
     mv      a0, s3
-    call    libp2p_params
-    beqz    a0, 21f
+    TOPIC_PARAMS 144, 21f
     mv      s4, a0
     mv      a0, s2
     mv      a1, s3
