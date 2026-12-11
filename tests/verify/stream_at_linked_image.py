@@ -43,7 +43,7 @@ FRAMES = {
 CALLERS = {
     "x86_64": {
         "libp2p_stream_new": (72, 32, "4883ec48", None, ((262, 0),)),
-        "libp2p_stream_free": (72, 32, "4883ec48", None, ((111, 0), (189, 0))),
+        "libp2p_stream_free": (72, 32, "4883ec48", None, ((169, 0), (247, 0))),
         "libp2p_mux_data": (72, 32, "4883ec48", None, ((88, 0),)),
         "libp2p_mux_end_frame": (72, 32, "4883ec48", None, ((69, 0),)),
         "libp2p_mux_find": (72, 32, "4883ec48", None, ((67, 0),)),
@@ -54,7 +54,7 @@ CALLERS = {
     },
     "arm64": {
         "libp2p_stream_new": (128, 96, "a9b87bfd", None, ((260, 0),)),
-        "libp2p_stream_free": (128, 96, "a9b87bfd", None, ((116, 0), (176, 0))),
+        "libp2p_stream_free": (128, 96, "a9b87bfd", None, ((144, 0), (204, 0))),
         "libp2p_mux_data": (128, 96, "a9b87bfd", None, ((92, 0),)),
         "libp2p_mux_end_frame": (128, 96, "a9b87bfd", None, ((76, 0),)),
         "libp2p_mux_find": (128, 96, "a9b87bfd", None, ((76, 0),)),
@@ -65,7 +65,7 @@ CALLERS = {
     },
     "riscv64": {
         "libp2p_stream_new": (144, 112, "7175", None, ((188, 0),)),
-        "libp2p_stream_free": (144, 112, "7175", None, ((84, 0), (122, 0))),
+        "libp2p_stream_free": (144, 112, "7175", None, ((100, 0), (138, 0))),
         "libp2p_mux_data": (144, 112, "7175", None, ((74, 0),)),
         "libp2p_mux_end_frame": (144, 112, "7175", None, ((56, 0),)),
         "libp2p_mux_find": (144, 112, "7175", None, ((56, 0),)),

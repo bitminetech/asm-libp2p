@@ -146,23 +146,27 @@ The leaf allocates zero private stack bytes. An x86-64 return consumes the exist
 
 ## Function `libp2p_stream_conn`
 
-Gives the connection slot of a stream.
+Gives the State-relative byte offset of the connection that owns a stream.
 
 ### Signature
 
 ```
-libp2p_stream_conn(stream) -> connection
+libp2p_stream_conn(state, stream_offset, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `state` | input | 8-byte-aligned initialized State extent |
+| `stream_offset` | input | 8-byte-aligned little-endian u64 offset to the start of a live [`Stream`](#type-stream) record |
+| `result` | output | 8-byte-aligned writable buffer for one little-endian u64 connection offset |
 
 ### Function does
 
-- Gives the slot of the connection the stream runs on.
+- Reads the stream record's owning connection index and the State's connection table start. Writes the connection table start plus 1680 times the index and returns status zero.
+- Requires both table starts to be eight-byte aligned and past the fixed State header. The full stream and connection tables must to fit without address wraparound in the independently readable State extent. The stream offset identifies a complete record within the configured stream count. Its owning connection index is below the configured connection count. These configured counts are bounded by 1048576 streams and 65536 connections.
+- Treats the stream offset and call addresses as public. State and the input word remain unchanged. The output word is disjoint from State, the input word, code and return storage. Concurrent accesses require disjoint memory and their own permissions.
 
 ### Function never
 
@@ -176,8 +180,8 @@ libp2p_stream_conn(stream) -> connection
 
 - Role: L0.
 - Symbol: `libp2p_stream_conn`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot, not a status.
-- Argument order: `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). Callers reconstruct a native connection address by adding the returned offset to their State address.
+- Argument order: `state`, `stream_offset`, `result`.
 
 ## Function `libp2p_stream_handle`
 

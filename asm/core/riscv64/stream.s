@@ -58,17 +58,32 @@ END_FUNCTION libp2p_stream_at
     add     a0, s9, a0
 .endm
 
-/* libp2p_stream_conn(stream) -> its connection slot. A leaf. */
+/* Resolve an initialized stream's owning connection to a State-relative offset. */
 LOCAL_FUNCTION libp2p_stream_conn
     UNWIND_END_PROLOGUE
-    ld      a1, S_CONN(a0)
-    ld      a2, ST_CONN_OFF(s9)
-    add     a2, s9, a2
+    ld      a1, 0(a1)
+    add     a1, a1, a0
+    ld      a1, S_CONN(a1)
+    ld      a0, ST_CONN_OFF(a0)
     li      a3, C_SIZE
-    mul     a0, a1, a3
-    add     a0, a0, a2
+    mul     a1, a1, a3
+    add     a1, a1, a0
+    sd      a1, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_stream_conn
+
+/* Marshal relative positions in the caller's aligned frame. */
+.macro STREAM_CONNECTION slot
+    sub     a0, a0, s9
+    sd      a0, \slot(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 8)
+    call    libp2p_stream_conn
+    ld      a0, (\slot + 8)(sp)
+    add     a0, s9, a0
+.endm
 
 /* Pack the handle for an existing State-relative stream record. */
 LOCAL_FUNCTION libp2p_stream_handle
@@ -176,7 +191,7 @@ END_FUNCTION libp2p_stream_new
 LOCAL_FUNCTION libp2p_stream_free
     ENTER   32
     mv      s1, a0
-    call    libp2p_stream_conn
+    STREAM_CONNECTION 112
     mv      s2, a0
     mv      a0, s1
     STREAM_INDEX FL
@@ -1065,7 +1080,7 @@ END_FUNCTION libp2p_observed
  * s7 protocol, s8 protocols left. Key at sp + FL, observed at sp + FL + 48.
  */
 LOCAL_FUNCTION libp2p_identify
-    ENTER   96, 80
+    ENTER   128, 80
     mv      s1, a0
     addi    a0, sp, FL
     ld      a1, ST_KEY_TYPE(s9)
@@ -1075,7 +1090,7 @@ LOCAL_FUNCTION libp2p_identify
     addi    t0, sp, FL
     sub     s3, a0, t0
     mv      a0, s1
-    call    libp2p_stream_conn
+    STREAM_CONNECTION 288
     ld      a3, C_FLAGS(a0)
     andi    a3, a3, CF_QUIC
     sd      a3, 192(sp)
@@ -1188,5 +1203,5 @@ LOCAL_FUNCTION libp2p_identify
 9:  ld      t0, S_FLAGS(s1)                 # then FIN
     ori     t0, t0, SF_FIN
     sd      t0, S_FLAGS(s1)
-    LEAVE   96, 80
+    LEAVE   128, 80
 END_FUNCTION libp2p_identify

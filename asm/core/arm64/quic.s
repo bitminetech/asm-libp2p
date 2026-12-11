@@ -570,7 +570,7 @@ END_FUNCTION libp2p_q_closed
  * x19 action, x20 stream, x21 the asm-quic stream.
  */
 LOCAL_FUNCTION libp2p_q_opened
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     ldr     x21, [x19, #QUIC_ACT_STREAM]
     ldr     x0, [x19, #QUIC_ACT_S_TAG]
@@ -580,7 +580,7 @@ LOCAL_FUNCTION libp2p_q_opened
     cbz     x20, 7f
     ldr     x9, [x20, #S_ID]
     cbnz    x9, 7f
-    bl      libp2p_stream_conn
+    STREAM_CONNECTION 96
     ldr     x9, [x0, #C_FLAGS]
     tst     x9, #CF_QUIC
     b.eq    7f
@@ -615,7 +615,7 @@ LOCAL_FUNCTION libp2p_q_opened
 7:  cbz     x21, 9f
     mov     x0, x21
     bl      libp2p_qreset
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_q_opened
 
 /* libp2p_q_data(action): bytes of an asm-quic stream go to its stream. */
