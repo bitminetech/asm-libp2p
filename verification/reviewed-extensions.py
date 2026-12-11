@@ -117,6 +117,13 @@ REGISTRATIONS = (
          "verification/stream-handle/ExportImage.lean", "verification/stream-handle/check.py",
          "verification/stream-handle/check-linked.py"), (),
     ),
+    (
+        "StreamConn", "ee3fd2dbf0de421ec29621f2f8158feae28a64dc",
+        "6b8287aade426d6e556c2b5f6808e7512f37fa13", "StreamHandle",
+        ("tests/runner/stream-conn-vectors.sh", "tests/runner/stream-conn.c",
+         "tests/verify/stream_conn_linked_image.py", "verification/stream-conn/ExportImage.lean",
+         "verification/stream-conn/check.py"), (),
+    ),
 )
 
 
@@ -133,7 +140,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf == "Handle" and (repo / "lean/Reference/StreamHandle.lean").is_file():
+        if leaf in ("StreamAt", "StreamIndex") and (repo / "lean/Reference/StreamConn.lean").is_file():
+            # StreamConn's completed lookup frees the temporary words before
+            # StreamAt and StreamIndex use them in stream_free. Pin each moved
+            # call at its new offset with the original operand bytes intact.
+            name = {"StreamAt": "stream_at", "StreamIndex": "stream_index"}[leaf]
+            relocated = f"tests/verify/{name}_linked_image.py"
+            unchanged(repo, "280705526189142f7c070eff1690be03e75f0861", revision, [relocated])
+        elif leaf == "Handle" and (repo / "lean/Reference/StreamHandle.lean").is_file():
             # StreamHandle delegates through its new small wrapper. Its caller
             # stream_ms also keeps the previously verified Handle descriptor.
             relocated = "tests/verify/handle_linked_image.py"
