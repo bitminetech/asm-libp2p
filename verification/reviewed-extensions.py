@@ -47,6 +47,13 @@ REGISTRATIONS = (
          "tests/verify/handle_linked_image.py", "verification/handle/ExportImage.lean",
          "verification/handle/check.py"), (),
     ),
+    (
+        "PeerAt", "c1b409c8412f3d366ab00c292d6e1e9830d16a90",
+        "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", "Handle",
+        ("tests/runner/peer-at-linux.sh", "tests/runner/peer-at.c",
+         "tests/verify/peer_at_linked_image.py", "verification/peer-at/ExportImage.lean",
+         "verification/peer-at/check.py"), (),
+    ),
 )
 
 
@@ -62,7 +69,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        unchanged(repo, checkpoint, revision, [*modules, *tools])
+        if leaf == "Handle" and (repo / "lean/Reference/PeerAt.lean").is_file():
+            # PeerAt enlarges five shared frames; the Handle argument and result
+            # bytes and every semantic source remain under the original pin.
+            relocated = "tests/verify/handle_linked_image.py"
+            unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
+            tools_at_checkpoint = [path for path in tools if path != relocated]
+        else:
+            tools_at_checkpoint = tools
+        unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
                 unchanged(repo, reviewed_builds[path], base, [path])
