@@ -91,6 +91,38 @@ theorem checkRoom {base : Val} {s : Cpu} {cmp jcc sub cmpCount jccCount next : S
     · rw [endPC, flipped]
       cases machineRoom (s.regs.get offset) s.regs.r10 s.regs.rax <;> rfl
 
+theorem readDestination {base : Val} {s : Cpu}
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0) :
+    ∃ t, Run base [0, 1, 2] s t ∧ t.rip = sitePC base 3 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = ((s.regs.set .r10 (s.mem.readSize .q (s.regs.rdi + 40))).set
+        .r11 (s.mem.readSize .q (s.regs.rdi + 32))).set .rax
+          (s.mem.readSize .q (s.regs.rdi + 16)) := by
+  obtain ⟨first, atOne, aLive, aMem, aRegs⟩ :=
+    descriptorStep (next := 1) .count (by rfl) image live pc
+  obtain ⟨second, atTwo, bLive, bMem, bRegs⟩ :=
+    descriptorStep (next := 2) .destination (by rfl) (aMem ▸ image) aLive atOne
+  obtain ⟨third, atThree, tLive, tMem, tRegs⟩ :=
+    descriptorStep (next := 3) .stateExtent (by rfl) ((bMem.trans aMem) ▸ image) bLive atTwo
+  refine ⟨_, first.trans (second.trans third), atThree, tLive, tMem.trans (bMem.trans aMem), ?_⟩
+  rw [tRegs, bRegs, aRegs, bMem, aMem]
+  rfl
+
+theorem readSource {base : Val} {s : Cpu}
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 8) :
+    ∃ t, Run base [8, 9, 10] s t ∧ t.rip = sitePC base 11 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = ((s.regs.set .r9 (s.mem.readSize .q (s.regs.rdi + 24))).set
+        .rax (s.mem.readSize .q (s.regs.rdi + 8))).set .rcx
+          (s.mem.readSize .q (s.regs.rdi + 0)) := by
+  obtain ⟨first, atNine, aLive, aMem, aRegs⟩ :=
+    descriptorStep (next := 9) .source (by rfl) image live pc
+  obtain ⟨second, atTen, bLive, bMem, bRegs⟩ :=
+    descriptorStep (next := 10) .sourceExtent (by rfl) (aMem ▸ image) aLive atNine
+  obtain ⟨third, atEleven, tLive, tMem, tRegs⟩ :=
+    descriptorStep (next := 11) .mode (by rfl) ((bMem.trans aMem) ▸ image) bLive atTen
+  refine ⟨_, first.trans (second.trans third), atEleven, tLive, tMem.trans (bMem.trans aMem), ?_⟩
+  rw [tRegs, bRegs, aRegs, bMem, aMem]
+  rfl
+
 theorem formAddresses {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 30) :
     ∃ t, Run base [30, 31] s t ∧ t.rip = sitePC base 32 ∧ t.ms = none ∧ t.mem = s.mem ∧
