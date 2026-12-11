@@ -48,14 +48,15 @@ theorem copyWord (base : Word) (s : State)
     t.mem = s.mem.write64 (s.readReg64 .x2) (s.mem.read64 (s.readReg64 .x1)) ∧
     t.pc = s.pc + 8 ∧ t.status = s.status ∧
     t.readReg64 .x1 = s.readReg64 .x1 + 8 ∧
-    t.readReg64 .x2 = s.readReg64 .x2 + 8 := by
+    t.readReg64 .x2 = s.readReg64 .x2 + 8 ∧
+    t.readReg64 .x3 = s.readReg64 .x3 := by
   let loaded := ((s.writeReg64 .x1 (s.readReg64 .x1 + 8)).writeReg64 .x4 (s.mem.read64 (s.readReg64 .x1))).advancePC
   have grant : loaded.mem.canWrite (loaded.readReg64 .x2) 8 = true := by
     change s.mem.canWrite (s.readReg64 .x2) 8 = true
     exact canWrite
   dsimp only
   rw [loadWord base s canRead]
-  change (_ : State).mem = _ ∧ _ ∧ _ ∧ _ ∧ _
+  change (_ : State).mem = _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _
   rw [storeWord base loaded grant]
   simp [loaded, State.advancePC, State.writeReg64, State.setMem, State.readReg64,
     RegFile.read, RegFile.write, BitVec.add_assoc]
@@ -68,14 +69,15 @@ theorem copyByte (base : Word) (s : State)
     t.mem = s.mem.write8 (s.readReg64 .x2) (s.mem.read8 (s.readReg64 .x1)) ∧
     t.pc = s.pc + 8 ∧ t.status = s.status ∧
     t.readReg64 .x1 = s.readReg64 .x1 + 1 ∧
-    t.readReg64 .x2 = s.readReg64 .x2 + 1 := by
+    t.readReg64 .x2 = s.readReg64 .x2 + 1 ∧
+    t.readReg64 .x3 = s.readReg64 .x3 := by
   let loaded := ((s.writeReg64 .x1 (s.readReg64 .x1 + 1)).writeReg64 .x4 ((s.mem.read8 (s.readReg64 .x1)).zeroExtend 64)).advancePC
   have grant : loaded.mem.canWrite (loaded.readReg64 .x2) 1 = true := by
     change s.mem.canWrite (s.readReg64 .x2) 1 = true
     exact canWrite
   dsimp only
   rw [loadByte base s canRead]
-  change (_ : State).mem = _ ∧ _ ∧ _ ∧ _ ∧ _
+  change (_ : State).mem = _ ∧ _ ∧ _ ∧ _ ∧ _ ∧ _
   rw [storeByte base loaded grant]
   simp [loaded, State.advancePC, State.writeReg64, State.setMem, State.readReg64,
     RegFile.read, RegFile.write, BitVec.add_assoc]

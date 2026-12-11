@@ -226,7 +226,7 @@ end Libp2p.Copy
 
 namespace Libp2p.Copy
 
-private theorem subtraction_nat (a b : Word) (ordered : b.toNat ≤ a.toNat) :
+theorem subtraction_nat (a b : Word) (ordered : b.toNat ≤ a.toNat) :
     (a - b).toNat = a.toNat - b.toNat := by
   have sum : a = BitVec.ofNat 64 (a.toNat - b.toNat) + b := by
     apply BitVec.eq_of_toNat_eq
