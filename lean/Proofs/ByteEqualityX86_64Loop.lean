@@ -94,11 +94,6 @@ theorem bytePass {base : Val} {s : Cpu} (acc : BitVec 8)
   · exact mem.trans (gMem.trans (fMem.trans (eMem.trans (dMem.trans (cMem.trans (bMem.trans aMem))))))
   · rw [regs, gRegs, fRegs, eRegs, dRegs, cRegs, bRegs, aRegs, bMem, aMem]
 
-def loopSites : List Site := [19, 20, 21, 22, 23, 24, 25, 26, 27]
-
-def byteAt (mem : Mem) (origin : Val) (i : Nat) : BitVec 8 :=
-  mem.read (origin + BitVec.ofNat 64 i)
-
 theorem repeatPass {base originL originR : Val} {s : Cpu} (start n : Nat)
     (image : ImageLoaded base s.mem) (live : s.ms = none)
     (entry : s.rip = sitePC base 19) (enough : n ≤ s.regs.r10.toNat)

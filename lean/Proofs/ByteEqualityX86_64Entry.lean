@@ -1,4 +1,5 @@
 import Proofs.ByteEqualityX86_64Steps
+import Models.ByteEqualityX86_64Contract
 
 namespace Libp2p.ByteEquality.X86_64
 

@@ -4,17 +4,6 @@ namespace Libp2p.ByteEquality.X86_64
 
 open X86
 
-def fixedData (job out stack : Val) (site : Site) : List Access :=
-  match site.val with
-  | 0 => [(false, job, 8)]
-  | 1 => [(false, job + 8#64, 8)]
-  | 5 => [(false, job + 32#64, 8)]
-  | 9 => [(false, job + 16#64, 8)]
-  | 10 => [(false, job + 24#64, 8)]
-  | 31 => [(true, out, 8)]
-  | 35 | 37 => [(false, stack, 8)]
-  | _ => []
-
 private theorem fixedAccess (s : Cpu) (site : Site) (noLeft : site ≠ 21) (noRight : site ≠ 22) :
     access (observe s instructions[site.val]!) =
       fixedData s.regs.rdi s.regs.rcx s.regs.rsp site := by

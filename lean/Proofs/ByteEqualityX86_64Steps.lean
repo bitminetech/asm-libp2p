@@ -30,13 +30,27 @@ theorem readLeft (s : Cpu) (live : s.ms = none) :
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.readMem,
     Cpu.setRip, Regs.get, Regs.set, Ea.addr, Ea.offset, Value.trunc, Size.mask, Value.writeView,
     Mem.readSize, Mem.readN, Value.zext]
-  bv_decide
+  have kernel : ∀ a : BitVec 8, a.setWidth 64 &&& 255#64 &&& 4294967295#64 = a.setWidth 64 := by
+    decide +kernel
+  exact kernel _
 
 private theorem narrow_xor (a b : BitVec 8) :
     a.setWidth 64 &&& 18446744073709551360#64 |||
       (((a.setWidth 64 &&& 255#64) ^^^ b.setWidth 64) &&& 255#64 &&& 255#64) =
       a.setWidth 64 ^^^ b.setWidth 64 := by
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i _
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_xor, BitVec.getLsbD_setWidth]
+  by_cases low : i < 8
+  · have masks : (255#64).getLsbD i = true ∧ (18446744073709551360#64).getLsbD i = false ∧
+        (4294967295#64).getLsbD i = true := by
+      have all : ∀ j : Fin 8, (255#64).getLsbD j.val = true ∧
+          (18446744073709551360#64).getLsbD j.val = false ∧ (4294967295#64).getLsbD j.val = true := by
+        decide +kernel
+      exact all ⟨i, low⟩
+    simp [low, masks.1, masks.2.1]
+  · simp [BitVec.getLsbD_of_ge a i (Nat.le_of_not_gt low),
+      BitVec.getLsbD_of_ge b i (Nat.le_of_not_gt low)]
 
 set_option linter.unusedSimpArgs false in
 theorem xorRight (s : Cpu) (live : s.ms = none) (left : s.regs.r9 = (s.mem.read s.regs.rsi).zeroExtend 64) :
@@ -52,7 +66,19 @@ theorem xorRight (s : Cpu) (live : s.ms = none) (left : s.regs.r9 = (s.mem.read 
 private theorem narrow_or (a b : BitVec 8) :
     ((a.setWidth 64 &&& 4294967295#64) ||| (b.setWidth 64 &&& 4294967295#64)) &&&
       4294967295#64 &&& 4294967295#64 = a.setWidth 64 ||| b.setWidth 64 := by
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i _
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_setWidth]
+  by_cases low : i < 8
+  · have masks : (255#64).getLsbD i = true ∧ (18446744073709551360#64).getLsbD i = false ∧
+        (4294967295#64).getLsbD i = true := by
+      have all : ∀ j : Fin 8, (255#64).getLsbD j.val = true ∧
+          (18446744073709551360#64).getLsbD j.val = false ∧ (4294967295#64).getLsbD j.val = true := by
+        decide +kernel
+      exact all ⟨i, low⟩
+    simp [low, masks.2.2]
+  · simp [BitVec.getLsbD_of_ge a i (Nat.le_of_not_gt low),
+      BitVec.getLsbD_of_ge b i (Nat.le_of_not_gt low)]
 
 set_option linter.unusedSimpArgs false in
 theorem accumulate (s : Cpu) (live : s.ms = none) (a b : BitVec 8)

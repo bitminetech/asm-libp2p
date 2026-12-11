@@ -4,29 +4,6 @@ namespace Libp2p.ByteEquality.X86_64
 
 open X86
 
-structure Descriptor where
-  leftExtent : Val
-  leftOffset : Val
-  rightExtent : Val
-  rightOffset : Val
-  count : Val
-  deriving DecidableEq
-
-def descriptor (s : Cpu) : Descriptor :=
-  let p := s.regs.rdi
-  ⟨s.mem.readSize .q p, s.mem.readSize .q (p + 8), s.mem.readSize .q (p + 16),
-   s.mem.readSize .q (p + 24), s.mem.readSize .q (p + 32)⟩
-
-def Descriptor.toJob (j : Descriptor) : Job :=
-  ⟨j.leftExtent.toNat, j.leftOffset.toNat, j.rightExtent.toNat, j.rightOffset.toNat, j.count.toNat⟩
-
-def setupSites (j : Descriptor) : List Site :=
-  [0, 1, 2, 3] ++ if j.leftExtent.toNat < j.leftOffset.toNat then [] else
-  [4, 5, 6, 7] ++ if (j.leftExtent - j.leftOffset).toNat < j.count.toNat then [] else
-  [8, 9, 10, 11, 12] ++ if j.rightExtent.toNat < j.rightOffset.toNat then [] else
-  [13, 14, 15] ++ if (j.rightExtent - j.rightOffset).toNat < j.count.toNat then [] else
-  [16, 17, 18]
-
 theorem valid_iff (j : Descriptor) : j.toJob.Valid ↔
     ¬ j.leftExtent.toNat < j.leftOffset.toNat ∧
     ¬ (j.leftExtent - j.leftOffset).toNat < j.count.toNat ∧

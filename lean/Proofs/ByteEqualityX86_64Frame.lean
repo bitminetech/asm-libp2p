@@ -6,12 +6,6 @@ namespace Libp2p.ByteEquality.X86_64
 open X86
 open Libp2p.VarintLength.X86_64 (ambient)
 
-def Saves (s t : Cpu) : Prop :=
-  t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
-  t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
-  t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
-  t.regs.rdi = s.regs.rdi ∧ t.regs.rcx = s.regs.rcx
-
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 4000000 in
 set_option linter.unusedSimpArgs false in

@@ -5,33 +5,6 @@ namespace Libp2p.ByteEquality.X86_64
 
 open X86 Discv5.Baseline
 
-def leftRegion (s : Cpu) : Region := ⟨s.regs.rsi, (descriptor s).leftExtent.toNat⟩
-def rightRegion (s : Cpu) : Region := ⟨s.regs.rdx, (descriptor s).rightExtent.toNat⟩
-
-def snapshot (mem : Mem) (span : Region) : ByteArray :=
-  ⟨Array.ofFn fun i : Fin span.size => UInt8.ofBitVec (byteAt mem span.base i.val)⟩
-
-theorem snapshot_size (mem : Mem) (span : Region) : (snapshot mem span).size = span.size := by
-  simp [snapshot, ByteArray.size]
-
-def outcome (s : Cpu) : Option Bool :=
-  evaluate (descriptor s).toJob (snapshot s.mem (leftRegion s)) (snapshot s.mem (rightRegion s))
-    (snapshot_size _ _) (snapshot_size _ _)
-
-def resultValue (same : Bool) : Val := if same then 1 else 0
-
-def resultMemory (s : Cpu) : Mem :=
-  match outcome s with
-  | none => s.mem
-  | some same => s.mem.writeSize .q s.regs.rcx (resultValue same)
-
-def expectedStatus (s : Cpu) : Val := if (outcome s).isSome then 0 else 1
-
-def callSites (j : Descriptor) : List Site :=
-  setupSites j ++ if j.toJob.Valid then
-    (List.replicate j.count.toNat loopSites).flatten ++ [19, 20, 28, 29, 30, 31, 32, 33, 34, 35]
-  else [36, 37]
-
 theorem snapshot_get (mem : Mem) (span : Discv5.Baseline.Region) (i : Nat) (h : i < span.size) :
     (snapshot mem span)[i]'(by rw [snapshot_size]; exact h) =
       UInt8.ofBitVec (byteAt mem span.base i) := by
@@ -74,14 +47,6 @@ theorem resultWord {s : Cpu} (good : (descriptor s).toJob.Valid) :
     change _ = UInt8.toBitVec (UInt8.ofBitVec (byteAt s.mem (s.regs.rdx) _))
     simp [byteAt, BitVec.ofNat_add, BitVec.add_assoc]
 
-def callData (s : Cpu) : List Access :=
-  let j := descriptor s
-  (setupSites j).flatMap (fixedData s.regs.rdi s.regs.rcx s.regs.rsp) ++
-    if j.toJob.Valid then
-      loopData (s.regs.rsi + j.leftOffset) (s.regs.rdx + j.rightOffset) 0 j.count.toNat ++
-        [(true, s.regs.rcx, 8), (false, s.regs.rsp, 8)]
-    else [(false, s.regs.rsp, 8)]
-
 set_option maxHeartbeats 1600000 in
 theorem call {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0)
@@ -92,7 +57,7 @@ theorem call {base : Val} {s : Cpu}
     ∃ t, Run base (callSites (descriptor s)) s t ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
       t.mem = resultMemory s ∧ t.regs.rax = expectedStatus s ∧ t.regs.rsp = s.regs.rsp + 8 ∧
-      ((descriptor s).toJob.Valid → t.regs.r8 = 0#64 ∧ t.regs.r9 = 0#64) ∧
+      ((descriptor s).toJob.Valid → t.regs.r8 = 0#64 ∧ t.regs.r9 = 0#64 ∧ clearedFlags t.flags) ∧
       dataLog (callSites (descriptor s)) s = callData s := by
   let j := descriptor s
   obtain ⟨a, setup, aMem, aLive, aStack, aOut, aCheck⟩ := prepare image live pc reject
@@ -120,7 +85,7 @@ theorem call {base : Val} {s : Cpu}
     have geom : c.regs.rcx = s.regs.rcx ∧ c.regs.rsp = s.regs.rsp ∧ c.mem = s.mem :=
       ⟨(show c.regs = _ from exitRegs) ▸ bOut.trans aOut,
        (show c.regs = _ from exitRegs) ▸ bStack.trans aStack, exitMem.trans (bMem.trans aMem)⟩
-    obtain ⟨t, finish, ret, alive, mem, regs⟩ := successful d
+    obtain ⟨t, finish, ret, alive, mem, regs, flags⟩ := successful d
       (exitMem ▸ bMem ▸ aImage) exitLive cPC cAcc
       (geom.1.symm ▸ codeApart) (geom.2.1.symm ▸ geom.1.symm ▸ returnApart)
       (by rw [geom.2.2, geom.2.1]; exact returnCanonical)
@@ -135,7 +100,7 @@ theorem call {base : Val} {s : Cpu}
     · rw [regs]; exact congrArg (· + 8) geom.2.1
     · intro _
       rw [regs]
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, flags⟩
     · have setupData := setup.fixedData (setupFixed _)
       have loopDataExact := repeatData (originL := lhs) (originR := rhs) 0 j.count.toNat
         aImage aLive aPC (by rw [aCount]; exact Nat.le_refl _) (by simpa using aLeft)

@@ -36,7 +36,10 @@ theorem clearStep {i next : Site} {reg : GPR} {size : Nat} {base : Val} {s : Cpu
 
 private theorem narrow_isZero (a : BitVec 8) :
     (a.setWidth 64 &&& 4294967295#64 &&& 4294967295#64 &&& 4294967295#64 == 0#64) = decide (a = 0#8) := by
-  bv_decide
+  have kernel : ∀ p : BitVec 8,
+      (p.setWidth 64 &&& 4294967295#64 &&& 4294967295#64 &&& 4294967295#64 == 0#64) =
+        decide (p = 0#8) := by decide +kernel
+  exact kernel a
 
 set_option linter.unusedSimpArgs false in
 theorem testAcc (s : Cpu) (live : s.ms = none) (acc : BitVec 8)
@@ -84,14 +87,16 @@ theorem returnFetched {base : Val} {s : Cpu} (good : Bool)
     (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
     let site : Site := if good then 35 else 37
     ∃ t, Run base [site] s t ∧ t.rip = s.mem.readSize .q s.regs.rsp ∧
-      t.regs = { s.regs with rsp := s.regs.rsp + 8#64 } ∧ t.mem = s.mem ∧ t.ms = none := by
+      t.regs = { s.regs with rsp := s.regs.rsp + 8#64 } ∧ t.mem = s.mem ∧ t.ms = none ∧ t.flags = s.flags := by
   let site : Site := if good then 35 else 37
   have op : instructions[site.val]! = ⟨.ret, 1⟩ := by cases good <;> rfl
   have effect := Libp2p.VarintLength.X86_64.return_effect s live target
   refine ⟨_, single site image live entry, ?_⟩
   change (step instructions[site.val]! s).rip = _ ∧ _
   rw [op]
-  exact ⟨effect.1, effect.2.2.1, effect.2.1, effect.2.2.2⟩
+  refine ⟨effect.1, effect.2.2.1, effect.2.1, effect.2.2.2, ?_⟩
+  simp [step, Cpu.stopped, Op.lockIllegal, live, Cpu.setReg, Cpu.readMem, Regs.get, Regs.set,
+    target, Value.writeView]
 
 theorem rejected {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none)
@@ -108,19 +113,11 @@ theorem rejected {base : Val} {s : Cpu}
   have word : canonical (a.mem.readSize .q a.regs.rsp) = true := by
     rw [show a.mem = _ from mem, show a.regs = _ from regs]
     exact target
-  obtain ⟨t, ret, returned, finalRegs, finalMem, finalLive⟩ :=
+  obtain ⟨t, ret, returned, finalRegs, finalMem, finalLive, _⟩ :=
     returnFetched false (mem ▸ image) running atReturn word
   refine ⟨t, (single 36 image live entry).trans ret, ?_, ?_, finalMem.trans mem, finalLive⟩
   · rw [returned, show a.mem = _ from mem, show a.regs = _ from regs]
   · rw [finalRegs, show a.regs = _ from regs]
-
-def CodeApart (base out : Val) : Prop :=
-  ∀ i < image.length, ∀ j < 8,
-    base + BitVec.ofNat 64 i ≠ out + BitVec.ofNat 64 j
-
-def ReturnApart (stack out : Val) : Prop :=
-  ∀ i < 8, ∀ j < 8,
-    stack + BitVec.ofNat 64 i ≠ out + BitVec.ofNat 64 j
 
 theorem retainImage {base address : Val} {memory : Mem} (value : Val)
     (loaded : ImageLoaded base memory) (separate : CodeApart base address) :
@@ -147,7 +144,8 @@ theorem successful {base : Val} {s : Cpu} (acc : BitVec 8) (resident : ImageLoad
     ∃ t, Run base [28, 29, 30, 31, 32, 33, 34, 35] s t ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
       t.mem = s.mem.writeSize .q s.regs.rcx (if acc = 0#8 then 1 else 0) ∧
-      t.regs = { s.regs with rsp := s.regs.rsp + 8, rax := 0, r8 := 0, r9 := 0 } := by
+      t.regs = { s.regs with rsp := s.regs.rsp + 8, rax := 0, r8 := 0, r9 := 0 } ∧
+      clearedFlags t.flags := by
   obtain ⟨init, at29, live29, mem29, regs29, _⟩ :=
     clearStep (next := 29) .initResult rfl resident live pc
   generalize ha : step instructions[(28 : Site).val]! s = a at init at29 live29 mem29 regs29
@@ -189,9 +187,9 @@ theorem successful {base : Val} {s : Cpu} (acc : BitVec 8) (resident : ImageLoad
     clearStep (next := 34) .clearByte rfl (mem33 ▸ loaded) live33 at33
   generalize hg : step instructions[(33 : Site).val]! f = g at clrB at34 live34 mem34 regs34
   clear hg
-  obtain ⟨clrR, at35, live35, mem35, regs35, _⟩ :=
+  obtain ⟨clrR, at35, live35, mem35, regs35, flags35⟩ :=
     clearStep (next := 35) .clearResult rfl (mem34 ▸ mem33 ▸ loaded) live34 at34
-  generalize he : step instructions[(34 : Site).val]! g = e at clrR at35 live35 mem35 regs35
+  generalize he : step instructions[(34 : Site).val]! g = e at clrR at35 live35 mem35 regs35 flags35
   clear he
   change f.mem = d.mem at mem33
   change g.mem = f.mem at mem34
@@ -204,12 +202,15 @@ theorem successful {base : Val} {s : Cpu} (acc : BitVec 8) (resident : ImageLoad
       regs33, dRegs, cValues]
     exact returnWord _ returnApart
   have goodReturn : canonical (e.mem.readSize .q e.regs.rsp) = true := eWord ▸ returnCanonical
-  obtain ⟨t, ret, tRip, tRegs, tMem, tLive⟩ :=
+  obtain ⟨t, ret, tRip, tRegs, tMem, tLive, tFlags⟩ :=
     returnFetched true (s := e) (mem35 ▸ mem34 ▸ mem33 ▸ loaded) live35 at35 goodReturn
   refine ⟨t, init.trans (test.trans (result.trans (write.trans (clrA.trans (clrB.trans (clrR.trans ret)))))),
-    tRip.trans eWord, tLive, ?_, ?_⟩
+    tRip.trans eWord, tLive, ?_, ?_, ?_⟩
   · exact tMem.trans (mem35.trans (mem34.trans (mem33.trans stored)))
   · rw [tRegs, show e.regs = _ from regs35, regs34, regs33, dRegs, cValues]
     rfl
+
+  · rw [tFlags, flags35]
+    simp [clearedFlags, Flags.logic, Flags.fromResult, Value.msb, Value.parity8, Value.isZero, Value.trunc, Size.mask]
 
 end Libp2p.ByteEquality.X86_64

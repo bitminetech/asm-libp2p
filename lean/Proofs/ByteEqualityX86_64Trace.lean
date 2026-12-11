@@ -74,11 +74,6 @@ theorem Run.public {base : Val} {sites : List Site} {s t a b : Cpu}
             observe t inst :: logEvents rest (step inst t)
           rw [observationMatch s t inst (pc.trans pc'.symm) reads, ih tail' restData]
 
-def loopData (left right : Val) (start : Nat) : Nat → List Access
-  | 0 => []
-  | n + 1 => [(false, left + BitVec.ofNat 64 start, 1),
-      (false, right + BitVec.ofNat 64 start, 1)] ++ loopData left right (start + 1) n
-
 theorem iterationData {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none)
     (pc : s.rip = sitePC base 19) (done : canonical (sitePC base 28) = true) :
