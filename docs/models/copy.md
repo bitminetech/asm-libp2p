@@ -17,6 +17,16 @@ compressed instruction expansion for the exact linked bytes.
 [The image exporter](../../verification/copy/ExportImage.lean) supplies the
 bytes for [the linked runner check](../../verification/copy/check-linked.py).
 
+The three statements register all nine clauses of `Discv5.Baseline.Equal`.
+The [ARM64](../../lean/Requirements/CopyARM64Equal.lean),
+[x86-64](../../lean/Requirements/CopyX86_64Equal.lean), and
+[RISC-V](../../lean/Requirements/CopyRISCV64Equal.lean) requirements give
+the entry grants, reference result, and permitted finite disjoint RAM
+schedules. The [independent checker](../../verification/copy/check.py)
+compares each theorem to its statement from a separate immutable checkout,
+checks the permitted axioms, and replays it in a fresh kernel. Hosted receipts
+bind the exported bytes and ordinary scenario results to each final runner.
+
 ## Caller buffers
 
 Each architecture uses one local copy entry and three inline setup macros.

@@ -1,0 +1,159 @@
+name: copy equal
+
+on:
+  push:
+    branches: [fv/libp2p-copy-integrated]
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Reviewed immutable statement and model revision
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_COMMIT: ${{ inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+
+jobs:
+  theorem-and-images:
+    if: (inputs.expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
+    runs-on: ubuntu-24.04
+    outputs:
+      registered: ${{ steps.expected.outputs.registered }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed statement and verifier
+        id: expected
+        run: |
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
+          git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
+          if [[ -f "$RUNNER_TEMP/expected/verification/copy/check.py" ]]; then
+            git -C "$RUNNER_TEMP/expected" submodule update --init --depth 1
+            echo 'registered=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install pinned Lean and Lake
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Freshly check the theorems and export the three reviewed images
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          python3 -I "$RUNNER_TEMP/expected/verification/copy/check.py" \
+            --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
+            --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
+            --export "$RUNNER_TEMP/copy-model.json" | tee "$RUNNER_TEMP/copy-proofs.txt"
+      - name: Build and check Linux and Windows runner bytes and resolved callers
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          python3 -I "$RUNNER_TEMP/expected/verification/pb-varint/check-coff-unwind.py"
+          docker build -t copy-artifacts "$RUNNER_TEMP/expected/platform/linux"
+          docker run --rm -v "$PWD:/src" -w /src copy-artifacts platform/build-all.sh
+          for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do
+            docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
+              -v "$RUNNER_TEMP/copy-model.json:/model.json:ro" -w /src copy-artifacts \
+              python3 -I /expected/verification/copy/check-linked.py \
+                "$target" --build /src/build --model /model.json \
+              | tee "$RUNNER_TEMP/copy-$target-image.txt"
+          done
+      - name: Execute direct copy vectors for each ISA
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          docker run --rm --network none -v "$PWD:/src" -v "$RUNNER_TEMP/expected:/expected:ro" -w /src copy-artifacts \
+            /expected/verification/copy/vectors-linux.sh /expected/verification/copy/vectors.c | tee "$RUNNER_TEMP/copy-vectors.txt"
+          [[ $(grep -c '^Copy: 5523 vectors matched$' "$RUNNER_TEMP/copy-vectors.txt") -eq 3 ]]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: copy-review-evidence
+          path: ${{ runner.temp }}/copy-*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: copy-runners
+          path: |
+            build/linux-*/runner
+            build/windows-*/runner.exe
+            build/macos-arm64/
+            build/macos-x86_64/
+
+  target-receipt:
+    needs: theorem-and-images
+    if: needs.theorem-and-images.outputs.registered == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x86_64,   isa: x86_64,  theorem: X86_64,  runner: ubuntu-24.04 }
+          - { target: linux-arm64,    isa: arm64,   theorem: ARM64,   runner: ubuntu-24.04-arm }
+          - { target: linux-riscv64,  isa: riscv64,  theorem: RISCV64, runner: ubuntu-24.04-arm }
+          - { target: windows-x86_64, isa: x86_64,  theorem: X86_64,  runner: windows-2025 }
+          - { target: windows-arm64,  isa: arm64,   theorem: ARM64,   runner: windows-11-arm }
+          - { target: macos-x86_64,   isa: x86_64,  theorem: X86_64,  runner: macos-15-intel }
+          - { target: macos-arm64,    isa: arm64,   theorem: ARM64,   runner: macos-15 }
+    env:
+      TARGET: ${{ matrix.target }}
+      ISA: ${{ matrix.isa }}
+      THEOREM: ${{ matrix.theorem }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: runner.os == 'macOS'
+        with:
+          ref: ${{ env.EXPECTED_COMMIT }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: copy-runners
+          path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: copy-review-evidence
+          path: reviewed
+      - name: Install Linux RISC-V user emulator
+        if: matrix.target == 'linux-riscv64'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: Link and check the native macOS runner
+        if: runner.os == 'macOS'
+        run: |
+          set -o pipefail
+          platform/macos/link-runner.sh "$ISA" "$PWD/build/$TARGET"
+          python3 -I verification/copy/check-linked.py "$TARGET" \
+            --model reviewed/copy-model.json --objdump "$(xcrun --find llvm-objdump)" \
+            --nm "$(xcrun --find llvm-nm)" | tee "reviewed/copy-$TARGET-image.txt"
+      - name: Execute all ordinary scenarios using the checked runner
+        shell: bash
+        run: |
+          set -o pipefail
+          receipt="copy-$TARGET-equal.txt"
+          cat reviewed/copy-proofs.txt "reviewed/copy-$TARGET-image.txt" > "$receipt"
+          case "$TARGET" in
+            windows-*) exe="build/$TARGET/runner.exe"; cmd=("$exe"); expected_hash=$(sha256sum "$exe") ;;
+            linux-riscv64) exe="build/$TARGET/runner"; cmd=(qemu-riscv64 "$exe"); expected_hash=$(sha256sum "$exe") ;;
+            macos-*) exe="build/$TARGET/runner"; cmd=("$exe"); expected_hash=$(shasum -a 256 "$exe") ;;
+            *) exe="build/$TARGET/runner"; cmd=("$exe"); expected_hash=$(sha256sum "$exe") ;;
+          esac
+          chmod +x "$exe"
+          grep -q "\"runner_sha256\": \"${expected_hash%% *}\"" "reviewed/copy-$TARGET-image.txt"
+          "${cmd[@]}" | tee -a "$receipt"
+          grep -q '^26 scenarios, 0 failures' "$receipt"
+          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "Libp2p.Copy.$THEOREM.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: copy-${{ matrix.target }}-receipt
+          path: copy-${{ matrix.target }}-equal.txt

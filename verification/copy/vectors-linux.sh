@@ -16,7 +16,7 @@ for isa in x86_64 arm64 riscv64; do
         -Iplatform/linux -I"asm/core/$isa" -c "$out/copy-test.s" -o "$out/copy-test.o"
     # shellcheck disable=SC2086
     clang --target="$target" $flags -std=c11 -O2 -Wall -Wextra -Werror -static -fuse-ld=lld \
-        verification/copy/vectors.c "$out/copy-test.o" "$out/shell.o" \
+        "${1:-verification/copy/vectors.c}" "$out/copy-test.o" "$out/shell.o" \
         "$out"/crypto-*.o "$out/quic.o" -o "$out/copy-test"
     "$qemu" "$out/copy-test"
 done
