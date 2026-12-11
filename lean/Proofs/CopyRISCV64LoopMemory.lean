@@ -25,7 +25,9 @@ theorem wordTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
     (store : CodeAt mapping base 29 (wordLoaded mapping base src s))
     (write : OrdinaryWordWrite (staged base 29 (wordLoaded mapping base src s)) dst physical)
     (aligned : dst.toNat % 8 = 0) :
-    ∃ t, Run base [28, 29] s t ∧
+    ∃ t, t = put (patchWord (staged base 29 (wordLoaded mapping base src s)) physical
+        (extend_value false (mappedBytes mapping src 8))) .PC (sequentialTarget base 29) ∧
+      Run base [28, 29] s t ∧
       t.regs.get? .PC = some (sitePC base 30) ∧
       t.mem = (patchWord s physical (extend_value false (mappedBytes mapping src 8))).mem ∧
       (∀ q : GPR, q ≠ .value → q.get t = q.get s) := by
@@ -38,7 +40,7 @@ theorem wordTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
   have readDst : GPR.dest.get middle = some dst :=
     (linearState_getOther (by decide : GPR.dest ≠ GPR.value)).trans destination
   have fetchStore := wordStoreFetched store readDst linearState_get write aligned
-  refine ⟨_, .step fetchLoad (.single fetchStore), ?_, rfl, ?_⟩
+  refine ⟨_, rfl, .step fetchLoad (.single fetchStore), ?_, rfl, ?_⟩
   · rw [read_put]
     simp only [sitePC, sequentialTarget, BitVec.add_assoc]
     rfl
@@ -53,7 +55,9 @@ theorem byteTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
     (load : CodeAt mapping base 35 s) (read : PayloadRead mapping (staged base 35 s) src 1)
     (store : CodeAt mapping base 36 (byteLoaded mapping base src s))
     (write : OrdinaryByteWrite (staged base 36 (byteLoaded mapping base src s)) dst physical) :
-    ∃ t, Run base [35, 36] s t ∧
+    ∃ t, t = put (patchByte (staged base 36 (byteLoaded mapping base src s)) physical
+        ((extend_value true (mappedBytes mapping src 1)).truncate 8)) .PC (sequentialTarget base 36) ∧
+      Run base [35, 36] s t ∧
       t.regs.get? .PC = some (sitePC base 37) ∧
       t.mem = (patchByte s physical ((extend_value true (mappedBytes mapping src 1)).truncate 8)).mem ∧
       (∀ q : GPR, q ≠ .value → q.get t = q.get s) := by
@@ -66,7 +70,7 @@ theorem byteTransfer {mapping : LinuxMapping} {base src dst physical : Address} 
   have readDst : GPR.dest.get middle = some dst :=
     (linearState_getOther (by decide : GPR.dest ≠ GPR.value)).trans destination
   have fetchStore := byteStoreFetched store readDst linearState_get write
-  refine ⟨_, .step fetchLoad (.single fetchStore), ?_, rfl, ?_⟩
+  refine ⟨_, rfl, .step fetchLoad (.single fetchStore), ?_, rfl, ?_⟩
   · rw [read_put]
     simp only [sitePC, sequentialTarget, BitVec.add_assoc]
     rfl
