@@ -93,15 +93,27 @@ CONN_WRAPPER = {
 }
 
 
-def check_conn_wrapper(isa, address, positions, listing):
-    offset, frame, descriptor, before, after = CONN_WRAPPER[isa]
+STREAM_WRAPPER = {
+    "x86_64": (48, 56, 32,
+               "4883ec38 4889d1 4889f2 488b8720050000 4889442420 488b8728050000 "
+               "4889442428 48c744243070010000 488d742420", "4883c438 c3"),
+    "arm64": (40, 48, 16, "a9bd7bfd 910003fd aa0203e3 aa0103e2 f9429004 f9429405 "
+              "a90117e4 d2802e04 f90013e4 910043e1", "a8c37bfd d65f03c0"),
+    "riscv64": (28, 32, 0, "1101 ec06 86b2 862e 52053283 e016 52853283 e416 "
+                "17000293 e816 858a", "60e2 6105 8082"),
+}
+POINTER_WRAPPERS = {"Conn": CONN_WRAPPER, "Stream": STREAM_WRAPPER}
+
+
+def check_pointer_wrapper(owner, frame_data, address, positions, listing):
+    offset, frame, descriptor, before, after = frame_data
     start, call = positions[address], positions[address + offset]
     if [row[1] for row in listing[start:call]] != before.split():
-        raise ValueError("libp2p_conn explicit Slot arguments or private descriptor differ")
+        raise ValueError(f"{owner} explicit Slot arguments or private descriptor differ")
     suffix = after.split()
     if [row[1] for row in listing[call + 1:call + 1 + len(suffix)]] != suffix:
-        raise ValueError("libp2p_conn status return or epilogue differs")
-    return offset, {"caller": CALLERS[0], "offset": offset, "frame": frame,
+        raise ValueError(f"{owner} status return or epilogue differs")
+    return offset, {"caller": owner, "offset": offset, "frame": frame,
                     "descriptor_slot": descriptor, "passes_aligned_input_and_output": True}
 
 
@@ -111,8 +123,10 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     calls = {}
     for owner, table in zip(CALLERS, tables):
         address = linked_address(runner, target, 1, nm, owner)
-        if owner == CALLERS[0] and (ROOT / "lean/Reference/Conn.lean").is_file():
-            moved, record = check_conn_wrapper(isa, address, positions, listing)
+        wrapper = owner.removeprefix("libp2p_").capitalize()
+        if wrapper in POINTER_WRAPPERS and (ROOT / f"lean/Reference/{wrapper}.lean").is_file():
+            frame_data = POINTER_WRAPPERS[wrapper][isa]
+            moved, record = check_pointer_wrapper(owner, frame_data, address, positions, listing)
             calls[address + moved] = record
             continue
         start = positions[address]

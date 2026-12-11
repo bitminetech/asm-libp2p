@@ -45,6 +45,11 @@ CALLERS = {'arm64': {'libp2p_stream_free': (128, 96, 'a9b87bfd', (52,)),
              'libp2p_q_opened': (144, 112, '7175', (68,))}}
 
 
+# Stream's portable lookup adds instructions before this checked edge.
+# Both calls reuse the same aligned slots in disjoint periods.
+OPENED_AFTER_STREAM = {"arm64": 0x74, "x86_64": 0x82, "riscv64": 0x52}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
@@ -53,6 +58,8 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
+        if owner == "libp2p_q_opened" and (ROOT / "lean/Reference/Stream.lean").is_file():
+            edges = (OPENED_AFTER_STREAM[isa],)
         for offset in edges:
             expected[base + offset] = (owner, offset, extent, slot)
     calls = []
