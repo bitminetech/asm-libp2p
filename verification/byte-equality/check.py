@@ -126,9 +126,10 @@ def main (args : List String) : IO Unit := do
   for module in env.header.moduleNames do
     if expected && module.toString.startsWith "Proofs.ByteEquality" then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
-    if ["Reference.Room", "Models.Room", "Proofs.Room", "Requirements.Room"].any
-        (fun namespacePrefix => module.toString.startsWith namespacePrefix) then
-      throw (IO.userError s!"later Room module in ByteEquality closure: {module}")
+    if ["Room", "ConnLive"].any (fun leaf =>
+        ["Reference.", "Models.", "Proofs.", "Requirements."].any
+          (fun area => module.toString.startsWith (area ++ leaf))) then
+      throw (IO.userError s!"later module in ByteEquality closure: {module}")
   let label := if expected then "EXPECTED IMPORTS PASS" else "BYTE EQUALITY IMPORTS PASS"
   IO.println s!"{label} {env.header.moduleNames.size} reviewed modules"
 """
@@ -164,17 +165,23 @@ def validate(args):
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/ByteEquality*.lean", ":(exclude)lean/Models/ByteEquality*.lean",
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
-    if (args.trusted / "lean/Reference/Room.lean").is_file():
-        room_base = "9e1a7853df6436bea6afc88390363b7c96e96d83"
-        room_pin = "86da1465a4a8b2547a135920c0925d282846aee6"
-        room = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
-                             room_base, room_pin, "--", "lean").splitlines()
-        if not room or any(not re.fullmatch(
-                r"lean/(Reference|Models|Proofs|Requirements)/Room[A-Za-z0-9_]*\.lean", path)
-                for path in room):
-            raise SystemExit("unexpected Room dependency extension")
-        SHARED["unchanged"](args.candidate, room_pin, args.commit, room)
-        dependency_paths.extend(f":(exclude){path}" for path in room)
+    later_revisions = (
+        ("Room", "9e1a7853df6436bea6afc88390363b7c96e96d83",
+         "86da1465a4a8b2547a135920c0925d282846aee6"),
+        ("ConnLive", "9fb326b3075055e5044584d7dbda5db12bde5c41",
+         "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9"),
+    )
+    for leaf, earlier, pin in later_revisions:
+        if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
+            continue
+        paths = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
+                              earlier, pin, "--", "lean").splitlines()
+        if not paths or any(not re.fullmatch(
+                rf"lean/(Reference|Models|Proofs|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                for path in paths):
+            raise SystemExit(f"unexpected {leaf} dependency extension")
+        SHARED["unchanged"](args.candidate, pin, args.commit, paths)
+        dependency_paths.extend(f":(exclude){path}" for path in paths)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"

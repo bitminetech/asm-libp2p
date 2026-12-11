@@ -129,6 +129,8 @@ BASELINE = (
 # Later reviewed modules may coexist with Zero if their exact additions are
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
+    ("ConnLive", "9fb326b3075055e5044584d7dbda5db12bde5c41",
+     "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9"),
     ("Conn", "bf50603ce4c787445a118f7427f259892d84d45a",
      "c0d0a34369dc17c4ae864e75d000e13442036b52"),
     ("Params", "7412477c8e3d5c964e71d8385229a9bdd0e508f8",
