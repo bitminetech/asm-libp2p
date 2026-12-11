@@ -9,8 +9,9 @@ open Libp2p.Copy.ARM64 (subtract)
 
 theorem single {base : Address} {s t : State} (loaded : ImageLoaded base s.mem)
     (site : Site) (live : s.status = .Running) (pc : s.pc = pcAt base site)
-    (effect : (program base).evalInst (instructions[site.val]'site.isLt) s = t) :
+    (effect : (program base).evalInst instructions[site.val]! s = t) :
     Run base [(s.pc, accessAt s site)] s t := by
+  rw [getElem!_pos instructions site.val site.isLt] at effect
   rw [← effect]
   exact .wrapper (fetch_step loaded site pc live) (.done _)
 
