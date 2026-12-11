@@ -171,12 +171,25 @@ def callPlan (s : Cpu) : Nat × Option (Word × Word × Word) :=
 def planSite (p : Nat × Option (Word × Word × Word)) : Site :=
   if p.1 = 1 then 50 else if p.1 = 2 then 52 else 32
 
+private theorem validationSiteBounds (j : WordJob) (r c : Regs) (i : Site) :
+    i ∈ destinationSites j ++ [8, 9, 10] ++ selectionSites r ++ sourceSites c → i.val < 32 := by
+  unfold destinationSites selectionSites modeSites overlapSites sourceSites
+  simp only [List.mem_append]
+  repeat' split
+  all_goals simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+  all_goals intro h
+  all_goals
+    repeat' first
+    | (rcases h with h | h)
+    | subst i
+  all_goals decide
+
 set_option maxRecDepth 4096 in
 theorem validate {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0)
     (canonicalCode : ∀ i : Site, canonical (sitePC base i) = true) :
     ∃ trail t, Run base trail s t ∧ t.rip = sitePC base (planSite (callPlan s)) ∧
-      t.mem = s.mem ∧ t.ms = none ∧
+      t.mem = s.mem ∧ t.ms = none ∧ (∀ i ∈ trail, i.val < 32) ∧
       ∀ src dst count, (callPlan s).2 = some (src, dst, count) →
         t.regs.rsi = src ∧ t.regs.rdx = dst ∧ t.regs.r10 = count := by
   let j := readJob s
@@ -230,12 +243,20 @@ theorem validate {base : Val} {s : Cpu}
         · simp [wordPlan, enough, sep]
         · simp [wordPlan, enough, same, zero, safe]
       refine ⟨_, t, destination.trans (descriptor.trans (selection.trans source)),
-        ?_, tMem.trans cInitial, tLive, ?_⟩
+        ?_, tMem.trans cInitial, tLive, ?_, ?_⟩
       · rw [p]
         cases fitSource : machineRoom j.sourceOffset j.count
           (if j.mode = 0#64 then j.sourceExtent else j.stateExtent)
         · simpa only [fitSource, Bool.false_eq_true, if_false, planSite] using endPC
         · simpa only [fitSource, if_true, planSite] using endPC
+      · intro i member
+        exact validationSiteBounds j b.regs c.regs i (by
+          simp only [List.mem_append] at member ⊢
+          rcases member with enter | enter | enter | enter
+          · exact .inl (.inl (.inl enter))
+          · exact .inl (.inl (.inr enter))
+          · exact .inl (.inr enter)
+          · exact .inr enter)
       · intro src dst count planned
         rw [p] at planned
         by_cases fitSource : machineRoom j.sourceOffset j.count
@@ -266,9 +287,16 @@ theorem validate {base : Val} {s : Cpu}
         rw [if_neg (show j.mode ≠ (0 : Word) from notSeparate)]
         rw [if_pos (show j.mode ≠ (1 : Word) ∨ j.sourceExtent ≠ (0 : Word) ∨
           (!machineForwardSafe j.sourceOffset j.destinationOffset j.count) = true from invalid)]
-      refine ⟨_, c, destination.trans (descriptor.trans selection), ?_, cInitial, cLive, ?_⟩
+      refine ⟨_, c, destination.trans (descriptor.trans selection), ?_, cInitial, cLive, ?_, ?_⟩
       · rw [p]
         exact rejected accepted
+      · intro i member
+        exact validationSiteBounds j b.regs b.regs i (by
+          simp only [List.mem_append] at member ⊢
+          rcases member with enter | enter | enter
+          · exact .inl (.inl (.inl enter))
+          · exact .inl (.inl (.inr enter))
+          · exact .inl (.inr enter))
       · rw [p]
         intro _ _ _ h
         cases h
@@ -277,9 +305,13 @@ theorem validate {base : Val} {s : Cpu}
       have no : machineRoom j.destinationOffset j.count j.stateExtent = false :=
         Bool.eq_false_iff.mpr enough
       simp [wordPlan, no]
-    refine ⟨_, a, destination, ?_, aMem, aLive, ?_⟩
+    refine ⟨_, a, destination, ?_, aMem, aLive, ?_, ?_⟩
     · rw [p]
       simpa only [if_neg enough] using atDest
+    · intro i member
+      exact validationSiteBounds j s.regs s.regs i (by
+        simp only [List.mem_append]
+        exact .inl (.inl (.inl member)))
     · rw [p]
       intro _ _ _ h
       cases h
