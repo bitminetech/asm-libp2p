@@ -4,7 +4,7 @@ namespace Libp2p.Copy.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-open Libp2p.VarintPut.RISCV64 (patchByte)
+open Libp2p.VarintPut.RISCV64 (patchByte patchWord)
 
 theorem byteValue (p : Placement) (t : Machine) (src : Address) :
     (extend_value true (mappedBytes (p.view t) src 1)).truncate 8 = (p.view t).byteAt src := by
@@ -67,5 +67,27 @@ theorem wordLane (mapping : LinuxMapping) (src : Address) (i : Fin 8) :
   · change (packed >>> 56).setWidth 8 = mapping.byteAt (src + 7#64)
     dsimp only [packed]
     bv_decide
+
+theorem virtualWordOutside (p : Placement) (t : Machine) (src dst address : Address)
+    (apart : ∀ i < 8, p.physical dst + BitVec.ofNat 64 i ≠ p.physical address) :
+    (p.view (patchWord t (p.physical dst) (extend_value false (mappedBytes (p.view t) src 8)))).byteAt address =
+      (p.view t).byteAt address := by
+  let value := extend_value false (mappedBytes (p.view t) src 8)
+  have far (indices : List Nat) (state : Machine)
+      (bound : ∀ i ∈ indices, i < 8) :
+      (p.view (indices.foldl (fun m i => patchByte m (p.physical dst + BitVec.ofNat 64 i)
+        ((value >>> (8 * i)).setWidth 8)) state)).byteAt address = (p.view state).byteAt address := by
+    induction indices generalizing state with
+    | nil => rfl
+    | cons i remaining ih =>
+      rw [List.foldl_cons, ih _ (fun j hj => bound j (by simp [hj]))]
+      have neq := apart i (bound i (by simp))
+      have keys : (p.physical dst + BitVec.ofNat 64 i).toNat ≠ (p.physical address).toNat :=
+        fun h => neq (BitVec.eq_of_toNat_eq h)
+      change ((state.mem.insert (p.physical dst + BitVec.ofNat 64 i).toNat
+        ((value >>> (8 * i)).setWidth 8))[(p.physical address).toNat]?).getD 0 =
+        (state.mem[(p.physical address).toNat]?).getD 0
+      simp only [Std.ExtHashMap.getElem?_insert, beq_iff_eq, if_neg keys]
+  exact far (List.range 8) _ (by intro i hi; simpa using hi)
 
 end Libp2p.Copy.RISCV64
