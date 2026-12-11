@@ -215,6 +215,10 @@ REGISTRATIONS = (
          "verification/dw-ring/ExportImage.lean", "verification/dw-ring/check.py",
          "verification/dw-ring/check-linked.py"), (),
     ),
+    (
+        "NoiseNonce", "af298d1a90b3d1f936d8de8b5979c41f0643478d",
+        "9feee93db4e8c3be1fe34b66b98b924f521b1ce5", None, (), (),
+    ),
 )
 
 
@@ -231,7 +235,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("StreamIndex", "Zero", "ByteEquality") and (
+        if leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/NoiseNonce.lean").is_file():
+            # Both earlier verifiers independently exclude the exact moved Nonce modules
+            # from their expected and submitted import graphs.
+            relocated = ("verification/zero/check.py" if leaf == "Zero"
+                         else "verification/byte-equality/check.py")
+            unchanged(repo, "4eb329b4334a4e1a6334a2cc739b64a633751195", revision, [relocated])
+        elif leaf in ("StreamIndex", "Zero", "ByteEquality") and (
                 repo / "lean/Reference/DwRing.lean").is_file():
             # The extra pointer setup shifts the exact StreamIndex call in
             # gossip_peer_up. Review the updated strict closure guards as well.
