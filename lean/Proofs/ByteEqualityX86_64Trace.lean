@@ -1,5 +1,5 @@
 import Models.ByteEqualityX86_64Trace
-import Proofs.ByteEqualityX86_64Call
+import Proofs.ByteEqualityX86_64Setup
 
 namespace Libp2p.ByteEquality.X86_64
 

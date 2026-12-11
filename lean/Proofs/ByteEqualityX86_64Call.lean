@@ -1,4 +1,4 @@
-import Proofs.ByteEqualityX86_64Setup
+import Proofs.ByteEqualityX86_64Data
 import Proofs.Baseline
 
 namespace Libp2p.ByteEquality.X86_64
@@ -74,6 +74,14 @@ theorem resultWord {s : Cpu} (good : (descriptor s).toJob.Valid) :
     change _ = UInt8.toBitVec (UInt8.ofBitVec (byteAt s.mem (s.regs.rdx) _))
     simp [byteAt, BitVec.ofNat_add, BitVec.add_assoc]
 
+def callData (s : Cpu) : List Access :=
+  let j := descriptor s
+  (setupSites j).flatMap (fixedData s.regs.rdi s.regs.rcx s.regs.rsp) ++
+    if j.toJob.Valid then
+      loopData (s.regs.rsi + j.leftOffset) (s.regs.rdx + j.rightOffset) 0 j.count.toNat ++
+        [(true, s.regs.rcx, 8), (false, s.regs.rsp, 8)]
+    else [(false, s.regs.rsp, 8)]
+
 set_option maxHeartbeats 1600000 in
 theorem call {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0)
@@ -84,7 +92,8 @@ theorem call {base : Val} {s : Cpu}
     ∃ t, Run base (callSites (descriptor s)) s t ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
       t.mem = resultMemory s ∧ t.regs.rax = expectedStatus s ∧ t.regs.rsp = s.regs.rsp + 8 ∧
-      ((descriptor s).toJob.Valid → t.regs.r8 = 0#64 ∧ t.regs.r9 = 0#64) := by
+      ((descriptor s).toJob.Valid → t.regs.r8 = 0#64 ∧ t.regs.r9 = 0#64) ∧
+      dataLog (callSites (descriptor s)) s = callData s := by
   let j := descriptor s
   obtain ⟨a, setup, aMem, aLive, aStack, aOut, aCheck⟩ := prepare image live pc reject
   have aImage : ImageLoaded base a.mem := aMem ▸ image
@@ -116,7 +125,7 @@ theorem call {base : Val} {s : Cpu}
       (geom.1.symm ▸ codeApart) (geom.2.1.symm ▸ geom.1.symm ▸ returnApart)
       (by rw [geom.2.2, geom.2.1]; exact returnCanonical)
     have reference : outcome s = some (decide (d = 0#8)) := resultWord good
-    refine ⟨t, ?_, ?_, alive, ?_, ?_, ?_, ?_⟩
+    refine ⟨t, ?_, ?_, alive, ?_, ?_, ?_, ?_, ?_⟩
     · rw [callSites, if_pos good]
       exact setup.trans (passes.trans (exit.trans finish))
     · rw [ret, geom.2.2, geom.2.1]
@@ -127,18 +136,32 @@ theorem call {base : Val} {s : Cpu}
     · intro _
       rw [regs]
       exact ⟨rfl, rfl⟩
+    · have setupData := setup.fixedData (setupFixed _)
+      have loopDataExact := repeatData (originL := lhs) (originR := rhs) 0 j.count.toNat
+        aImage aLive aPC (by rw [aCount]; exact Nat.le_refl _) (by simpa using aLeft)
+        (by simpa using aRight) (by simpa [prefixDifference] using aAcc) done loop
+      have finalPath : Run base [19, 20, 28, 29, 30, 31, 32, 33, 34, 35] b t := exit.trans finish
+      have finalData := finalPath.fixedData (by simp [FixedSites])
+      change dataLog [19, 20, 28, 29, 30, 31, 32, 33, 34, 35] b =
+        [(true, b.regs.rcx, 8), (false, b.regs.rsp, 8)] at finalData
+      rw [callSites, if_pos good, setup.dataAppend, setupData, passes.dataAppend,
+        loopDataExact, finalData, bOut, aOut, bStack, aStack, callData, if_pos good]
   · rw [if_neg good] at aCheck
     obtain ⟨t, run, ret, regs, mem, alive⟩ :=
       rejected aImage aLive aCheck (by rw [aMem, aStack]; exact returnCanonical)
     have reference : outcome s = none := by
       unfold outcome evaluate
       exact dif_neg good
-    refine ⟨t, ?_, ?_, alive, ?_, ?_, ?_, fun h => False.elim (good h)⟩
+    refine ⟨t, ?_, ?_, alive, ?_, ?_, ?_, fun h => False.elim (good h), ?_⟩
     · rw [callSites, if_neg good]
       exact setup.trans run
     · rw [ret, aMem, aStack]
     · rw [mem, aMem, resultMemory, reference]
     · rw [regs]; simp [expectedStatus, reference]
     · rw [regs]; exact congrArg (· + 8) aStack
+    · have rejectedData := run.fixedData (by simp [FixedSites])
+      change dataLog [36, 37] a = [(false, a.regs.rsp, 8)] at rejectedData
+      rw [callSites, if_neg good, setup.dataAppend, setup.fixedData (setupFixed _),
+        rejectedData, aStack, callData, if_neg good]
 
 end Libp2p.ByteEquality.X86_64
