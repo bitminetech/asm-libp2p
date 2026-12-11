@@ -5,33 +5,6 @@ namespace Libp2p.Copy.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 
-def applyPeers (s : Machine) (peers : List Peer) : Machine := peers.foldl applyPeer s
-
-def SafeBatch (p : Placement) (base : Address) (inputs : List Region) (output : Region)
-    (peers : List Peer) : Prop := ∀ peer ∈ peers, PeerSafe p base inputs output peer.1
-
-theorem applyPeers_append (s : Machine) (a b : List Peer) :
-    applyPeers s (a ++ b) = applyPeers (applyPeers s a) b :=
-  List.foldl_append
-
-theorem applyPeers_regs (s : Machine) (peers : List Peer) :
-    (applyPeers s peers).regs = s.regs := by
-  induction peers generalizing s with
-  | nil => rfl
-  | cons w rest ih =>
-    change (applyPeers (applyPeer s w) rest).regs = _
-    rw [ih]
-    rfl
-
-theorem Context.peers {p : Placement} {base : Address} {s t : Machine}
-    {inputs : List Region} {output : Region} (context : Context p base s t)
-    (peers : List Peer) (safe : SafeBatch p base inputs output peers) :
-    Context p base s (applyPeers t peers) := by
-  induction peers generalizing t with
-  | nil => exact context
-  | cons w rest ih =>
-    exact ih (context.peer w (safe w (by simp))) (fun p hp => safe p (by simp [hp]))
-
 def ClosedStep (p : Placement) (base target : Address) (inputs : List Region) (output : Region)
     (i : Index) (event : Event) (s t : Machine) : Prop :=
   sitePC base i ≠ target ∧

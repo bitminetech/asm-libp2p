@@ -6,8 +6,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintPut.RISCV64 (patchByte patchWord)
 
-def applyPeer (s : Machine) (peer : Peer) : Machine := patchByte s peer.1 peer.2
-
 def LocalAt (p : Placement) (base : Address) (inputs : List Region) (output : Region)
     (i : Index) (s t : Machine) : Prop :=
   Fetched base i s t ∧ ∀ peer : Peer, PeerSafe p base inputs output peer.1 →

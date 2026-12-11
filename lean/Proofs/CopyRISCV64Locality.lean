@@ -9,6 +9,8 @@ open Libp2p.VarintPut.RISCV64 (patchByte patchWord)
 
 abbrev Peer := Address × BitVec 8
 
+def applyPeer (s : Machine) (peer : Peer) : Machine := patchByte s peer.1 peer.2
+
 structure PeerSafe (p : Placement) (base : Address) (inputs : List Region) (output : Region)
     (peer : Address) : Prop where
   ordinary : p.ordinary peer
@@ -102,5 +104,105 @@ theorem PeerSafe.byteWrite {p : Placement} {base dst : Address} {inputs : List R
     patchByte (patchByte t peer.1 peer.2) (p.physical dst) value =
       patchByte (patchByte t (p.physical dst) value) peer.1 peer.2 :=
   Libp2p.VarintLength.RISCV64.patchByte_commute t _ _ _ _ (safe.writable dst inside).symm
+
+def applyPeers (s : Machine) (peers : List Peer) : Machine := peers.foldl applyPeer s
+
+@[simp] theorem applyPeers_nil (s : Machine) : applyPeers s [] = s := rfl
+
+theorem applyPeers_cons (s : Machine) (peer : Peer) (rest : List Peer) :
+    applyPeers s (peer :: rest) = applyPeers (applyPeer s peer) rest := rfl
+
+def SafeBatch (p : Placement) (base : Address) (inputs : List Region) (output : Region)
+    (peers : List Peer) : Prop := ∀ peer ∈ peers, PeerSafe p base inputs output peer.1
+
+theorem applyPeers_append (s : Machine) (a b : List Peer) :
+    applyPeers s (a ++ b) = applyPeers (applyPeers s a) b :=
+  List.foldl_append
+
+theorem applyPeers_regs (s : Machine) (peers : List Peer) :
+    (applyPeers s peers).regs = s.regs := by
+  induction peers generalizing s with
+  | nil => rfl
+  | cons w rest ih =>
+    change (applyPeers (applyPeer s w) rest).regs = _
+    rw [ih]
+    rfl
+
+theorem Context.peers {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} (context : Context p base s t)
+    (peers : List Peer) (safe : SafeBatch p base inputs output peers) :
+    Context p base s (applyPeers t peers) := by
+  induction peers generalizing t with
+  | nil => exact context
+  | cons w rest ih =>
+    exact ih (context.peer w (safe w (by simp))) (fun p hp => safe p (by simp [hp]))
+
+theorem GPR.getPeers (q : GPR) (s : Machine) (peers : List Peer) :
+    q.get (applyPeers s peers) = q.get s := by
+  cases q <;> unfold GPR.get <;> rw [applyPeers_regs]
+
+theorem put_peers (s : Machine) (r : Register) (v : RegisterType r) (peers : List Peer) :
+    put (applyPeers s peers) r v = applyPeers (put s r v) peers := by
+  induction peers generalizing s with
+  | nil => rfl
+  | cons peer rest ih =>
+    change put (applyPeers (applyPeer s peer) rest) r v =
+      applyPeers (applyPeer (put s r v) peer) rest
+    rw [ih]
+    rfl
+
+theorem linearState_peers (base : Address) (i : Index) (r : GPR) (v : Word) (s : Machine)
+    (peers : List Peer) :
+    linearState base i r v (applyPeers s peers) = applyPeers (linearState base i r v s) peers := by
+  unfold linearState GPR.set staged
+  simp only [put_peers]
+
+theorem testedState_peers (base : Address) (i target : Index) (take : Bool) (s : Machine)
+    (peers : List Peer) :
+    testedState base i target take (applyPeers s peers) = applyPeers (testedState base i target take s) peers := by
+  cases take <;> simp only [testedState, Bool.false_eq_true, if_false, if_true, fallthrough,
+    branchState, staged, put_peers]
+
+theorem SafeBatch.mappedRead {p : Placement} {base address : Address} {inputs : List Region}
+    {output : Region} {s : Machine} {peers : List Peer} {width : Nat}
+    (safe : SafeBatch p base inputs output peers) (span : ∃ r ∈ inputs, Span r address width) :
+    mappedBytes (p.view (applyPeers s peers)) address width = mappedBytes (p.view s) address width := by
+  induction peers generalizing s with
+  | nil => rfl
+  | cons peer rest ih =>
+    change mappedBytes (p.view (applyPeers (applyPeer s peer) rest)) address width = _
+    rw [ih (fun q hq => safe q (by simp [hq]))]
+    exact (safe peer (by simp)).mappedRead span
+
+theorem SafeBatch.wordWrite {p : Placement} {base dst : Address} {inputs : List Region} {output : Region}
+    {s t : Machine} {peers : List Peer} (safe : SafeBatch p base inputs output peers)
+    (boundary : Boundary p s base inputs output) (value : Word) (span : Span output dst 8) :
+    patchWord (applyPeers t peers) (p.physical dst) value =
+      applyPeers (patchWord t (p.physical dst) value) peers := by
+  induction peers generalizing t with
+  | nil => simp only [applyPeers_nil]
+  | cons peer rest ih =>
+    simp only [applyPeers_cons]
+    rw [ih (fun q hq => safe q (by simp [hq]))]
+    have commute := (safe peer (by simp)).wordWrite (t := t) boundary value span
+    change patchWord (applyPeer t peer) (p.physical dst) value =
+      applyPeer (patchWord t (p.physical dst) value) peer at commute
+    rw [commute]
+
+theorem SafeBatch.byteWrite {p : Placement} {base dst : Address} {inputs : List Region} {output : Region}
+    {t : Machine} {peers : List Peer} (safe : SafeBatch p base inputs output peers)
+    (value : BitVec 8) (inside : output.Contains dst) :
+    patchByte (applyPeers t peers) (p.physical dst) value =
+      applyPeers (patchByte t (p.physical dst) value) peers := by
+  induction peers generalizing t with
+  | nil => rfl
+  | cons peer rest ih =>
+    change patchByte (applyPeers (applyPeer t peer) rest) (p.physical dst) value =
+      applyPeers (applyPeer (patchByte t (p.physical dst) value) peer) rest
+    rw [ih (fun q hq => safe q (by simp [hq]))]
+    have commute := (safe peer (by simp)).byteWrite (t := t) value inside
+    change patchByte (applyPeer t peer) (p.physical dst) value =
+      applyPeer (patchByte t (p.physical dst) value) peer at commute
+    rw [commute]
 
 end Libp2p.Copy.RISCV64
