@@ -377,25 +377,39 @@ END_FUNCTION libp2p_idx_del
 
 /* ---------------------------------------------------------------- Seen cache */
 
-/* libp2p_seen_args(): a0 index, a1 slots, a2 entries, a3 stride of the seen cache. A leaf. */
+/* libp2p_seen_args(state, index_offset, slots, entries_offset, stride) -> status. */
 LOCAL_FUNCTION libp2p_seen_args
     UNWIND_END_PROLOGUE
-    ld      a0, ST_SEEN_INDEX_OFF(s9)
-    add     a0, s9, a0
-    ld      a1, ST_SEEN_COUNT(s9)
-    slli    a1, a1, 1
-    ld      a2, ST_SEEN_OFF(s9)
-    add     a2, s9, a2
-    li      a3, SN_SIZE
+    ld      a5, ST_SEEN_INDEX_OFF(a0)
+    sd      a5, 0(a1)
+    ld      a5, ST_SEEN_COUNT(a0)
+    slli    a5, a5, 1
+    sd      a5, 0(a2)
+    ld      a5, ST_SEEN_OFF(a0)
+    sd      a5, 0(a3)
+    li      a5, SN_SIZE
+    sd      a5, 0(a4)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_seen_args
 
 /* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_seen_find
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, FL+8
+    addi    a3, sp, FL+16
+    addi    a4, sp, FL+24
     call    libp2p_seen_args
+    ld      a0, FL(sp)
+    ld      a1, FL+8(sp)
+    ld      a2, FL+16(sp)
+    ld      a3, FL+24(sp)
+    add     a0, s9, a0
+    add     a2, s9, a2
     mv      a4, s1
     mv      a5, s2
     mv      s3, a2
@@ -407,12 +421,12 @@ LOCAL_FUNCTION libp2p_seen_find
     add     a0, a0, s3
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_seen_find
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
 LOCAL_FUNCTION libp2p_seen_drop_tail
-    ENTER   0
+    ENTER   32
     ld      s1, ST_SEEN_USED(s9)
     beqz    s1, 9f
     ld      s2, ST_SEEN_HEAD(s9)
@@ -420,12 +434,23 @@ LOCAL_FUNCTION libp2p_seen_drop_tail
     add     s2, s2, s3                      # tail = (head - used) mod count
     sub     s2, s2, s1
     remu    s2, s2, s3
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, FL+8
+    addi    a3, sp, FL+16
+    addi    a4, sp, FL+24
     call    libp2p_seen_args
+    ld      a0, FL(sp)
+    ld      a1, FL+8(sp)
+    ld      a2, FL+16(sp)
+    ld      a3, FL+24(sp)
+    add     a0, s9, a0
+    add     a2, s9, a2
     mv      a4, s2
     call    libp2p_idx_del
     addi    s1, s1, -1
     sd      s1, ST_SEEN_USED(s9)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_seen_drop_tail
 
 /* libp2p_seen_tail() -> the oldest seen entry, or 0. A leaf. */

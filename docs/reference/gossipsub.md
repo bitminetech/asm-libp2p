@@ -608,17 +608,35 @@ libp2p_idx_del(index, slots, entries, stride, entry)
 
 ## Function `libp2p_seen_args`
 
-Gives the hash index arguments of the seen cache.
+Gives the portable hash index metadata of the seen cache.
 
 ### Signature
 
 ```
-libp2p_seen_args() -> index, slots, entries, stride
+libp2p_seen_args(state, index_offset, slots, entries_offset, stride) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | input | Initialized [State](node.md#type-state), 8-byte aligned |
+
+### Outputs
+
+Four disjoint 8-byte aligned little-endian u64 buffers in this order: `index_offset`, `slots`, `entries_offset`, and `stride`. The two offsets are relative to the first byte of `state`.
+
+### Requirements
+
+- The independently established state extent covers its fixed fields and both initialized cache parts. The configured capacity is in 1 through 16,777,216.
+- The 8-byte-aligned entries part contains capacity entries of 96 bytes. The index part immediately follows it and contains twice the capacity in 4-byte slots. Both parts fit the state extent.
+- The output buffers are writable and disjoint from the complete state, code, and callee stack.
 
 ### Function does
 
-- Gives the index, its slots (twice the capacity), the entry table and `SN_SIZE`.
+- Reads three u64 words at state byte offsets 1384 (index offset), 1376 (capacity), and 1368 (entries offset).
+- Writes those offsets, twice the capacity, and the 96-byte stride to their respective outputs, then returns status 0.
+- Leaves state bytes unchanged. The two callers reconstruct native addresses locally from the returned offsets before invoking the index functions.
 
 ### Function never
 
@@ -632,7 +650,8 @@ libp2p_seen_args() -> index, slots, entries, stride
 
 - Role: L0.
 - Symbol: `libp2p_seen_args`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the values in x0 to x3 on ARM64, a0 to a3 on RISC-V, and rdi, rsi, rdx, rcx on x86-64: the arguments of `libp2p_idx_find`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `index_offset`, `slots`, `entries_offset`, `stride`.
 
 ## Function `libp2p_seen_find`
 
@@ -661,7 +680,7 @@ libp2p_seen_find(id, n) -> seen
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -690,7 +709,7 @@ libp2p_seen_drop_tail()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -4306,9 +4325,9 @@ A peer joined or left a topic.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [Equal](../models/seen-args.md) |
+| ARM64 | ✅ | ✅ | ✅ | [Equal](../models/seen-args.md) |
+| RISC-V | ✅ |  |  | [Equal](../models/seen-args.md) |
 
 ### `libp2p_seen_find`
 
