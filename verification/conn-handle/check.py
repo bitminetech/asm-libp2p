@@ -15,11 +15,14 @@ import tempfile
 HERE = Path("verification/conn-handle")
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
-ARCHITECTURES = ("ARM64",)
+ARCHITECTURES = ("ARM64", "X86_64")
 PROVIDERS = (
     "ConnHandleReference",
     *(f"ConnHandleARM64{scope}" for scope in (
         "Steps", "Prefix", "Setup", "Call", "Return", "Concurrency", "Properties", "Equal"
+    )),
+    *(f"ConnHandleX86_64{scope}" for scope in (
+        "Steps", "Memory", "Call", "Execution", "Locality", "Schedule", "Properties", "Effects", "Equal"
     )),
 )
 EXPECTED_MODULES = (
@@ -29,6 +32,8 @@ EXPECTED_MODULES = (
     "Models/ConnHandleRISCV64",
     "Requirements/ConnHandleARM64",
     "Requirements/ConnHandleARM64Equal",
+    "Requirements/ConnHandleX86_64",
+    "Requirements/ConnHandleX86_64Equal",
 )
 BASELINE = (
     "Proofs.HandleARM64Equal", "Proofs.MplexHeaderARM64",
@@ -176,10 +181,13 @@ def check(args, root):
         print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
         run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
                         proof_module, theorem])
-    for lemma, module in (("serial", "ConnHandleARM64Return"),
-                          ("Retires.schedule", "ConnHandleARM64Concurrency")):
-        run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
-                        f"Proofs.{module}", f"Libp2p.ConnHandle.ARM64.{lemma}"])
+    for target, serial, schedule in (
+        ("ARM64", "Return", "Concurrency"),
+        ("X86_64", "Execution", "Schedule"),
+    ):
+        for lemma, scope in (("serial", serial), ("Retires.schedule", schedule)):
+            run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
+                            f"Proofs.ConnHandle{target}{scope}", f"Libp2p.ConnHandle.{target}.{lemma}"])
     print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
 
 
