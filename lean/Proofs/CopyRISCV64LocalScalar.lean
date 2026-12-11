@@ -66,4 +66,68 @@ theorem Context.localReturn {p : Placement} {base target : Address} {s t : Machi
   exact ⟨run context pc link, fun peer safe => run (context.peer peer safe)
     (show (applyPeer t peer).regs.get? .PC = _ from pc) (show (applyPeer t peer).regs.get? .x1 = _ from link)⟩
 
+theorem Context.localCompare {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {i target : Index}
+    (context : Context p base s t) (boundary : Boundary p s base inputs output)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    {left right : GPR} {disp : BitVec 13} {pred : Word → Word → Prop} {x y : Word}
+    [Decidable (pred x y)] (which : Branch i disp (.Regidx left.index) (.Regidx right.index) target pred)
+    (lhs : left.get t = some x) (rhs : right.get t = some y) :
+    LocalAt p base inputs output i t (testedState base i target (decide (pred x y)) t) := by
+  have run {before : Machine} (current : Context p base s before)
+      (atPC : before.regs.get? .PC = some (sitePC base i))
+      (readL : left.get before = some x) (readR : right.get before = some y) :
+      Fetched base i before (testedState base i target (decide (pred x y)) before) := by
+    have shifted := branchFetched (current.codeAt boundary atPC) which readL readR
+      (sitePC_even current.even target)
+      (boundary.profile (staged base i before) (current.stable.put .nextPC (sequentialTarget base i) rfl)).1
+    simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using shifted
+  refine ⟨run context pc lhs rhs, ?_⟩
+  intro peer safe
+  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
+    (show left.get (applyPeer t peer) = _ from lhs) (show right.get (applyPeer t peer) = _ from rhs)
+  by_cases test : pred x y
+  · simpa only [testedState, decide_eq_true test, if_true] using shifted
+  · simpa only [testedState, decide_eq_false test, Bool.false_eq_true, if_false] using shifted
+
+theorem Context.localCompareZero {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {i target : Index}
+    (context : Context p base s t) (boundary : Boundary p s base inputs output)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    {left : GPR} {disp : BitVec 13} {pred : Word → Word → Prop} {x : Word}
+    [Decidable (pred x 0)] (which : Branch i disp (.Regidx left.index) (.Regidx 0) target pred)
+    (lhs : left.get t = some x) :
+    LocalAt p base inputs output i t (testedState base i target (decide (pred x 0)) t) := by
+  have run {before : Machine} (current : Context p base s before)
+      (atPC : before.regs.get? .PC = some (sitePC base i)) (readL : left.get before = some x) :
+      Fetched base i before (testedState base i target (decide (pred x 0)) before) := by
+    have shifted := branchZeroFetched (current.codeAt boundary atPC) which readL
+      (sitePC_even current.even target)
+      (boundary.profile (staged base i before) (current.stable.put .nextPC (sequentialTarget base i) rfl)).1
+    simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using shifted
+  refine ⟨run context pc lhs, ?_⟩
+  intro peer safe
+  have shifted := run (context.peer peer safe) (show (applyPeer t peer).regs.get? .PC = _ from pc)
+    (show left.get (applyPeer t peer) = _ from lhs)
+  by_cases test : pred x 0
+  · simpa only [testedState, decide_eq_true test, if_true] using shifted
+  · simpa only [testedState, decide_eq_false test, Bool.false_eq_true, if_false] using shifted
+
+theorem Context.localMoveState {p : Placement} {base : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} (context : Context p base s t)
+    (boundary : Boundary p s base inputs output) (pc : t.regs.get? .PC = some (sitePC base 16))
+    {value : Word} (known : GPR.dest.get t = some value) :
+    LocalAt p base inputs output 16 t (linearState base 16 .source value t) := by
+  have run {before : Machine} (current : Context p base s before)
+      (atPC : before.regs.get? .PC = some (sitePC base 16)) (reg : GPR.dest.get before = some value) :
+      Fetched base 16 before (linearState base 16 .source value before) := by
+    have zero : (rX_bits (.Regidx 0)).run (staged base 16 before) = .ok 0 (staged base 16 before) := rfl
+    have one := (current.codeAt boundary atPC).linear .source _
+      (binaryEffect Binary.stateSource zero (GPR.dest.readStaged reg) (GPR.source.write _ _))
+    change Fetched base 16 before (linearState base 16 .source (0#64 + value) before) at one
+    rw [BitVec.zero_add] at one
+    exact one
+  exact ⟨run context pc known, fun peer safe => run (context.peer peer safe)
+    (show (applyPeer t peer).regs.get? .PC = _ from pc) (show GPR.dest.get (applyPeer t peer) = _ from known)⟩
+
 end Libp2p.Copy.RISCV64
