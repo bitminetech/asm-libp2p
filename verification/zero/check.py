@@ -133,6 +133,8 @@ LATER_REVIEWED = (
      "acaf840d9545e93d858283de809e11d3b3afd798"),
     ("ByteComparison", "291885ec1a88f792207f95d23a1bcbbca2b8029e",
      "ab98f688cf3cbec4bae0c8d4c430906553928b73"),
+    ("ListOutbound", "5101e9fe51b07d4fb7995ad6cc3147d61a796714",
+     "72b0de75316756be313d7178a419acfdc4693e30"),
     ("PeerOther", "be60a01cebbb894125193e8c44d6e442f223f637",
      "adb877abb4af31e7c834245fd9f78d98a13faf70"),
     ("NoiseNonce", "af298d1a90b3d1f936d8de8b5979c41f0643478d",
@@ -197,11 +199,13 @@ def later_extensions(repo, revision, submission):
                 rf"lean/(Models|Proofs|Reference|Requirements)/{name}[A-Za-z0-9_]*\.lean", path
                 ) for path in additions):
             raise SystemExit(f"unexpected module in the reviewed {name} registration")
-        if name == "PeerOther":
+        if name in ("PeerOther", "ListOutbound"):
             additions_owned_by_proof = [path for path in additions if path.startswith("lean/Proofs/")]
             reviewed = [path for path in additions if path not in additions_owned_by_proof]
             SHARED["unchanged"](repo, pin, revision, reviewed)
-            SHARED["peer_other_provider_exclusions"](repo, revision, submission)
+            audit = {"PeerOther": "peer_other_provider_exclusions",
+                     "ListOutbound": "list_outbound_provider_exclusions"}[name]
+            SHARED[audit](repo, revision, submission)
         else:
             SHARED["unchanged"](repo, pin, revision, additions)
         paths.extend(additions)

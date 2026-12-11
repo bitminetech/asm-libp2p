@@ -62,8 +62,33 @@ def peer_other_provider_exclusions(repo: Path, trusted: str, commit: str) -> lis
     return [f":(exclude){path}" for path in providers]
 
 
+def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
+    """Admit only the checked ListOutbound submission against its provider-free pin."""
+    reviewed = "75cd4ec6917a14f7202df0fa475d23af4199ab72"
+    verified = "72b0de75316756be313d7178a419acfdc4693e30"
+    paths = ["lean/Reference/ListOutbound.lean", ":(glob)lean/Models/ListOutbound*.lean",
+             ":(glob)lean/Requirements/ListOutbound*.lean"]
+    if not git(repo, "ls-tree", trusted, paths[0]):
+        return []
+    providers = git(repo, "diff", "--name-only", "--diff-filter=A", trusted, commit, "--",
+                    ":(glob)lean/Proofs/ListOutbound*.lean").splitlines()
+    if not providers:
+        return []
+    reviewed_providers = git(repo, "diff", "--name-only", "--diff-filter=A", reviewed, verified,
+                             "--", "lean/Proofs").splitlines()
+    if not reviewed_providers or providers != reviewed_providers:
+        raise SystemExit("ListOutbound provider set differs from the independently checked submission")
+    for first, second, checked in ((reviewed, trusted, paths), (verified, commit, providers)):
+        subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                        first, second, "--", *checked], check=True)
+    return [f":(exclude){path}" for path in providers]
+
+
 def unchanged(candidate: Path, trusted: str, commit: str, paths: list[str]) -> None:
-    extensions = peer_other_provider_exclusions(candidate, trusted, commit) if "lean" in paths or "." in paths else []
+    extensions = []
+    if "lean" in paths or "." in paths:
+        extensions = (peer_other_provider_exclusions(candidate, trusted, commit)
+                      + list_outbound_provider_exclusions(candidate, trusted, commit))
     subprocess.run(['git', '-C', str(candidate), 'diff', '--exit-code', '--name-only', trusted, commit,
                     '--', *paths, *extensions], check=True)
 
