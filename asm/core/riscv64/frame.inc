@@ -142,3 +142,59 @@
     bnez    a1, 99b
     ld      a4, (\off + 40)(sp)
 .endm
+
+/* Stage only a borrowed right slice of matching length. Other spans use their
+ * actual aligned base and the caller-established accessible extent. */
+.macro COMPARE_BYTES work, left_extent, right_extent, stage_right, left_offset
+    .if \stage_right
+    bne     a1, a3, 9062f
+    li      t0, \right_extent
+    bltu    t0, a3, 9062f
+    addi    t0, sp, (\work + 64)
+    mv      t1, t0
+    mv      t2, a2
+    mv      t3, a3
+9060:
+    beqz    t3, 9061f
+    lbu     t4, 0(t2)
+    sb      t4, 0(t1)
+    addi    t2, t2, 1
+    addi    t1, t1, 1
+    addi    t3, t3, -1
+    j       9060b
+9061:
+    li      t4, 0
+    mv      a2, t0
+    mv      t0, a3
+    .else
+    li      t0, \right_extent
+    .endif
+    sd      t0, (\work + 16)(sp)
+    li      t0, \left_extent
+    sd      t0, \work(sp)
+    .if !\left_offset
+    sd      zero, (\work + 8)(sp)
+    .endif
+    sd      zero, (\work + 24)(sp)
+    sd      a1, (\work + 32)(sp)
+    sd      a3, (\work + 40)(sp)
+    sd      zero, (\work + 48)(sp)
+    mv      a1, a0
+    addi    a0, sp, \work
+    addi    a3, sp, (\work + 48)
+    call    libp2p_compare
+    ld      a0, (\work + 48)(sp)
+    .if \stage_right
+    ld      t0, (\work + 40)(sp)
+    addi    t1, sp, (\work + 64)
+9064:
+    beqz    t0, 9063f
+    sb      zero, 0(t1)
+    addi    t1, t1, 1
+    addi    t0, t0, -1
+    j       9064b
+9062:
+    li      a0, 0
+9063:
+    .endif
+.endm

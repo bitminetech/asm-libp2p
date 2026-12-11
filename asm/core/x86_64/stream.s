@@ -531,12 +531,13 @@ END_FUNCTION libp2p_stream_is_proposal
  * r13 count, X23 index.
  */
 LOCAL_FUNCTION libp2p_stream_find_proto
-    ENTER   0
+    ENTER   64
     mov     S_MS_NEED(%rdi), %rax
     mov     S_MS_LEN(%rdi), %rbp
     sub     %rax, %rbp
     dec     %rbp                            /* without the newline */
-    lea     S_MS_BUF(%rdi,%rax), %rbx
+    mov     %rax, 40(%rsp)
+    lea     S_MS_BUF(%rdi), %rbx
     TABLE   %r12, ST_PROTO_OFF
     mov     ST_PROTO_COUNT(%r15), %r13
     movq    $0, X23(%rsp)
@@ -547,7 +548,7 @@ LOCAL_FUNCTION libp2p_stream_find_proto
     mov     %rbp, %rsi
     lea     LIBP2P_PROTO_BYTES(%r12), %rdx
     mov     LIBP2P_PROTO_LEN(%r12), %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 32, 136, 128, 0, 1
     test    %rax, %rax
     jnz     2f
     add     $LIBP2P_PROTO_SIZE, %r12
@@ -556,7 +557,7 @@ LOCAL_FUNCTION libp2p_stream_find_proto
 2:  mov     X23(%rsp), %rax
     jmp     9f
 8:  mov     $NONE, %rax
-9:  LEAVE   0
+9:  LEAVE   64
 END_FUNCTION libp2p_stream_find_proto
 
 /* ---------------------------------------------------------------- Stream input */

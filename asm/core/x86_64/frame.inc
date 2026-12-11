@@ -114,3 +114,55 @@
     mov     (\off + 32)(%rsp), %rdi
     mov     (\off + 40)(%rsp), %rdx
 .endm
+
+/* Stage only a borrowed right slice of matching length. Other spans use their
+ * actual aligned base and the caller-established accessible extent. */
+.macro COMPARE_BYTES work, left_extent, right_extent, stage_right, left_offset
+    .if \stage_right
+    cmp     %rsi, %rcx
+    jne     9062f
+    cmp     $\right_extent, %rcx
+    ja      9062f
+    lea     (\work + 64)(%rsp), %r8
+    xor     %r9d, %r9d
+9060:
+    cmp     %rcx, %r9
+    jae     9061f
+    movzbl  (%rdx,%r9), %r10d
+    mov     %r10b, (%r8,%r9)
+    inc     %r9
+    jmp     9060b
+9061:
+    mov     %r8, %rdx
+    mov     %rcx, (\work + 16)(%rsp)
+    .else
+    movq    $\right_extent, (\work + 16)(%rsp)
+    .endif
+    movq    $\left_extent, \work(%rsp)
+    .if !\left_offset
+    movq    $(0), (\work + 8)(%rsp)
+    .endif
+    movq    $(0), (\work + 24)(%rsp)
+    mov     %rsi, (\work + 32)(%rsp)
+    mov     %rcx, (\work + 40)(%rsp)
+    movq    $(0), (\work + 48)(%rsp)
+    mov     %rdi, %rsi
+    lea     \work(%rsp), %rdi
+    lea     (\work + 48)(%rsp), %rcx
+    call    libp2p_compare
+    mov     (\work + 48)(%rsp), %rax
+    .if \stage_right
+    mov     (\work + 40)(%rsp), %r8
+    lea     (\work + 64)(%rsp), %r9
+9064:
+    test    %r8, %r8
+    jz      9063f
+    movb    $(0), (%r9)
+    inc     %r9
+    dec     %r8
+    jmp     9064b
+9062:
+    xor     %eax, %eax
+9063:
+    .endif
+.endm

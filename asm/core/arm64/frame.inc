@@ -106,3 +106,53 @@
     b.ne    99b
     ldr     x3, [sp, #(\off + 40)]
 .endm
+
+/* Compare two established spans. Stage a borrowed right slice only when both
+ * lengths match, so unequal lengths and empty inputs require no payload loads. */
+.macro COMPARE_BYTES work, left_extent, right_extent, stage_right, left_offset
+    .if \stage_right
+    cmp     x1, x3
+    b.ne    9062f
+    cmp     x3, #\right_extent
+    b.hi    9062f
+    add     x4, sp, #(\work + 64)
+    mov     x5, #0
+9060:
+    cmp     x5, x3
+    b.hs    9061f
+    ldrb    w6, [x2, x5]
+    strb    w6, [x4, x5]
+    add     x5, x5, #1
+    b       9060b
+9061:
+    mov     x2, x4
+    mov     x5, x3
+    .else
+    mov     x5, #\right_extent
+    .endif
+    mov     x4, #\left_extent
+    str     x4, [sp, #\work]
+    .if !\left_offset
+    str     xzr, [sp, #(\work + 8)]
+    .endif
+    stp     x5, xzr, [sp, #(\work + 16)]
+    stp     x1, x3, [sp, #(\work + 32)]
+    str     xzr, [sp, #(\work + 48)]
+    mov     x1, x0
+    add     x0, sp, #\work
+    add     x3, sp, #(\work + 48)
+    bl      libp2p_compare
+    ldr     x0, [sp, #(\work + 48)]
+    .if \stage_right
+    ldr     x4, [sp, #(\work + 40)]
+    add     x5, sp, #(\work + 64)
+9064:
+    cbz     x4, 9063f
+    strb    wzr, [x5], #1
+    sub     x4, x4, #1
+    b       9064b
+9062:
+    mov     x0, #0
+9063:
+    .endif
+.endm

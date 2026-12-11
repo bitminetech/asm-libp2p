@@ -121,18 +121,19 @@ END_FUNCTION libp2p_ms_take
 
 /* libp2p_ms_is(ms, str, n) -> 1 when the message in ms is the n bytes at str, else 0. */
 LOCAL_FUNCTION libp2p_ms_is
-    FRAME
+    ENTER   192
     mov     MS_NEED(%rdi), %rax
     mov     MS_LEN(%rdi), %rcx
-    lea     MS_BUF(%rdi,%rax), %r8
+    lea     MS_BUF(%rdi), %r8
+    mov     %rax, 40(%rsp)
     sub     %rax, %rcx
     mov     %rdx, %r9
     mov     %rsi, %rdx
     mov     %rcx, %rsi
     mov     %r9, %rcx
     mov     %r8, %rdi
-    call    libp2p_compare
-    UNFRAME
+    COMPARE_BYTES 32, 136, 128, 1, 1
+    LEAVE   192
 END_FUNCTION libp2p_ms_is
 
 /* ---------------------------------------------------------------- Connection slots */
@@ -1002,7 +1003,7 @@ END_FUNCTION libp2p_conn_opened
 
 /* libp2p_peer_find(id, n) -> the peer slot (connected or retained) with the peer ID, or 0. */
 LOCAL_FUNCTION libp2p_peer_find
-    ENTER   0
+    ENTER   64
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     TABLE   %r12, ST_PEER_OFF
@@ -1015,7 +1016,7 @@ LOCAL_FUNCTION libp2p_peer_find
     mov     P_ID_LEN(%r12), %rsi
     mov     %rbx, %rdx
     mov     %rbp, %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 32, 48, 48, 0, 0
     test    %rax, %rax
     jz      2f
     mov     %r12, %rax
@@ -1024,7 +1025,7 @@ LOCAL_FUNCTION libp2p_peer_find
     dec     %r13
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   64
 END_FUNCTION libp2p_peer_find
 
 /* libp2p_id_less(a, alen, b, blen) -> 1 when byte string a sorts before b, else 0. A leaf. */
@@ -1113,7 +1114,7 @@ END_FUNCTION libp2p_peer_other
  * rbx conn, rbp peer, r12 other conn, then the action, r13 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   192
+    ENTER   256
     mov     %rdi, %rbx
     mov     C_EXP_ID_LEN(%rbx), %rsi
     test    %rsi, %rsi
@@ -1121,14 +1122,14 @@ LOCAL_FUNCTION libp2p_peer_bind
     lea     C_EXP_ID(%rbx), %rdi
     lea     C_RID(%rbx), %rdx
     mov     C_RID_LEN(%rbx), %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 224, 48, 48, 0, 0
     test    %rax, %rax
     jz      81f
 1:  lea     ST_PEER_ID(%r15), %rdi
     mov     ST_PEER_ID_LEN(%r15), %rsi
     lea     C_RID(%rbx), %rdx
     mov     C_RID_LEN(%rbx), %rcx
-    call    libp2p_compare
+    COMPARE_BYTES 224, 48, 48, 0, 0
     test    %rax, %rax
     jnz     81f
     lea     C_RID(%rbx), %rdi
@@ -1286,7 +1287,7 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
     call    libp2p_conn_close
-99: LEAVE   192
+99: LEAVE   256
 END_FUNCTION libp2p_peer_bind
 .endm
 

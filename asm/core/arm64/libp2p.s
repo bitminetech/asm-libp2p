@@ -102,24 +102,32 @@ LOCAL_FUNCTION libp2p_equal
     ret
 END_FUNCTION libp2p_equal
 
-/* libp2p_compare(a, alen, b, blen) -> 1 when the byte strings are equal (same length and bytes), else 0. */
+/* libp2p_compare(job, left, right, result) -> status.
+ * The first five job words match libp2p_equal. The sixth is the right length.
+ * Equal lengths use libp2p_equal with the same descriptor and buffers.
+ */
 LOCAL_FUNCTION libp2p_compare
-    UNWIND_END_PROLOGUE
-    mov     x4, x0
-    mov     x0, #0
-    cmp     x1, x3
-    b.ne    9f
-    mov     x5, #0
-1:  cbz     x1, 2f
-    ldrb    w6, [x4], #1
-    ldrb    w7, [x2], #1
-    eor     w6, w6, w7
-    orr     x5, x5, x6
-    sub     x1, x1, #1
-    b       1b
-2:  cmp     x5, #0
-    cset    x0, eq
-9:  ret
+    ENTER   0
+    ldp     x4, x5, [x0, #32]
+    cmp     x4, x5
+    b.eq    1f
+    ldp     x6, x7, [x0]
+    subs    x6, x6, x7
+    b.lo    5f
+    cmp     x6, x4
+    b.lo    5f
+    ldp     x6, x7, [x0, #16]
+    subs    x6, x6, x7
+    b.lo    5f
+    cmp     x6, x5
+    b.lo    5f
+    str     xzr, [x3]
+    mov     x0, xzr
+    b       9f
+5:  mov     x0, #1
+    b       9f
+1:  bl      libp2p_equal
+9:  LEAVE   0
 END_FUNCTION libp2p_compare
 
 /* libp2p_hash(p, n) -> the FNV-1a hash of the n bytes at p. */

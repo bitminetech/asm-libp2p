@@ -527,13 +527,13 @@ END_FUNCTION libp2p_stream_is_proposal
 
 /* libp2p_stream_find_proto(stream) -> the index of the application protocol the message names, or NONE. */
 LOCAL_FUNCTION libp2p_stream_find_proto
-    ENTER   0
+    ENTER   64
     ld      t0, S_MS_NEED(a0)
     ld      t1, S_MS_LEN(a0)
     sub     s2, t1, t0
     addi    s2, s2, -1                      # without the newline
-    addi    t0, t0, S_MS_BUF
-    add     s1, a0, t0
+    sd      t0, 120(sp)
+    addi    s1, a0, S_MS_BUF
     TABLE   s3, ST_PROTO_OFF
     ld      s4, ST_PROTO_COUNT(s9)
     li      s5, 0
@@ -542,7 +542,7 @@ LOCAL_FUNCTION libp2p_stream_find_proto
     mv      a1, s2
     addi    a2, s3, LIBP2P_PROTO_BYTES
     ld      a3, LIBP2P_PROTO_LEN(s3)
-    call    libp2p_compare
+    COMPARE_BYTES 112, 136, 128, 0, 1
     bnez    a0, 2f
     addi    s3, s3, LIBP2P_PROTO_SIZE
     addi    s5, s5, 1
@@ -550,7 +550,7 @@ LOCAL_FUNCTION libp2p_stream_find_proto
 2:  mv      a0, s5
     j       9f
 8:  li      a0, NONE
-9:  LEAVE   0
+9:  LEAVE   64
 END_FUNCTION libp2p_stream_find_proto
 
 /* ---------------------------------------------------------------- Stream input */

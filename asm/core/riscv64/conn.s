@@ -116,18 +116,19 @@ END_FUNCTION libp2p_ms_take
 
 /* libp2p_ms_is(ms, str, n) -> 1 when the message in ms is the n bytes at str, else 0. */
 LOCAL_FUNCTION libp2p_ms_is
-    ENTER   0
+    ENTER   192
     mv      s1, a1
     mv      s2, a2
     ld      t0, MS_NEED(a0)
     ld      t1, MS_LEN(a0)
     addi    t2, a0, MS_BUF
-    add     a0, t2, t0
+    mv      a0, t2
+    sd      t0, 120(sp)
     sub     a1, t1, t0
     mv      a2, s1
     mv      a3, s2
-    call    libp2p_compare
-    LEAVE   0
+    COMPARE_BYTES 112, 136, 128, 1, 1
+    LEAVE   192
 END_FUNCTION libp2p_ms_is
 
 /* ---------------------------------------------------------------- Connection slots */
@@ -999,7 +1000,7 @@ END_FUNCTION libp2p_conn_opened
 
 /* libp2p_peer_find(id, n) -> the peer slot (connected or retained) with the peer ID, or 0. */
 LOCAL_FUNCTION libp2p_peer_find
-    ENTER   0
+    ENTER   64
     mv      s1, a0
     mv      s2, a1
     TABLE   s3, ST_PEER_OFF
@@ -1011,7 +1012,7 @@ LOCAL_FUNCTION libp2p_peer_find
     ld      a1, P_ID_LEN(s3)
     mv      a2, s1
     mv      a3, s2
-    call    libp2p_compare
+    COMPARE_BYTES 112, 48, 48, 0, 0
     beqz    a0, 2f
     mv      a0, s3
     j       9f
@@ -1019,7 +1020,7 @@ LOCAL_FUNCTION libp2p_peer_find
     addi    s4, s4, -1
     j       1b
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   64
 END_FUNCTION libp2p_peer_find
 
 /* libp2p_id_less(a, alen, b, blen) -> 1 when byte string a sorts before b, else 0. A leaf. */
@@ -1103,20 +1104,20 @@ END_FUNCTION libp2p_peer_other
  * s1 conn, s2 peer, s3 other conn, s4 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   192
+    ENTER   256
     mv      s1, a0
     ld      a1, C_EXP_ID_LEN(s1)
     beqz    a1, 1f
     addi    a0, s1, C_EXP_ID
     addi    a2, s1, C_RID
     ld      a3, C_RID_LEN(s1)
-    call    libp2p_compare
+    COMPARE_BYTES 304, 48, 48, 0, 0
     beqz    a0, 81f
 1:  addi    a0, s9, ST_PEER_ID
     ld      a1, ST_PEER_ID_LEN(s9)
     addi    a2, s1, C_RID
     ld      a3, C_RID_LEN(s1)
-    call    libp2p_compare
+    COMPARE_BYTES 304, 48, 48, 0, 0
     bnez    a0, 81f
     addi    a0, s1, C_RID
     ld      a1, C_RID_LEN(s1)
@@ -1268,7 +1269,7 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mv      a0, s1
     li      a1, LIBP2P_REASON_LIMIT
     call    libp2p_conn_close
-99: LEAVE   192
+99: LEAVE   256
 END_FUNCTION libp2p_peer_bind
 .endm
 
