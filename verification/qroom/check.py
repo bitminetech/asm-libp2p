@@ -24,7 +24,7 @@ open Lean
 def main : IO Unit := do
   initSearchPath (← findSysroot)
   let env ← importModules #[{module := `Requirements.QRoom}] {} (loadExts := false)
-  let forbidden := ["Proofs.QRoom", "Proofs.ListOutbound", "Proofs.PeerOther"]
+  let forbidden := ["Proofs.QRoom", "Proofs.ListOutbound", "Proofs.PeerOther", "Proofs.ListScore"]
   for module in env.header.moduleNames do
     if forbidden.any (fun provider => module.toString.startsWith provider) then
       throw (IO.userError s!"candidate provider in expected requirements: {module}")
@@ -60,6 +60,7 @@ def validate(args):
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", BASE_CANDIDATE,
          args.commit, "--", *prior])
     excludes = [f":(exclude){p}" for p in [PROVIDER, *prior]]
+    excludes += SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit)
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
          args.commit, "--", ".", *excludes])
 

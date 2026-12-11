@@ -150,14 +150,20 @@ LOCAL_FUNCTION libp2p_heartbeat
     LEAVE   32
 END_FUNCTION libp2p_heartbeat
 
-/* libp2p_list_score(list, i) -> xmm0 the heartbeat score of the peer at list[i]. A leaf. */
+/*
+ * libp2p_list_score(list, index, state, result) -> status 0.
+ * Copy the selected peer's eight score bytes to the caller's result word.
+ */
 LOCAL_FUNCTION libp2p_list_score
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
     movl    (%rdi,%rsi,4), %eax
     imul    $P_SIZE, %rax, %rax
-    add     ST_PEER_OFF(%r15), %rax
-    add     %r15, %rax
-    movsd   P_SCORE(%rax), %xmm0
+    add     ST_PEER_OFF(%rdx), %rax
+    add     %rdx, %rax
+    mov     P_SCORE(%rax), %rax
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_list_score
 
@@ -186,24 +192,31 @@ END_FUNCTION libp2p_list_outbound
  * 32(%rsp) its score.
  */
 LOCAL_FUNCTION libp2p_sort_score
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     $1, %r12d
 1:  cmp     %rbp, %r12
     jae     9f
     movl    (%rbx,%r12,4), %r13d
+    mov     %r12, 40(%rsp)
     mov     %rbx, %rdi
-    mov     %r12, %rsi
+    lea     40(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_list_score
-    movsd   %xmm0, 32(%rsp)
     mov     %r12, X23(%rsp)
 2:  mov     X23(%rsp), %rax
     test    %rax, %rax
     jz      3f
-    mov     %rbx, %rdi
     lea     -1(%rax), %rsi
+    mov     %rsi, 40(%rsp)
+    mov     %rbx, %rdi
+    lea     40(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     48(%rsp), %rcx
     call    libp2p_list_score
+    movsd   48(%rsp), %xmm0
     ucomisd 32(%rsp), %xmm0
     jae     3f
     mov     X23(%rsp), %rax
@@ -216,7 +229,7 @@ LOCAL_FUNCTION libp2p_sort_score
     movl    %r13d, (%rbx,%rax,4)
     inc     %r12
     jmp     1b
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_sort_score
 
 /* libp2p_add_from_list(topic index, count): the first count peers of the list join the mesh. rbx topic index, rbp count, r12 list, r13 i. */
@@ -395,10 +408,15 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %r12, %rdi
     mov     %r13, %rsi
     call    libp2p_sort_score
+    mov     %r13, %rax
+    shr     $1, %rax
+    mov     %rax, 80(%rsp)
     mov     %r12, %rdi
-    mov     %r13, %rsi
-    shr     $1, %rsi
-    call    libp2p_list_score                   /* the median */
+    lea     80(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     88(%rsp), %rcx
+    call    libp2p_list_score
+    movsd   88(%rsp), %xmm0
     movsd   (ST_CONFIG + LIBP2P_CFG_OPPORTUNISTIC_THRESHOLD)(%r15), %xmm1
     ucomisd %xmm1, %xmm0
     jae     9f

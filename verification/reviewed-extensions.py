@@ -235,6 +235,19 @@ REGISTRATIONS = (
          "verification/list-outbound/ExportImage.lean", "verification/list-outbound/check.py",
          "verification/list-outbound/check-vectors-linux.sh", "verification/list-outbound/vectors.c"), (),
     ),
+    (
+        "QRoom", "c28c7059a7bb504bc6fcdc35d898d139d8ee7bdd",
+        "c3226a898a50399f8b67784f99f9508676513b3f", "Params",
+        ("verification/qroom/ExportImage.lean", "verification/qroom/check-linked.py",
+         "verification/qroom/check.py", "verification/qroom/vectors.c", "verification/qroom/vectors.sh"), (),
+    ),
+    (
+        "ListScore", "c28c7059a7bb504bc6fcdc35d898d139d8ee7bdd",
+        "d5e9129e623d99bbbc5e487d4587d5f21498a8f9", "ListOutbound",
+        ("tests/runner/list-score-vectors.sh", "tests/verify/list_score_linked_image.py",
+         "verification/list-score/CheckVectors.lean", "verification/list-score/ExportImage.lean",
+         "verification/list-score/check.py", "verification/list-score/vectors.c"), (),
+    ),
 )
 
 
@@ -242,6 +255,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    score_guard_pin = "94012f89def5f84cc9ad14541474620296514904"
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -254,7 +268,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/ListOutbound.lean").is_file():
+        if (repo / "lean/Reference/ListScore.lean").is_file() and leaf in ("Zero", "ByteEquality", "QRoom", "ListScore"):
+            relocated = {
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+                "QRoom": "verification/qroom/check.py",
+                "ListScore": "verification/list-score/check.py",
+            }[leaf]
+            unchanged(repo, score_guard_pin, revision, [relocated])
+        elif leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/ListOutbound.lean").is_file():
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, "c5fd080446e631899663c8802f9978e3ea650dea", revision, [relocated])
         elif leaf in ("Handle", "Peer", "Zero", "ByteEquality", "NoiseNonce", "ByteComparison") and (
@@ -492,9 +514,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            guard_pin = ("c5fd080446e631899663c8802f9978e3ea650dea"
-                         if (repo / "lean/Reference/ListOutbound.lean").is_file()
-                         else "fd8cf8b55cc1e35a7856aa3777299ae330055edb")
+            if (repo / "lean/Reference/ListScore.lean").is_file():
+                guard_pin = score_guard_pin
+            elif (repo / "lean/Reference/ListOutbound.lean").is_file():
+                guard_pin = "c5fd080446e631899663c8802f9978e3ea650dea"
+            else:
+                guard_pin = "fd8cf8b55cc1e35a7856aa3777299ae330055edb"
             unchanged(repo, guard_pin, revision, [guard])
             paths.append(guard)
         if predecessor is None:
