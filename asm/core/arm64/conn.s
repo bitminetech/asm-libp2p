@@ -1102,7 +1102,7 @@ END_FUNCTION libp2p_peer_other
  * x19 conn, x20 peer, x21 other conn, x22 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   256
+    ENTER   192
     mov     x19, x0
     ldr     x9, [x19, #C_EXP_ID_LEN]
     cbz     x9, 1f
@@ -1110,13 +1110,14 @@ LOCAL_FUNCTION libp2p_peer_bind
     mov     x1, x9
     add     x2, x19, #C_RID
     ldr     x3, [x19, #C_RID_LEN]
-    COMPARE_BYTES 288, 48, 48, 0, 0
+    /* These local slots become live only after both comparisons. */
+    COMPARE_BYTES 96, 48, 48, 0, 0
     cbz     x0, 81f
 1:  add     x0, x27, #ST_PEER_ID
     ldr     x1, [x27, #ST_PEER_ID_LEN]
     add     x2, x19, #C_RID
     ldr     x3, [x19, #C_RID_LEN]
-    COMPARE_BYTES 288, 48, 48, 0, 0
+    COMPARE_BYTES 96, 48, 48, 0, 0
     cbnz    x0, 81f
     add     x0, x19, #C_RID
     ldr     x1, [x19, #C_RID_LEN]
@@ -1266,7 +1267,7 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mov     x0, x19
     mov     x1, #LIBP2P_REASON_LIMIT
     bl      libp2p_conn_close
-99: LEAVE   256
+99: LEAVE   192
 END_FUNCTION libp2p_peer_bind
 .endm
 

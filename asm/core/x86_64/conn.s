@@ -1114,7 +1114,7 @@ END_FUNCTION libp2p_peer_other
  * rbx conn, rbp peer, r12 other conn, then the action, r13 peer index.
  */
 LOCAL_FUNCTION libp2p_peer_bind
-    ENTER   256
+    ENTER   192
     mov     %rdi, %rbx
     mov     C_EXP_ID_LEN(%rbx), %rsi
     test    %rsi, %rsi
@@ -1122,14 +1122,15 @@ LOCAL_FUNCTION libp2p_peer_bind
     lea     C_EXP_ID(%rbx), %rdi
     lea     C_RID(%rbx), %rdx
     mov     C_RID_LEN(%rbx), %rcx
-    COMPARE_BYTES 224, 48, 48, 0, 0
+    /* These local slots become live only after both comparisons. */
+    COMPARE_BYTES 32, 48, 48, 0, 0
     test    %rax, %rax
     jz      81f
 1:  lea     ST_PEER_ID(%r15), %rdi
     mov     ST_PEER_ID_LEN(%r15), %rsi
     lea     C_RID(%rbx), %rdx
     mov     C_RID_LEN(%rbx), %rcx
-    COMPARE_BYTES 224, 48, 48, 0, 0
+    COMPARE_BYTES 32, 48, 48, 0, 0
     test    %rax, %rax
     jnz     81f
     lea     C_RID(%rbx), %rdi
@@ -1287,7 +1288,7 @@ LOCAL_FUNCTION libp2p_peer_bind
 83: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
     call    libp2p_conn_close
-99: LEAVE   256
+99: LEAVE   192
 END_FUNCTION libp2p_peer_bind
 .endm
 
