@@ -39,18 +39,19 @@ set_option maxHeartbeats 500000
 theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {writes regions : List Region}
     (boundary : Boundary p s base writes) (frame : Frame p writes s t)
     (access : DescriptorAccess p s job) (protectedJob : (⟨job, 48⟩ : Region) ∈ regions) (output : MismatchOutput p s out writes)
+    (protectedOut : (⟨out, 8⟩ : Region) ∈ regions)
     (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
     (even : base.toNat % 2 = 0) (pc : t.regs.get? .PC = some (sitePC base 5))
     (arg : GPR.descriptor.get t = some job) (ptr : t.regs.get? .x13 = some out)
     (count : GPR.count.get t = some (readJob p t job).leaf.count)
     (rightLength : GPR.destOffset.get t = some (readJob p t job).rightLength) :
     let d := readJob p t job
-    ∃ u, Path base (unequalSites d) t u ∧ Frame p writes s u ∧
+    ∃ events u, LocalPath p base regions (unequalSites d) events t u ∧ Frame p writes s u ∧
       u.regs.get? .PC = some (sitePC base 21) ∧ u.regs.get? .x2 = t.regs.get? .x2 ∧
       u.regs.get? .x10 = some (if d.toJob.Valid then (0 : Address) else 1) ∧
       u.mem = if d.toJob.Valid then (patchWord t (p.physical out) 0).mem else t.mem := by
   intro d
-  obtain ⟨_, a, pathA, frameA, pcA, memA, argA, _, rightA, spA⟩ :=
+  obtain ⟨logA, a, pathA, frameA, pcA, memA, argA, _, rightA, spA⟩ :=
     sideGuard leftShape boundary frame access protectedJob valid loaded even pc arg count
   by_cases badLeft : sideBad d.leaf.leftExtent d.leaf.leftOffset d.leaf.count
   · have rejectPC : a.regs.get? .PC = some (sitePC base 18) := by
@@ -58,12 +59,12 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
         d.leaf.leftExtent d.leaf.leftOffset d.leaf.count)) at pcA
       rw [sideTarget, if_pos (show _ ∨ _ from badLeft)] at pcA
       exact pcA
-    obtain ⟨u, tail, final, exitPC, status, mem, sp⟩ :=
-      statusExit boundary frameA valid loaded even rejectPC rejectShape
+    obtain ⟨logTail, u, tail, final, exitPC, status, mem, sp⟩ :=
+      statusExit (regions := regions) boundary frameA valid loaded even rejectPC rejectShape
     have invalid : ¬d.toJob.Valid := fun good => (guardDecision.mp good).1 badLeft
-    refine ⟨u, ?_, final, exitPC, sp.trans spA, ?_, ?_⟩
+    refine ⟨logA ++ logTail, u, ?_, final, exitPC, sp.trans spA, ?_, ?_⟩
     · rw [unequalSites, if_pos badLeft]
-      exact pathA.path.append tail
+      exact pathA.append tail
     · rwa [if_neg invalid]
     · rw [if_neg invalid]
       exact mem.trans memA
@@ -72,7 +73,7 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
         d.leaf.leftExtent d.leaf.leftOffset d.leaf.count)) at pcA
       rw [sideTarget, if_neg (show ¬(_ ∨ _) from badLeft)] at pcA
       exact pcA
-    obtain ⟨_, b, pathB, frameB, pcB, memB, _, _, _, spB⟩ :=
+    obtain ⟨logB, b, pathB, frameB, pcB, memB, _, _, _, spB⟩ :=
       sideGuard rightShape boundary frameA access protectedJob valid loaded even rightPC argA (rightA.trans rightLength)
     have memoryToDescriptor (offset : BitVec 12) :
         descriptorWord p a job offset = descriptorWord p t job offset := by
@@ -87,12 +88,12 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
     · have rejectPC : b.regs.get? .PC = some (sitePC base 18) := by
         rw [sideTarget, if_pos (show _ ∨ _ from badRight)] at pcB
         exact pcB
-      obtain ⟨u, tail, final, exitPC, status, mem, sp⟩ :=
-        statusExit boundary frameB valid loaded even rejectPC rejectShape
+      obtain ⟨logTail, u, tail, final, exitPC, status, mem, sp⟩ :=
+        statusExit (regions := regions) boundary frameB valid loaded even rejectPC rejectShape
       have invalid : ¬d.toJob.Valid := fun good => (guardDecision.mp good).2 badRight
-      refine ⟨u, ?_, final, exitPC, sp.trans (spB.trans spA), ?_, ?_⟩
+      refine ⟨logA ++ (logB ++ logTail), u, ?_, final, exitPC, sp.trans (spB.trans spA), ?_, ?_⟩
       · rw [unequalSites, if_neg badLeft, if_pos badRight]
-        exact pathA.path.append (pathB.path.append tail)
+        exact pathA.append (pathB.append tail)
       · rwa [if_neg invalid]
       · rw [if_neg invalid]
         exact mem.trans (memB.trans memA)
@@ -100,13 +101,13 @@ theorem unequalPath {p : Placement} {base job out : Address} {s t : Machine} {wr
         rw [sideTarget, if_neg (show ¬(_ ∨ _) from badRight)] at pcB
         exact pcB
       obtain ⟨store, frameStore, pcStore, memStore, spStore⟩ :=
-        outputZero boundary frameB valid loaded even outputPC output ((outPreserved frame frameB).trans ptr)
-      obtain ⟨u, tail, final, exitPC, status, mem, sp⟩ :=
-        statusExit boundary frameStore valid loaded even pcStore successShape
+        outputZero boundary frameB valid loaded even outputPC output protectedOut ((outPreserved frame frameB).trans ptr)
+      obtain ⟨logTail, u, tail, final, exitPC, status, mem, sp⟩ :=
+        statusExit (regions := regions) boundary frameStore valid loaded even pcStore successShape
       have good : d.toJob.Valid := guardDecision.mpr ⟨badLeft, badRight⟩
-      refine ⟨u, ?_, final, exitPC, sp.trans (spStore.trans (spB.trans spA)), ?_, ?_⟩
+      refine ⟨logA ++ (logB ++ (observation base 15 b :: logTail)), u, ?_, final, exitPC, sp.trans (spStore.trans (spB.trans spA)), ?_, ?_⟩
       · rw [unequalSites, if_neg badLeft, if_neg badRight]
-        exact pathA.path.append (pathB.path.append (.step store tail))
+        exact pathA.append (pathB.append (.step store tail))
       · rwa [if_pos good]
       · rw [if_pos good]
         exact mem.trans (memStore.trans

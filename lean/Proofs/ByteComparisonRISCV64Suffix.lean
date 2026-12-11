@@ -4,44 +4,40 @@ namespace Libp2p.ByteComparison.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
-open Libp2p.Copy.RISCV64 (UserRAM)
 
 def restoreLinkState (base ra : Address) (s : Machine) : Machine :=
   put (put (staged base 21 s) .x1 ra) .PC (sequentialTarget base 21)
 
 set_option Elab.async false
 set_option maxRecDepth 4000
-theorem stackSuffix {p : Placement} {base sp ra : Address} {s t : Machine} {writes : List Region}
+theorem stackSuffix {p : Placement} {base sp ra : Address} {s t : Machine} {writes regions : List Region}
     (boundary : Boundary p s base writes) (frame : Frame p writes s t)
     (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
     (even : base.toNat % 2 = 0) (pc : t.regs.get? .PC = some (sitePC base 21))
     (pointer : t.regs.get? .x2 = some (sp + (-16))) (returnEven : Sail.BitVec.access ra 0 = 0#1)
-    (unmasked : (transform_effective_address (.Virtaddr (linkSlot sp)) (.Load .Data)).run
-      (staged base 21 t) = .ok (.Virtaddr (linkSlot sp)) (staged base 21 t))
-    (grant : OrdinaryRead (p.view t) (staged base 21 t) (linkSlot sp) 8 (.Load .Data))
-    (profile : UserRAM (staged base 21 t)) (aligned : (linkSlot sp).toNat % 8 = 0)
+    (protectedStack : stackRegion sp ∈ regions) (span : Span (stackRegion sp) (linkSlot sp) 8)
+    (grant : ReadGrant p s (linkSlot sp))
     (saved : extend_value false (mappedBytes (p.view t) (linkSlot sp) 8) = ra) :
     let a := restoreLinkState base ra t
     let b := stackStep base 22 a sp
     let u := redirect base 23 ra b
-    Fetched base 21 t a ∧ Fetched base 22 a b ∧ Fetched base 23 b u ∧ Frame p writes s u ∧
+    LocalAt p base regions 21 t a ∧ LocalAt p base regions 22 a b ∧ LocalAt p base regions 23 b u ∧ Frame p writes s u ∧
       u.regs.get? .PC = some ra ∧ u.regs.get? .x1 = some ra ∧ u.regs.get? .x2 = some sp := by
   intro a b u
   let m := staged base 21 t
+  have readStack (v : Machine) (same : v.regs = t.regs) :
+      (rX_bits (.Regidx 2)).run (staged base 21 v) = .ok (sp + (-16)) (staged base 21 v) := by
+    apply readSP
+    exact (read_put_other v .nextPC .x2 _ (by decide)).trans
+      ((congrArg (fun regs => regs.get? .x2) same).trans pointer)
   have stagedSP : m.regs.get? .x2 = some (sp + (-16)) :=
     (read_put_other t .nextPC .x2 _ (by decide)).trans pointer
   have addr : sp + (-16#64) + sign_extend (m := 64) (8 : BitVec 12) = linkSlot sp := by
     rw [linkSlot, BitVec.sub_eq_add_neg]
     rfl
-  have write : (wX_bits (.Regidx 1) (extend_value false (mappedBytes (p.view t) (linkSlot sp) 8))).run m =
-      .ok () (put m .x1 ra) := by
-    rw [saved]
-    exact writeRA m ra
-  have next : (put m .x1 ra).regs.get? .nextPC = some (sequentialTarget base 21) :=
-    (read_put_other m .x1 .nextPC _ (by decide)).trans (read_put _ _ _)
-  have code := frame.codeAt boundary valid loaded even pc
-  have load : Fetched base 21 t a :=
-    loadFetched code LoadSite.savedLink (readSP stagedSP) addr unmasked grant profile aligned write next
+  have load : LocalAt p base regions 21 t a :=
+    (frame.context boundary loaded valid even).localLoad boundary pc (reg := .x1) LoadSite.savedLink protectedStack
+      span grant addr readStack id ra saved (fun u => writeRA u ra) (by decide)
   have frameA : Frame p writes s a :=
     (((frame.stage base 21).trans (Frame.putLocal p writes m .x1 rfl ra)).trans
       (Frame.putLocal p writes _ .PC rfl _))
@@ -57,10 +53,10 @@ theorem stackSuffix {p : Placement} {base sp ra : Address} {s t : Machine} {writ
   have restored : sp + (-16#64) + 16#64 = sp := by
     rw [BitVec.add_assoc]
     exact BitVec.add_zero _
-  have adjustment := stackAdjust (i := (22 : Index)) (op := fun word => word + 16#64)
-    (frameA.codeAt boundary valid loaded even pcA) Immediate.release spA
-  have adjusted : Fetched base 22 a b := by
-    change Fetched base 22 a (stackStep base 22 a (sp + (-16#64) + 16#64)) at adjustment
+  have adjustment := (frameA.context boundary loaded valid even).localStack (regions := regions)
+    boundary pcA (op := fun word => word + 16#64) Immediate.release spA
+  have adjusted : LocalAt p base regions 22 a b := by
+    change LocalAt p base regions 22 a (stackStep base 22 a (sp + (-16#64) + 16#64)) at adjustment
     rw [restored] at adjustment
     exact adjustment
   have frameB : Frame p writes s b := frameA.stackStep base 22 sp
@@ -73,13 +69,8 @@ theorem stackSuffix {p : Placement} {base sp ra : Address} {s t : Machine} {writ
   have lrB : b.regs.get? .x1 = some ra :=
     (stackStep_link base 22 a sp).trans
       ((read_put_other _ .PC .x1 _ (by decide)).trans (read_put _ _ _))
-  obtain ⟨compressed, landing⟩ := boundary.profile _ (frameB.stage base 23).stable
-  have returned := retireReturn pcB lrB returnEven compressed landing
-  have returnCode := frameB.codeAt boundary valid loaded even pcB
-  have fetchReturn : Fetched base 23 b u :=
-    ⟨pcB, fetch_site returnCode.image even returnCode.compressed (siteMember 23)
-      pcB returnCode.word returnCode.lower returnCode.higher,
-      decoded_with_extensions b returnCode.compressed returnCode.landing (siteMember 23), returned⟩
+  have fetchReturn : LocalAt p base regions 23 b u :=
+    (frameB.context boundary loaded valid even).localReturn boundary pcB lrB returnEven
   have frameU : Frame p writes s u :=
     ((frameB.stage base 23).trans (Frame.putLocal p writes _ .nextPC rfl ra)).trans
       (Frame.putLocal p writes _ .PC rfl ra)

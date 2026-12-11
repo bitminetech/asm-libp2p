@@ -1,4 +1,4 @@
-import Proofs.ByteComparisonRISCV64Registers
+import Proofs.ByteComparisonRISCV64LocalMemory
 
 namespace Libp2p.ByteComparison.RISCV64
 
@@ -27,14 +27,14 @@ structure StackSave (p : Placement) (base sp : Address) (s : Machine)
 set_option Elab.async false
 set_option maxRecDepth 4000
 set_option maxHeartbeats 80000 in
-theorem stackPrefix {p : Placement} {base sp ra : Address} {s : Machine} {writes : List Region}
+theorem stackPrefix {p : Placement} {base sp ra : Address} {s : Machine} {writes regions : List Region}
     (boundary : Boundary p s base writes) (save : StackSave p base sp s writes)
-    (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
+    (protectedStack : stackRegion sp ∈ regions) (valid : (⟨base, executableExtent⟩ : Region).Valid) (loaded : ImageMapped (p.view s) base)
     (even : base.toNat % 2 = 0) (pc : s.regs.get? .PC = some (sitePC base 0))
     (pointer : s.regs.get? .x2 = some sp) (link : s.regs.get? .x1 = some ra) :
     let a := stackStep base 0 s (sp + (-16))
     let b := saveLinkState p base sp ra s
-    Fetched base 0 s a ∧ Fetched base 1 a b ∧ Frame p writes s b ∧
+    LocalAt p base regions 0 s a ∧ LocalAt p base regions 1 a b ∧ Frame p writes s b ∧
       b.regs.get? .PC = some (sitePC base 2) ∧ b.regs.get? .x2 = some (sp + (-16)) ∧
       b.regs.get? .x1 = some ra := by
   intro a b
@@ -45,22 +45,31 @@ theorem stackPrefix {p : Placement} {base sp ra : Address} {s : Machine} {writes
     rw [BitVec.add_zero]
   have pcA : a.regs.get? .PC = some (sitePC base 1) :=
     (stackStep_pc base 0 s _).trans (congrArg some step01)
-  have first : Fetched base 0 s a :=
-    stackAdjust (i := (0 : Index)) (op := fun word => word + (-16#64))
-      (init.codeAt boundary valid loaded even pc) Immediate.allocate pointer
-  have code := frameA.codeAt boundary valid loaded even pcA
+  have first : LocalAt p base regions 0 s a :=
+    (init.context boundary loaded valid even).localStack boundary pc
+      (op := fun word => word + (-16#64)) Immediate.allocate pointer
   let m := staged base 1 a
+  have readStack (v : Machine) (same : v.regs = a.regs) :
+      (rX_bits (.Regidx 2)).run (staged base 1 v) = .ok (sp + (-16)) (staged base 1 v) := by
+    apply readSP
+    exact (read_put_other v .nextPC .x2 _ (by decide)).trans
+      ((congrArg (fun regs => regs.get? .x2) same).trans (stackStep_stack base 0 s _))
+  have readLink (v : Machine) (same : v.regs = a.regs) :
+      (rX_bits (.Regidx 1)).run (staged base 1 v) = .ok ra (staged base 1 v) := by
+    apply readRA
+    exact (read_put_other v .nextPC .x1 _ (by decide)).trans
+      ((congrArg (fun regs => regs.get? .x1) same).trans ((stackStep_link base 0 s _).trans link))
   have spM : m.regs.get? .x2 = some (sp + (-16)) :=
     (read_put_other a .nextPC .x2 _ (by decide)).trans (stackStep_stack base 0 s _)
   have raM : m.regs.get? .x1 = some ra :=
-    (read_put_other a .nextPC .x1 _ (by decide)).trans
-      ((stackStep_link base 0 s _).trans link)
+    (read_put_other a .nextPC .x1 _ (by decide)).trans ((stackStep_link base 0 s _).trans link)
   have addr : sp + (-16#64) + sign_extend (m := 64) (8 : BitVec 12) = linkSlot sp := by
     rw [linkSlot, BitVec.sub_eq_add_neg]
     rfl
   have frameM := frameA.stage base 1
-  have second : Fetched base 1 a b := storeFetched code StoreSite.saveLink (readSP spM) (readRA raM)
-    addr (save.access m frameM.stable) save.aligned
+  have second : LocalAt p base regions 1 a b :=
+    (frameA.context boundary loaded valid even).localStore boundary pcA StoreSite.saveLink
+      protectedStack save.span ⟨save.access, save.aligned, save.contiguous⟩ addr readStack readLink
   have frameStore : Frame p writes s (patchWord m (p.physical (linkSlot sp)) ra) := frameM.patchWord save.allowed save.contiguous save.ordinary ra save.span
   have frameB : Frame p writes s b := frameStore.trans (Frame.putLocal p writes _ .PC rfl _)
   have pcB : b.regs.get? .PC = some (sitePC base 2) := by
