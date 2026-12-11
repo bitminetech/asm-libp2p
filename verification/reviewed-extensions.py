@@ -201,6 +201,13 @@ REGISTRATIONS = (
          "verification/byte-comparison/check-linked.py", "verification/byte-comparison/vectors.c",
          "verification/byte-comparison/vectors-linux.sh"), (),
     ),
+    (
+        "TopicTidy", "fa9fc58ab3e6ec4d4fb4710b065684e2ca82fc58",
+        "acaf840d9545e93d858283de809e11d3b3afd798", "TopicIdx",
+        ("tests/runner/topic-tidy-vectors.sh", "tests/runner/topic-tidy.c",
+         "tests/verify/topic_tidy_linked_image.py", "verification/topic-tidy/ExportImage.lean",
+         "verification/topic-tidy/check.py"), (),
+    ),
 )
 
 
@@ -217,7 +224,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Handle", "PeerAt", "TopicAt", "Pend", "Zero", "ByteEquality") and (
+        if leaf in ("Zero", "ByteEquality") and (
+                repo / "lean/Reference/TopicTidy.lean").is_file():
+            # The earlier guards pin TopicTidy sources and independently
+            # exclude them from their expected and candidate closures.
+            relocated = ("verification/zero/check.py" if leaf == "Zero"
+                         else "verification/byte-equality/check.py")
+            unchanged(repo, "5a5650eb9bc74cc74d47d456788fd08ac31169e1", revision, [relocated])
+        elif leaf in ("Handle", "PeerAt", "TopicAt", "Pend", "Zero", "ByteEquality") and (
                 repo / "lean/Reference/ByteComparison.lean").is_file():
             # Compare expands on_validation and moves the checked peer_bind
             # edge. Preserve the old operand/result bytes and proof modules.
