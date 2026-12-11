@@ -38,3 +38,13 @@ the actual readable length through fixed literals or prior payload
 validation. The macro skips the copy for unequal lengths and performs no
 payload loads for an empty slice. The descriptor and result are placed
 after the caller's existing local slots.
+
+The [verifier](../../verification/byte-comparison/check.py) compiles the
+requirements, model, reference, and supporting lemmas from the separately
+pinned expected checkout. It checks that none of the three submitted final
+theorem providers is present in the expected import closure. It then stages
+each submitted theorem source separately and checks its type, declaration
+origin, dependency on the corresponding `libp2p_equal` theorem, and transitive
+axioms. A fresh kernel replays the checked proof. The [linked image check](
+../../verification/byte-comparison/check-linked.py) compares the complete
+caller and callee machine images and resolves the direct call on each platform.
