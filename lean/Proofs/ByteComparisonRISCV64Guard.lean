@@ -1,0 +1,208 @@
+import Proofs.ByteComparisonRISCV64Dispatch
+
+namespace Libp2p.ByteComparison.RISCV64
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open Libp2p.Copy.RISCV64 (GPR)
+open ByteEquality.RISCV64 (descriptorWord)
+
+def fallthrough (base : Address) (i : Index) (s : Machine) : Machine :=
+  put (staged base i s) .PC (sequentialTarget base i)
+
+theorem fallthroughGet (r : GPR) (base : Address) (i : Index) (s : Machine) :
+    r.get (fallthrough base i s) = r.get s := by
+  rw [fallthrough, GPR.getPC, staged, GPR.getNext]
+
+theorem Frame.fallthrough {p : Placement} {writes : List Region} {s t : Machine}
+    (frame : Frame p writes s t) (base : Address) (i : Index) :
+    Frame p writes s (fallthrough base i t) :=
+  (frame.stage base i).trans (Frame.putLocal p writes _ .PC rfl _)
+
+theorem Frame.redirect {p : Placement} {writes : List Region} {s t : Machine}
+    (frame : Frame p writes s t) (base : Address) (i : Index) (target : Address) :
+    Frame p writes s (redirect base i target t) :=
+  ((frame.stage base i).trans (Frame.putLocal p writes _ .nextPC rfl _)).trans
+    (Frame.putLocal p writes _ .PC rfl _)
+
+structure Side where
+  extent : Index
+  offset : Index
+  checkOffset : Index
+  subtract : Index
+  checkCount : Index
+  pass : Index
+  extentOffset : BitVec 12
+  offsetOffset : BitVec 12
+  badOffsetDisp : BitVec 13
+  badCountDisp : BitVec 13
+  countRegister : GPR
+
+def left : Side := ⟨5, 6, 7, 8, 9, 10, 0, 8, 40, 32, .count⟩
+def right : Side := ⟨10, 11, 12, 13, 14, 15, 16, 24, 20, 12, .destOffset⟩
+
+def below (a b : Address) : Prop := a.toNat < b.toNat
+instance (a b : Address) : Decidable (below a b) := inferInstanceAs (Decidable (a.toNat < b.toNat))
+
+structure Shape (side : Side) : Prop where
+  extent : JobLoad side.extent side.extentOffset .sourceOffset
+  offset : JobLoad side.offset side.offsetOffset .mode
+  boundOffset : Branch side.checkOffset side.badOffsetDisp (.Regidx 7) (.Regidx 28) 18 below
+  subtract : Binary side.subtract (.Regidx 7) (.Regidx 28) (.Regidx 7) (· - ·)
+  boundCount : Branch side.checkCount side.badCountDisp (.Regidx 7)
+    (.Regidx side.countRegister.index) 18 below
+  toOffset : ∀ base, sequentialTarget base side.extent = sitePC base side.offset
+  toCheckOffset : ∀ base, sequentialTarget base side.offset = sitePC base side.checkOffset
+  toSubtract : ∀ base, sequentialTarget base side.checkOffset = sitePC base side.subtract
+  toCheckCount : ∀ base, sequentialTarget base side.subtract = sitePC base side.checkCount
+  toPass : ∀ base, sequentialTarget base side.checkCount = sitePC base side.pass
+  countNotExtent : side.countRegister ≠ .sourceOffset
+  countNotOffset : side.countRegister ≠ .mode
+
+set_option Elab.async false
+set_option maxRecDepth 4000
+theorem leftShape : Shape left := by
+  refine ⟨.leftExtent, .leftOffset, .leftOffset, .leftCapacity, .leftCount, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro base; change base + 16#64 + 4#64 = base + 20#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 20#64 + 4#64 = base + 24#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 24#64 + 4#64 = base + 28#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 28#64 + 4#64 = base + 32#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 32#64 + 4#64 = base + 36#64; rw [BitVec.add_assoc]; rfl
+  · decide
+  · decide
+
+set_option Elab.async false
+set_option maxRecDepth 4000
+theorem rightShape : Shape right := by
+  refine ⟨.rightExtent, .rightOffset, .rightOffset, .rightCapacity, .rightCount, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro base; change base + 36#64 + 4#64 = base + 40#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 40#64 + 4#64 = base + 44#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 44#64 + 4#64 = base + 48#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 48#64 + 4#64 = base + 52#64; rw [BitVec.add_assoc]; rfl
+  · intro base; change base + 52#64 + 4#64 = base + 56#64; rw [BitVec.add_assoc]; rfl
+  · decide
+  · decide
+
+
+inductive Path (base : Address) : List Index → Machine → Machine → Prop where
+  | done (s : Machine) : Path base [] s s
+  | step {i : Index} {is : List Index} {s t u : Machine} :
+    Fetched base i s t → Path base is t u → Path base (i :: is) s u
+
+def sideSites (side : Side) (extent offset : Address) : List Index :=
+  [side.extent, side.offset, side.checkOffset] ++
+    if extent.toNat < offset.toNat then [] else [side.subtract, side.checkCount]
+
+def sideTarget (side : Side) (extent offset count : Address) : Index :=
+  if extent.toNat < offset.toNat ∨ (extent - offset).toNat < count.toNat then 18 else side.pass
+
+set_option maxRecDepth 4000
+set_option maxHeartbeats 500000
+theorem sideGuard {p : Placement} {base job count : Address} {s t : Machine} {writes : List Region}
+    {side : Side} (shape : Shape side) (boundary : Boundary p s base writes) (frame : Frame p writes s t)
+    (access : DescriptorAccess p s job) (valid : (⟨base, executableExtent⟩ : Region).Valid)
+    (loaded : ImageMapped (p.view s) base) (even : base.toNat % 2 = 0)
+    (pc : t.regs.get? .PC = some (sitePC base side.extent)) (arg : GPR.descriptor.get t = some job)
+    (countReg : side.countRegister.get t = some count) :
+    let extent := descriptorWord p t job side.extentOffset
+    let offset := descriptorWord p t job side.offsetOffset
+    ∃ u, Path base (sideSites side extent offset) t u ∧ Frame p writes s u ∧
+      u.regs.get? .PC = some (sitePC base (sideTarget side extent offset count)) ∧
+      u.mem = t.mem ∧ GPR.descriptor.get u = some job ∧
+      GPR.count.get u = GPR.count.get t ∧ GPR.destOffset.get u = GPR.destOffset.get t := by
+  intro extent offset
+  let a := linearState base side.extent t .sourceOffset extent
+  let b := linearState base side.offset a .mode offset
+  obtain ⟨one, frameA⟩ := descriptorFetch frame access shape.extent
+    (frame.codeAt boundary valid loaded even pc) arg
+  have pcA : a.regs.get? .PC = some (sitePC base side.offset) :=
+    (linearPC base side.extent t .sourceOffset extent).trans (congrArg some (shape.toOffset base))
+  have argA : GPR.descriptor.get a = some job :=
+    (linearOther (by decide) base side.extent t extent : GPR.descriptor.get a = GPR.descriptor.get t).trans arg
+  obtain ⟨two, frameB⟩ := descriptorFetch frameA access shape.offset
+    (frameA.codeAt boundary valid loaded even pcA) argA
+  have pcB : b.regs.get? .PC = some (sitePC base side.checkOffset) :=
+    (linearPC base side.offset a .mode offset).trans (congrArg some (shape.toCheckOffset base))
+  have extentB : GPR.sourceOffset.get b = some extent :=
+    (linearOther (by decide) base side.offset a offset :
+      GPR.sourceOffset.get b = GPR.sourceOffset.get a).trans (linearGet _ _ _ _ _)
+  have offsetB : GPR.mode.get b = some offset := linearGet _ _ _ _ _
+  have code := frameB.codeAt boundary valid loaded even pcB
+  obtain ⟨compressed, _⟩ := boundary.profile _ (frameB.stage base side.checkOffset).stable
+  have unchanged {r : GPR} (neExtent : r ≠ .sourceOffset) (neOffset : r ≠ .mode) :
+      r.get b = r.get t :=
+    (linearOther neOffset base side.offset a offset).trans
+      (linearOther neExtent base side.extent t extent)
+  by_cases gap : extent.toNat < offset.toNat
+  · let u := redirect base side.checkOffset (sitePC base 18) b
+    have three : Fetched base side.checkOffset b u :=
+      code.taken shape.boundOffset (readStaged GPR.sourceOffset extentB)
+        (readStaged GPR.mode offsetB) (sitePC_even even 18) compressed gap
+    have same (r : GPR) : r.get u = r.get b := by
+      simp only [u, redirect, staged, GPR.getPC, GPR.getNext]
+    refine ⟨u, ?_, frameB.redirect _ _ _, ?_, rfl,
+      (same _).trans ((unchanged (by decide) (by decide)).trans arg),
+      (same _).trans (unchanged (by decide) (by decide)),
+      (same _).trans (unchanged (by decide) (by decide))⟩
+    · simpa only [sideSites, if_pos gap, List.append_nil] using
+        (Path.step one (Path.step two (Path.step three (Path.done u))))
+    · simp only [sideTarget, if_pos (Or.inl gap)]
+      exact read_put _ _ _
+  · let c := fallthrough base side.checkOffset b
+    let d := linearState base side.subtract c .sourceOffset (extent - offset)
+    have three : Fetched base side.checkOffset b c :=
+      code.fallthrough shape.boundOffset (readStaged GPR.sourceOffset extentB)
+        (readStaged GPR.mode offsetB) (sitePC_even even 18) compressed gap
+    have frameC := frameB.fallthrough base side.checkOffset
+    have pcC : c.regs.get? .PC = some (sitePC base side.subtract) :=
+      (read_put _ _ _).trans (congrArg some (shape.toSubtract base))
+    have leftC : GPR.sourceOffset.get c = some extent := (fallthroughGet _ _ _ _).trans extentB
+    have rightC : GPR.mode.get c = some offset := (fallthroughGet _ _ _ _).trans offsetB
+    have four : Fetched base side.subtract c d :=
+      (frameC.codeAt boundary valid loaded even pcC).binary shape.subtract
+        (readStaged GPR.sourceOffset leftC) (readStaged GPR.mode rightC)
+        (GPR.sourceOffset.write _ _) ((GPR.sourceOffset.setNextPC _ _).trans (read_put _ _ _))
+    have frameD : Frame p writes s d :=
+      (((frameC.stage base side.subtract).trans (Frame.putLocal p writes _ .x7 rfl _)).trans
+        (Frame.putLocal p writes _ .PC rfl _))
+    have pcD : d.regs.get? .PC = some (sitePC base side.checkCount) :=
+      (linearPC _ _ _ _ _).trans (congrArg some (shape.toCheckCount base))
+    have common {r : GPR} (neExtent : r ≠ .sourceOffset) (neOffset : r ≠ .mode) :
+        r.get d = r.get t :=
+      (linearOther neExtent base side.subtract c (extent - offset)).trans
+        ((fallthroughGet _ _ _ _).trans (unchanged neExtent neOffset))
+    have qtyD : side.countRegister.get d = some count :=
+      (common shape.countNotExtent shape.countNotOffset).trans countReg
+    have capacityD : GPR.sourceOffset.get d = some (extent - offset) := linearGet _ _ _ _ _
+    have last := frameD.codeAt boundary valid loaded even pcD
+    obtain ⟨extension, _⟩ := boundary.profile _ (frameD.stage base side.checkCount).stable
+    by_cases short : (extent - offset).toNat < count.toNat
+    · let u := redirect base side.checkCount (sitePC base 18) d
+      have five : Fetched base side.checkCount d u :=
+        last.taken shape.boundCount (readStaged GPR.sourceOffset capacityD)
+          (readStaged side.countRegister qtyD) (sitePC_even even 18) extension short
+      have same (r : GPR) : r.get u = r.get d := by
+        simp only [u, redirect, staged, GPR.getPC, GPR.getNext]
+      refine ⟨u, ?_, frameD.redirect _ _ _, ?_, rfl,
+        (same _).trans ((common (by decide) (by decide)).trans arg),
+        (same _).trans (common (by decide) (by decide)),
+        (same _).trans (common (by decide) (by decide))⟩
+      · rw [sideSites, if_neg gap]
+        exact .step one (.step two (.step three (.step four (.step five (.done u)))))
+      · simp only [sideTarget, if_pos (Or.inr short)]
+        exact read_put _ _ _
+    · let u := fallthrough base side.checkCount d
+      have five : Fetched base side.checkCount d u :=
+        last.fallthrough shape.boundCount (readStaged GPR.sourceOffset capacityD)
+          (readStaged side.countRegister qtyD) (sitePC_even even 18) extension short
+      refine ⟨u, ?_, frameD.fallthrough _ _, ?_, rfl,
+        (fallthroughGet _ _ _ _).trans ((common (by decide) (by decide)).trans arg),
+        (fallthroughGet _ _ _ _).trans (common (by decide) (by decide)),
+        (fallthroughGet _ _ _ _).trans (common (by decide) (by decide))⟩
+      · rw [sideSites, if_neg gap]
+        exact .step one (.step two (.step three (.step four (.step five (.done u)))))
+      · rw [sideTarget, if_neg (fun h => h.elim gap short)]
+        exact (read_put _ _ _).trans (congrArg some (shape.toPass base))
+
+end Libp2p.ByteComparison.RISCV64
+
