@@ -7,10 +7,28 @@ namespace Libp2p.ByteComparison.RISCV64
 
 open LeanRV64D LeanRV64D.Functions
 open Libp2p.VarintLength.RISCV64 (encodingAt)
+abbrev Encoding := Libp2p.VarintLength.RISCV64.Encoding
 abbrev Site := Libp2p.VarintLength.RISCV64.Site
 abbrev Index := Fin 24
 abbrev Machine := Libp2p.VarintLength.RISCV64.Machine
-abbrev retireDecoded := Libp2p.Copy.RISCV64.retireDecoded
+def expand : instruction → Option ExecutionResult
+  | .C_SDSP (imm, src) => some (execute_C_SDSP imm src)
+  | .C_LDSP (imm, dst) => some (execute_C_LDSP imm dst)
+  | instr => Libp2p.Copy.RISCV64.expand instr
+
+def execute (instr : instruction) : SailM ExecutionResult :=
+  match expand instr with
+  | some (.ExecuteAs scalar) => Libp2p.Copy.RISCV64.executeScalar scalar
+  | _ => Libp2p.Copy.RISCV64.executeScalar instr
+
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← execute i with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
 
 private abbrev r : BitVec 5 → regidx := .Regidx
 
@@ -55,6 +73,18 @@ def siteAt (i : Fin 24) : Site := sites[i.val]
 def sitePC (base : BitVec 64) (i : Fin 24) : BitVec 64 := base + BitVec.ofNat 64 (siteAt i).offset
 
 def callee (base : BitVec 64) : BitVec 64 := base - 112#64
+
+def sequentialTarget (base : BitVec 64) (i : Index) : BitVec 64 :=
+  sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
+
+def ImageMapped (mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping) (base : BitVec 64) : Prop :=
+  ∀ i, i < image.length → mapping.byteAt (base + BitVec.ofNat 64 i) = image[i]!
+
+structure Fetched (base : BitVec 64) (i : Index) (s t : Machine) : Prop where
+  pc : s.regs.get? .PC = some (sitePC base i)
+  fetched : (fetch ()).run s = .ok (Encoding.fetchResult (siteAt i).encoding) s
+  decoded : (Encoding.decode (siteAt i).encoding).run s = .ok (siteAt i).instr s
+  retired : (retireDecoded (siteAt i).encoding.width (siteAt i).instr).run s = .ok true t
 
 theorem call_target (base : BitVec 64) : sitePC base 20 + (-180#64) = callee base := by
   change base + 68#64 + (-180#64) = base - 112#64
