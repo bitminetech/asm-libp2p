@@ -337,7 +337,8 @@ FUNCTION libp2p_init
 2:  ld      s5, (FL + ST_HEAP_OFF - ST_TABLES)(sp)
     addi    a0, s2, 8
     addi    a1, s5, -8
-    call    libp2p_zero
+    ld      t0, ST_SIZE(s2)
+    ZERO_RANGE (FL + IN_FRAME), s2, t0
     li      t0, LIBP2P_STATE_VERSION
     sd      t0, ST_VERSION(s2)
     addi    a0, s2, ST_TABLES

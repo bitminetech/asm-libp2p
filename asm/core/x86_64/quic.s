@@ -26,7 +26,7 @@ LOCAL_FUNCTION libp2p_quic_config
     mov     %rsi, %rbp
     mov     %rbp, %rdi
     mov     $QUIC_CFG_SIZE, %esi
-    call    libp2p_zero
+    ZERO_FULL 40
     movq    $QUIC_CFG_SIZE, QUIC_CFG_SIZE_FIELD(%rbp)
     movq    $QUIC_VERSION, QUIC_CFG_VERSION(%rbp)
     mov     LIBP2P_CFG_KEY_TYPE(%rbx), %rax
@@ -820,7 +820,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     COPY_PACKED (40 + 32)
     lea     QUIC_EV_PEER(%r12), %rdi
     mov     $QUIC_PEER_MAX, %esi
-    call    libp2p_zero
+    ZERO_RANGE (40 + 32), %r12, $QUIC_EV_DIAL_SIZE
     mov     C_EXP_ID_LEN(%rbx), %rdx
     mov     %rdx, QUIC_EV_PEER_LEN(%r12)
     lea     QUIC_EV_PEER(%r12), %rdi

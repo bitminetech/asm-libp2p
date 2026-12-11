@@ -166,7 +166,7 @@ LOCAL_FUNCTION libp2p_topic_get
     jmp     1b
 2:  mov     %r13, %rdi
     mov     $T_SIZE, %esi
-    call    libp2p_zero
+    ZERO_FULL 40
     movq    $1, T_USED(%r13)
     mov     %rbp, T_LEN(%r13)
     lea     T_NAME(%r13), %rdi
@@ -458,7 +458,7 @@ LOCAL_FUNCTION libp2p_seen_add
     mov     %rax, X24(%rsp)
     mov     %rax, %rdi
     mov     $SN_SIZE, %esi
-    call    libp2p_zero
+    ZERO_FULL 40
     mov     X24(%rsp), %rax
     mov     %rbp, SN_ID_LEN(%rax)
     lea     SN_ID(%rax), %rdi
@@ -616,7 +616,7 @@ LOCAL_FUNCTION libp2p_mc_put
     mov     %rax, X25(%rsp)
     mov     %rax, %rdi
     mov     %rcx, %rsi
-    call    libp2p_zero
+    ZERO_FULL 40
     mov     X25(%rsp), %rax
     mov     %rbp, MC_ID_LEN(%rax)
     lea     MC_ID(%rax), %rdi

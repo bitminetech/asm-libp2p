@@ -161,7 +161,7 @@ LOCAL_FUNCTION libp2p_topic_get
     b       1b
 2:  mov     x0, x22
     mov     x1, #T_SIZE
-    bl      libp2p_zero
+    ZERO_FULL 96
     mov     x9, #1
     str     x9, [x22, #T_USED]
     str     x20, [x22, #T_LEN]
@@ -424,7 +424,7 @@ LOCAL_FUNCTION libp2p_seen_add
     madd    x24, x23, x9, x24
     mov     x0, x24
     mov     x1, #SN_SIZE
-    bl      libp2p_zero
+    ZERO_FULL 96
     str     x20, [x24, #SN_ID_LEN]
     add     x0, x24, #SN_ID
     mov     x1, x19
@@ -575,7 +575,7 @@ LOCAL_FUNCTION libp2p_mc_put
     madd    x25, x24, x3, x2
     mov     x0, x25
     mov     x1, x3
-    bl      libp2p_zero
+    ZERO_FULL 96
     str     x20, [x25, #MC_ID_LEN]
     add     x0, x25, #MC_ID
     mov     x1, x19

@@ -26,7 +26,7 @@ LOCAL_FUNCTION libp2p_quic_config
     mov     x20, x1
     mov     x0, x20
     mov     x1, #QUIC_CFG_SIZE
-    bl      libp2p_zero
+    ZERO_FULL 96
     mov     x9, #QUIC_CFG_SIZE
     str     x9, [x20, #QUIC_CFG_SIZE_FIELD]
     mov     x9, #QUIC_VERSION
@@ -809,7 +809,8 @@ LOCAL_FUNCTION libp2p_quic_gather
     COPY_PACKED (96 + 32)
     add     x0, x21, #QUIC_EV_PEER
     mov     x1, #QUIC_PEER_MAX
-    bl      libp2p_zero
+    mov     x9, #QUIC_EV_DIAL_SIZE
+    ZERO_RANGE (96 + 32), x21, x9
     ldr     x2, [x19, #C_EXP_ID_LEN]
     str     x2, [x21, #QUIC_EV_PEER_LEN]
     add     x0, x21, #QUIC_EV_PEER
