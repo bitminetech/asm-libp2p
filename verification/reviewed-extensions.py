@@ -308,7 +308,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if leaf == "StreamHandle" and (repo / "lean/Reference/QRoom.lean").is_file():
+        if leaf == "ActionShrink":
+            relocated = "verification/action-shrink/check.py"
+            unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif leaf == "StreamHandle" and (repo / "lean/Reference/QRoom.lean").is_file():
             relocated = "verification/stream-handle/check-linked.py"
             unchanged(repo, "feccaf97c75f3c16194b283ab022078dcf49c024", revision, [relocated])
         elif (repo / "lean/Reference/McArgs.lean").is_file() and leaf in ("Handle", "ByteComparison", "PeerAt", "TopicAt"):
