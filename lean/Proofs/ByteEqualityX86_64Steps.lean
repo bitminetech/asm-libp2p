@@ -49,4 +49,50 @@ theorem xorRight (s : Cpu) (live : s.ms = none) (left : s.regs.r9 = (s.mem.read 
     Mem.readSize, Mem.readN, left]
   exact narrow_xor _ _
 
+private theorem narrow_or (a b : BitVec 8) :
+    ((a.setWidth 64 &&& 4294967295#64) ||| (b.setWidth 64 &&& 4294967295#64)) &&&
+      4294967295#64 &&& 4294967295#64 = a.setWidth 64 ||| b.setWidth 64 := by
+  bv_decide
+
+set_option linter.unusedSimpArgs false in
+theorem accumulate (s : Cpu) (live : s.ms = none) (a b : BitVec 8)
+    (old : s.regs.r8 = a.zeroExtend 64) (new : s.regs.r9 = b.zeroExtend 64) :
+    let t := step instructions[23]! s
+    t.regs = { s.regs with r8 := (a ||| b).zeroExtend 64 } ∧
+    t.mem = s.mem ∧ t.rip = s.rip + 3 ∧ t.ms = none := by
+  simp [instructions, step, Cpu.stopped, Op.lockIllegal, live, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Regs.get, Regs.set, Value.trunc, Size.mask, Value.writeView, old, new]
+  exact narrow_or a b
+
+set_option linter.unusedSimpArgs false in
+theorem advanceLeft (s : Cpu) (running : s.ms = none) :
+    let t := step instructions[24]! s
+    t.regs = { s.regs with rsi := s.regs.rsi + 1 } ∧
+    t.mem = s.mem ∧ t.rip = s.rip + 3 ∧ t.ms = none := by
+  simp [instructions, step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags,
+    Regs.get, Regs.set, Value.trunc, Size.mask, Value.writeView, and_full,
+    Flags.addResult, Flags.subResult]
+
+set_option linter.unusedSimpArgs false in
+theorem advanceRight (s : Cpu) (running : s.ms = none) :
+    let t := step instructions[25]! s
+    t.regs = { s.regs with rdx := s.regs.rdx + 1 } ∧
+    t.mem = s.mem ∧ t.rip = s.rip + 3 ∧ t.ms = none := by
+  simp [instructions, step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags,
+    Regs.get, Regs.set, Value.trunc, Size.mask, Value.writeView, and_full,
+    Flags.addResult, Flags.subResult]
+
+set_option linter.unusedSimpArgs false in
+theorem recedeCount (s : Cpu) (running : s.ms = none) :
+    let t := step instructions[26]! s
+    t.regs = { s.regs with r10 := s.regs.r10 - 1 } ∧
+    t.mem = s.mem ∧ t.rip = s.rip + 3 ∧ t.ms = none := by
+  simp [instructions, step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags,
+    Regs.get, Regs.set, Value.trunc, Size.mask, Value.writeView, and_full,
+    Flags.addResult, Flags.subResult]
+
 end Libp2p.ByteEquality.X86_64
