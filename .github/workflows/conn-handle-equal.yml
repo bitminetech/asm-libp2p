@@ -46,7 +46,7 @@ jobs:
           mkdir "$RUNNER_TEMP/lean"
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
-      - name: Freshly check the ARM64 and x86-64 theorems and export the three reviewed images
+      - name: Freshly check all three ISA theorems and export the reviewed images
         if: steps.expected.outputs.registered == 'true'
         run: |
           set -o pipefail
@@ -107,6 +107,7 @@ jobs:
           - { target: linux-x86_64,   isa: x86_64,  theorem: X86_64,  runner: ubuntu-24.04 }
           - { target: windows-x86_64, isa: x86_64,  theorem: X86_64,  runner: windows-2025 }
           - { target: macos-x86_64,   isa: x86_64,  theorem: X86_64,  runner: macos-15-intel }
+          - { target: linux-riscv64,  isa: riscv64, theorem: RISCV64, runner: ubuntu-24.04 }
     env:
       TARGET: ${{ matrix.target }}
       ISA: ${{ matrix.isa }}
@@ -133,6 +134,9 @@ jobs:
           python3 -I verification/conn-handle/check-linked.py "$TARGET" \
             --runner "$PWD/build/$TARGET/runner" --model reviewed/conn-handle-model.json --objdump "$(xcrun --find llvm-objdump)" \
             --nm "$(xcrun --find llvm-nm)" | tee "reviewed/conn-handle-$TARGET-image.txt"
+      - name: Install QEMU user emulation
+        if: matrix.target == 'linux-riscv64'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
       - name: Execute all ordinary scenarios using the checked runner
         shell: bash
         run: |

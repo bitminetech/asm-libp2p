@@ -5,16 +5,6 @@ namespace Libp2p.ConnHandle
 
 open Libp2p.Slot (recordOffset record_range)
 
-def leafSelection (pick : Selection extent) : Handle.Selection extent where
-  table := pick.table
-  index := pick.index
-  valid := pick.valid
-  inside := pick.inside
-  indexFits := by
-    have := pick.inside
-    have := pick.countBound
-    omega
-
 theorem leaf_reference (pick : Selection extent) (generation : BitVec 32) :
     Handle.expected (leafSelection pick) generation = expected pick generation := by
   rw [Handle.expected_index]

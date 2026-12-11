@@ -16,11 +16,6 @@ open YamuxHeader.RISCV64 (Encoding)
 open MplexHeader.RISCV64 (jumpWord jumpOffset execute_stack_adjust execute_call execute_stack_store execute_saved_return stack_write_from_RAM)
 open Libp2p.VarintLength.RISCV64 (DecodeProfile address_offset region_contains_offset)
 
-def ImageMapped (mapping : LinuxMapping) (base : BitVec 64) : Prop :=
-  ∀ i, i < image.length → mapping.byteAt (base + BitVec.ofNat 64 i) = image[i]!
-
-def executableExtent : Nat := 46
-
 private def lowBits : Encoding → BitVec 16
   | .compressed bits => bits
   | .base bits => bits.setWidth 16
@@ -225,12 +220,6 @@ structure FetchContext (mapping : LinuxMapping) (s : Machine) (base : Address) (
   word : OrdinaryRead mapping s (sitePC base i) 4 (.InstructionFetch ())
   lower : OrdinaryRead mapping s (sitePC base i) 2 (.InstructionFetch ())
   higher : OrdinaryRead mapping s (sitePC base i + 2#64) 2 (.InstructionFetch ())
-
-def sequential (base : Address) (i : Fin 16) : Address :=
-  sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
-
-def prepare (base : Address) (i : Fin 16) (s : Machine) : Machine :=
-  put s .nextPC (sequential base i)
 
 theorem FetchContext.retire {mapping : LinuxMapping} {s t : Machine} {base : Address} {i : Fin 16}
     (ready : FetchContext mapping s base i)
