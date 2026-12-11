@@ -1278,38 +1278,44 @@ libp2p_promise_drop_peer(peer)
 
 ## Function `libp2p_dw_ring`
 
-Gives the first entry of a peer's IDONTWANT ring.
+Computes the relative start of a peer's IDONTWANT ring in initialized State.
+See the [verification model](../models/dw-ring.md).
 
 ### Signature
 
 ```
-libp2p_dw_ring(peer) -> entry
+libp2p_dw_ring(state, peer, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
+| `state` | input | Initialized [Node State](node.md#type-state), aligned to eight bytes |
+| `peer` | input | Eight-byte, eight-byte-aligned little-endian index below the allocated peer count |
+| `offset` | output | Eight-byte, eight-byte-aligned little-endian offset relative to State |
 
 ### Function does
 
-- Gives the [`DontWantEntry`](#type-dontwantentry) at peer x `dontwant_slots`.
-
-### Function never
-
-- Makes an OS call.
+- Reads the configured ring capacity and the ring-table offset from State.
+- Writes the offset of the peer's first [ring entry](#type-dontwantentry).
+  A zero-slot configuration writes the ring-table start for every valid peer.
+  The corresponding ring has zero extent.
+- Returns status zero. The caller uses the relative offset with the original State base.
 
 ### Limits
 
+- The initialized State allocation supplies the accessible extent independently.
+  Each peer has 0 to 4096 ring entries, each 48 bytes. The output word is
+  disjoint from State, the input, the return slot when present, and the code.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_dw_ring`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the entry, not a status.
-- Argument order: `peer`.
+- Convention: the core buffer and status ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `state`, `peer`, `offset`.
 
 ## Function `libp2p_dontwant`
 

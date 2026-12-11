@@ -22,7 +22,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     movq    $0, P_DW_COUNT(%rbx)
     PEER_IDX 32
     mov     %rax, %rdi
-    call    libp2p_dw_ring
+    DW_RING 32
     mov     %rax, %rdi
     imul    $DW_SIZE, (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %rsi
     ZERO_FULL 56
@@ -1213,7 +1213,7 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
     mov     (ST_CONFIG + LIBP2P_CFG_MAX_IDONTWANT_LENGTH)(%r15), %rax
     mov     %rax, X23(%rsp)
     mov     %rbx, %rdi
-    call    libp2p_dw_ring
+    DW_RING 32
     mov     %rax, X24(%rsp)
 1:  cmpq    $0, X23(%rsp)
     je      9f

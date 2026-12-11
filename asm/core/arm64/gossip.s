@@ -802,16 +802,28 @@ END_FUNCTION libp2p_promise_drop_peer
 
 /* ---------------------------------------------------------------- IDONTWANT */
 
-/* libp2p_dw_ring(peer index) -> the first entry of the peer's IDONTWANT ring. A leaf. */
+/* Pass the peer index and get a relative ring offset using two local words. */
+.macro DW_RING slot
+    str     x0, [sp, #\slot]
+    mov     x0, x27
+    add     x1, sp, #\slot
+    add     x2, sp, #(\slot + 8)
+    bl      libp2p_dw_ring
+    ldr     x0, [sp, #(\slot + 8)]
+    add     x0, x27, x0
+.endm
+
+/* libp2p_dw_ring(state, peerIndexIn, offsetOut) -> status. */
 LOCAL_FUNCTION libp2p_dw_ring
     UNWIND_END_PROLOGUE
-    CFG     x9, LIBP2P_CFG_DONTWANT_SLOTS
-    mov     x10, #DW_SIZE
-    mul     x9, x9, x10
-    mul     x9, x9, x0
-    ldr     x10, [x27, #ST_DW_OFF]
-    add     x9, x9, x10
-    add     x0, x27, x9
+    ldr     x3, [x0, #(ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)]
+    ldr     x4, [x1]
+    mul     x1, x4, x3
+    add     x1, x1, x1, lsl #1
+    ldr     x3, [x0, #ST_DW_OFF]
+    add     x3, x3, x1, lsl #4
+    str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_dw_ring
 
@@ -826,7 +838,7 @@ LOCAL_FUNCTION libp2p_dontwant
     mov     x20, x2
     CFG     x22, LIBP2P_CFG_DONTWANT_SLOTS
     cbz     x22, 8f
-    bl      libp2p_dw_ring
+    DW_RING 96
     mov     x21, x0
     ldr     x23, [x27, #ST_HEARTBEATS]
 1:  ldr     x9, [x21, #DW_ID_LEN]
