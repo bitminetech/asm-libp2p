@@ -310,3 +310,48 @@ theorem wordPlan_exact (job : WordJob) (source state : Word) :
   · simp [wordPlan, resolve, failureStatus, WordJob.toJob, machineRoom_exact, dst]
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+private theorem wideCount_bound (wide : Bool) (count : Nat) : 8 * wideCount wide count ≤ count := by
+  cases wide <;> simp [wideCount]
+  omega
+
+theorem payloadCopy_exact (wide : Bool) (m : Memory) (source destination count : Nat)
+    (safe : ForwardSafe source destination count) :
+    payloadCopy wide m source destination count = reference m source destination count := by
+  dsimp only [payloadCopy]
+  have fit := wideCount_bound wide count
+  have wordSafe : ForwardSafe source destination (0 + wideCount wide count * 8) := by
+    unfold ForwardSafe at *
+    omega
+  have tailSafe :
+      ForwardSafe source destination (8 * wideCount wide count + (count - 8 * wideCount wide count) * 1) := by
+    simpa [Nat.add_sub_of_le fit] using safe
+  rw [chunkLoop_refines _ _ _ _ _ _ wordSafe, chunkLoop_refines _ _ _ _ _ _ tailSafe]
+  simp only [Nat.mul_one]
+  rw [show 8 * wideCount wide count = 0 + wideCount wide count * 8 by omega]
+  rw [← loop_append]
+  rw [show wideCount wide count * 8 + (count - (0 + wideCount wide count * 8)) = count by omega]
+  exact loop_reference m source destination count safe
+
+theorem payloadTrace_accessible (wide : Bool) (source destination count sourceExtent stateExtent : Nat)
+    (sourceRoom : count ≤ sourceExtent) (stateRoom : count ≤ stateExtent) :
+    ∀ access ∈ payloadTrace wide source destination count,
+      ∀ j, j < access.width →
+      match access.direction with
+      | .read => Within source sourceExtent (access.address + j)
+      | .write => Within destination stateExtent (access.address + j) := by
+  intro access member
+  have fit := wideCount_bound wide count
+  rcases List.mem_append.mp member with head | tail
+  · exact chunkTrace_accessible _ _ _ _ _ _ _ (by omega) (by omega) access head
+  · exact chunkTrace_accessible _ _ _ _ _ _ _ (by omega) (by omega) access tail
+
+theorem payloadTrace_bound (wide : Bool) (source destination count : Nat) :
+    (payloadTrace wide source destination count).length ≤ 2 * count := by
+  have fit := wideCount_bound wide count
+  simp only [payloadTrace, List.length_append, chunkTrace_size]
+  omega
+
+end Libp2p.Copy

@@ -122,7 +122,7 @@ libp2p_state_size(config, size) -> status
 
 ### Limits
 
-- Stack: 744 bytes on x86-64 (return address included), 736 bytes on ARM64, 784 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 904 bytes on x86-64 (return address included), 896 bytes on ARM64, 944 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -181,7 +181,7 @@ libp2p_init(config, state) -> status
 
 ### Limits
 
-- Stack: 4120 bytes on x86-64 (return address included), 4160 bytes on ARM64, 4288 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 4280 bytes on x86-64 (return address included), 4320 bytes on ARM64, 4448 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -254,7 +254,7 @@ libp2p_step(state, tick, events, scratch, actions, result) -> status
 
 ### Limits
 
-- Stack: 3400 bytes on x86-64 (return address included), 3520 bytes on ARM64, 3792 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 3416 bytes on x86-64 (return address included), 3536 bytes on ARM64, 3808 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 

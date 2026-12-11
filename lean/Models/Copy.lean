@@ -83,3 +83,20 @@ def wordPlan (job : WordJob) (source state : Word) : Nat × Option (Word × Word
   else (1, none)
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+/-- Wide copies are selected by the ISA's actual-address alignment rule. -/
+def wideCount (wide : Bool) (count : Nat) : Nat := if wide then count / 8 else 0
+
+def payloadTrace (wide : Bool) (source destination count : Nat) : List Access :=
+  let words := wideCount wide count
+  chunkTrace source destination 0 8 words ++
+    chunkTrace source destination (8 * words) 1 (count - 8 * words)
+
+def payloadCopy (wide : Bool) (memory : Memory) (source destination count : Nat) : Memory :=
+  let words := wideCount wide count
+  chunkLoop source destination (8 * words) 1 (count - 8 * words)
+    (chunkLoop source destination 0 8 words memory)
+
+end Libp2p.Copy
