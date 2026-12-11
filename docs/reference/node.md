@@ -1045,36 +1045,44 @@ Finds the slot of a live handle in a table.
 ### Signature
 
 ```
-libp2p_slot(table, count, stride, handle) -> slot
+libp2p_slot(state, descriptor, handle, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `table` | input | u64: the state field of the table offset |
-| `count` | input | u64: the state field of the slot count |
-| `stride` | input | u64: bytes of a slot |
-| `handle` | input | u64: a handle ([`Handle`](#type-handle)) |
+| `state` | input | Aligned initialized [State](#type-state) |
+| `descriptor` | input | Aligned 24-byte buffer containing the table's state-relative start, count, and stride as three little-endian u64 words |
+| `handle` | input | Aligned little-endian [Handle](#type-handle) buffer |
+| `offset` | output | Disjoint aligned little-endian u64 buffer for the state-relative byte offset |
 
 ### Function does
 
-- Gives the slot when the index is below the count, the generation matches and the slot is in use, else 0.
-
-### Function never
-
-- Makes an OS call.
+- Writes the positive relative offset when the index is below the count, the generation matches, and the entry's live word is nonzero. Writes zero otherwise.
+- Returns status zero for both outcomes.
+- Reads the selected record's eight-byte header only after checking the index against the count.
 
 ### Limits
 
+- The caller supplies an initialized state allocation whose extent covers the descriptor's full table. Lookup uses the descriptor of a connection, stream, peer, or pending-message table.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Calls no function and performs no OS operation.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_slot`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `table`, `count`, `stride`, `handle`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `descriptor`, `handle`, `offset`.
+
+### Proofs
+
+| Proof ID | Expected statement |
+|---|---|
+| `equal` | [ARM64](../../lean/Requirements/SlotARM64Equal.lean), [x86-64](../../lean/Requirements/SlotX86_64Equal.lean), [RISC-V](../../lean/Requirements/SlotRISCV64Equal.lean) |
+
+The [model and trust inventory](../models/slot.md) records the state invariants and linked receipt workflow.
 
 ## Function `libp2p_conn`
 
@@ -1102,7 +1110,7 @@ libp2p_conn(handle) -> connection
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 16 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1137,7 +1145,7 @@ libp2p_stream(handle) -> stream
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 16 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1172,7 +1180,7 @@ libp2p_peer(handle) -> peer
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 16 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

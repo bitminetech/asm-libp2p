@@ -25,6 +25,13 @@ REGISTRATIONS = (
          "tests/verification/shell-sockaddr/ExportImage.lean"),
         ("platform/linux/build.sh", "platform/macos/build.sh", "platform/windows/build.sh"),
     ),
+    (
+        "Slot", "3d646f4b336e41a0690a62754e36bde083c6d643",
+        "e1112fc77913eee820842154238556e2064a871e", "ShellSize",
+        ("tests/runner/slot-linux.sh", "tests/runner/slot.c",
+         "tests/verify/slot_linked_image.py", "verification/slot/ExportImage.lean",
+         "verification/slot/check.py"), (),
+    ),
 )
 
 

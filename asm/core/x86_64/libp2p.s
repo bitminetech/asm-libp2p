@@ -399,67 +399,71 @@ END_FUNCTION libp2p_wake_at
 
 /* ---------------------------------------------------------------- Slots and handles */
 
-/*
- * libp2p_slot(table field, count field, stride, handle) -> the slot of a live
- * handle, or 0: the index is below the count, the generation matches and
- * the slot is in use (a nonzero u32 at offset 4). A leaf.
- */
+/* Slot lookup on an explicit state, table descriptor, handle and result. */
 LOCAL_FUNCTION libp2p_slot
     UNWIND_END_PROLOGUE
-    mov     %ecx, %r9d
-    cmp     (%r15,%rsi), %r9
+    mov     (%rdx), %r8
+    mov     %r8d, %r9d
+    xor     %eax, %eax
+    cmp     8(%rsi), %r9
     jae     8f
-    mov     (%r15,%rdi), %rax
-    add     %r15, %rax
-    imul    %rdx, %r9
-    add     %r9, %rax
-    movl    (%rax), %r8d
-    shr     $32, %rcx
-    cmp     %rcx, %r8
+    imul    16(%rsi), %r9
+    add     (%rsi), %r9
+    mov     (%rdi,%r9), %r10
+    shr     $32, %r8
+    cmp     %r8d, %r10d
     jne     8f
-    cmpl    $0, 4(%rax)
-    je      8f
-    ret
-8:  xor     %eax, %eax
+    shr     $32, %r10
+    jz      8f
+    mov     %r9, %rax
+8:  mov     %rax, (%rcx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_slot
 
+/* Existing native callers borrow five words in their private frame. */
+.macro SLOT_LOOKUP field, stride
+    mov     %rdi, 56(%rsp)
+    mov     \field(%r15), %rax
+    mov     %rax, 32(%rsp)
+    mov     (\field + 8)(%r15), %rax
+    mov     %rax, 40(%rsp)
+    movq    $\stride, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
+    lea     64(%rsp), %rcx
+    call    libp2p_slot
+    mov     64(%rsp), %rax
+    lea     (%r15,%rax), %r8
+    test    %rax, %rax
+    cmovne  %r8, %rax
+.endm
+
 /* libp2p_conn(handle) -> the connection slot, or 0. */
 LOCAL_FUNCTION libp2p_conn
-    FRAME
-    mov     %rdi, %rcx
-    mov     $ST_CONN_OFF, %edi
-    mov     $ST_CONN_COUNT, %esi
-    mov     $C_SIZE, %edx
-    call    libp2p_slot
-    UNFRAME
+    ENTER   48
+    SLOT_LOOKUP ST_CONN_OFF, C_SIZE
+    LEAVE   48
 END_FUNCTION libp2p_conn
 
 /* libp2p_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION libp2p_stream
-    FRAME
-    mov     %rdi, %rcx
-    mov     $ST_STREAM_OFF, %edi
-    mov     $ST_STREAM_COUNT, %esi
-    mov     $S_SIZE, %edx
-    call    libp2p_slot
-    UNFRAME
+    ENTER   48
+    SLOT_LOOKUP ST_STREAM_OFF, S_SIZE
+    LEAVE   48
 END_FUNCTION libp2p_stream
 
 /* libp2p_peer(handle) -> the peer slot of a connected peer, or 0. */
 LOCAL_FUNCTION libp2p_peer
-    FRAME
-    mov     %rdi, %rcx
-    mov     $ST_PEER_OFF, %edi
-    mov     $ST_PEER_COUNT, %esi
-    mov     $P_SIZE, %edx
-    call    libp2p_slot
+    ENTER   48
+    SLOT_LOOKUP ST_PEER_OFF, P_SIZE
     test    %rax, %rax
     jz      9f
     xor     %ecx, %ecx
     cmpl    $PS_CONNECTED, P_STATE(%rax)
     cmovne  %rcx, %rax
-9:  UNFRAME
+9:  LEAVE   48
 END_FUNCTION libp2p_peer
 
 /*
