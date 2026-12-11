@@ -5,6 +5,17 @@
  * to a peer. Included by libp2p.s.
  */
 
+/* Set up the portable search arguments; leave the relative result in the caller's result register. */
+.macro PEER_OTHER peer, excluded, slot
+    sub     x12, \excluded, x27
+    stp     \peer, x12, [sp, #\slot]
+    mov     x0, x27
+    add     x1, sp, #\slot
+    add     x2, sp, #(\slot + 16)
+    bl      libp2p_peer_other
+    ldr     x0, [sp, #(\slot + 16)]
+.endm
+
 /* ---------------------------------------------------------------- multistream-select 1.0 */
 
     .p2align 3
@@ -256,7 +267,7 @@ END_FUNCTION libp2p_conn_out
  * x19 conn, x20 reason, x21 peer index, x22 peer.
  */
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
 1:  ldr     x9, [x19, #C_STREAM_HEAD]        /* the streams */
@@ -283,10 +294,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     ldr     x10, [x22, #P_CONN]
     cmp     x9, x10
     b.ne    4f                              /* a secondary connection: the peer stays */
-    mov     x0, x21
-    mov     x1, x19
-    bl      libp2p_peer_other
+    PEER_OTHER x21, x19, 96
     cbz     x0, 21f
+    add     x0, x27, x0
     TABLE   x10, ST_CONN_OFF                /* another connection of the peer takes over */
     sub     x9, x0, x10
     mov     x11, #C_SIZE
@@ -328,7 +338,7 @@ LOCAL_FUNCTION libp2p_conn_teardown
     str     xzr, [x19, #C_RX_LEN]
     str     xzr, [x19, #C_OUT_LEN]
     str     xzr, [x19, #C_OUT_RAW]
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_conn_teardown
 
 /*
@@ -572,7 +582,7 @@ END_FUNCTION libp2p_on_sent
  * x19 peer, x20 peer index.
  */
 LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   16
+    ENTER   32
     ldr     x0, [x0, #LIBP2P_EV_PEER]
     LIVE_SLOT_LOOKUP libp2p_peer, 96
     cbz     x0, 9f
@@ -581,13 +591,13 @@ LOCAL_FUNCTION libp2p_on_disconnect
     sub     x20, x19, x9
     mov     x10, #P_SIZE
     udiv    x20, x20, x10
-1:  mov     x0, x20
-    ldr     x9, [x19, #P_CONN]
+1:  ldr     x9, [x19, #P_CONN]
     TABLE   x10, ST_CONN_OFF
     mov     x11, #C_SIZE
-    madd    x1, x9, x11, x10
-    bl      libp2p_peer_other
+    madd    x11, x9, x11, x10
+    PEER_OTHER x20, x11, 96
     cbz     x0, 2f
+    add     x0, x27, x0
     mov     x1, #LIBP2P_REASON_CLOSED
     bl      libp2p_conn_close
     b       1b
@@ -597,7 +607,7 @@ LOCAL_FUNCTION libp2p_on_disconnect
     madd    x0, x9, x11, x10
     mov     x1, #LIBP2P_REASON_CLOSED
     bl      libp2p_conn_close
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_disconnect
 
 /* ---------------------------------------------------------------- Receiving */
@@ -1065,27 +1075,29 @@ LOCAL_FUNCTION libp2p_peer_conns
 9:  ret
 END_FUNCTION libp2p_peer_conns
 
-/* libp2p_peer_other(peer index, conn) -> another open connection bound to the peer, or 0. A leaf. */
+/* Search a bounded connection table for the first matching state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_other
     UNWIND_END_PROLOGUE
-    ldr     x2, [x27, #ST_CONN_OFF]
-    add     x2, x27, x2
-    ldr     x3, [x27, #ST_CONN_COUNT]
-1:  cbz     x3, 8f
-    cmp     x2, x1
+    ldr     x3, [x0, #ST_CONN_OFF]
+    ldr     x4, [x0, #ST_CONN_COUNT]
+    ldp     x5, x6, [x1]
+1:  cbz     x4, 8f
+    cmp     x3, x6
     b.eq    2f
-    ldr     w4, [x2, #C_PHASE]
-    cmp     w4, #PH_OPEN
+    add     x7, x0, x3
+    ldr     w8, [x7, #C_PHASE]
+    cmp     w8, #PH_OPEN
     b.ne    2f
-    ldr     x4, [x2, #C_PEER]
-    cmp     x4, x0
+    ldr     x8, [x7, #C_PEER]
+    cmp     x8, x5
     b.ne    2f
-    mov     x0, x2
-    ret
-2:  add     x2, x2, #C_SIZE
-    sub     x3, x3, #1
+    b       9f
+2:  add     x3, x3, #C_SIZE
+    sub     x4, x4, #1
     b       1b
-8:  mov     x0, #0
+8:  mov     x3, #0
+9:  str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_peer_other
 
@@ -1148,10 +1160,9 @@ LOCAL_FUNCTION libp2p_peer_bind
     sub     x22, x20, x9
     mov     x10, #P_SIZE
     udiv    x22, x22, x10
-85: mov     x0, x22
-    mov     x1, x21
-    bl      libp2p_peer_other
+85: PEER_OTHER x22, x21, 96
     cbz     x0, 86f
+    add     x0, x27, x0
     mov     x1, #LIBP2P_REASON_DUPLICATE
     bl      libp2p_conn_close
     b       85b

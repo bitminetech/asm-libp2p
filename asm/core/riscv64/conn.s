@@ -5,6 +5,18 @@
  * to a peer. Included by libp2p.s.
  */
 
+/* Set up the portable search arguments; leave the relative result in the caller's result register. */
+.macro PEER_OTHER peer, excluded, slot
+    sub     t3, \excluded, s9
+    sd      \peer, \slot(sp)
+    sd      t3, (\slot + 8)(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 16)
+    call    libp2p_peer_other
+    ld      a0, (\slot + 16)(sp)
+.endm
+
 /* ---------------------------------------------------------------- multistream-select 1.0 */
 
     .p2align 3
@@ -254,7 +266,7 @@ END_FUNCTION libp2p_conn_out
  * s1 conn, s2 reason, s3 peer index, s4 peer.
  */
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
 1:  ld      t0, C_STREAM_HEAD(s1)           # the streams
@@ -281,10 +293,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     divu    t0, t0, t2
     ld      t1, P_CONN(s4)
     bne     t0, t1, 4f                      # a secondary connection: the peer stays
-    mv      a0, s3
-    mv      a1, s1
-    call    libp2p_peer_other
+    PEER_OTHER s3, s1, 112
     beqz    a0, 21f
+    add     a0, s9, a0
     TABLE   t1, ST_CONN_OFF                 # another connection of the peer takes over
     sub     t0, a0, t1
     li      t2, C_SIZE
@@ -328,7 +339,7 @@ LOCAL_FUNCTION libp2p_conn_teardown
     sd      zero, C_RX_LEN(s1)
     sd      zero, C_OUT_LEN(s1)
     sd      zero, C_OUT_RAW(s1)
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_conn_teardown
 
 /*
@@ -572,7 +583,7 @@ END_FUNCTION libp2p_on_sent
  * s1 peer, s2 peer index.
  */
 LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   16
+    ENTER   32
     ld      a0, LIBP2P_EV_PEER(a0)
     LIVE_SLOT_LOOKUP libp2p_peer, 112
     beqz    a0, 9f
@@ -581,14 +592,14 @@ LOCAL_FUNCTION libp2p_on_disconnect
     sub     s2, s1, t0
     li      t1, P_SIZE
     divu    s2, s2, t1
-1:  mv      a0, s2
-    ld      t0, P_CONN(s1)
+1:  ld      t0, P_CONN(s1)
     TABLE   t1, ST_CONN_OFF
     li      t2, C_SIZE
     mul     t0, t0, t2
-    add     a1, t1, t0
-    call    libp2p_peer_other
+    add     t2, t1, t0
+    PEER_OTHER s2, t2, 112
     beqz    a0, 2f
+    add     a0, s9, a0
     li      a1, LIBP2P_REASON_CLOSED
     call    libp2p_conn_close
     j       1b
@@ -599,7 +610,7 @@ LOCAL_FUNCTION libp2p_on_disconnect
     add     a0, t1, t0
     li      a1, LIBP2P_REASON_CLOSED
     call    libp2p_conn_close
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_disconnect
 
 /* ---------------------------------------------------------------- Receiving */
@@ -1066,25 +1077,28 @@ LOCAL_FUNCTION libp2p_peer_conns
 9:  ret
 END_FUNCTION libp2p_peer_conns
 
-/* libp2p_peer_other(peer index, conn) -> another open connection bound to the peer, or 0. A leaf. */
+/* Search a bounded connection table for the first matching state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_other
     UNWIND_END_PROLOGUE
-    ld      a2, ST_CONN_OFF(s9)
-    add     a2, s9, a2
-    ld      a3, ST_CONN_COUNT(s9)
-    li      a5, PH_OPEN
-1:  beqz    a3, 8f
-    beq     a2, a1, 2f
-    lwu     a4, C_PHASE(a2)
-    bne     a4, a5, 2f
-    ld      a4, C_PEER(a2)
-    bne     a4, a0, 2f
-    mv      a0, a2
-    ret
-2:  addi    a2, a2, C_SIZE
-    addi    a3, a3, -1
+    ld      a3, ST_CONN_OFF(a0)
+    ld      a4, ST_CONN_COUNT(a0)
+    ld      a5, 0(a1)
+    ld      a6, 8(a1)
+    li      a7, PH_OPEN
+1:  beqz    a4, 8f
+    beq     a3, a6, 2f
+    add     t0, a0, a3
+    lwu     t1, C_PHASE(t0)
+    bne     t1, a7, 2f
+    ld      t1, C_PEER(t0)
+    bne     t1, a5, 2f
+    j       9f
+2:  addi    a3, a3, C_SIZE
+    addi    a4, a4, -1
     j       1b
-8:  li      a0, 0
+8:  li      a3, 0
+9:  sd      a3, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_peer_other
 
@@ -1146,10 +1160,9 @@ LOCAL_FUNCTION libp2p_peer_bind
     sub     s4, s2, t0
     li      t1, P_SIZE
     divu    s4, s4, t1
-85: mv      a0, s4
-    mv      a1, s3
-    call    libp2p_peer_other
+85: PEER_OTHER s4, s3, 112
     beqz    a0, 86f
+    add     a0, s9, a0
     li      a1, LIBP2P_REASON_DUPLICATE
     call    libp2p_conn_close
     j       85b

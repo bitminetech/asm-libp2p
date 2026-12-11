@@ -5,6 +5,19 @@
  * to a peer. Included by libp2p.s.
  */
 
+/* Set up the portable search arguments; leave the relative result in the caller's result register. */
+.macro PEER_OTHER peer, excluded, slot
+    mov     \excluded, %rax
+    sub     %r15, %rax
+    mov     \peer, \slot(%rsp)
+    mov     %rax, (\slot + 8)(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 16)(%rsp), %rdx
+    call    libp2p_peer_other
+    mov     (\slot + 16)(%rsp), %rax
+.endm
+
 /* ---------------------------------------------------------------- multistream-select 1.0 */
 
     .p2align 3
@@ -254,7 +267,7 @@ END_FUNCTION libp2p_conn_out
  * rbx conn, rbp reason, r12 peer index, r13 peer.
  */
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
 1:  mov     C_STREAM_HEAD(%rbx), %rax       /* the streams */
@@ -281,11 +294,10 @@ LOCAL_FUNCTION libp2p_conn_teardown
     div     %rcx
     cmp     P_CONN(%r13), %rax
     jne     4f                              /* a secondary connection: the peer stays */
-    mov     %r12, %rdi
-    mov     %rbx, %rsi
-    call    libp2p_peer_other
+    PEER_OTHER %r12, %rbx, 32
     test    %rax, %rax
     jz      21f
+    add     %r15, %rax
     mov     %rax, %rcx                      /* another connection of the peer takes over */
     sub     ST_CONN_OFF(%r15), %rax
     sub     %r15, %rax
@@ -332,7 +344,7 @@ LOCAL_FUNCTION libp2p_conn_teardown
     movq    $0, C_RX_LEN(%rbx)
     movq    $0, C_OUT_LEN(%rbx)
     movq    $0, C_OUT_RAW(%rbx)
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_conn_teardown
 
 /*
@@ -580,13 +592,13 @@ LOCAL_FUNCTION libp2p_on_disconnect
     mov     $P_SIZE, %ecx
     div     %rcx
     mov     %rax, %rbp
-1:  mov     %rbp, %rdi
-    imul    $C_SIZE, P_CONN(%rbx), %rsi
+1:  imul    $C_SIZE, P_CONN(%rbx), %rsi
     add     ST_CONN_OFF(%r15), %rsi
     add     %r15, %rsi
-    call    libp2p_peer_other
+    PEER_OTHER %rbp, %rsi, 32
     test    %rax, %rax
     jz      2f
+    add     %r15, %rax
     mov     %rax, %rdi
     mov     $LIBP2P_REASON_CLOSED, %esi
     call    libp2p_conn_close
@@ -1079,25 +1091,28 @@ LOCAL_FUNCTION libp2p_peer_conns
 9:  ret
 END_FUNCTION libp2p_peer_conns
 
-/* libp2p_peer_other(peer index, conn) -> another open connection bound to the peer, or 0. A leaf. */
+/* Search a bounded connection table for the first matching state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_other
     UNWIND_END_PROLOGUE
-    mov     ST_CONN_OFF(%r15), %rax
-    add     %r15, %rax
-    mov     ST_CONN_COUNT(%r15), %rcx
+    mov     ST_CONN_OFF(%rdi), %rax
+    mov     ST_CONN_COUNT(%rdi), %rcx
+    mov     (%rsi), %r8
+    mov     8(%rsi), %r9
 1:  test    %rcx, %rcx
     jz      8f
-    cmp     %rsi, %rax
+    cmp     %r9, %rax
     je      2f
-    cmpl    $PH_OPEN, C_PHASE(%rax)
+    cmpl    $PH_OPEN, C_PHASE(%rdi,%rax)
     jne     2f
-    cmp     C_PEER(%rax), %rdi
+    cmp     C_PEER(%rdi,%rax), %r8
     jne     2f
-    ret
+    jmp     9f
 2:  add     $C_SIZE, %rax
     dec     %rcx
     jmp     1b
 8:  xor     %eax, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_peer_other
 
@@ -1163,11 +1178,10 @@ LOCAL_FUNCTION libp2p_peer_bind
     mov     $P_SIZE, %ecx
     div     %rcx
     mov     %rax, %r13
-85: mov     %r13, %rdi
-    mov     %r12, %rsi
-    call    libp2p_peer_other
+85: PEER_OTHER %r13, %r12, 32
     test    %rax, %rax
     jz      86f
+    add     %r15, %rax
     mov     %rax, %rdi
     mov     $LIBP2P_REASON_DUPLICATE, %esi
     call    libp2p_conn_close
