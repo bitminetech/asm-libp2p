@@ -166,16 +166,23 @@ LOCAL_FUNCTION libp2p_list_score
     ret
 END_FUNCTION libp2p_list_score
 
-/* libp2p_list_outbound(list, i) -> 1 when the peer at list[i] is outbound. A leaf. */
+/*
+ * libp2p_list_outbound(list, index, state, result) -> status 0.
+ * Read the aligned heartbeat list's selected u32 peer ID, and write the
+ * outbound flag as a u64. The caller supplies established list/table bounds.
+ */
 LOCAL_FUNCTION libp2p_list_outbound
     UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
     ldr     w0, [x0, x1, lsl #2]
-    ldr     x1, [x27, #ST_PEER_OFF]
-    add     x1, x27, x1
+    ldr     x1, [x2, #ST_PEER_OFF]
+    add     x1, x2, x1
     mov     x2, #P_SIZE
     madd    x0, x0, x2, x1
     ldr     x0, [x0, #P_FLAGS]
     and     x0, x0, #PF_OUTBOUND
+    str     x0, [x3]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_list_outbound
 
@@ -408,8 +415,19 @@ END_FUNCTION libp2p_mesh_maintain
  * places of the last inbound kept peers.
  * x19 list, x20 kept, x21 count, x22 outbound kept, x23 i, x24 j.
  */
+/* The two words are disjoint from the borrowed list and state. */
+.macro LIST_OUTBOUND index
+    str     \index, [sp, #96]
+    mov     x0, x19
+    add     x1, sp, #96
+    mov     x2, x27
+    add     x3, sp, #104
+    bl      libp2p_list_outbound
+    ldr     x0, [sp, #104]
+.endm
+
 LOCAL_FUNCTION libp2p_keep_outbound
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     cmp     x1, x2
     csel    x20, x1, x2, lo
@@ -418,9 +436,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     mov     x23, #0
 1:  cmp     x23, x20
     b.hs    2f
-    mov     x0, x19
-    mov     x1, x23
-    bl      libp2p_list_outbound
+    LIST_OUTBOUND x23
     add     x22, x22, x0
     add     x23, x23, #1
     b       1b
@@ -431,15 +447,11 @@ LOCAL_FUNCTION libp2p_keep_outbound
     b.hs    9f
     cmp     x23, x21
     b.hs    9f
-    mov     x0, x19
-    mov     x1, x23
-    bl      libp2p_list_outbound
+    LIST_OUTBOUND x23
     cbz     x0, 5f
 4:  cbz     x24, 9f                         /* an inbound kept peer to swap out */
     sub     x24, x24, #1
-    mov     x0, x19
-    mov     x1, x24
-    bl      libp2p_list_outbound
+    LIST_OUTBOUND x24
     cbnz    x0, 4b
     ldr     w9, [x19, x23, lsl #2]
     ldr     w10, [x19, x24, lsl #2]
@@ -448,7 +460,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     add     x22, x22, #1
 5:  add     x23, x23, #1
     b       3b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
 /*

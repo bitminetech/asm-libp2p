@@ -172,6 +172,8 @@ def validate(args):
          "acaf840d9545e93d858283de809e11d3b3afd798"),
         ("ByteComparison", "291885ec1a88f792207f95d23a1bcbbca2b8029e",
          "ab98f688cf3cbec4bae0c8d4c430906553928b73"),
+        ("ListOutbound", "5101e9fe51b07d4fb7995ad6cc3147d61a796714",
+         "72b0de75316756be313d7178a419acfdc4693e30"),
         ("PeerOther", "be60a01cebbb894125193e8c44d6e442f223f637",
          "adb877abb4af31e7c834245fd9f78d98a13faf70"),
         ("NoiseNonce", "af298d1a90b3d1f936d8de8b5979c41f0643478d",
