@@ -82,8 +82,8 @@ def ImageMapped (mapping : Discv5.RISCV64.LinuxRAM.LinuxMapping) (base : BitVec 
 
 structure Fetched (base : BitVec 64) (i : Index) (s t : Machine) : Prop where
   pc : s.regs.get? .PC = some (sitePC base i)
-  fetched : (fetch ()).run s = .ok (Encoding.fetchResult (siteAt i).encoding) s
-  decoded : (Encoding.decode (siteAt i).encoding).run s = .ok (siteAt i).instr s
+  fetched : (fetch ()).run s = .ok (Libp2p.VarintLength.RISCV64.Encoding.fetchResult (siteAt i).encoding) s
+  decoded : (Libp2p.VarintLength.RISCV64.Encoding.decode (siteAt i).encoding).run s = .ok (siteAt i).instr s
   retired : (retireDecoded (siteAt i).encoding.width (siteAt i).instr).run s = .ok true t
 
 theorem call_target (base : BitVec 64) : sitePC base 20 + (-180#64) = callee base := by

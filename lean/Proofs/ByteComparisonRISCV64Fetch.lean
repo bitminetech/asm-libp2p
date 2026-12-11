@@ -7,7 +7,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Libp2p.Copy.RISCV64 (executeScalar)
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (address_offset region_contains_offset aligned_offset)
-open Libp2p.Copy.RISCV64 (put)
 
 
 private def lowBits : Encoding → BitVec 16
