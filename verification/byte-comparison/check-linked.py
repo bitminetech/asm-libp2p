@@ -26,7 +26,7 @@ def call_target(isa, entry, image):
             raise ValueError('expected a near direct x86-64 call')
         return entry + site + 5 + int.from_bytes(image[site + 1:site + 5], 'little', signed=True)
     if isa == 'arm64':
-        site = 100
+        site = 80
         word = int.from_bytes(image[site:site + 4], 'little')
         if word >> 26 != 0b100101:
             raise ValueError('expected an ARM64 branch with link')

@@ -107,7 +107,11 @@ END_FUNCTION libp2p_equal
  * Equal lengths use libp2p_equal with the same descriptor and buffers.
  */
 LOCAL_FUNCTION libp2p_compare
-    ENTER   0
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
     ldp     x4, x5, [x0, #32]
     cmp     x4, x5
     b.eq    1f
@@ -127,7 +131,11 @@ LOCAL_FUNCTION libp2p_compare
 5:  mov     x0, #1
     b       9f
 1:  bl      libp2p_equal
-9:  LEAVE   0
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_compare
 
 /* libp2p_hash(p, n) -> the FNV-1a hash of the n bytes at p. */
