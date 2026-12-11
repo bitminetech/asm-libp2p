@@ -28,9 +28,9 @@ The five original callers each reserve two aligned local words. One passes
 the connection's relative offset and the other receives the handle before
 the caller copies it into its existing action or QUIC event field. This
 also keeps the leaf's output separate from State when the QUIC event itself
-lives in State. The drain path uses its two Copy workspace words after
-the Copy calls finish. The QUIC path consumes the handle result before
-its Copy workspace is initialized.
+lives in State. The accept, dial and drain paths use two words of their
+Copy workspace while it is idle. The dial and QUIC paths copy the handle
+into the action or event before reusing the workspace.
 
 The [linked checker](../../verification/conn-handle/check-linked.py) uses a
 [Lean image export](../../verification/conn-handle/ExportImage.lean) and
