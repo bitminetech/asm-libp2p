@@ -1082,10 +1082,10 @@ input, callee stack or code.
 
 ### ABI
 
-- Role L0.
-- Local symbol `libp2p_pend`.
-- Core buffer and status ABI for each ISA in ARCHITECTURE.md section 6.
-- Argument order `state`, `handle`, `offset`.
+- Role: L0.
+- Symbol: `libp2p_pend`, local to its object.
+- Convention: the core buffer and status ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `state`, `handle`, `offset`.
 
 ## Function `libp2p_pend_free`
 
