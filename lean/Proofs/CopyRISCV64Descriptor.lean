@@ -8,6 +8,9 @@ open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 def descriptorWord (p : Placement) (s : Machine) (job : Address) (offset : BitVec 12) : Word :=
   extend_value false (mappedBytes (p.view s) (job + sign_extend (m := 64) offset) 8)
 
+def descriptorAccess (job : Address) (offset : BitVec 12) : DataAccess :=
+  ⟨job + sign_extend (m := 64) offset, 8, false⟩
+
 def DescriptorReads (inputs : List Region) (job : Address) : Prop :=
   ∀ offset : BitVec 12, offset ∈ [0, 8, 16, 24, 32, 40] →
     let a := job + sign_extend (m := 64) offset
@@ -18,7 +21,7 @@ theorem destinationPrefix {p : Placement} {base job : Address} {s : Machine}
     (boundary : Boundary p s base inputs output) (code : InvocationCode p base s)
     (pc : s.regs.get? .PC = some (sitePC base 0)) (arg : GPR.descriptor.get s = some job)
     (reads : DescriptorReads inputs job) :
-    ∃ t, Run base [0, 1, 2] s t ∧ Frame p output s t ∧
+    ∃ t, RunAccess base [0, 1, 2] ([40, 32, 16].map (descriptorAccess job)) s t ∧ Frame p output s t ∧
       t.regs.get? .PC = some (sitePC base 3) ∧ t.mem = s.mem ∧
       GPR.count.get t = some (descriptorWord p s job 40) ∧
       GPR.destOffset.get t = some (descriptorWord p s job 32) ∧
@@ -50,7 +53,10 @@ theorem destinationPrefix {p : Placement} {base job : Address} {s : Machine}
   have read16 := reads 16 (by simp)
   obtain ⟨three, frameC⟩ := frameB.load boundary code pcB
     (ptr := .descriptor) (dst := .scratch) LoadSite.stateExtent argB rfl read16.1 (fun _ => read16.2)
-  refine ⟨c, .step one (.step two (.single three)), frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
+  have trace := (RunAccess.single one (loadAccess (ptr := .descriptor) (dst := .count) LoadSite.count arg)).append
+    ((RunAccess.single two (loadAccess (ptr := .descriptor) (dst := .destOffset) LoadSite.destinationOffset argA)).append
+    (RunAccess.single three (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.stateExtent argB)))
+  refine ⟨c, trace, frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
   · unfold c linearState
     rw [read_put]
     simp only [sequentialTarget, sitePC, BitVec.add_assoc]
@@ -68,7 +74,7 @@ theorem modePrefix {p : Placement} {base job : Address} {s t : Machine}
     (frame : Frame p output s t)
     (pc : t.regs.get? .PC = some (sitePC base 6)) (arg : GPR.descriptor.get t = some job)
     (reads : DescriptorReads inputs job) :
-    ∃ u, Run base [6, 7, 8] t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base [6, 7, 8] ([24, 8, 0].map (descriptorAccess job)) t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 9) ∧ u.mem = t.mem ∧
       GPR.sourceOffset.get u = some (descriptorWord p t job 24) ∧
       GPR.scratch.get u = some (descriptorWord p t job 8) ∧
@@ -100,7 +106,10 @@ theorem modePrefix {p : Placement} {base job : Address} {s t : Machine}
   have read0 := reads 0 (by simp)
   obtain ⟨three, frameC⟩ := frameB.load boundary code pcB
     (ptr := .descriptor) (dst := .mode) LoadSite.mode argB rfl read0.1 (fun _ => read0.2)
-  refine ⟨c, .step one (.step two (.single three)), frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
+  have trace := (RunAccess.single one (loadAccess (ptr := .descriptor) (dst := .sourceOffset) LoadSite.sourceOffset arg)).append
+    ((RunAccess.single two (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.sourceExtent argA)).append
+    (RunAccess.single three (loadAccess (ptr := .descriptor) (dst := .mode) LoadSite.mode argB)))
+  refine ⟨c, trace, frameC, ?_, rfl, ?_, ?_, linearState_get, ?_⟩
   · unfold c linearState
     rw [read_put]
     simp only [sequentialTarget, sitePC, BitVec.add_assoc]
@@ -398,7 +407,7 @@ theorem withinSource {p : Placement} {base job dst : Address} {s t : Machine}
     (frame : Frame p output s t) (pc : t.regs.get? .PC = some (sitePC base 16))
     (arg : GPR.descriptor.get t = some job) (state : GPR.dest.get t = some dst)
     (reads : DescriptorReads inputs job) :
-    ∃ u, Run base [16, 17] t u ∧ Frame p output s u ∧
+    ∃ u, RunAccess base [16, 17] [descriptorAccess job 16] t u ∧ Frame p output s u ∧
       u.regs.get? .PC = some (sitePC base 18) ∧ u.mem = t.mem ∧
       GPR.source.get u = some dst ∧ GPR.scratch.get u = some (descriptorWord p t job 16) ∧
       (∀ q : GPR, q ≠ .source → q ≠ .scratch → q.get u = q.get t) := by
@@ -422,7 +431,9 @@ theorem withinSource {p : Placement} {base job dst : Address} {s t : Machine}
   obtain ⟨load, nextFrame⟩ := frameA.load boundary code pcA (ptr := .descriptor)
     (dst := .scratch) LoadSite.withinExtent argA rfl read16.1 (fun _ => read16.2)
   let b := linearState base 17 .scratch (descriptorWord p t job 16) a
-  refine ⟨b, .step move (.single load), nextFrame, ?_, rfl, ?_, linearState_get, ?_⟩
+  have trace := (RunAccess.single move (freeAccess_eq (show AccessFree 16 from trivial) t)).append
+    (RunAccess.single load (loadAccess (ptr := .descriptor) (dst := .scratch) LoadSite.withinExtent argA))
+  refine ⟨b, trace, nextFrame, ?_, rfl, ?_, linearState_get, ?_⟩
   · unfold b linearState
     rw [read_put]
     simp only [sequentialTarget, sitePC, BitVec.add_assoc]

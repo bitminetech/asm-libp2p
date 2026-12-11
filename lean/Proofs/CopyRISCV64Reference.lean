@@ -282,15 +282,16 @@ theorem invoke_reference {p : Placement} {base arg src dst target : Address} {s 
     (link : s.regs.get? .x1 = some target) (even : Sail.BitVec.access target 0 = 0#1)
     (outside : ∀ i : Index, sitePC base i ≠ target) :
     ∃ t, FirstReturn base target (callTrace (readCopyJob p s arg) src dst) s t ∧
+      RunAccess base (callTrace (readCopyJob p s arg) src dst) (callAccess (readCopyJob p s arg) arg src dst) s t ∧
       Frame p ⟨dst, (readCopyJob p s arg).stateExtent.toNat⟩ s t ∧
       (GPR.descriptor.get t |>.map BitVec.toNat) =
         some (runJob (memoryView p s) (readCopyJob p s arg).toJob src.toNat dst.toNat).1 ∧
       memoryView p t = (runJob (memoryView p s) (readCopyJob p s arg).toJob src.toNat dst.toNat).2 := by
   have reads := descriptorSpans descriptor descriptorValid descriptorAligned
-  obtain ⟨t, run, frame, same, status⟩ := invoke boundary code pc reads argument source destination link even outside
+  obtain ⟨t, run, observed, frame, same, status⟩ := invoke boundary code pc reads argument source destination link even outside
     (fun _ _ _ ok => resolvedSpans context sourceInput stateInput ok)
   have ref := callSnapshot (s := s) context isolated boundary.contiguousOutput
-  refine ⟨t, run, frame, ?_, (memoryView_congr same).trans (congrArg Prod.snd ref)⟩
+  refine ⟨t, run, observed, frame, ?_, (memoryView_congr same).trans (congrArg Prod.snd ref)⟩
   rw [status, Option.map_some, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (wordPlan_statusBound ..),
     congrArg Prod.fst ref]
 
