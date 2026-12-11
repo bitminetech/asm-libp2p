@@ -194,38 +194,32 @@ The leaf allocates zero private stack bytes. An x86-64 return consumes the exist
 
 ## Function `libp2p_peer_idx`
 
-Gives the slot index of a peer.
+Gives the slot index of an existing record in the peer table.
 
 ### Signature
 
 ```
-libp2p_peer_idx(peer) -> index
+libp2p_peer_idx(state, offset, index) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
+| `state` | input | Well-formed [State](node.md#type-state) buffer, with its accessible extent established independently |
+| `offset` | input | Aligned little-endian u64 state-relative byte offset of a [Peer](#type-peer) record |
+| `index` | output | Aligned little-endian u64, disjoint from the inputs and the callee's frame |
 
-### Function does
+The caller supplies an offset at the beginning of an existing 184-byte record, within the table's configured count of at most 65535. The function reads the table start and writes the result of dividing the relative displacement within that table by 184. State and input bytes are preserved. The routine returns status zero for every permitted input. Unvalidated offsets are outside its input domain.
 
-- Gives the index of the slot in the peer table.
-
-### Function never
-
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+The function performs no OS operations. Its only stack access is the existing eight-byte return word on x86-64. ARM64 and RISC-V return through their link registers.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_peer_idx`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the index, not a status.
-- Argument order: `peer`.
+- Convention: the core ABI passes the three buffer addresses in signature order and returns status in the integer result register.
+- Argument order: `state`, `offset`, `index`.
+
+[Natural-number reference](../../lean/Reference/PeerIdx.lean) · [Model and verification](../models/peer-idx.md)
 
 ## Function `libp2p_topic_at`
 

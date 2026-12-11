@@ -50,13 +50,13 @@ END_FUNCTION libp2p_params
  * r11 params, xmm2 the topic score.
  */
 LOCAL_FUNCTION libp2p_score
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     xorpd   %xmm0, %xmm0
     movsd   %xmm0, 32(%rsp)
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15)
     je      90f
-    call    libp2p_peer_idx
+    PEER_IDX 48
     mov     %rax, %rbp
     mov     SC_NOW(%r14), %rax
     mov     %rax, X23(%rsp)
@@ -148,7 +148,7 @@ LOCAL_FUNCTION libp2p_score
     addsd   %xmm1, %xmm0
     jmp     91f
 90: xorpd   %xmm0, %xmm0
-91: LEAVE   16
+91: LEAVE   32
 END_FUNCTION libp2p_score
 
 /* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. A leaf. */

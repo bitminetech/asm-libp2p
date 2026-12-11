@@ -17,7 +17,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     mv      s1, a0
     sd      zero, P_DW_HEAD(s1)
     sd      zero, P_DW_COUNT(s1)
-    call    libp2p_peer_idx
+    PEER_IDX FL
     call    libp2p_dw_ring
     CFG     t0, LIBP2P_CFG_DONTWANT_SLOTS
     li      t1, DW_SIZE
@@ -52,7 +52,7 @@ END_FUNCTION libp2p_gossip_peer_up
 LOCAL_FUNCTION libp2p_gossip_peer_down
     ENTER   32
     mv      s1, a0
-    call    libp2p_peer_idx
+    PEER_IDX FL
     mv      s2, a0
     call    libp2p_promise_drop_peer
     li      s3, 0
@@ -2074,7 +2074,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     ld      t0, P_FLAGS(s2)
     andi    t0, t0, PF_PARTIAL
     beqz    t0, 9f
-    call    libp2p_peer_idx
+    PEER_IDX FL
     mv      s4, a0
     li      s3, 0
     ld      t0, LIBP2P_EV_PSEND_MSG_LEN(s1)
@@ -2110,7 +2110,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     ld      a0, LIBP2P_EV_PSCORE_PEER(s1)
     call    libp2p_peer
     beqz    a0, 9f
-    call    libp2p_peer_idx
+    PEER_IDX FL
     mv      s2, a0
     addi    a0, s1, LIBP2P_EV_PSCORE_TOPIC
     ld      a1, LIBP2P_EV_PSCORE_TOPIC_LEN(s1)

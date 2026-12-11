@@ -36,16 +36,32 @@ END_FUNCTION libp2p_peer_at
     add     a0, s9, a0
 .endm
 
-/* libp2p_peer_idx(peer) -> its index. A leaf. */
+/* Invert an existing peer's relative record offset.
+ * 184 * 0x3a6f4de9c = 32 modulo 2^37; extract product bits 5 through 36. */
 LOCAL_FUNCTION libp2p_peer_idx
     UNWIND_END_PROLOGUE
-    ld      a1, ST_PEER_OFF(s9)
-    add     a1, s9, a1
-    sub     a0, a0, a1
-    li      a1, P_SIZE
-    divu    a0, a0, a1
+    ld      a1, 0(a1)
+    ld      a0, ST_PEER_OFF(a0)
+    sub     a0, a1, a0
+    li      a3, 0x3a6f4de9c
+    mul     a0, a0, a3
+    slli    a0, a0, 27
+    srli    a0, a0, 32
+    sd      a0, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_peer_idx
+
+/* Convert native addresses only in the caller, using two private aligned words. */
+.macro PEER_IDX slot
+    sub     a0, a0, s9
+    sd      a0, \slot(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 8)
+    call    libp2p_peer_idx
+    ld      a0, (\slot + 8)(sp)
+.endm
 
 /* Resolve a well-formed topic index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_topic_at

@@ -17,7 +17,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     mov     x19, x0
     str     xzr, [x19, #P_DW_HEAD]
     str     xzr, [x19, #P_DW_COUNT]
-    bl      libp2p_peer_idx
+    PEER_IDX 96
     bl      libp2p_dw_ring
     CFG     x9, LIBP2P_CFG_DONTWANT_SLOTS
     mov     x10, #DW_SIZE
@@ -50,7 +50,7 @@ END_FUNCTION libp2p_gossip_peer_up
 LOCAL_FUNCTION libp2p_gossip_peer_down
     ENTER   32
     mov     x19, x0
-    bl      libp2p_peer_idx
+    PEER_IDX 96
     mov     x20, x0
     bl      libp2p_promise_drop_peer
     mov     x21, #0
@@ -2047,7 +2047,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     ldr     x9, [x20, #P_FLAGS]
     tst     x9, #PF_PARTIAL
     b.eq    9f
-    bl      libp2p_peer_idx
+    PEER_IDX 96
     mov     x22, x0
     mov     x21, #0
     ldr     x9, [x19, #LIBP2P_EV_PSEND_MSG_LEN]
@@ -2083,7 +2083,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     ldr     x0, [x19, #LIBP2P_EV_PSCORE_PEER]
     bl      libp2p_peer
     cbz     x0, 9f
-    bl      libp2p_peer_idx
+    PEER_IDX 96
     mov     x20, x0
     add     x0, x19, #LIBP2P_EV_PSCORE_TOPIC
     ldr     x1, [x19, #LIBP2P_EV_PSCORE_TOPIC_LEN]
