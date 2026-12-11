@@ -162,7 +162,7 @@ def validate(args):
         SHARED["check_revision"](repo, revision)
         if SHARED["git"](repo, "status", "--porcelain", "--untracked-files=all"):
             raise SystemExit(f"{repo}: expected clean checkout")
-    if args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
+    if args.commit == args.revision or args.trusted == args.candidate or args.trusted.is_relative_to(args.candidate):
         raise SystemExit("expected checkout must be separate")
     if Path(__file__).resolve() != args.trusted / HERE / "check.py":
         raise SystemExit("run this verifier from the pinned expected checkout")
@@ -314,16 +314,23 @@ def check(args, root):
         theorem = f"{prefix}.equal"
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
-        check = output(reviewed + [
-            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
-            proof_module, expected_module, theorem, f"{prefix}.requirements", *CALLEES[isa],
-            f"Libp2p.MplexHeader.{isa}.equal",
+        prerequisites = [
+            *CALLEES[isa], f"Libp2p.MplexHeader.{isa}.placement_equal",
             "Libp2p.PBHead.key_matches_caller", "Libp2p.PBHead.caller_wire",
             "Libp2p.PBHead.wire_eq_varints", "Libp2p.PBHead.wire_matches_record",
-        ])
-        print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
-        run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
-                        proof_module, theorem])
+        ]
+        checks = [
+            (theorem, f"{prefix}.requirements", CHECKS / "lean/CheckARM64Equal.lean"),
+            (f"{prefix}.placement_equal", f"{prefix}.PlacementClaim", MPLEX / "CheckPlacement.lean"),
+        ]
+        for name, requirement, checker in checks:
+            check = output(reviewed + [
+                "--run", str(args.trusted / checker),
+                proof_module, expected_module, name, requirement, *prerequisites,
+            ])
+            print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
+            run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
+                            proof_module, name])
     print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
 
 
