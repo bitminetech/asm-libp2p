@@ -88,7 +88,7 @@ END_FUNCTION libp2p_gossip_timers
  * s1 topic index, s2 topics, s3 topic, s4 now.
  */
 LOCAL_FUNCTION libp2p_heartbeat
-    ENTER   0
+    ENTER   32
     ld      s4, SC_NOW(s10)
     call    libp2p_score_all
     TABLE   s1, ST_PEER_OFF                 # IHAVE and IDONTWANT counters
@@ -110,7 +110,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     bltu    s4, t2, 31f
     sd      t1, PR_PEER(s1)
     mv      a0, t0
-    call    libp2p_peer_at
+    PEER_AT FL
     li      a1, 1
     call    libp2p_behaviour_penalty
 31: addi    s1, s1, PR_SIZE
@@ -143,7 +143,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     sd      t0, ST_HEARTBEATS(s9)
     call    libp2p_mc_shift
     call    libp2p_seen_expire
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_heartbeat
 
 /* libp2p_list_score(list, i) -> fa0 the heartbeat score of the peer at list[i]. A leaf. */
@@ -247,7 +247,7 @@ END_FUNCTION libp2p_add_from_list
  * s1 topic index, s2 topic, s3 list, s4 count, s5 i, s6 mesh count, s7 limit.
  */
 LOCAL_FUNCTION libp2p_mesh_maintain
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_topic_at
     mv      s2, a0
@@ -262,7 +262,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     andi    t0, t0, PTF_MESH
     beqz    t0, 2f
     mv      a0, s5
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s6, a0
     call    libp2p_gs_ready
     beqz    a0, 11f
@@ -413,7 +413,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a1, t0
 72: mv      a0, s1
     call    libp2p_add_from_list
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mesh_maintain
 
 /*
@@ -473,7 +473,7 @@ END_FUNCTION libp2p_keep_outbound
  * s1 topic index, s2 topic, s3 peer index, s4 entry, s5 peer, s6 room.
  */
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_topic_at
     mv      s2, a0
@@ -500,7 +500,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     andi    t0, t0, PTF_FANOUT
     beqz    t0, 3f
     mv      a0, s3
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      s5, a0
     call    libp2p_gs_ready
     beqz    a0, 21f
@@ -547,7 +547,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     sd      t0, T_FANOUT(s2)
     addi    s5, s5, 1
     j       5b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_fanout_maintain
 
 /*
@@ -563,7 +563,7 @@ END_FUNCTION libp2p_fanout_maintain
  * the partial count.
  */
 LOCAL_FUNCTION libp2p_emit_gossip
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_topic_at
     mv      s2, a0
@@ -670,7 +670,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     slli    t0, s5, 2
     add     t0, s6, t0
     lwu     a0, 0(t0)
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      a1, s2
     mv      a2, s3
     mv      a3, s4
@@ -700,7 +700,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     slli    t0, s5, 2
     add     t0, s6, t0
     lwu     a0, 0(t0)
-    call    libp2p_peer_at
+    PEER_AT FL
     mv      a2, a0
     li      a0, ST_PEER_OFF
     li      a1, P_SIZE
@@ -710,5 +710,5 @@ LOCAL_FUNCTION libp2p_emit_gossip
     sd      a0, 0(t0)
     addi    s5, s5, 1
     j       8b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_emit_gossip

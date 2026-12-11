@@ -427,12 +427,12 @@ END_FUNCTION libp2p_decay
  * rbx peer, rbp peer index, r12 topic index, r13 params, X23 entry.
  */
 LOCAL_FUNCTION libp2p_score_decay
-    ENTER   0
+    ENTER   32
     xor     %ebp, %ebp
 1:  cmp     ST_PEER_COUNT(%r15), %rbp
     jae     9f
     mov     %rbp, %rdi
-    call    libp2p_peer_at
+    PEER_AT 32
     mov     %rax, %rbx
     cmpl    $0, P_STATE(%rbx)
     je      4f
@@ -470,5 +470,5 @@ LOCAL_FUNCTION libp2p_score_decay
     call    libp2p_decay
 4:  inc     %rbp
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_decay
