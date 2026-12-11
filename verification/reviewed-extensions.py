@@ -32,12 +32,28 @@ REGISTRATIONS = (
          "tests/verify/slot_linked_image.py", "verification/slot/ExportImage.lean",
          "verification/slot/check.py"), (),
     ),
+    (
+        "ShellAddress", "2b8e9820d9d8d6c9fa26e4871e1c6080bafe6104",
+        "7bf299444f66b8a1dcc446bd36444ac0ec616307", "ShellEntry",
+        ("tests/runner/check_shell_address_linked_images.py",
+         "tests/verification/check-shell-address-pinned.py",
+         "tests/verification/shell-address/ExportImage.lean"),
+        ("platform/linux/build.sh", "platform/macos/build.sh", "platform/windows/build.sh"),
+    ),
+    (
+        "Handle", "6df601bdf0c7f828f5c063c034d0fd804861c80e",
+        "f1e87d630f698238f0495a5ee7a3774c6fe1a7bc", "ShellAddress",
+        ("tests/runner/handle-linux.sh", "tests/runner/handle.c",
+         "tests/verify/handle_linked_image.py", "verification/handle/ExportImage.lean",
+         "verification/handle/check.py"), (),
+    ),
 )
 
 
 def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
+    reviewed_builds = {}
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -46,12 +62,25 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        unchanged(repo, checkpoint, revision, [*modules, *tools, *build_scripts])
+        unchanged(repo, checkpoint, revision, [*modules, *tools])
+        for path in build_scripts:
+            if path in reviewed_builds:
+                unchanged(repo, reviewed_builds[path], base, [path])
+                old = git(repo, "show", f"{base}:{path}")
+                new = git(repo, "show", f"{checkpoint}:{path}")
+                match = " -Wa,-defsym,LIBP2P_TEST_SHELL_SOCKADDR=1 "
+                added = " -Wa,-defsym,LIBP2P_TEST_SHELL_ADDRESS=1 "
+                if leaf != "ShellAddress" or old.count(match) != 1 or new != old.replace(
+                        match, match.rstrip() + added, 1):
+                    raise SystemExit(f"unexpected change in the reviewed {leaf} probe registration: {path}")
+            reviewed_builds[path] = checkpoint
         paths.extend((*modules, *tools, *build_scripts))
         before = f'"Reference.{predecessor}",'
         if registered_lake.count(before) != 1:
             raise SystemExit(f"cannot locate Lake registration predecessor for {leaf}")
         registered_lake = registered_lake.replace(before, f'{before} "Reference.{leaf}",', 1)
+    for path, checkpoint in reviewed_builds.items():
+        unchanged(repo, checkpoint, revision, [path])
     if git(repo, "show", f"{revision}:lakefile.toml") != registered_lake:
         raise SystemExit("Lake manifest differs from the reviewed Reference registrations")
     return [f":(exclude){path}" for path in [*paths, "lakefile.toml"]]

@@ -561,7 +561,84 @@ static void check_shell_sockaddr(void) {
     puts("FUNCTION libp2p_shell_sockaddr PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_address_probe(const void *sockaddr, const uint32_t *length,
+                                            uint64_t *addr);
+
+static void check_shell_address(void) {
+    static const struct {
+        uint32_t extent;
+        uint8_t family, length_byte, mapped, near_mapped;
+        uint64_t status, output_family, port;
+    } cases[] = {
+        {16, AF_INET, 16, 0, 0, 0, 4, 0x1234},
+        {28, AF_INET6, 28, 0, 0, 0, 6, 0xabcd},
+        {28, AF_INET6, 28, 1, 0, 0, 4, 65535},
+        {28, AF_INET6, 28, 1, 1, 0, 6, 0},
+        {28, AF_INET6, 28, 1, 2, 0, 6, 1},
+        {0, AF_INET, 16, 0, 0, 2, 0, 0},
+        {1, AF_INET, 16, 0, 0, 2, 0, 0},
+        {15, AF_INET, 16, 0, 0, 2, 0, 0},
+        {16, AF_INET6, 28, 0, 0, 2, 0, 0},
+        {27, AF_INET6, 28, 0, 0, 2, 0, 0},
+        {28, AF_INET, 16, 0, 0, 2, 0, 0},
+        {28, 255, 28, 0, 0, 2, 0, 0},
+        {32, AF_INET6, 28, 0, 0, 2, 0, 0},
+#ifdef __APPLE__
+        {16, AF_INET, 0, 0, 0, 2, 0, 0},
+        {28, AF_INET6, 16, 0, 0, 2, 0, 0},
+#endif
+    };
+    static const uint8_t address[16] = {
+        0xc0, 0, 2, 17, 0x23, 0x4e, 0x80, 0x68, 0x90, 0x7a, 0x12, 0x34, 0xc6, 0x33, 0x64, 29
+    };
+    const uint64_t guard = UINT64_C(0xa5cdfe739d88aa67);
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        uint64_t src[4] = {guard, guard, guard, guard};
+        uint8_t *native = (uint8_t *)src;
+        uint64_t result[] = {guard, guard, guard, guard, guard, guard};
+        uint64_t expected[] = {guard, guard, guard, guard};
+        _Alignas(8) const uint32_t extent[] = {cases[i].extent, UINT32_MAX};
+        int ipv6 = cases[i].family == AF_INET6;
+#ifdef __APPLE__
+        native[0] = cases[i].length_byte;
+        native[1] = cases[i].family;
+#else
+        native[0] = cases[i].family;
+        native[1] = 0;
+#endif
+        native[2] = (uint8_t)(cases[i].port >> 8);
+        native[3] = (uint8_t)cases[i].port;
+        uint8_t *ip = native + (ipv6 ? 8 : 4);
+        memcpy(ip, address, ipv6 ? 16 : 4);
+        if (cases[i].mapped) {
+            memset(ip, 0, 10);
+            ip[10] = ip[11] = 255;
+            if (cases[i].near_mapped == 1) ip[0] = 1;
+            if (cases[i].near_mapped == 2) ip[9] = 1;
+        }
+        if (!cases[i].status) {
+            expected[0] = cases[i].output_family;
+            expected[1] = cases[i].port;
+            expected[2] = expected[3] = 0;
+            memcpy(expected + 2, ip + (cases[i].output_family == 4 && ipv6 ? 12 : 0),
+                   cases[i].output_family == 4 ? 4 : 16);
+        }
+        uint64_t before[4];
+        memcpy(before, src, sizeof before);
+        const void *input = cases[i].extent ? src : NULL;
+        if (libp2p_shell_address_probe(input, extent, result + 1) != cases[i].status ||
+            result[0] != guard || result[5] != guard ||
+            memcmp(result + 1, expected, sizeof expected) || memcmp(src, before, sizeof src))
+            fail("shell address value, failure status or frame");
+    }
+    puts("FUNCTION libp2p_shell_address PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--address-only") == 0) {
+        check_shell_address();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--sockaddr-only") == 0) {
         check_shell_sockaddr();
         return 0;
@@ -584,12 +661,13 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--room-only|--sockaddr-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--room-only|--sockaddr-only|--address-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
     check_shell_room();
     check_shell_sockaddr();
+    check_shell_address();
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

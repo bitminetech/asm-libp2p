@@ -500,35 +500,50 @@ At most 24 instructions in the longest target path. The leaf allocates zero priv
 
 ## Function `libp2p_shell_address`
 
-Reads a native socket address into an address.
+Decodes one native IPv4 or IPv6 socket address into a portable address.
 
 ### Signature
 
 ```
-libp2p_shell_address(sockaddr, addr)
+libp2p_shell_address(sockaddr, length, addr) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `sockaddr` | input | sockaddr_in or sockaddr_in6 |
-| `addr` | output | [`Address`](node.md#type-address) |
+| `sockaddr` | input | Native socket-address bytes with an independently established extent |
+| `length` | input | One little-endian u32 containing the accessible extent of `sockaddr` |
+| `addr` | output | One 32-byte [Address](node.md#type-address) |
+
+### Caller must
+
+- Supply eight-byte-aligned bases, a readable four-byte length word and a writable 32-byte output. Establish the indicated native input extent independently of its bytes, without address wrap. An extent of zero grants no native byte access.
+- Keep the borrows, code and return storage stable through return. The output is disjoint from the inputs, code and stack. Peers may access independently permitted disjoint storage.
+- Treat the extent, native header, IPv4-mapped classification, buffer addresses and return target as public. The port and IP may be disclosed through the portable output.
+- The shell's four call sites use successful IP socket operations with the OS-reported length and the initialized native record in their 128-byte scratch. The OS provides the native record extent and a matching header. These calls return zero before the callers publish their outcomes.
 
 ### Function does
 
-- Writes the family, port and IP; an IPv4-mapped IPv6 address becomes IPv4.
+- Read the length before touching the native record. Only exact lengths of 16 and 28 select the IPv4 and IPv6 layout, respectively.
+- Validate the matching two-byte native family prefix. macOS requires the native record length byte and family byte at offsets zero and one. Linux and Windows require the little-endian native family at offset zero.
+- Decode the big-endian two-byte port at offset two into a little-endian u64. Copy IPv4 bytes from offsets 4–7 and IPv6 bytes from offsets 8–23. Normalize exactly the IPv6 prefix of ten zero bytes followed by two `ff` bytes to family 4 with the last four address bytes. Zero the twelve remaining portable IP bytes in either IPv4 case.
+- Write the full 32-byte portable Address and return zero. Any unsupported length or mismatched header returns status 2 with the complete output unchanged. A rejected length causes no native buffer read. A mismatched header causes no read beyond the prefix.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+The leaf allocates zero private stack bytes. An x86-64 return consumes the existing eight-byte return slot.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_address`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `sockaddr`, `addr`.
+- Argument order: `sockaddr`, `length`, `addr`.
+
+### Reference
+
+[Native decoder reference](../../lean/Reference/ShellAddress.lean) and [native layout assumptions](../models/shell-address.md).
 
 ## Function `libp2p_shell_layout`
 
