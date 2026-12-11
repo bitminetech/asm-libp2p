@@ -785,7 +785,7 @@ END_FUNCTION libp2p_quic_emit
  * s1 conn, s2 connections left, s3 stream index, s4 stream, s5 result, s6 event.
  */
 LOCAL_FUNCTION libp2p_quic_gather
-    ENTER   32
+    ENTER   48
     TABLE   s1, ST_CONN_OFF
     ld      s2, ST_CONN_COUNT(s9)
 1:  beqz    s2, 8f
@@ -802,9 +802,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     call    libp2p_qevent
     beqz    a0, 7f
     mv      s6, a0
-    mv      a0, s1
-    call    libp2p_conn_handle
-    sd      a0, QUIC_EV_TAG(s6)
+    CONN_HANDLE s1, s6, QUIC_EV_TAG, 144
     ld      t0, C_QSOCK(s1)
     sd      t0, QUIC_EV_DIAL_SOCKET(s6)
     addi    a0, s6, QUIC_EV_DIAL_ADDR
@@ -861,7 +859,7 @@ LOCAL_FUNCTION libp2p_quic_gather
 7:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_quic_gather
 
 /*

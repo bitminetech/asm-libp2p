@@ -123,6 +123,22 @@ CALLS = {
 }
 
 
+# The original connection wrapper can be replayed against prior artifacts.
+# The pointer wrapper uses a smaller frame and writes directly to its caller's
+# output. Each exact encoding around its one resolved Handle call is checked.
+PORTABLE_CONNECTION = {
+    "x86_64": (44, 56, 32,
+               "4883ec38 488b06 4889442420 488b8710050000 4889442428 48b8b21ffbb101000000 4889442430 488d742420",
+               "4883c438 c3"),
+    "arm64": (44, 48, 16,
+              "a9bd7bfd 910003fd f9400023 f9000be3 f9428803 f9000fe3 d283f643 f2b63f63 f2c00023 f90013e3 910043e1",
+              "a8c37bfd d65f03c0"),
+    "riscv64": (34, 32, 0,
+                "1101 ec06 0005b283 e016 51053283 e416 000d92b7 fd928293 02b6 fb228293 e816 858a",
+                "60e2 6105 8082"),
+}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {entry[0]: i for i, entry in enumerate(listing)}
     expected = {}
@@ -130,6 +146,19 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         owner = "libp2p_" + owner
         symbol = linked_address(runner, target, 1, nm, owner)
         start = positions[symbol]
+        if owner == "libp2p_conn_handle":
+            portable_offset, portable_frame, descriptor, before, after = PORTABLE_CONNECTION[isa]
+            prefix, suffix = before.split(), after.split()
+            if listing[start][1] == prefix[0]:
+                call = positions[symbol + portable_offset]
+                if ([row[1] for row in listing[start:call]] != prefix or
+                    [row[1] for row in listing[call + 1:call + 1 + len(suffix)]] != suffix or
+                    descriptor % 8 != 0 or descriptor + 24 > portable_frame):
+                    raise ValueError(f"{runner}: {owner} portable frame or argument setup differs")
+                expected[symbol + portable_offset] = {
+                    "caller": owner, "offset": portable_offset, "frame": portable_frame,
+                    "descriptor_slot": descriptor, "output": "forwarded"}
+                continue
         if isa == "x86_64" and owner == "libp2p_peer_bind":
             for delta, encoding in ((0x1F7, "ba10000000"), (0x2CD, "48c1e80a")):
                 instruction = positions.get(symbol + delta)

@@ -1017,7 +1017,7 @@ END_FUNCTION libp2p_drain
  * s6 bytes of one message, s7 the plaintext, s8 bytes in it.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     CFG     t1, LIBP2P_CFG_SEND_WINDOW
     ld      t2, C_INFLIGHT(s1)
@@ -1109,9 +1109,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     j       3b
 7:  beqz    s4, 8f
     sd      s4, LIBP2P_ACT_SEND_COUNT(s2)
-    mv      a0, s1
-    call    libp2p_conn_handle
-    sd      a0, LIBP2P_ACT_CONN(s2)
+    CONN_HANDLE s1, s2, LIBP2P_ACT_CONN, 112
     addi    a1, s4, (LIBP2P_ACT_SEND_DATA + 7)
     andi    a1, a1, -8
     mv      a0, s2
@@ -1125,7 +1123,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     li      a1, 0
     call    libp2p_action_shrink
     li      a0, 0
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */

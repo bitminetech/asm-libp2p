@@ -987,7 +987,7 @@ END_FUNCTION libp2p_drain
  * buffer.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     (ST_CONFIG + LIBP2P_CFG_SEND_WINDOW)(%r15), %rax
     sub     C_INFLIGHT(%rbx), %rax          /* send window left */
@@ -1087,9 +1087,7 @@ LOCAL_FUNCTION libp2p_drain_conn
 7:  test    %r13, %r13
     jz      8f
     mov     %r13, LIBP2P_ACT_SEND_COUNT(%rbp)
-    mov     %rbx, %rdi
-    call    libp2p_conn_handle
-    mov     %rax, LIBP2P_ACT_CONN(%rbp)
+    CONN_HANDLE %rbx, %rbp, LIBP2P_ACT_CONN, 40
     lea     (LIBP2P_ACT_SEND_DATA + 7)(%r13), %rsi
     and     $-8, %rsi
     mov     %rbp, %rdi
@@ -1103,7 +1101,7 @@ LOCAL_FUNCTION libp2p_drain_conn
 98: xor     %eax, %eax
     jmp     99f
 97: mov     $2, %eax
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */

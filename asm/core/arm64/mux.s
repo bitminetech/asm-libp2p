@@ -955,7 +955,7 @@ END_FUNCTION libp2p_drain
  * x19 conn, x20 action, x21 data start, x22 bytes written, x23 capacity.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     CFG     x10, LIBP2P_CFG_SEND_WINDOW
     ldr     x11, [x19, #C_INFLIGHT]
@@ -1046,9 +1046,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     b       3b
 7:  cbz     x22, 8f
     str     x22, [x20, #LIBP2P_ACT_SEND_COUNT]
-    mov     x0, x19
-    bl      libp2p_conn_handle
-    str     x0, [x20, #LIBP2P_ACT_CONN]
+    CONN_HANDLE x19, x20, LIBP2P_ACT_CONN, 96
     add     x1, x22, #(LIBP2P_ACT_SEND_DATA + 7)
     and     x1, x1, #~7
     mov     x0, x20
@@ -1062,7 +1060,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x1, #0
     bl      libp2p_action_shrink
     mov     x0, #0
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
