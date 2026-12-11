@@ -131,7 +131,7 @@ jobs:
           path: reviewed
       - name: Install Linux RISC-V user emulator
         if: matrix.target == 'linux-riscv64'
-        run: sudo astream-conn-get update && sudo astream-conn-get install -y qemu-user
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
       - name: Link and check the native macOS runner
         if: runner.os == 'macOS'
         run: |
