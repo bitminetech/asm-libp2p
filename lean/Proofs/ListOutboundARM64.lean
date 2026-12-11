@@ -106,9 +106,22 @@ private theorem prepend {base stop : Address} {s t u : State} (site : Site)
   rw [pc, getElem!_pos instructions site.val (show site.val < instructions.length from site.isLt)]
   exact fetch_instruction image site
 
+private theorem trace_prepend {base : Address} {initial s t u : State} {trace : List Access}
+    (site : Site) (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = atSite base site)
+    (effect : (program base).evalInst instructions[site.val]! s = t)
+    (observed : observe s instructions[site.val]! = eventAt base initial site)
+    (tail : FetchedTrace base trace t u) :
+    FetchedTrace base (eventAt base initial site :: trace) s u := by
+  rw [← observed]
+  apply FetchedTrace.step _ running effect tail
+  rw [pc, getElem!_pos instructions site.val (show site.val < instructions.length from site.isLt)]
+  exact fetch_instruction image site
+
 theorem first_return {base : Address} {count extent : Nat} {s : State}
     (entry : Entry base count extent s) :
     StepsUntil (program base) (fun t => t.pc = s.readReg64 .lr) s (afterReturn s) ∧
+    FetchedTrace base (callTrace base s) s (afterReturn s) ∧
     (afterReturn s).mem = resultMemory s ∧ (afterReturn s).sp = s.sp ∧
     (afterReturn s).pstate = s.pstate ∧ (afterReturn s).readReg64 .x0 = 0 := by
   obtain ⟨e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10⟩ := effects entry
@@ -154,18 +167,66 @@ theorem first_return {base : Address} {count extent : Nat} {s : State}
     change (afterOutput s).pc + 4#64 = _
     rw [pc9, atSite, atSite, BitVec.add_assoc]
     rfl
-  refine ⟨?_, rfl, rfl, rfl, rfl⟩
-  apply prepend (s := s) 0 entry.loaded entry.running pc0 e0 (entry.returnOutside 0)
-  apply prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1 (entry.returnOutside 1)
-  apply prepend (s := afterList s) 2 entry.loaded entry.running pc2 e2 (entry.returnOutside 2)
-  apply prepend (s := afterTable s) 3 entry.loaded entry.running pc3 e3 (entry.returnOutside 3)
-  apply prepend (s := afterTableBase s) 4 entry.loaded entry.running pc4 e4 (entry.returnOutside 4)
-  apply prepend (s := afterStride s) 5 entry.loaded entry.running pc5 e5 (entry.returnOutside 5)
-  apply prepend (s := afterPeer s) 6 entry.loaded entry.running pc6 e6 (entry.returnOutside 6)
-  apply prepend (s := afterFlags s) 7 entry.loaded entry.running pc7 e7 (entry.returnOutside 7)
-  apply prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8 (entry.returnOutside 8)
-  apply prepend (s := afterOutput s) 9 written entry.running pc9 e9 (entry.returnOutside 9)
-  apply prepend (s := afterStatus s) 10 written entry.running pc10 e10 (entry.returnOutside 10)
-  constructor
+  refine ⟨?_, ?_, rfl, rfl, rfl, rfl⟩
+  · apply prepend (s := s) 0 entry.loaded entry.running pc0 e0 (entry.returnOutside 0)
+    apply prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1 (entry.returnOutside 1)
+    apply prepend (s := afterList s) 2 entry.loaded entry.running pc2 e2 (entry.returnOutside 2)
+    apply prepend (s := afterTable s) 3 entry.loaded entry.running pc3 e3 (entry.returnOutside 3)
+    apply prepend (s := afterTableBase s) 4 entry.loaded entry.running pc4 e4 (entry.returnOutside 4)
+    apply prepend (s := afterStride s) 5 entry.loaded entry.running pc5 e5 (entry.returnOutside 5)
+    apply prepend (s := afterPeer s) 6 entry.loaded entry.running pc6 e6 (entry.returnOutside 6)
+    apply prepend (s := afterFlags s) 7 entry.loaded entry.running pc7 e7 (entry.returnOutside 7)
+    apply prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8 (entry.returnOutside 8)
+    apply prepend (s := afterOutput s) 9 written entry.running pc9 e9 (entry.returnOutside 9)
+    apply prepend (s := afterStatus s) 10 written entry.running pc10 e10 (entry.returnOutside 10)
+    constructor
+  · change FetchedTrace base [eventAt base s 0, eventAt base s 1, eventAt base s 2, eventAt base s 3, eventAt base s 4, eventAt base s 5, eventAt base s 6, eventAt base s 7, eventAt base s 8, eventAt base s 9, eventAt base s 10] s (afterReturn s)
+    apply trace_prepend (s := s) 0 entry.loaded entry.running pc0 e0
+    · apply Prod.ext
+      · exact pc0
+      · change some (⟨s.readReg64 .x1 + 0, 8, false⟩ : DataAccess) = some ⟨s.readReg64 .x1, 8, false⟩
+        rw [BitVec.add_zero]
+    apply trace_prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1
+    · apply Prod.ext
+      · exact pc1
+      · rfl
+    apply trace_prepend (s := afterList s) 2 entry.loaded entry.running pc2 e2
+    · apply Prod.ext
+      · exact pc2
+      · rfl
+    apply trace_prepend (s := afterTable s) 3 entry.loaded entry.running pc3 e3
+    · apply Prod.ext
+      · exact pc3
+      · rfl
+    apply trace_prepend (s := afterTableBase s) 4 entry.loaded entry.running pc4 e4
+    · apply Prod.ext
+      · exact pc4
+      · rfl
+    apply trace_prepend (s := afterStride s) 5 entry.loaded entry.running pc5 e5
+    · apply Prod.ext
+      · exact pc5
+      · rfl
+    apply trace_prepend (s := afterPeer s) 6 entry.loaded entry.running pc6 e6
+    · apply Prod.ext
+      · exact pc6
+      · rfl
+    apply trace_prepend (s := afterFlags s) 7 entry.loaded entry.running pc7 e7
+    · apply Prod.ext
+      · exact pc7
+      · rfl
+    apply trace_prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8
+    · apply Prod.ext
+      · exact pc8
+      · change some (⟨s.readReg64 x3 + 0, 8, true⟩ : DataAccess) = some ⟨s.readReg64 x3, 8, true⟩
+        rw [BitVec.add_zero]
+    apply trace_prepend (s := afterOutput s) 9 written entry.running pc9 e9
+    · apply Prod.ext
+      · exact pc9
+      · rfl
+    apply trace_prepend (s := afterStatus s) 10 written entry.running pc10 e10
+    · apply Prod.ext
+      · exact pc10
+      · rfl
+    exact .done _
 
 end Libp2p.ListOutbound.ARM64

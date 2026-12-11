@@ -45,4 +45,38 @@ structure Entry (base : Address) (listCount listBytes : Nat) (s : State) : Prop 
   returnOutside : ∀ i : Site, s.readReg64 .lr ≠ atSite base i
   stackAligned : s.sp.toNat % 16 = 0
 
+structure DataAccess where
+  address : Address
+  size : Nat
+  writes : Bool
+
+abbrev Access := Address × Option DataAccess
+
+def observe (s : State) (inst : Instr) : Access :=
+  (s.pc, match inst with
+    | .ldr _ width _ _ mode => some ⟨(evalAddrMode s mode).1, width.bytes, false⟩
+    | .str width _ mode => some ⟨(evalAddrMode s mode).1, width.bytes, true⟩
+    | _ => none)
+
+def eventAt (base : Address) (s : State) (i : Site) : Access :=
+  (atSite base i, match i.val with
+    | 0 => some ⟨s.readReg64 .x1, 8, false⟩
+    | 1 => some ⟨listCell s, 4, false⟩
+    | 2 => some ⟨tableField s, 8, false⟩
+    | 6 => some ⟨flagsAddress s, 8, false⟩
+    | 8 => some ⟨s.readReg64 x3, 8, true⟩
+    | _ => none)
+
+def callTrace (base : Address) (s : State) : List Access :=
+  (List.finRange 11).map (eventAt base s)
+
+inductive FetchedTrace (base : Address) : List Access → State → State → Prop where
+  | done (s : State) : FetchedTrace base [] s s
+  | step {site : Site} {s t u : State} {trace : List Access}
+      (loaded : (program base).fetchMem s.mem s.pc = some instructions[site.val]!)
+      (running : s.status = .Running)
+      (effect : (program base).evalInst instructions[site.val]! s = t)
+      (tail : FetchedTrace base trace t u) :
+      FetchedTrace base (observe s instructions[site.val]! :: trace) s u
+
 end Libp2p.ListOutbound.ARM64
