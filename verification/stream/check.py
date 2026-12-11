@@ -60,7 +60,7 @@ def main (args : List String) : IO Unit := do
   let env ← importModules roots {} (loadExts := false)
   for module in env.header.moduleNames do
     if ["Proofs.StreamARM64", "Proofs.StreamX86_64", "Proofs.StreamRISCV64"].any
-        (fun prefix => module.toString.startsWith prefix) then
+        (fun stem => module.toString.startsWith stem) then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
