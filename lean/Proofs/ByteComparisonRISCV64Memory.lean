@@ -99,4 +99,33 @@ theorem storeEffect {i : Index} {base src : regidx} {offset : BitVec 12}
     (executeScalar (siteAt i).scalar).run s = .ok (.Retire_Success ()) after := by
   cases which <;> exact execute_store_value s after _ _ _ word read write
 
+private theorem wordStoreAt {s : Machine} {address physical pointer : Address} {ptr : regidx} (word offset : BitVec 64)
+    (grant : OrdinaryWordWrite s address physical) (aligned : address.toNat % 8 = 0)
+    (known : (rX_bits ptr).run s = .ok pointer s) (effective : pointer + offset = address) :
+    (vmem_write ptr offset 8 word (.Store .Data) false false false).run s =
+      .ok (.Ok true) (patchWord s physical word) := by
+  have source : (get_transformed_data_addr ptr offset (.Store .Data) 8).run s =
+      .ok (.Ext_DataAddr_OK (.Virtaddr address)) s := by
+    simp only [get_transformed_data_addr, ext_data_get_addr, run_bind, run_pure,
+      known, effective, grant.unmasked]
+  have written := Libp2p.VarintPut.RISCV64.virtualWordWrite grant aligned word
+  simp only [EStateM.run] at source written
+  simp [vmem_write, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
+    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
+    pure, EStateM.pure, source, written]
+
+theorem storeFetched {mapping : LinuxMapping} {base address physical pointer : Address}
+    {s : Machine} {i : Index} {dst src : regidx} {offset : BitVec 12} {word : BitVec 64}
+    (code : CodeAt mapping base i s) (which : StoreSite i dst src offset)
+    (dest : (rX_bits dst).run (staged base i s) = .ok pointer (staged base i s))
+    (source : (rX_bits src).run (staged base i s) = .ok word (staged base i s))
+    (effective : pointer + sign_extend (m := 64) offset = address)
+    (grant : OrdinaryWordWrite (staged base i s) address physical) (aligned : address.toNat % 8 = 0) :
+    Fetched base i s (put (patchWord (staged base i s) physical word) .PC
+      (sequentialTarget base i)) := by
+  apply code.linear
+  · exact storeEffect which source (wordStoreAt word _ grant aligned dest effective)
+  · exact read_put _ _ _
+
 end Libp2p.ByteComparison.RISCV64
