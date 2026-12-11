@@ -121,12 +121,13 @@ open Lean
 def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
   let expected := args.head? == some "expected"
-  let roots := (args.drop 1).toArray.map fun module => { module := module.toName }
+  let later := (args[1]?.getD "").splitOn ","
+  let roots := (args.drop 2).toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
   for module in env.header.moduleNames do
     if expected && module.toString.startsWith "Proofs.ByteEquality" then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
-    if ["Room", "ConnLive"].any (fun leaf =>
+    if later.contains module.toString || ["Room", "ConnLive"].any (fun leaf =>
         ["Reference.", "Models.", "Proofs.", "Requirements."].any
           (fun area => module.toString.startsWith (area ++ leaf))) then
       throw (IO.userError s!"later module in ByteEquality closure: {module}")
@@ -165,7 +166,10 @@ def validate(args):
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/ByteEquality*.lean", ":(exclude)lean/Models/ByteEquality*.lean",
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
+    later = []
     later_revisions = (
+        ("Peer", "6141eccdacf9237180aa0581804c0453cc2c0679",
+         "ce88657b32f510d3e356026f76d4a1788280050c"),
         ("Room", "9e1a7853df6436bea6afc88390363b7c96e96d83",
          "86da1465a4a8b2547a135920c0925d282846aee6"),
         ("ConnLive", "9fb326b3075055e5044584d7dbda5db12bde5c41",
@@ -182,6 +186,7 @@ def validate(args):
             raise SystemExit(f"unexpected {leaf} dependency extension")
         SHARED["unchanged"](args.candidate, pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
+        later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
@@ -192,10 +197,11 @@ def validate(args):
                 raise SystemExit(f"{source}: differing inert source in reviewed tree")
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
         raise SystemExit("unexpected toolchain registration")
+    return later
 
 
 def check(args, root):
-    validate(args)
+    later = ",".join(validate(args))
     lean = Path(shutil.which("lean")).resolve()
     if not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,"):
         raise SystemExit("unexpected Lean binary")
@@ -282,7 +288,7 @@ def check(args, root):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    run(reviewed + ["--run", str(import_audit), "expected", *expected_roots])
+    run(reviewed + ["--run", str(import_audit), "expected", later, *expected_roots])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for filename in PROVIDERS:
@@ -300,7 +306,7 @@ def check(args, root):
         if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
             raise SystemExit(f"unexpected candidate artifact from {filename}")
         shutil.copyfile(artifact, modules / "Proofs" / artifact.name)
-    run(reviewed + ["--run", str(import_audit), "candidate",
+    run(reviewed + ["--run", str(import_audit), "candidate", later,
                     *(f"Proofs.ByteEquality{isa}Equal" for isa in ARCHITECTURES)])
     for isa in ARCHITECTURES:
         filename = f"ByteEquality{isa}Equal"
