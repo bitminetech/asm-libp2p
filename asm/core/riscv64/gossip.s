@@ -623,13 +623,9 @@ END_FUNCTION libp2p_mc_sent
 
 /* libp2p_pend(handle) -> the pending message of a handle, or 0. */
 LOCAL_FUNCTION libp2p_pend
-    ENTER   0
-    mv      a3, a0
-    li      a0, ST_PEND_OFF
-    li      a1, ST_PEND_COUNT
-    li      a2, PD_SIZE
-    call    libp2p_slot
-    LEAVE   0
+    ENTER   48
+    SLOT_LOOKUP ST_PEND_OFF, PD_SIZE
+    LEAVE   48
 END_FUNCTION libp2p_pend
 
 /* libp2p_pend_free(pending): frees its data block (when it still owns one) and the slot. */
