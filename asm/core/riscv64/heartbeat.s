@@ -146,18 +146,24 @@ LOCAL_FUNCTION libp2p_heartbeat
     LEAVE   32
 END_FUNCTION libp2p_heartbeat
 
-/* libp2p_list_score(list, i) -> fa0 the heartbeat score of the peer at list[i]. A leaf. */
+/*
+ * libp2p_list_score(list, index, state, result) -> status 0.
+ * Copy the selected peer's eight score bytes to the caller's result word.
+ */
 LOCAL_FUNCTION libp2p_list_score
     UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
     slli    a1, a1, 2
     add     a0, a0, a1
     lwu     a0, 0(a0)
-    ld      a1, ST_PEER_OFF(s9)
-    add     a1, s9, a1
+    ld      a1, ST_PEER_OFF(a2)
+    add     a1, a2, a1
     li      a2, P_SIZE
     mul     a0, a0, a2
     add     a0, a0, a1
-    fld     fa0, P_SCORE(a0)
+    ld      a0, P_SCORE(a0)
+    sd      a0, 0(a3)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_list_score
 
@@ -187,10 +193,10 @@ END_FUNCTION libp2p_list_outbound
 /*
  * libp2p_sort_score(list, count): the list in falling order of score
  * (insertion sort). s1 list, s2 count, s3 i, s4 the value, s5 j.
- * ft0 the score of the value (libp2p_list_score keeps it).
+ * The original score and comparison score are stored in separate words.
  */
 LOCAL_FUNCTION libp2p_sort_score
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     li      s3, 1
@@ -198,15 +204,23 @@ LOCAL_FUNCTION libp2p_sort_score
     slli    t0, s3, 2
     add     t0, s1, t0
     lwu     s4, 0(t0)
+    sd      s3, FL(sp)
     mv      a0, s1
-    mv      a1, s3
+    addi    a1, sp, FL
+    mv      a2, s9
+    addi    a3, sp, FL + 16
     call    libp2p_list_score
-    fmv.d   ft0, fa0
     mv      s5, s3
 2:  beqz    s5, 3f
+    addi    t0, s5, -1
+    sd      t0, FL(sp)
     mv      a0, s1
-    addi    a1, s5, -1
+    addi    a1, sp, FL
+    mv      a2, s9
+    addi    a3, sp, FL + 8
     call    libp2p_list_score
+    fld     fa0, (FL + 8)(sp)
+    fld     ft0, (FL + 16)(sp)
     fle.d   t0, ft0, fa0
     bnez    t0, 3f
     addi    t0, s5, -1
@@ -223,7 +237,7 @@ LOCAL_FUNCTION libp2p_sort_score
     sw      s4, 0(t0)
     addi    s3, s3, 1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_sort_score
 
 /* libp2p_add_from_list(topic index, count): the first count peers of the list join the mesh. */
@@ -391,10 +405,14 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s3
     mv      a1, s4
     call    libp2p_sort_score
+    srli    t0, s4, 1
+    sd      t0, (FL + 48)(sp)
     mv      a0, s3
-    srli    a1, s4, 1
-    call    libp2p_list_score                   # the median
-    fmv.d   ft0, fa0
+    addi    a1, sp, FL + 48
+    mv      a2, s9
+    addi    a3, sp, FL + 56
+    call    libp2p_list_score
+    fld     ft0, (FL + 56)(sp)
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_OPPORTUNISTIC_THRESHOLD)(s9)
     fle.d   t0, fa1, ft0
     bnez    t0, 9f

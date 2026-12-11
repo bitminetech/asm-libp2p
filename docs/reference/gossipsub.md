@@ -3208,22 +3208,48 @@ libp2p_heartbeat()
 
 ## Function `libp2p_list_score`
 
-Gives the heartbeat score of the peer at a list place.
+Copies the last heartbeat score of the selected peer.
 
 ### Signature
 
 ```
-libp2p_list_score(list, i) -> score
+libp2p_list_score(list, index, state, result) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `list` | input | u32 peer slot indexes |
-| `i` | input | u64 |
+| `list` | input | Packed little-endian u32 peer slot indices |
+| `index` | input | Little-endian u64 |
+| `state` | input | Portable node state and peer table |
+| `result` | output | Eight score bytes, little-endian |
+
+### Caller must
+
+- Supply aligned, accessible buffers and a result word disjoint from the inputs, code and stack.
+- Establish the initialized list count and peer table extent from their actual storage. The index must be below that count and the selected peer slot must be within the state table.
+- Keep the lookup's input regions stable during the call. Disjoint peer writes may occur between instructions under the stated memory model.
 
 ### Function does
+
+- Reads the selected peer slot and copies its full eight-byte score into `result`.
+- Returns status zero.
+
+### Function never
+
+- Changes the input buffers or any other memory.
+- Performs floating-point arithmetic or calls another function.
+
+### Limits
+
+- Stack of its own is 8 bytes on x86-64 (the return address) and 0 bytes on ARM64 and RISC-V.
+
+### ABI
+
+- Role L0. Symbol `libp2p_list_score` is local to the object.
+- The core ABI passes four pointers in the documented argument order and returns the status in the integer return register.
+- Proof `equal` uses the [registered model, reference and expected statements](../models/list-score.md).
+
+## Function does
 
 - Reads the score of the peer.
 
