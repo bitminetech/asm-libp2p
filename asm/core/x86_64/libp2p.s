@@ -373,14 +373,29 @@ LOCAL_FUNCTION libp2p_action_shrink
     ret
 END_FUNCTION libp2p_action_shrink
 
-/* libp2p_wake_at(time): the next step is due by time at the latest. A leaf. */
+/* Requests an earlier wakeup using disjoint aligned u64 fields. */
 LOCAL_FUNCTION libp2p_wake_at
     UNWIND_END_PROLOGUE
-    cmp     SC_WAKE(%r14), %rdi
+    mov     (%rsi), %rcx
+    cmp     (%rdi), %rcx
     jae     1f
-    mov     %rdi, SC_WAKE(%r14)
-1:  ret
+    mov     %rcx, (%rdi)
+1:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_wake_at
+
+/* A computed time uses a caller-owned u64 slot. */
+.macro WAKE_AT slot
+    mov     %rdi, \slot(%rsp)
+    WAKE_AT_FIELD %rsp, \slot
+.endm
+
+.macro WAKE_AT_FIELD base, off
+    lea     \off(\base), %rsi
+    lea     SC_WAKE(%r14), %rdi
+    call    libp2p_wake_at
+.endm
+
 
 /* ---------------------------------------------------------------- Slots and handles */
 

@@ -390,8 +390,7 @@ LOCAL_FUNCTION libp2p_quic_actions
     movq    $0, ST_QACT_DONE(%r15)
     mov     $1, %eax
     jmp     9f
-8:  mov     SC_NOW(%r14), %rdi
-    call    libp2p_wake_at
+8:  WAKE_AT_FIELD %r14, SC_NOW
     xor     %eax, %eax
 9:  LEAVE   0
 END_FUNCTION libp2p_quic_actions
@@ -875,7 +874,7 @@ END_FUNCTION libp2p_quic_gather
  * rbx rounds left, rbp the event list.
  */
 LOCAL_FUNCTION libp2p_quic_pump
-    ENTER   0
+    ENTER   16
     mov     ST_QEV_OFF(%r15), %rbp
     add     %r15, %rbp
     mov     $16, %ebx
@@ -907,12 +906,10 @@ LOCAL_FUNCTION libp2p_quic_pump
     mov     SC_QRESULT(%r14), %rdi
     call    libp2p_qev_drop
     jmp     1b
-6:  mov     SC_NOW(%r14), %rdi              /* rounds used up */
-    call    libp2p_wake_at
+6:  WAKE_AT_FIELD %r14, SC_NOW              /* rounds used up */
 7:  cmpq    $0, LIBP2P_BL_COUNT(%rbp)
     je      71f
-    mov     SC_NOW(%r14), %rdi
-    call    libp2p_wake_at
+    WAKE_AT_FIELD %r14, SC_NOW
     jmp     9f
 71: mov     ST_QUIC_WAKE(%r15), %rax
     add     $999, %rax
@@ -920,6 +917,6 @@ LOCAL_FUNCTION libp2p_quic_pump
     mov     $1000, %ecx
     div     %rcx
     mov     %rax, %rdi
-    call    libp2p_wake_at
-9:  LEAVE   0
+    WAKE_AT 32
+9:  LEAVE   16
 END_FUNCTION libp2p_quic_pump

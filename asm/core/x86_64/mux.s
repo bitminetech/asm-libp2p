@@ -974,8 +974,7 @@ LOCAL_FUNCTION libp2p_drain
 3:  add     $C_SIZE, %rbx
     dec     %rbp
     jmp     1b
-8:  mov     SC_NOW(%r14), %rdi
-    call    libp2p_wake_at
+8:  WAKE_AT_FIELD %r14, SC_NOW
 9:  LEAVE   0
 END_FUNCTION libp2p_drain
 

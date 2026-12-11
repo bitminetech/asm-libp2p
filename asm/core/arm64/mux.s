@@ -944,8 +944,7 @@ LOCAL_FUNCTION libp2p_drain
 3:  add     x19, x19, #C_SIZE
     sub     x20, x20, #1
     b       1b
-8:  ldr     x0, [x28, #SC_NOW]
-    bl      libp2p_wake_at
+8:  WAKE_AT_FIELD x28, SC_NOW
 9:  LEAVE   0
 END_FUNCTION libp2p_drain
 

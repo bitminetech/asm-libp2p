@@ -168,7 +168,7 @@ END_FUNCTION libp2p_key_proto
 
 /* Keep the already-proved Mplex-to-writer call displacements fixed after
  * retain the reviewed instruction image across the getter and size migrations. */
-.space 180
+.space 148
 
 /*
  * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:

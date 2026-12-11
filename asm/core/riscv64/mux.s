@@ -1005,8 +1005,7 @@ LOCAL_FUNCTION libp2p_drain
 3:  addi    s1, s1, C_SIZE
     addi    s2, s2, -1
     j       1b
-8:  ld      a0, SC_NOW(s10)
-    call    libp2p_wake_at
+8:  WAKE_AT_FIELD s10, SC_NOW
 9:  LEAVE   0
 END_FUNCTION libp2p_drain
 

@@ -181,7 +181,7 @@ END_FUNCTION libp2p_peer_id
 
 /* Preserve the reviewed Mplex writer call displacements. Keep the padding
  * outside the Protobuf key adapter’s linked scan range. */
-.space 336
+.space 320
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
 
