@@ -214,7 +214,7 @@ LOCAL_FUNCTION libp2p_topic_get
 9:  LEAVE   160
 END_FUNCTION libp2p_topic_get
 
-/* libp2p_topic_tidy(topic): a topic nobody uses and without score parameters becomes free. A leaf. */
+/* Clear used when all retaining topic fields are zero, then return status. */
 LOCAL_FUNCTION libp2p_topic_tidy
     UNWIND_END_PROLOGUE
     mov     T_FLAGS(%rdi), %rax
@@ -223,7 +223,9 @@ LOCAL_FUNCTION libp2p_topic_tidy
     or      T_FANOUT(%rdi), %rax
     jnz     9f
     movq    $0, T_USED(%rdi)
-9:  ret
+9:
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_topic_tidy
 
 /* Read the readiness fields of a bounded peer slot and write one Boolean word. */

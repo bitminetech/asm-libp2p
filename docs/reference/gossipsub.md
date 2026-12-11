@@ -415,18 +415,20 @@ Frees a topic slot that nothing uses.
 ### Signature
 
 ```
-libp2p_topic_tidy(topic)
+libp2p_topic_tidy(topic) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | state | [`Topic`](gossipsub.md#type-topic) slot |
+| `topic` | state | Pointer to the 8-byte-aligned [`Topic`](gossipsub.md#type-topic) prefix with at least 320 independently accessible bytes |
 
 ### Function does
 
-- Frees the slot when we do not subscribe, it has no score parameters, and no peer subscribes or is in its mesh or fanout.
+- Clears the eight-byte little-endian `used` word when the `flags`, `peer_count`, `mesh_count` and `fanout_count` words are all zero.
+- Preserves the record when any of the four words is nonzero, including when a flag bit represents partial configuration.
+- Returns integer status zero for either outcome.
 
 ### Function never
 
@@ -434,13 +436,14 @@ libp2p_topic_tidy(topic)
 
 ### Limits
 
+- The independently accessible topic prefix includes the complete flags and count words. The caller grants write access to `used` and keeps the prefix separate from code and the return frame.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_topic_tidy`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with an explicit topic state pointer and status in the ordinary integer return register.
 - Argument order: `topic`.
 
 ## Function `libp2p_gs_ready`
