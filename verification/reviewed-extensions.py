@@ -159,6 +159,13 @@ REGISTRATIONS = (
          "verification/byte-equality/check-linked.py", "verification/byte-equality/vectors.c",
          "verification/byte-equality/vectors-linux.sh"), (),
     ),
+    (
+        "Room", "9e1a7853df6436bea6afc88390363b7c96e96d83",
+        "86da1465a4a8b2547a135920c0925d282846aee6", "Params",
+        ("tests/runner/room-vectors.sh", "tests/runner/room.c",
+         "tests/verify/room_linked_image.py", "verification/room/ExportImage.lean",
+         "verification/room/check.py"), (),
+    ),
 )
 
 
@@ -175,7 +182,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf == "Zero" and (repo / "lean/Reference/ByteEquality.lean").is_file():
+        if leaf in ("WakeAt", "ConnHandle", "ByteEquality", "Zero") and (
+                repo / "lean/Reference/Room.lean").is_file():
+            # Room appends separate output slots to its five callers. Pin
+            # previous moved edges and exclude Room from both old proof graphs.
+            relocated = {
+                "WakeAt": "tests/verify/wake_at_linked_image.py",
+                "ConnHandle": "verification/conn-handle/check-linked.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+                "Zero": "verification/zero/check.py",
+            }[leaf]
+            unchanged(repo, "40add276b7de4c7b45dcd1cfcc8addac9ae0ef30", revision, [relocated])
+        elif leaf == "Zero" and (repo / "lean/Reference/ByteEquality.lean").is_file():
             # Zero excludes the separately pinned equality sources from both import closures.
             relocated = "verification/zero/check.py"
             unchanged(repo, "4fa9c0d347725b90baeee4cb1f64afb8bc173d20", revision, [relocated])
