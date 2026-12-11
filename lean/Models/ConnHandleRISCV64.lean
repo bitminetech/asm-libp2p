@@ -6,6 +6,7 @@ noncomputable section
 namespace Libp2p.ConnHandle.RISCV64
 
 open LeanRV64D LeanRV64D.Functions
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Handle.RISCV64 (Encoding Site Machine)
 open MplexHeader.RISCV64 (jumpWord jumpImmediate jumpOffset)
 
@@ -41,10 +42,21 @@ def sites : List Site :=
 
 def image : List (BitVec 8) := sites.flatMap (·.encoding.bytes)
 
+def ImageMapped (mapping : LinuxMapping) (base : BitVec 64) : Prop :=
+  ∀ i, i < image.length → mapping.byteAt (base + BitVec.ofNat 64 i) = image[i]!
+
+def executableExtent : Nat := 46
+
 def siteAt (i : Fin 16) : Site := sites[i.val]'(by exact i.isLt)
 
 def sitePC (base : BitVec 64) (i : Fin 16) : BitVec 64 :=
   base + BitVec.ofNat 64 (siteAt i).offset
+
+def sequential (base : Address) (i : Fin 16) : Address :=
+  sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
+
+def prepare (base : Address) (i : Fin 16) (s : Machine) : Machine :=
+  put s .nextPC (sequential base i)
 
 theorem call_target (base : BitVec 64) :
     sitePC base 12 + (jumpOffset immediate).signExtend 64 = leaf base := by

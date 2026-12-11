@@ -41,3 +41,19 @@ frames, arguments and result stores. The ISA models cover ARM64
 The [Linux vectors](../../tests/runner/conn-handle.c) include the first and
 last permitted slot, the full generation range, return status and buffer
 guards.
+
+The placement-parametric equal theorems cover the exact return word and
+status, first return, register and memory frames, public trace, architectural
+timing and effects, and finite disjoint peer schedules. In RISC-V the
+scheduler replays each fetched wrapper instruction and each instruction of
+the verified Handle leaf under finite peer writes outside the protected
+executable, State, descriptor, input and output extents. The boundary
+requires ordinary mapped memory and stable access grants for those extents.
+The 30 retired instructions include both the wrapper and leaf. The timing
+claim concerns the architectural profile and instruction trace.
+
+The workflow checks the theorem types against a separately pinned closure of
+the reference, models and requirements. That closure imports no ConnHandle
+proof providers. It checks permitted axioms and replays the equal, serial
+and schedule proofs in a fresh kernel, then binds each target receipt to the
+checked executable's SHA-256 and its ordinary scenario run.

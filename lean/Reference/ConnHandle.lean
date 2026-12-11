@@ -1,4 +1,5 @@
 import Reference.Slot
+import Reference.Handle
 
 namespace Libp2p.ConnHandle
 
@@ -20,5 +21,15 @@ def inputOffset (pick : Selection extent) : BitVec 64 :=
 /-- Pinned State, Connection and Handle requirements at 07e90c48. -/
 def expected (pick : Selection extent) (generation : BitVec 32) : BitVec 64 :=
   generation ++ BitVec.ofNat 32 pick.index
+
+def leafSelection (pick : Selection extent) : Handle.Selection extent where
+  table := pick.table
+  index := pick.index
+  valid := pick.valid
+  inside := pick.inside
+  indexFits := by
+    have := pick.inside
+    have := pick.countBound
+    omega
 
 end Libp2p.ConnHandle

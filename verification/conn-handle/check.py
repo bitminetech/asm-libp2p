@@ -15,7 +15,7 @@ import tempfile
 HERE = Path("verification/conn-handle")
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
-ARCHITECTURES = ("ARM64", "X86_64")
+ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = (
     "ConnHandleReference",
     *(f"ConnHandleARM64{scope}" for scope in (
@@ -23,6 +23,10 @@ PROVIDERS = (
     )),
     *(f"ConnHandleX86_64{scope}" for scope in (
         "Steps", "Memory", "Call", "Execution", "Locality", "Schedule", "Properties", "Effects", "Equal"
+    )),
+    *(f"ConnHandleRISCV64{scope}" for scope in (
+        "Decode", "Fetch", "Registers", "Boundary", "Memory", "Locality", "Setup", "Call",
+        "Execution", "Schedule", "Equal"
     )),
 )
 EXPECTED_MODULES = (
@@ -34,12 +38,15 @@ EXPECTED_MODULES = (
     "Requirements/ConnHandleARM64Equal",
     "Requirements/ConnHandleX86_64",
     "Requirements/ConnHandleX86_64Equal",
+    "Requirements/ConnHandleRISCV64",
+    "Requirements/ConnHandleRISCV64Equal",
 )
 BASELINE = (
     "Proofs.HandleARM64Equal", "Proofs.MplexHeaderARM64",
     "Models.HandleX86_64", "Models.HandleRISCV64", "Models.MplexHeaderX86_64",
     "Models.MplexHeaderRISCV64",
     "Proofs.HandleX86_64Equal", "Proofs.MplexHeaderX86_64Concurrency",
+    "Proofs.HandleRISCV64Equal", "Proofs.MplexHeaderRISCV64Frame", "Proofs.WakeAtRISCV64RAM",
 )
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
@@ -174,19 +181,22 @@ def check(args, root):
         theorem = f"{prefix}.equal"
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
+        refinement = "closed_refinement" if isa == "RISCV64" else "refinement"
+        scheduler = "ClosedExecution.schedule" if isa == "RISCV64" else "Retires.schedule"
         check = output(reviewed + [
             "--run", str(args.trusted / "verification/mplex-header/CheckPlacement.lean"),
             proof_module, expected_module, theorem, f"{prefix}.PlacementClaim",
-            f"Libp2p.Handle.{isa}.equal", f"Libp2p.Handle.{isa}.refinement", f"{prefix}.Retires.schedule",
+            f"Libp2p.Handle.{isa}.equal", f"Libp2p.Handle.{isa}.{refinement}", f"{prefix}.{scheduler}",
         ])
         print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
         run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
                         proof_module, theorem])
-    for target, serial, schedule in (
-        ("ARM64", "Return", "Concurrency"),
-        ("X86_64", "Execution", "Schedule"),
+    for target, serial, schedule, scheduler in (
+        ("ARM64", "Return", "Concurrency", "Retires.schedule"),
+        ("X86_64", "Execution", "Schedule", "Retires.schedule"),
+        ("RISCV64", "Execution", "Schedule", "ClosedExecution.schedule"),
     ):
-        for lemma, scope in (("serial", serial), ("Retires.schedule", schedule)):
+        for lemma, scope in (("serial", serial), (scheduler, schedule)):
             run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
                             f"Proofs.ConnHandle{target}{scope}", f"Libp2p.ConnHandle.{target}.{lemma}"])
     print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
