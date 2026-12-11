@@ -147,8 +147,37 @@ theorem call {base : Address} {s : State} (entry : Entry base s) :
     · simp [expectedStatus, reference]
       rfl
 
+theorem firstReturn {base : Address} {s : State} (entry : Entry base s) :
+    ∃ t, Serial base s t ∧ t.pc = s.readReg64 .lr ∧
+      StepsUntil (program base) (fun u => u.pc = s.readReg64 .lr) s t ∧
+      t.status = s.status ∧ t.mem = resultMemory s ∧
+      t.readReg64 .x0 = expectedStatus s := by
+  obtain ⟨t, steps, pc, status, memory, result, _⟩ := call entry
+  exact ⟨t, steps, pc, Run.first_return steps entry.returnOutside, status, memory, result⟩
+
 theorem publicTrace : PublicTraceClaim := by
   intro base s t _ _ j job left right out
   simp only [trace, j, job, left, right, out]
+
+theorem publicRuns {base : Address} {s t : State}
+    (leftEntry : Entry base s) (rightEntry : Entry base t)
+    (job : descriptor s = descriptor t)
+    (jobBase : s.readReg64 .x0 = t.readReg64 .x0)
+    (leftBase : s.readReg64 .x1 = t.readReg64 .x1)
+    (rightBase : s.readReg64 .x2 = t.readReg64 .x2)
+    (outBase : s.readReg64 .x3 = t.readReg64 .x3) :
+    ∃ s' t', Run base (callSites (descriptor s)) (trace base s) s s' ∧
+      Run base (callSites (descriptor s)) (trace base s) t t' ∧
+      s'.pc = s.readReg64 .lr ∧ t'.pc = t.readReg64 .lr ∧
+      s'.readReg64 .x0 = t'.readReg64 .x0 := by
+  obtain ⟨s', sn, spc, _, _, sr, _⟩ := call leftEntry
+  obtain ⟨t', tn, tpc, _, _, tr, _⟩ := call rightEntry
+  have events := publicTrace base s t leftEntry rightEntry job jobBase leftBase rightBase outBase
+  have status (u : State) : expectedStatus u = if (descriptor u).toJob.Valid then 0 else 1 := by
+    unfold expectedStatus outcome evaluate
+    split <;> simp_all
+  unfold Serial at tn
+  rw [← job, ← events] at tn
+  exact ⟨s', t', sn, tn, spc, tpc, by rw [sr, tr, status s, status t, job]⟩
 
 end Libp2p.ByteEquality.ARM64
