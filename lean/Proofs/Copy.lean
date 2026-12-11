@@ -223,3 +223,41 @@ theorem chunkLoop_refines (source destination index width left : Nat) (memory : 
       single_chunk source destination index width memory firstSafe]
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+private theorem subtraction_nat (a b : Word) (ordered : b.toNat ≤ a.toNat) :
+    (a - b).toNat = a.toNat - b.toNat := by
+  have sum : a = BitVec.ofNat 64 (a.toNat - b.toNat) + b := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (by have bound := a.isLt; omega : a.toNat - b.toNat < 2^64),
+      Nat.sub_add_cancel ordered]
+    exact (Nat.mod_eq_of_lt a.isLt).symm
+  have difference : a - b = BitVec.ofNat 64 (a.toNat - b.toNat) := by
+    calc
+      a - b = (BitVec.ofNat 64 (a.toNat - b.toNat) + b) - b :=
+        congrArg (fun x => x - b) sum
+      _ = _ := BitVec.add_sub_cancel _ _
+  rw [difference, BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (by have bound := a.isLt; omega)
+
+theorem machineRoom_exact (offset count extent : Word) :
+    machineRoom offset count extent = withinExtent offset.toNat count.toNat extent.toNat := by
+  unfold machineRoom withinExtent
+  by_cases ordered : offset.toNat ≤ extent.toNat
+  · rw [subtraction_nat _ _ ordered]
+    simp [ordered]
+  · simp [ordered]
+
+theorem machineForwardSafe_exact (src dst count : Word) :
+    machineForwardSafe src dst count = decide (ForwardSafe src.toNat dst.toNat count.toNat) := by
+  unfold machineForwardSafe ForwardSafe
+  by_cases descending : dst.toNat ≤ src.toNat
+  · simp [descending]
+  · rw [subtraction_nat _ _ (by omega)]
+    apply Bool.eq_iff_iff.mpr
+    simp only [descending, decide_false, Bool.false_or, decide_eq_true_eq, false_or]
+    omega
+
+end Libp2p.Copy

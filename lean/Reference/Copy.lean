@@ -6,7 +6,7 @@ abbrev Memory := Nat → Byte
 abbrev Within (p extent address : Nat) : Prop :=
   p ≤ address ∧ address < p + extent
 
-def ForwardSafe (source destination count : Nat) : Prop :=
+abbrev ForwardSafe (source destination count : Nat) : Prop :=
   destination ≤ source ∨ source + count ≤ destination
 
 def snapshot (before : Memory) (source count : Nat) : List Byte :=

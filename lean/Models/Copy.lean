@@ -41,3 +41,16 @@ def chunkLoop (source destination index chunk : Nat) : Nat → Memory → Memory
         (reference memory (source + index) (destination + index) chunk)
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+abbrev Word := BitVec 64
+
+def machineRoom (offset count extent : Word) : Bool :=
+  decide (offset.toNat ≤ extent.toNat) && decide (count.toNat ≤ (extent - offset).toNat)
+
+def machineForwardSafe (sourceOffset destinationOffset count : Word) : Bool :=
+  decide (destinationOffset.toNat ≤ sourceOffset.toNat) ||
+    decide (count.toNat ≤ (destinationOffset - sourceOffset).toNat)
+
+end Libp2p.Copy
