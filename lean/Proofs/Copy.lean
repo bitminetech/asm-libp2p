@@ -70,14 +70,6 @@ end Libp2p.Copy
 
 namespace Libp2p.Copy
 
-structure Layout (job : Job) (source state : Nat) : Prop where
-  sourceAligned : source % 8 = 0
-  stateAligned : state % 8 = 0
-  sourceAddressable : source + job.sourceExtent < 2^64
-  stateAddressable : state + job.stateExtent < 2^64
-  disjoint : source + job.sourceExtent ≤ state ∨ state + job.stateExtent ≤ source ∨
-    job.sourceExtent = 0
-
 theorem withinExtent_eq (offset count extent : Nat) :
     withinExtent offset count extent = true ↔ offset + count ≤ extent := by
   unfold withinExtent

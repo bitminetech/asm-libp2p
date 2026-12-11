@@ -1,3 +1,4 @@
+import Models.CopyARM64Contract
 import Models.CopyARM64Trace
 import Proofs.CopyARM64Steps
 import Proofs.VarintLengthARM64Concurrency
@@ -21,10 +22,6 @@ theorem observe {base : Word} {s : State} (site : Site)
   have one := step_instruction loaded running site pc
   simpa [getElem!_pos instructions site.val (show site.val < instructions.length from site.isLt)]
     using (Observed.step one (Observed.done _))
-
-def Separated (base address : Word) (size : Nat) : Prop :=
-  ∀ site : Site, ∀ i : Fin 4, ∀ j < size,
-    sitePC base site + BitVec.ofNat 64 i.val ≠ address + BitVec.ofNat 64 j
 
 theorem retainImageWord {base address : Word} {m : Arm64.Memory} (word : Word)
     (loaded : ImageLoaded base m) (separate : Separated base address 8) :

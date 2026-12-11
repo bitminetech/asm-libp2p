@@ -5,9 +5,6 @@ namespace Libp2p.Copy.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (patchState applyStateWrites)
 
-def peerBytes (writes : List Peer) : List PeerWrite :=
-  writes.map fun w => (w.1.toNat, UInt8.ofBitVec w.2)
-
 theorem shadowPatch {s : State} {m : Copy.Memory} {peer : Word} {value : BitVec 8}
     (shadow : Shadow s.mem m) :
     Shadow (patchState s peer value).mem (put m peer.toNat (UInt8.ofBitVec value)) := by
@@ -41,12 +38,6 @@ theorem patchesPreserve {s : State} (writes : List Peer) :
   | cons w tail ih =>
     simpa only [applyStateWrites, List.foldl_cons] using ih (s := patchState s w.1 w.2)
 
-def peerOutcomeBytes (m : Arm64.Memory) (writes : List Peer) :
-    Option (Word × Word × Word) → Copy.Memory
-  | none => applyWrites (peerBytes writes) (byteView m)
-  | some (src, dst, count) =>
-      reference (applyWrites (peerBytes writes) (byteView m)) src.toNat dst.toNat count.toNat
-
 theorem peersOutcome (m : Arm64.Memory) (result : Option (Word × Word × Word))
     (writes : List Peer)
     (apart : ∀ src dst count, result = some (src, dst, count) →
@@ -78,7 +69,7 @@ theorem invokeScheduled {base : Word} {s : State}
       t.pc = s.readReg64 .lr ∧ t.readReg64 .x0 = BitVec.ofNat 64 plan.1 ∧
       Preserves s t ∧ t.status = .Running ∧
       Shadow t.mem (peerOutcomeBytes s.mem slots.flatten plan.2) := by
-  obtain ⟨t, run, _, pc, status, keep, running, expected, _⟩ :=
+  obtain ⟨t, run, _, pc, status, keep, running, expected, _, _⟩ :=
     invoke image live entry readable stopOutside rights
   let final := applyStateWrites t slots.flatten
   have schedule := run.schedule slots size apart

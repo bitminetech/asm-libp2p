@@ -5,12 +5,6 @@ namespace Libp2p.Copy.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (patchState applyStateWrites applyStateWrites_append)
 
-abbrev Peer := Word × BitVec 8
-
-def Spares (peer : Word) (event : Event) : Prop :=
-  (∀ j : Fin 4, event.1 + BitVec.ofNat 64 j.val ≠ peer) ∧
-    ∀ access ∈ event.2, disjoint peer access
-
 theorem fetchPatch (base : Word) (s : State) (peer : Word) (value : BitVec 8)
     (away : ∀ j : Fin 4, s.pc + BitVec.ofNat 64 j.val ≠ peer) :
     (program base).fetchMem (patchState s peer value).mem (patchState s peer value).pc =
@@ -53,16 +47,6 @@ theorem Observed.patches {base : Word} {s t : State} {events : List Event}
       (applyStateWrites (patchState t w.1 w.2) rest)
     exact ih (run.patch w.1 w.2 (away w List.mem_cons_self))
       (fun v member => away v (List.mem_cons_of_mem _ member))
-
-/-- A schedule assigns a chronologically ordered group to every boundary,
-including the boundary after return. Every CPU step still fetches from memory. -/
-inductive Scheduled (base : Word) : List (List Peer) → List Event → State → State → Prop where
-  | done (s : State) (last : List Peer) : Scheduled base [last] [] s (applyStateWrites s last)
-  | cpu {s t final site slots events} (before : List Peer)
-      (step : StepAt (program base) base site (applyStateWrites s before) t)
-      (after : Scheduled base slots events t final) :
-      Scheduled base (before :: slots)
-        (((applyStateWrites s before).pc, accessAt (applyStateWrites s before) site) :: events) s final
 
 theorem Observed.schedule {base : Word} {s t : State} {events : List Event}
     (run : Observed base events s t) (slots : List (List Peer)) (size : slots.length = events.length + 1)

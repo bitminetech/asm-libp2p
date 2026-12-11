@@ -4,37 +4,22 @@ namespace Libp2p.Copy.ARM64
 
 open Arm64
 
-structure PayloadRights (base : Word) (mem : Arm64.Memory) (src dst count : Word) : Prop where
-  sourceFit : src.toNat + count.toNat ≤ 2^64
-  destinationFit : dst.toNat + count.toNat ≤ 2^64
-  overlap : ForwardSafe src.toNat dst.toNat count.toNat
-  words : ∀ i < count.toNat / 8,
-    let offset := BitVec.ofNat 64 (8 * i)
-    mem.canRead (src + offset) 8 = true ∧ mem.canWrite (dst + offset) 8 = true ∧
-      Separated base (dst + offset) 8
-  bytes : ∀ i < count.toNat % 8,
-    let offset := BitVec.ofNat 64 (8 * (count.toNat / 8)) + BitVec.ofNat 64 i
-    mem.canRead (src + offset) 1 = true ∧ mem.canWrite (dst + offset) 1 = true ∧
-      Separated base (dst + offset) 1
+private theorem passesPerm (wide : Bool) (n : Nat) (m : Arm64.Memory) (src dst : Word) :
+    ∀ a, (passesMemory wide n m src dst).perm a = m.perm a := by
+  induction n generalizing m src dst with
+  | zero => intro a; rfl
+  | succ n ih =>
+    intro a
+    simp only [passesMemory, ih]
+    cases wide <;> simp only [passMemory, Bool.false_eq_true, if_true, if_false,
+      Arm64.Memory.write64, Libp2p.VarintLength.ARM64.write8_perm]
 
-def exitFor (status : Nat) : Exit :=
-  if status = 2 then invalid else if status = 1 then tooSmall else success
+theorem mixedPerm (m : Arm64.Memory) (src dst : Word) (count : Nat) :
+    ∀ a, (mixedMemory m src dst count).perm a = m.perm a := by
+  intro a
+  simp only [mixedMemory, passesPerm]
 
-def exitEvents (base : Word) (exit : Exit) : List Event :=
-  [(sitePC base exit.statusSite, []), (sitePC base exit.returnSite, [])]
-
-def outcomeEvents (base : Word) (plan : Nat × Option (Word × Word × Word)) : List Event :=
-  (match plan.2 with
-    | none => []
-    | some (src, dst, count) => mixedEvents base src dst count.toNat) ++
-  exitEvents base (exitFor plan.1)
-
-def outcomeBytes (m : Arm64.Memory) (result : Option (Word × Word × Word)) : Copy.Memory :=
-  match result with
-  | none => byteView m
-  | some (src, dst, count) => reference (byteView m) src.toNat dst.toNat count.toNat
-
-private theorem resultKind (job : WordJob) (source destination : Word) :
+theorem resultKind (job : WordJob) (source destination : Word) :
     let plan := wordPlan job source destination
     (plan.1 = 1 ∨ plan.1 = 2) ∧ plan.2 = none ∨
       ∃ src dst count, plan = (0, some (src, dst, count)) := by
@@ -63,7 +48,7 @@ theorem invoke {base : Word} {s : State}
       StepsUntil (program base) (fun u => u.pc = s.readReg64 .lr) s t ∧
       t.pc = s.readReg64 .lr ∧ t.readReg64 .x0 = BitVec.ofNat 64 plan.1 ∧
       Preserves s t ∧ t.status = .Running ∧ Shadow t.mem (outcomeBytes s.mem plan.2) ∧
-      (plan.2 = none → t.mem = s.mem) := by
+      (plan.2 = none → t.mem = s.mem) ∧ (∀ a, t.mem.perm a = s.mem.perm a) := by
   let plan := wordPlan (readJob s) (s.readReg64 .x1) (s.readReg64 .x2)
   obtain ⟨a, validated, apc, amem, liveA, addresses⟩ := validationPlan image live entry readable
   have aLive : a.status = .Running := liveA.trans live
@@ -89,7 +74,7 @@ theorem invoke {base : Word} {s : State}
       simpa only [outcomeEvents, noPlan, List.nil_append, exitEvents] using validated.trans done
     have mem := tmem.trans amem
     refine ⟨t, run, observed_first_return run stopOutside, tpc.trans (staysLR validated),
-      code.trans exitCode, run.preserves, tlive.trans aLive, ?_, fun _ => mem⟩
+      code.trans exitCode, run.preserves, tlive.trans aLive, ?_, fun _ => mem, by intro a; rw [mem]⟩
     rw [mem, show plan.2 = none from noPlan]
     exact fun _ _ => rfl
   · have payload : plan.2 = some (src, dst, count) := congrArg Prod.snd ok
@@ -111,12 +96,14 @@ theorem invoke {base : Word} {s : State}
       simpa only [outcomeBytes, BitVec.ofNat_toNat] using
         mixedMemory_exact s.mem src.toNat dst.toNat count.toNat grant.sourceFit grant.destinationFit grant.overlap
     refine ⟨t, run, observed_first_return run stopOutside, tpc.trans (staysLR toFinish),
-      ?_, run.preserves, tlive.trans blive, exactMem, ?_⟩
+      ?_, run.preserves, tlive.trans blive, exactMem, ?_, ?_⟩
     · change t.readReg64 .x0 = BitVec.ofNat 64 plan.1
       rw [ok]
       exact code
     · intro impossible
       rw [payload] at impossible
       cases impossible
+    · rw [tmem, bmem]
+      exact mixedPerm _ _ _ _
 
 end Libp2p.Copy.ARM64

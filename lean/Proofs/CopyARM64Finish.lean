@@ -4,16 +4,6 @@ namespace Libp2p.Copy.ARM64
 
 open Arm64
 
-structure Exit where
-  statusSite : Site
-  returnSite : Site
-  code : Word
-  deriving DecidableEq
-
-def success : Exit := ⟨40, 41, 0⟩
-def tooSmall : Exit := ⟨42, 43, 1⟩
-def invalid : Exit := ⟨44, 45, 2⟩
-
 theorem finish {base : Word} {s : State} (exit : Exit)
     (known : exit = success ∨ exit = tooSmall ∨ exit = invalid)
     (image : ImageLoaded base s.mem) (live : s.status = .Running)

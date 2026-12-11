@@ -5,12 +5,6 @@ namespace Libp2p.Copy.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (ambient)
 
-def Rest (s : State) : State := ambient (s.setStatus .Running)
-
-def Preserves (s t : State) : Prop :=
-  Rest t = Rest s ∧ ∀ r : BitVec 5, 9 ≤ r.toNat →
-    t.readReg64 (.gpr r) = s.readReg64 (.gpr r)
-
 set_option maxHeartbeats 3000000 in
 set_option linter.unusedSimpArgs false in
 theorem preservesInstruction (base : Word) (s : State) (i : Site) :

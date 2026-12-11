@@ -5,43 +5,6 @@ namespace Libp2p.Copy.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (write8_allPerm)
 
-def passWidth (wide : Bool) : Nat := if wide then 8 else 1
-
-def passSite (wide : Bool) : Site := if wide then 29 else 35
-
-def passMemory (wide : Bool) (m : Arm64.Memory) (source destination : Word) : Arm64.Memory :=
-  if wide then m.write64 destination (m.read64 source)
-  else m.write8 destination (m.read8 source)
-
-def passEvents (wide : Bool) (base source destination : Word) : List Event :=
-  if wide then
-    [(sitePC base 29, []), (sitePC base 30, []), (sitePC base 31, [⟨source, 8, false⟩]),
-     (sitePC base 32, [⟨destination, 8, true⟩]), (sitePC base 33, []), (sitePC base 34, [])]
-  else
-    [(sitePC base 35, []), (sitePC base 36, [⟨source, 1, false⟩]),
-     (sitePC base 37, [⟨destination, 1, true⟩]), (sitePC base 38, []), (sitePC base 39, [])]
-
-def passesMemory (wide : Bool) : Nat → Arm64.Memory → Word → Word → Arm64.Memory
-  | 0, m, _, _ => m
-  | n + 1, m, source, destination =>
-      let width := BitVec.ofNat 64 (passWidth wide)
-      passesMemory wide n (passMemory wide m source destination) (source + width) (destination + width)
-
-def passesEvents (wide : Bool) (base : Word) : Nat → Word → Word → List Event
-  | 0, _, _ => []
-  | n + 1, source, destination =>
-      let width := BitVec.ofNat 64 (passWidth wide)
-      passEvents wide base source destination ++ passesEvents wide base n (source + width) (destination + width)
-
-def CanPass (wide : Bool) (base source destination : Word) (m : Arm64.Memory) : Nat → Prop
-  | 0 => True
-  | n + 1 =>
-      let width := passWidth wide
-      m.canRead source width = true ∧ m.canWrite destination width = true ∧
-      Separated base destination width ∧
-      CanPass wide base (source + BitVec.ofNat 64 width) (destination + BitVec.ofNat 64 width)
-        (passMemory wide m source destination) n
-
 theorem pass {wide : Bool} {base : Word} {s : State}
     (image : ImageLoaded base s.mem) (live : s.status = .Running)
     (entry : s.pc = sitePC base (passSite wide))
@@ -191,17 +154,6 @@ theorem passes_keep_write (wide : Bool) (n : Nat) (m : Arm64.Memory)
   | zero => rfl
   | succ n ih =>
     simp only [passesMemory, ih, pass_write_perm]
-
-def mixedEvents (base src dst : Word) (count : Nat) : List Event :=
-  let words := count / 8
-  let offset := BitVec.ofNat 64 (8 * words)
-  passesEvents true base words src dst ++ [(sitePC base 29, []), (sitePC base 30, [])] ++
-    passesEvents false base (count % 8) (src + offset) (dst + offset) ++ [(sitePC base 35, [])]
-
-def mixedMemory (m : Arm64.Memory) (src dst : Word) (count : Nat) : Arm64.Memory :=
-  let words := count / 8
-  let offset := BitVec.ofNat 64 (8 * words)
-  passesMemory false (count % 8) (passesMemory true words m src dst) (src + offset) (dst + offset)
 
 theorem runPayload {base : Word} {s : State}
     (image : ImageLoaded base s.mem) (live : s.status = .Running)

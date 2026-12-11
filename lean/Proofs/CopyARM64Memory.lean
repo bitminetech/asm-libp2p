@@ -5,9 +5,6 @@ namespace Libp2p.Copy.ARM64
 open Arm64
 open Libp2p.VarintLength.ARM64 (read64_after_write64 write64_outside)
 
-def byteView (m : Arm64.Memory) : Copy.Memory :=
-  fun a => UInt8.ofBitVec (m.read8 (BitVec.ofNat 64 a))
-
 theorem byteOfWord (m : Arm64.Memory) (p : Word) (i : Fin 8) :
     (m.read64 p).extractLsb' (8 * i.val) 8 = m.read8 (p + BitVec.ofNat 64 i.val) := by
   have options : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨
@@ -71,9 +68,6 @@ end Libp2p.Copy.ARM64
 namespace Libp2p.Copy.ARM64
 
 open Arm64
-
-def Shadow (m : Arm64.Memory) (pure : Copy.Memory) : Prop :=
-  ∀ a < 2^64, byteView m a = pure a
 
 theorem pass_shadow (wide : Bool) {m : Arm64.Memory} {pure : Copy.Memory} {src dst : Nat}
     (shadow : Shadow m pure) (sourceBound : src + passWidth wide ≤ 2^64)

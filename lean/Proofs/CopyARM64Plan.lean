@@ -4,47 +4,6 @@ namespace Libp2p.Copy.ARM64
 
 open Arm64
 
-def descriptorWord (s : State) (offset : Word) : Word :=
-  s.mem.read64 (s.readReg64 .x0 + offset)
-
-def readJob (s : State) : WordJob :=
-  ⟨descriptorWord s 0, descriptorWord s 8, descriptorWord s 16,
-    descriptorWord s 24, descriptorWord s 32, descriptorWord s 40⟩
-
-abbrev checkRange (offset count extent : Word) : Prop :=
-  extent.toNat < offset.toNat ∨ extent.toNat - offset.toNat < count.toNat
-
-def rangeLen (offset extent : Word) : Nat := if extent.toNat < offset.toNat then 2 else 5
-
-def validationSites (job : WordJob) : List Site :=
-  [0, 1, 2] ++
-  ([3, 4, 5, 6, 7] : List Site).take (rangeLen job.destinationOffset job.stateExtent) ++
-  if checkRange job.destinationOffset job.count job.stateExtent then []
-  else
-    [8, 9, 10] ++ routeSites job.mode job.sourceExtent job.destinationOffset job.sourceOffset job.count ++
-    if modeInvalid job.mode job.sourceExtent job.destinationOffset job.sourceOffset job.count then []
-    else
-      let extent := if job.mode = 0 then job.sourceExtent else job.stateExtent
-      ([22, 23, 24, 25, 26] : List Site).take (rangeLen job.sourceOffset extent) ++
-      if checkRange job.sourceOffset job.count extent then [] else [27, 28]
-
-def jobReadOffset (site : Site) : Option Word :=
-  if site = 0 then some 40
-  else if site = 1 then some 32
-  else if site = 2 then some 16
-  else if site = 8 then some 24
-  else if site = 9 then some 8
-  else if site = 10 then some 0
-  else if site = 21 then some 16
-  else none
-
-def validationEvents (base job : Word) (descriptor : WordJob) : List Event :=
-  (validationSites descriptor).map fun site =>
-    (sitePC base site, (jobReadOffset site).toList.map fun offset => ⟨job + offset, 8, false⟩)
-
-def planStatusSite (plan : Nat × Option (Word × Word × Word)) : Site :=
-  if plan.1 = 2 then 44 else if plan.1 = 1 then 42 else 29
-
 private theorem addressRoom (offset count extent : Word) :
     machineRoom offset count extent = true ↔ ¬checkRange offset count extent := by
   unfold checkRange

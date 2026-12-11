@@ -4,9 +4,6 @@ namespace Libp2p.Copy.ARM64
 
 open Arm64
 
-def readableDescriptor (s : State) : Prop :=
-  ∀ slot : Fin 6, s.mem.canRead (s.readReg64 .x0 + BitVec.ofNat 64 (8 * slot.val)) 8 = true
-
 private theorem nextPC (base : Word) (i : Site) (more : i.val + 1 < 46) :
     sitePC base i + 4 = sitePC base ⟨i.val + 1, more⟩ := by
   simp only [sitePC, BitVec.add_assoc, Nat.mul_add, BitVec.ofNat_add]
@@ -152,18 +149,6 @@ theorem formAddresses {base : Word} {s : State}
   have pcA : a.pc = sitePC base 28 := first.2.1.trans (nextAt rfl)
   have second := registerStep .destinationAddress (s := a) image live pcA
   exact ⟨t, first.1.trans second.1, second.2.1.trans (nextAt rfl), rfl, rfl, rfl, rfl, rfl⟩
-
-def routeSites (mode sourceExtent destination source count : Word) : List Site :=
-  if mode = 0 then [11]
-  else if mode ≠ 1 then [11, 12, 13]
-  else if sourceExtent ≠ 0 then [11, 12, 13, 14]
-  else if destination.toNat ≤ source.toNat then [11, 12, 13, 14, 15, 16, 20, 21]
-  else if destination.toNat - source.toNat < count.toNat then [11, 12, 13, 14, 15, 16, 17, 18, 19]
-  else [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
-
-abbrev modeInvalid (mode sourceExtent destination source count : Word) : Prop :=
-  mode ≠ 0 ∧ (mode ≠ 1 ∨ sourceExtent ≠ 0 ∨
-    (source.toNat < destination.toNat ∧ destination.toNat - source.toNat < count.toNat))
 
 theorem overlapGuard {base : Word} {s : State}
     (image : ImageLoaded base s.mem) (live : s.status = .Running)

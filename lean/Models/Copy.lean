@@ -122,4 +122,12 @@ inductive ByteInterleaving (source destination : Nat) : Nat → Nat →
          put next (destination + index) (next (source + index))) final) :
       ByteInterleaving source destination index (left + 1) (writes :: tail) m final
 
+structure Layout (job : Job) (source state : Nat) : Prop where
+  sourceAligned : source % 8 = 0
+  stateAligned : state % 8 = 0
+  sourceAddressable : source + job.sourceExtent < 2^64
+  stateAddressable : state + job.stateExtent < 2^64
+  disjoint : source + job.sourceExtent ≤ state ∨ state + job.stateExtent ≤ source ∨
+    job.sourceExtent = 0
+
 end Libp2p.Copy

@@ -53,20 +53,6 @@ private theorem canWriteCombine (m : Arm64.Memory) (address : Word) (count : Nat
     rw [tail, head]
     rfl
 
-/-- These permissions are established for independently borrowed extents before
-the descriptor is read. Matching extent words bind the descriptor to those loans. -/
-structure BufferRights (base : Word) (s : State) (sourceExtent stateExtent : Nat) : Prop where
-  sourceRead : ∀ a, Within (s.readReg64 .x1).toNat sourceExtent a →
-    s.mem.canRead (BitVec.ofNat 64 a) 1 = true
-  stateRead : ∀ a, Within (s.readReg64 .x2).toNat stateExtent a →
-    s.mem.canRead (BitVec.ofNat 64 a) 1 = true
-  stateWrite : ∀ a, Within (s.readReg64 .x2).toNat stateExtent a →
-    s.mem.canWrite (BitVec.ofNat 64 a) 1 = true
-  stateApart : ∀ a, Within (s.readReg64 .x2).toNat stateExtent a →
-    Separated base (BitVec.ofNat 64 a) 1
-  descriptorApart : ∀ a, Within (s.readReg64 .x2).toNat stateExtent a →
-    ¬Within (s.readReg64 .x0).toNat 48 a
-
 theorem payloadRights {base : Word} {s : State} {src dst count : Word} {sourceExtent stateExtent : Nat}
     (layout : Layout (readJob s).toJob (s.readReg64 .x1).toNat (s.readReg64 .x2).toNat)
     (buffers : BufferRights base s sourceExtent stateExtent)
