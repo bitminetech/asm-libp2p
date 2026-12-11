@@ -1064,31 +1064,26 @@ LOCAL_FUNCTION libp2p_id_less
     ret
 END_FUNCTION libp2p_id_less
 
-/* libp2p_peer_conns(peer) -> the open connections bound to the peer. A leaf. */
+/* Count matching open records in the bounded connection table. */
 LOCAL_FUNCTION libp2p_peer_conns
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    sub     ST_PEER_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $P_SIZE, %ecx
-    div     %rcx
-    mov     %rax, %r8
-    mov     ST_CONN_OFF(%r15), %rdx
-    add     %r15, %rdx
-    mov     ST_CONN_COUNT(%r15), %rcx
-    xor     %eax, %eax
+    mov     ST_CONN_OFF(%rdi), %rax
+    mov     ST_CONN_COUNT(%rdi), %rcx
+    mov     (%rsi), %r8
+    xor     %r9d, %r9d
 1:  test    %rcx, %rcx
     jz      9f
-    cmpl    $PH_OPEN, C_PHASE(%rdx)
+    cmpl    $PH_OPEN, C_PHASE(%rdi,%rax)
     jne     2f
-    cmp     C_PEER(%rdx), %r8
+    cmp     C_PEER(%rdi,%rax), %r8
     jne     2f
-    inc     %rax
-2:  add     $C_SIZE, %rdx
+    inc     %r9
+2:  add     $C_SIZE, %rax
     dec     %rcx
     jmp     1b
-9:  ret
+9:  mov     %r9, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_peer_conns
 
 /* Search a bounded connection table for the first matching state-relative offset. */
@@ -1277,16 +1272,20 @@ LOCAL_FUNCTION libp2p_peer_bind
     jmp     99f
 84: testq   $CF_OUTBOUND, C_FLAGS(%rbx)     /* we dialled the peer again: the new one ends */
     jnz     82f
-    mov     %rbp, %rdi                      /* the peer dialled us again: a secondary connection */
-    call    libp2p_peer_conns
-    cmp     $LIBP2P_PEER_CONNS, %rax
-    jae     82f
-    mov     %rbp, %rax
+    mov     %rbp, %rax                      /* the peer dialled us again: a secondary connection */
     sub     ST_PEER_OFF(%r15), %rax
     sub     %r15, %rax
     xor     %edx, %edx
     mov     $P_SIZE, %ecx
     div     %rcx
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_peer_conns
+    cmpq    $LIBP2P_PEER_CONNS, 40(%rsp)
+    jae     82f
+    mov     32(%rsp), %rax
     mov     %rax, C_PEER(%rbx)
     orq     $CF_REPORTED, C_FLAGS(%rbx)
     jmp     99f

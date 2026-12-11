@@ -1093,38 +1093,40 @@ libp2p_id_less(a, alen, b, blen) -> 1 or 0
 
 ## Function `libp2p_peer_conns`
 
-Counts the open connections bound to a peer.
+Counts the open connections bound to a peer, including secondary connections.
 
 ### Signature
 
 ```
-libp2p_peer_conns(peer) -> count
+libp2p_peer_conns(state, peer_index, count) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
+| `state` | input | Readable initialized [State](node.md#type-state) |
+| `peer_index` | input | Aligned 8-byte buffer containing the little-endian u64 peer index |
+| `count` | output | Aligned 8-byte buffer for the little-endian u64 count |
 
 ### Function does
 
-- Counts the connections in phase OPEN whose peer is this one, secondary connections included.
-
-### Function never
-
-- Makes an OS call.
+- Reads the connection-table offset and slot count from State.
+- Visits every slot in table order. Each slot contributes one when its u32 phase equals OPEN and its u64 peer index equals the supplied index.
+- Writes the total and returns status zero. An empty table writes zero.
 
 ### Limits
 
+- The readable State contains its header and complete aligned connection table, with at most 65,536 slots. Input storage remains stable during the call, and the output buffer is disjoint from input storage.
+- The table size, phases, and peer indices determine the instruction and memory-access trace and are public for this function.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_peer_conns`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the count, not a status.
-- Argument order: `peer`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `peer_index`, `count`. The integer result register carries status.
 
 ## Function `libp2p_peer_other`
 

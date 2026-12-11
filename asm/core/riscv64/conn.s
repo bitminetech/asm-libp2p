@@ -1052,29 +1052,27 @@ LOCAL_FUNCTION libp2p_id_less
     ret
 END_FUNCTION libp2p_id_less
 
-/* libp2p_peer_conns(peer) -> the open connections bound to the peer. A leaf. */
+/* Count matching open records in the bounded connection table. */
 LOCAL_FUNCTION libp2p_peer_conns
     UNWIND_END_PROLOGUE
-    ld      a1, ST_PEER_OFF(s9)
-    add     a1, s9, a1
-    sub     a1, a0, a1
-    li      a2, P_SIZE
-    divu    a1, a1, a2
-    ld      a2, ST_CONN_OFF(s9)
-    add     a2, s9, a2
-    ld      a3, ST_CONN_COUNT(s9)
-    li      a0, 0
-    li      a5, PH_OPEN
-1:  beqz    a3, 9f
-    lwu     a4, C_PHASE(a2)
-    bne     a4, a5, 2f
-    ld      a4, C_PEER(a2)
-    bne     a4, a1, 2f
-    addi    a0, a0, 1
-2:  addi    a2, a2, C_SIZE
-    addi    a3, a3, -1
+    ld      a3, ST_CONN_OFF(a0)
+    ld      a4, ST_CONN_COUNT(a0)
+    ld      a5, 0(a1)
+    li      a6, 0
+    li      a7, PH_OPEN
+1:  beqz    a4, 9f
+    add     t0, a0, a3
+    lwu     t1, C_PHASE(t0)
+    bne     t1, a7, 2f
+    ld      t1, C_PEER(t0)
+    bne     t1, a5, 2f
+    addi    a6, a6, 1
+2:  addi    a3, a3, C_SIZE
+    addi    a4, a4, -1
     j       1b
-9:  ret
+9:  sd      a6, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_peer_conns
 
 /* Search a bounded connection table for the first matching state-relative offset. */
@@ -1255,14 +1253,19 @@ LOCAL_FUNCTION libp2p_peer_bind
 84: ld      t0, C_FLAGS(s1)                 # we dialled the peer again: the new one ends
     andi    t0, t0, CF_OUTBOUND
     bnez    t0, 82f
-    mv      a0, s2                          # the peer dialled us again: a secondary connection
-    call    libp2p_peer_conns
-    li      t0, LIBP2P_PEER_CONNS
-    bgeu    a0, t0, 82f
-    TABLE   t0, ST_PEER_OFF
+    TABLE   t0, ST_PEER_OFF                 # the peer dialled us again: a secondary connection
     sub     t0, s2, t0
     li      t1, P_SIZE
     divu    t0, t0, t1
+    sd      t0, 112(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 120
+    call    libp2p_peer_conns
+    ld      a0, 120(sp)
+    li      t0, LIBP2P_PEER_CONNS
+    bgeu    a0, t0, 82f
+    ld      t0, 112(sp)
     sd      t0, C_PEER(s1)
     ld      t0, C_FLAGS(s1)
     ori     t0, t0, CF_REPORTED
