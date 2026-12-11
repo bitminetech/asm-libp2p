@@ -116,4 +116,33 @@ theorem Frame.branchCompareZero {p : Placement} {base : Address} {s t : Machine}
   exact ⟨by simpa only [testedState, decide_eq_true_eq, branchState, fallthrough] using actual,
     frame.tested base i target _⟩
 
+theorem Frame.finish {p : Placement} {base target : Address} {s t : Machine}
+    {inputs : List Region} {output : Region} {i j : Index} {status : Word}
+    (frame : Frame p output s t) (boundary : Boundary p s base inputs output)
+    (code : InvocationCode p base s) (exit : Exit i j status)
+    (pc : t.regs.get? .PC = some (sitePC base i))
+    (link : t.regs.get? .x1 = some target) (even : Sail.BitVec.access target 0 = 0#1) :
+    ∃ u, Run base [i, j] t u ∧ Frame p output s u ∧ u.regs.get? .PC = some target ∧
+      GPR.descriptor.get u = some status ∧ u.mem = t.mem := by
+  let middle := setStatus base i status t
+  let u := RISCV64.put (RISCV64.put (Libp2p.Copy.RISCV64.staged base j middle) .nextPC target) .PC target
+  have middleFrame : Frame p output s middle := frame.linear base i .descriptor status
+  have middlePC : middle.regs.get? .PC = some (sitePC base j) := by
+    unfold middle setStatus
+    rw [read_put, exit.next]
+  have profile := boundary.profile _ (middleFrame.staged base j).stable
+  have statusStep : Fetched base i t middle := by
+    have zero : (0 : Word) + status = status := by cases exit <;> decide
+    have step := literalFetched (frame.fetchCode boundary code pc) exit.codeInstruction
+    change Fetched base i t (setStatus base i (0 + status) t) at step
+    rw [zero] at step
+    exact step
+  have returnStep := returnFetched (middleFrame.fetchCode boundary code middlePC) exit.returnInstruction
+    ((setStatus_link base i status t).trans link) even profile.1 profile.2
+  refine ⟨u, .step statusStep (.single returnStep),
+    (((middleFrame.staged base j).put .nextPC target rfl).put .PC target rfl),
+    read_put _ _ _, ?_, rfl⟩
+  simp only [u, GPR.getPC, GPR.getNext, Libp2p.Copy.RISCV64.staged]
+  exact linearState_get
+
 end Libp2p.Copy.RISCV64
