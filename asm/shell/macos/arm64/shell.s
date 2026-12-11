@@ -86,13 +86,6 @@
     b.eq    \label
 .endm
 
-/* The length and family of a socket address of len bytes (sin_len, sin_family). */
-.macro SET_FAMILY reg, base, len
-    strb    \reg, [\base, #1]
-    mov     w12, #\len
-    strb    w12, [\base]
-.endm
-
 .macro GET_FAMILY reg, base
     ldrb    \reg, [\base, #1]
 .endm
@@ -368,7 +361,7 @@ END_FUNCTION libp2p_shell_udp_socket
 
 /* ---------------------------------------------------------------- Addresses */
 
-/* libp2p_shell_sockaddr(addr, sockaddr) -> its length: 16 for IPv4, 28 for IPv6. A leaf. */
+/* libp2p_shell_sockaddr(addr, sockaddr, &length): native address and byte length. */
 LOCAL_FUNCTION libp2p_shell_sockaddr
     UNWIND_END_PROLOGUE
     ldr     x9, [x0, #LIBP2P_ADDR_FAMILY]
@@ -378,21 +371,29 @@ LOCAL_FUNCTION libp2p_shell_sockaddr
     stp     xzr, xzr, [x1, #16]
     cmp     x9, #6
     b.eq    1f
-    mov     w11, #OS_AF_INET
-    SET_FAMILY w11, x1, 16
+    mov     w11, #((OS_AF_INET << 8) | 16)
+    strh    w11, [x1]
     strh    w10, [x1, #2]
     ldr     w11, [x0, #LIBP2P_ADDR_IP]
     str     w11, [x1, #4]
-    mov     x0, #16
+    mov     x11, #16
+    str     x11, [x2]
+    mov     x0, #0
     ret
-1:  mov     w11, #OS_AF_INET6
-    SET_FAMILY w11, x1, 28
+1:  mov     w11, #((OS_AF_INET6 << 8) | 28)
+    strh    w11, [x1]
     strh    w10, [x1, #2]
     ldp     x11, x12, [x0, #LIBP2P_ADDR_IP]
     stp     x11, x12, [x1, #8]
-    mov     x0, #28
+    mov     x11, #28
+    str     x11, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_shell_sockaddr
+.ifdef LIBP2P_TEST_SHELL_SOCKADDR
+    .globl _libp2p_shell_sockaddr_probe
+    .set _libp2p_shell_sockaddr_probe, libp2p_shell_sockaddr
+.endif
 
 /* libp2p_shell_address(sockaddr, addr): an Address of an IPv4 or IPv6 socket address; an IPv4-mapped IPv6 address becomes IPv4. A leaf. */
 LOCAL_FUNCTION libp2p_shell_address
@@ -746,8 +747,9 @@ FUNCTION libp2p_shell_listen
     OS_SETSOCKOPT_ONE
 2:  mov     x0, x20
     add     x1, sp, #96
+    add     x2, sp, #224
     bl      libp2p_shell_sockaddr
-    mov     x2, x0
+    ldr     x2, [sp, #224]
     mov     x0, x24
     add     x1, sp, #96
     OS_BIND
@@ -828,8 +830,9 @@ FUNCTION libp2p_shell_bind
     OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
     mov     x0, x20
     add     x1, sp, #96
+    add     x2, sp, #224
     bl      libp2p_shell_sockaddr
-    mov     x2, x0
+    ldr     x2, [sp, #224]
     mov     x0, x24
     add     x1, sp, #96
     OS_BIND
@@ -967,8 +970,9 @@ FUNCTION libp2p_shell_perform
     OS_SETSOCKOPT_ONE
     add     x0, x21, #LIBP2P_ACT_DIAL_ADDR
     add     x1, sp, #96
+    add     x2, sp, #224
     bl      libp2p_shell_sockaddr
-    mov     x2, x0
+    ldr     x2, [sp, #224]
     ldr     x0, [x23, #LIBP2P_SE_SOCKET]
     add     x1, sp, #96
     OS_CONNECT
@@ -1121,8 +1125,9 @@ FUNCTION libp2p_shell_perform
     ldr     x23, [x10, x9, lsl #3]
     add     x0, x21, #LIBP2P_ACT_DG_ADDR
     add     x1, sp, #96
+    add     x2, sp, #224
     bl      libp2p_shell_sockaddr
-    mov     x5, x0
+    ldr     x5, [sp, #224]
     mov     x0, x23
     add     x1, x21, #LIBP2P_ACT_DG_DATA
     ldr     x2, [x21, #LIBP2P_ACT_DG_COUNT]

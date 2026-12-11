@@ -296,7 +296,7 @@
 
 /* ---------------------------------------------------------------- Addresses */
 
-/* libp2p_shell_sockaddr(addr, sockaddr) -> its length: 16 for IPv4, 28 for IPv6. sockaddr is 8-byte aligned. A leaf. */
+/* libp2p_shell_sockaddr(addr, sockaddr, &length): native address and byte length. */
 LOCAL_FUNCTION libp2p_shell_sockaddr
     UNWIND_END_PROLOGUE
     ld      t0, LIBP2P_ADDR_FAMILY(a0)
@@ -313,7 +313,9 @@ LOCAL_FUNCTION libp2p_shell_sockaddr
     sh      t1, 2(a1)
     lwu     t2, LIBP2P_ADDR_IP(a0)
     sw      t2, 4(a1)
-    li      a0, 16
+    li      t2, 16
+    sd      t2, 0(a2)
+    li      a0, 0
     ret
 1:  li      t2, OS_AF_INET6
     SET_FAMILY t2, a1, 28
@@ -322,9 +324,15 @@ LOCAL_FUNCTION libp2p_shell_sockaddr
     ld      t3, (LIBP2P_ADDR_IP + 8)(a0)
     sd      t2, 8(a1)
     sd      t3, 16(a1)
-    li      a0, 28
+    li      t2, 28
+    sd      t2, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_shell_sockaddr
+.ifdef LIBP2P_TEST_SHELL_SOCKADDR
+    .globl libp2p_shell_sockaddr_probe
+    .set libp2p_shell_sockaddr_probe, libp2p_shell_sockaddr
+.endif
 
 /* libp2p_shell_address(sockaddr, addr): an Address of an IPv4 or IPv6 socket address; an IPv4-mapped IPv6 address becomes IPv4. A leaf. */
 LOCAL_FUNCTION libp2p_shell_address
@@ -689,8 +697,9 @@ FUNCTION libp2p_shell_listen
     OS_SETSOCKOPT_ONE
 2:  mv      a0, s2
     addi    a1, sp, FL
+    addi    a2, sp, (FL + 128)
     call    libp2p_shell_sockaddr
-    mv      a2, a0
+    ld      a2, (FL + 128)(sp)
     mv      a0, s6
     addi    a1, sp, FL
     OS_BIND
@@ -775,8 +784,9 @@ FUNCTION libp2p_shell_bind
     OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
     mv      a0, s2
     addi    a1, sp, FL
+    addi    a2, sp, (FL + 128)
     call    libp2p_shell_sockaddr
-    mv      a2, a0
+    ld      a2, (FL + 128)(sp)
     mv      a0, s6
     addi    a1, sp, FL
     OS_BIND
@@ -917,8 +927,9 @@ FUNCTION libp2p_shell_perform
     OS_SETSOCKOPT_ONE
     addi    a0, s3, LIBP2P_ACT_DIAL_ADDR
     addi    a1, sp, FL
+    addi    a2, sp, (FL + 128)
     call    libp2p_shell_sockaddr
-    mv      a2, a0
+    ld      a2, (FL + 128)(sp)
     ld      a0, LIBP2P_SE_SOCKET(s5)
     addi    a1, sp, FL
     OS_CONNECT
@@ -1069,8 +1080,9 @@ FUNCTION libp2p_shell_perform
     ld      s6, 0(t1)
     addi    a0, s3, LIBP2P_ACT_DG_ADDR
     addi    a1, sp, FL
+    addi    a2, sp, (FL + 128)
     call    libp2p_shell_sockaddr
-    mv      a5, a0
+    ld      a5, (FL + 128)(sp)
     mv      a0, s6
     addi    a1, s3, LIBP2P_ACT_DG_DATA
     ld      a2, LIBP2P_ACT_DG_COUNT(s3)

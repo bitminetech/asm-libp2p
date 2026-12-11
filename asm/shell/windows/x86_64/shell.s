@@ -466,12 +466,12 @@ END_FUNCTION libp2p_shell_udp_socket
 
 /* ---------------------------------------------------------------- Addresses */
 
-/* libp2p_shell_sockaddr(addr, sockaddr) -> its length: 16 for IPv4, 28 for IPv6. A leaf. */
+/* libp2p_shell_sockaddr(addr, sockaddr, &length): native address and byte length. */
 LOCAL_FUNCTION libp2p_shell_sockaddr
     UNWIND_END_PROLOGUE
     mov     LIBP2P_ADDR_FAMILY(%rdi), %rcx
-    mov     LIBP2P_ADDR_PORT(%rdi), %rdx
-    rolw    $8, %dx
+    mov     LIBP2P_ADDR_PORT(%rdi), %r8
+    rolw    $8, %r8w
     xor     %eax, %eax
     mov     %rax, (%rsi)
     mov     %rax, 8(%rsi)
@@ -480,20 +480,26 @@ LOCAL_FUNCTION libp2p_shell_sockaddr
     cmp     $6, %rcx
     je      1f
     SET_FAMILY OS_AF_INET, %rsi, 16
-    movw    %dx, 2(%rsi)
+    movw    %r8w, 2(%rsi)
     movl    LIBP2P_ADDR_IP(%rdi), %eax
     movl    %eax, 4(%rsi)
-    mov     $16, %eax
+    movq    $16, (%rdx)
+    xor     %eax, %eax
     ret
 1:  SET_FAMILY OS_AF_INET6, %rsi, 28
-    movw    %dx, 2(%rsi)
+    movw    %r8w, 2(%rsi)
     mov     LIBP2P_ADDR_IP(%rdi), %rax
     mov     %rax, 8(%rsi)
     mov     (LIBP2P_ADDR_IP + 8)(%rdi), %rax
     mov     %rax, 16(%rsi)
-    mov     $28, %eax
+    movq    $28, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_shell_sockaddr
+.ifdef LIBP2P_TEST_SHELL_SOCKADDR
+    .globl libp2p_shell_sockaddr_probe
+    .set libp2p_shell_sockaddr_probe, libp2p_shell_sockaddr
+.endif
 
 /* libp2p_shell_address(sockaddr, addr): an Address of an IPv4 or IPv6 socket address; an IPv4-mapped IPv6 address becomes IPv4. A leaf. */
 LOCAL_FUNCTION libp2p_shell_address
@@ -856,8 +862,9 @@ FUNCTION libp2p_shell_listen
     OS_SETSOCKOPT_ONE
 2:  mov     %rbp, %rdi
     lea     L_SA(%rsp), %rsi
+    lea     L_SALEN(%rsp), %rdx
     call    libp2p_shell_sockaddr
-    mov     %rax, %rdx
+    mov     L_SALEN(%rsp), %rdx
     mov     %r14, %rdi
     lea     L_SA(%rsp), %rsi
     OS_BIND
@@ -938,8 +945,9 @@ FUNCTION libp2p_shell_bind
     OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
     mov     %rbp, %rdi
     lea     L_SA(%rsp), %rsi
+    lea     L_SALEN(%rsp), %rdx
     call    libp2p_shell_sockaddr
-    mov     %rax, %rdx
+    mov     L_SALEN(%rsp), %rdx
     mov     %r14, %rdi
     lea     L_SA(%rsp), %rsi
     OS_BIND
@@ -1070,8 +1078,9 @@ FUNCTION libp2p_shell_perform
     OS_SETSOCKOPT_ONE
     lea     LIBP2P_ACT_DIAL_ADDR(%r12), %rdi
     lea     L_SA(%rsp), %rsi
+    lea     L_SALEN(%rsp), %rdx
     call    libp2p_shell_sockaddr
-    mov     %rax, %rdx
+    mov     L_SALEN(%rsp), %rdx
     mov     LIBP2P_SE_SOCKET(%r14), %rdi
     lea     L_SA(%rsp), %rsi
     OS_CONNECT
@@ -1213,8 +1222,9 @@ FUNCTION libp2p_shell_perform
     mov     LIBP2P_SH_UDP(%rbx,%rax,8), %r15
     lea     LIBP2P_ACT_DG_ADDR(%r12), %rdi
     lea     L_SA(%rsp), %rsi
+    lea     L_SALEN(%rsp), %rdx
     call    libp2p_shell_sockaddr
-    mov     %rax, %r9
+    mov     L_SALEN(%rsp), %r9
     mov     %r15, %rdi
     lea     LIBP2P_ACT_DG_DATA(%r12), %rsi
     mov     LIBP2P_ACT_DG_COUNT(%r12), %rdx

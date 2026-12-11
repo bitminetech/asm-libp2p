@@ -19,7 +19,9 @@
 #include <string.h>
 #ifdef _WIN32
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #else
+#include <netinet/in.h>
 #include <poll.h>
 #endif
 
@@ -501,7 +503,69 @@ static void check_shell_room(void) {
     puts("FUNCTION libp2p_shell_room PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_sockaddr_probe(const uint64_t *addr, void *sockaddr,
+                                             uint64_t *length);
+
+_Static_assert(sizeof(struct sockaddr_in) == 16, "native IPv4 socket address size");
+_Static_assert(sizeof(struct sockaddr_in6) == 28, "native IPv6 socket address size");
+_Static_assert(offsetof(struct sockaddr_in, sin_port) == 2 &&
+               offsetof(struct sockaddr_in6, sin6_port) == 2, "native network port offset");
+_Static_assert(offsetof(struct sockaddr_in, sin_addr) == 4 &&
+               offsetof(struct sockaddr_in6, sin6_addr) == 8, "native network address offset");
+_Static_assert(offsetof(struct sockaddr_in6, sin6_scope_id) == 24 &&
+               offsetof(struct sockaddr_in6, sin6_flowinfo) == 4, "native IPv6 auxiliary offsets");
+#ifdef __APPLE__
+_Static_assert(offsetof(struct sockaddr_in, sin_len) == 0 &&
+               offsetof(struct sockaddr_in6, sin6_len) == 0 &&
+               offsetof(struct sockaddr_in, sin_family) == 1 &&
+               offsetof(struct sockaddr_in6, sin6_family) == 1, "Darwin address prefix");
+#else
+_Static_assert(offsetof(struct sockaddr_in, sin_family) == 0 &&
+               offsetof(struct sockaddr_in6, sin6_family) == 0, "native address family offset");
+#endif
+
+static void check_shell_sockaddr(void) {
+    static const uint64_t cases[][2] = {
+        {4, 0}, {4, 0x1234}, {6, 0xabcd}, {6, 65535}, {6, 0}, {6, UINT64_MAX},
+        {0, 0x1234}, {5, UINT64_C(0x8877665544332211)}, {UINT64_C(0x100000006), 0x1234}
+    };
+    const uint64_t guard = UINT64_C(0x33cc55aa33cc55aa);
+    const uint8_t ip[16] = {0xf1, 0xe2, 0xd3, 0xc4, 0xb5, 0xa6, 0x97, 0x88,
+                            0x79, 0x6a, 0x5b, 0x4c, 0x3d, 0x2e, 0x1f, 0x01};
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        uint64_t addr[4] = {cases[i][0], cases[i][1], 0, 0};
+        memcpy(addr + 2, ip, sizeof ip);
+        uint64_t input[4];
+        memcpy(input, addr, sizeof input);
+        uint64_t output[6] = {guard, guard, guard, guard, guard, guard};
+        uint64_t length[3] = {guard, guard, guard};
+        uint8_t expected[32] = {0};
+        int v6 = addr[0] == 6;
+        uint64_t native_length = v6 ? sizeof(struct sockaddr_in6) : sizeof(struct sockaddr_in);
+        uint8_t native_family = (uint8_t)(v6 ? AF_INET6 : AF_INET);
+#ifdef __APPLE__
+        expected[0] = (uint8_t)native_length;
+        expected[1] = native_family;
+#else
+        expected[0] = native_family;
+#endif
+        expected[2] = (uint8_t)(addr[1] >> 8);
+        expected[3] = (uint8_t)addr[1];
+        memcpy(expected + (v6 ? 8 : 4), ip, v6 ? 16 : 4);
+        if (libp2p_shell_sockaddr_probe(addr, output + 1, length + 1) ||
+            length[1] != native_length || length[0] != guard || length[2] != guard ||
+            output[0] != guard || output[5] != guard ||
+            memcmp(output + 1, expected, sizeof expected) || memcmp(addr, input, sizeof addr))
+            fail("shell sockaddr value or frame");
+    }
+    puts("FUNCTION libp2p_shell_sockaddr PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--sockaddr-only") == 0) {
+        check_shell_sockaddr();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--room-only") == 0) {
         check_shell_room();
         return 0;
@@ -520,11 +584,12 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--room-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--room-only|--sockaddr-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
     check_shell_room();
+    check_shell_sockaddr();
     echo_out = malloc(ECHO_LEN);
     echo_in = malloc(ECHO_LEN);
     if (!echo_out || !echo_in) fail("memory");

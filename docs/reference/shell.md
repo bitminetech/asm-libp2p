@@ -449,35 +449,54 @@ libp2p_shell_clock(tick) -> status
 
 ## Function `libp2p_shell_sockaddr`
 
-Builds a native socket address from an address.
+Builds a native socket address and writes its length.
 
 ### Signature
 
 ```
-libp2p_shell_sockaddr(addr, sockaddr) -> length
+libp2p_shell_sockaddr(addr, sockaddr, length) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `addr` | input | [`Address`](node.md#type-address) |
-| `sockaddr` | output | 32 bytes |
+| `addr` | input | 32-byte [Address](node.md#type-address) field layout |
+| `sockaddr` | output | 32 writable bytes for a native socket address |
+| `length` | output | One little-endian u64 |
+
+### Caller must
+
+- Establish the fixed readable input extent and both fixed writable output extents independently. Every base is eight-byte aligned and its extent fits without address wrap. Both outputs are exclusively borrowed and disjoint from each other, the input, executable code and the callee's stack and return storage.
+- Keep the input, callable code and return storage stable while borrowed. Peers may access independently permitted disjoint storage and resources. The leaf has no retained borrows.
+- Treat the effective address family, pointer addresses and return target as public. The port and relevant IP bytes may be disclosed through the caller-owned native address. The caller controls disclosure at invocation and on later use of the outputs.
 
 ### Function does
 
-- Writes sockaddr_in (16 bytes) or sockaddr_in6 (28 bytes) with the port big endian; macOS sets `sin_len` too.
+- Use IPv6 for exactly the little-endian u64 family value 6. Other values use IPv4, including noncanonical families from a 32-byte input. Use the low 16 bits of the port word. This fixed-width conversion gives defined results for arbitrary input bytes.
+- Write the OS-native family and big-endian port. For IPv4, copy four IP bytes to offsets 4–7 and clear offsets 8–31. For IPv6, copy sixteen IP bytes to offsets 8–23 and clear offsets 4–7 and 24–31. This initializes the flow information, scope ID, IPv4 padding and remaining room.
+- Set the first byte to 16 or 28 and write the family in the second byte on macOS. Linux and Windows use a two-byte little-endian family at offsets 0–1.
+- Write length 16 for IPv4 or 28 for IPv6. Return status zero for either result.
+
+### Function never
+
+- Call another function or the OS, retain an argument, publish an action or change resource ownership.
+- Read previous output contents, read or write outside its declared extents and ABI return storage, or modify input bytes.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+At most 24 instructions in the longest target path. The leaf allocates zero private stack bytes. On x86-64, return consumes the existing eight-byte return slot.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_sockaddr`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the length, not a status.
-- Argument order: `addr`, `sockaddr`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `addr`, `sockaddr`, `length`.
+
+### Reference
+
+[Native record reference](../../lean/Reference/ShellSockaddr.lean) and [native layout assumptions](../models/shell-sockaddr.md).
 
 ## Function `libp2p_shell_address`
 
