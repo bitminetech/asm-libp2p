@@ -36,6 +36,14 @@ def outcomeMemory (s : Cpu) : Mem :=
   | none => s.mem
   | some (src, dst, count) => payloadMemory s.mem src dst count.toNat
 
+def outcomeSites (plan : Nat × Option (Word × Word × Word)) : List Site :=
+  match plan.2 with
+  | none => if plan.1 = 1 then [50, 51] else [52, 53]
+  | some (_, _, count) => payloadSites count.toNat ++ [48, 49]
+
+def callSites (s : Cpu) : List Site :=
+  validationSites (readJob s) ++ outcomeSites (callPlan s)
+
 def ABIFrame (s t : Cpu) : Prop :=
   t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
   t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧ t.regs.r14 = s.regs.r14 ∧
@@ -47,14 +55,15 @@ private theorem finishInvocation {base : Val} {s a : Cpu} {sites : List Site} {i
     (stack : a.mem.readSize .q s.regs.rsp = returnAddress s)
     (canReturn : canonical (returnAddress s) = true)
     (outside : ∀ k : Site, returnAddress s ≠ sitePC base k) :
-    ∃ trail t, Run base trail s t ∧ BeforeReturn base (returnAddress s) trail.length s t ∧
+    ∃ t, Run base (sites ++ [i, j]) s t ∧
+      BeforeReturn base (returnAddress s) (sites ++ [i, j]).length s t ∧
       t.rip = returnAddress s ∧ t.regs.rax = code ∧ ABIFrame s t ∧
       t.ms = none ∧ t.mem = a.mem := by
   have onStack : a.mem.readSize .q a.regs.rsp = returnAddress s := by rw [kept.1, stack]
   have can : canonical (a.mem.readSize .q a.regs.rsp) = true := by rw [onStack, canReturn]
   obtain ⟨t, exit, atReturn, regs, memory, live⟩ := finish why loaded running pc can
   have run := before.trans exit
-  refine ⟨_, t, run, firstReturn run outside, atReturn.trans onStack, ?_, ?_, live, memory⟩
+  refine ⟨t, run, firstReturn run outside, atReturn.trans onStack, ?_, ?_, live, memory⟩
   · rw [regs]
   · unfold ABIFrame
     rw [regs]
@@ -69,24 +78,28 @@ theorem invoke {base : Val} {s : Cpu}
       PassesSeparate true base dst (count.toNat / 8) ∧
       PassesSeparate false base (dst + BitVec.ofNat 64 (8 * (count.toNat / 8))) (count.toNat % 8) ∧
       (payloadMemory s.mem src dst count.toNat).readSize .q s.regs.rsp = returnAddress s) :
-    ∃ trail t, Run base trail s t ∧ BeforeReturn base (returnAddress s) trail.length s t ∧
+    ∃ t, Run base (callSites s) s t ∧ BeforeReturn base (returnAddress s) (callSites s).length s t ∧
       t.rip = returnAddress s ∧ t.regs.rax = BitVec.ofNat 64 (callPlan s).1 ∧
       ABIFrame s t ∧ t.ms = none ∧ t.mem = outcomeMemory s := by
-  obtain ⟨front, a, validation, atBody, aMem, aLive, bounded, addresses⟩ := validate image live pc code
+  obtain ⟨a, validation, atBody, aMem, aLive, bounded, addresses⟩ := validate image live pc code
   have kept := validation.saves fun i hi => Nat.lt_trans (bounded i hi) (by decide)
   rcases planKinds s with small | invalid | ⟨src, dst, count, valid⟩
   · rw [small] at atBody
     have stack : a.mem.readSize .q s.regs.rsp = returnAddress s := by rw [aMem]; rfl
-    obtain ⟨trail, t, run, first, atReturn, status, frame, tLive, memory⟩ :=
+    obtain ⟨t, run, first, atReturn, status, frame, tLive, memory⟩ :=
       finishInvocation validation kept (aMem ▸ image) aLive atBody Exit.tooSmall stack canReturn outside
-    refine ⟨trail, t, run, first, atReturn, ?_, frame, tLive, ?_⟩
+    refine ⟨t, ?_, ?_, atReturn, ?_, frame, tLive, ?_⟩
+    · simpa [callSites, outcomeSites, small] using run
+    · simpa [callSites, outcomeSites, small] using first
     · rw [small]; exact status
     · simpa only [outcomeMemory, small] using memory.trans aMem
   · rw [invalid] at atBody
     have stack : a.mem.readSize .q s.regs.rsp = returnAddress s := by rw [aMem]; rfl
-    obtain ⟨trail, t, run, first, atReturn, status, frame, tLive, memory⟩ :=
+    obtain ⟨t, run, first, atReturn, status, frame, tLive, memory⟩ :=
       finishInvocation validation kept (aMem ▸ image) aLive atBody Exit.invalid stack canReturn outside
-    refine ⟨trail, t, run, first, atReturn, ?_, frame, tLive, ?_⟩
+    refine ⟨t, ?_, ?_, atReturn, ?_, frame, tLive, ?_⟩
+    · simpa [callSites, outcomeSites, invalid] using run
+    · simpa [callSites, outcomeSites, invalid] using first
     · rw [invalid]; exact status
     · simpa only [outcomeMemory, invalid] using memory.trans aMem
   · rw [valid] at atBody
@@ -99,9 +112,11 @@ theorem invoke {base : Val} {s : Cpu}
     rw [aMem, source, dest, length] at bMem
     have bStack : b.mem.readSize .q s.regs.rsp = returnAddress s := by rw [bMem, stack]
     have bKept := kept.trans (payload.saves fun i hi => Nat.lt_trans (payloadSiteBound _ i hi) (by decide))
-    obtain ⟨trail, t, run, first, atReturn, status, frame, tLive, memory⟩ :=
+    obtain ⟨t, run, first, atReturn, status, frame, tLive, memory⟩ :=
       finishInvocation (validation.trans payload) bKept bImage bLive atFinish Exit.success bStack canReturn outside
-    refine ⟨trail, t, run, first, atReturn, ?_, frame, tLive, ?_⟩
+    refine ⟨t, ?_, ?_, atReturn, ?_, frame, tLive, ?_⟩
+    · simpa [callSites, outcomeSites, valid, length, List.append_assoc] using run
+    · simpa [callSites, outcomeSites, valid, length, List.append_assoc] using first
     · rw [valid]; exact status
     · simpa only [outcomeMemory, valid] using memory.trans bMem
 
