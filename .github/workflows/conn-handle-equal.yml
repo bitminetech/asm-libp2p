@@ -46,7 +46,7 @@ jobs:
           mkdir "$RUNNER_TEMP/lean"
           tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
-      - name: Freshly check the the ARM64 theorem and export the three reviewed images
+      - name: Freshly check the ARM64 and x86-64 theorems and export the three reviewed images
         if: steps.expected.outputs.registered == 'true'
         run: |
           set -o pipefail
@@ -104,6 +104,9 @@ jobs:
           - { target: linux-arm64,    isa: arm64,   theorem: ARM64,   runner: ubuntu-24.04-arm }
           - { target: windows-arm64,  isa: arm64,   theorem: ARM64,   runner: windows-11-arm }
           - { target: macos-arm64,    isa: arm64,   theorem: ARM64,   runner: macos-15 }
+          - { target: linux-x86_64,   isa: x86_64,  theorem: X86_64,  runner: ubuntu-24.04 }
+          - { target: windows-x86_64, isa: x86_64,  theorem: X86_64,  runner: windows-2025 }
+          - { target: macos-x86_64,   isa: x86_64,  theorem: X86_64,  runner: macos-15-intel }
     env:
       TARGET: ${{ matrix.target }}
       ISA: ${{ matrix.isa }}
