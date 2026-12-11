@@ -96,6 +96,13 @@ REGISTRATIONS = (
          "tests/verify/peer_idx_linked_image.py", "verification/peer-idx/ExportImage.lean",
          "verification/peer-idx/check.py"), (),
     ),
+    (
+        "ConnHandle", "ec637d7ff6c769de9066b417e775b106d9cdb8ff",
+        "a7a7c9f31b4186b51e5280cb2342f787212b6abd", "Handle",
+        ("tests/runner/conn-handle-linux.sh", "tests/runner/conn-handle.c",
+         "verification/conn-handle/ExportImage.lean", "verification/conn-handle/check.py",
+         "verification/conn-handle/check-linked.py"), (),
+    ),
 )
 
 
@@ -112,7 +119,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("StreamIndex", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerIdx.lean").is_file():
+        if leaf in ("Handle", "StreamAt") and (repo / "lean/Reference/ConnHandle.lean").is_file():
+            # ConnHandle changes only the checked wrapper-to-Handle edge and
+            # the later quic_gather-to-StreamAt edge.
+            relocated = ("tests/verify/handle_linked_image.py" if leaf == "Handle"
+                         else "tests/verify/stream_at_linked_image.py")
+            unchanged(repo, "a7a7c9f31b4186b51e5280cb2342f787212b6abd", revision, [relocated])
+        elif leaf in ("StreamIndex", "TopicAt", "TopicIdx") and (repo / "lean/Reference/PeerIdx.lean").is_file():
             # PeerIdx reuses the previously allocated words and shifts later
             # relative edges in four call sites.
             relocated = {
