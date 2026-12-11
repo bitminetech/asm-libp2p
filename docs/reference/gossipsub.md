@@ -274,38 +274,29 @@ The leaf allocates zero private stack bytes. An x86-64 return consumes the exist
 
 ## Function `libp2p_topic_idx`
 
-Gives the slot index of a topic.
+Gives the slot index of an existing record in the topic table.
 
 ### Signature
 
 ```
-libp2p_topic_idx(topic) -> index
+libp2p_topic_idx(state, offset, index) -> status
 ```
-
-### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot |
+| `state` | input | Well-formed [State](node.md#type-state) buffer, with its accessible extent established independently |
+| `offset` | input | Aligned little-endian u64 state-relative byte offset of a [Topic](#type-topic) record |
+| `index` | output | Aligned little-endian u64, disjoint from the inputs and the callee's frame |
 
-### Function does
+The caller supplies an offset at the beginning of an existing 456-byte record, within the table's configured count of at most 4096. The function reads the table start and writes the result of dividing the relative displacement within that table by 456. State and input bytes are preserved. The routine returns status zero for every permitted input. Unvalidated offsets are outside its input domain.
 
-- Gives the index of the slot in the topic table.
-
-### Function never
-
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+The function performs no OS operations. Its only stack access is the existing eight-byte return word on x86-64. ARM64 and RISC-V return through their link registers.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_topic_idx`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the index, not a status.
-- Argument order: `topic`.
+Role L0. The symbol `libp2p_topic_idx` is local to its object. The core ABI passes the three buffer addresses in signature order and returns status in the integer result register.
+
+[Natural-number reference](../../lean/Reference/TopicIdx.lean) · [Model and verification](../models/topic-idx.md)
 
 ## Function `libp2p_pt`
 

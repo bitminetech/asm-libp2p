@@ -373,7 +373,7 @@ END_FUNCTION libp2p_peer_topic
  * the topic index.
  */
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -430,7 +430,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     jz      9f
     mov     %rax, X25(%rsp)
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, %rsi
     mov     %rbx, %rdi
     call    libp2p_pt
@@ -458,7 +458,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     jz      9f
     mov     %rax, X25(%rsp)
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, X26(%rsp)
     mov     %rax, %rsi
     mov     %rbx, %rdi
@@ -488,7 +488,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     call    libp2p_peer_topic
     mov     X25(%rsp), %rdi
     call    libp2p_topic_tidy
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_rpc_sub
 
 /*
@@ -502,7 +502,7 @@ END_FUNCTION libp2p_rpc_sub
  * length then the action, X26 nonzero when a signing field is there.
  */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   80
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -543,7 +543,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     jz      9f
     mov     %rax, %rbp
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 112
     mov     %rax, %r12
     mov     X23(%rsp), %rax
     cmp     (ST_CONFIG + LIBP2P_CFG_MAX_DATA)(%r15), %rax
@@ -609,7 +609,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     jmp     9f
 8:  mov     X24(%rsp), %rdi
     call    libp2p_pend_free
-9:  LEAVE   80
+9:  LEAVE   96
 END_FUNCTION libp2p_rpc_msg
 
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
@@ -712,7 +712,7 @@ END_FUNCTION libp2p_ctl_extensions
  * 72(%rsp): our topic flags.
  */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   112
+    ENTER   128
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -776,7 +776,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     mov     T_FLAGS(%rax), %rcx
     mov     %rcx, 72(%rsp)
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 144
     mov     %rax, %rsi
     mov     %rbx, %rdi
     call    libp2p_partial_flags
@@ -832,7 +832,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     call    libp2p_copy
     movq    $1, X26(%rsp)
 9:  mov     X26(%rsp), %rax
-    LEAVE   112
+    LEAVE   128
 END_FUNCTION libp2p_rpc_partial
 
 /* libp2p_backoff_secs(ms) -> whole seconds, rounded up. A leaf. */
@@ -886,7 +886,7 @@ END_FUNCTION libp2p_prune_to
  * rbx peer index, rbp topic, r12 topic index, r13 entry, X23 now, X24 peer.
  */
 LOCAL_FUNCTION libp2p_ctl_graft
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rdi
     lea     (%rsi,%rdx), %rsi
@@ -903,7 +903,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
     jz      9f
     mov     %rbp, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 64
     mov     %rax, %r12
     mov     %rbx, %rdi
     mov     %r12, %rsi
@@ -952,7 +952,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mov     %r12, %rsi
     mov     (ST_CONFIG + LIBP2P_CFG_PRUNE_BACKOFF_MS)(%r15), %rdx
     call    libp2p_prune_to
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_ctl_graft
 
 /*
@@ -963,7 +963,7 @@ END_FUNCTION libp2p_ctl_graft
  * r13 topic name, X23 its length, X24 backoff ms.
  */
 LOCAL_FUNCTION libp2p_ctl_prune
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -1001,7 +1001,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
     test    %rax, %rax
     jz      9f
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, %r12
     mov     %rbx, %rdi
     mov     %r12, %rsi
@@ -1018,7 +1018,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
     cmp     %rcx, %rdx
     cmova   %rdx, %rcx
     mov     %rcx, PT_BACKOFF(%rbp)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_ctl_prune
 
 /*
@@ -1410,7 +1410,7 @@ END_FUNCTION libp2p_on_partial_subscribe
  * X25 flags.
  */
 LOCAL_FUNCTION libp2p_subscribe
-    ENTER   0
+    ENTER   16
     mov     %rdx, X25(%rsp)
     call    libp2p_topic_get
     test    %rax, %rax
@@ -1440,7 +1440,7 @@ LOCAL_FUNCTION libp2p_subscribe
     jnz     9f
 12: orq     $TF_SUBSCRIBED, T_FLAGS(%rbx)
     mov     %rbx, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, %rbp
     call    libp2p_score_all
     xor     %r12d, %r12d
@@ -1496,7 +1496,7 @@ LOCAL_FUNCTION libp2p_subscribe
 5:  mov     %rbx, %rdi
     mov     $1, %esi
     call    libp2p_gs_announce
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_subscribe
 
 /* libp2p_fanout_clear_topic(): (the caller's rbx topic, rbp index) no peer stays in its fanout. r12 peer index. */
@@ -1526,7 +1526,7 @@ END_FUNCTION libp2p_fanout_clear_topic
  * peer index.
  */
 LOCAL_FUNCTION libp2p_on_unsubscribe
-    ENTER   0
+    ENTER   16
     lea     LIBP2P_EV_TOPIC(%rdi), %rax
     mov     LIBP2P_EV_TOPIC_LEN(%rdi), %rsi
     mov     %rax, %rdi
@@ -1540,7 +1540,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     and     $~(TF_SUBSCRIBED | TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL), %rax
     mov     %rax, T_FLAGS(%rbx)
     mov     %rbx, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, %rbp
     xor     %r12d, %r12d
 1:  cmp     ST_PEER_COUNT(%r15), %r12
@@ -1564,7 +1564,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     call    libp2p_gs_announce
     mov     %rbx, %rdi
     call    libp2p_topic_tidy
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_unsubscribe
 
 /*
@@ -1578,7 +1578,7 @@ END_FUNCTION libp2p_on_unsubscribe
  * X24 list, X25 count, X26 i.
  */
 LOCAL_FUNCTION libp2p_on_publish
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     movq    $0, X23(%rsp)
     lea     LIBP2P_EV_PUB_ID(%rbx), %rdi
@@ -1593,7 +1593,7 @@ LOCAL_FUNCTION libp2p_on_publish
     jz      8f
     mov     %rax, %rbp
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 64
     mov     %rax, %r12
     mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %rdi
     call    libp2p_heap_alloc
@@ -1686,7 +1686,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     X24(%rsp), %rax
     mov     X23(%rsp), %rcx
     mov     %rcx, LIBP2P_ACT_PUB_PEERS(%rax)
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_on_publish
 
 /*
@@ -2046,7 +2046,7 @@ END_FUNCTION libp2p_sends_partial
  * the entry.
  */
 LOCAL_FUNCTION libp2p_on_partial_peers
-    ENTER   64
+    ENTER   80
     mov     %rdi, %rbx
     movq    $0, X23(%rsp)
     call    libp2p_score_all
@@ -2057,7 +2057,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     jz      5f
     mov     %rax, %rbp
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 96
     mov     %rax, %r12
     testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
     jz      1f
@@ -2142,7 +2142,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     addq    $16, X26(%rsp)
     incq    X24(%rsp)
     jmp     6b
-9:  LEAVE   64
+9:  LEAVE   80
 END_FUNCTION libp2p_on_partial_peers
 
 /*
@@ -2153,7 +2153,7 @@ END_FUNCTION libp2p_on_partial_peers
  * rbx event, rbp peer, r12 with message, r13 peer index.
  */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
     je      9f
@@ -2176,7 +2176,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     test    %rax, %rax
     jz      1f
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, %rsi
     mov     %r13, %rdi
     call    libp2p_partial_flags
@@ -2189,7 +2189,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     mov     %rbx, %rsi
     mov     %r12, %rdx
     call    libp2p_gs_send_partial
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_partial_send
 
 /*
@@ -2199,7 +2199,7 @@ END_FUNCTION libp2p_on_partial_send
  * rbx event, rbp peer index.
  */
 LOCAL_FUNCTION libp2p_on_partial_score
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     LIBP2P_EV_PSCORE_PEER(%rbx), %rdi
     call    libp2p_peer
@@ -2214,7 +2214,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     test    %rax, %rax
     jz      9f
     mov     %rax, %rdi
-    call    libp2p_topic_idx
+    TOPIC_IDX 32
     mov     %rax, %rsi
     mov     %rbp, %rdi
     cmpq    $LIBP2P_ACCEPT, LIBP2P_EV_PSCORE_RESULT(%rbx)
@@ -2223,5 +2223,5 @@ LOCAL_FUNCTION libp2p_on_partial_score
     call    libp2p_score_valid
     jmp     9f
 1:  call    libp2p_score_invalid
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_partial_score

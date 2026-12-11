@@ -74,17 +74,31 @@ END_FUNCTION libp2p_topic_at
     add     %r15, %rax
 .endm
 
-/* libp2p_topic_idx(topic) -> its index. A leaf. */
+/* Invert an existing topic's relative record offset.
+ * 456 * 0x2e08fb824 = 32 modulo 2^37; extract product bits 5 through 36. */
 LOCAL_FUNCTION libp2p_topic_idx
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    sub     ST_TOPIC_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $T_SIZE, %ecx
-    div     %rcx
+    mov     (%rsi), %rax
+    sub     ST_TOPIC_OFF(%rdi), %rax
+    movabs  $0x2e08fb824, %rcx
+    imul    %rcx, %rax
+    shr     $5, %rax
+    mov     %eax, %eax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_topic_idx
+
+/* Convert native addresses only in the caller, using two private aligned words. */
+.macro TOPIC_IDX slot
+    sub     %r15, %rdi
+    mov     %rdi, \slot(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_topic_idx
+    mov     (\slot + 8)(%rsp), %rax
+.endm
 
 /* libp2p_pt(peer index, topic index) -> the peer x topic entry. A leaf. */
 LOCAL_FUNCTION libp2p_pt
