@@ -1,9 +1,54 @@
-import Proofs.CopyRISCV64LocalScalar
+import Proofs.CopyRISCV64LocalPath
 
 namespace Libp2p.Copy.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+private def resultValue {α ε : Type} : EStateM.Result ε Machine α → Option α
+  | .ok value _ => some value
+  | .error _ _ => none
+
+private theorem readReg_value {s t : Machine} (same : s.regs = t.regs)
+    (r : Register) (convert : RegisterType r → Word) :
+    resultValue (((do let v ← LeanRV64D.readReg r; pure (convert v)) : SailM Word).run s) =
+      resultValue (((do let v ← LeanRV64D.readReg r; pure (convert v)) : SailM Word).run t) := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  simp only [run_bind]
+  have getS : (get : SailM Machine).run s = .ok s s := rfl
+  have getT : (get : SailM Machine).run t = .ok t t := rfl
+  rw [getS, getT]
+  simp only [same]
+  cases t.regs.get? r <;> rfl
+
+private theorem rX_value {s t : Machine} (same : s.regs = t.regs) (reg : regidx) :
+    resultValue ((rX_bits reg).run s) = resultValue ((rX_bits reg).run t) := by
+  cases reg with
+  | Regidx idx =>
+    change resultValue ((rX (.Regno (Sail.BitVec.toNatInt idx).toNat)).run s) =
+      resultValue ((rX (.Regno (Sail.BitVec.toNatInt idx).toNat)).run t)
+    generalize (Sail.BitVec.toNatInt idx).toNat = num
+    unfold rX
+    dsimp only
+    split <;> first | rfl | exact readReg_value same _ _
+
+theorem observation_peers (s : Machine) (base : Address) (i : Index) (peers : List Peer) :
+    observation base i (applyPeers s peers) = observation base i s := by
+  unfold observation accessAt
+  split
+  · rename_i offset reg _ _ width _
+    have values := rX_value (applyPeers_regs s peers) reg
+    cases resultA : (rX_bits reg).run (applyPeers s peers) <;>
+      cases resultB : (rX_bits reg).run s <;>
+      simp only [resultA, resultB, resultValue, reduceCtorEq, Option.some.injEq] at values ⊢ <;>
+      first | contradiction | rfl | simp only [values]
+  · rename_i _ _ reg _ _
+    have values := rX_value (applyPeers_regs s peers) reg
+    cases resultA : (rX_bits reg).run (applyPeers s peers) <;>
+      cases resultB : (rX_bits reg).run s <;>
+      simp only [resultA, resultB, resultValue, reduceCtorEq, Option.some.injEq] at values ⊢ <;>
+      first | contradiction | rfl | simp only [values]
+  · rfl
 
 def ClosedStep (p : Placement) (base target : Address) (inputs : List Region) (output : Region)
     (i : Index) (event : Event) (s t : Machine) : Prop :=
@@ -19,6 +64,30 @@ inductive ClosedRun (p : Placement) (base target : Address) (inputs : List Regio
     ClosedStep p base target inputs output i event s t →
     ClosedRun p base target inputs output indices events t u →
     ClosedRun p base target inputs output (i :: indices) (event :: events) s u
+
+theorem LocalRun.close {p : Placement} {base target : Address} {inputs : List Region}
+    {output : Region} {indices : List Index} {s t : Machine}
+    (walk : LocalRun p base inputs output indices s t) (returned : t.regs.get? .PC = some target)
+    (outside : ∀ i : Index, sitePC base i ≠ target) :
+    ∃ events, ClosedRun p base target inputs output indices events s t ∧
+      Observed base indices events s t := by
+  induction walk with
+  | done => exact ⟨[], .stop returned, .done _⟩
+  | @step i tail s next t one _ ih =>
+    obtain ⟨events, closed, observed⟩ := ih returned
+    have localStep : ClosedStep p base target inputs output i (observation base i s) s next :=
+      ⟨outside i, fun peers valid => ⟨one.2 peers valid, observation_peers s base i peers⟩⟩
+    exact ⟨_, .step localStep closed, .step one.1 observed⟩
+
+theorem LocalAccess.close {p : Placement} {base target : Address} {inputs : List Region}
+    {output : Region} {indices : List Index} {accesses : List DataAccess} {s t : Machine}
+    (walk : LocalAccess p base inputs output indices accesses s t) (returned : t.regs.get? .PC = some target)
+    (outside : ∀ i : Index, sitePC base i ≠ target) :
+    ∃ events, ClosedRun p base target inputs output indices events s t ∧
+      Observed base indices events s t ∧ events.flatMap Prod.snd = accesses := by
+  obtain ⟨events, closed, observed⟩ := walk.path.close returned outside
+  obtain ⟨original, trace, exactAccess⟩ := walk.trace
+  exact ⟨events, closed, observed, (congrArg (List.flatMap Prod.snd) (observed.unique trace).1).trans exactAccess⟩
 
 inductive Scheduled (base target : Address) :
     List (List Peer) → List Index → List Event → Machine → Machine → Prop where
