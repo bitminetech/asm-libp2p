@@ -184,7 +184,7 @@ theorem first_return {base : Address} {count extent : Nat} {s : State}
     apply trace_prepend (s := s) 0 entry.loaded entry.running pc0 e0
     · apply Prod.ext
       · exact pc0
-      · change some (⟨s.readReg64 .x1 + 0, 8, false⟩ : DataAccess) = some ⟨s.readReg64 .x1, 8, false⟩
+      · change some (⟨s.readReg64 .x1 + 0#64, 8, false⟩ : DataAccess) = some ⟨s.readReg64 .x1, 8, false⟩
         rw [BitVec.add_zero]
     apply trace_prepend (s := afterIndex s) 1 entry.loaded entry.running pc1 e1
     · apply Prod.ext
@@ -217,7 +217,7 @@ theorem first_return {base : Address} {count extent : Nat} {s : State}
     apply trace_prepend (s := afterMask s) 8 entry.loaded entry.running pc8 e8
     · apply Prod.ext
       · exact pc8
-      · change some (⟨s.readReg64 x3 + 0, 8, true⟩ : DataAccess) = some ⟨s.readReg64 x3, 8, true⟩
+      · change some (⟨s.readReg64 x3 + 0#64, 8, true⟩ : DataAccess) = some ⟨s.readReg64 x3, 8, true⟩
         rw [BitVec.add_zero]
     apply trace_prepend (s := afterOutput s) 9 written entry.running pc9 e9
     · apply Prod.ext
