@@ -215,7 +215,7 @@ theorem invokeReference {base : Val} {s : Cpu}
     ∃ t, Run base (callSites s) s t ∧ BeforeReturn base (returnAddress s) (callSites s).length s t ∧
       t.rip = returnAddress s ∧ t.regs.rax = BitVec.ofNat 64 (expected s).1 ∧
       ABIFrame s t ∧ t.ms = none ∧ Shadow t.mem (expected s).2 := by
-  obtain ⟨t, run, before, endPC, status, frame, running, memory⟩ :=
+  obtain ⟨t, run, before, endPC, status, frame, running, memory, _⟩ :=
     invoke imageLoaded live pc codePC canReturn outside
       (fun _ _ _ => payloadRightsFromLayout layout code stack)
   obtain ⟨statusEq, bytes⟩ := outcomeReference layout

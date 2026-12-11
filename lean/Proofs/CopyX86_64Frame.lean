@@ -7,7 +7,7 @@ open X86
 def Saves (s t : Cpu) : Prop :=
   t.regs.rsp = s.regs.rsp ∧ t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
   t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧ t.regs.r14 = s.regs.r14 ∧
-  t.regs.r15 = s.regs.r15
+  t.regs.r15 = s.regs.r15 ∧ t.regs.rdi = s.regs.rdi
 
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 4000000 in
@@ -37,14 +37,14 @@ theorem stepSaves (s : Cpu) (live : s.ms = none) (site : Site)
     simp [apply_ite, Cpu.halt, live, Regs.set]
 
 theorem Saves.trans {a b c : Cpu} (ab : Saves a b) (bc : Saves b c) : Saves a c := by
-  rcases ab with ⟨s1, s2, s3, s4, s5, s6, s7⟩
-  rcases bc with ⟨t1, t2, t3, t4, t5, t6, t7⟩
-  exact ⟨t1.trans s1, t2.trans s2, t3.trans s3, t4.trans s4, t5.trans s5, t6.trans s6, t7.trans s7⟩
+  rcases ab with ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩
+  rcases bc with ⟨t1, t2, t3, t4, t5, t6, t7, t8⟩
+  exact ⟨t1.trans s1, t2.trans s2, t3.trans s3, t4.trans s4, t5.trans s5, t6.trans s6, t7.trans s7, t8.trans s8⟩
 
 theorem Run.saves {base : Val} {s t : Cpu} {trail : List Site} (run : Run base trail s t)
     (nonReturn : ∀ i ∈ trail, i.val < 49) : Saves s t := by
   induction run with
-  | refl => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | refl => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | @next i _ _ _ _ one _ ih =>
     have digit := nonReturn i List.mem_cons_self
     have tail := fun j (h : j ∈ _) => nonReturn j (List.mem_cons_of_mem i h)

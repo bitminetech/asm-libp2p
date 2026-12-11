@@ -112,7 +112,7 @@ namespace Libp2p.Copy.X86_64
 
 open X86
 
-abbrev Site := Fin 54
+
 
 def replay (sites : List Site) (s : Cpu) : Cpu :=
   sites.foldl (fun before site => step instructions[site.val]! before) s
