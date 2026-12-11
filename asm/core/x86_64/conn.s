@@ -1328,7 +1328,7 @@ END_FUNCTION libp2p_peer_evict
 
 /* libp2p_peer_release(peer): the slot becomes free, and so do its peer x topic entries. */
 LOCAL_FUNCTION libp2p_peer_release
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     movl    $0, P_STATE(%rbx)
     mov     %rbx, %rax
@@ -1344,8 +1344,8 @@ LOCAL_FUNCTION libp2p_peer_release
     add     %r15, %rdi
     add     %rax, %rdi
     imul    $PT_SIZE, %rcx, %rsi
-    call    libp2p_zero
-    LEAVE   0
+    ZERO_FULL 40
+    LEAVE   32
 END_FUNCTION libp2p_peer_release
 
 /*

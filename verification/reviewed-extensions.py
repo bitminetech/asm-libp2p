@@ -124,6 +124,13 @@ REGISTRATIONS = (
          "tests/verify/stream_conn_linked_image.py", "verification/stream-conn/ExportImage.lean",
          "verification/stream-conn/check.py"), (),
     ),
+    (
+        "Zero", "adfb298b361d16e334b87a060cbc9fb34ccc2f91",
+        "aff1dfa5fc61ce110346c83f3b1ec1feb3195023", "Copy",
+        ("verification/zero/ExportImage.lean", "verification/zero/check.py",
+         "verification/zero/check-linked.py", "verification/zero/vectors.c",
+         "verification/zero/vectors-linux.sh"), (),
+    ),
 )
 
 
@@ -140,7 +147,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("StreamAt", "StreamIndex") and (repo / "lean/Reference/StreamConn.lean").is_file():
+        if leaf in ("StreamAt", "StreamIndex", "PeerIdx") and (
+                repo / "lean/Reference/Zero.lean").is_file():
+            # Zero reuses part of the Copy workspace between completed calls
+            # in quic_gather and appends a separate descriptor in gossip_peer_up.
+            # Keep the exact older lookup operands and result slots.
+            name = {"StreamAt": "stream_at", "StreamIndex": "stream_index", "PeerIdx": "peer_idx"}[leaf]
+            relocated = f"tests/verify/{name}_linked_image.py"
+            unchanged(repo, "aff1dfa5fc61ce110346c83f3b1ec1feb3195023", revision, [relocated])
+        elif leaf in ("StreamAt", "StreamIndex") and (repo / "lean/Reference/StreamConn.lean").is_file():
             # StreamConn's completed lookup frees the temporary words before
             # StreamAt and StreamIndex use them in stream_free. Pin each moved
             # call at its new offset with the original operand bytes intact.

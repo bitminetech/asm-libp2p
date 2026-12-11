@@ -20,6 +20,7 @@
 .include "platform.inc"
 .include "frame.inc"
 .include "copy.inc"
+.include "zero.inc"
 
 /* ---------------------------------------------------------------- Byte helpers */
 
@@ -29,19 +30,35 @@ LOCAL_FUNCTION libp2p_copy
     COPY_BODY
 END_FUNCTION libp2p_copy
 
-/* libp2p_zero(dst, n) -> dst + n. */
+/* Clears the selected subrange of an aligned writable state buffer. */
 LOCAL_FUNCTION libp2p_zero
     UNWIND_END_PROLOGUE
-1:  cmp     x1, #8
+    ldr     x2, [x0]
+    ldr     x3, [x0, #8]
+    cmp     x2, x3
+    b.lo    5f
+    sub     x2, x2, x3
+    ldr     x4, [x0, #16]
+    cmp     x2, x4
+    b.lo    5f
+    add     x1, x1, x3
+    tst     x3, #7
+    b.ne    2f
+1:  cmp     x4, #8
     b.lo    2f
-    str     xzr, [x0], #8
-    sub     x1, x1, #8
+    str     xzr, [x1]
+    add     x1, x1, #8
+    sub     x4, x4, #8
     b       1b
-2:  cbz     x1, 3f
-    strb    wzr, [x0], #1
-    sub     x1, x1, #1
+2:  cbz     x4, 3f
+    strb    wzr, [x1]
+    add     x1, x1, #1
+    sub     x4, x4, #1
     b       2b
-3:  ret
+3:  mov     x0, #0
+    ret
+5:  mov     x0, #1
+    ret
 END_FUNCTION libp2p_zero
 
 /* libp2p_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. */
@@ -320,7 +337,7 @@ END_FUNCTION libp2p_reseed
  * 0 when the action list has no room. size is a multiple of 8.
  */
 LOCAL_FUNCTION libp2p_action
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     ldr     x21, [x28, #SC_ACTIONS]
@@ -337,11 +354,11 @@ LOCAL_FUNCTION libp2p_action
     str     x9, [x21, #LIBP2P_BL_COUNT]
     mov     x0, x22
     mov     x1, x20
-    bl      libp2p_zero
+    ZERO_FULL 96
     str     x20, [x22, #LIBP2P_ACT_SIZE]
     str     x19, [x22, #LIBP2P_ACT_KIND]
     mov     x0, x22
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_action
 
 /* libp2p_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
@@ -510,7 +527,7 @@ END_FUNCTION libp2p_handle
  * set to 1; 0 when every slot is in use.
  */
 LOCAL_FUNCTION libp2p_alloc_slot
-    ENTER   0
+    ENTER   32
     ldr     x19, [x27, x0]
     add     x19, x27, x19
     ldr     x20, [x27, x1]
@@ -524,7 +541,7 @@ LOCAL_FUNCTION libp2p_alloc_slot
 2:  ldr     w22, [x19]
     add     x0, x19, #8
     sub     x1, x21, #8
-    bl      libp2p_zero
+    ZERO_RANGE 96, x19, x21
     add     w22, w22, #1
     str     w22, [x19]
     mov     w9, #1
@@ -532,7 +549,7 @@ LOCAL_FUNCTION libp2p_alloc_slot
     mov     x0, x19
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_alloc_slot
 
 .include "wire.s"

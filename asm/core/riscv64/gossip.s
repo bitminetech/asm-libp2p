@@ -196,7 +196,7 @@ LOCAL_FUNCTION libp2p_topic_get
     j       1b
 2:  mv      a0, s4
     li      a1, T_SIZE
-    call    libp2p_zero
+    ZERO_FULL FL
     li      t0, 1
     sd      t0, T_USED(s4)
     sd      s2, T_LEN(s4)
@@ -466,7 +466,7 @@ LOCAL_FUNCTION libp2p_seen_add
     add     s6, s6, t0
     mv      a0, s6
     li      a1, SN_SIZE
-    call    libp2p_zero
+    ZERO_FULL FL
     sd      s2, SN_ID_LEN(s6)
     addi    a0, s6, SN_ID
     mv      a1, s1
@@ -617,7 +617,7 @@ LOCAL_FUNCTION libp2p_mc_put
     add     s7, s7, a2
     mv      a0, s7
     mv      a1, a3
-    call    libp2p_zero
+    ZERO_FULL FL
     sd      s2, MC_ID_LEN(s7)
     addi    a0, s7, MC_ID
     mv      a1, s1

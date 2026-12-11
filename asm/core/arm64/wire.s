@@ -264,7 +264,7 @@ LOCAL_FUNCTION libp2p_der_get
 2:  mov     x22, x11
     mov     x0, x19
     mov     x1, #32
-    bl      libp2p_zero
+    ZERO_FULL 96
     mov     x9, #32
     sub     x9, x9, x22
     add     x0, x19, x9

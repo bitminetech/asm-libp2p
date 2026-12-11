@@ -23,6 +23,7 @@
 .include "platform.inc"
 .include "frame.inc"
 .include "copy.inc"
+.include "zero.inc"
 
 /* ---------------------------------------------------------------- Byte helpers */
 
@@ -32,13 +33,35 @@ LOCAL_FUNCTION libp2p_copy
     COPY_BODY
 END_FUNCTION libp2p_copy
 
-/* libp2p_zero(dst, n) -> dst + n. */
+/* Clears the selected subrange of an aligned writable state buffer. */
 LOCAL_FUNCTION libp2p_zero
     UNWIND_END_PROLOGUE
-    mov     %rsi, %rcx
+    mov     0(%rdi), %rcx
+    mov     8(%rdi), %rdx
+    cmp     %rdx, %rcx
+    jb      5f
+    sub     %rdx, %rcx
+    mov     16(%rdi), %r8
+    cmp     %r8, %rcx
+    jb      5f
+    add     %rdx, %rsi
     xor     %eax, %eax
-    rep stosb
-    mov     %rdi, %rax
+    testb   $7, %dl
+    jne     2f
+1:  cmp     $8, %r8
+    jb      2f
+    mov     %rax, (%rsi)
+    add     $8, %rsi
+    sub     $8, %r8
+    jmp     1b
+2:  test    %r8, %r8
+    je      3f
+    mov     %al, (%rsi)
+    inc     %rsi
+    dec     %r8
+    jmp     2b
+3:  ret
+5:  mov     $1, %eax
     ret
 END_FUNCTION libp2p_zero
 
@@ -320,7 +343,7 @@ END_FUNCTION libp2p_reseed
  * 0 when the action list has no room. size is a multiple of 8.
  */
 LOCAL_FUNCTION libp2p_action
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     SC_ACTIONS(%r14), %r12
@@ -335,13 +358,13 @@ LOCAL_FUNCTION libp2p_action
     mov     %rax, LIBP2P_BL_COUNT(%r12)
     mov     %r13, %rdi
     mov     %rbp, %rsi
-    call    libp2p_zero
+    ZERO_FULL 40
     mov     %rbp, LIBP2P_ACT_SIZE(%r13)
     mov     %rbx, LIBP2P_ACT_KIND(%r13)
     mov     %r13, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_action
 
 /* libp2p_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
@@ -503,7 +526,7 @@ END_FUNCTION libp2p_handle
  * set to 1; 0 when every slot is in use.
  */
 LOCAL_FUNCTION libp2p_alloc_slot
-    ENTER   0
+    ENTER   32
     mov     (%r15,%rdi), %rbx
     add     %r15, %rbx
     mov     (%r15,%rsi), %rbp
@@ -518,14 +541,14 @@ LOCAL_FUNCTION libp2p_alloc_slot
 2:  movl    (%rbx), %r13d
     lea     8(%rbx), %rdi
     lea     -8(%r12), %rsi
-    call    libp2p_zero
+    ZERO_RANGE 40, %rbx, %r12
     inc     %r13d
     movl    %r13d, (%rbx)
     movl    $1, 4(%rbx)
     mov     %rbx, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_alloc_slot
 
 .include "wire.s"

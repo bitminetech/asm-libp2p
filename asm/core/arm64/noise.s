@@ -493,7 +493,8 @@ LOCAL_FUNCTION libp2p_noise_split
     str     x9, [x19, #C_FLAGS]
     add     x0, x19, #C_NS_E                /* forget the ephemeral key */
     mov     x1, #32
-    bl      libp2p_zero
+    mov     x9, #C_SIZE
+    ZERO_RANGE 96, x19, x9
     LEAVE   160
 END_FUNCTION libp2p_noise_split
 
