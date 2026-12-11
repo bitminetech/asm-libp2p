@@ -20,4 +20,11 @@ inductive Observed (base : Address) : List Site → List Event → State → Sta
       StepAt base i s t → Observed base siteTrail accesses t final →
       Observed base (i :: siteTrail) ((s.pc, accessAt s i) :: accesses) s final
 
+/-- Deterministic data and fetch events along the specified instruction sequence. -/
+def events (base : Address) : List Site → State → List Event
+  | [], _ => []
+  | site :: tail, s =>
+    (s.pc, accessAt s site) :: events base tail
+      ((program base).evalInst instructions[site.val]! s)
+
 end Libp2p.Zero.ARM64
