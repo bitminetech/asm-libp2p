@@ -961,8 +961,7 @@ LOCAL_FUNCTION libp2p_drain
     mov     %rbx, %rdi
     call    libp2p_conn_send_close
     jmp     3f
-2:  mov     %rbx, %rdi
-    call    libp2p_conn_live
+2:  CONN_LIVE %rbx, 32
     test    %rax, %rax
     jz      3f
 21: mov     %rbx, %rdi

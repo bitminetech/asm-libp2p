@@ -932,8 +932,7 @@ LOCAL_FUNCTION libp2p_drain
     mov     x0, x19
     bl      libp2p_conn_send_close
     b       3f
-2:  mov     x0, x19
-    bl      libp2p_conn_live
+2:  CONN_LIVE x19, 96
     cbz     x0, 3f
 21: mov     x0, x19
     bl      libp2p_drain_conn

@@ -993,8 +993,7 @@ LOCAL_FUNCTION libp2p_drain
     mv      a0, s1
     call    libp2p_conn_send_close
     j       3f
-2:  mv      a0, s1
-    call    libp2p_conn_live
+2:  CONN_LIVE s1, 112
     beqz    a0, 3f
 21: mv      a0, s1
     call    libp2p_drain_conn

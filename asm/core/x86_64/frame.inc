@@ -123,3 +123,13 @@
     call    libp2p_room
     mov     \result(%rsp), %rax
 .endm
+
+/* Snapshot the portable phase word, then read the Boolean result. */
+.macro CONN_LIVE conn, slot
+    movl    C_PHASE(\conn), %eax
+    mov     %rax, \slot(%rsp)
+    lea     \slot(%rsp), %rdi
+    lea     (\slot + 8)(%rsp), %rsi
+    call    libp2p_conn_live
+    mov     (\slot + 8)(%rsp), %rax
+.endm

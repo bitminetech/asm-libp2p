@@ -649,17 +649,18 @@ LOCAL_FUNCTION libp2p_on_received
 9:  LEAVE   160
 END_FUNCTION libp2p_on_received
 
-/* libp2p_conn_live(conn) -> 1 while the connection is in an upgrade phase or open, else 0. A leaf. */
+/* Read one phase word and write the live Boolean. */
 LOCAL_FUNCTION libp2p_conn_live
     UNWIND_END_PROLOGUE
-    movl    C_PHASE(%rdi), %ecx
+    mov     (%rdi), %rdx
+    sub     $PH_SECURITY, %rdx
     xor     %eax, %eax
-    cmp     $PH_SECURITY, %ecx
-    jb      1f
-    cmp     $PH_OPEN, %ecx
-    ja      1f
-    mov     $1, %eax
-1:  ret
+    mov     $1, %ecx
+    cmp     $(PH_OPEN - PH_SECURITY + 1), %rdx
+    cmovb   %rcx, %rax
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_conn_live
 
 /*
@@ -673,8 +674,7 @@ LOCAL_FUNCTION libp2p_conn_process
     ENTER   160
     mov     %rdi, %rbx
     xor     %ebp, %ebp
-1:  mov     %rbx, %rdi
-    call    libp2p_conn_live
+1:  CONN_LIVE %rbx, 32
     test    %rax, %rax
     jz      99f
     mov     C_RX(%rbx), %r12
@@ -741,8 +741,7 @@ LOCAL_FUNCTION libp2p_conn_process
     mov     (SC_PLAIN + LIBP2P_BL_COUNT)(%r14), %rdx
     call    libp2p_conn_plain
     jmp     1b
-80: mov     %rbx, %rdi                      /* keep the rest at the front */
-    call    libp2p_conn_live
+80:  CONN_LIVE %rbx, 32
     test    %rax, %rax
     jz      99f
     mov     C_RX(%rbx), %rdi

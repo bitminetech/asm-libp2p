@@ -151,3 +151,13 @@
     call    libp2p_room
     ld      a0, \result(sp)
 .endm
+
+/* Snapshot the portable phase word, then read the Boolean result. */
+.macro CONN_LIVE conn, slot
+    lwu     t0, C_PHASE(\conn)
+    sd      t0, \slot(sp)
+    addi    a0, sp, \slot
+    addi    a1, sp, (\slot + 8)
+    call    libp2p_conn_live
+    ld      a0, (\slot + 8)(sp)
+.endm

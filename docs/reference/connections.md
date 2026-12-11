@@ -794,38 +794,39 @@ libp2p_on_received(event)
 
 ## Function `libp2p_conn_live`
 
-Tells whether a connection is in its upgrade or open.
+Reports whether a connection is upgrading or open. [Executable model and proof](../models/conn-live.md)
 
 ### Signature
 
 ```
-libp2p_conn_live(conn) -> 1 or 0
+libp2p_conn_live(phase, live) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | [`Connection`](connections.md#type-connection) slot |
+| `phase` | input | Pointer to an independently readable, 8-byte-aligned unsigned little-endian word |
+| `live` | output | Pointer to a writable, 8-byte-aligned unsigned little-endian word |
+
+The original callers zero-extend the connection slot’s 32-bit phase into the input word. All unsigned 64-bit input values are accepted. The output word is disjoint from the input, executable code and return frame.
 
 ### Function does
 
-- Gives 1 for the phases SECURITY to OPEN, else 0.
-
-### Function never
-
-- Makes an OS call.
+- Writes a full word of 1 for SECURITY (3), NOISE (4), MUXER (5) or OPEN (6) and 0 for every other value.
+- Returns status 0. Every call preserves the input and ABI-preserved state and finishes without external effects.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RV64.
+- Concurrent writes by ordinary peer steps are permitted outside the input, output, code and return frame, subject to the machine model’s ownership assumptions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_conn_live`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 1 or 0, not a status.
-- Argument order: `conn`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with status in the ordinary integer return register.
+- Argument order: `phase`, `live`.
 
 ## Function `libp2p_conn_process`
 
