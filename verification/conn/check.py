@@ -42,9 +42,11 @@ EXPECTED_MODULES = (
 )
 BASELINE = (
     "Proofs.SlotARM64Equal", "Proofs.ConnHandleARM64Steps",
+    "Proofs.HandleARM64Equal", "Proofs.ConnHandleReference",
     "Proofs.SlotX86_64Equal", "Proofs.ConnHandleX86_64Steps",
     "Proofs.MplexHeaderX86_64Concurrency", "Proofs.SlotRISCV64Equal",
     "Proofs.ConnHandleRISCV64Registers", "Proofs.HandleRISCV64Boundary",
+    "Proofs.HandleRISCV64Interleavings",
     "Proofs.MplexHeaderRISCV64Frame", "Proofs.WakeAtRISCV64RAM",
 )
 EXPECTED_IMPORT_AUDIT = r"""

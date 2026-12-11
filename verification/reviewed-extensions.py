@@ -133,7 +133,7 @@ REGISTRATIONS = (
     ),
     (
         "Conn", "bf50603ce4c787445a118f7427f259892d84d45a",
-        "c0d0a34369dc17c4ae864e75d000e13442036b52", "ConnHandle",
+        "635325efced07e6da5b2c1af32506e2078c4b2ab", "ConnHandle",
         ("tests/runner/conn-lookup-linux.sh", "tests/runner/conn-lookup.c",
          "verification/conn/ExportImage.lean", "verification/conn/check.py",
          "verification/conn/check-linked.py"), (),
