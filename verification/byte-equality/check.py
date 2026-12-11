@@ -120,12 +120,17 @@ open Lean
 
 def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
-  let roots := args.toArray.map fun module => { module := module.toName }
+  let expected := args.head? == some "expected"
+  let roots := (args.drop 1).toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
   for module in env.header.moduleNames do
-    if module.toString.startsWith "Proofs.ByteEquality" then
+    if expected && module.toString.startsWith "Proofs.ByteEquality" then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
-  IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
+    if ["Reference.Room", "Models.Room", "Proofs.Room", "Requirements.Room"].any
+        (fun prefix => module.toString.startsWith prefix) then
+      throw (IO.userError s!"later Room module in ByteEquality closure: {module}")
+  let label := if expected then "EXPECTED IMPORTS PASS" else "BYTE EQUALITY IMPORTS PASS"
+  IO.println s!"{label} {env.header.moduleNames.size} reviewed modules"
 """
 
 def output(command, **kwargs):
@@ -159,6 +164,17 @@ def validate(args):
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/ByteEquality*.lean", ":(exclude)lean/Models/ByteEquality*.lean",
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
+    if (args.trusted / "lean/Reference/Room.lean").is_file():
+        room_base = "9e1a7853df6436bea6afc88390363b7c96e96d83"
+        room_pin = "86da1465a4a8b2547a135920c0925d282846aee6"
+        room = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
+                             room_base, room_pin, "--", "lean").splitlines()
+        if not room or any(not re.fullmatch(
+                r"lean/(Reference|Models|Proofs|Requirements)/Room[A-Za-z0-9_]*\.lean", path)
+                for path in room):
+            raise SystemExit("unexpected Room dependency extension")
+        SHARED["unchanged"](args.candidate, room_pin, args.commit, room)
+        dependency_paths.extend(f":(exclude){path}" for path in room)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
@@ -259,7 +275,7 @@ def check(args, root):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    run(reviewed + ["--run", str(import_audit), "expected", *expected_roots])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for filename in PROVIDERS:
@@ -277,6 +293,8 @@ def check(args, root):
         if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
             raise SystemExit(f"unexpected candidate artifact from {filename}")
         shutil.copyfile(artifact, modules / "Proofs" / artifact.name)
+    run(reviewed + ["--run", str(import_audit), "candidate",
+                    *(f"Proofs.ByteEquality{isa}Equal" for isa in ARCHITECTURES)])
     for isa in ARCHITECTURES:
         filename = f"ByteEquality{isa}Equal"
         prefix = f"Libp2p.ByteEquality.{isa}"

@@ -59,6 +59,8 @@ COMPUTED_FRAMES = {
                 "fc5a", "e0de", "e4e2", "e8e6", "ecea", "f0ee"),
 }
 
+GOSSIP_TIMER_ALLOCATION = {"x86_64": "4883ec48", "arm64": "a9b87bfd", "riscv64": "7175"}
+
 CALLERS = {
     "libp2p_step": ("now",),
     "libp2p_timers": ("computed",),
@@ -68,9 +70,9 @@ CALLERS = {
     "libp2p_quic_pump": ("now", "now", "computed"),
 }
 CALL_OFFSETS = {
-    "x86_64": ((362,), (113,), (136,), (110, 134, 212, 289, 364), (123,), (185, 205, 252)),
-    "arm64": ((392,), (132,), (152,), (124, 148, 228, 296, 360), (136,), (276, 296, 332)),
-    "riscv64": ((286,), (106,), (132,), (102, 118, 176, 230, 284), (110,), (178, 198, 228)),
+    "x86_64": ((380,), (113,), (154,), (132, 156, 237, 314, 389), (141,), (185, 205, 252)),
+    "arm64": ((408,), (132,), (168,), (140, 164, 244, 312, 376), (152,), (276, 296, 332)),
+    "riscv64": ((298,), (106,), (144,), (114, 130, 188, 242, 296), (122,), (178, 198, 228)),
 }
 
 
@@ -88,9 +90,12 @@ def disassembly(runner, objdump, isa, *args):
 def direct_calls(runner, objdump, isa, leaf, owners):
     listing = disassembly(runner, objdump, isa)
     positions = {entry[0]: index for index, entry in enumerate(listing)}
-    frame = COMPUTED_FRAMES[isa]
     for owner, sources in CALLERS.items():
         if "computed" in sources:
+            frame = COMPUTED_FRAMES[isa]
+            if owner == "libp2p_gossip_timers":
+                position = len(frame) - 1 if isa == "x86_64" else 0
+                frame = (*frame[:position], GOSSIP_TIMER_ALLOCATION[isa], *frame[position + 1:])
             start = positions[owners[owner]]
             if tuple(entry[1] for entry in listing[start:start + len(frame)]) != frame:
                 raise ValueError(f"{runner}: wrong linked stack allocation for {owner}")

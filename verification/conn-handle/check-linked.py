@@ -15,6 +15,8 @@ CALLERS = ("conn_send_close", "on_accepted", "on_dial", "drain_conn", "quic_gath
 
 # Caller frames and the portable setup/copy sequences. Addresses are
 # function-relative. Each branch is re-encoded to its actual destination.
+DRAIN_FRAME = {"x86_64": "4881ecd8000000", "arm64": "a9af7bfd", "riscv64": "712d"}
+
 SITES = {
     "x86_64": {
         "setup": "4c29f8 4889442428 4c89ff 488d742428 488d542430",
@@ -23,7 +25,7 @@ SITES = {
         "sources": ("4889d8", "4889e8", "4889e8", "4889d8", "4889d8"),
         "loads": ("488b442430", "488b442450"),
         "destinations": ("48894510", "4989442418", "4989442410", "48894510", "4989442410"),
-        "offsets": (0x66, 0x143, 0x231, 0x3f4, 0x84),
+        "offsets": (0x66, 0x143, 0x231, 0x40c, 0x84),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
@@ -32,7 +34,7 @@ SITES = {
         "sources": ("cb1b0263", "cb1b0283", "cb1b0283", "cb1b0263", "cb1b0263"),
         "loads": ("f94037e3", "f94047e3"),
         "destinations": ("f9000a83", "f9000ea3", "f9000aa3", "f9000a83", "f9000aa3"),
-        "offsets": (0x78, 0x114, 0x1d4, 0x3a0, 0x70),
+        "offsets": (0x78, 0x114, 0x1d4, 0x3b0, 0x70),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
@@ -41,7 +43,7 @@ SITES = {
         "sources": ("419482b3", "419902b3", "419902b3", "419482b3", "419482b3"),
         "loads": ("72e6", "62ea"),
         "destinations": ("00593823", "0059bc23", "0059b823", "00593823", "005b3823"),
-        "offsets": (0x62, 0xb4, 0x130, 0x24c, 0x66),
+        "offsets": (0x62, 0xb4, 0x130, 0x258, 0x66),
     },
 }
 
@@ -64,7 +66,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         index = locations[start]
         match = int(function == "quic_gather")
         frame_class = 2 if match else int(function != "conn_send_close")
-        frame = spec["frames"][frame_class]
+        frame = DRAIN_FRAME[isa] if function == "drain_conn" else spec["frames"][frame_class]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
