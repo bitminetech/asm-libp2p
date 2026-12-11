@@ -802,9 +802,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     call    libp2p_qevent
     beqz    a0, 7f
     mv      s6, a0
-    mv      a0, s1
-    call    libp2p_conn_handle
-    sd      a0, QUIC_EV_TAG(s6)
+    CONN_HANDLE s1, s6, QUIC_EV_TAG, 144
     ld      t0, C_QSOCK(s1)
     sd      t0, QUIC_EV_DIAL_SOCKET(s6)
     addi    a0, s6, QUIC_EV_DIAL_ADDR
