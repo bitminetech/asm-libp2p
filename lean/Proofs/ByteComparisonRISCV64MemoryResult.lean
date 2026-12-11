@@ -54,7 +54,9 @@ theorem expectedMemory_congr (p : Placement) (out : Address) {s t : Machine}
   · exact Libp2p.VarintPut.RISCV64.patchWord_mem_congr s t _ _ same
 
 theorem expectedMemory_outside (p : Placement) (out : Address) (s : Machine)
-    (output : MismatchOutput p s out writes) (result : Option Bool) (address : Address)
+    (span : Span ⟨out, 8⟩ out 8)
+    (contiguous : ∀ i < 8, p.physical (out + BitVec.ofNat 64 i) = p.physical out + BitVec.ofNat 64 i)
+    (result : Option Bool) (address : Address)
     (outside : ¬ByteEquality.RISCV64.OutputBacking p ⟨out, 8⟩ address) :
     (expectedMemory p out s result)[address.toNat]? = s.mem[address.toNat]? := by
   cases result
@@ -70,8 +72,8 @@ theorem expectedMemory_outside (p : Placement) (out : Address) (s : Machine)
       | cons i tail ih =>
         have hi := bounded i (by simp)
         have separate : p.physical out + BitVec.ofNat 64 i ≠ address := by
-          rw [← output.contiguous i hi]
-          exact fun same => outside ⟨_, output.span i hi, same⟩
+          rw [← contiguous i hi]
+          exact fun same => outside ⟨_, span i hi, same⟩
         have separateNat : (p.physical out + BitVec.ofNat 64 i).toNat ≠ address.toNat :=
           fun same => separate (BitVec.eq_of_toNat_eq same)
         simp only [List.foldl_cons]
