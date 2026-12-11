@@ -98,7 +98,7 @@ REGISTRATIONS = (
     ),
     (
         "ConnHandle", "ec637d7ff6c769de9066b417e775b106d9cdb8ff",
-        "a7a7c9f31b4186b51e5280cb2342f787212b6abd", "Handle",
+        "35ff0b93e44e99b08917941369da5edf31d2fc03", "Handle",
         ("tests/runner/conn-handle-linux.sh", "tests/runner/conn-handle.c",
          "verification/conn-handle/ExportImage.lean", "verification/conn-handle/check.py",
          "verification/conn-handle/check-linked.py"), (),
