@@ -129,6 +129,8 @@ BASELINE = (
 # Later reviewed modules may coexist with Zero if their exact additions are
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
+    ("PeerConns", "b2d849594500a62950910b3ef5ffa713a0b856d9",
+     "ae826527e5052d905bccc7adcc629fca1503f527"),
     ("ActionShrink", "f1b3d2cdf35a1ded1b9eb6bfda5af7fb2dc21f4f",
      "3b7c0a8da3c7cd81b30c442b0218c6dca979cd4c"),
     ("McArgs", "3412b500ae51391be26eda1007011a8f7c33903a",
@@ -220,7 +222,7 @@ def later_extensions(repo, revision, submission):
             audit = {"PeerOther": "peer_other_provider_exclusions",
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
-        elif name in ("QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink"):
+        elif name in ("QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             SHARED["unchanged"](repo, pin, revision, reviewed)
             SHARED["later_provider_exclusions"](repo, revision, submission)

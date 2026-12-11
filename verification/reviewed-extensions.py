@@ -283,6 +283,14 @@ REGISTRATIONS = (
          "verification/action-shrink/check.py", "verification/action-shrink/vectors.c",
          "verification/action-shrink/vectors.sh"), (),
     ),
+
+    (
+        "PeerConns", "b2d849594500a62950910b3ef5ffa713a0b856d9",
+        "990b3f4cdad46166d7a73898ff55d3a74e034bf2", "PeerOther",
+        ("tests/runner/peer-conns-vectors.sh", "tests/runner/peer-conns.c",
+         "tests/verify/peer_conns_linked_image.py", "verification/peer-conns/ExportImage.lean",
+         "verification/peer-conns/check.py"), (),
+    ),
 )
 
 
@@ -293,6 +301,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     score_guard_pin = "94012f89def5f84cc9ad14541474620296514904"
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
     seen_args_guard_pin = "c99acfe35c5ceaf9caf11e50a501c33e47e2a614"
+    peer_conns_guard_pin = "be0362355fbf35f1c7372bce266021bc5155a0d8"
     action_shrink_guard_pin = "87dc9ee0ac3425c0cda9943dc827dd6948360d5d"
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
@@ -322,6 +331,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, mc_args_link_pin, revision, [relocated])
+        elif (repo / "lean/Reference/PeerConns.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
+            unchanged(repo, peer_conns_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/ActionShrink.lean").is_file() and leaf in ("McArgs", "Zero", "ByteEquality"):
             relocated = {
                 "McArgs": "verification/mc-args/check.py",
@@ -593,7 +605,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/ActionShrink.lean").is_file():
+            if (repo / "lean/Reference/PeerConns.lean").is_file():
+                guard_pin = peer_conns_guard_pin
+            elif (repo / "lean/Reference/ActionShrink.lean").is_file():
                 guard_pin = action_shrink_guard_pin
             elif (repo / "lean/Reference/McArgs.lean").is_file():
                 guard_pin = mc_args_guard_pin
