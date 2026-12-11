@@ -138,6 +138,13 @@ REGISTRATIONS = (
          "verification/conn/ExportImage.lean", "verification/conn/check.py",
          "verification/conn/check-linked.py"), (),
     ),
+    (
+        "Params", "7412477c8e3d5c964e71d8385229a9bdd0e508f8",
+        "b025f2a49742f727c83b1c61f69b00aa6fffe493", "Zero",
+        ("tests/runner/params-vectors.sh", "tests/runner/params.c",
+         "tests/verify/params_linked_image.py", "verification/params/ExportImage.lean",
+         "verification/params/check.py"), (),
+    ),
 )
 
 
@@ -154,7 +161,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Slot", "Zero") and (repo / "lean/Reference/Conn.lean").is_file():
+        if leaf == "Zero" and (repo / "lean/Reference/Params.lean").is_file():
+            relocated = "verification/zero/check.py"
+            unchanged(repo, "c8e24cdab86ef1e4bd126b3bd7ed4382cc4188c3", revision, [relocated])
+        elif leaf == "PeerTopicAt" and (repo / "lean/Reference/Params.lean").is_file():
+            # Only downstream scoring-site offsets move. The linked checker
+            # still compares every original setup and output-consumer byte.
+            relocated = "tests/verify/pt_linked_image.py"
+            unchanged(repo, "b025f2a49742f727c83b1c61f69b00aa6fffe493", revision, [relocated])
+        elif leaf in ("Slot", "Zero") and (repo / "lean/Reference/Conn.lean").is_file():
             # Conn forwards explicit input and output to Slot. Its independent
             # sources are pinned when checking Zero's prior source closure.
             relocated = ("tests/verify/slot_linked_image.py" if leaf == "Slot"
