@@ -63,20 +63,42 @@ LOCAL_FUNCTION libp2p_zero
     ret
 END_FUNCTION libp2p_zero
 
-/* libp2p_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. */
+/* libp2p_equal(job, left, right, result) -> status. */
 LOCAL_FUNCTION libp2p_equal
     UNWIND_END_PROLOGUE
-    li      a4, 0
-1:  beqz    a2, 2f
-    lbu     a3, 0(a0)
-    lbu     a5, 0(a1)
-    xor     a3, a3, a5
-    or      a4, a4, a3
-    addi    a0, a0, 1
+    ld      t0, 0(a0)
+    ld      t1, 8(a0)
+    bltu    t0, t1, 5f
+    sub     t0, t0, t1
+    ld      t2, 32(a0)
+    bltu    t0, t2, 5f
+    add     a1, a1, t1
+    ld      t0, 16(a0)
+    ld      t1, 24(a0)
+    bltu    t0, t1, 5f
+    sub     t0, t0, t1
+    bltu    t0, t2, 5f
+    add     a2, a2, t1
+    li      t0, 0
+    li      t1, 0
+    li      t3, 0
+1:  beqz    t2, 2f
+    lbu     t0, 0(a1)
+    lbu     t1, 0(a2)
+    xor     t0, t0, t1
+    or      t3, t3, t0
     addi    a1, a1, 1
-    addi    a2, a2, -1
+    addi    a2, a2, 1
+    addi    t2, t2, -1
     j       1b
-2:  seqz    a0, a4
+2:  seqz    t3, t3
+    sd      t3, 0(a3)
+    li      t0, 0
+    li      t1, 0
+    li      t3, 0
+    li      a0, 0
+    ret
+5:  li      a0, 1
     ret
 END_FUNCTION libp2p_equal
 

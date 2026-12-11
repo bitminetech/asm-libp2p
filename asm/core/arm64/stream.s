@@ -490,7 +490,7 @@ END_FUNCTION libp2p_stream_propose
 
 /* libp2p_stream_is_proposal(stream) -> 1 when the multistream message of the stream is its current proposal. */
 LOCAL_FUNCTION libp2p_stream_is_proposal
-    ENTER   0
+    ENTER   48
     mov     x19, x0
     ldr     x9, [x19, #S_PROPOSALS]
     cbnz    x9, 1f
@@ -508,17 +508,25 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     ldr     x9, [x19, #S_MS_NEED]
     ldr     x10, [x19, #S_MS_LEN]
     sub     x10, x10, x9
-    add     x9, x9, #S_MS_BUF
-    add     x22, x19, x9                    /* the message */
     mov     x0, #0
     add     x11, x21, #1
     cmp     x10, x11
     b.ne    9f
-    mov     x0, x22
-    add     x1, x20, #LIBP2P_PROTO_BYTES
-    mov     x2, x21
+    mov     x10, #S_MS_CAP
+    stp     x10, x9, [sp, #96]
+    mov     x10, #LIBP2P_MAX_PROTOCOL
+    stp     x10, xzr, [sp, #112]
+    str     x21, [sp, #128]
+    add     x0, sp, #96
+    add     x1, x19, #S_MS_BUF
+    add     x2, x20, #LIBP2P_PROTO_BYTES
+    add     x3, sp, #136
     bl      libp2p_equal
-9:  LEAVE   0
+    cbnz    x0, 8f
+    ldr     x0, [sp, #136]
+    b       9f
+8:  mov     x0, #0
+9:  LEAVE   48
 END_FUNCTION libp2p_stream_is_proposal
 
 /* libp2p_stream_find_proto(stream) -> the index of the application protocol the message names, or NONE. */
