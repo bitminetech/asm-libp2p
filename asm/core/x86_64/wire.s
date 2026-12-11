@@ -273,7 +273,7 @@ LOCAL_FUNCTION libp2p_der_get
 2:  mov     %rcx, %r13
     mov     %rbx, %rdi
     mov     $32, %esi
-    call    libp2p_zero
+    ZERO_FULL 40
     mov     $32, %edi
     sub     %r13, %rdi
     add     %rbx, %rdi

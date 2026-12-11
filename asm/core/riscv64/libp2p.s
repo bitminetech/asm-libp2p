@@ -24,6 +24,7 @@
 .include "platform.inc"
 .include "frame.inc"
 .include "copy.inc"
+.include "zero.inc"
 
 /* ---------------------------------------------------------------- Byte helpers */
 
@@ -33,23 +34,33 @@ LOCAL_FUNCTION libp2p_copy
     COPY_BODY
 END_FUNCTION libp2p_copy
 
-/* libp2p_zero(dst, n) -> dst + n. */
+/* Clears the selected subrange of an aligned writable state buffer. */
 LOCAL_FUNCTION libp2p_zero
     UNWIND_END_PROLOGUE
-    andi    t0, a0, 7
-    bnez    t0, 2f
-    li      t1, 8
-1:  bltu    a1, t1, 2f
-    sd      zero, 0(a0)
-    addi    a0, a0, 8
-    addi    a1, a1, -8
+    ld      t0, 0(a0)
+    ld      t1, 8(a0)
+    bltu    t0, t1, 5f
+    sub     t0, t0, t1
+    ld      t2, 16(a0)
+    bltu    t0, t2, 5f
+    add     a1, a1, t1
+    andi    t1, t1, 7
+    bnez    t1, 2f
+    li      t0, 8
+1:  bltu    t2, t0, 2f
+    sd      zero, 0(a1)
+    addi    a1, a1, 8
+    addi    t2, t2, -8
     j       1b
-2:  beqz    a1, 3f
-    sb      zero, 0(a0)
-    addi    a0, a0, 1
-    addi    a1, a1, -1
+2:  beqz    t2, 3f
+    sb      zero, 0(a1)
+    addi    a1, a1, 1
+    addi    t2, t2, -1
     j       2b
-3:  ret
+3:  li      a0, 0
+    ret
+5:  li      a0, 1
+    ret
 END_FUNCTION libp2p_zero
 
 /* libp2p_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. */
@@ -351,7 +362,7 @@ END_FUNCTION libp2p_reseed
  * 0 when the action list has no room. size is a multiple of 8.
  */
 LOCAL_FUNCTION libp2p_action
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     ld      s3, SC_ACTIONS(s10)
@@ -367,11 +378,11 @@ LOCAL_FUNCTION libp2p_action
     sd      t0, LIBP2P_BL_COUNT(s3)
     mv      a0, s4
     mv      a1, s2
-    call    libp2p_zero
+    ZERO_FULL FL
     sd      s2, LIBP2P_ACT_SIZE(s4)
     sd      s1, LIBP2P_ACT_KIND(s4)
     mv      a0, s4
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_action
 
 /* libp2p_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
@@ -547,7 +558,7 @@ END_FUNCTION libp2p_handle
  * set to 1; 0 when every slot is in use.
  */
 LOCAL_FUNCTION libp2p_alloc_slot
-    ENTER   0
+    ENTER   32
     add     t0, s9, a0
     ld      s1, 0(t0)
     add     s1, s9, s1
@@ -563,7 +574,7 @@ LOCAL_FUNCTION libp2p_alloc_slot
 2:  lwu     s4, 0(s1)
     addi    a0, s1, 8
     addi    a1, s3, -8
-    call    libp2p_zero
+    ZERO_RANGE FL, s1, s3
     addiw   s4, s4, 1
     sw      s4, 0(s1)
     li      t0, 1
@@ -571,7 +582,7 @@ LOCAL_FUNCTION libp2p_alloc_slot
     mv      a0, s1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_alloc_slot
 
 .include "wire.s"

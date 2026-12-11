@@ -558,40 +558,61 @@ offset, and count, in that order.
 
 ## Function `libp2p_zero`
 
-Writes n zero bytes.
+Clears one byte subrange of a writable buffer.
 
 ### Signature
 
 ```
-libp2p_zero(dst, n) -> dst + n
+libp2p_zero(job, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n bytes |
-| `n` | input | u64 |
+| `job` | Input | Zero job buffer |
+| `state` | State | Writable buffer with an independently accessible extent |
+
+### Inputs
+
+The zero job has three little-endian unsigned 64-bit fields.
+
+| Offset | Field |
+|---:|---|
+| 0 | Accessible state extent in bytes |
+| 8 | Start offset within state |
+| 16 | Number of bytes to clear |
+
+### Outputs
+
+There are no separate output buffers.
+
+### Requirements
+
+The job and state bases are 8-byte aligned. The job contains 24 readable
+bytes. The state extent is independently established and its range fits the
+address space. The complete writable range is disjoint from the job, code,
+constants and the callee stack. The selected offset may be unaligned.
 
 ### Function does
 
-- Writes zero to each byte.
-
-### Function never
-
-- Writes more than `dst`.
-- Makes an OS call.
+- Returns status 1 with state unchanged if the offset exceeds the extent or
+  the count exceeds the extent minus the offset.
+- Otherwise writes zero to the selected bytes and returns status 0. A
+  zero count leaves state unchanged, including at the end of the extent.
+- Leaves the other bytes of state unchanged.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address, and
+  0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_zero`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns `dst` + `n`, not a status.
-- Argument order: `dst`, `n`.
+- Symbol `libp2p_zero`, local to its object.
+- Uses the core ABI in ARCHITECTURE.md Section 6.
+- Argument order is `job`, `state`.
 
 ## Function `libp2p_equal`
 

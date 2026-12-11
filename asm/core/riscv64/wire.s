@@ -307,7 +307,7 @@ LOCAL_FUNCTION libp2p_der_get
 2:  mv      s4, t3
     mv      a0, s1
     li      a1, 32
-    call    libp2p_zero
+    ZERO_FULL FL
     li      t0, 32
     sub     t0, t0, s4
     add     a0, s1, t0

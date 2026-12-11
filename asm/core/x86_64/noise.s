@@ -470,7 +470,7 @@ LOCAL_FUNCTION libp2p_noise_split
     orq     $CF_TRANSPORT, C_FLAGS(%rbx)
     lea     C_NS_E(%rbx), %rdi              /* forget the ephemeral key */
     mov     $32, %esi
-    call    libp2p_zero
+    ZERO_RANGE 40, %rbx, $C_SIZE
     LEAVE   160
 END_FUNCTION libp2p_noise_split
 

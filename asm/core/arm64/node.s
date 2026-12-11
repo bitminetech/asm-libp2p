@@ -334,7 +334,8 @@ FUNCTION libp2p_init
 2:  ldr     x23, [sp, #(ST_HEAP_OFF - ST_TABLES)]
     add     x0, x20, #8
     sub     x1, x23, #8
-    bl      libp2p_zero
+    ldr     x9, [x20, #ST_SIZE]
+    ZERO_RANGE (96 + IN_FRAME), x20, x9
     mov     x9, #LIBP2P_STATE_VERSION
     str     x9, [x20, #ST_VERSION]
     add     x0, x20, #ST_TABLES

@@ -26,7 +26,7 @@ LOCAL_FUNCTION libp2p_quic_config
     mv      s2, a1
     mv      a0, s2
     li      a1, QUIC_CFG_SIZE
-    call    libp2p_zero
+    ZERO_FULL FL
     li      t0, QUIC_CFG_SIZE
     sd      t0, QUIC_CFG_SIZE_FIELD(s2)
     li      t0, QUIC_VERSION
@@ -813,7 +813,8 @@ LOCAL_FUNCTION libp2p_quic_gather
     COPY_PACKED (FL + 32)
     addi    a0, s6, QUIC_EV_PEER
     li      a1, QUIC_PEER_MAX
-    call    libp2p_zero
+    li      t0, QUIC_EV_DIAL_SIZE
+    ZERO_RANGE (FL + 32), s6, t0
     ld      a2, C_EXP_ID_LEN(s1)
     sd      a2, QUIC_EV_PEER_LEN(s6)
     addi    a0, s6, QUIC_EV_PEER
