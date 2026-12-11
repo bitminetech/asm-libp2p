@@ -14,16 +14,6 @@ def LocalStep : Prop :=
     (program base).evalInst instructions[site.val]! (patchState s peer value) =
       patchState ((program base).evalInst instructions[site.val]! s) peer value
 
-inductive Scheduled (base : Address) :
-    List (List Peer) → List Site → List Event → State → State → Prop where
-  | done (s : State) (last : List Peer) :
-      Scheduled base [last] [] [] s (applyStateWrites s last)
-  | cpu (first : List Peer) {s t final : State} {i : Site} {sites events later} :
-      StepAt base i (applyStateWrites s first) t →
-      Scheduled base later sites events t final →
-      Scheduled base (first :: later) (i :: sites)
-        (((applyStateWrites s first).pc, accessAt (applyStateWrites s first) i) :: events) s final
-
 theorem fetchPatch (base : Address) (s : State) (peer : Address) (value : BitVec 8)
     (away : ∀ j : Fin 4, s.pc + BitVec.ofNat 64 j.val ≠ peer) :
     (program base).fetchMem (patchState s peer value).mem (patchState s peer value).pc =

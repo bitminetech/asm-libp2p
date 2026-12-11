@@ -184,9 +184,9 @@ theorem call_schedule {base : Address} {s : State} (entry : Entry base s)
     (away : ∀ w ∈ slots.flatten, ∀ e ∈ trace base s, Spares w.1 e) :
     ∃ t, Serial base s t ∧
       Scheduled base slots (callSites (descriptor s)) (trace base s)
-        s (applyStateWrites t slots.flatten) ∧ t.pc = s.readReg64 .lr ∧
+        s (applyStateWrites t slots.flatten) ∧ t.pc = s.readReg64 .lr ∧ t.status = s.status ∧
       t.mem = resultMemory s ∧ t.readReg64 .x0 = expectedStatus s := by
-  obtain ⟨t, run, ret, _, mem, status, _⟩ := call entry
-  exact ⟨t, run, Run.schedule evalPatch run slots size away, ret, mem, status⟩
+  obtain ⟨t, run, ret, live, mem, status, _⟩ := call entry
+  exact ⟨t, run, Run.schedule evalPatch run slots size away, ret, live, mem, status⟩
 
 end Libp2p.ByteEquality.ARM64

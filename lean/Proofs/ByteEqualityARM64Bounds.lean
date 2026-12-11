@@ -4,10 +4,6 @@ namespace Libp2p.ByteEquality.ARM64
 
 open Arm64 Discv5.Baseline
 
-def AccessFits (r : Region) (a : DataAccess) : Prop :=
-  ∀ i < a.count, a.address.toNat + i < 2 ^ 64 ∧
-    r.base.toNat ≤ a.address.toNat + i ∧ a.address.toNat + i < r.base.toNat + r.size
-
 private theorem accessFits {r : Region} {off width : Nat} {write : Bool}
     (valid : r.Valid) (bound : off + width ≤ r.size) :
     AccessFits r ⟨r.base + BitVec.ofNat 64 off, width, write⟩ := by
@@ -44,10 +40,6 @@ private theorem repeat_access {base left right : Address} {i n : Nat} {event : E
       · exact ⟨i, Nat.le_refl _, by omega, Or.inr rfl⟩
     · obtain ⟨k, lo, hi, a⟩ := ih later
       exact ⟨k, by omega, by omega, a⟩
-
-def InBounds (s : State) (a : DataAccess) : Prop :=
-  if a.write then AccessFits (resultRegion s) a
-  else AccessFits (jobRegion s) a ∨ AccessFits (leftRegion s) a ∨ AccessFits (rightRegion s) a
 
 theorem trace_bounds {base : Address} {s : State} (entry : Entry base s)
     {event : Event} {access : DataAccess} (found : event ∈ trace base s)
