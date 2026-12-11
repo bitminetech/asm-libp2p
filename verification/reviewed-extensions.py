@@ -173,6 +173,13 @@ REGISTRATIONS = (
          "tests/verify/conn_live_linked_image.py", "verification/conn-live/ExportImage.lean",
          "verification/conn-live/check.py"), (),
     ),
+    (
+        "Peer", "6141eccdacf9237180aa0581804c0453cc2c0679",
+        "ce88657b32f510d3e356026f76d4a1788280050c", "Stream",
+        ("tests/runner/peer-lookup-linux.sh", "tests/runner/peer-lookup.c",
+         "verification/peer/ExportImage.lean", "verification/peer/check.py",
+         "verification/peer/check-linked.py"), (),
+    ),
 )
 
 
@@ -189,7 +196,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("WakeAt", "Room", "ByteEquality", "Zero") and (
+        if leaf in ("Slot", "PeerIdx", "TopicIdx", "Zero") and (
+                repo / "lean/Reference/Peer.lean").is_file():
+            # Pin the new direct Slot caller and moved partial-send/score edges.
+            # Zero admits the exact Peer sources only outside its import closures.
+            relocated = {
+                "Slot": "tests/verify/slot_linked_image.py",
+                "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+                "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+                "Zero": "verification/zero/check.py",
+            }[leaf]
+            archive = ("f6b5cd768050f467ca0af7395e9c3f650e9d99b0" if leaf == "Zero"
+                       else "ce88657b32f510d3e356026f76d4a1788280050c")
+            unchanged(repo, archive, revision, [relocated])
+        elif leaf in ("WakeAt", "Room", "ByteEquality", "Zero") and (
                 repo / "lean/Reference/ConnLive.lean").is_file():
             # ConnLive moves only the drain edges and adds a disjoint proof closure.
             relocated = {
