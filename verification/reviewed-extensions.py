@@ -145,6 +145,13 @@ REGISTRATIONS = (
          "tests/verify/params_linked_image.py", "verification/params/ExportImage.lean",
          "verification/params/check.py"), (),
     ),
+    (
+        "Stream", "9e1a7853df6436bea6afc88390363b7c96e96d83",
+        "7b537cf1fa4b20216edd40718b3a0ea56ebf777c", "Conn",
+        ("tests/runner/stream-lookup-linux.sh", "tests/runner/stream-lookup.c",
+         "verification/stream/ExportImage.lean", "verification/stream/check.py",
+         "verification/stream/check-linked.py"), (),
+    ),
 )
 
 
@@ -161,7 +168,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf == "Zero" and (repo / "lean/Reference/Params.lean").is_file():
+        if leaf in ("Slot", "StreamConn", "Zero") and (repo / "lean/Reference/Stream.lean").is_file():
+            # Stream delegates to Slot and moves the later StreamConn call in
+            # q_opened. Zero pins Stream's exact sources outside its closure.
+            relocated = {"Slot": "tests/verify/slot_linked_image.py",
+                         "StreamConn": "tests/verify/stream_conn_linked_image.py",
+                         "Zero": "verification/zero/check.py"}[leaf]
+            unchanged(repo, "d1dcf0ca12faecdbcc67b7cfe5cf4f4b69d40758", revision, [relocated])
+        elif leaf == "Zero" and (repo / "lean/Reference/Params.lean").is_file():
             relocated = "verification/zero/check.py"
             unchanged(repo, "c8e24cdab86ef1e4bd126b3bd7ed4382cc4188c3", revision, [relocated])
         elif leaf == "PeerTopicAt" and (repo / "lean/Reference/Params.lean").is_file():
