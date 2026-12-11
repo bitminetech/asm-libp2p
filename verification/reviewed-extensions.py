@@ -228,6 +228,13 @@ REGISTRATIONS = (
          "tests/verify/peer_other_linked_image.py", "verification/peer-other/ExportImage.lean",
          "verification/peer-other/check.py"), (),
     ),
+    (
+        "ListOutbound", "5101e9fe51b07d4fb7995ad6cc3147d61a796714",
+        "75cd4ec6917a14f7202df0fa475d23af4199ab72", "PeerAt",
+        ("tests/runner/list-outbound-vectors.sh", "tests/verify/list_outbound_linked_image.py",
+         "verification/list-outbound/ExportImage.lean", "verification/list-outbound/check.py",
+         "verification/list-outbound/check-vectors-linux.sh", "verification/list-outbound/vectors.c"), (),
+    ),
 )
 
 
@@ -247,7 +254,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if leaf in ("Handle", "Peer", "Zero", "ByteEquality", "NoiseNonce", "ByteComparison") and (
+        if leaf in ("Zero", "ByteEquality") and (repo / "lean/Reference/ListOutbound.lean").is_file():
+            relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
+            unchanged(repo, "c5fd080446e631899663c8802f9978e3ea650dea", revision, [relocated])
+        elif leaf in ("Handle", "Peer", "Zero", "ByteEquality", "NoiseNonce", "ByteComparison") and (
                 repo / "lean/Reference/PeerOther.lean").is_file():
             affected = {
                 "Handle": "tests/verify/handle_linked_image.py",
@@ -482,7 +492,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            unchanged(repo, "fd8cf8b55cc1e35a7856aa3777299ae330055edb", revision, [guard])
+            guard_pin = ("c5fd080446e631899663c8802f9978e3ea650dea"
+                         if (repo / "lean/Reference/ListOutbound.lean").is_file()
+                         else "fd8cf8b55cc1e35a7856aa3777299ae330055edb")
+            unchanged(repo, guard_pin, revision, [guard])
             paths.append(guard)
         if predecessor is None:
             # This reference uses its pinned compatibility setup in the dedicated checker.
