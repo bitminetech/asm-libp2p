@@ -173,4 +173,128 @@ theorem setup_data {base : Address} {s : State}
     rw [secondData]
     cases valid j <;> rfl
 
+theorem finishBytes_data {base : Address} {s : State} (image : ImageLoaded base s.mem)
+    (live : s.status = .Running) (entry : s.pc = pcAt base 17)
+    (allowed : CanStore false base (s.readReg64 .x1) s.mem (s.readReg64 .x4).toNat) :
+    data (events base (loopTrace false (s.readReg64 .x4).toNat) s) =
+      writes false (s.readReg64 .x1) (s.readReg64 .x4).toNat := by
+  let n := (s.readReg64 .x4).toNat
+  have enough : width false * n ≤ n := by simp [width]
+  obtain ⟨u, steps, _, _, _, _, _, _, _⟩ := repeatPass (wide := false) n image live entry enough allowed
+  change data (events base ((List.replicate n (iteration false)).flatten ++ [17, 22, 23]) s) = _
+  rw [events_append steps, data_append, repeat_data (wide := false) n image live entry enough allowed]
+  change writes false (s.readReg64 .x1) n ++ [] = _
+  exact List.append_nil _
+
+theorem finishWords_data {base : Address} {s : State}
+    (image : ImageLoaded base s.mem) (live : s.status = .Running) (entry : s.pc = pcAt base 11)
+    (allowed : CanStore true base (s.readReg64 .x1) s.mem ((s.readReg64 .x4).toNat / 8))
+    (tail : let n := (s.readReg64 .x4).toNat
+      let words := n / 8
+      CanStore false base (s.readReg64 .x1 + BitVec.ofNat 64 (8 * words))
+        (storeMany true words s.mem (s.readReg64 .x1)) (n - words * 8)) :
+    let n := (s.readReg64 .x4).toNat
+    let words := n / 8
+    data (events base (loopTrace true n) s) =
+      writes true (s.readReg64 .x1) words ++
+        writes false (s.readReg64 .x1 + BitVec.ofNat 64 (8 * words)) (n - words * 8) := by
+  let n := (s.readReg64 .x4).toNat
+  let words := n / 8
+  have enough : width true * words ≤ n := by simp [width, words]; omega
+  obtain ⟨u, steps, atLoop, memory, loaded, running, _, address, count⟩ :=
+    repeatPass (wide := true) words image live entry enough allowed
+  have short : (u.readReg64 .x4).toNat < 8 := by
+    rw [count]
+    change n - 8 * (n / 8) < 8
+    omega
+  let v := (u.setPState (Libp2p.VarintLength.ARM64.compareFlags (u.readReg64 .x4) 8)).setPC
+    (pcAt base 17)
+  have exit : Run base [11, 12] u v := wordExit loaded (running.trans live) atLoop short
+  have left : (v.readReg64 .x4).toNat = n - words * 8 := by
+    change (u.readReg64 .x4).toNat = _
+    rw [count]
+    change n - 8 * words = n - words * 8
+    rw [Nat.mul_comm 8]
+  have pointer : v.readReg64 .x1 = s.readReg64 .x1 + BitVec.ofNat 64 (8 * words) := address
+  have permitted : CanStore false base (v.readReg64 .x1) v.mem (v.readReg64 .x4).toNat := by
+    change CanStore false base (v.readReg64 .x1) u.mem (v.readReg64 .x4).toNat
+    rwa [pointer, memory, left]
+  have bytes := finishBytes_data (s := v) loaded (running.trans live) rfl permitted
+  rw [left, pointer] at bytes
+  change data (events base ((List.replicate (n - words * 8) (iteration false)).flatten ++ [17, 22, 23]) v) = _ at bytes
+  simp only [loopTrace, if_true, List.append_assoc]
+  change data (events base ((List.replicate words (iteration true)).flatten ++ ([11, 12] ++
+    ((List.replicate (n - words * 8) (iteration false)).flatten ++ [17, 22, 23]))) s) = _
+  rw [events_append steps, data_append, events_append exit, data_append,
+    repeat_data (wide := true) words image live entry enough allowed, bytes]
+  rfl
+
+def callData (job start : Address) (j : WordJob) : List DataAccess :=
+  [⟨job, 8, false⟩, ⟨job + 8#64, 8, false⟩] ++
+    (if j.extent.toNat < j.offset.toNat then [] else [⟨job + 16#64, 8, false⟩]) ++
+    (if valid j then
+      let words := if (j.offset &&& 7#64) = 0#64 then j.count.toNat / 8 else 0
+      writes true start words ++
+        writes false (start + BitVec.ofNat 64 (8 * words)) (j.count.toNat - words * 8)
+    else [])
+
+theorem call_data {base : Address} {s : State} (image : ImageLoaded base s.mem)
+    (live : s.status = .Running) (entry : s.pc = pcAt base 0) (job : readable s)
+    (state : valid (descriptor s) = true → writable base s) :
+    data (events base (callTrace (descriptor s)) s) =
+      callData (s.readReg64 .x0) (s.readReg64 .x1 + (descriptor s).offset) (descriptor s) := by
+  let j := descriptor s
+  let start := s.readReg64 .x1 + j.offset
+  obtain ⟨u, front, memory, status, _, choice⟩ := prepare image live entry job
+  have resident : ImageLoaded base u.mem := by rwa [memory]
+  have running := status.trans live
+  unfold callTrace
+  rw [events_append front, data_append, setup_data image live entry job]
+  simp only [callData, List.append_assoc, List.append_cancel_left_eq]
+  change data (events base (if valid j then loopTrace (decide (j.offset &&& 7#64 = 0#64)) j.count.toNat
+    else [24, 25]) u) = _
+  by_cases good : valid j = true
+  · have allowed := state good
+    change ∀ off len, off + len ≤ j.count.toNat → s.mem.canWrite (start + BitVec.ofNat 64 off) len = true ∧ Separated base (start + BitVec.ofNat 64 off) len at allowed
+    simp only [show descriptor s = j by rfl, good, if_true] at choice ⊢
+    obtain ⟨pc, address, count⟩ := choice
+    change u.readReg64 .x1 = start at address
+    by_cases aligned : (j.offset &&& 7#64) = 0#64
+    · have atWords : u.pc = pcAt base 11 := by simpa [aligned, loopSite] using pc
+      have words : CanStore true base (u.readReg64 .x1) u.mem ((u.readReg64 .x4).toNat / 8) := by
+        intro i hi
+        rw [count] at hi
+        dsimp only
+        rw [address, memory]
+        have bounded : 8 * i + 8 ≤ j.count.toNat := by omega
+        exact allowed (8 * i) 8 bounded
+      have tail : CanStore false base
+          (u.readReg64 .x1 + BitVec.ofNat 64 (8 * ((u.readReg64 .x4).toNat / 8)))
+          (storeMany true ((u.readReg64 .x4).toNat / 8) u.mem (u.readReg64 .x1))
+          ((u.readReg64 .x4).toNat - (u.readReg64 .x4).toNat / 8 * 8) := by
+        intro i hi
+        rw [count] at hi
+        dsimp only
+        rw [count, address, BitVec.add_assoc, ← BitVec.ofNat_add, storeMany_rights, memory]
+        have bounded : 8 * (j.count.toNat / 8) + i + 1 ≤ j.count.toNat := by omega
+        simpa only [width, Bool.false_eq_true, if_false, Nat.one_mul] using
+          allowed (8 * (j.count.toNat / 8) + i) 1 bounded
+      have exactData := finishWords_data resident running atWords words tail
+      dsimp only at exactData
+      rw [count, address] at exactData
+      simpa only [aligned, decide_true, if_true] using exactData
+    · have atBytes : u.pc = pcAt base 17 := by simpa [aligned, loopSite] using pc
+      have bytes : CanStore false base (u.readReg64 .x1) u.mem (u.readReg64 .x4).toNat := by
+        intro i hi
+        rw [count] at hi
+        dsimp only
+        rw [address, memory]
+        have bounded : i + 1 ≤ j.count.toNat := by omega
+        simpa only [width, Bool.false_eq_true, if_false, Nat.one_mul] using allowed i 1 bounded
+      have exactData := finishBytes_data resident running atBytes bytes
+      rw [count, address] at exactData
+      simpa [aligned, writes, start] using exactData
+  · simp only [show descriptor s = j by rfl, good]
+    rfl
+
 end Libp2p.Zero.ARM64
