@@ -75,6 +75,13 @@ REGISTRATIONS = (
          "tests/verify/stream_index_linked_image.py", "verification/stream-index/ExportImage.lean",
          "verification/stream-index/check.py"), (),
     ),
+    (
+        "TopicIdx", "76c028f6b46441f40b67a24ce092ee90fd0fd83a",
+        "7676c217419fd9a49c8ce78e25ffc414245cec6c", "TopicAt",
+        ("tests/runner/topic-idx-vectors.sh", "tests/runner/topic-idx.c",
+         "tests/verify/topic_idx_linked_image.py", "verification/topic-idx/ExportImage.lean",
+         "verification/topic-idx/check.py"), (),
+    ),
 )
 
 
@@ -91,7 +98,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("PeerAt", "StreamAt") and (repo / "lean/Reference/StreamIndex.lean").is_file():
+        if leaf in ("Handle", "PeerAt") and (repo / "lean/Reference/TopicIdx.lean").is_file():
+            # TopicIdx appends two words to shared caller frames. Verify the
+            # reviewed allocation and edge values with the existing checks.
+            relocated = ("tests/verify/handle_linked_image.py" if leaf == "Handle"
+                         else "tests/verify/peer_at_linked_image.py")
+            unchanged(repo, "398505a571c056fa6605daa05e7934614c484c40", revision, [relocated])
+        elif leaf in ("PeerAt", "StreamAt") and (repo / "lean/Reference/StreamIndex.lean").is_file():
             # StreamIndex shifts exact relative edges in three prior callers.
             # Their linked frame checks and all semantic sources stay pinned.
             relocated = ("tests/verify/peer_at_linked_image.py" if leaf == "PeerAt"
