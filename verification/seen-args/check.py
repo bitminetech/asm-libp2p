@@ -45,7 +45,7 @@ PRIOR = (
     ("29a0a8436bb6aff8ead1a75a1deab82289668084", "e8f7c9d4e8f257b7967ed0b34cf3f848180bf584", None, 77),
     ("78489722653b02877421106ab74ab05f747528e2", "979292e521277b9a67961a2081fd2f0e26e3c904", "SeenArgsKeep", 15),
 )
-FORBIDDEN = ("SeenArgs", "BackoffSecs", "QRoom", "ListScore", "ListOutbound", "PeerOther")
+FORBIDDEN = ("McArgs", "SeenArgs", "BackoffSecs", "QRoom", "ListScore", "ListOutbound", "PeerOther")
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
 
@@ -55,7 +55,7 @@ def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
   let roots := args.toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
-  let forbidden := ["Proofs.SeenArgs", "Proofs.BackoffSecs", "Proofs.QRoom",
+  let forbidden := ["Proofs.McArgs", "Proofs.SeenArgs", "Proofs.BackoffSecs", "Proofs.QRoom",
     "Proofs.ListScore", "Proofs.ListOutbound", "Proofs.PeerOther"]
   for module in env.header.moduleNames do
     if forbidden.any (fun provider => module.toString.startsWith provider) then
@@ -99,6 +99,7 @@ def validate(args):
              args.commit, "--", *paths])
         earlier.update(paths)
     excluded = [f":(exclude){path}" for path in (*providers, *sorted(earlier))]
+    excluded.extend(SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit))
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
          args.commit, "--", ".", *excluded])
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
