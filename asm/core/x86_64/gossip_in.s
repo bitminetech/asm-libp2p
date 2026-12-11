@@ -20,7 +20,7 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     mov     %rdi, %rbx
     movq    $0, P_DW_HEAD(%rbx)
     movq    $0, P_DW_COUNT(%rbx)
-    call    libp2p_peer_idx
+    PEER_IDX 32
     mov     %rax, %rdi
     call    libp2p_dw_ring
     mov     %rax, %rdi
@@ -53,7 +53,7 @@ END_FUNCTION libp2p_gossip_peer_up
 LOCAL_FUNCTION libp2p_gossip_peer_down
     ENTER   32
     mov     %rdi, %rbx
-    call    libp2p_peer_idx
+    PEER_IDX 32
     mov     %rax, %rbp
     mov     %rax, %rdi
     call    libp2p_promise_drop_peer
@@ -2165,7 +2165,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     testq   $PF_PARTIAL, P_FLAGS(%rbp)
     jz      9f
     mov     %rbp, %rdi
-    call    libp2p_peer_idx
+    PEER_IDX 32
     mov     %rax, %r13
     xor     %r12d, %r12d
     cmpq    $0, LIBP2P_EV_PSEND_MSG_LEN(%rbx)
@@ -2206,7 +2206,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     test    %rax, %rax
     jz      9f
     mov     %rax, %rdi
-    call    libp2p_peer_idx
+    PEER_IDX 32
     mov     %rax, %rbp
     lea     LIBP2P_EV_PSCORE_TOPIC(%rbx), %rdi
     mov     LIBP2P_EV_PSCORE_TOPIC_LEN(%rbx), %rsi

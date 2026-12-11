@@ -63,8 +63,8 @@ CALLERS = {
         "libp2p_on_unsubscribe": (56, 32, "4883ec38", (90,)),
         "libp2p_on_publish": (248, 64, "4881ecf8000000", (99,)),
         "libp2p_on_partial_peers": (280, 96, "4881ec18010000", (82,)),
-        "libp2p_on_partial_send": (56, 32, "4883ec38", (121,)),
-        "libp2p_on_partial_score": (56, 32, "4883ec38", (84,)),
+        "libp2p_on_partial_send": (56, 32, "4883ec38", (155,)),
+        "libp2p_on_partial_score": (56, 32, "4883ec38", (110,)),
     },
     "arm64": {
         "libp2p_rpc_sub": (112, 96, "a9b97bfd", (236, 360)),
@@ -76,8 +76,8 @@ CALLERS = {
         "libp2p_on_unsubscribe": (112, 96, "a9b97bfd", (92,)),
         "libp2p_on_publish": (304, 128, "a9ad7bfd", (92,)),
         "libp2p_on_partial_peers": (336, 160, "a9ab7bfd", (80,)),
-        "libp2p_on_partial_send": (112, 96, "a9b97bfd", (124,)),
-        "libp2p_on_partial_score": (112, 96, "a9b97bfd", (88,)),
+        "libp2p_on_partial_send": (112, 96, "a9b97bfd", (148,)),
+        "libp2p_on_partial_score": (112, 96, "a9b97bfd", (112,)),
     },
     "riscv64": {
         "libp2p_rpc_sub": (128, 112, "7119", (162, 254)),
@@ -89,8 +89,8 @@ CALLERS = {
         "libp2p_on_unsubscribe": (128, 112, "7119", (72,)),
         "libp2p_on_publish": (320, 144, "7129", (74,)),
         "libp2p_on_partial_peers": (352, 176, "710d", (62,)),
-        "libp2p_on_partial_send": (128, 112, "7119", (100,)),
-        "libp2p_on_partial_score": (128, 112, "7119", (68,)),
+        "libp2p_on_partial_send": (128, 112, "7119", (114,)),
+        "libp2p_on_partial_score": (128, 112, "7119", (82,)),
     },
 }
 

@@ -49,12 +49,12 @@ END_FUNCTION libp2p_params
  * s7 entry. ft0 total, ft1 topic score; the total at sp + FL across calls.
  */
 LOCAL_FUNCTION libp2p_score
-    ENTER   16
+    ENTER   32
     mv      s1, a0
     fmv.d.x ft0, zero
     CFG     t0, LIBP2P_CFG_SCORING
     beqz    t0, 90f
-    call    libp2p_peer_idx
+    PEER_IDX (FL + 16)
     mv      s2, a0
     ld      s5, SC_NOW(s10)
     li      s3, 0
@@ -144,7 +144,7 @@ LOCAL_FUNCTION libp2p_score
     fmul.d  fa7, fa0, fa1
     fadd.d  ft0, ft0, fa7
 90: fmv.d   fa0, ft0
-    LEAVE   16
+    LEAVE   32
 END_FUNCTION libp2p_score
 
 /* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. */

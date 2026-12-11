@@ -51,7 +51,7 @@ FRAMES = {
 # Per owner: allocated frame, TopicAt index slot, allocation encoding, and resolved call sites.
 CALLERS = {
     "x86_64": {
-        "libp2p_gossip_peer_down": (72, 32, "4883ec48", ((83, 0),)),
+        "libp2p_gossip_peer_down": (72, 32, "4883ec48", ((109, 0),)),
         "libp2p_prune_to": (72, 32, "4883ec48", ((155, 0),)),
         "libp2p_ctl_iwant": (72, 32, "4883ec48", ((242, 0),)),
         "libp2p_mesh_add": (72, 32, "4883ec48", ((68, 0),)),
@@ -65,7 +65,7 @@ CALLERS = {
         "libp2p_emit_gossip": (264, 64, "4881ec08010000", ((48, 1),)),
     },
     "arm64": {
-        "libp2p_gossip_peer_down": (128, 96, "a9b87bfd", ((84, 0),)),
+        "libp2p_gossip_peer_down": (128, 96, "a9b87bfd", ((108, 0),)),
         "libp2p_prune_to": (128, 96, "a9b87bfd", ((148, 0),)),
         "libp2p_ctl_iwant": (128, 96, "a9b87bfd", ((220, 0),)),
         "libp2p_mesh_add": (128, 96, "a9b87bfd", ((84, 0),)),
@@ -79,7 +79,7 @@ CALLERS = {
         "libp2p_emit_gossip": (320, 128, "a9ac7bfd", ((52, 1),)),
     },
     "riscv64": {
-        "libp2p_gossip_peer_down": (144, 112, "7175", ((62, 0),)),
+        "libp2p_gossip_peer_down": (144, 112, "7175", ((76, 0),)),
         "libp2p_prune_to": (144, 112, "7175", ((102, 0),)),
         "libp2p_ctl_iwant": (144, 112, "7175", ((154, 0),)),
         "libp2p_mesh_add": (144, 112, "7175", ((68, 0),)),

@@ -33,12 +33,12 @@ END_FUNCTION libp2p_params
  * d16 total, d17 topic score.
  */
 LOCAL_FUNCTION libp2p_score
-    ENTER   16
+    ENTER   32
     mov     x19, x0
     fmov    d16, xzr
     CFG     x9, LIBP2P_CFG_SCORING
     cbz     x9, 90f
-    bl      libp2p_peer_idx
+    PEER_IDX 112
     mov     x20, x0
     ldr     x23, [x28, #SC_NOW]
     mov     x21, #0
@@ -130,7 +130,7 @@ LOCAL_FUNCTION libp2p_score
     fmul    d7, d0, d1
     fadd    d16, d16, d7
 90: fmov    d0, d16
-    LEAVE   16
+    LEAVE   32
 END_FUNCTION libp2p_score
 
 /* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. */
