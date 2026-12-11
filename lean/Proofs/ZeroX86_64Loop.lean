@@ -1,13 +1,10 @@
+import Models.ZeroX86_64Contract
 import Proofs.ZeroX86_64Guards
 import Proofs.CopyX86_64Trace
 
 namespace Libp2p.Zero.X86_64
 
 open X86
-
-def Separated (base address : Val) (size : Nat) : Prop :=
-  ∀ i < image.length, ∀ j < size,
-    base + BitVec.ofNat 64 i ≠ address + BitVec.ofNat 64 j
 
 set_option maxHeartbeats 650000 in
 theorem retainImageWord {base address : Val} {memory : Mem} (value : Val)

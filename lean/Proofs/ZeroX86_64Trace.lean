@@ -94,4 +94,39 @@ theorem repeatData {wide : Bool} {base : Val} {s t : Cpu} (n : Nat)
     simp only [Function.comp_apply, Nat.mul_succ, BitVec.add_assoc, ← BitVec.ofNat_add,
       Nat.add_comm (width wide)]
 
+private theorem observationMatch (s t : Cpu) (i : Instr) (pc : s.rip = t.rip)
+    (same : (Observation.data (observe s i)) = (Observation.data (observe t i))) : observe s i = observe t i := by
+  unfold Libp2p.VarintPut.X86_64.observe at same ⊢
+  split at same <;> simp [Observation.data] at same <;> simp_all
+
+private theorem observationCount (s t : Cpu) (i : Instr) :
+    (Observation.data (observe s i)).length = (Observation.data (observe t i)).length := by
+  unfold Libp2p.VarintPut.X86_64.observe
+  split <;> simp [Observation.data]
+
+theorem Run.public {base : Val} {sites : List Site} {s t a b : Cpu}
+    (first : Run base sites s a) (second : Run base sites t b)
+    (same : dataLog sites s = dataLog sites t) :
+    logEvents sites s = logEvents sites t := by
+  induction first generalizing t b with
+  | refl => rfl
+  | @next i s u a rest head tail ih =>
+    cases second with
+    | next head' tail' =>
+      cases head with
+      | exec pc _ _ =>
+        cases head' with
+        | exec pc' _ _ =>
+          simp only [dataLog, logEvents, List.flatMap_cons] at same
+          let inst := instructions[i.val]!
+          have count := observationCount s t inst
+          have reads : (Observation.data (observe s inst)) = (Observation.data (observe t inst)) :=
+            (List.append_inj same count).1
+          have restData : dataLog rest (step inst s) = dataLog rest (step inst t) :=
+            (List.append_inj same count).2
+
+          change observe s inst :: logEvents rest (step inst s) =
+            observe t inst :: logEvents rest (step inst t)
+          rw [observationMatch s t inst (pc.trans pc'.symm) reads, ih tail' restData]
+
 end Libp2p.Zero.X86_64

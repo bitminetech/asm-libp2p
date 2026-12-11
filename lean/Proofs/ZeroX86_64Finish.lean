@@ -5,18 +5,6 @@ namespace Libp2p.Zero.X86_64
 
 open X86
 
-def loopSites (wide : Bool) (count : Nat) : List Site :=
-  let words := if wide then count / 8 else 0
-  (List.replicate words (iteration true)).flatten ++
-    (if wide then [12, 13] else []) ++
-    (List.replicate (count - words * 8) (iteration false)).flatten ++ [18, 19]
-
-def loopData (wide : Bool) (count : Nat) (dst : Val) : List Access :=
-  let words := if wide then count / 8 else 0
-  ((List.range words).map fun i => (true, dst + BitVec.ofNat 64 (8 * i), 8)) ++
-    ((List.range (count - words * 8)).map fun i =>
-      (true, (dst + BitVec.ofNat 64 (8 * words)) + BitVec.ofNat 64 i, 1))
-
 theorem finishBytes {base : Val} {s : Cpu} (image : ImageLoaded base s.mem)
     (live : s.ms = none) (entry : s.rip = sitePC base 18) (zero : s.regs.rax = 0#64)
     (all : ∀ i, canonical (sitePC base i) = true)

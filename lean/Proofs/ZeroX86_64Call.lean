@@ -39,27 +39,6 @@ theorem finishPayload (wide : Bool) {base : Val} {s : Cpu}
       exact separate k code _ (by omega)
     exact finishWords image live entry zero all permitted tail
 
-def readySites (j : WordJob) : List Site :=
-  [8, 9, 10, 11] ++ loopSites (decide (j.offset &&& 7#64 = 0#64)) j.count.toNat ++ [24]
-
-def callSites (j : WordJob) : List Site :=
-  validationSites j ++ (if valid j then readySites j else [25, 26])
-
-def returnAddress (s : Cpu) : Val := s.mem.readSize .q s.regs.rsp
-
-def destination (s : Cpu) : Val := s.regs.rsi + (descriptor s).offset
-
-def outputMemory (s : Cpu) : Mem :=
-  let j := descriptor s
-  if valid j then payload s.mem (destination s) j.count.toNat
-    (if j.offset &&& 7#64 = 0#64 then j.count.toNat / 8 else 0)
-  else s.mem
-
-def callData (j : WordJob) (job dst stack : Val) : List Access :=
-  validationData j job ++
-    (if valid j then loopData (decide (j.offset &&& 7#64 = 0#64)) j.count.toNat dst else []) ++
-    [(false, stack, 8)]
-
 theorem call {base : Val} {s : Cpu} (image : ImageLoaded base s.mem) (live : s.ms = none)
     (entry : s.rip = sitePC base 0) (all : ∀ i, canonical (sitePC base i) = true)
     (returnCanonical : canonical (returnAddress s) = true)

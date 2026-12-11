@@ -4,25 +4,6 @@ namespace Libp2p.Zero.X86_64
 
 open X86
 
-def width (wide : Bool) : Nat := if wide then 8 else 1
-
-def loopSite (wide : Bool) : Site := if wide then 12 else 18
-
-def exitTarget (wide : Bool) : Site := if wide then 18 else 24
-
-def iteration (wide : Bool) : List Site :=
-  if wide then [12, 13, 14, 15, 16, 17] else [18, 19, 20, 21, 22, 23]
-
-def storeZero (wide : Bool) (m : Mem) (dst : Val) : Mem :=
-  if wide then m.writeSize .q dst 0#64 else m.write dst 0#8
-
-def storeMany (wide : Bool) : Nat → Mem → Val → Mem
-  | 0, m, _ => m
-  | n + 1, m, dst => storeMany wide n (storeZero wide m dst) (dst + BitVec.ofNat 64 (width wide))
-
-def CanStore (wide : Bool) (base dst : Val) (n : Nat) : Prop :=
-  ∀ i, i < n → Separated base (dst + BitVec.ofNat 64 (width wide * i)) (width wide)
-
 theorem pass {wide : Bool} {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none)
     (entry : s.rip = sitePC base (loopSite wide)) (enough : width wide ≤ s.regs.r8.toNat)

@@ -4,17 +4,6 @@ namespace Libp2p.Zero.X86_64
 
 open X86
 
-def descriptor (s : Cpu) : WordJob :=
-  ⟨s.mem.readSize .q s.regs.rdi, s.mem.readSize .q (s.regs.rdi + 8#64),
-    s.mem.readSize .q (s.regs.rdi + 16#64)⟩
-
-def validationSites (j : WordJob) : List Site :=
-  [0, 1, 2, 3] ++ if j.extent.toNat < j.offset.toNat then [] else [4, 5, 6, 7]
-
-def validationData (j : WordJob) (p : Val) : List Access :=
-  [(false, p, 8), (false, p + 8#64, 8)] ++
-    if j.extent.toNat < j.offset.toNat then [] else [(false, p + 16#64, 8)]
-
 private theorem operand_reg (s : Cpu) (reg : GPR) :
     operandValue s (.reg reg) = s.regs.get reg := by
   simp only [operandValue, Cpu.readOperand, Cpu.getReg, Value.trunc, Size.mask]

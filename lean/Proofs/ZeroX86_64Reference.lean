@@ -6,9 +6,6 @@ namespace Libp2p.Zero.X86_64
 
 open X86
 
-def Shadow (m : Mem) (plain : Zero.Memory) : Prop :=
-  ∀ a, a < 2^64 → UInt8.ofBitVec (m.read (BitVec.ofNat 64 a)) = plain a
-
 private theorem read_written_byte (m : Mem) (base value : Val) (n i : Nat)
     (hi : i < n) (small : n ≤ 8) :
     (m.writeN base value n).read (base + BitVec.ofNat 64 i) = (value >>> (8 * i)).setWidth 8 := by

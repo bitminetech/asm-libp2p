@@ -30,10 +30,6 @@ theorem passesFrame (wide : Bool) (n : Nat) (m : Mem) (dst addr : Val)
     intro i hi
     exact apart _ (by change width * (n + 1) > i; rw [Nat.mul_succ]; omega)
 
-def payload (m : Mem) (dst : Val) (n words : Nat) : Mem :=
-  storeMany false (n - words * 8) (storeMany true words m dst)
-    (dst + BitVec.ofNat 64 (8 * words))
-
 theorem payloadFrame (m : Mem) (dst addr : Val) (n words : Nat) (bound : words * 8 ≤ n)
     (apart : ∀ i < n, addr ≠ dst + BitVec.ofNat 64 i) :
     (payload m dst n words).read addr = m.read addr := by
