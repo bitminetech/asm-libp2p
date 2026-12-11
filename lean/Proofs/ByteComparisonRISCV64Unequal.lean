@@ -28,7 +28,7 @@ private theorem guardDecision {d : Descriptor} :
   rw [mismatch_guard]
   simp only [sideBad, not_or, and_assoc]
 
-private theorem outPreserved {p : Placement} {writes regions : List Region} {s t u : Machine}
+private theorem outPreserved {p : Placement} {writes : List Region} {s t u : Machine}
     (before : Frame p writes s t) (after : Frame p writes s u) :
     u.regs.get? .x13 = t.regs.get? .x13 :=
   (after.stable.registers .x13 rfl).trans (before.stable.registers .x13 rfl).symm
