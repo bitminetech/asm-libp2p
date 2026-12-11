@@ -1,4 +1,5 @@
 import Proofs.ZeroX86_64Exit
+import Proofs.ZeroX86_64Trace
 
 namespace Libp2p.Zero.X86_64
 
@@ -10,11 +11,18 @@ def loopSites (wide : Bool) (count : Nat) : List Site :=
     (if wide then [12, 13] else []) ++
     (List.replicate (count - words * 8) (iteration false)).flatten ++ [18, 19]
 
+def loopData (wide : Bool) (count : Nat) (dst : Val) : List Access :=
+  let words := if wide then count / 8 else 0
+  ((List.range words).map fun i => (true, dst + BitVec.ofNat 64 (8 * i), 8)) ++
+    ((List.range (count - words * 8)).map fun i =>
+      (true, (dst + BitVec.ofNat 64 (8 * words)) + BitVec.ofNat 64 i, 1))
+
 theorem finishBytes {base : Val} {s : Cpu} (image : ImageLoaded base s.mem)
     (live : s.ms = none) (entry : s.rip = sitePC base 18) (zero : s.regs.rax = 0#64)
     (all : ∀ i, canonical (sitePC base i) = true)
     (allowed : CanStore false base s.regs.rsi s.regs.r8.toNat) :
-    ∃ t, Run base (loopSites false s.regs.r8.toNat) s t ∧ t.rip = sitePC base 24 ∧
+    ∃ t, Run base (loopSites false s.regs.r8.toNat) s t ∧
+      dataLog (loopSites false s.regs.r8.toNat) s = loopData false s.regs.r8.toNat s.regs.rsi ∧ t.rip = sitePC base 24 ∧
       t.ms = none ∧ t.mem = storeMany false s.regs.r8.toNat s.mem s.regs.rsi ∧
       ImageLoaded base t.mem ∧ t.regs.rsp = s.regs.rsp ∧ t.regs.rax = 0#64 := by
   let n := s.regs.r8.toNat
@@ -26,7 +34,12 @@ theorem finishBytes {base : Val} {s : Cpu} (image : ImageLoaded base s.mem)
     simp [width, n, BitVec.ofNat_toNat]
   obtain ⟨stop, pc, afterRegs, afterMem, intact⟩ := byteBranch loaded running atLoop (all 24)
   simp only [empty, if_true] at pc
-  refine ⟨_, passes.trans stop, pc, intact, afterMem.trans memory, afterMem ▸ loaded, ?_, ?_⟩
+  refine ⟨_, passes.trans stop, ?_, pc, intact, afterMem.trans memory, afterMem ▸ loaded, ?_, ?_⟩
+  · change dataLog ((List.replicate n (iteration false)).flatten ++ [18, 19]) s = _
+    rw [passes.dataAppend, repeatData n passes image (all 24) (by simp [width, n]) zero (all 18) allowed]
+    have noAccess : dataLog [18, 19] u = [] := rfl
+    rw [noAccess]
+    simp [loopData, width, n]
   · rw [afterRegs, regs]
   · rw [afterRegs, regs]
     exact zero
@@ -39,7 +52,8 @@ theorem finishWords {base : Val} {s : Cpu} (image : ImageLoaded base s.mem)
       (s.regs.r8.toNat - s.regs.r8.toNat / 8 * 8)) :
     let n := s.regs.r8.toNat
     let words := n / 8
-    ∃ t, Run base (loopSites true n) s t ∧ t.rip = sitePC base 24 ∧ t.ms = none ∧
+    ∃ t, Run base (loopSites true n) s t ∧
+      dataLog (loopSites true n) s = loopData true n s.regs.rsi ∧ t.rip = sitePC base 24 ∧ t.ms = none ∧
       t.mem = storeMany false (n - words * 8) (storeMany true words s.mem s.regs.rsi)
         (s.regs.rsi + BitVec.ofNat 64 (8 * words)) ∧
       ImageLoaded base t.mem ∧ t.regs.rsp = s.regs.rsp ∧ t.regs.rax = 0#64 := by
@@ -68,13 +82,22 @@ theorem finishWords {base : Val} {s : Cpu} (image : ImageLoaded base s.mem)
   have address : v.regs.rsi = s.regs.rsi + BitVec.ofNat 64 (8 * words) := by rw [vRegs, regs]; rfl
   have remaining : CanStore false base v.regs.rsi v.regs.r8.toNat := by rwa [address, count]
   have stillZero : v.regs.rax = 0#64 := by rw [vRegs, regs]; exact zero
-  obtain ⟨t, rest, pc, alive, finalMem, finalImage, stack, code⟩ :=
+  obtain ⟨t, rest, restData, pc, alive, finalMem, finalImage, stack, code⟩ :=
     finishBytes (s := v) (vMem ▸ loaded) vLive atBytes stillZero all remaining
-  refine ⟨t, ?_, pc, alive, ?_, finalImage, ?_, code⟩
+  refine ⟨t, ?_, ?_, pc, alive, ?_, finalImage, ?_, code⟩
   · rw [count] at rest
     simpa only [loopSites, if_true, Bool.false_eq_true,
       if_false, Nat.zero_mul, Nat.sub_zero, List.replicate_zero, List.flatten_nil,
       List.nil_append, List.append_assoc] using passes.trans (exit.trans rest)
+  · have sites : loopSites true n = (List.replicate words (iteration true)).flatten ++
+        ([12, 13] ++ loopSites false (n - words * 8)) := by
+      simp [loopSites, words, List.append_assoc]
+    change dataLog (loopSites true n) s = _
+    change Run base [12, 13] u v at exit
+    rw [sites, passes.dataAppend, exit.dataAppend, repeatData words passes image (all 18) enough zero (all 12) allowed]
+    have noAccess : dataLog [12, 13] u = [] := rfl
+    rw [noAccess, ← count, restData, count, address]
+    simp [loopData, words, width, n]
   · rw [finalMem, count, address, vMem, memory]
   · rw [stack, vRegs, regs]
 

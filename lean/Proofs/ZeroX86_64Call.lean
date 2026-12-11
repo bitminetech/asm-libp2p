@@ -11,7 +11,7 @@ theorem finishPayload (wide : Bool) {base : Val} {s : Cpu}
     (separate : Separated base s.regs.rsi s.regs.r8.toNat) :
     let n := s.regs.r8.toNat
     let words := if wide then n / 8 else 0
-    ∃ t, Run base (loopSites wide n) s t ∧ t.rip = sitePC base 24 ∧ t.ms = none ∧
+    ∃ t, Run base (loopSites wide n) s t ∧ dataLog (loopSites wide n) s = loopData wide n s.regs.rsi ∧ t.rip = sitePC base 24 ∧ t.ms = none ∧
       t.mem = payload s.mem s.regs.rsi n words ∧ ImageLoaded base t.mem ∧
       t.regs.rsp = s.regs.rsp ∧ t.regs.rax = 0#64 := by
   cases wide
@@ -55,17 +55,23 @@ def outputMemory (s : Cpu) : Mem :=
     (if j.offset &&& 7#64 = 0#64 then j.count.toNat / 8 else 0)
   else s.mem
 
+def callData (j : WordJob) (job dst stack : Val) : List Access :=
+  validationData j job ++
+    (if valid j then loopData (decide (j.offset &&& 7#64 = 0#64)) j.count.toNat dst else []) ++
+    [(false, stack, 8)]
+
 theorem call {base : Val} {s : Cpu} (image : ImageLoaded base s.mem) (live : s.ms = none)
     (entry : s.rip = sitePC base 0) (all : ∀ i, canonical (sitePC base i) = true)
     (returnCanonical : canonical (returnAddress s) = true)
     (separate : valid (descriptor s) = true → Separated base (destination s) (descriptor s).count.toNat)
     (stackApart : valid (descriptor s) = true → ∀ i < 8, ∀ j < (descriptor s).count.toNat,
       s.regs.rsp + BitVec.ofNat 64 i ≠ destination s + BitVec.ofNat 64 j) :
-    ∃ t, Run base (callSites (descriptor s)) s t ∧ t.rip = returnAddress s ∧
+    ∃ t, Run base (callSites (descriptor s)) s t ∧
+      dataLog (callSites (descriptor s)) s = callData (descriptor s) s.regs.rdi (destination s) s.regs.rsp ∧ t.rip = returnAddress s ∧
       t.mem = outputMemory s ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8#64 ∧
       t.regs.rax = (if valid (descriptor s) then 0#64 else 1#64) := by
   let j := descriptor s
-  obtain ⟨u, front, rip, memory, running, stack, pointer, offset, count⟩ :=
+  obtain ⟨u, front, frontData, rip, memory, running, stack, pointer, offset, count⟩ :=
     validate image live entry (all 25)
   have resident : ImageLoaded base u.mem := memory ▸ image
   change u.rip = sitePC base (if valid j then 8 else 25) at rip
@@ -85,7 +91,7 @@ theorem call {base : Val} {s : Cpu} (image : ImageLoaded base s.mem) (live : s.m
       rw [start, remaining]
       exact separate good
     have zero : v.regs.rax = 0#64 := by rw [vregs]
-    obtain ⟨w, steps, wpc, wlive, wm, loaded, wsp, result⟩ :=
+    obtain ⟨w, steps, wdata, wpc, wlive, wm, loaded, wsp, result⟩ :=
       finishPayload wide (vm ▸ resident) vlive atLoop zero all apart
     have words : (if wide then v.regs.r8.toNat / 8 else 0) * 8 ≤ v.regs.r8.toNat := by
       split <;> omega
@@ -97,10 +103,21 @@ theorem call {base : Val} {s : Cpu} (image : ImageLoaded base s.mem) (live : s.m
       exact stackApart good
     obtain ⟨t, ret, returned, regs, mem, alive⟩ :=
       returnFetched true loaded wlive wpc (stable ▸ returnCanonical)
-    refine ⟨t, ?_, returned.trans stable, ?_, alive, ?_, ?_⟩
+    refine ⟨t, ?_, ?_, returned.trans stable, ?_, alive, ?_, ?_⟩
     · rw [remaining] at steps
       simpa only [callSites, show descriptor s = j by rfl, good, if_true, readySites,
         wide, List.append_assoc] using front.trans (dispatchRun.trans (steps.trans ret))
+    · simp only [callSites, show descriptor s = j by rfl, if_pos good, readySites, List.append_assoc]
+      rw [front.dataAppend]
+      change Run base [8, 9, 10, 11] u v at dispatchRun
+      have quiet : dataLog [8, 9, 10, 11] u = [] := rfl
+      have last : dataLog [24] w = [(false, s.regs.rsp, 8)] := by
+        change [(false, w.regs.rsp, 8)] = _
+        rw [retStack]
+      rw [← remaining, dispatchRun.dataAppend, steps.dataAppend, quiet, wdata, last]
+      rw [callData, if_pos good, start, remaining, frontData]
+      simp [wide, List.append_assoc]
+      rfl
     · rw [mem, wm, start, vm, memory, remaining]
       unfold outputMemory
       simp only [show descriptor s = j by rfl, good, if_true, wide, decide_eq_true_eq]
@@ -113,8 +130,16 @@ theorem call {base : Val} {s : Cpu} (image : ImageLoaded base s.mem) (live : s.m
       rfl
     obtain ⟨t, ret, returned, regs, mem, alive⟩ :=
       rejected resident running atReject (stable ▸ returnCanonical)
-    refine ⟨t, ?_, returned.trans stable, ?_, alive, ?_, ?_⟩
+    refine ⟨t, ?_, ?_, returned.trans stable, ?_, alive, ?_, ?_⟩
     · simpa only [callSites, show descriptor s = j by rfl, good, if_false] using front.trans ret
+    · rw [callSites, if_neg good, front.dataAppend, frontData, callData, if_neg good]
+      have last : dataLog [25, 26] u = [(false, s.regs.rsp, 8)] := by
+        change [(false, (step instructions[25]! u).regs.rsp, 8)] = _
+        have eff := (rejectCode u running).2.1
+        change (step instructions[25]! u).regs = _ at eff
+        rw [eff]
+        exact congrArg (fun sp : Val => [(false, sp, 8)]) stack
+      simp [last]
     · simpa [outputMemory, show descriptor s = j by rfl, good] using mem.trans memory
     · rw [regs, stack]
     · rw [regs]

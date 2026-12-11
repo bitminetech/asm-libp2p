@@ -135,12 +135,13 @@ theorem call_reference {base : Val} {s : Cpu} {plain : Zero.Memory}
     (outside : ∀ i : Site, returnAddress s ≠ sitePC base i) :
     let expected := reference plain s.regs.rsi.toNat (descriptor s).toJob
     ∃ t, Run base (callSites (descriptor s)) s t ∧
+      dataLog (callSites (descriptor s)) s = callData (descriptor s) s.regs.rdi (destination s) s.regs.rsp ∧
       BeforeReturn base (returnAddress s) (callSites (descriptor s)).length s t ∧
       t.rip = returnAddress s ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8#64 ∧
       Shadow t.mem expected.2 ∧ t.regs.rax.toNat = expected.1 := by
-  obtain ⟨t, run, pc, memory, live, retStack, value⟩ :=
+  obtain ⟨t, run, data, pc, memory, live, retStack, value⟩ :=
     call image live entry all canonicalRet code stack
-  refine ⟨t, run, firstReturn run outside, pc, live, retStack, memory ▸ output_shadow before extent, ?_⟩
+  refine ⟨t, run, data, firstReturn run outside, pc, live, retStack, memory ▸ output_shadow before extent, ?_⟩
   let j := descriptor s
   change t.regs.rax = (if valid j then 0#64 else 1#64) at value
   change t.regs.rax.toNat = (reference plain s.regs.rsi.toNat j.toJob).1
