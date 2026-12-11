@@ -684,7 +684,7 @@ END_FUNCTION libp2p_q_acked
  * rbx conn, rbp stream, r12 event, X23 flags, X24 asm-quic stream, X25 bytes.
  */
 LOCAL_FUNCTION libp2p_quic_emit
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     S_FLAGS(%rbp), %rax
@@ -711,9 +711,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     mov     %rax, %r12
     mov     C_QUIC(%rbx), %rax
     mov     %rax, QUIC_EV_CONN(%r12)
-    mov     %rbp, %rdi
-    call    libp2p_stream_handle
-    mov     %rax, QUIC_EV_OPEN_TAG(%r12)
+    STREAM_HANDLE %rbp, %r12, QUIC_EV_OPEN_TAG, 40
     andq    $~SF_SYN, X23(%rsp)
 2:  cmpq    $0, X24(%rsp)                   /* waiting for STREAM_OPENED */
     je      90f
@@ -781,7 +779,7 @@ LOCAL_FUNCTION libp2p_quic_emit
 80: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
     mov     $1, %eax
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_quic_emit
 
 /*

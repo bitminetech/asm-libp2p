@@ -70,12 +70,45 @@ LOCAL_FUNCTION libp2p_stream_conn
     ret
 END_FUNCTION libp2p_stream_conn
 
-/* libp2p_stream_handle(stream) -> its handle. */
+/* Pack the handle for an existing State-relative stream record. */
 LOCAL_FUNCTION libp2p_stream_handle
-    ENTER   32
-    HANDLE_LOOKUP ST_STREAM_OFF, HANDLE_STREAM_SCALE, a0, 112
-    LEAVE   32
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      t0, 0(sp)
+    ld      t0, ST_STREAM_OFF(a0)
+    sd      t0, 8(sp)
+    # Materialize the positive scale in four instructions.
+    lui     t0, (HANDLE_STREAM_SCALE + 0x800) >> 24
+    addi    t0, t0, ((HANDLE_STREAM_SCALE + 0x800) >> 12) & 0xfff
+    slli    t0, t0, 12
+    addi    t0, t0, (HANDLE_STREAM_SCALE & 0xfff) - 0x1000
+    sd      t0, 16(sp)
+    mv      a1, sp
+    call    libp2p_handle
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_handle
+
+/* The caller reserves its aligned relative-offset input in its frame. */
+.macro STREAM_HANDLE slot, output, field, off
+    sub     t0, \slot, s9
+    sd      t0, \off(sp)
+    mv      a0, s9
+    addi    a1, sp, \off
+    addi    a2, sp, (\off + 8)
+    call    libp2p_stream_handle
+    ld      t0, (\off + 8)(sp)
+    sd      t0, \field(\output)
+.endm
 
 /*
  * libp2p_stream_new(conn, id, local) -> a new stream of the connection with the
@@ -216,7 +249,7 @@ END_FUNCTION libp2p_stream_free
  * then the slot is free.
  */
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     ld      t0, S_FLAGS(s1)
@@ -233,9 +266,7 @@ LOCAL_FUNCTION libp2p_stream_kill
     call    libp2p_action
     beqz    a0, 8f
     mv      s3, a0
-    mv      a0, s1
-    call    libp2p_stream_handle
-    sd      a0, LIBP2P_ACT_STREAM(s3)
+    STREAM_HANDLE s1, s3, LIBP2P_ACT_STREAM, 112
     j       8f
 1:  li      t2, SK_NEGOTIATING
     bne     t1, t2, 8f
@@ -249,7 +280,7 @@ LOCAL_FUNCTION libp2p_stream_kill
     call    libp2p_stream_failed
 8:  mv      a0, s1
     call    libp2p_stream_free
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_stream_kill
 
 /* libp2p_stream_failed(stream, reason): STREAM_FAILED with the tag of an outbound application stream. */
@@ -539,9 +570,7 @@ LOCAL_FUNCTION libp2p_stream_data
     call    libp2p_action
     beqz    a0, 9f
     mv      s4, a0
-    mv      a0, s1
-    call    libp2p_stream_handle
-    sd      a0, LIBP2P_ACT_STREAM(s4)
+    STREAM_HANDLE s1, s4, LIBP2P_ACT_STREAM, 112
     sd      s3, LIBP2P_ACT_SD_COUNT(s4)
     addi    a0, s4, LIBP2P_ACT_SD_DATA
     mv      a1, s2
@@ -567,7 +596,7 @@ END_FUNCTION libp2p_stream_data
  * slot is free.
  */
 LOCAL_FUNCTION libp2p_stream_abort
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     ld      t0, S_FLAGS(s1)
@@ -581,9 +610,7 @@ LOCAL_FUNCTION libp2p_stream_abort
     call    libp2p_action
     beqz    a0, 3f
     mv      s3, a0
-    mv      a0, s1
-    call    libp2p_stream_handle
-    sd      a0, LIBP2P_ACT_STREAM(s3)
+    STREAM_HANDLE s1, s3, LIBP2P_ACT_STREAM, 112
     j       3f
 1:  li      t2, SK_NEGOTIATING
     bne     t1, t2, 3f
@@ -597,7 +624,7 @@ LOCAL_FUNCTION libp2p_stream_abort
     call    libp2p_stream_failed
 3:  mv      a0, s1
     call    libp2p_stream_reset
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_stream_abort
 
 /* libp2p_stream_reset(stream): RST goes out with the next drain, then the slot is free; the queue is dropped. */
@@ -632,7 +659,7 @@ END_FUNCTION libp2p_stream_reset
  * s1 stream, s2 flags.
  */
 LOCAL_FUNCTION libp2p_stream_ms
-    ENTER   32
+    ENTER   48
     mv      s1, a0
     ld      s2, S_FLAGS(s1)
     andi    t0, s2, SF_GOT_HEADER
@@ -670,9 +697,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     call    libp2p_action
     beqz    a0, 99f
     mv      s3, a0
-    mv      a0, s1
-    call    libp2p_stream_handle
-    sd      a0, LIBP2P_ACT_STREAM(s3)
+    STREAM_HANDLE s1, s3, LIBP2P_ACT_STREAM, 144
     ld      t0, S_TAG(s1)
     sd      t0, LIBP2P_ACT_SO_TAG(s3)
     ld      t0, S_PROTO(s1)
@@ -769,9 +794,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     call    libp2p_action
     beqz    a0, 99f
     mv      s4, a0
-    mv      a0, s1
-    call    libp2p_stream_handle
-    sd      a0, LIBP2P_ACT_STREAM(s4)
+    STREAM_HANDLE s1, s4, LIBP2P_ACT_STREAM, 144
     ld      t0, S_PEER(s1)
     TABLE   t1, ST_PEER_OFF
     li      t2, P_SIZE
@@ -791,7 +814,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mv      a0, s1
     li      a1, LIBP2P_REASON_PROTOCOL
     call    libp2p_stream_abort
-99: LEAVE   32
+99: LEAVE   48
 END_FUNCTION libp2p_stream_ms
 
 /*
@@ -800,7 +823,7 @@ END_FUNCTION libp2p_stream_ms
  * is dead, and the next drain frees it.
  */
 LOCAL_FUNCTION libp2p_stream_remote_fin
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      t0, S_FLAGS(s1)
     andi    t1, t0, SF_REMOTE_FIN
@@ -820,9 +843,7 @@ LOCAL_FUNCTION libp2p_stream_remote_fin
     call    libp2p_action
     beqz    a0, 9f
     mv      s2, a0
-    mv      a0, s1
-    call    libp2p_stream_handle
-    sd      a0, LIBP2P_ACT_STREAM(s2)
+    STREAM_HANDLE s1, s2, LIBP2P_ACT_STREAM, 112
     j       9f
 1:  li      t2, SK_GOSSIP_IN                # the peer closed its gossipsub stream: close ours of it too
     beq     t1, t2, 2f
@@ -830,7 +851,7 @@ LOCAL_FUNCTION libp2p_stream_remote_fin
     bne     t1, t2, 9f
 2:  ori     t0, t0, SF_FIN
     sd      t0, S_FLAGS(s1)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_remote_fin
 
 /* ---------------------------------------------------------------- Application stream events */
