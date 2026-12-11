@@ -366,7 +366,7 @@ END_FUNCTION libp2p_quic_need
  * rbx the action list, rbp bytes handled, r12 action, r13 room it needs.
  */
 LOCAL_FUNCTION libp2p_quic_actions
-    ENTER   0
+    ENTER   16
     mov     ST_QACT_OFF(%r15), %rbx
     add     %r15, %rbx
     mov     ST_QACT_DONE(%r15), %rbp
@@ -378,7 +378,7 @@ LOCAL_FUNCTION libp2p_quic_actions
     mov     %r12, %rdi
     call    libp2p_quic_need
     mov     %rax, %r13
-    call    libp2p_room
+    ACTION_ROOM 32
     cmp     %r13, %rax
     jb      8f
     mov     %r12, %rdi
@@ -392,7 +392,7 @@ LOCAL_FUNCTION libp2p_quic_actions
     jmp     9f
 8:  WAKE_AT_FIELD %r14, SC_NOW
     xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_quic_actions
 
 /* libp2p_quic_action(action): one action of asm-quic: a direct call for each kind. */

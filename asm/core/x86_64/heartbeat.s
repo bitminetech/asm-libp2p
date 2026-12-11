@@ -13,7 +13,7 @@
  * rbx slot, rbp slots left, r12 now.
  */
 LOCAL_FUNCTION libp2p_gossip_timers
-    ENTER   16
+    ENTER   32
     mov     SC_NOW(%r14), %r12
     TABLE   %rbx, ST_PEND_OFF
     mov     ST_PEND_COUNT(%r15), %rbp
@@ -25,7 +25,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     add     (ST_CONFIG + LIBP2P_CFG_VALIDATION_MS)(%r15), %rdi
     cmp     %rdi, %r12
     jb      11f
-    call    libp2p_room
+    ACTION_ROOM 48
     cmp     $64, %rax
     jb      12f
     mov     %rbx, %rdi
@@ -81,7 +81,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     cmovbe  %rdx, %rax
     mov     %rax, ST_DECAY_AT(%r15)
 8:  WAKE_AT_FIELD %r15, ST_DECAY_AT
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_gossip_timers
 
 /*

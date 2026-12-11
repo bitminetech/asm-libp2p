@@ -106,3 +106,12 @@
     b.ne    99b
     ldr     x3, [sp, #(\off + 40)]
 .endm
+
+/* Use the step's explicit ActionList and reserve field, with a private result. */
+.macro ACTION_ROOM result
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, sp, #\result
+    bl      libp2p_room
+    ldr     x0, [sp, #\result]
+.endm

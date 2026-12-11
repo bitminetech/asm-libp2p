@@ -379,7 +379,7 @@ END_FUNCTION libp2p_quic_need
  * x19 the action list, x20 bytes handled, x21 action, x22 room it needs.
  */
 LOCAL_FUNCTION libp2p_quic_actions
-    ENTER   0
+    ENTER   16
     ldr     x19, [x27, #ST_QACT_OFF]
     add     x19, x27, x19
     ldr     x20, [x27, #ST_QACT_DONE]
@@ -392,7 +392,7 @@ LOCAL_FUNCTION libp2p_quic_actions
     mov     x0, x21
     bl      libp2p_quic_need
     mov     x22, x0
-    bl      libp2p_room
+    ACTION_ROOM 96
     cmp     x0, x22
     b.lo    8f
     mov     x0, x21
@@ -407,7 +407,7 @@ LOCAL_FUNCTION libp2p_quic_actions
     b       9f
 8:  WAKE_AT_FIELD x28, SC_NOW
     mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_quic_actions
 
 /* libp2p_quic_action(action): one action of asm-quic: a direct call for each kind. */

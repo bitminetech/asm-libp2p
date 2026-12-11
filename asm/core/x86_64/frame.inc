@@ -114,3 +114,12 @@
     mov     (\off + 32)(%rsp), %rdi
     mov     (\off + 40)(%rsp), %rdx
 .endm
+
+/* Use the step's explicit ActionList and reserve field, with a private result. */
+.macro ACTION_ROOM result
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     \result(%rsp), %rdx
+    call    libp2p_room
+    mov     \result(%rsp), %rax
+.endm

@@ -944,7 +944,7 @@ END_FUNCTION libp2p_mux_gather
  * rbx connection, rbp connections left.
  */
 LOCAL_FUNCTION libp2p_drain
-    ENTER   0
+    ENTER   16
     TABLE   %rbx, ST_CONN_OFF
     mov     ST_CONN_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
@@ -955,7 +955,7 @@ LOCAL_FUNCTION libp2p_drain
     jnz     3f
     testq   $CF_NEED_CLOSE, C_FLAGS(%rbx)
     jz      2f
-    call    libp2p_room
+    ACTION_ROOM 32
     cmp     $64, %rax
     jb      8f
     mov     %rbx, %rdi
@@ -975,7 +975,7 @@ LOCAL_FUNCTION libp2p_drain
     dec     %rbp
     jmp     1b
 8:  WAKE_AT_FIELD %r14, SC_NOW
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_drain
 
 /*
@@ -987,7 +987,7 @@ END_FUNCTION libp2p_drain
  * buffer.
  */
 LOCAL_FUNCTION libp2p_drain_conn
-    ENTER   160
+    ENTER   176
     mov     %rdi, %rbx
     mov     (ST_CONFIG + LIBP2P_CFG_SEND_WINDOW)(%r15), %rax
     sub     C_INFLIGHT(%rbx), %rax          /* send window left */
@@ -997,7 +997,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     cmp     %rcx, %rax
     cmovae  %rcx, %rax
     mov     %rax, X23(%rsp)
-    call    libp2p_room
+    ACTION_ROOM 192
     sub     $(LIBP2P_ACT_SEND_DATA + 64), %rax
     cmp     $4096, %rax
     jl      97f
@@ -1101,7 +1101,7 @@ LOCAL_FUNCTION libp2p_drain_conn
 98: xor     %eax, %eax
     jmp     99f
 97: mov     $2, %eax
-99: LEAVE   160
+99: LEAVE   176
 END_FUNCTION libp2p_drain_conn
 
 /* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */

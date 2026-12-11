@@ -946,31 +946,66 @@ libp2p_action(kind, size) -> action
 
 ## Function `libp2p_room`
 
-Gives the action bytes left beyond the reserve of the step.
+Gives the usable action bytes beyond a caller-supplied reserve.
 
 ### Signature
 
 ```
-libp2p_room() -> bytes
+libp2p_room(actions, reserve, room) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `actions` | Input | The fixed 24-byte header of an action [`ByteList`](#type-bytelist) |
+| `reserve` | Input | u64 bytes to keep free |
+| `room` | Output | u64 usable bytes |
+
+### Returns
+
+- `LIBP2P_OK` (0) after writing all eight result bytes.
+
+### Caller must
+
+- Supply the independently readable 24-byte header, eight readable reserve bytes and eight writable result bytes. Each buffer is aligned to eight bytes and encoded little-endian. The result is separate from both input regions and the code and return frame.
+- Keep the borrowed input bytes stable and the output exclusive until return. Concurrent work may access disjoint memory.
+- Supply and use a valid action allocation before appending actions. This query establishes the arithmetic result from the supplied header fields.
 
 ### Function does
 
-- Gives the room of the action list less the reserve of the step, or 0: 4096 bytes kept so that the end of the step always fits, until WAKEUP.
+- Stores `max(size - 24 - count - reserve, 0)` using integer arithmetic. The output action format begins at byte 24. The offset field does not enter this calculation.
+- Stores zero if the size is smaller than the header, the count exceeds capacity, or the reserve is at least the remaining capacity. All u64 size, count and reserve values are defined, including overflowing mathematical sums.
+- Leaves the input header and reserve unchanged. The step normally supplies its 4096-byte reserve until it emits the final WAKEUP.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the action records or writes outside the eight result bytes.
+- Makes a direct or queued action, OS call, or resource ownership transfer.
 
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Executes one fixed instruction trace per ISA. Memory addresses depend on public ABI addresses. The result discloses only the usable byte count.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_room`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the byte count, not a status.
+- Convention: core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `actions`, `reserve`, `room`.
+
+### Reference
+
+- [Room reference](../../lean/Reference/Room.lean) and [model](../models/room.md).
+
+### Proofs
+
+- `equal` checks the branchless calculation, the pointer ABI, memory ownership and every finite disjoint schedule. The statement definitions are [ARM64](../../lean/Requirements/RoomARM64Equal.lean), [x86-64](../../lean/Requirements/RoomX86_64Equal.lean) and [RV64](../../lean/Requirements/RoomRISCV64Equal.lean).
+
+### Test vectors
+
+- [Core action room vectors](../../tests/runner/room.c). Expected results follow this function’s sizing contract at `9e1a7853df6436bea6afc88390363b7c96e96d83`.
 
 ## Function `libp2p_action_shrink`
 
