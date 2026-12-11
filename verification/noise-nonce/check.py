@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -77,7 +78,8 @@ def validate_checkout(args):
              'platform', 'tests/runner', str(CHECKS), str(NONCE), 'docs/reference/noise.md', 'docs/models/noise-nonce.md',
              '.github/workflows/ci.yml']
     except_proofs = [f':(exclude)lean/Proofs/NoiseNonce{isa}Equal.lean' for isa in ARCHITECTURES]
-    run(git(args.candidate, 'diff', '--quiet', args.revision, args.commit, '--', *fixed, *except_proofs))
+    shared = runpy.run_path(str(args.trusted / CHECKS / "check-yamux-pinned.py"))
+    shared["unchanged"](args.candidate, args.revision, args.commit, fixed + except_proofs)
     if (args.trusted / 'lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.29.1':
         raise SystemExit('unexpected toolchain pin')
 

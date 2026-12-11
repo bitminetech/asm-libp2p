@@ -133,6 +133,8 @@ LATER_REVIEWED = (
      "acaf840d9545e93d858283de809e11d3b3afd798"),
     ("ByteComparison", "291885ec1a88f792207f95d23a1bcbbca2b8029e",
      "ab98f688cf3cbec4bae0c8d4c430906553928b73"),
+    ("PeerOther", "be60a01cebbb894125193e8c44d6e442f223f637",
+     "adb877abb4af31e7c834245fd9f78d98a13faf70"),
     ("NoiseNonce", "af298d1a90b3d1f936d8de8b5979c41f0643478d",
      "9feee93db4e8c3be1fe34b66b98b924f521b1ce5"),
     ("DwRing", "fa9fc58ab3e6ec4d4fb4710b065684e2ca82fc58",
@@ -184,7 +186,7 @@ def run(command, **kwargs):
     subprocess.run(command, check=True, **kwargs)
 
 
-def later_extensions(repo, revision):
+def later_extensions(repo, revision, submission):
     paths = []
     for name, base, pin in LATER_REVIEWED:
         if not (repo / f"lean/Reference/{name}.lean").is_file():
@@ -195,7 +197,13 @@ def later_extensions(repo, revision):
                 rf"lean/(Models|Proofs|Reference|Requirements)/{name}[A-Za-z0-9_]*\.lean", path
                 ) for path in additions):
             raise SystemExit(f"unexpected module in the reviewed {name} registration")
-        SHARED["unchanged"](repo, pin, revision, additions)
+        if name == "PeerOther":
+            additions_owned_by_proof = [path for path in additions if path.startswith("lean/Proofs/")]
+            reviewed = [path for path in additions if path not in additions_owned_by_proof]
+            SHARED["unchanged"](repo, pin, revision, reviewed)
+            SHARED["peer_other_provider_exclusions"](repo, revision, submission)
+        else:
+            SHARED["unchanged"](repo, pin, revision, additions)
         paths.extend(additions)
     return paths
 
@@ -221,7 +229,7 @@ def validate(args):
     dependency_paths = ["lean", "lean-toolchain", ".gitmodules", "lake-manifest.json",
                         ":(exclude)lean/Reference/Zero*.lean", ":(exclude)lean/Models/Zero*.lean",
                         ":(exclude)lean/Requirements/Zero*.lean", ":(exclude)lean/Proofs/Zero*.lean"]
-    later = later_extensions(args.trusted, args.revision)
+    later = later_extensions(args.trusted, args.revision, args.commit)
     SHARED["unchanged"](args.candidate, parent, args.commit, [
         *dependency_paths, *(f":(exclude){path}" for path in later),
     ])
@@ -294,7 +302,7 @@ def check(args, root):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    later = later_extensions(args.trusted, args.revision)
+    later = later_extensions(args.trusted, args.revision, args.commit)
     later_modules = ",".join(path.removeprefix("lean/").removesuffix(".lean").replace("/", ".")
                              for path in later)
     run(reviewed + ["--run", str(import_audit), "expected", later_modules, *expected_roots])

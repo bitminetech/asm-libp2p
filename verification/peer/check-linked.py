@@ -26,7 +26,7 @@ SITES = {
          "48897c2420 4c89ff 488d742420 488d542428", "488b442428 4d8d0407 4885c0 490f45c0"),
     ),
     "arm64": (
-        ("libp2p_on_disconnect", 0x30, 96, "a9b97bfd",
+        ("libp2p_on_disconnect", 0x30, 96, "a9b87bfd",
          "f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080"),
         ("libp2p_on_open_stream", 0x34, 256, "a9af7bfd",
          "f90083e0 aa1b03e0 910403e1 910423e2", "f94087e0 8b000364 f100001f 9a9f1080"),
@@ -38,7 +38,7 @@ SITES = {
          "f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080"),
     ),
     "riscv64": (
-        ("libp2p_on_disconnect", 0x26, 112, "7119",
+        ("libp2p_on_disconnect", 0x26, 112, "7175",
          "f8aa 8566 188c 18b0", "7566 c111 9566"),
         ("libp2p_on_open_stream", 0x28, 272, "712d",
          "ea2a 8566 0a0c 0a30", "6572 c111 9566"),

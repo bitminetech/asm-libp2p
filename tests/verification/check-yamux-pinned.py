@@ -40,9 +40,32 @@ def check_revision(repo: Path, revision: str) -> None:
         raise SystemExit(f'{repo}: wrong recorded revision')
 
 
+def peer_other_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
+    """Admit only the checked PeerOther submission against its provider-free pin."""
+    reviewed = "097c6710af6f0157921381b1ef7d45e0f44994b0"
+    verified = "adb877abb4af31e7c834245fd9f78d98a13faf70"
+    paths = ["lean/Reference/PeerOther.lean", ":(glob)lean/Models/PeerOther*.lean",
+             ":(glob)lean/Requirements/PeerOther*.lean"]
+    if not git(repo, "ls-tree", trusted, paths[0]):
+        return []
+    providers = git(repo, "diff", "--name-only", "--diff-filter=A", trusted, commit, "--",
+                    ":(glob)lean/Proofs/PeerOther*.lean").splitlines()
+    if not providers:
+        return []
+    reviewed_providers = git(repo, "diff", "--name-only", "--diff-filter=A", reviewed, verified,
+                             "--", "lean/Proofs").splitlines()
+    if not reviewed_providers or providers != reviewed_providers:
+        raise SystemExit("PeerOther provider set differs from the independently checked submission")
+    for first, second, checked in ((reviewed, trusted, paths), (verified, commit, providers)):
+        subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                        first, second, "--", *checked], check=True)
+    return [f":(exclude){path}" for path in providers]
+
+
 def unchanged(candidate: Path, trusted: str, commit: str, paths: list[str]) -> None:
+    extensions = peer_other_provider_exclusions(candidate, trusted, commit) if "lean" in paths or "." in paths else []
     subprocess.run(['git', '-C', str(candidate), 'diff', '--exit-code', '--name-only', trusted, commit,
-                    '--', *paths], check=True)
+                    '--', *paths, *extensions], check=True)
 
 
 def requirements_doc(repo: Path, revision: str) -> str:
