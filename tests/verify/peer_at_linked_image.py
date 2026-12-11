@@ -53,7 +53,7 @@ CALLERS = {
     "x86_64": {
         "libp2p_gs_idontwant": (72, 32, "4883ec48", ((176, 0),)),
         "libp2p_gossip_out_ready": (72, 32, "4883ec48", ((49, 0),)),
-        "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((57, 0),)),
+        "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((83, 0),)),
         "libp2p_rpc_handle": (72, 32, "4883ec48", ((60, 0),)),
         "libp2p_peer_topic": (104, 64, "4883ec68", ((88, 1),)),
         "libp2p_rpc_msg": (120, 80, "4883ec78", ((492, 2),)),
@@ -78,7 +78,7 @@ CALLERS = {
     "arm64": {
         "libp2p_gs_idontwant": (128, 96, "a9b87bfd", ((200, 0),)),
         "libp2p_gossip_out_ready": (128, 96, "a9b87bfd", ((56, 0),)),
-        "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((64, 0),)),
+        "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((88, 0),)),
         "libp2p_rpc_handle": (128, 96, "a9b87bfd", ((68, 0),)),
         "libp2p_peer_topic": (160, 128, "a9b67bfd", ((92, 1),)),
         "libp2p_rpc_msg": (176, 144, "a9b57bfd", ((412, 2),)),
@@ -103,7 +103,7 @@ CALLERS = {
     "riscv64": {
         "libp2p_gs_idontwant": (144, 112, "7175", ((154, 0),)),
         "libp2p_gossip_out_ready": (144, 112, "7175", ((44, 0),)),
-        "libp2p_gossip_in_ready": (144, 112, "7175", ((48, 0),)),
+        "libp2p_gossip_in_ready": (144, 112, "7175", ((62, 0),)),
         "libp2p_rpc_handle": (144, 112, "7175", ((50, 0),)),
         "libp2p_peer_topic": (176, 144, "7171", ((66, 1),)),
         "libp2p_rpc_msg": (192, 160, "7131", ((306, 2),)),
