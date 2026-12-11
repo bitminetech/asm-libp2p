@@ -96,12 +96,18 @@ def acceptedSourceMode (r : Regs) : Prop :=
   r.rcx = 0#64 ∨
     (¬ badMode r ∧ machineForwardSafe r.r9 r.r11 r.r10 = true)
 
+def selectionSites (r : Regs) : List Site :=
+  modeSites r ++
+    if r.rcx = 0#64 ∨ badMode r then []
+    else overlapSites r ++
+      if machineForwardSafe r.r9 r.r11 r.r10 then [23, 24] else []
+
 theorem selectSource {base : Val} {s : Cpu}
     (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 11)
     (orderedJump : canonical (sitePC base 23) = true)
     (separateJump : canonical (sitePC base 25) = true)
     (invalidJump : canonical (sitePC base 52) = true) :
-    ∃ sites t, Run base sites s t ∧
+    ∃ t, Run base (selectionSites s.regs) s t ∧
       t.mem = s.mem ∧ t.ms = none ∧
       (acceptedSourceMode s.regs → t.rip = sitePC base 25 ∧
         t.regs.rsi = (if s.regs.rcx = 0#64 then s.regs.rsi else s.regs.rdx) ∧
@@ -113,28 +119,32 @@ theorem selectSource {base : Val} {s : Cpu}
   change Run base (modeSites s.regs) s a at routing
   change _ = sitePC base (if s.regs.rcx = 0#64 then 25 else if badMode s.regs then 52 else 17) at next
   by_cases separate : s.regs.rcx = 0#64
-  · refine ⟨_, a, routing, aMem, aLive, ?_, fun h => (h (.inl separate)).elim⟩
-    intro _
-    rw [if_pos separate] at next
-    rw [if_pos separate, if_pos separate]
-    rw [aRegs]
-    exact ⟨next, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · refine ⟨a, ?_, aMem, aLive, ?_, fun h => (h (.inl separate)).elim⟩
+    · simpa [selectionSites, separate] using routing
+    · intro _
+      rw [if_pos separate] at next
+      rw [if_pos separate, if_pos separate]
+      rw [aRegs]
+      exact ⟨next, rfl, rfl, rfl, rfl, rfl, rfl⟩
   rw [if_neg separate] at next
   by_cases bad : badMode s.regs
-  · refine ⟨_, a, routing, aMem, aLive, ?_, fun _ => ?_⟩
+  · refine ⟨a, ?_, aMem, aLive, ?_, fun _ => ?_⟩
+    · simpa [selectionSites, bad] using routing
     · intro h
       exact (h.elim separate (fun h => h.1 bad)).elim
     · simpa only [if_pos bad] using next
   have atOverlap : a.rip = sitePC base 17 := by simpa only [if_neg bad] using next
   obtain ⟨b, check, afterOverlap, bMem, bLive, bRegs⟩ :=
     checkOverlap (aMem ▸ image) aLive atOverlap orderedJump invalidJump
-  rw [aRegs] at afterOverlap bRegs
+  rw [aRegs] at afterOverlap bRegs check
+  change Run base (overlapSites s.regs) a b at check
   by_cases safe : machineForwardSafe s.regs.r9 s.regs.r11 s.regs.r10 = true
   · have atState : b.rip = sitePC base 23 := by simpa only [if_pos safe] using afterOverlap
     obtain ⟨t, use, atSource, tMem, tLive, tRegs⟩ :=
       useStateSource ((bMem.trans aMem) ▸ image) bLive atState
-    refine ⟨_, t, routing.trans (check.trans use), tMem.trans (bMem.trans aMem), tLive, ?_,
+    refine ⟨t, ?_, tMem.trans (bMem.trans aMem), tLive, ?_,
       fun h => (h (.inr ⟨bad, safe⟩)).elim⟩
+    · simpa [selectionSites, separate, bad, safe] using routing.trans (check.trans use)
     intro _
     have descriptor : readJob b = readJob s := by
       unfold readJob
@@ -149,9 +159,129 @@ theorem selectSource {base : Val} {s : Cpu}
       exact ⟨atSource, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [scratch]
       exact ⟨atSource, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · refine ⟨_, b, routing.trans check, bMem.trans aMem, bLive, ?_, fun _ => ?_⟩
+  · refine ⟨b, ?_, bMem.trans aMem, bLive, ?_, fun _ => ?_⟩
+    · simpa [selectionSites, separate, bad, safe] using routing.trans check
     · intro h
       exact (h.elim separate (fun h => safe h.2)).elim
     · simpa only [if_neg safe] using afterOverlap
+
+def callPlan (s : Cpu) : Nat × Option (Word × Word × Word) :=
+  wordPlan (readJob s) s.regs.rsi s.regs.rdx
+
+def planSite (p : Nat × Option (Word × Word × Word)) : Site :=
+  if p.1 = 1 then 50 else if p.1 = 2 then 52 else 32
+
+set_option maxRecDepth 4096 in
+theorem validate {base : Val} {s : Cpu}
+    (image : ImageLoaded base s.mem) (live : s.ms = none) (pc : s.rip = sitePC base 0)
+    (canonicalCode : ∀ i : Site, canonical (sitePC base i) = true) :
+    ∃ trail t, Run base trail s t ∧ t.rip = sitePC base (planSite (callPlan s)) ∧
+      t.mem = s.mem ∧ t.ms = none ∧
+      ∀ src dst count, (callPlan s).2 = some (src, dst, count) →
+        t.regs.rsi = src ∧ t.regs.rdx = dst ∧ t.regs.r10 = count := by
+  let j := readJob s
+  let fit := machineRoom j.destinationOffset j.count j.stateExtent
+  obtain ⟨a, destination, atDest, aMem, aLive, aRegs⟩ :=
+    validateDestination image live pc (canonicalCode 50)
+  change a.rip = sitePC base (if fit then 8 else 50) at atDest
+  by_cases enough : fit = true
+  · rw [if_pos enough] at atDest
+    obtain ⟨b, descriptor, atMode, bLive, bMem, bRegs⟩ :=
+      readSource (aMem ▸ image) aLive atDest
+    rw [aRegs, aMem] at bRegs
+    have fields : b.regs.rcx = j.mode ∧ b.regs.rax = j.sourceExtent ∧
+        b.regs.r9 = j.sourceOffset ∧ b.regs.r11 = j.destinationOffset ∧
+        b.regs.r10 = j.count ∧ b.regs.rsi = s.regs.rsi ∧ b.regs.rdx = s.regs.rdx ∧
+        b.regs.rdi = s.regs.rdi := by
+      rw [bRegs]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have bJob : readJob b = j := by
+      unfold readJob
+      rw [bMem, aMem, fields.2.2.2.2.2.2.2]
+      rfl
+    obtain ⟨c, selection, cMem, cLive, selected, rejected⟩ :=
+      selectSource ((bMem.trans aMem) ▸ image) bLive atMode
+        (canonicalCode 23) (canonicalCode 25) (canonicalCode 52)
+    have cInitial : c.mem = s.mem := cMem.trans (bMem.trans aMem)
+    have agrees : acceptedSourceMode b.regs ↔
+        j.mode = 0#64 ∨ ((j.mode = 1#64 ∧ j.sourceExtent = 0#64) ∧
+          machineForwardSafe j.sourceOffset j.destinationOffset j.count = true) := by
+      simp only [acceptedSourceMode, fields.1, fields.2.1, fields.2.2.1,
+        fields.2.2.2.1, fields.2.2.2.2.1, not_or, Decidable.not_not]
+    change machineRoom j.destinationOffset j.count j.stateExtent = true at enough
+    by_cases accepted : acceptedSourceMode b.regs
+    · obtain ⟨atSource, cSrc, cExtent, cDst, cOff, cDOff, cCount⟩ := selected accepted
+      rw [fields.1, fields.2.2.2.2.2.1, fields.2.2.2.2.2.2.1] at cSrc
+      rw [fields.1, fields.2.1, bJob] at cExtent
+      rw [fields.2.2.2.2.2.2.1] at cDst
+      rw [fields.2.2.1] at cOff
+      rw [fields.2.2.2.1] at cDOff
+      rw [fields.2.2.2.2.1] at cCount
+      obtain ⟨t, source, endPC, tMem, tLive, addresses⟩ :=
+        validateSource (cInitial ▸ image) cLive atSource (canonicalCode 50)
+      rw [cExtent, cOff, cCount] at endPC addresses
+      have p : callPlan s =
+          (if machineRoom j.sourceOffset j.count (if j.mode = 0#64 then j.sourceExtent else j.stateExtent)
+            then (0, some ((if j.mode = 0#64 then s.regs.rsi else s.regs.rdx) + j.sourceOffset,
+                 s.regs.rdx + j.destinationOffset, j.count))
+            else (1, none)) := by
+        change wordPlan j s.regs.rsi s.regs.rdx = _
+        rcases agrees.mp accepted with sep | ⟨⟨same, zero⟩, safe⟩
+        · simp [wordPlan, enough, sep]
+        · simp [wordPlan, enough, same, zero, safe]
+      refine ⟨_, t, destination.trans (descriptor.trans (selection.trans source)),
+        ?_, tMem.trans cInitial, tLive, ?_⟩
+      · rw [p]
+        cases fitSource : machineRoom j.sourceOffset j.count
+          (if j.mode = 0#64 then j.sourceExtent else j.stateExtent)
+        · simpa only [fitSource, Bool.false_eq_true, if_false, planSite] using endPC
+        · simpa only [fitSource, if_true, planSite] using endPC
+      · intro src dst count planned
+        rw [p] at planned
+        by_cases fitSource : machineRoom j.sourceOffset j.count
+          (if j.mode = 0#64 then j.sourceExtent else j.stateExtent) = true
+        · obtain ⟨srcEq, dstEq, countEq⟩ := addresses fitSource
+          rw [if_pos fitSource] at planned
+          injection planned with equal
+          cases equal
+          rw [srcEq, dstEq, countEq, cSrc, cDst, cDOff]
+          exact ⟨rfl, rfl, rfl⟩
+        · rw [if_neg fitSource] at planned
+          cases planned
+    · have notSeparate : j.mode ≠ 0#64 := fun h => accepted (agrees.mpr (.inl h))
+      have invalid : j.mode ≠ 1#64 ∨ j.sourceExtent ≠ 0#64 ∨
+          (!machineForwardSafe j.sourceOffset j.destinationOffset j.count) = true := by
+        by_cases mode : j.mode = 1#64
+        · by_cases empty : j.sourceExtent = 0#64
+          · have noSafe : machineForwardSafe j.sourceOffset j.destinationOffset j.count ≠ true :=
+              fun yes => accepted (agrees.mpr (.inr ⟨⟨mode, empty⟩, yes⟩))
+            exact .inr (.inr (by simp [Bool.eq_false_iff.mpr noSafe]))
+          · exact .inr (.inl empty)
+        · exact .inl mode
+      have p : callPlan s = (2, none) := by
+        change wordPlan j _ _ = _
+        unfold wordPlan
+        rw [enough]
+        simp only [Bool.not_true, Bool.false_eq_true, if_false]
+        rw [if_neg (show j.mode ≠ (0 : Word) from notSeparate)]
+        rw [if_pos (show j.mode ≠ (1 : Word) ∨ j.sourceExtent ≠ (0 : Word) ∨
+          (!machineForwardSafe j.sourceOffset j.destinationOffset j.count) = true from invalid)]
+      refine ⟨_, c, destination.trans (descriptor.trans selection), ?_, cInitial, cLive, ?_⟩
+      · rw [p]
+        exact rejected accepted
+      · rw [p]
+        intro _ _ _ h
+        cases h
+  · have p : callPlan s = (1, none) := by
+      change wordPlan j _ _ = _
+      have no : machineRoom j.destinationOffset j.count j.stateExtent = false :=
+        Bool.eq_false_iff.mpr enough
+      simp [wordPlan, no]
+    refine ⟨_, a, destination, ?_, aMem, aLive, ?_⟩
+    · rw [p]
+      simpa only [if_neg enough] using atDest
+    · rw [p]
+      intro _ _ _ h
+      cases h
 
 end Libp2p.Copy.X86_64
