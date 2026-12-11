@@ -194,6 +194,13 @@ REGISTRATIONS = (
          "verification/pend/ExportImage.lean", "verification/pend/check.py",
          "verification/pend/check-linked.py"), (),
     ),
+    (
+        "ByteComparison", "fa9fc58ab3e6ec4d4fb4710b065684e2ca82fc58",
+        "124450ad13e522a7b2bc60e862a0dd1668e3b2f6", None,
+        ("verification/byte-comparison/ExportImage.lean", "verification/byte-comparison/check.py",
+         "verification/byte-comparison/check-linked.py", "verification/byte-comparison/vectors.c",
+         "verification/byte-comparison/vectors-linux.sh"), (),
+    ),
 )
 
 
@@ -210,7 +217,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("Slot", "PeerAt", "TopicAt", "Zero", "ByteEquality") and (
+        if leaf in ("Handle", "PeerAt", "TopicAt", "Pend", "Zero", "ByteEquality") and (
+                repo / "lean/Reference/ByteComparison.lean").is_file():
+            # Compare expands on_validation and moves the checked peer_bind
+            # edge. Preserve the old operand/result bytes and proof modules.
+            relocated = {
+                "Handle": "tests/verify/handle_linked_image.py",
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "Pend": "verification/pend/check-linked.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            unchanged(repo, "124450ad13e522a7b2bc60e862a0dd1668e3b2f6", revision, [relocated])
+        elif leaf in ("Slot", "PeerAt", "TopicAt", "Zero", "ByteEquality") and (
                 repo / "lean/Reference/Pend.lean").is_file():
             # Pend adds its exact Slot edge and moves the two lookups in
             # on_validation. Zero and ByteEquality check independent closures.
