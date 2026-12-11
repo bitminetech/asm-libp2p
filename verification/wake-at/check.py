@@ -33,7 +33,8 @@ EXPECTED_MODULES = (
 )
 BASELINE = (
     "Proofs.Baseline", "Models.YamuxHeaderX86_64Trace", "Models.VarintLengthX86_64Trace",
-    "Models.RISCV64Placement", "Proofs.RISCV64LinuxRAM",
+    "Models.RISCV64Placement", "Models.ShellSizeRISCV64", "Models.VarintLengthARM64",
+    "Proofs.RISCV64LinuxRAM",
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
     "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintLengthRISCV64Output",
     "Proofs.VarintLengthRISCV64RAM", "Proofs.ShellEntryRISCV64Steps",
@@ -138,7 +139,8 @@ def check(args, root):
                     str(export_source)])
     expected_roots.append("ExportImage")
     for name in PROVIDERS:
-        if any((modules / "Proofs").glob(f"{name}.olean*")):
+        paths = [modules, *(Path(path) for path in baseline_path.split(os.pathsep))]
+        if any(list((path / "Proofs").glob(f"{name}.olean*")) for path in paths):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
