@@ -1,5 +1,6 @@
 import Models.CopyARM64
 import Proofs.Copy
+import Proofs.VarintLengthARM64
 
 namespace Libp2p.Copy.ARM64
 
@@ -121,5 +122,47 @@ theorem step_instruction {base : BitVec 64} {s : State}
   apply StepAt.exec pc running
   rw [pc]
   exact fetch_instruction loaded i
+
+open Libp2p.VarintLength.ARM64 (compareFlags compare_carry)
+
+theorem wordGuard (base : Word) (s : State) :
+    let tested := (program base).evalInst instructions[29]! s
+    (program base).evalInst instructions[30]! tested =
+      if (s.readReg64 .x3).toNat < 8 then tested.setPC (s.pc + 24) else tested.advancePC := by
+  let tested := (s.setPState (compareFlags (s.readReg64 .x3) 8)).advancePC
+  change (if !tested.pstate.c then tested.setPC (tested.pc + 20) else tested.advancePC) =
+    if (s.readReg64 .x3).toNat < 8 then tested.setPC (s.pc + 24) else tested.advancePC
+  have carry : tested.pstate.c = decide (8 ≤ (s.readReg64 .x3).toNat) := by
+    exact compare_carry _ _
+  rw [carry]
+  by_cases low : (s.readReg64 .x3).toNat < 8
+  · simp [low, show ¬8 ≤ (s.readReg64 .x3).toNat by omega, tested, State.advancePC,
+      State.setPState, State.setPC, BitVec.add_assoc]
+  · simp [low, show 8 ≤ (s.readReg64 .x3).toNat by omega]
+
+theorem byteGuard (base : Word) (s : State) :
+    (program base).evalInst instructions[35]! s =
+      if s.readReg64 .x3 = 0#64 then s.setPC (s.pc + 20) else s.advancePC := by
+  simp [instructions, Program.evalInst, execInstWithSvc, State.readReg]
+
+private theorem subtract (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).1 = a - b := by
+  change (1#65 + ((~~~b).setWidth 65 + a.setWidth 65)).setWidth 64 = _
+  rw [BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_add _ _ (by decide)]
+  simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 64 ≤ 65), BitVec.setWidth_eq]
+  change 1#64 + (~~~b + a) = _
+  rw [← BitVec.add_assoc, BitVec.add_comm (1#64) (~~~b), ← BitVec.neg_eq_not_add,
+    BitVec.add_comm, ← BitVec.sub_eq_add_neg]
+
+theorem subWord (base : Word) (s : State) :
+    (program base).evalInst instructions[33]! s =
+      (s.writeReg64 .x3 (s.readReg64 .x3 - 8#64)).advancePC := by
+  change (s.writeReg64 .x3 (AddWithCarry64 (s.readReg64 .x3) (~~~(8#64)) true).1).advancePC = _
+  rw [subtract]
+
+theorem subByte (base : Word) (s : State) :
+    (program base).evalInst instructions[38]! s =
+      (s.writeReg64 .x3 (s.readReg64 .x3 - 1#64)).advancePC := by
+  change (s.writeReg64 .x3 (AddWithCarry64 (s.readReg64 .x3) (~~~(1#64)) true).1).advancePC = _
+  rw [subtract]
 
 end Libp2p.Copy.ARM64

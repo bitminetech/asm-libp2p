@@ -369,3 +369,104 @@ theorem staged_chunk (remaining source state : Nat) (m : Memory) :
   exact ⟨Nat.min_le_right _ _, Nat.min_le_left _ _⟩
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+theorem peer_commute_reference (m : Memory) (source destination count : Nat)
+    (w : PeerWrite) (src : ¬Within source count w.1) (dst : ¬Within destination count w.1) :
+    reference (put m w.1 w.2) source destination count =
+      put (reference m source destination count) w.1 w.2 := by
+  funext address
+  by_cases inside : Within destination count address
+  · have a : address ≠ w.1 := by
+      intro e
+      exact dst (e ▸ inside)
+    have b : source + (address - destination) ≠ w.1 := by
+      intro e
+      apply src
+      rw [← e]
+      unfold Within at *
+      omega
+    simp [reference, put, a, b]
+  · by_cases same : address = w.1 <;> simp [reference, put, same, inside, dst]
+
+theorem peers_commute_reference (m : Memory) (source destination count : Nat)
+    (writes : List PeerWrite) (safe : Away source destination count writes) :
+    reference (applyWrites writes m) source destination count =
+      applyWrites writes (reference m source destination count) := by
+  induction writes generalizing m with
+  | nil => rfl
+  | cons w tail ih =>
+    have head := safe w List.mem_cons_self
+    have rest : Away source destination count tail :=
+      fun write member => safe write (List.mem_cons_of_mem _ member)
+    change reference (applyWrites tail (put m w.1 w.2)) source destination count =
+      applyWrites tail (put (reference m source destination count) w.1 w.2)
+    rw [ih _ rest, peer_commute_reference _ _ _ _ _ head.1 head.2]
+
+theorem applyWrites_append (m : Memory) (first tail : List PeerWrite) :
+    applyWrites (first ++ tail) m = applyWrites tail (applyWrites first m) :=
+  List.foldl_append ..
+
+theorem interleaved_result {m final : Memory} {source destination index left : Nat}
+    {schedule : List (List PeerWrite)} (run : ByteInterleaving source destination index left schedule m final)
+    (safe : ForwardSafe source destination (index + left))
+    (away : Away (source + index) (destination + index) left schedule.flatten) :
+    final = applyWrites schedule.flatten (loop source destination index left m) := by
+  induction run with
+  | done index writes m => simp [loop]
+  | @next index left writes tail m final steps ih =>
+    have room : index + 1 + left = index + (left + 1) := by omega
+    have awayTail : Away (source + (index + 1)) (destination + (index + 1)) left tail.flatten := by
+      intro w mem
+      obtain ⟨hs, hd⟩ := away w (by simp [List.mem_append, mem])
+      unfold Within at *
+      constructor <;> omega
+    have result := ih (by rwa [room]) awayTail
+    have writesAway : Away (source + index) (destination + index) (left + 1) writes := by
+      intro w mem
+      exact away w (by simp [List.mem_append, mem])
+    change final = applyWrites (writes ++ tail.flatten) (loop source destination index (left + 1) m)
+    rw [applyWrites_append, result]
+    have joined : loop source destination (index + 1) left
+        (let next := applyWrites writes m
+         put next (destination + index) (next (source + index))) =
+        applyWrites writes (loop source destination index (left + 1) m) := by
+      change loop source destination index (left + 1) (applyWrites writes m) = _
+      rw [single_chunk _ _ _ _ _ safe, single_chunk _ _ _ _ _ safe]
+      exact peers_commute_reference _ _ _ _ _ writesAway
+    rw [joined]
+
+end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+theorem observe_after_peers (m : Memory) (source count : Nat) (writes : List PeerWrite)
+    (apart : ∀ write ∈ writes, ¬Within source count write.1) :
+    snapshot (applyWrites writes m) source count = snapshot m source count := by
+  induction writes generalizing m with
+  | nil => rfl
+  | cons write tail ih =>
+    change snapshot (applyWrites tail (put m write.1 write.2)) source count = _
+    rw [ih _ (fun w member => apart w (List.mem_cons_of_mem _ member))]
+    unfold snapshot
+    apply List.map_congr_left
+    intro index member
+    have bound := List.mem_range.mp member
+    have ne : source + index ≠ write.1 := by
+      intro e
+      apply apart write List.mem_cons_self
+      rw [← e]
+      unfold Within
+      omega
+    simp [put, ne]
+
+theorem finite_peer_snapshot {m final : Memory} {source destination count : Nat}
+    {schedule : List (List PeerWrite)} (run : ByteInterleaving source destination 0 count schedule m final)
+    (safe : ForwardSafe source destination count)
+    (away : Away source destination count schedule.flatten) :
+    final = applyWrites schedule.flatten (reference m source destination count) := by
+  have runEffect := interleaved_result run (by simpa using safe) (by simpa using away)
+  rw [runEffect, loop_reference _ _ _ _ safe]
+
+end Libp2p.Copy

@@ -100,3 +100,26 @@ def payloadCopy (wide : Bool) (memory : Memory) (source destination count : Nat)
     (chunkLoop source destination 0 8 words memory)
 
 end Libp2p.Copy
+
+namespace Libp2p.Copy
+
+abbrev PeerWrite := Nat × Byte
+
+def applyWrites (writes : List PeerWrite) (memory : Memory) : Memory :=
+  writes.foldl (fun m write => put m write.1 write.2) memory
+
+def Away (source destination count : Nat) (writes : List PeerWrite) : Prop :=
+  ∀ write ∈ writes, ¬Within source count write.1 ∧ ¬Within destination count write.1
+
+/-- A finite peer group before each byte action and another after the last one. -/
+inductive ByteInterleaving (source destination : Nat) : Nat → Nat →
+    List (List PeerWrite) → Memory → Memory → Prop where
+  | done (index : Nat) (writes : List PeerWrite) (m : Memory) :
+      ByteInterleaving source destination index 0 [writes] m (applyWrites writes m)
+  | next {index left : Nat} {writes : List PeerWrite} {tail : List (List PeerWrite)} {m final : Memory}
+      (rest : ByteInterleaving source destination (index + 1) left tail
+        (let next := applyWrites writes m
+         put next (destination + index) (next (source + index))) final) :
+      ByteInterleaving source destination index (left + 1) (writes :: tail) m final
+
+end Libp2p.Copy

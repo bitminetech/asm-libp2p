@@ -73,4 +73,45 @@ theorem scalar_at {site : Site} (member : site ∈ sites) :
   simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+private theorem execute_scalar_of_site {site : Site} (member : site ∈ sites) :
+    executeLeaf site.instr = executeScalar site.scalar := by
+  simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+private theorem read_put (m : Machine) (r : Register) (v : RegisterType r) :
+    (put m r v).regs.get? r = some v := Discv5.RISCV64.LinuxRAM.read_put m r v
+
+private theorem run_tick (s : Machine) (pc : BitVec 64) (known : s.regs.get? .nextPC = some pc) :
+    (tick_pc ()).run s = .ok () (put s .PC pc) := by
+  simp only [tick_pc, run_bind, run_read _ .nextPC _ known]
+  have write : (LeanRV64D.writeReg .PC pc).run s = .ok () (put s .PC pc) := rfl
+  rw [write]
+  simp only
+  rw [run_read _ .PC _ (read_put s .PC pc)]
+  rfl
+
+/-- A decoded site retires with its actual instruction width. -/
+theorem retire_site {s updated : Machine} {site : Site} (member : site ∈ sites)
+    (current target : BitVec 64) (atPC : s.regs.get? .PC = some current)
+    (effect : (executeScalar site.scalar).run
+      (put s .nextPC (current + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) updated)
+    (atNext : updated.regs.get? .nextPC = some target) :
+    (retireDecoded site.encoding.width site.instr).run s = .ok true (put updated .PC target) := by
+  have readPC : (get_arch_pc ()).run s = .ok current s := run_read s .PC current atPC
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [retireDecoded, run_bind, readPC, next, execute_scalar_of_site member,
+    effect, run_tick _ _ atNext, run_pure]
+
 end Libp2p.Copy.RISCV64
