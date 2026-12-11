@@ -40,7 +40,7 @@ END_FUNCTION libp2p_mux_feed
  * ends, its flags act. rbx conn, rbp p, r12 taken, r13 stream.
  */
 LOCAL_FUNCTION libp2p_mux_data
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     C_MX_REMAIN(%rbx), %rax
@@ -52,7 +52,7 @@ LOCAL_FUNCTION libp2p_mux_data
     mov     C_MX_STREAM(%rbx), %rdi
     cmp     $NONE, %rdi
     je      2f
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     %rax, %r13
     testq   $CF_YAMUX, C_FLAGS(%rbx)
     jz      1f
@@ -67,18 +67,18 @@ LOCAL_FUNCTION libp2p_mux_data
     mov     %rbx, %rdi
     call    libp2p_mux_end_frame
 9:  mov     %r12, %rax
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_mux_data
 
 /* libp2p_mux_end_frame(conn): a frame ended: its FIN or RST acts on its stream. */
 LOCAL_FUNCTION libp2p_mux_end_frame
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     C_MX_STREAM(%rbx), %rdi
     movq    $NONE, C_MX_STREAM(%rbx)
     cmp     $NONE, %rdi
     je      9f
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     %rax, %rbp
     cmpl    $0, S_USED(%rbp)
     je      9f
@@ -93,12 +93,12 @@ LOCAL_FUNCTION libp2p_mux_end_frame
     jz      9f
     mov     %rbp, %rdi
     call    libp2p_stream_remote_fin
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mux_end_frame
 
 /* libp2p_mux_find(conn, id, local) -> the stream of the connection with the muxer ID and side, or 0. */
 LOCAL_FUNCTION libp2p_mux_find
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -106,7 +106,7 @@ LOCAL_FUNCTION libp2p_mux_find
 1:  cmp     $NONE, %r13
     je      8f
     mov     %r13, %rdi
-    call    libp2p_stream_at
+    STREAM_AT 32
     cmp     S_ID(%rax), %rbp
     jne     2f
     mov     S_FLAGS(%rax), %rcx
@@ -116,7 +116,7 @@ LOCAL_FUNCTION libp2p_mux_find
 2:  mov     S_NEXT(%rax), %r13
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mux_find
 
 /* libp2p_mux_rst(conn, id): a reset for a stream that has no slot, sent by the next drain. A leaf. */
@@ -823,7 +823,7 @@ END_FUNCTION libp2p_mplex_emit
  * X24 stream, X25 next index. Extra: 32(%rsp) the start.
  */
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   0, 80
+    ENTER   32, 80
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -893,7 +893,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     cmp     $NONE, %r13
     je      8f
 61: mov     %r13, %rdi
-    call    libp2p_stream_at
+    STREAM_AT (32 + 80)
     mov     %rax, X24(%rsp)
     mov     S_NEXT(%rax), %rcx
     mov     %rcx, X25(%rsp)
@@ -930,7 +930,7 @@ LOCAL_FUNCTION libp2p_mux_gather
 8:  movq    $NONE, C_CURSOR(%rbx)
 9:  mov     %rbp, %rax
     sub     32(%rsp), %rax
-    LEAVE   0, 80
+    LEAVE   32, 80
 END_FUNCTION libp2p_mux_gather
 
 /* ---------------------------------------------------------------- Drain */
@@ -1124,7 +1124,7 @@ END_FUNCTION libp2p_out_drop
  * or a window update due. rbx conn, rbp stream index.
  */
 LOCAL_FUNCTION libp2p_conn_pending
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     C_PING_COUNT(%rbx), %rax
     or      C_RSTS(%rbx), %rax
@@ -1133,7 +1133,7 @@ LOCAL_FUNCTION libp2p_conn_pending
 1:  cmp     $NONE, %rbp
     je      8f
     mov     %rbp, %rdi
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     S_FLAGS(%rax), %rcx
     test    $(SF_SYN | SF_ACK | SF_RST | SF_DEAD), %rcx
     jnz     7f
@@ -1154,5 +1154,5 @@ LOCAL_FUNCTION libp2p_conn_pending
 7:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_conn_pending

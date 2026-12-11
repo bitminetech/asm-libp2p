@@ -17,15 +17,30 @@ LOCAL_FUNCTION libp2p_stream_index
     ret
 END_FUNCTION libp2p_stream_index
 
-/* libp2p_stream_at(index) -> the stream slot of an index. A leaf. */
+/* Resolve a well-formed stream index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_stream_at
     UNWIND_END_PROLOGUE
-    ldr     x1, [x27, #ST_STREAM_OFF]
-    add     x1, x27, x1
-    mov     x2, #S_SIZE
-    madd    x0, x0, x2, x1
+    ldr     x1, [x1]
+    ldr     x0, [x0, #ST_STREAM_OFF]
+    mov     x3, #S_SIZE
+    madd    x0, x1, x3, x0
+    str     x0, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_stream_at
+
+/* Convert only at the caller, using aligned private slots in its fixed frame. */
+.macro STREAM_AT slot
+    str     x0, [sp, #\slot]
+    str     x3, [sp, #(\slot + 16)]
+    mov     x0, x27
+    add     x1, sp, #\slot
+    add     x2, sp, #(\slot + 8)
+    bl      libp2p_stream_at
+    ldr     x0, [sp, #(\slot + 8)]
+    ldr     x3, [sp, #(\slot + 16)]
+    add     x0, x27, x0
+.endm
 
 /* libp2p_stream_conn(stream) -> its connection slot. A leaf. */
 LOCAL_FUNCTION libp2p_stream_conn
@@ -51,7 +66,7 @@ END_FUNCTION libp2p_stream_handle
  * connection has LIBP2P_CONN_STREAMS streams or no slot is free.
  */
 LOCAL_FUNCTION libp2p_stream_new
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -92,14 +107,14 @@ LOCAL_FUNCTION libp2p_stream_new
     cmn     x10, #1
     b.eq    1f
     mov     x0, x10
-    bl      libp2p_stream_at
+    STREAM_AT 96
     str     x23, [x0, #S_PREV]
 1:  str     x23, [x19, #C_STREAM_HEAD]
     ldr     x9, [x19, #C_STREAMS]
     add     x9, x9, #1
     str     x9, [x19, #C_STREAMS]
     mov     x0, x22
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_stream_new
 
 /*
@@ -108,7 +123,7 @@ END_FUNCTION libp2p_stream_new
  * off its peer.
  */
 LOCAL_FUNCTION libp2p_stream_free
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     bl      libp2p_stream_conn
     mov     x20, x0
@@ -120,14 +135,14 @@ LOCAL_FUNCTION libp2p_stream_free
     cmn     x10, #1
     b.eq    1f
     mov     x0, x10
-    bl      libp2p_stream_at
+    STREAM_AT 96
     str     x9, [x0, #S_NEXT]
     b       2f
 1:  str     x9, [x20, #C_STREAM_HEAD]
 2:  cmn     x9, #1
     b.eq    3f
     mov     x0, x9
-    bl      libp2p_stream_at
+    STREAM_AT 96
     str     x10, [x0, #S_PREV]
 3:  ldr     x9, [x20, #C_STREAMS]
     sub     x9, x9, #1
@@ -179,7 +194,7 @@ LOCAL_FUNCTION libp2p_stream_free
     mov     x12, #NONE
     str     x12, [x11, #P_GS_IN]
 8:  str     wzr, [x19, #S_USED]
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_stream_free
 
 /*

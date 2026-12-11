@@ -41,7 +41,7 @@ END_FUNCTION libp2p_mux_feed
  * act.
  */
 LOCAL_FUNCTION libp2p_mux_data
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     ld      t0, C_MX_REMAIN(s1)
@@ -54,7 +54,7 @@ LOCAL_FUNCTION libp2p_mux_data
     li      t1, NONE
     beq     t0, t1, 3f
     mv      a0, t0
-    call    libp2p_stream_at
+    STREAM_AT FL
     mv      s4, a0
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_YAMUX
@@ -74,19 +74,19 @@ LOCAL_FUNCTION libp2p_mux_data
     mv      a0, s1
     call    libp2p_mux_end_frame
 9:  mv      a0, s3
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_mux_data
 
 /* libp2p_mux_end_frame(conn): a frame ended: its FIN or RST acts on its stream. */
 LOCAL_FUNCTION libp2p_mux_end_frame
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     ld      t0, C_MX_STREAM(s1)
     li      t1, NONE
     sd      t1, C_MX_STREAM(s1)
     beq     t0, t1, 9f
     mv      a0, t0
-    call    libp2p_stream_at
+    STREAM_AT FL
     mv      s2, a0
     lwu     t0, S_USED(s2)
     beqz    t0, 9f
@@ -101,12 +101,12 @@ LOCAL_FUNCTION libp2p_mux_end_frame
     beqz    t0, 9f
     mv      a0, s2
     call    libp2p_stream_remote_fin
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mux_end_frame
 
 /* libp2p_mux_find(conn, id, local) -> the stream of the connection with the muxer ID and side, or 0. */
 LOCAL_FUNCTION libp2p_mux_find
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -114,7 +114,7 @@ LOCAL_FUNCTION libp2p_mux_find
 1:  li      t0, NONE
     beq     s4, t0, 8f
     mv      a0, s4
-    call    libp2p_stream_at
+    STREAM_AT FL
     ld      t0, S_ID(a0)
     bne     t0, s2, 2f
     ld      t0, S_FLAGS(a0)
@@ -123,7 +123,7 @@ LOCAL_FUNCTION libp2p_mux_find
 2:  ld      s4, S_NEXT(a0)
     j       1b
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_mux_find
 
 /* libp2p_mux_rst(conn, id): a reset for a stream that has no slot, sent by the next drain. A leaf. */
@@ -854,7 +854,7 @@ END_FUNCTION libp2p_mplex_emit
  * s6 stream, s7 next. The start at sp + FL.
  */
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   0, 80
+    ENTER   32, 80
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -925,7 +925,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     ld      s4, C_STREAM_HEAD(s1)
     beq     s4, t0, 8f
 61: mv      a0, s4
-    call    libp2p_stream_at
+    STREAM_AT (FL + 80)
     mv      s6, a0
     ld      s7, S_NEXT(s6)
     ld      t0, S_FLAGS(s6)
@@ -962,7 +962,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     sd      t0, C_CURSOR(s1)
 9:  ld      t0, FL(sp)
     sub     a0, s2, t0
-    LEAVE   0, 80
+    LEAVE   32, 80
 END_FUNCTION libp2p_mux_gather
 
 /* ---------------------------------------------------------------- Drain */
@@ -1147,7 +1147,7 @@ END_FUNCTION libp2p_out_drop
  * or a window update due. A leaf-like walk over its streams.
  */
 LOCAL_FUNCTION libp2p_conn_pending
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     ld      t0, C_PING_COUNT(s1)
     ld      t1, C_RSTS(s1)
@@ -1158,7 +1158,7 @@ LOCAL_FUNCTION libp2p_conn_pending
 1:  li      t0, NONE
     beq     s2, t0, 8f
     mv      a0, s2
-    call    libp2p_stream_at
+    STREAM_AT FL
     ld      t0, S_FLAGS(a0)
     andi    t1, t0, (SF_SYN | SF_ACK | SF_RST | SF_DEAD)
     bnez    t1, 7f
@@ -1181,5 +1181,5 @@ LOCAL_FUNCTION libp2p_conn_pending
 7:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_conn_pending

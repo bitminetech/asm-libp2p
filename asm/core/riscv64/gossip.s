@@ -835,13 +835,13 @@ END_FUNCTION libp2p_gs_alloc
  * stream_queue (the chunk is then freed).
  */
 LOCAL_FUNCTION libp2p_gs_push
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     call    libp2p_gs_ready
     beqz    a0, 8f
     ld      a0, P_GS_OUT(s1)
-    call    libp2p_stream_at
+    STREAM_AT FL
     mv      s3, a0
     ld      t0, S_Q_BYTES(s3)
     CFG     t1, LIBP2P_CFG_STREAM_QUEUE
@@ -866,7 +866,7 @@ LOCAL_FUNCTION libp2p_gs_push
 8:  mv      a0, s2
     call    libp2p_heap_free
     li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_push
 
 /* Prepare the type-2 key and append the two counted prefixes. */

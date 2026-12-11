@@ -18,14 +18,31 @@ LOCAL_FUNCTION libp2p_stream_index
     ret
 END_FUNCTION libp2p_stream_index
 
-/* libp2p_stream_at(index) -> the stream slot of an index. A leaf. */
+/* Resolve a well-formed stream index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_stream_at
     UNWIND_END_PROLOGUE
-    imul    $S_SIZE, %rdi, %rax
-    add     ST_STREAM_OFF(%r15), %rax
-    add     %r15, %rax
+    imul    $S_SIZE, (%rsi), %rax
+    add     ST_STREAM_OFF(%rdi), %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_stream_at
+
+/* Convert only at the caller, using aligned private slots in its fixed frame. */
+.macro STREAM_AT slot
+    mov     %rdi, \slot(%rsp)
+    mov     %rsi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    mov     %r15, %rdi
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rdx
+    call    libp2p_stream_at
+    mov     (\slot + 8)(%rsp), %rax
+    mov     \slot(%rsp), %rdi
+    mov     (\slot + 16)(%rsp), %rsi
+    mov     (\slot + 24)(%rsp), %rdx
+    add     %r15, %rax
+.endm
 
 /* libp2p_stream_conn(stream) -> its connection slot. A leaf. */
 LOCAL_FUNCTION libp2p_stream_conn
@@ -50,7 +67,7 @@ END_FUNCTION libp2p_stream_handle
  * rbx conn, rbp id, r12 local, r13 stream, X23 its index, X24 the old head.
  */
 LOCAL_FUNCTION libp2p_stream_new
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -93,14 +110,14 @@ LOCAL_FUNCTION libp2p_stream_new
     mov     X24(%rsp), %rdi
     cmp     $NONE, %rdi
     je      2f
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     X23(%rsp), %rcx
     mov     %rcx, S_PREV(%rax)
 2:  mov     X23(%rsp), %rax
     mov     %rax, C_STREAM_HEAD(%rbx)
     incq    C_STREAMS(%rbx)
     mov     %r13, %rax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_stream_new
 
 /*
@@ -110,7 +127,7 @@ END_FUNCTION libp2p_stream_new
  * rbx stream, rbp conn, r12 index, r13 next, X23 prev.
  */
 LOCAL_FUNCTION libp2p_stream_free
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     call    libp2p_stream_conn
     mov     %rax, %rbp
@@ -123,14 +140,14 @@ LOCAL_FUNCTION libp2p_stream_free
     cmp     $NONE, %rax
     je      1f
     mov     %rax, %rdi
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     %r13, S_NEXT(%rax)
     jmp     2f
 1:  mov     %r13, C_STREAM_HEAD(%rbp)
 2:  cmp     $NONE, %r13
     je      3f
     mov     %r13, %rdi
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     X23(%rsp), %rcx
     mov     %rcx, S_PREV(%rax)
 3:  decq    C_STREAMS(%rbp)
@@ -170,7 +187,7 @@ LOCAL_FUNCTION libp2p_stream_free
     jne     8f
     movq    $NONE, P_GS_IN(%rcx)
 8:  movl    $0, S_USED(%rbx)
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_stream_free
 
 /*

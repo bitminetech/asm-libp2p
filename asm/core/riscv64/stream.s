@@ -17,16 +17,31 @@ LOCAL_FUNCTION libp2p_stream_index
     ret
 END_FUNCTION libp2p_stream_index
 
-/* libp2p_stream_at(index) -> the stream slot of an index. A leaf. */
+/* Resolve a well-formed stream index to its state-relative byte offset. */
 LOCAL_FUNCTION libp2p_stream_at
     UNWIND_END_PROLOGUE
-    ld      a1, ST_STREAM_OFF(s9)
-    add     a1, s9, a1
-    li      a2, S_SIZE
-    mul     a0, a0, a2
+    ld      a1, 0(a1)
+    ld      a0, ST_STREAM_OFF(a0)
+    li      a3, S_SIZE
+    mul     a1, a1, a3
     add     a0, a0, a1
+    sd      a0, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_stream_at
+
+/* Convert only at the caller, using aligned private slots in its fixed frame. */
+.macro STREAM_AT slot
+    sd      a0, \slot(sp)
+    sd      a3, (\slot + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 8)
+    call    libp2p_stream_at
+    ld      a0, (\slot + 8)(sp)
+    ld      a3, (\slot + 16)(sp)
+    add     a0, s9, a0
+.endm
 
 /* libp2p_stream_conn(stream) -> its connection slot. A leaf. */
 LOCAL_FUNCTION libp2p_stream_conn
@@ -53,7 +68,7 @@ END_FUNCTION libp2p_stream_handle
  * connection has LIBP2P_CONN_STREAMS streams or no slot is free.
  */
 LOCAL_FUNCTION libp2p_stream_new
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -94,14 +109,14 @@ LOCAL_FUNCTION libp2p_stream_new
     li      t0, NONE
     beq     s6, t0, 2f
     mv      a0, s6
-    call    libp2p_stream_at
+    STREAM_AT FL
     sd      s5, S_PREV(a0)
 2:  sd      s5, C_STREAM_HEAD(s1)
     ld      t0, C_STREAMS(s1)
     addi    t0, t0, 1
     sd      t0, C_STREAMS(s1)
     mv      a0, s4
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_stream_new
 
 /*
@@ -111,7 +126,7 @@ END_FUNCTION libp2p_stream_new
  * s1 stream, s2 conn, s3 index, s5 next, s6 previous.
  */
 LOCAL_FUNCTION libp2p_stream_free
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     call    libp2p_stream_conn
     mv      s2, a0
@@ -123,14 +138,14 @@ LOCAL_FUNCTION libp2p_stream_free
     li      t0, NONE
     beq     s6, t0, 1f
     mv      a0, s6
-    call    libp2p_stream_at
+    STREAM_AT FL
     sd      s5, S_NEXT(a0)
     j       2f
 1:  sd      s5, C_STREAM_HEAD(s2)
 2:  li      t0, NONE
     beq     s5, t0, 3f
     mv      a0, s5
-    call    libp2p_stream_at
+    STREAM_AT FL
     sd      s6, S_PREV(a0)
 3:  ld      t0, C_STREAMS(s2)
     addi    t0, t0, -1
@@ -176,7 +191,7 @@ LOCAL_FUNCTION libp2p_stream_free
     bne     t4, s3, 8f
     sd      t2, P_GS_IN(t3)
 8:  sw      zero, S_USED(s1)
-    LEAVE   0
+    LEAVE   32
 END_FUNCTION libp2p_stream_free
 
 /*

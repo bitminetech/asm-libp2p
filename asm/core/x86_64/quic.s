@@ -792,7 +792,7 @@ END_FUNCTION libp2p_quic_emit
  * rbx conn, rbp connections left, r12 stream index, r13 stream, X23 result.
  */
 LOCAL_FUNCTION libp2p_quic_gather
-    ENTER   0
+    ENTER   32
     TABLE   %rbx, ST_CONN_OFF
     mov     ST_CONN_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
@@ -842,7 +842,7 @@ LOCAL_FUNCTION libp2p_quic_gather
 4:  cmp     $-1, %r12
     je      5f
     mov     %r12, %rdi
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     %rax, %r13
     mov     S_NEXT(%r13), %r12
     mov     %rbx, %rdi
@@ -862,7 +862,7 @@ LOCAL_FUNCTION libp2p_quic_gather
 7:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_quic_gather
 
 /*

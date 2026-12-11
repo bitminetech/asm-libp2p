@@ -874,14 +874,14 @@ END_FUNCTION libp2p_gs_alloc
  * rbx peer, rbp chunk, r12 stream, r13 the chunk's block.
  */
 LOCAL_FUNCTION libp2p_gs_push
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     call    libp2p_gs_ready
     test    %rax, %rax
     jz      8f
     mov     P_GS_OUT(%rbx), %rdi
-    call    libp2p_stream_at
+    STREAM_AT 32
     mov     %rax, %r12
     mov     S_Q_BYTES(%r12), %rax
     cmp     (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(%r15), %rax
@@ -901,7 +901,7 @@ LOCAL_FUNCTION libp2p_gs_push
 8:  mov     %rbp, %rdi
     call    libp2p_heap_free
     xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_gs_push
 
 /* Prepare the type-2 key and append the two counted prefixes. */
