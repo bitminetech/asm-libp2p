@@ -187,6 +187,13 @@ REGISTRATIONS = (
          "tests/verify/gs_ready_linked_image.py", "verification/gs-ready/ExportImage.lean",
          "verification/gs-ready/check.py"), (),
     ),
+    (
+        "Pend", "63b07d356426fd0af1fe8abb437d394fd2e860a9",
+        "be397f5c3988ddf15babd34fdc4c9a1285810965", "Peer",
+        ("tests/runner/pend-lookup-linux.sh", "tests/runner/pend-lookup.c",
+         "verification/pend/ExportImage.lean", "verification/pend/check.py",
+         "verification/pend/check-linked.py"), (),
+    ),
 )
 
 
@@ -203,7 +210,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         relocated = None
-        if leaf in ("StreamAt", "PeerTopicAt", "Zero", "ByteEquality") and (
+        if leaf in ("Slot", "PeerAt", "TopicAt", "Zero", "ByteEquality") and (
+                repo / "lean/Reference/Pend.lean").is_file():
+            # Pend adds its exact Slot edge and moves the two lookups in
+            # on_validation. Zero and ByteEquality check independent closures.
+            relocated = {
+                "Slot": "tests/verify/slot_linked_image.py",
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            unchanged(repo, "c8fb241a78b04764d5b6a0ab49ada5ec26585241", revision, [relocated])
+        elif leaf in ("StreamAt", "PeerTopicAt", "Zero", "ByteEquality") and (
                 repo / "lean/Reference/GsReady.lean").is_file():
             # The two linked checkers pin exact moved edges. The two strict
             # dependency guards admit only GsReady's pinned disjoint modules.
