@@ -481,24 +481,29 @@ libp2p_qconn_bind(state, binding) -> status
 
 ## Function `libp2p_qstream_of`
 
-Finds the stream of an asm-quic stream handle.
+Finds the live stream associated with an asm-quic stream handle.
 
 ### Signature
 
 ```
-libp2p_qstream_of(handle) -> stream
+libp2p_qstream_of(state, input, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: an asm-quic stream handle |
+| `state` | input | pointer to the initialized State |
+| `input` | input | pointer to one aligned u64 stream handle |
+| `output` | output | pointer to one aligned u64 result offset |
 
 ### Function does
 
-- Reads the stream index at the slot index of the handle (its low 32 bits) in the stream map.
-- Gives the [`Stream`](streams.md#type-stream) when it is in use and its ID is the handle; else 0.
+- Checks that the low 32 bits of the handle are within the stream count before reading the map entry.
+- Checks that the zero-extended u32 map entry is within the stream count before reading the indexed record.
+- Writes the record's State-relative byte offset when `S_USED` is nonzero and its full u64 `S_ID` equals the input handle.
+- Writes zero when either bound fails, the record is unused, or the full handle differs.
+- Returns status zero.
 
 ### Function never
 
@@ -506,14 +511,20 @@ libp2p_qstream_of(handle) -> stream
 
 ### Limits
 
+- Each stream record has a 368-byte stride.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qstream_of`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot address or 0, not a status.
-- Argument order: `handle`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `input`, `output`.
+
+### Reference
+
+- [Lookup and bounds](../../lean/Reference/QStreamOf.lean).
+- [Pinned State layout](https://github.com/bitminetech/asm-libp2p/blob/3e5de0ae20bafc87a579166ddd62955d176c69d1/include/state.inc).
 
 ## Function `libp2p_qstream_bind`
 
@@ -1294,9 +1305,9 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamOfX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamOfARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QStreamOfRISCV64Equal.lean) |
 
 ### `libp2p_qstream_bind`
 

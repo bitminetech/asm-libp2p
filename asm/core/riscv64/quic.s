@@ -293,31 +293,32 @@ LOCAL_FUNCTION libp2p_qconn_bind
     ret
 END_FUNCTION libp2p_qconn_bind
 
-/* libp2p_qstream_of(handle) -> the stream of an asm-quic stream handle, or 0. A leaf. */
+/* libp2p_qstream_of(state, handle, offset): write the live stream offset or zero. */
 LOCAL_FUNCTION libp2p_qstream_of
     UNWIND_END_PROLOGUE
-    slli    a1, a0, 32
-    srli    a1, a1, 32
-    ld      a2, ST_STREAM_COUNT(s9)
-    bgeu    a1, a2, 8f
-    ld      a3, ST_QMAP_OFF(s9)
-    add     a3, s9, a3
-    slli    a4, a1, 2
+    ld      a1, 0(a1)
+    slli    a3, a1, 32
+    srli    a3, a3, 32
+    ld      a4, ST_STREAM_COUNT(a0)
+    bgeu    a3, a4, 8f
+    ld      a5, ST_QMAP_OFF(a0)
+    add     a5, a5, a0
+    slli    a3, a3, 2
+    add     a5, a5, a3
+    lwu     a3, 0(a5)
+    bgeu    a3, a4, 8f
+    ld      a4, ST_STREAM_OFF(a0)
+    li      a5, S_SIZE
+    mul     a3, a3, a5
     add     a3, a3, a4
-    lwu     a4, 0(a3)
-    bgeu    a4, a2, 8f
-    ld      a5, ST_STREAM_OFF(s9)
-    add     a5, s9, a5
-    li      a6, S_SIZE
-    mul     a6, a4, a6
-    add     a5, a5, a6
-    lwu     a6, S_USED(a5)
-    beqz    a6, 8f
-    ld      a6, S_ID(a5)
-    bne     a6, a0, 8f
-    mv      a0, a5
-    ret
-8:  li      a0, 0
+    add     a4, a0, a3
+    lwu     a5, S_USED(a4)
+    beqz    a5, 8f
+    ld      a5, S_ID(a4)
+    beq     a5, a1, 9f
+8:  li      a3, 0
+9:  sd      a3, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_qstream_of
 
@@ -674,57 +675,80 @@ END_FUNCTION libp2p_q_opened
 
 /* libp2p_q_data(action): bytes of an asm-quic stream go to its stream. */
 LOCAL_FUNCTION libp2p_q_data
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      a0, QUIC_ACT_STREAM(s1)
+    sd      a0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_qstream_of
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     addi    a1, s1, QUIC_ACT_S_DATA
     ld      a2, QUIC_ACT_S_COUNT(s1)
     call    libp2p_stream_data
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_data
 
 /* libp2p_q_fin(action): the peer closed its side of an asm-quic stream. */
 LOCAL_FUNCTION libp2p_q_fin
-    ENTER   0
+    ENTER   16
     ld      a0, QUIC_ACT_STREAM(a0)
+    sd      a0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_qstream_of
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     call    libp2p_stream_remote_fin
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_fin
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
 LOCAL_FUNCTION libp2p_q_reset
-    ENTER   0
+    ENTER   16
     ld      s1, QUIC_ACT_STREAM(a0)
-    mv      a0, s1
+    sd      s1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_qstream_of
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     mv      s2, a0
     mv      a0, s1
     call    libp2p_qreset
     mv      a0, s2
     li      a1, LIBP2P_REASON_CLOSED
     call    libp2p_stream_kill
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_reset
 
 /* libp2p_q_acked(action): the peer has bytes of a stream: they leave the bytes in flight. */
 LOCAL_FUNCTION libp2p_q_acked
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      a0, QUIC_ACT_STREAM(s1)
+    sd      a0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_qstream_of
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      t0, S_QFLIGHT(a0)
     ld      t1, QUIC_ACT_S_COUNT(s1)
     bltu    t1, t0, 1f
     mv      t1, t0
 1:  sub     t0, t0, t1
     sd      t0, S_QFLIGHT(a0)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_acked
 
 /* ---------------------------------------------------------------- From libp2p to asm-quic */
