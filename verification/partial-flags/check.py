@@ -90,7 +90,7 @@ def check(args, root):
          "Proofs.ShellSizeRISCV64RAM", "Proofs.ShellSizeRISCV64Steps",
          "Proofs.ShellAddressRISCV64Control", "Proofs.TopicTidyRISCV64Steps",
          "Proofs.VarintLengthRISCV64Fetch", "Proofs.ParamsX86_64Steps",
-         "Proofs.ShellAddressRISCV64Operands"], cwd=args.trusted)
+         "Proofs.ShellAddressRISCV64Operands", "Models.SeenDeliveredX86_64"], cwd=args.trusted)
     trusted_path = output(["lake", "env", "printenv", "LEAN_PATH"], cwd=args.trusted)
     for folder in trusted_path.split(os.pathsep):
         proofs = Path(folder) / "Proofs"
