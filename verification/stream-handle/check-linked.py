@@ -24,7 +24,7 @@ SITES = {
         "loads": ("488b442430", "488b442450"),
         "destinations": ("4989442410", "49894510", "4989442410", "49894510",
                          "49894510", "48894510", "4989442418"),
-        "offsets": (0x68, 0xc0, 0x59, 0xf3, 0x318, 0x74, 0xa0),
+        "offsets": (0x68, 0xc0, 0x59, 0xf3, 0x318, 0x74, 0xda),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
@@ -34,7 +34,7 @@ SITES = {
         "loads": ("f94037e3", "f94047e3"),
         "destinations": ("f9000aa3", "f9000ac3", "f9000aa3", "f9000aa3",
                          "f9000ac3", "f9000a83", "f9000ea3"),
-        "offsets": (0x70, 0xb8, 0x64, 0xc4, 0x26c, 0x7c, 0x84),
+        "offsets": (0x70, 0xb8, 0x64, 0xc4, 0x26c, 0x7c, 0xb4),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
@@ -44,10 +44,11 @@ SITES = {
         "loads": ("72e6", "62ea"),
         "destinations": ("0059b823", "005a3823", "0059b823", "0059b823",
                          "005a3823", "00593823", "0059bc23"),
-        # QRoom widens the forward empty-result branch before the QUIC event tag.
-        "offsets": (0x5a, 0x8c, 0x4e, 0xb0, 0x220, 0x68, 0x70),
+        "offsets": (0x5a, 0x8c, 0x4e, 0xb0, 0x220, 0x68, 0x8e),
     },
 }
+
+EMIT_FRAME = {"x86_64": "4883ec48", "arm64": "a9b87bfd", "riscv64": "7175"}
 
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rax, qword ptr [rsi]"),
@@ -68,7 +69,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         index = locations[start]
         match = int(function == "stream_ms")
         frame_class = 2 if match else int(function == "stream_data")
-        frame = spec["frames"][frame_class]
+        frame = EMIT_FRAME[isa] if function == "quic_emit" else spec["frames"][frame_class]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
