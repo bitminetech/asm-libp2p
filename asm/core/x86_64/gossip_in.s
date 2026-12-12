@@ -7,6 +7,16 @@
  * included: "fcmp a, b; b.mi" (a < b) is "ucomisd a, b; ja" (b > a).
  */
 
+.macro PARTIAL_FLAGS off
+    mov     %rdi, \off(%rsp)
+    mov     %rsi, (\off + 8)(%rsp)
+    mov     %r15, %rdi
+    lea     \off(%rsp), %rsi
+    lea     (\off + 16)(%rsp), %rdx
+    call    libp2p_partial_flags
+    mov     (\off + 16)(%rsp), %rax
+.endm
+
 /* ---------------------------------------------------------------- Peers */
 
 /*
@@ -779,7 +789,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     TOPIC_IDX 144
     mov     %rax, %rsi
     mov     %rbx, %rdi
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS 144
     mov     %rax, 64(%rsp)
     testq   $TF_REQUESTS_PARTIAL, 72(%rsp)  /* a message: only on a topic we want them on */
     jnz     3f
@@ -1997,27 +2007,32 @@ END_FUNCTION libp2p_on_topic_params
 /* ---------------------------------------------------------------- Partial messages */
 
 /*
- * libp2p_partial_flags(peer index, topic index) -> the LIBP2P_PARTIAL_* flags
- * of the peer's subscription to the topic; 0 when partial_messages is off
- * or the peer lacks the extension. A leaf.
+ * libp2p_partial_flags(state, query, output) stores the subscription flags
+ * and returns status zero. The aligned query contains two u64 indices,
+ * peer then topic. The aligned output contains one u64.
  */
 LOCAL_FUNCTION libp2p_partial_flags
     UNWIND_END_PROLOGUE
     xor     %eax, %eax
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
+    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%rdi)
     je      9f
-    imul    $P_SIZE, %rdi, %rcx
-    add     ST_PEER_OFF(%r15), %rcx
-    testq   $PF_PARTIAL, P_FLAGS(%r15,%rcx)
-    jz      9f
-    imul    ST_TOPIC_COUNT(%r15), %rdi
-    add     %rsi, %rdi
-    imul    $PT_SIZE, %rdi, %rdi
-    add     ST_PT_OFF(%r15), %rdi
-    mov     PT_FLAGS(%r15,%rdi), %rax
+    mov     (%rsi), %rax
+    imul    $P_SIZE, %rax, %rcx
+    add     ST_PEER_OFF(%rdi), %rcx
+    testq   $PF_PARTIAL, P_FLAGS(%rdi,%rcx)
+    jz      8f
+    imul    ST_TOPIC_COUNT(%rdi), %rax
+    add     8(%rsi), %rax
+    imul    $PT_SIZE, %rax, %rax
+    add     ST_PT_OFF(%rdi), %rax
+    mov     PT_FLAGS(%rdi,%rax), %rax
     shr     $3, %rax
     and     $3, %eax
-9:  ret
+    jmp     9f
+8:  xor     %eax, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_partial_flags
 
 /*
@@ -2028,7 +2043,7 @@ END_FUNCTION libp2p_partial_flags
 LOCAL_FUNCTION libp2p_wants_partial
     ENTER   32
     mov     %rsi, %rbx
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS 32
     mov     %rax, %rbp
     mov     %rbx, %rdi
     TOPIC_AT 32
@@ -2047,7 +2062,7 @@ END_FUNCTION libp2p_wants_partial
 LOCAL_FUNCTION libp2p_sends_partial
     ENTER   32
     mov     %rsi, %rbx
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS 32
     shr     $1, %rax                        /* LIBP2P_PARTIAL_SUPPORTS of the peer */
     mov     %rax, %rbp
     mov     %rbx, %rdi
@@ -2105,7 +2120,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     jnz     31f
     movl    (%r13,%rax,4), %edi             /* the fanout: the peers that want them */
     mov     %r12, %rsi
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS 208
     and     $LIBP2P_PARTIAL_REQUESTS, %eax
     jmp     32f
 31: movl    (%r13,%rax,4), %edi
@@ -2160,7 +2175,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mov     X24(%rsp), %rax
     movl    (%r13,%rax,4), %edi
     mov     %r12, %rsi
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS 208
     mov     X26(%rsp), %rcx
     mov     %rax, 8(%rcx)
     addq    $16, X26(%rsp)
@@ -2177,7 +2192,7 @@ END_FUNCTION libp2p_on_partial_peers
  * rbx event, rbp peer, r12 with message, r13 peer index.
  */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
     je      9f
@@ -2203,7 +2218,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     TOPIC_IDX 32
     mov     %rax, %rsi
     mov     %r13, %rdi
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS 32
     and     $LIBP2P_PARTIAL_REQUESTS, %eax
     mov     %rax, %r12
 1:  mov     LIBP2P_EV_PSEND_META_LEN(%rbx), %rax
@@ -2213,7 +2228,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     mov     %rbx, %rsi
     mov     %r12, %rdx
     call    libp2p_gs_send_partial
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_partial_send
 
 /*
