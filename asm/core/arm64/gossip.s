@@ -600,33 +600,39 @@ LOCAL_FUNCTION libp2p_mc_find
 9:  LEAVE   32
 END_FUNCTION libp2p_mc_find
 
-/* libp2p_mc_tail() -> x0 the oldest message cache entry or 0, x1 its index. A leaf. */
+/* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
 LOCAL_FUNCTION libp2p_mc_tail
     UNWIND_END_PROLOGUE
-    ldr     x1, [x27, #ST_MC_USED]
-    cbz     x1, 8f
-    ldr     x2, [x27, #ST_MC_HEAD]
-    ldr     x3, [x27, #ST_MC_COUNT]
-    add     x2, x2, x3
-    sub     x2, x2, x1
-    udiv    x4, x2, x3
-    msub    x1, x4, x3, x2
-    ldr     x4, [x27, #ST_MC_OFF]
-    add     x4, x27, x4
-    ldr     x5, [x27, #ST_MC_STRIDE]
-    madd    x0, x1, x5, x4
-    ret
-8:  mov     x0, #0
+    /* The signed displacement needs at most one capacity adjustment. */
+    ldr     x2, [x0, #ST_MC_USED]
+    ldr     x3, [x0, #ST_MC_HEAD]
+    ldr     x4, [x0, #ST_MC_COUNT]
+    sub     x3, x3, x2
+    asr     x5, x3, #63
+    and     x5, x5, x4
+    add     x3, x3, x5
+    ldr     x4, [x0, #ST_MC_OFF]
+    ldr     x5, [x0, #ST_MC_STRIDE]
+    madd    x4, x3, x5, x4
+    neg     x2, x2
+    asr     x2, x2, #63
+    and     x4, x4, x2
+    and     x3, x3, x2
+    str     x4, [x1]
+    str     x3, [x1, #8]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_mc_tail
 
 /* libp2p_mc_drop_tail(): the oldest message cache entry leaves, with its data. */
 LOCAL_FUNCTION libp2p_mc_drop_tail
     ENTER   32
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_mc_tail
-    cbz     x0, 9f
-    mov     x19, x0
-    mov     x20, x1
+    ldp     x19, x20, [sp, #96]
+    cbz     x19, 9f
+    add     x19, x27, x19
     ldr     x0, [x19, #MC_DATA]
     bl      libp2p_heap_free
     str     xzr, [x19, #MC_USED]
@@ -714,18 +720,22 @@ END_FUNCTION libp2p_mc_put
 
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. */
 LOCAL_FUNCTION libp2p_mc_shift
-    ENTER   0
+    ENTER   16
     ldr     x19, [x27, #ST_HEARTBEATS]
     CFG     x20, LIBP2P_CFG_MCACHE_LEN
-1:  bl      libp2p_mc_tail
+1:  mov     x0, x27
+    add     x1, sp, #96
+    bl      libp2p_mc_tail
+    ldr     x0, [sp, #96]
     cbz     x0, 9f
+    add     x0, x27, x0
     ldr     x9, [x0, #MC_WINDOW]
     add     x9, x9, x20
     cmp     x9, x19
     b.hi    9f
     bl      libp2p_mc_drop_tail
     b       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_mc_shift
 
 /*
