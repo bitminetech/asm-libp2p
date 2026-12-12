@@ -377,6 +377,12 @@ REGISTRATIONS = (
          "verification/qevent/check-linked.py", "verification/qevent/check.py",
          "verification/qevent/vectors.c"), (),
     ),
+    (
+        "McSent", "a4f835f2f0dae63e525bc0e78f287010b29438ee", "7bb9732c4ee86daaa9f3288b3678ad3eba92a13a", "PartialFlags",
+        ("verification/mc-sent/ExportImage.lean", "verification/mc-sent/check.py",
+         "verification/mc-sent/check-linked.py", "verification/mc-sent/vectors.sh",
+         "verification/mc-sent/vectors.c"), (),
+    ),
 )
 
 
@@ -385,6 +391,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     paths = []
     reviewed_builds = {}
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
+    mc_sent_guard_pin = "5cf7d4f6f91df1738401ef4d3b95f605833ec61d"
     qevent_guard_pin = "1e36e8acd07c89e64a5b11726b4c01f8e65c2b3e"
     id_less_guard_pin = "eda54d6ad7913a4d2c40aa34d18d744fba9fe5ec"
     qstream_of_guard_pin = "029d38a624228566e3fdbeb71e3b4363414c5863"
@@ -420,7 +427,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if leaf == "ActionShrink":
+        if (repo / "lean/Reference/McSent.lean").is_file() and leaf in ("TopicAt", "Zero", "ByteEquality"):
+            relocated = {
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = "7bb9732c4ee86daaa9f3288b3678ad3eba92a13a" if leaf == "TopicAt" else mc_sent_guard_pin
+            unchanged(repo, pin, revision, [relocated])
+        elif leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
         elif (repo / "lean/Reference/QEvent.lean").is_file() and leaf in (
@@ -832,7 +847,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/QEvent.lean").is_file():
+            if (repo / "lean/Reference/McSent.lean").is_file():
+                guard_pin = mc_sent_guard_pin
+            elif (repo / "lean/Reference/QEvent.lean").is_file():
                 guard_pin = qevent_guard_pin
             elif (repo / "lean/Reference/IdLess.lean").is_file():
                 guard_pin = id_less_guard_pin
