@@ -177,7 +177,7 @@ jobs:
           esac
           grep -q "\"vectors_sha256\": \"${vector_hash%% *}\"" "reviewed/qclose-$TARGET-image.txt"
           "${vec[@]}" | tee -a "$receipt"
-          grep -q '^qclose: 228247 pointer ABI reservation vectors passed$' "$receipt"
+          grep -q '^qclose: 20613 aligned-buffer capacity and CLOSE record vectors passed$' "$receipt"
           printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n' \
             "Libp2p.QClose.$THEOREM.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" \
             "$TARGET/ordinary-user-memory" >> "$receipt"
