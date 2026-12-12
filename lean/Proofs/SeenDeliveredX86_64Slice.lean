@@ -1,4 +1,3 @@
-import Std.Tactic.BVDecide
 import Proofs.SeenDeliveredX86_64Steps
 
 namespace Libp2p.SeenDelivered.X86_64
@@ -65,13 +64,20 @@ abbrev op := opWith loopDelta
 
 private theorem quad_mask : Size.q.mask = BitVec.allOnes 64 := rfl
 
-private theorem quad_mask_eq (x : Val) : x &&& 18446744073709551615#64 = x := by
-  bv_decide
+private theorem quad_mask_eq (x : Val) : x &&& 18446744073709551615#64 = x := BitVec.and_allOnes
 
 private theorem halfword_mask (x : Val) :
     x &&& Size.w.mask &&& Size.d.mask = (x.setWidth 16).setWidth 64 := by
-  simp only [show Size.w.mask = 65535#64 from rfl, show Size.d.mask = 4294967295#64 from rfl]
-  bv_decide
+  have wordMask : Size.w.mask = (BitVec.allOnes 16).setWidth 64 := rfl
+  have dwordMask : Size.d.mask = (BitVec.allOnes 32).setWidth 64 := rfl
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [wordMask, dwordMask, BitVec.getLsbD_and, BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes]
+  have bounded : i < 64 := hi
+  by_cases used : i < 16
+  · have : i < 32 := by omega
+    simp [used, this, bounded]
+  · simp [used]
 
 set_option linter.unusedSimpArgs false
 
