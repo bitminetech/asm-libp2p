@@ -383,6 +383,18 @@ REGISTRATIONS = (
          "verification/mc-sent/check-linked.py", "verification/mc-sent/vectors.sh",
          "verification/mc-sent/vectors.c"), (),
     ),
+    (
+        "Hash", "66ff49fafc3207fd8f3c287caca2f13b20c693c3", "346017db775a76df45a7ed0f7fcffd3279325c04", None,
+        ("tests/runner/hash-vectors.sh", "verification/hash/ExportImage.lean",
+         "verification/hash/CheckVectors.lean", "verification/hash/check-linked.py",
+         "verification/hash/check.py", "verification/hash/vectors.c"), (),
+    ),
+    (
+        "QClose", "346017db775a76df45a7ed0f7fcffd3279325c04", "21cb06477dd67833722a73892188046c8c1e1071", "QEvent",
+        ("tests/runner/qclose-vectors.sh", "verification/qclose/ExportImage.lean",
+         "verification/qclose/check-linked.py", "verification/qclose/check.py",
+         "verification/qclose/vectors.c"), (),
+    ),
 )
 
 
@@ -390,6 +402,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qclose_link_pin = "21cb06477dd67833722a73892188046c8c1e1071"
+    qclose_guard_pin = "e9ac22fb86f710932696cb0668fb40490a0fa2d2"
+    hash_review_pin = "346017db775a76df45a7ed0f7fcffd3279325c04"
+    has_close = (repo / "lean/Reference/QClose.lean").is_file()
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
     mc_sent_guard_pin = "5cf7d4f6f91df1738401ef4d3b95f605833ec61d"
     qevent_guard_pin = "1e36e8acd07c89e64a5b11726b4c01f8e65c2b3e"
@@ -427,7 +443,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if (repo / "lean/Reference/McSent.lean").is_file() and leaf in ("TopicAt", "Zero", "ByteEquality"):
+        if has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
+            relocated = {
+                "StreamAt": "tests/verify/stream_at_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            unchanged(repo, qclose_link_pin if leaf == "StreamAt" else qclose_guard_pin, revision, [relocated])
+        elif (repo / "lean/Reference/McSent.lean").is_file() and leaf in ("TopicAt", "Zero", "ByteEquality"):
             relocated = {
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
                 "Zero": "verification/zero/check.py",
@@ -811,7 +834,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/mc-sent/check.py"
             unchanged(repo, "60b2048cd8d070c9681d9c5dc3814f9d8777b9e2", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
-        if leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
+        if leaf == "SeenArgsKeep" and (repo / "lean/Reference/Hash.lean").is_file():
+            link_check = "verification/seen-args-keep/check-linked.py"
+            unchanged(repo, hash_review_pin, revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
+        if leaf == "Hash" and has_close:
+            checker = "verification/hash/check.py"
+            unchanged(repo, qclose_guard_pin, revision, [checker])
+            tools_at_checkpoint.remove(checker)
+        if leaf == "QEvent" and has_close:
+            link_check = "verification/qevent/check-linked.py"
+            unchanged(repo, qclose_link_pin, revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
+            predecessor = "QRoom"
+        elif leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
             link_check = "verification/qevent/check-linked.py"
             unchanged(repo, "4af4467ca51c4cbc4a03c115f1ced39e88da0204", revision, [link_check])
             tools_at_checkpoint.remove(link_check)
@@ -836,7 +872,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
-            if "def yamux_receipt(" in (repo / tick_generator).read_text(encoding="utf-8"):
+            receipt_source = (repo / tick_generator).read_text(encoding="utf-8")
+            if "def varint_length_receipts(" in receipt_source:
+                unchanged(repo, "b0df753886d09d9a9fef9e921e89b82d82e46ac3", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def yamux_receipt(" in receipt_source:
                 # This reporting-only update retains the Nonce checks and adds Yamux receipts.
                 unchanged(repo, "c6903f7519b715e2a63d9e546da813e81cdbdf29", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
@@ -855,7 +895,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/McSent.lean").is_file():
+            if has_close:
+                guard_pin = qclose_guard_pin
+            elif (repo / "lean/Reference/McSent.lean").is_file():
                 guard_pin = mc_sent_guard_pin
             elif (repo / "lean/Reference/QEvent.lean").is_file():
                 guard_pin = qevent_guard_pin
