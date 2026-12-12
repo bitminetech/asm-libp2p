@@ -150,6 +150,15 @@ PORTABLE_STREAM = {
                 "60e2 6105 8082"),
 }
 
+# PartialFlags adds a separate call before these existing Handle edges.
+# The reviewed source selects the layout. Both layouts check every encoded
+# argument, the result load, the stack frame, and the resolved edge.
+PARTIAL_FLAGS_CALL_OFFSETS = {
+    "x86_64": {"rpc_partial": 677, "on_partial_peers": 893},
+    "arm64": {"rpc_partial": 488, "on_partial_peers": 688},
+    "riscv64": {"rpc_partial": 348, "on_partial_peers": 492},
+}
+
 PORTABLE_STREAM_MS = {
     "x86_64": (875, 88, "4883ec58"),
     "arm64": (696, 144, "a9b77bfd"),
@@ -165,7 +174,10 @@ PORTABLE_WRAPPERS = {
 def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {entry[0]: i for i, entry in enumerate(listing)}
     expected = {}
+    partial_flags = (ROOT / "lean/Reference/PartialFlags.lean").is_file()
+    adjusted = PARTIAL_FLAGS_CALL_OFFSETS[isa] if partial_flags else {}
     for owner, offset, frame, allocation, slot, setup, result in CALLS[isa]:
+        offset = adjusted.get(owner, offset)
         owner = "libp2p_" + owner
         symbol = linked_address(runner, target, 1, nm, owner)
         start = positions[symbol]
