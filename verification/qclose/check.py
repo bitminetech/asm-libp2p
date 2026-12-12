@@ -51,7 +51,8 @@ EXPECTED_MODULES = (
 )
 BASELINE = (
     "+Models.StreamHandleRISCV64", "+Proofs.MplexHeaderARM64", "+Proofs.MplexHeaderX86_64Concurrency",
-    "+Proofs.MplexHeaderRISCV64", "+Proofs.HandleRISCV64Boundary", "+Proofs.PeerX86_64Gate",
+    "+Proofs.MplexHeaderRISCV64", "+Proofs.MplexHeaderRISCV64Frame",
+    "+Proofs.HandleRISCV64Boundary", "+Proofs.PeerX86_64Gate",
     "+Proofs.HandleARM64Steps", "+Proofs.ShellAddressARM64Steps",
     "Proofs.ShellAddressRISCV64Operands",
     "Proofs.ShellAddressX86_64Steps", "Models.RISCV64Placement", "Models.VarintLengthARM64",
@@ -62,7 +63,8 @@ BASELINE = (
     "Proofs.ShellPollSetRISCV64Boundary", "Proofs.ShellPollSetRISCV64RAM",
     "Proofs.WakeAtRISCV64RAM", "Proofs.VarintLengthRISCV64Output",
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
-    "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64RAM", "+X86.Effects", "+X86.Theorems",
+    "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64RAM",
+    *(f"Equal.VarintPut{isa}" for isa in ARCHITECTURES), "+X86.Effects", "+X86.Theorems",
 )
 PRIOR_REVIEWED = "346017db775a76df45a7ed0f7fcffd3279325c04"
 PRIOR_VERIFIED = "0e41b6307b2929f0a4291220150924105ef41840"
