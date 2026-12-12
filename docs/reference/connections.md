@@ -1054,42 +1054,62 @@ libp2p_peer_find(id, n) -> peer
 
 ## Function `libp2p_id_less`
 
-Tells whether one byte string sorts before another.
+Orders two public peer IDs as unsigned byte strings.
 
 ### Signature
 
 ```
-libp2p_id_less(a, alen, b, blen) -> 1 or 0
+libp2p_id_less(a, alen, b, blen, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `a` | input | `alen` bytes |
-| `alen` | input | u64 |
-| `b` | input | `blen` bytes |
-| `blen` | input | u64 |
+| `a` | input | `*const byte`, at least the length recorded in `alen` |
+| `alen` | input | `*const u64`, little-endian byte count from 0 through 48 |
+| `b` | input | `*const byte`, at least the length recorded in `blen` |
+| `blen` | input | `*const u64`, little-endian byte count from 0 through 48 |
+| `result` | output | `*mut u64`, little-endian result |
+
+### Returns
+
+- Status `0` for all valid calls. The result is `1` if `a` sorts first and `0` otherwise.
+
+### Caller must
+
+- Align all buffers to 8 bytes. Establish the two accessible byte extents independently of their length words and provide a disjoint writable result word.
+- Supply public peer IDs, their public lengths and buffer placement. Both IDs are derived from public keys and used as public peer identities in the authenticated connection. The caller may disclose the ordering result and observation of the first unequal byte position or prefix end. Keep private keys and other secret data outside these arguments and out of decisions about preparing or invoking this comparison.
 
 ### Function does
 
-- Compares byte by byte; a shorter string that is a prefix of the other sorts first.
-- Gives 1 when `a` sorts first, else 0.
+- Compares paired bytes in order, using unsigned values. At the first unequal pair the smaller byte sorts first. If all paired bytes match, the shorter string sorts first. Equal strings, including two empty strings, produce zero.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- Writes one result word. Reads may stop at the first unequal pair. No OS calls, pointer retention or changes to inputs.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Reads at most 48 bytes from each input. Uses 8 bytes of stack on x86-64 for the return address and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_id_less`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 1 or 0, not a status.
-- Argument order: `a`, `alen`, `b`, `blen`.
+- Convention: core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `a`, `alen`, `b`, `blen`, `result`.
+
+### Reference
+
+- [Independent lexical ordering](../../lean/Reference/IdLess.lean).
+- [Pinned peer ID capacities and caller data](https://github.com/bitminetech/asm-libp2p/blob/a353e16a8b6b52c243471adb680ffd6a3f5f65c1/include/state.inc).
+
+### Implementation evidence
+
+- Strict linked instruction refinements for [ARM64](../../lean/Proofs/IdLessARM64Equal.lean), [x86-64](../../lean/Proofs/IdLessX86_64Equal.lean), and [RISC-V](../../lean/Proofs/IdLessRISCV64Equal.lean).
+- [Linked `libp2p_peer_bind` frame and duplicate-reject edge](../../verification/id-less/check-linked.py).
+- [Direct vectors](../../verification/id-less/vectors.c) and [per-target runtime receipts](../../.github/workflows/id-less-equal.yml).
 
 ## Function `libp2p_peer_conns`
 

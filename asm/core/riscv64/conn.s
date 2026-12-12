@@ -1030,9 +1030,12 @@ LOCAL_FUNCTION libp2p_peer_find
 9:  LEAVE   64
 END_FUNCTION libp2p_peer_find
 
-/* libp2p_id_less(a, alen, b, blen) -> 1 when byte string a sorts before b, else 0. A leaf. */
+/* libp2p_id_less(a, alen, b, blen, result) -> status. Lengths and result are u64 buffers. */
 LOCAL_FUNCTION libp2p_id_less
     UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
+    ld      a3, 0(a3)
+    mv      a7, a4
     mv      a4, a1
     bltu    a1, a3, 1f
     mv      a4, a3
@@ -1046,9 +1049,11 @@ LOCAL_FUNCTION libp2p_id_less
     addi    a4, a4, -1
     j       1b
 2:  bltu    a1, a3, 7f
-8:  li      a0, 0
-    ret
-7:  li      a0, 1
+8:  li      a5, 0
+    j       9f
+7:  li      a5, 1
+9:  sd      a5, 0(a7)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_id_less
 
@@ -1147,10 +1152,12 @@ LOCAL_FUNCTION libp2p_peer_bind
     andi    t2, t2, CF_OUTBOUND
     beqz    t2, 84f                         # same dialer
     addi    a0, s9, ST_PEER_ID              # is our ID the smaller?
-    ld      a1, ST_PEER_ID_LEN(s9)
+    addi    a1, s9, ST_PEER_ID_LEN
     addi    a2, s1, C_RID
-    ld      a3, C_RID_LEN(s1)
+    addi    a3, s1, C_RID_LEN
+    addi    a4, sp, 112
     call    libp2p_id_less
+    ld      a0, 112(sp)
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_OUTBOUND             # 1 when we dialled the new one
     bne     a0, t0, 82f                     # the old one has the smaller dialer
