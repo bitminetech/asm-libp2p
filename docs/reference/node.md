@@ -723,39 +723,45 @@ libp2p_compare(a, alen, b, blen) -> 1 or 0
 
 ## Function `libp2p_hash`
 
-Hashes n bytes with FNV-1a 64.
+Hashes the exact input bytes with FNV-1a 64 for the internal cache and hash tables.
 
 ### Signature
 
 ```
-libp2p_hash(p, n) -> hash
+libp2p_hash(bytes, count, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | n bytes |
-| `n` | input | u64 |
+| `bytes` | input | Raw byte buffer. The caller establishes an accessible extent of at least `count` bytes. |
+| `count` | input | Fixed 8-byte little-endian u64 buffer holding the byte count, including zero. |
+| `result` | output | Fixed 8-byte little-endian u64 buffer. |
+
+Each buffer starts at an address divisible by eight. The result's accessible extent is disjoint from the inputs, the code, and the callee stack.
 
 ### Function does
 
-- Gives FNV-1a 64 of the bytes: offset basis 0xCBF29CE484222325, prime 0x100000001B3.
+- Starts at the offset basis `0xcbf29ce484222325`. In byte order, XORs each zero-extended byte into the accumulator and multiplies by `0x100000001b3` modulo 2⁶⁴.
+- Writes the accumulator to `result` and returns status zero. An empty input yields the offset basis without reading payload bytes.
 
 ### Function never
 
-- Makes an OS call.
+- Reads padding, room beyond the input count, or the previous result.
+- Changes the input or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address, and 0 bytes on ARM64 and RISC-V.
+- Instruction count grows linearly with the public byte count. The addresses and branches of the hash depend on the public buffer addresses and count, independently of the input byte values.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_hash`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the hash, not a status.
-- Argument order: `p`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `bytes`, `count`, `result`. Return register holds status.
 
 ## Function `libp2p_heap_alloc`
 

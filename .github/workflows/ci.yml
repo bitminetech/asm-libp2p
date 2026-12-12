@@ -13,6 +13,9 @@ on:
       - fv/libp2p-yamux-results-expected
       - fv/libp2p-varint-len-results
       - fv/libp2p-varint-len-results-expected
+      - fv/libp2p-hash
+      - fv/libp2p-hash-expected
+      - fv/hash-receipt/**
   pull_request:
   workflow_dispatch:
     inputs:

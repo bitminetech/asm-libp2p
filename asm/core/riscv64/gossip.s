@@ -147,6 +147,40 @@ END_FUNCTION libp2p_pt
     add     a0, s9, a0
 .endm
 
+/* The caller established the raw slice length. Use the existing comparison
+ * workspace until the hash returns, then reuse it for comparisons. */
+.macro HASH_PACKED work
+    sd      a1, \work(sp)
+    addi    a2, sp, (\work + 64)
+    andi    t0, a0, 7
+    beqz    t0, 9052f
+    li      t0, 0
+9050:
+    bgeu    t0, a1, 9051f
+    add     t1, a0, t0
+    lbu     t1, 0(t1)
+    add     t2, a2, t0
+    sb      t1, 0(t2)
+    addi    t0, t0, 1
+    j       9050b
+9051:
+    mv      a0, a2
+9052:
+    addi    a1, sp, \work
+    addi    a2, sp, (\work + 8)
+    call    libp2p_hash
+    ld      a0, (\work + 8)(sp)
+.endm
+
+/* The entry base and byte field both have eight-byte alignment. */
+.macro HASH_ENTRY base, count, bytes, result
+    addi    a1, \base, \count
+    addi    a0, \base, \bytes
+    addi    a2, sp, \result
+    call    libp2p_hash
+    ld      a0, \result(sp)
+.endm
+
 /*
  * libp2p_topic_find(name, n) -> the topic slot with the name, or 0.
  * s1 name, s2 n, s3 hash, s4 slot, s5 slots left.
@@ -155,7 +189,9 @@ LOCAL_FUNCTION libp2p_topic_find
     ENTER   320
     mv      s1, a0
     mv      s2, a1
-    call    libp2p_hash
+    li      t0, LIBP2P_MAX_TOPIC
+    bltu    t0, a1, 8f
+    HASH_PACKED 112
     mv      s3, a0
     TABLE   s4, ST_TOPIC_OFF
     ld      s5, ST_TOPIC_COUNT(s9)
@@ -204,9 +240,7 @@ LOCAL_FUNCTION libp2p_topic_get
     mv      a1, s1
     mv      a2, s2
     COPY_PACKED FL
-    mv      a0, s1
-    mv      a1, s2
-    call    libp2p_hash
+    HASH_ENTRY s4, T_LEN, T_NAME, FL
     sd      a0, T_HASH(s4)
     mv      a0, s4
     j       9f
@@ -269,7 +303,9 @@ LOCAL_FUNCTION libp2p_idx_find
     mv      s6, a5
     mv      a0, s5
     mv      a1, s6
-    call    libp2p_hash
+    li      t0, LIBP2P_MAX_MSG_ID
+    bltu    t0, a1, 8f
+    HASH_PACKED 112
     remu    s7, a0, s2
 1:  slli    t0, s7, 2
     add     t0, s1, t0
@@ -319,7 +355,7 @@ END_FUNCTION libp2p_idx_add
  * s7 the slot value at the position, s8 entry + 1.
  */
 LOCAL_FUNCTION libp2p_idx_del
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -329,9 +365,7 @@ LOCAL_FUNCTION libp2p_idx_del
     srli    s8, s8, 32
     mul     t0, a4, s4
     add     t0, t0, s3
-    addi    a0, t0, 8
-    ld      a1, 0(t0)
-    call    libp2p_hash
+    HASH_ENTRY t0, 0, 8, FL
     remu    s5, a0, s2
 1:  slli    t0, s5, 2
     add     t0, s1, t0
@@ -353,9 +387,7 @@ LOCAL_FUNCTION libp2p_idx_del
     addi    t0, s7, -1                      # the home slot of the entry at s6
     mul     t0, t0, s4
     add     t0, t0, s3
-    addi    a0, t0, 8
-    ld      a1, 0(t0)
-    call    libp2p_hash
+    HASH_ENTRY t0, 0, 8, FL
     remu    t0, a0, s2
     # move it into the hole unless its home lies cyclically in (hole, position]
     bltu    s6, s5, 4f
@@ -372,7 +404,7 @@ LOCAL_FUNCTION libp2p_idx_del
 8:  slli    t1, s5, 2
     add     t1, s1, t1
     sw      zero, 0(t1)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_idx_del
 
 /* ---------------------------------------------------------------- Seen cache */
@@ -507,9 +539,7 @@ LOCAL_FUNCTION libp2p_seen_add
     sd      t0, SN_TIME(s6)
     sd      s4, SN_STATUS(s6)
     sw      s3, SN_TOPIC(s6)
-    mv      a0, s1
-    mv      a1, s2
-    call    libp2p_hash
+    HASH_ENTRY s6, SN_ID_LEN, SN_ID, (FL + 16)
     sd      a0, (FL + 16)(sp)
     addi    a0, s9, ST_SEEN_COUNT
     addi    a1, sp, FL
@@ -717,9 +747,7 @@ LOCAL_FUNCTION libp2p_mc_put
     sd      t0, MC_WINDOW(s7)
     li      t0, 1
     sd      t0, MC_USED(s7)
-    mv      a0, s1
-    mv      a1, s2
-    call    libp2p_hash
+    HASH_ENTRY s7, MC_ID_LEN, MC_ID, FL
     mv      a3, a0
     ld      a0, ST_MC_INDEX_OFF(s9)
     add     a0, s9, a0
