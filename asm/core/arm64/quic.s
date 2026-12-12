@@ -198,17 +198,34 @@ LOCAL_FUNCTION libp2p_qclose
     ret
 END_FUNCTION libp2p_qclose
 
-/* libp2p_qreset(stream) -> the event, or 0: an asm-quic STREAM_RESET of a stream handle, code 0. */
+/* libp2p_qreset(events, streamIn) -> status.
+ * Append an asm-quic STREAM_RESET with application code zero, or return 1.
+ * QEvent initializes the final word (QUIC_EV_CODE) of this 32-byte record.
+ */
 LOCAL_FUNCTION libp2p_qreset
-    ENTER   32
-    mov     x19, x0
-    mov     x0, #QUIC_EVENT_STREAM_RESET
-    mov     x1, #QUIC_EV_RESET_SIZE
-    QEVENT  96
-    cbz     x0, 9f
-    str     x19, [x0, #QUIC_EV_STREAM]
-    str     xzr, [x0, #QUIC_EV_CODE]
-9:  LEAVE   32
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    stp     x0, x3, [sp, #40]
+    mov     x3, #QUIC_EVENT_STREAM_RESET
+    mov     x4, #QUIC_EV_RESET_SIZE
+    stp     x3, x4, [sp, #16]
+    add     x1, sp, #16
+    add     x2, sp, #32
+    bl      libp2p_qevent
+    cbnz    x0, 9f
+    ldr     x2, [sp, #32]
+    ldp     x3, x4, [sp, #40]
+    add     x3, x3, x2
+    str     x4, [x3, #QUIC_EV_STREAM]
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_qreset
 
 /*
@@ -694,7 +711,9 @@ LOCAL_FUNCTION libp2p_q_opened
     bl      libp2p_stream_abort
     b       9f
 7:  cbz     x21, 9f
-    mov     x0, x21
+    str     x21, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qreset
 9:  LEAVE   32
 END_FUNCTION libp2p_q_opened
@@ -747,7 +766,8 @@ LOCAL_FUNCTION libp2p_q_reset
     cbz     x0, 9f
     add     x0, x27, x0
     mov     x20, x0
-    mov     x0, x19
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qreset
     mov     x0, x20
     mov     x1, #LIBP2P_REASON_CLOSED
@@ -797,9 +817,11 @@ LOCAL_FUNCTION libp2p_quic_emit
     tst     x23, #SF_RST
     b.eq    1f
     cbz     x24, 11f                        /* asm-quic never had it */
-    mov     x0, x24
+    str     x24, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qreset
-    cbz     x0, 80f
+    cbnz    x0, 80f
 11: orr     x23, x23, #SF_DEAD
     b       90f
 1:  tst     x23, #SF_SYN

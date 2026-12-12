@@ -208,17 +208,39 @@ LOCAL_FUNCTION libp2p_qclose
     ret
 END_FUNCTION libp2p_qclose
 
-/* libp2p_qreset(stream) -> the event, or 0: an asm-quic STREAM_RESET of a stream handle, code 0. */
+/* libp2p_qreset(events, streamIn) -> status.
+ * Append an asm-quic STREAM_RESET with application code zero, or return 1.
+ * QEvent initializes the final word (QUIC_EV_CODE) of this 32-byte record.
+ */
 LOCAL_FUNCTION libp2p_qreset
-    ENTER   32
-    mv      s1, a0
-    li      a0, QUIC_EVENT_STREAM_RESET
-    li      a1, QUIC_EV_RESET_SIZE
-    QEVENT  FL
-    beqz    a0, 9f
-    sd      s1, QUIC_EV_STREAM(a0)
-    sd      zero, QUIC_EV_CODE(a0)
-9:  LEAVE   32
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 40(sp)
+    UNWIND_SAVE ra, 40
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      a0, 24(sp)
+    sd      t0, 32(sp)
+    li      t0, QUIC_EVENT_STREAM_RESET
+    sd      t0, 0(sp)
+    li      t0, QUIC_EV_RESET_SIZE
+    sd      t0, 8(sp)
+    mv      a1, sp
+    addi    a2, sp, 16
+    call    libp2p_qevent
+    bnez    a0, 9f
+    ld      t0, 24(sp)
+    ld      t1, 16(sp)
+    add     t0, t0, t1
+    ld      t1, 32(sp)
+    sd      t1, QUIC_EV_STREAM(t0)
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 40(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_qreset
 
 /*
@@ -709,7 +731,9 @@ LOCAL_FUNCTION libp2p_q_opened
     call    libp2p_stream_abort
     j       9f
 7:  beqz    s3, 9f
-    mv      a0, s3
+    sd      s3, FL(sp)
+    TABLE   a0, ST_QEV_OFF
+    addi    a1, sp, FL
     call    libp2p_qreset
 9:  LEAVE   32
 END_FUNCTION libp2p_q_opened
@@ -762,7 +786,8 @@ LOCAL_FUNCTION libp2p_q_reset
     beqz    a0, 9f
     add     a0, s9, a0
     mv      s2, a0
-    mv      a0, s1
+    TABLE   a0, ST_QEV_OFF
+    addi    a1, sp, FL
     call    libp2p_qreset
     mv      a0, s2
     li      a1, LIBP2P_REASON_CLOSED
@@ -812,9 +837,11 @@ LOCAL_FUNCTION libp2p_quic_emit
     andi    t0, s5, SF_RST
     beqz    t0, 1f
     beqz    s6, 11f                         # asm-quic never had it
-    mv      a0, s6
+    sd      s6, FL(sp)
+    TABLE   a0, ST_QEV_OFF
+    addi    a1, sp, FL
     call    libp2p_qreset
-    beqz    a0, 80f
+    bnez    a0, 80f
 11: ori     s5, s5, SF_DEAD
     j       90f
 1:  andi    t0, s5, SF_SYN
