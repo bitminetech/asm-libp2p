@@ -8,13 +8,25 @@ name: ci
 
 on:
   push:
-    branches-ignore: [fv/libp2p-yamux-results, fv/libp2p-yamux-results-expected]
+    branches-ignore:
+      - fv/libp2p-yamux-results
+      - fv/libp2p-yamux-results-expected
+      - fv/libp2p-varint-len-results
+      - fv/libp2p-varint-len-results-expected
   pull_request:
   workflow_dispatch:
     inputs:
       yamux_results_only:
         description: Check generated proof results without transport interoperability
         type: boolean
+        required: false
+      varint_length_results_only:
+        description: Check generated proof results without transport interoperability, including VarintLength
+        type: boolean
+        required: false
+      varint_length_expected_commit:
+        description: Independently reviewed varint length revision
+        type: string
         required: false
       nonce_expected_commit:
         description: Independently reviewed Noise nonce revision
@@ -170,11 +182,11 @@ jobs:
             varint-put-linked-macos-${{ matrix.isa }}.json
 
   equal-varint-length-arm64:
-    if: ${{ !inputs.yamux_results_only && vars.LIBP2P_EXPECTED_COMMIT != '' }}
+    if: ${{ !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
-      LIBP2P_EXPECTED_COMMIT: ${{ vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_EXPECTED_COMMIT: ${{ inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
       LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -221,11 +233,11 @@ jobs:
           path: ${{ runner.temp }}/varint-arm64-receipt.txt
 
   equal-varint-length-riscv64:
-    if: ${{ !inputs.yamux_results_only && vars.LIBP2P_EXPECTED_COMMIT != '' }}
+    if: ${{ !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux]
     runs-on: ubuntu-24.04
     env:
-      LIBP2P_EXPECTED_COMMIT: ${{ vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_EXPECTED_COMMIT: ${{ inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
       LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -270,11 +282,11 @@ jobs:
           path: ${{ runner.temp }}/varint-riscv64-receipt.txt
 
   equal-varint-length-x86_64:
-    if: ${{ !inputs.yamux_results_only && vars.LIBP2P_EXPECTED_COMMIT != '' }}
+    if: ${{ !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
-      LIBP2P_EXPECTED_COMMIT: ${{ vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_EXPECTED_COMMIT: ${{ inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
       LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -432,7 +444,7 @@ jobs:
   # each muxer they offer, both directions, one job per ISA and implementation.
   # The RISC-V node runs under QEMU user mode on ARM64.
   interop-tcp:
-    if: ${{ !inputs.yamux_results_only }}
+    if: ${{ !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     strategy:
       fail-fast: false
@@ -467,7 +479,7 @@ jobs:
   # ISA against each of the 12 implementations, both directions, one job per
   # ISA and implementation. The RISC-V node runs under QEMU user mode on ARM64.
   interop-quic:
-    if: ${{ !inputs.yamux_results_only }}
+    if: ${{ !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     strategy:
       fail-fast: false
@@ -502,7 +514,7 @@ jobs:
   # on each ISA. quic-v1: 12 implementations, both directions, so 24.
   interop-results:
     needs: [interop-tcp, interop-quic]
-    if: always() && !inputs.yamux_results_only
+    if: always() && !inputs.yamux_results_only && !inputs.varint_length_results_only
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -538,7 +550,7 @@ jobs:
   # of asm-libp2p with each of go-libp2p, rust-libp2p, jvm-libp2p and
   # nim-libp2p, and of all five.
   gossipsub:
-    if: ${{ !inputs.yamux_results_only }}
+    if: ${{ !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -614,7 +626,7 @@ jobs:
 
   # Publish generated tables and panels for this build.
   results:
-    needs: [build, linux, windows, macos, interop-tcp, interop-quic, interop-results, gossipsub, equal-noise-nonce, equal-yamux-header]
+    needs: [build, linux, windows, macos, interop-tcp, interop-quic, interop-results, gossipsub, equal-noise-nonce, equal-yamux-header, equal-varint-length-arm64, equal-varint-length-x86_64, equal-varint-length-riscv64]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -647,22 +659,37 @@ jobs:
         continue-on-error: true
         with: { name: equal-yamux-header, path: proof-receipts/yamux }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.equal-noise-nonce.result == 'success' || needs.equal-yamux-header.result == 'success'
+        if: needs.equal-noise-nonce.result == 'success' || needs.equal-yamux-header.result == 'success' || needs.equal-varint-length-arm64.result == 'success'
         continue-on-error: true
         with: { name: macos-linked-arm64, path: build/macos-arm64 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.equal-noise-nonce.result == 'success' || needs.equal-yamux-header.result == 'success'
+        if: needs.equal-noise-nonce.result == 'success' || needs.equal-yamux-header.result == 'success' || needs.equal-varint-length-x86_64.result == 'success'
         continue-on-error: true
         with: { name: macos-linked-x86_64, path: build/macos-x86_64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-varint-length-arm64.result == 'success'
+        continue-on-error: true
+        with: { name: equal-varint-length-arm64, path: proof-receipts/varint-length }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-varint-length-x86_64.result == 'success'
+        continue-on-error: true
+        with: { name: equal-varint-length-x86_64, path: proof-receipts/varint-length }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-varint-length-riscv64.result == 'success'
+        continue-on-error: true
+        with: { name: equal-varint-length-riscv64, path: proof-receipts/varint-length }
       - name: Write the tick tables
         env:
           CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
           EXPECTED: ${{ inputs.nonce_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           YAMUX_EXPECTED: ${{ inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+          VARINT_LENGTH_EXPECTED: ${{ inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
         run: |
           python3 -I tests/runner/tick_tables.py results build \
             --receipt proof-receipts/noise-nonce-receipt.txt --receipt proof-receipts/yamux \
-            --candidate "$CANDIDATE" --expected "$EXPECTED" --yamux-expected "$YAMUX_EXPECTED"
+            --varint-length-receipts proof-receipts/varint-length \
+            --candidate "$CANDIDATE" --expected "$EXPECTED" --yamux-expected "$YAMUX_EXPECTED" \
+            --varint-length-expected "$VARINT_LENGTH_EXPECTED"
       - name: Write the verification heatmap
         run: python3 -I tests/runner/heatmap.py
       - name: Write the README panels
