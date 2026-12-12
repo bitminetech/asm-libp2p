@@ -262,25 +262,34 @@ LOCAL_FUNCTION libp2p_qconn_of
     ret
 END_FUNCTION libp2p_qconn_of
 
-/* libp2p_qconn_bind(handle, conn): the connection gets the asm-quic handle, and the map its index. A leaf. */
+/*
+ * libp2p_qconn_bind(state, binding) -> 0. The input holds the full handle
+ * and the state-relative offset of a connection slot.
+ * For an initialized slot, delta = index * 1680. After shifting by four,
+ * multiplication by the inverse of 105 modulo 2^32 yields the u32 index.
+ */
 LOCAL_FUNCTION libp2p_qconn_bind
     UNWIND_END_PROLOGUE
-    sd      a0, C_QUIC(a1)
-    ld      a2, ST_CONN_OFF(s9)
-    add     a2, s9, a2
-    sub     a2, a1, a2
-    li      a3, C_SIZE
-    divu    a2, a2, a3
-    slli    a4, a0, 32
-    srli    a4, a4, 32
-    ld      a5, ST_CONN_COUNT(s9)
-    bgeu    a4, a5, 9f
-    ld      a3, ST_QCMAP_OFF(s9)
-    add     a3, s9, a3
-    slli    a4, a4, 2
-    add     a3, a3, a4
-    sw      a2, 0(a3)
-9:  ret
+    ld      a2, 0(a1)
+    ld      a3, 8(a1)
+    add     a4, a0, a3
+    sd      a2, C_QUIC(a4)
+    slli    a2, a2, 32
+    srli    a2, a2, 32
+    ld      a4, ST_CONN_COUNT(a0)
+    bgeu    a2, a4, 9f
+    ld      a4, ST_CONN_OFF(a0)
+    sub     a3, a3, a4
+    srli    a3, a3, 4
+    li      a4, -654471207
+    mul     a3, a3, a4
+    ld      a4, ST_QCMAP_OFF(a0)
+    add     a4, a4, a0
+    slli    a2, a2, 2
+    add     a4, a4, a2
+    sw      a3, 0(a4)
+9:  li      a0, 0
+    ret
 END_FUNCTION libp2p_qconn_bind
 
 /* libp2p_qstream_of(handle) -> the stream of an asm-quic stream handle, or 0. A leaf. */
@@ -519,8 +528,12 @@ LOCAL_FUNCTION libp2p_q_connected
     COPY_PACKED FL
     ld      t0, QUIC_ACT_C_SOCKET(s1)
     sd      t0, C_QSOCK(s2)
-2:  ld      a0, QUIC_ACT_CONN(s1)
-    mv      a1, s2
+2:  ld      t0, QUIC_ACT_CONN(s1)
+    sub     t1, s2, s9
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_qconn_bind
     addi    a0, s2, C_RID
     addi    a1, s1, QUIC_ACT_KEY
