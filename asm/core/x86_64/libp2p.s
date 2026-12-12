@@ -137,12 +137,12 @@ LOCAL_FUNCTION libp2p_compare
 9:  UNFRAME
 END_FUNCTION libp2p_compare
 
-/* libp2p_hash(p, n) -> the FNV-1a hash of the n bytes at p. */
+/* libp2p_hash(bytes, count, result) -> status. Count and result are u64 buffers. */
 LOCAL_FUNCTION libp2p_hash
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
     movabs  $0xCBF29CE484222325, %rax
-    movabs  $0x100000001B3, %rdx
-    mov     %rdx, %r8
+    movabs  $0x100000001B3, %r8
 1:  test    %rsi, %rsi
     jz      2f
     movzbl  (%rdi), %ecx
@@ -151,7 +151,9 @@ LOCAL_FUNCTION libp2p_hash
     inc     %rdi
     dec     %rsi
     jmp     1b
-2:  ret
+2:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_hash
 
 /* ---------------------------------------------------------------- Heap: a buddy allocator over the heap part */

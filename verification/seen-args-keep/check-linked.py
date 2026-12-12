@@ -23,14 +23,14 @@ FRAMES = {
 
 ENTRY = "libp2p_seen_args_keep"
 CALLER = "libp2p_seen_add"
-# The hash call precedes the spill and argument setup. After the leaf returns,
-# the caller reconstitutes the index pointer and passes the four live values.
+# The caller loads the hash result before the spill and argument setup. It then
+# reconstitutes the index pointer and passes the four live values.
 CALLS = {
-    "arm64": (0x1a0, 256, 96, "f9003be0 91158360 910183e1",
+    "arm64": (0x1a8, 256, 96, "f9403be0 f9003be0 91158360 910183e1",
               "f94033e0 8b000360 f94037e1 aa1703e2 f9403be3"),
-    "x86_64": (0x1c0, 200, 40, "4889442438 498dbf60050000 488d742428",
+    "x86_64": (0x1d0, 200, 40, "488b442438 4889442438 498dbf60050000 488d742428",
                "488b7c2428 4c01ff 488b742430 488b1424 488b4c2438"),
-    "riscv64": (0x10c, 272, 112, "e12a 560c8513 188c",
+    "riscv64": (0x112, 272, 112, "650a e12a 560c8513 188c",
                 "7546 9566 75e6 8656 668a"),
 }
 X86 = (

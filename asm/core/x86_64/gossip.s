@@ -143,6 +143,39 @@ END_FUNCTION libp2p_pt
     add     %r15, %rax
 .endm
 
+/* The caller established the raw slice length. Use the existing comparison
+ * workspace until the hash returns, then reuse it for comparisons. */
+.macro HASH_PACKED work
+    mov     %rsi, \work(%rsp)
+    lea     (\work + 64)(%rsp), %rdx
+    test    $(7), %rdi
+    jz      9052f
+    xor     %ecx, %ecx
+9050:
+    cmp     %rsi, %rcx
+    jae     9051f
+    movb    (%rdi,%rcx), %al
+    movb    %al, (%rdx,%rcx)
+    inc     %rcx
+    jmp     9050b
+9051:
+    mov     %rdx, %rdi
+9052:
+    lea     \work(%rsp), %rsi
+    lea     (\work + 8)(%rsp), %rdx
+    call    libp2p_hash
+    mov     (\work + 8)(%rsp), %rax
+.endm
+
+/* The entry base and byte field both have eight-byte alignment. */
+.macro HASH_ENTRY base, count, bytes, result
+    lea     \count(\base), %rsi
+    lea     \bytes(\base), %rdi
+    lea     \result(%rsp), %rdx
+    call    libp2p_hash
+    mov     \result(%rsp), %rax
+.endm
+
 /*
  * libp2p_topic_find(name, n) -> the topic slot with the name, or 0.
  * rbx name, rbp n, r12 hash, r13 slot, X23 slots left.
@@ -151,7 +184,9 @@ LOCAL_FUNCTION libp2p_topic_find
     ENTER   320
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    call    libp2p_hash
+    cmp     $LIBP2P_MAX_TOPIC, %rsi
+    ja      8f
+    HASH_PACKED 32
     mov     %rax, %r12
     TABLE   %r13, ST_TOPIC_OFF
     mov     ST_TOPIC_COUNT(%r15), %rax
@@ -204,9 +239,7 @@ LOCAL_FUNCTION libp2p_topic_get
     mov     %rbx, %rsi
     mov     %rbp, %rdx
     COPY_PACKED 40
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    libp2p_hash
+    HASH_ENTRY %r13, T_LEN, T_NAME, 40
     mov     %rax, T_HASH(%r13)
     mov     %r13, %rax
     jmp     9f
@@ -263,7 +296,9 @@ LOCAL_FUNCTION libp2p_idx_find
     mov     %r9, X24(%rsp)
     mov     %r8, %rdi
     mov     %r9, %rsi
-    call    libp2p_hash
+    cmp     $LIBP2P_MAX_MSG_ID, %rsi
+    ja      8f
+    HASH_PACKED 32
     xor     %edx, %edx
     div     %rbp
     mov     %rdx, X25(%rsp)
@@ -322,7 +357,7 @@ END_FUNCTION libp2p_idx_add
  * X25 the slot value at the position, X26 the slot value of the entry.
  */
 LOCAL_FUNCTION libp2p_idx_del
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -331,9 +366,7 @@ LOCAL_FUNCTION libp2p_idx_del
     mov     %rax, X26(%rsp)
     imul    %r13, %r8
     add     %r12, %r8
-    lea     8(%r8), %rdi
-    mov     (%r8), %rsi
-    call    libp2p_hash
+    HASH_ENTRY %r8, 0, 8, 32
     xor     %edx, %edx
     div     %rbp
     mov     %rdx, X23(%rsp)
@@ -364,9 +397,7 @@ LOCAL_FUNCTION libp2p_idx_del
     dec     %rcx                            /* the home slot of the entry at X24 */
     imul    %r13, %rcx
     add     %r12, %rcx
-    lea     8(%rcx), %rdi
-    mov     (%rcx), %rsi
-    call    libp2p_hash
+    HASH_ENTRY %rcx, 0, 8, 32
     xor     %edx, %edx
     div     %rbp
     /* move it into the hole unless its home lies cyclically in (hole, position] */
@@ -391,7 +422,7 @@ LOCAL_FUNCTION libp2p_idx_del
     jmp     3b
 8:  mov     X23(%rsp), %rax
     movl    $0, (%rbx,%rax,4)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_idx_del
 
 /* ---------------------------------------------------------------- Seen cache */
@@ -530,9 +561,8 @@ LOCAL_FUNCTION libp2p_seen_add
     mov     %rcx, SN_TIME(%rax)
     mov     %r13, SN_STATUS(%rax)
     movl    %r12d, SN_TOPIC(%rax)
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    libp2p_hash
+    mov     X24(%rsp), %rax
+    HASH_ENTRY %rax, SN_ID_LEN, SN_ID, 56
     mov     %rax, 56(%rsp)
     lea     ST_SEEN_COUNT(%r15), %rdi
     lea     40(%rsp), %rsi
@@ -746,9 +776,7 @@ LOCAL_FUNCTION libp2p_mc_put
     mov     ST_HEARTBEATS(%r15), %rcx
     mov     %rcx, MC_WINDOW(%rax)
     movq    $1, MC_USED(%rax)
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    libp2p_hash
+    HASH_ENTRY %rax, MC_ID_LEN, MC_ID, 40
     mov     %rax, %rcx
     mov     ST_MC_INDEX_OFF(%r15), %rdi
     add     %r15, %rdi

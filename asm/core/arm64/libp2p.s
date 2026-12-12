@@ -138,18 +138,21 @@ LOCAL_FUNCTION libp2p_compare
     ret
 END_FUNCTION libp2p_compare
 
-/* libp2p_hash(p, n) -> the FNV-1a hash of the n bytes at p. */
+/* libp2p_hash(bytes, count, result) -> status. Count and result are u64 buffers. */
 LOCAL_FUNCTION libp2p_hash
     UNWIND_END_PROLOGUE
-    MOV64   x2, 0xCBF29CE484222325
-    MOV64   x3, 0x100000001B3
+    ldr     x1, [x1]
+    MOV64   x3, 0xCBF29CE484222325
+    movz    x4, #0x1b3
+    movk    x4, #0x100, lsl #32
 1:  cbz     x1, 2f
-    ldrb    w4, [x0], #1
-    eor     x2, x2, x4
-    mul     x2, x2, x3
+    ldrb    w5, [x0], #1
+    eor     x3, x3, x5
+    mul     x3, x3, x4
     sub     x1, x1, #1
     b       1b
-2:  mov     x0, x2
+2:  str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_hash
 
