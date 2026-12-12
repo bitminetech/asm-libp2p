@@ -71,4 +71,68 @@ theorem compare_flags (s : Cpu) (p t : Word)
   generalize fcmp binary64 t (binary64.mag p) = cmp
   cases cmp <;> rfl
 
+theorem binary64_unsigned (p : Word) :
+    binary64.mag p = p &&& 0x7fffffffffffffff := rfl
+
+private abbrev stickyOnly (flags : BitVec 32) : Prop := flags &&& 0xffc0 = 0
+
+private theorem sticky_union {a b : BitVec 32} (ha : stickyOnly a) (hb : stickyOnly b) :
+    stickyOnly (a ||| b) := by
+  unfold stickyOnly at *
+  rw [BitVec.and_or_distrib_right, ha, hb]
+  rfl
+
+private theorem sticky_round_choices (p q r : Prop) [Decidable p] [Decidable q] [Decidable r] :
+    stickyOnly (if p then (if q then 0 else if r then 0x30 else 0x20) else 0x28) := by
+  unfold stickyOnly
+  split
+  · split
+    · decide
+    · split <;> decide
+  · decide
+
+private theorem round_flags_sticky (f : Fmt) (rc : Nat) (neg : Bool) (m : Nat) (e : Int) :
+    stickyOnly (roundPack f rc neg m e).2 := by
+  unfold roundPack
+  change stickyOnly ((if _ then ((_ : Word), if _ then 0 else if _ then 0x30 else 0x20)
+    else ((_ : Word), 0x28)).2)
+  rw [apply_ite (fun p : Word × BitVec 32 => p.2)]
+  exact sticky_round_choices _ _ _
+
+private theorem product_flags_sticky (f : Fmt) (rc : Nat) (a b : Word) :
+    stickyOnly (fmul f rc a b).2 := by
+  have snan : stickyOnly (if f.isSNaN a || f.isSNaN b then fIE else 0) := by
+    split <;> rfl
+  have de : stickyOnly (if f.isDenormal a || f.isDenormal b then fDE else 0) := by
+    split <;> rfl
+  unfold fmul
+  dsimp only
+  split
+  · exact snan
+  · split
+    · exact snan
+    · split
+      · split
+        · change stickyOnly fIE
+          unfold stickyOnly
+          decide
+        · exact de
+      · split
+        · exact de
+        · generalize sig f a = sa
+          generalize sig f b = sb
+          cases sa
+          cases sb
+          exact sticky_union (round_flags_sticky _ _ _ _ _) de
+
+theorem mul_environment (s : Cpu) (h : fpEnvironment s) : fpEnvironment (mulEffect s) := by
+  unfold fpEnvironment at *
+  rw [mul_repack]
+  change (s.mxcsr ||| (fmul binary64 (mxcsrRC s.mxcsr) (low s .x1) (low s .x0)).2) &&& 0xffc0 = _
+  rw [BitVec.and_or_distrib_right, h]
+  have flags := product_flags_sticky binary64 (mxcsrRC s.mxcsr) (low s .x1) (low s .x0)
+  unfold stickyOnly at flags
+  rw [flags]
+  rfl
+
 end Libp2p.Decay.X86_64

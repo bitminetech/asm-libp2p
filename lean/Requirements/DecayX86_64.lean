@@ -41,15 +41,16 @@ def path (s : Cpu) : List Nat :=
 
 abbrev Event := Val × Option (Bool × Val × Nat)
 
-def callTrace (base : Val) (s : Cpu) : List Event :=
-  (path s).map fun site =>
-    (base + BitVec.ofNat 64 offsets[site]!, match site with
+def eventAt (base : Val) (s : Cpu) (site : Nat) : Event :=
+  (base + BitVec.ofNat 64 offsets[site]!, match site with
     | 0 => some (false, s.regs.rdi, 8)
     | 1 => some (false, s.regs.rsi, 8)
     | 3 => some (false, s.regs.rdx, 8)
     | 11 => some (true, s.regs.rdi, 8)
     | 13 => some (false, s.regs.rsp, 8)
     | _ => none)
+
+def callTrace (base : Val) (s : Cpu) : List Event := (path s).map (eventAt base s)
 
 def observe (s : Cpu) (i : Instr) : Event :=
   (s.rip, match i.op with
