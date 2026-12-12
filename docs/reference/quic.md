@@ -504,24 +504,34 @@ Binds an asm-quic stream handle to a stream.
 ### Signature
 
 ```
-libp2p_qstream_bind(handle, stream)
+libp2p_qstream_bind(state, input) -> status
+Outputs: state
 ```
 
 ### Arguments
 
-| Name | Role | Type |
-|---|---|---|
-| `handle` | input | u64: an asm-quic stream handle |
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
+- `state` points to an aligned, writable initialized libp2p State.
+- `input` points to an aligned, read-only 16-byte buffer. Its two little-endian
+  u64 words hold the full asm-quic handle and the state-relative offset of an
+  existing [`Stream`](streams.md#type-stream) slot, in that order.
+
+### Returns
+
+- Status `0`.
+
+### Caller must
+
+- Pass the offset of a record in the initialized stream table. Keep the input
+  separate from State, the return frame and the executable image.
+- Protect the input and the accessed State fields from concurrent writes. The
+  handle, slot and geometry are public.
 
 ### Function does
 
-- Writes the handle as the stream ID.
-- Writes the stream index in the stream map at the slot index of the handle, when that index is below `max_streams`.
-
-### Function never
-
-- Makes an OS call.
+- Writes the full handle to the stream ID.
+- If the handle's low 32 bits are below `max_streams`, writes the slot's
+  zero-based index to that entry of the stream map as a u32.
+- Preserves the rest of State and makes no OS calls.
 
 ### Limits
 
@@ -531,8 +541,13 @@ libp2p_qstream_bind(handle, stream)
 
 - Role: L0.
 - Symbol: `libp2p_qstream_bind`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `handle`, `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `input`.
+
+### Checked implementation
+
+- [Reference, model and linked evidence](../models/qstream-bind.md).
+- [ARM64 `equal`](../../lean/Proofs/QStreamBindARM64Equal.lean), [x86-64 `equal`](../../lean/Proofs/QStreamBindX86_64Equal.lean) and [RISC-V `equal`](../../lean/Proofs/QStreamBindRISCV64Equal.lean).
 
 ## Function `libp2p_qreason`
 
@@ -1269,9 +1284,9 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamBindX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamBindARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QStreamBindRISCV64Equal.lean) |
 
 ### `libp2p_qreason`
 

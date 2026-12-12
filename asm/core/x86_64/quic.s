@@ -296,23 +296,25 @@ LOCAL_FUNCTION libp2p_qstream_of
     ret
 END_FUNCTION libp2p_qstream_of
 
-/* libp2p_qstream_bind(handle, stream): the stream gets the asm-quic handle, and the map its index. A leaf. */
+/* libp2p_qstream_bind(state, input): store the full handle and, if in range, the stream index.
+ * Stream strides are 16 * 23 bytes. After shifting out the factor of 16,
+ * multiply by the inverse of 23 modulo 2^32 to get the 32-bit index. */
 LOCAL_FUNCTION libp2p_qstream_bind
     UNWIND_END_PROLOGUE
-    mov     %rdi, S_ID(%rsi)
-    mov     %rsi, %rax
-    sub     ST_STREAM_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $S_SIZE, %ecx
-    div     %rcx
-    mov     %edi, %ecx
-    cmp     ST_STREAM_COUNT(%r15), %rcx
+    mov     (%rsi), %rcx
+    mov     8(%rsi), %rax
+    mov     %rcx, S_ID(%rdi,%rax)
+    mov     %ecx, %ecx
+    cmp     ST_STREAM_COUNT(%rdi), %rcx
     jae     9f
-    mov     ST_QMAP_OFF(%r15), %rdx
-    add     %r15, %rdx
+    sub     ST_STREAM_OFF(%rdi), %rax
+    shr     $4, %rax
+    imul    $0xe9bd37a7, %eax, %eax
+    mov     ST_QMAP_OFF(%rdi), %rdx
+    add     %rdi, %rdx
     movl    %eax, (%rdx,%rcx,4)
-9:  ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_qstream_bind
 
 /* libp2p_qreason(input, output): maps the pointed-to QUIC error word. */
@@ -597,8 +599,12 @@ LOCAL_FUNCTION libp2p_q_opened
     jne     7f
     test    %r12, %r12
     jz      6f
-    mov     %r12, %rdi
-    mov     %rbp, %rsi
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %r12, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_qstream_bind
     jmp     9f
 1:  mov     QUIC_ACT_S_CONN(%rbx), %rdi     /* the peer's */
@@ -615,8 +621,11 @@ LOCAL_FUNCTION libp2p_q_opened
     call    libp2p_stream_new
     test    %rax, %rax
     jz      7f
-    mov     %rax, %rsi
-    mov     %r12, %rdi
+    sub     %r15, %rax
+    mov     %r12, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_qstream_bind
     jmp     9f
 6:  mov     %rbp, %rdi
