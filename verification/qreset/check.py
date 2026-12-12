@@ -41,7 +41,9 @@ EXPECTED_MODULES = (
 )
 UPSTREAM_ROOTS = (
     "Proofs.QEventARM64Equal", "Proofs.QEventX86_64Equal", "Proofs.QEventRISCV64Equal",
-    "Proofs.ConnHandleRISCV64Registers",
+    "Proofs.ConnHandleRISCV64Registers", "Proofs.ShellAddressARM64Steps",
+    "Proofs.HandleARM64Steps", "Proofs.MplexHeaderARM64", "Proofs.MplexHeaderX86_64",
+    "Proofs.MplexHeaderRISCV64",
 )
 BASELINE = (
     "Proofs.ShellAddressRISCV64Operands",
