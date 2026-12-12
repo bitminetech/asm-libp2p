@@ -328,6 +328,13 @@ REGISTRATIONS = (
          "verification/qreason/check-linked.py", "verification/qreason/check.py",
          "verification/qreason/vectors.c"), (),
     ),
+    (
+        "QConnBind", "a0cf323dcbc75f901cb86a9b08b2e9f6fb298efa",
+        "3594ab484bf7287f0bc3ca908649acce8b4e63f0", None,
+        ("tests/runner/qconn-bind-vectors.sh", "verification/qconn-bind/ExportImage.lean",
+         "verification/qconn-bind/CheckVectors.lean", "verification/qconn-bind/check-linked.py",
+         "verification/qconn-bind/check.py", "verification/qconn-bind/vectors.c"), (),
+    ),
 )
 
 
@@ -335,6 +342,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qconn_bind_guard_pin = "57d7edfee8fb2f007d11875dafa2cfe152044d6d"
     qreason_guard_pin = "89fb32300bbd3283c74147bc66d11ff224a5685a"
     seen_delivered_guard_pin = "1cc4d0f0b3cda5ca9cb95acb705c5c5e39cebc2c"
     seen_delivered_link_pin = "04bd90d2ed3650d911fb9ea29c5f9f01e2c4f169"
@@ -363,6 +371,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/QConnBind.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
+            unchanged(repo, qconn_bind_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/QReason.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, qreason_guard_pin, revision, [relocated])
@@ -677,7 +688,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/QReason.lean").is_file():
+            if (repo / "lean/Reference/QConnBind.lean").is_file():
+                guard_pin = qconn_bind_guard_pin
+            elif (repo / "lean/Reference/QReason.lean").is_file():
                 guard_pin = qreason_guard_pin
             elif (repo / "lean/Reference/SeenDelivered.lean").is_file():
                 guard_pin = seen_delivered_guard_pin
