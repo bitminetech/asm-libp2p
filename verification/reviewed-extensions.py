@@ -823,7 +823,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if leaf == "QReset":
             cold_check = "verification/qreset/check.py"
-            unchanged(repo, "dfd6151ba0899bc470611887c4147aaeeb735649", revision, [cold_check])
+            unchanged(repo, "67db4dda6542de4748e64a1993fc0f77a405475f", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
         if leaf == "McSent":
             cold_check = "verification/mc-sent/check.py"
