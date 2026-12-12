@@ -15,16 +15,17 @@ linked_address = shared["linked_address"]
 text_bytes = shared["text_bytes"]
 disassembly = shared["disassembly"]
 FRAMES = shared["COMPUTED_FRAMES"]
+ALLOCATION = {"x86_64": (6, "4883ec48"), "arm64": (0, "a9b87bfd"), "riscv64": (0, "7175")}
 
 ENTRY = "libp2p_qroom"
 CALLER = "libp2p_quic_emit"
 # Call offset, frame size and result slot, then argument and result instructions.
 CALLS = {
-    "arm64": (0xe8, 112, 96,
+    "arm64": (0x118, 128, 96,
               "f942f360 8b000360 910183e1", "f94033e0 f100a01f"),
-    "x86_64": (0x113, 56, 32,
+    "x86_64": (0x14d, 72, 32,
                "498bbfe0050000 4c01ff 488d742420", "488b442420 4883f828"),
-    "riscv64": (0xc2, 128, 112,
+    "riscv64": (0xe0, 144, 112,
                 "5e0cb503 9566 188c", "7546 02800293"),
 }
 X86 = (
@@ -41,7 +42,8 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
     caller = linked_address(runner, target, 1, nm, CALLER)
     sites = {address: index for index, (address, _, _) in enumerate(listing)}
     start = sites[caller]
-    prologue = FRAMES[isa]
+    allocation, encoding = ALLOCATION[isa]
+    prologue = (*FRAMES[isa][:allocation], encoding, *FRAMES[isa][allocation + 1:])
     if tuple(row[1] for row in listing[start:start + len(prologue)]) != prologue or slot % 8 or slot + 8 > frame:
         raise ValueError(f"{runner}: {CALLER} does not reserve the registered output word")
     edges = []

@@ -196,40 +196,51 @@ libp2p_qroom(events, room) -> status
 
 ## Function `libp2p_qevent`
 
-Adds an event at the end of the event list for asm-quic.
+Reserves an unpublished record at the end of the event ByteList for asm-quic.
 
 ### Signature
 
 ```
-libp2p_qevent(kind, size) -> event
+libp2p_qevent(events, request, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `kind` | input | u64: `QUIC_EVENT_<KIND>` |
-| `size` | input | u64: a multiple of 8, at least 24 |
+| `events` | state | Initialized QUIC event ByteList with its part at byte 24 |
+| `request` | input | Aligned pair of u64 words in kind, size order |
 
-### Function does
+### Outputs
 
-- Gives 0 when the list has fewer than `size` bytes left.
-- Else adds `size` bytes to the list, sets the size and kind, zeroes the last 8 bytes, and gives the address of the event.
+| Name | Type |
+|---|---|
+| `offset` | Aligned u64 byte offset from the start of `events` |
 
-### Function never
+The request size is a multiple of 8 and at least 24. The kind is one of the
+seven asm-quic event tags. The caller supplies a well-formed list header and
+used prefix and finishes the reserved record before publishing that list.
+The event layout is pinned by [asm-quic's event definitions](https://github.com/bitminetech/asm-quic/blob/d12ea4b467050a694ac9125ed1c2a88d9d97b041/include/quic.inc).
+The caller supplies fixed sizes for DIAL (120), OPEN_STREAM, STREAM_RESET
+and CLOSE (32), and STREAM_CLOSE (24). DATAGRAM and STREAM_WRITE use aligned
+variable sizes with fixed fields of 64 and 32 bytes respectively.
 
-- Makes an OS call.
+### Transition
 
-### Limits
-
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- If less than `size` bytes remain, return `BUFFER_TOO_SMALL` (1), with no writes.
+- Otherwise place the record after the used bytes. Increase the used byte
+  count by `size`, set the size and kind words, and zero the last 8 bytes.
+  Leave the intervening room bytes intact. Write the record's offset and
+  return 0.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qevent`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the event address or 0, not a status.
-- Argument order: `kind`, `size`.
+- Convention: the core ABI and buffer disjointness rules in ARCHITECTURE.md
+  section 6. Argument order is `events`, `request`, `offset`.
+- Own stack use is the return address on x86-64 and zero bytes on ARM64 and
+  RISC-V.
 
 ## Function `libp2p_qclose`
 
@@ -257,7 +268,7 @@ libp2p_qclose(conn) -> event
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -292,7 +303,7 @@ libp2p_qreset(stream) -> event
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -364,7 +375,7 @@ libp2p_on_datagram(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
 
 ### ABI
 
@@ -1101,7 +1112,7 @@ libp2p_quic_emit(conn, stream) -> full
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -1133,7 +1144,7 @@ libp2p_quic_gather() -> full
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 288 bytes on x86-64 (return address included), 288 bytes on ARM64, 304 bytes on RISC-V.
 
 ### ABI
 

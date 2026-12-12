@@ -124,59 +124,75 @@ LOCAL_FUNCTION libp2p_qroom
     ret
 END_FUNCTION libp2p_qroom
 
-/*
- * libp2p_qevent(kind, size) -> a new event at the end of the event list for
- * asm-quic, with its size and kind set and its last word zero; 0 when the
- * list has no room. size is a multiple of 8, at least 24. A leaf.
+/* libp2p_qevent(events, request, offset): reserve an aligned event or return 1.
+ * request contains kind and size. A successful offset is relative to events.
  */
 LOCAL_FUNCTION libp2p_qevent
     UNWIND_END_PROLOGUE
-    ldr     x2, [x27, #ST_QEV_OFF]
-    add     x2, x27, x2
-    ldr     x3, [x2, #LIBP2P_BL_SIZE]
-    sub     x3, x3, #LIBP2P_BL_FIXED
-    ldr     x4, [x2, #LIBP2P_BL_COUNT]
-    sub     x3, x3, x4
-    cmp     x3, x1
+    ldr     x9, [x1]
+    ldr     x10, [x1, #8]
+    ldr     x11, [x0, #LIBP2P_BL_SIZE]
+    ldr     x12, [x0, #LIBP2P_BL_COUNT]
+    sub     x11, x11, #LIBP2P_BL_FIXED
+    sub     x11, x11, x12
+    cmp     x11, x10
     b.lo    8f
-    add     x5, x2, #LIBP2P_BL_FIXED
-    add     x5, x5, x4
-    add     x4, x4, x1
-    str     x4, [x2, #LIBP2P_BL_COUNT]
-    add     x6, x5, x1
-    stur    xzr, [x6, #-8]
-    str     x1, [x5, #QUIC_EV_SIZE]
-    str     x0, [x5, #QUIC_EV_KIND]
-    mov     x0, x5
+    add     x13, x12, #LIBP2P_BL_FIXED
+    add     x14, x0, x13
+    add     x12, x12, x10
+    str     x12, [x0, #LIBP2P_BL_COUNT]
+    add     x15, x14, x10
+    stur    xzr, [x15, #-8]
+    str     x10, [x14, #QUIC_EV_SIZE]
+    str     x9, [x14, #QUIC_EV_KIND]
+    str     x13, [x2]
+    mov     x0, #0
     ret
-8:  mov     x0, #0
+8:  mov     x0, #1
     ret
 END_FUNCTION libp2p_qevent
 
+/* Reserve through the explicit interface and reconstruct a caller-local pointer. */
+.macro QEVENT slot
+    stp     x0, x1, [sp, #\slot]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #\slot
+    add     x2, sp, #(\slot + 16)
+    bl      libp2p_qevent
+    cbnz    x0, 6191f
+    TABLE   x0, ST_QEV_OFF
+    ldr     x9, [sp, #(\slot + 16)]
+    add     x0, x0, x9
+    b       6192f
+6191:
+    mov     x0, #0
+6192:
+.endm
+
 /* libp2p_qclose(conn) -> the event, or 0: an asm-quic CLOSE of a connection handle, code 0. */
 LOCAL_FUNCTION libp2p_qclose
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x0, #QUIC_EVENT_CLOSE
     mov     x1, #QUIC_EV_CLOSE_SIZE
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 9f
     str     x19, [x0, #QUIC_EV_CONN]
     str     xzr, [x0, #QUIC_EV_CODE]
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_qclose
 
 /* libp2p_qreset(stream) -> the event, or 0: an asm-quic STREAM_RESET of a stream handle, code 0. */
 LOCAL_FUNCTION libp2p_qreset
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x0, #QUIC_EVENT_STREAM_RESET
     mov     x1, #QUIC_EV_RESET_SIZE
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 9f
     str     x19, [x0, #QUIC_EV_STREAM]
     str     xzr, [x0, #QUIC_EV_CODE]
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_qreset
 
 /*
@@ -215,7 +231,7 @@ LOCAL_FUNCTION libp2p_on_datagram
     mov     x19, x0
     mov     x0, #QUIC_EVENT_DATAGRAM
     ldr     x1, [x19, #LIBP2P_EV_SIZE]
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 9f
     add     x0, x0, #16
     add     x1, x19, #16
@@ -754,7 +770,7 @@ END_FUNCTION libp2p_q_acked
  * x19 conn, x20 stream, x21 event, x23 flags, x24 asm-quic stream, x25 bytes.
  */
 LOCAL_FUNCTION libp2p_quic_emit
-    ENTER   16
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     ldr     x23, [x20, #S_FLAGS]
@@ -771,7 +787,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     b.eq    2f
     mov     x0, #QUIC_EVENT_OPEN_STREAM
     mov     x1, #QUIC_EV_OPEN_SIZE
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 80f
     mov     x21, x0
     ldr     x9, [x19, #C_QUIC]
@@ -808,7 +824,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     add     x1, x25, #(QUIC_EV_WRITE_DATA + 7)
     and     x1, x1, #~7
     mov     x0, #QUIC_EVENT_STREAM_WRITE
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 80f
     mov     x21, x0
     str     x24, [x21, #QUIC_EV_STREAM]
@@ -827,7 +843,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     b.ne    5f
     mov     x0, #QUIC_EVENT_STREAM_CLOSE
     mov     x1, #QUIC_EV_STREAM_SIZE
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 80f
     str     x24, [x0, #QUIC_EV_STREAM]
     orr     x23, x23, #SF_FIN_SENT
@@ -841,7 +857,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     b       99f
 80: str     x23, [x20, #S_FLAGS]
     mov     x0, #1
-99: LEAVE   16
+99: LEAVE   32
 END_FUNCTION libp2p_quic_emit
 
 /*
@@ -865,7 +881,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     b.eq    2f
     mov     x0, #QUIC_EVENT_DIAL
     mov     x1, #QUIC_EV_DIAL_SIZE
-    bl      libp2p_qevent
+    QEVENT  96
     cbz     x0, 7f
     mov     x21, x0
     CONN_HANDLE x19, x21, QUIC_EV_TAG, 128

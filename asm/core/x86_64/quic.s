@@ -118,58 +118,77 @@ LOCAL_FUNCTION libp2p_qroom
     ret
 END_FUNCTION libp2p_qroom
 
-/*
- * libp2p_qevent(kind, size) -> a new event at the end of the event list for
- * asm-quic, with its size and kind set and its last word zero; 0 when the
- * list has no room. size is a multiple of 8, at least 24. A leaf.
+/* libp2p_qevent(events, request, offset): reserve an aligned event or return 1.
+ * request contains kind and size. A successful offset is relative to events.
  */
 LOCAL_FUNCTION libp2p_qevent
     UNWIND_END_PROLOGUE
-    mov     ST_QEV_OFF(%r15), %rdx
-    add     %r15, %rdx
-    mov     LIBP2P_BL_SIZE(%rdx), %rcx
+    mov     (%rsi), %r10
+    mov     8(%rsi), %rsi
+    mov     LIBP2P_BL_SIZE(%rdi), %rcx
+    mov     LIBP2P_BL_COUNT(%rdi), %r8
     sub     $LIBP2P_BL_FIXED, %rcx
-    mov     LIBP2P_BL_COUNT(%rdx), %r8
     sub     %r8, %rcx
     cmp     %rsi, %rcx
     jb      8f
-    lea     LIBP2P_BL_FIXED(%rdx,%r8), %rax
+    lea     LIBP2P_BL_FIXED(%r8), %r9
+    lea     (%rdi,%r9), %rax
     add     %rsi, %r8
-    mov     %r8, LIBP2P_BL_COUNT(%rdx)
+    mov     %r8, LIBP2P_BL_COUNT(%rdi)
     movq    $0, -8(%rax,%rsi)
     mov     %rsi, QUIC_EV_SIZE(%rax)
-    mov     %rdi, QUIC_EV_KIND(%rax)
+    mov     %r10, QUIC_EV_KIND(%rax)
+    mov     %r9, (%rdx)
+    xor     %eax, %eax
     ret
-8:  xor     %eax, %eax
+8:  mov     $1, %eax
     ret
 END_FUNCTION libp2p_qevent
 
+/* Reserve through the explicit interface and reconstruct a caller-local pointer. */
+.macro QEVENT slot
+    mov     %rdi, \slot(%rsp)
+    mov     %rsi, (\slot + 8)(%rsp)
+    TABLE   %rdi, ST_QEV_OFF
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 16)(%rsp), %rdx
+    call    libp2p_qevent
+    test    %rax, %rax
+    jnz     6191f
+    TABLE   %rax, ST_QEV_OFF
+    add     (\slot + 16)(%rsp), %rax
+    jmp     6192f
+6191:
+    xor     %eax, %eax
+6192:
+.endm
+
 /* libp2p_qclose(conn) -> the event, or 0: an asm-quic CLOSE of a connection handle, code 0. */
 LOCAL_FUNCTION libp2p_qclose
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     $QUIC_EVENT_CLOSE, %edi
     mov     $QUIC_EV_CLOSE_SIZE, %esi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      9f
     mov     %rbx, QUIC_EV_CONN(%rax)
     movq    $0, QUIC_EV_CODE(%rax)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_qclose
 
 /* libp2p_qreset(stream) -> the event, or 0: an asm-quic STREAM_RESET of a stream handle, code 0. */
 LOCAL_FUNCTION libp2p_qreset
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     $QUIC_EVENT_STREAM_RESET, %edi
     mov     $QUIC_EV_RESET_SIZE, %esi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      9f
     mov     %rbx, QUIC_EV_STREAM(%rax)
     movq    $0, QUIC_EV_CODE(%rax)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_qreset
 
 /*
@@ -209,7 +228,7 @@ LOCAL_FUNCTION libp2p_on_datagram
     mov     %rdi, %rbx
     mov     $QUIC_EVENT_DATAGRAM, %edi
     mov     LIBP2P_EV_SIZE(%rbx), %rsi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      9f
     lea     16(%rax), %rdi
@@ -750,7 +769,7 @@ END_FUNCTION libp2p_q_acked
  * rbx conn, rbp stream, r12 event, X23 flags, X24 asm-quic stream, X25 bytes.
  */
 LOCAL_FUNCTION libp2p_quic_emit
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     S_FLAGS(%rbp), %rax
@@ -771,7 +790,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     jz      2f
     mov     $QUIC_EVENT_OPEN_STREAM, %edi
     mov     $QUIC_EV_OPEN_SIZE, %esi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      80f
     mov     %rax, %r12
@@ -809,7 +828,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     lea     (QUIC_EV_WRITE_DATA + 7)(%rcx), %rsi
     and     $-8, %rsi
     mov     $QUIC_EVENT_STREAM_WRITE, %edi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      80f
     mov     %rax, %r12
@@ -830,7 +849,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     jnz     5f
     mov     $QUIC_EVENT_STREAM_CLOSE, %edi
     mov     $QUIC_EV_STREAM_SIZE, %esi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      80f
     mov     X24(%rsp), %rcx
@@ -848,7 +867,7 @@ LOCAL_FUNCTION libp2p_quic_emit
 80: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
     mov     $1, %eax
-99: LEAVE   16
+99: LEAVE   32
 END_FUNCTION libp2p_quic_emit
 
 /*
@@ -872,7 +891,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     jz      2f
     mov     $QUIC_EVENT_DIAL, %edi
     mov     $QUIC_EV_DIAL_SIZE, %esi
-    call    libp2p_qevent
+    QEVENT  32
     test    %rax, %rax
     jz      7f
     mov     %rax, %r12
