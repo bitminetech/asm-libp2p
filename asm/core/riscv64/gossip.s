@@ -453,23 +453,26 @@ LOCAL_FUNCTION libp2p_seen_drop_tail
 9:  LEAVE   32
 END_FUNCTION libp2p_seen_drop_tail
 
-/* libp2p_seen_tail() -> the oldest seen entry, or 0. A leaf. */
+/* libp2p_seen_tail(state, entry_offset) -> status. Offset zero denotes an empty ring. */
 LOCAL_FUNCTION libp2p_seen_tail
     UNWIND_END_PROLOGUE
-    ld      a1, ST_SEEN_USED(s9)
-    beqz    a1, 8f
-    ld      a2, ST_SEEN_HEAD(s9)
-    ld      a3, ST_SEEN_COUNT(s9)
-    add     a2, a2, a3
-    sub     a2, a2, a1
-    remu    a2, a2, a3
-    ld      a4, ST_SEEN_OFF(s9)
-    add     a4, s9, a4
+    /* The signed displacement needs at most one capacity adjustment. */
+    ld      a2, ST_SEEN_USED(a0)
+    ld      a3, ST_SEEN_HEAD(a0)
+    ld      a4, ST_SEEN_COUNT(a0)
+    sub     a3, a3, a2
+    srai    a5, a3, 63
+    and     a5, a5, a4
+    add     a3, a3, a5
+    ld      a4, ST_SEEN_OFF(a0)
     li      a5, SN_SIZE
-    mul     a0, a2, a5
-    add     a0, a0, a4
-    ret
-8:  li      a0, 0
+    mul     a3, a3, a5
+    add     a3, a3, a4
+    neg     a2, a2
+    srai    a2, a2, 63
+    and     a3, a3, a2
+    sd      a3, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_seen_tail
 
@@ -546,17 +549,22 @@ END_FUNCTION libp2p_seen_args_keep
 
 /* libp2p_seen_expire(): seen entries older than seen_ttl leave. */
 LOCAL_FUNCTION libp2p_seen_expire
-    ENTER   0
+    ENTER   16
     ld      s1, SC_NOW(s10)
     CFG     s2, LIBP2P_CFG_SEEN_TTL_MS
-1:  call    libp2p_seen_tail
+1:  mv      a0, s9
+    addi    a1, sp, FL
+    call    libp2p_seen_tail
+    bnez    a0, 9f
+    ld      a0, FL(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      t0, SN_TIME(a0)
     add     t0, t0, s2
     bltu    s1, t0, 9f
     call    libp2p_seen_drop_tail
     j       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_seen_expire
 
 /* ---------------------------------------------------------------- Message cache */
