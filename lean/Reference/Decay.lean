@@ -48,7 +48,8 @@ def roundProduct (negative : Bool) (coefficient : Nat) (inputPower : Int) : Word
   else
     let top := inputPower + Int.ofNat coefficient.log2
     let quantum := max (-1074) (top - 52)
-    let (rounded, inexact) := round coefficient (quantum - inputPower)
+    let rounded := (round coefficient (quantum - inputPower)).1
+    let inexact := (round coefficient (quantum - inputPower)).2
     if quantum = -1074 ∧ rounded < 2^52 then
       (encode negative 0 rounded, { underflow := inexact, inexact })
     else
