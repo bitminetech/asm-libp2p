@@ -25,6 +25,7 @@ PROVIDERS = (
 )
 EXPECTED_MODULES = (
     "Reference/Hash",
+    "Reference/PeerAt",
     *(f"Reference/{name}" for name in ("SeenArgsKeep", "SeenArgs", "McArgs")),
     *(f"Models/{name}{isa}" for name in ("SeenArgsKeep", "SeenArgs", "McArgs") for isa in ARCHITECTURES),
     *(f"Models/Hash{isa}" for isa in ARCHITECTURES),
