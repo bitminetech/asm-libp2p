@@ -903,7 +903,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
             receipt_source = (repo / tick_generator).read_text(encoding="utf-8")
-            if "def varint_put_receipts(" in receipt_source:
+            if "def varint_get_receipts(" in receipt_source:
+                unchanged(repo, "5f1bbd0f57266213dddd1b6954e9b12505ce3998", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def varint_put_receipts(" in receipt_source:
                 unchanged(repo, "cec34d637cbd11e14dd9e361be9cc557a391300b", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
             elif "def varint_length_receipts(" in receipt_source:
