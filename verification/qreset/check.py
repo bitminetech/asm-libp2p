@@ -227,8 +227,9 @@ def check(args, root):
         proof_module = f"Proofs.{filename}"
         expected_module = f"Requirements.{filename}"
         check = output(reviewed + [
-            "--run", str(args.trusted / CHECKS / "lean/CheckARM64Equal.lean"),
+            "--run", str(args.trusted / HERE / "CheckEqual.lean"),
             proof_module, expected_module, theorem, f"{prefix}.requirements",
+            "-" if isa == "ARM64" else f"{prefix}.Placement",
         ])
         print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
         run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
