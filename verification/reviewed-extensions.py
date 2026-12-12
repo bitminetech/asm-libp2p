@@ -415,6 +415,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     hash_review_pin = "346017db775a76df45a7ed0f7fcffd3279325c04"
     qreset_guard_pin = "9e2010ddee31ab512fb907d3161bb34599a3efc9"
     qreset_link_pin = "678c0ffad91fc4ae0c6b396d9bd74ec302047cd3"
+    qreset_opened_pin = "b34d26e842c401b57249fb1b96b2338cfb998118"
     has_reset = (repo / "lean/Reference/QReset.lean").is_file()
     has_close = (repo / "lean/Reference/QClose.lean").is_file()
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
@@ -515,7 +516,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "ByteEquality": "verification/byte-equality/check.py",
                 "QStreamBind": "verification/qstream-bind/check-linked.py",
             }[leaf]
-            pin = qconn_of_link_pin if leaf == "QStreamBind" else qconn_of_guard_pin
+            if leaf == "QStreamBind":
+                pin = qreset_opened_pin if has_reset else qconn_of_link_pin
+            else:
+                pin = qconn_of_guard_pin
             unchanged(repo, pin, revision, [relocated])
         elif (repo / "lean/Reference/PartialFlags.lean").is_file() and leaf in ("Handle", "ByteComparison"):
             relocated = "tests/verify/handle_linked_image.py"
@@ -888,6 +892,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/qconn-of/check.py"
             unchanged(repo, qconn_of_cold_pin, revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
+            if has_reset:
+                link_check = "verification/qconn-of/check-linked.py"
+                unchanged(repo, qreset_opened_pin, revision, [link_check])
+                tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
             unchanged(repo, mc_tail_guard_pin, revision, [link_check])
