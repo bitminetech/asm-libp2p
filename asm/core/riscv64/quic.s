@@ -311,25 +311,31 @@ LOCAL_FUNCTION libp2p_qstream_of
     ret
 END_FUNCTION libp2p_qstream_of
 
-/* libp2p_qstream_bind(handle, stream): the stream gets the asm-quic handle, and the map its index. A leaf. */
+/* libp2p_qstream_bind(state, input): store the full handle and, if in range, the stream index.
+ * Stream strides are 16 * 23 bytes. After shifting out the factor of 16,
+ * multiply by the inverse of 23 modulo 2^32 to get the 32-bit index. */
 LOCAL_FUNCTION libp2p_qstream_bind
     UNWIND_END_PROLOGUE
-    sd      a0, S_ID(a1)
-    ld      a2, ST_STREAM_OFF(s9)
-    add     a2, s9, a2
-    sub     a2, a1, a2
-    li      a3, S_SIZE
-    divu    a2, a2, a3
-    slli    a4, a0, 32
-    srli    a4, a4, 32
-    ld      a5, ST_STREAM_COUNT(s9)
-    bgeu    a4, a5, 9f
-    ld      a3, ST_QMAP_OFF(s9)
-    add     a3, s9, a3
-    slli    a4, a4, 2
-    add     a3, a3, a4
-    sw      a2, 0(a3)
-9:  ret
+    ld      a2, 0(a1)
+    ld      a3, 8(a1)
+    add     a4, a0, a3
+    sd      a2, S_ID(a4)
+    slli    a2, a2, 32
+    srli    a2, a2, 32
+    ld      a4, ST_STREAM_COUNT(a0)
+    bgeu    a2, a4, 9f
+    ld      a4, ST_STREAM_OFF(a0)
+    sub     a3, a3, a4
+    srli    a3, a3, 4
+    li      a4, -373475417
+    mul     a3, a3, a4
+    ld      a4, ST_QMAP_OFF(a0)
+    add     a4, a4, a0
+    slli    a2, a2, 2
+    add     a4, a4, a2
+    sw      a3, 0(a4)
+9:  li      a0, 0
+    ret
 END_FUNCTION libp2p_qstream_bind
 
 /* libp2p_qreason(input, output): maps the pointed-to QUIC error word. */
@@ -605,8 +611,11 @@ LOCAL_FUNCTION libp2p_q_opened
     ld      t1, QUIC_ACT_S_CONN(s1)
     bne     t0, t1, 7f
     beqz    s3, 6f
-    mv      a0, s3
-    mv      a1, s2
+    sub     t0, s2, s9
+    sd      s3, 112(sp)
+    sd      t0, 120(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_qstream_bind
     j       9f
 1:  ld      a0, QUIC_ACT_S_CONN(s1)         # the peer's
@@ -620,8 +629,11 @@ LOCAL_FUNCTION libp2p_q_opened
     li      a2, 0
     call    libp2p_stream_new
     beqz    a0, 7f
-    mv      a1, a0
-    mv      a0, s3
+    sub     t0, a0, s9
+    sd      s3, 112(sp)
+    sd      t0, 120(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_qstream_bind
     j       9f
 6:  mv      a0, s2

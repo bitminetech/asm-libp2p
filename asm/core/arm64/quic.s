@@ -303,23 +303,30 @@ LOCAL_FUNCTION libp2p_qstream_of
     ret
 END_FUNCTION libp2p_qstream_of
 
-/* libp2p_qstream_bind(handle, stream): the stream gets the asm-quic handle, and the map its index. A leaf. */
+/* libp2p_qstream_bind(state, input): store the full handle and, if in range, the stream index.
+ * Stream strides are 16 * 23 bytes. After shifting out the factor of 16,
+ * multiply by the inverse of 23 modulo 2^32 to get the 32-bit index. */
 LOCAL_FUNCTION libp2p_qstream_bind
     UNWIND_END_PROLOGUE
-    str     x0, [x1, #S_ID]
-    ldr     x2, [x27, #ST_STREAM_OFF]
-    add     x2, x27, x2
-    sub     x2, x1, x2
-    mov     x3, #S_SIZE
-    udiv    x2, x2, x3
-    mov     w4, w0
-    ldr     x5, [x27, #ST_STREAM_COUNT]
-    cmp     x4, x5
+    ldr     x2, [x1]
+    ldr     x3, [x1, #8]
+    add     x4, x0, x3
+    str     x2, [x4, #S_ID]
+    mov     w2, w2
+    ldr     x4, [x0, #ST_STREAM_COUNT]
+    cmp     x2, x4
     b.hs    9f
-    ldr     x3, [x27, #ST_QMAP_OFF]
-    add     x3, x27, x3
-    str     w2, [x3, x4, lsl #2]
-9:  ret
+    ldr     x4, [x0, #ST_STREAM_OFF]
+    sub     x3, x3, x4
+    lsr     x3, x3, #4
+    movz    w4, #0x37a7
+    movk    w4, #0xe9bd, lsl #16
+    mul     w3, w3, w4
+    ldr     x4, [x0, #ST_QMAP_OFF]
+    add     x4, x0, x4
+    str     w3, [x4, x2, lsl #2]
+9:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_qstream_bind
 
 /* libp2p_qreason(input, output): maps the pointed-to QUIC error word. */
@@ -597,8 +604,10 @@ LOCAL_FUNCTION libp2p_q_opened
     cmp     x9, x10
     b.ne    7f
     cbz     x21, 6f
-    mov     x0, x21
-    mov     x1, x20
+    sub     x9, x20, x27
+    stp     x21, x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_qstream_bind
     b       9f
 1:  ldr     x0, [x19, #QUIC_ACT_S_CONN]     /* the peer's */
@@ -612,8 +621,10 @@ LOCAL_FUNCTION libp2p_q_opened
     mov     x2, #0
     bl      libp2p_stream_new
     cbz     x0, 7f
-    mov     x1, x0
-    mov     x0, x21
+    sub     x9, x0, x27
+    stp     x21, x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_qstream_bind
     b       9f
 6:  mov     x0, x20
