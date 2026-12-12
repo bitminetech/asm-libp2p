@@ -291,6 +291,21 @@ REGISTRATIONS = (
          "tests/verify/peer_conns_linked_image.py", "verification/peer-conns/ExportImage.lean",
          "verification/peer-conns/check.py"), (),
     ),
+    (
+        "SeenTail", "f4258ab139cb0807491a1657f977ab786b876ef6",
+        "bf91b6b40750c73d6eaf999b03993137abaeddf9", None,
+        ("tests/runner/seen-tail-vectors.sh", "verification/seen-tail/ExportImage.lean",
+         "verification/seen-tail/CheckVectors.lean",
+         "verification/seen-tail/check-linked.py", "verification/seen-tail/check.py",
+         "verification/seen-tail/vectors.c"), (),
+    ),
+    (
+        "McTail", "f4258ab139cb0807491a1657f977ab786b876ef6",
+        "e419c276c627bc73486b9d67e3fab549946d5148", None,
+        ("tests/runner/mc-tail-vectors.sh", "verification/mc-tail/ExportImage.lean",
+         "verification/mc-tail/check-linked.py", "verification/mc-tail/check.py",
+         "verification/mc-tail/vectors.c"), (),
+    ),
 )
 
 
@@ -302,6 +317,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
     seen_args_guard_pin = "c99acfe35c5ceaf9caf11e50a501c33e47e2a614"
     peer_conns_guard_pin = "be0362355fbf35f1c7372bce266021bc5155a0d8"
+    mc_tail_guard_pin = "e1c81c2e007ce5c0f3b5d5ba8702746cc6198325"
+    mc_tail_legacy_guard_pin = "1fcd011ac0d00777de4f7b2d11e0dbcbfda2ea47"
     action_shrink_guard_pin = "87dc9ee0ac3425c0cda9943dc827dd6948360d5d"
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
@@ -331,6 +348,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, mc_args_link_pin, revision, [relocated])
+        elif (repo / "lean/Reference/McTail.lean").is_file() and leaf in ("Zero", "ByteEquality", "PeerConns"):
+            relocated = {
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+                "PeerConns": "verification/peer-conns/check.py",
+            }[leaf]
+            pin = mc_tail_guard_pin if leaf == "PeerConns" else mc_tail_legacy_guard_pin
+            unchanged(repo, pin, revision, [relocated])
         elif (repo / "lean/Reference/PeerConns.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, peer_conns_guard_pin, revision, [relocated])
@@ -590,6 +615,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
+            link_check = "verification/mc-args/check-linked.py"
+            unchanged(repo, mc_tail_guard_pin, revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
         unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
@@ -605,7 +634,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/PeerConns.lean").is_file():
+            if (repo / "lean/Reference/McTail.lean").is_file():
+                guard_pin = mc_tail_guard_pin
+            elif (repo / "lean/Reference/PeerConns.lean").is_file():
                 guard_pin = peer_conns_guard_pin
             elif (repo / "lean/Reference/ActionShrink.lean").is_file():
                 guard_pin = action_shrink_guard_pin
