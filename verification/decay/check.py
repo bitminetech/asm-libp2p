@@ -19,7 +19,7 @@ ARCHITECTURES = ("ARM64", "X86_64")
 PROVIDERS = (
     "DecayRounding", "DecayARM64Rounding", "DecayARM64Numerics",
     "DecayARM64", "DecayARM64Concurrency", "DecayARM64Equal",
-    "DecayX86_64Encoding", "DecayX86_64Rounding", "DecayX86_64Numerics",
+    "DecayX86_64Rounding", "DecayX86_64Encoding", "DecayX86_64Numerics",
     "DecayX86_64Steps", "DecayX86_64Values", "DecayX86_64",
     "DecayX86_64Concurrency", "DecayX86_64Equal",
 )
