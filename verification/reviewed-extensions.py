@@ -422,6 +422,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             }[leaf]
             pin = qconn_of_link_pin if leaf == "QStreamBind" else qconn_of_guard_pin
             unchanged(repo, pin, revision, [relocated])
+        elif (repo / "lean/Reference/PartialFlags.lean").is_file() and leaf in ("Handle", "ByteComparison"):
+            relocated = "tests/verify/handle_linked_image.py"
+            unchanged(repo, "039b935016a04ed6d4a5d8275839e49d59762078", revision, [relocated])
         elif (repo / "lean/Reference/PartialFlags.lean").is_file() and leaf in (
                 "Peer", "PeerAt", "PeerIdx", "TopicAt", "TopicIdx", "Zero", "ByteEquality"
         ):
