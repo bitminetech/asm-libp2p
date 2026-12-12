@@ -23,7 +23,7 @@ PROVIDERS = (
     "DecayX86_64Steps", "DecayX86_64Values", "DecayX86_64",
     "DecayX86_64Concurrency", "DecayX86_64Equal",
 )
-PARTIAL_PROVIDERS = ("DecayRISCV64Decode", "DecayRISCV64Numerics")
+PARTIAL_PROVIDERS = ("DecayRISCV64Decode", "DecayRISCV64Numerics", "RISCV64FFlags")
 EXPECTED_MODULES = (
     "Reference/Decay", "Models/DecayImage",
     *(f"Models/Decay{isa}" for isa in ARCHITECTURES),
@@ -47,7 +47,8 @@ def main (args : List String) : IO Unit := do
   let additional := (args.dropWhile (· != "--forbidden")).drop 1
   let env ← importModules roots {} (loadExts := false)
   for module in env.header.moduleNames do
-    if additional.contains module.toString || module.toString.startsWith "Proofs.Decay" then
+    if additional.contains module.toString || module.toString.startsWith "Proofs.Decay" ||
+        module == `Proofs.RISCV64FFlags then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
@@ -141,7 +142,7 @@ def check(args, root):
                     str(export_source)])
     expected_roots.append("ExportImage")
     for path in [modules, *(Path(path) for path in baseline_path.split(os.pathsep))]:
-        for pattern in ["Decay*.olean*", *(f"{name}.olean*" for name in prior)]:
+        for pattern in ["Decay*.olean*", "RISCV64FFlags.olean*", *(f"{name}.olean*" for name in prior)]:
             if list((path / "Proofs").glob(pattern)):
                 raise SystemExit(f"unexpected provider artifact in expected closure: {pattern}")
     import_audit = root / "CheckExpectedImports.lean"
