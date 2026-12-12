@@ -321,6 +321,13 @@ REGISTRATIONS = (
          "verification/seen-delivered/check.py", "verification/seen-delivered/vectors.c",
          "verification/seen-delivered/vectors.sh"), (),
     ),
+    (
+        "QReason", "b7a36c13643edab025a27e811028b4d0aa060c04",
+        "6c93125e17406b8780a05fd1aecd748f9d8ca5ea", None,
+        ("tests/runner/qreason-vectors.sh", "verification/qreason/ExportImage.lean",
+         "verification/qreason/check-linked.py", "verification/qreason/check.py",
+         "verification/qreason/vectors.c"), (),
+    ),
 )
 
 
@@ -328,6 +335,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qreason_guard_pin = "89fb32300bbd3283c74147bc66d11ff224a5685a"
     seen_delivered_guard_pin = "1cc4d0f0b3cda5ca9cb95acb705c5c5e39cebc2c"
     seen_delivered_link_pin = "04bd90d2ed3650d911fb9ea29c5f9f01e2c4f169"
     score_guard_pin = "94012f89def5f84cc9ad14541474620296514904"
@@ -355,6 +363,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/QReason.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
+            unchanged(repo, qreason_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/SeenDelivered.lean").is_file() and leaf in (
                 "PeerAt", "Params", "Zero", "ByteEquality"
         ):
@@ -666,7 +677,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/SeenDelivered.lean").is_file():
+            if (repo / "lean/Reference/QReason.lean").is_file():
+                guard_pin = qreason_guard_pin
+            elif (repo / "lean/Reference/SeenDelivered.lean").is_file():
                 guard_pin = seen_delivered_guard_pin
             elif (repo / "lean/Reference/CheckAddr.lean").is_file():
                 guard_pin = check_addr_guard_pin
