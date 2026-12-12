@@ -169,17 +169,33 @@ END_FUNCTION libp2p_qevent
 6192:
 .endm
 
-/* libp2p_qclose(conn) -> the event, or 0: an asm-quic CLOSE of a connection handle, code 0. */
+/* Append an asm-quic CLOSE with code zero to the supplied ByteList.
+ * The connection handle is an aligned u64 input. Status 1 means no room.
+ */
 LOCAL_FUNCTION libp2p_qclose
-    ENTER   32
-    mov     x19, x0
-    mov     x0, #QUIC_EVENT_CLOSE
-    mov     x1, #QUIC_EV_CLOSE_SIZE
-    QEVENT  96
-    cbz     x0, 9f
-    str     x19, [x0, #QUIC_EV_CONN]
-    str     xzr, [x0, #QUIC_EV_CODE]
-9:  LEAVE   32
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    stp     x0, x3, [sp, #40]
+    mov     x3, #QUIC_EVENT_CLOSE
+    mov     x4, #QUIC_EV_CLOSE_SIZE
+    stp     x3, x4, [sp, #16]
+    add     x1, sp, #16
+    add     x2, sp, #32
+    bl      libp2p_qevent
+    cbnz    x0, 9f
+    ldr     x2, [sp, #32]
+    ldp     x3, x4, [sp, #40]
+    add     x3, x3, x2
+    str     x4, [x3, #QUIC_EV_CONN]
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_qclose
 
 /* libp2p_qreset(stream) -> the event, or 0: an asm-quic STREAM_RESET of a stream handle, code 0. */
@@ -560,6 +576,9 @@ LOCAL_FUNCTION libp2p_q_connected
     bl      libp2p_conn_opened
     b       9f
 8:  ldr     x0, [x19, #QUIC_ACT_CONN]
+    str     x0, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qclose
 9:  LEAVE   160
 END_FUNCTION libp2p_q_connected
@@ -908,8 +927,11 @@ LOCAL_FUNCTION libp2p_quic_gather
     b.eq    3f
     ldr     x0, [x19, #C_QUIC]
     cbz     x0, 3f
+    str     x0, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qclose
-    cbz     x0, 7f
+    cbnz    x0, 7f
     ldr     x9, [x19, #C_FLAGS]
     and     x9, x9, #~CF_NEED_CLOSE
     str     x9, [x19, #C_FLAGS]

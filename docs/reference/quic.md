@@ -244,23 +244,27 @@ variable sizes with fixed fields of 64 and 32 bytes respectively.
 
 ## Function `libp2p_qclose`
 
-Adds an asm-quic CLOSE event.
+Queues an asm-quic CLOSE event with code zero.
 
 ### Signature
 
 ```
-libp2p_qclose(conn) -> event
+libp2p_qclose(events, conn) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | u64: an asm-quic connection handle |
+| `events` | input/output | Initialized outgoing QUIC event ByteList |
+| `conn` | input | Aligned buffer containing the u64 asm-quic connection handle |
 
 ### Function does
 
-- Adds CLOSE with the handle and code 0, and gives the event; 0 when the list has no room.
+- Returns 0 after appending a 32-byte record with four little-endian u64 words:
+  record size 32, kind 7, connection handle, and code zero.
+- Returns 1 when fewer than 32 bytes remain. The entire event list is preserved
+  in that case. The input buffer is preserved on every return.
 
 ### Function never
 
@@ -268,14 +272,9 @@ libp2p_qclose(conn) -> event
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
-
-### ABI
-
-- Role: L0.
-- Symbol: `libp2p_qclose`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the event address or 0, not a status.
-- Argument order: `conn`.
+- The core ABI and buffer disjointness rules are in ARCHITECTURE.md section 6.
+- Maximum stack use including the call and both return addresses is 56 bytes on
+  x86-64, 64 bytes on ARM64, and 48 bytes on RISC-V.
 
 ## Function `libp2p_qreset`
 
