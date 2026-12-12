@@ -518,7 +518,7 @@ private theorem resume_apart (base : Addr) (i : Fin 21) :
   change 176#64 + 40#64 = 176#64 + ((-176#64) + BitVec.ofNat 64 (4 * i.val)) at moved
   rw [← BitVec.add_assoc, show 176#64 + (-176#64) = 0#64 from rfl, BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
-  change 280 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
+  change 216 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
   have bound : 4 * i.val < 2^64 := by have := i.isLt; omega
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound] at n
   have := i.isLt
