@@ -632,36 +632,42 @@ LOCAL_FUNCTION libp2p_mc_find
 9:  LEAVE   32
 END_FUNCTION libp2p_mc_find
 
-/* libp2p_mc_tail() -> rax the oldest message cache entry or 0, rdx its index. A leaf. */
+/* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
 LOCAL_FUNCTION libp2p_mc_tail
     UNWIND_END_PROLOGUE
-    mov     ST_MC_USED(%r15), %rcx
-    test    %rcx, %rcx
-    jz      8f
-    mov     ST_MC_HEAD(%r15), %rax
-    mov     ST_MC_COUNT(%r15), %r8
-    add     %r8, %rax
-    sub     %rcx, %rax
-    xor     %edx, %edx
-    div     %r8
-    mov     ST_MC_STRIDE(%r15), %rax
+    /* The signed displacement needs at most one capacity adjustment. */
+    mov     ST_MC_USED(%rdi), %rcx
+    mov     ST_MC_HEAD(%rdi), %rdx
+    mov     ST_MC_COUNT(%rdi), %r8
+    sub     %rcx, %rdx
+    mov     %rdx, %rax
+    sar     $63, %rax
+    and     %r8, %rax
+    add     %rax, %rdx
+    mov     ST_MC_STRIDE(%rdi), %rax
     imul    %rdx, %rax
-    add     ST_MC_OFF(%r15), %rax
-    add     %r15, %rax
-    ret
-8:  xor     %eax, %eax
-    xor     %edx, %edx
+    add     ST_MC_OFF(%rdi), %rax
+    neg     %rcx
+    sar     $63, %rcx
+    and     %rcx, %rax
+    and     %rcx, %rdx
+    mov     %rax, (%rsi)
+    mov     %rdx, 8(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_mc_tail
 
 /* libp2p_mc_drop_tail(): the oldest message cache entry leaves, with its data. rbx entry, rbp index. */
 LOCAL_FUNCTION libp2p_mc_drop_tail
     ENTER   32
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_mc_tail
-    test    %rax, %rax
+    mov     32(%rsp), %rbx
+    test    %rbx, %rbx
     jz      9f
-    mov     %rax, %rbx
-    mov     %rdx, %rbp
+    add     %r15, %rbx
+    mov     40(%rsp), %rbp
     mov     MC_DATA(%rbx), %rdi
     call    libp2p_heap_free
     movq    $0, MC_USED(%rbx)
@@ -754,19 +760,23 @@ END_FUNCTION libp2p_mc_put
 
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. rbx heartbeats, rbp mcache_len. */
 LOCAL_FUNCTION libp2p_mc_shift
-    ENTER   0
+    ENTER   16
     mov     ST_HEARTBEATS(%r15), %rbx
     CFG     %rbp, LIBP2P_CFG_MCACHE_LEN
-1:  call    libp2p_mc_tail
+1:  mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_mc_tail
+    mov     32(%rsp), %rax
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     mov     MC_WINDOW(%rax), %rcx
     add     %rbp, %rcx
     cmp     %rbx, %rcx
     ja      9f
     call    libp2p_mc_drop_tail
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_mc_shift
 
 /*

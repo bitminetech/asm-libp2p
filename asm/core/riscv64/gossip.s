@@ -608,33 +608,41 @@ LOCAL_FUNCTION libp2p_mc_find
 9:  LEAVE   32
 END_FUNCTION libp2p_mc_find
 
-/* libp2p_mc_tail() -> a0 the oldest message cache entry or 0, a1 its index. A leaf. */
+/* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
 LOCAL_FUNCTION libp2p_mc_tail
     UNWIND_END_PROLOGUE
-    ld      a1, ST_MC_USED(s9)
-    beqz    a1, 8f
-    ld      a2, ST_MC_HEAD(s9)
-    ld      a3, ST_MC_COUNT(s9)
-    add     a2, a2, a3
-    sub     a2, a2, a1
-    remu    a1, a2, a3
-    ld      a4, ST_MC_OFF(s9)
-    add     a4, s9, a4
-    ld      a5, ST_MC_STRIDE(s9)
-    mul     a0, a1, a5
-    add     a0, a0, a4
-    ret
-8:  li      a0, 0
+    /* The signed displacement needs at most one capacity adjustment. */
+    ld      a2, ST_MC_USED(a0)
+    ld      a3, ST_MC_HEAD(a0)
+    ld      a4, ST_MC_COUNT(a0)
+    sub     a3, a3, a2
+    srai    a5, a3, 63
+    and     a5, a5, a4
+    add     a3, a3, a5
+    ld      a4, ST_MC_OFF(a0)
+    ld      a5, ST_MC_STRIDE(a0)
+    mul     a5, a3, a5
+    add     a4, a4, a5
+    neg     a2, a2
+    srai    a2, a2, 63
+    and     a4, a4, a2
+    and     a3, a3, a2
+    sd      a4, 0(a1)
+    sd      a3, 8(a1)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_mc_tail
 
 /* libp2p_mc_drop_tail(): the oldest message cache entry leaves, with its data. */
 LOCAL_FUNCTION libp2p_mc_drop_tail
     ENTER   32
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_mc_tail
-    beqz    a0, 9f
-    mv      s1, a0
-    mv      s2, a1
+    ld      s1, 112(sp)
+    beqz    s1, 9f
+    add     s1, s9, s1
+    ld      s2, 120(sp)
     ld      a0, MC_DATA(s1)
     call    libp2p_heap_free
     sd      zero, MC_USED(s1)
@@ -725,17 +733,21 @@ END_FUNCTION libp2p_mc_put
 
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. */
 LOCAL_FUNCTION libp2p_mc_shift
-    ENTER   0
+    ENTER   16
     ld      s1, ST_HEARTBEATS(s9)
     CFG     s2, LIBP2P_CFG_MCACHE_LEN
-1:  call    libp2p_mc_tail
+1:  mv      a0, s9
+    addi    a1, sp, 112
+    call    libp2p_mc_tail
+    ld      a0, 112(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      t0, MC_WINDOW(a0)
     add     t0, t0, s2
     bltu    s1, t0, 9f
     call    libp2p_mc_drop_tail
     j       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_mc_shift
 
 /*
