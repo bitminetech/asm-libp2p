@@ -411,25 +411,35 @@ libp2p_qconn_of(handle) -> conn
 
 ## Function `libp2p_qconn_bind`
 
-Binds an asm-quic connection handle to a connection.
+Binds an asm-quic connection handle to a connection and records its index when the handle names an available map slot.
 
 ### Signature
 
 ```
-libp2p_qconn_bind(handle, conn)
+libp2p_qconn_bind(state, binding) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: an asm-quic connection handle |
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `state` | State | Initialized [State](node.md#type-state) with the QUIC connection map |
+| `binding` | Input | 16-byte record with a u64 QUIC handle at byte 0 and a u64 state-relative connection-slot offset at byte 8 |
+
+### Returns
+
+- `0` for every permitted binding, including a handle whose low word lies outside the map.
+
+### Caller must
+
+- Supply disjoint buffers aligned to 8 bytes, with exclusive access to the State for this call.
+- Supply the offset of an initialized connection slot inside the State. The connection table has 1680-byte slots and the QUIC connection map has one 4-byte entry per connection slot.
 
 ### Function does
 
-- Writes the handle in the connection.
-- Writes the connection index in the connection map at the slot index of the handle, when that index is below `max_connections`.
+- Stores the entire handle at byte 1664 in the selected connection slot.
+- Writes the u32 connection index at the map slot named by the low 32 bits of the handle if that slot is within the map. Otherwise it leaves the map unchanged.
+- Preserves every other byte and uses the same observations for calls with the same public slot addresses and low handle word.
 
 ### Function never
 
@@ -437,14 +447,19 @@ libp2p_qconn_bind(handle, conn)
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qconn_bind`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `handle`, `conn`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `binding`.
+
+### Reference
+
+- [Binding and bounds](../../lean/Reference/QConnBind.lean).
+- [Pinned State layout](https://github.com/bitminetech/asm-libp2p/blob/f3180b1cb7be320cd356d7e0695a59c726b021f0/include/state.inc).
 
 ## Function `libp2p_qstream_of`
 
@@ -1238,9 +1253,9 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [Lean](../../lean/Proofs/QConnBindX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [Lean](../../lean/Proofs/QConnBindARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [Lean](../../lean/Proofs/QConnBindRISCV64Equal.lean) |
 
 ### `libp2p_qstream_of`
 
