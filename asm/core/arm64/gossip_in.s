@@ -1801,10 +1801,19 @@ LOCAL_FUNCTION libp2p_on_validation
     ldr     x1, [x20, #PD_TOPIC]
     bl      libp2p_wants_partial
     cbnz    x0, 31f
-    ldr     w0, [x25, x24, lsl #2]
-    mov     x1, x21
+    ldr     w9, [x25, x24, lsl #2]
+    str     x9, [sp, #96]
+    mov     x10, #0
+    add     x1, sp, #120
+    cbz     x21, 30f
+    ldr     w10, [x21, #SN_COUNT]
+    add     x1, x21, #SN_PEERS
+30: str     x10, [sp, #104]
+    add     x0, sp, #96
+    add     x2, sp, #112
     bl      libp2p_seen_delivered
-    cbnz    x0, 31f
+    ldr     x9, [sp, #112]
+    cbnz    x9, 31f
     ldr     w0, [x25, x24, lsl #2]
     add     x1, x20, #PD_ID
     ldr     x2, [x20, #PD_ID_LEN]
@@ -1839,21 +1848,22 @@ LOCAL_FUNCTION libp2p_on_validation
 9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
 
-/* libp2p_seen_delivered(peer index, seen) -> 1 when the peer is a deliverer of the seen message, else 0. A leaf. */
+/* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */
 LOCAL_FUNCTION libp2p_seen_delivered
     UNWIND_END_PROLOGUE
-    cbz     x1, 8f
-    ldr     w2, [x1, #SN_COUNT]
-    add     x3, x1, #SN_PEERS
-1:  cbz     x2, 8f
-    ldrh    w4, [x3], #2
-    cmp     x4, x0
+    ldr     x3, [x0, #8]
+    ldr     x4, [x0]
+1:  cbz     x3, 8f
+    ldrh    w5, [x1], #2
+    cmp     x5, x4
     b.eq    7f
-    sub     x2, x2, #1
+    sub     x3, x3, #1
     b       1b
-7:  mov     x0, #1
-    ret
-8:  mov     x0, #0
+7:  mov     x5, #1
+    str     x5, [x2]
+    b       9f
+8:  str     xzr, [x2]
+9:  mov     x0, #0
     ret
 END_FUNCTION libp2p_seen_delivered
 

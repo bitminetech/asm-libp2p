@@ -332,10 +332,15 @@ LOCAL_FUNCTION libp2p_score_duplicate
     ld      t0, SN_STATUS(s2)
     li      t1, SS_PENDING
     bne     t0, t1, 2f
-    mv      a0, s1
-    mv      a1, s2
+    sd      s1, FL(sp)
+    lwu     t0, SN_COUNT(s2)
+    sd      t0, FL + 8(sp)
+    addi    a0, sp, FL
+    addi    a1, s2, SN_PEERS
+    addi    a2, sp, FL + 16
     call    libp2p_seen_delivered
-    bnez    a0, 9f
+    ld      t0, FL + 16(sp)
+    bnez    t0, 9f
     lwu     t0, SN_COUNT(s2)
     li      t1, LIBP2P_MAX_DELIVERERS
     bgeu    t0, t1, 9f

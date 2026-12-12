@@ -347,10 +347,14 @@ LOCAL_FUNCTION libp2p_score_duplicate
     mov     SN_STATUS(%rbp), %rax
     cmp     $SS_PENDING, %rax
     jne     2f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    mov     %rbx, 32(%rsp)
+    movl    SN_COUNT(%rbp), %eax
+    mov     %rax, 40(%rsp)
+    lea     32(%rsp), %rdi
+    lea     SN_PEERS(%rbp), %rsi
+    lea     48(%rsp), %rdx
     call    libp2p_seen_delivered
-    test    %rax, %rax
+    cmpq    $0, 48(%rsp)
     jnz     9f
     movl    SN_COUNT(%rbp), %eax
     cmp     $LIBP2P_MAX_DELIVERERS, %rax
