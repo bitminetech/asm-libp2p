@@ -168,6 +168,8 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("PartialFlags", "f3180b1cb7be320cd356d7e0695a59c726b021f0",
+         "55ab5f83bd01ae2e1cb1cf3d6936414876eb7fff"),
         ("QStreamBind", "f3180b1cb7be320cd356d7e0695a59c726b021f0",
          "1ad0ca55cc7458dca2bb32e1321decbf4147d7de"),
         ("QConnBind", "f3180b1cb7be320cd356d7e0695a59c726b021f0",

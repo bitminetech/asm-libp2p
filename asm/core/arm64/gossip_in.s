@@ -4,6 +4,16 @@
  * application, and peers coming and going. Included by gossip.s.
  */
 
+.macro PARTIAL_FLAGS off
+    str     x0, [sp, #\off]
+    str     x1, [sp, #(\off + 8)]
+    mov     x0, x27
+    add     x1, sp, #\off
+    add     x2, sp, #(\off + 16)
+    bl      libp2p_partial_flags
+    ldr     x0, [sp, #(\off + 16)]
+.endm
+
 /* ---------------------------------------------------------------- Peers */
 
 /*
@@ -739,7 +749,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     TOPIC_IDX 208
     mov     x1, x0
     mov     x0, x19
-    bl      libp2p_partial_flags
+    PARTIAL_FLAGS 208
     str     x0, [sp, #128]
     ldr     x9, [sp, #136]                  /* a message: only on a topic we want them on */
     tst     x9, #TF_REQUESTS_PARTIAL
@@ -1901,31 +1911,35 @@ END_FUNCTION libp2p_on_topic_params
 /* ---------------------------------------------------------------- Partial messages */
 
 /*
- * libp2p_partial_flags(peer index, topic index) -> the LIBP2P_PARTIAL_* flags
- * of the peer's subscription to the topic; 0 when partial_messages is off
- * or the peer lacks the extension. A leaf.
+ * libp2p_partial_flags(state, query, output) stores the subscription flags
+ * and returns status zero. The aligned query contains two u64 indices,
+ * peer then topic. The aligned output contains one u64.
  */
 LOCAL_FUNCTION libp2p_partial_flags
     UNWIND_END_PROLOGUE
-    CFG     x2, LIBP2P_CFG_PARTIAL_MESSAGES
-    cbz     x2, 8f
-    ldr     x2, [x27, #ST_PEER_OFF]
-    add     x2, x27, x2
-    mov     x3, #P_SIZE
-    madd    x2, x0, x3, x2
-    ldr     x2, [x2, #P_FLAGS]
-    tst     x2, #PF_PARTIAL
+    ldr     x3, [x0, #(ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)]
+    cbz     x3, 8f
+    ldr     x3, [x1]
+    ldr     x4, [x0, #ST_PEER_OFF]
+    add     x4, x0, x4
+    mov     x5, #P_SIZE
+    madd    x4, x3, x5, x4
+    ldr     x4, [x4, #P_FLAGS]
+    tst     x4, #PF_PARTIAL
     b.eq    8f
-    ldr     x2, [x27, #ST_TOPIC_COUNT]
-    madd    x0, x0, x2, x1
-    ldr     x2, [x27, #ST_PT_OFF]
-    add     x2, x27, x2
-    mov     x3, #PT_SIZE
-    madd    x0, x0, x3, x2
-    ldr     x0, [x0, #PT_FLAGS]
-    ubfx    x0, x0, #3, #2
-    ret
-8:  mov     x0, #0
+    ldr     x4, [x0, #ST_TOPIC_COUNT]
+    ldr     x5, [x1, #8]
+    madd    x3, x3, x4, x5
+    ldr     x4, [x0, #ST_PT_OFF]
+    add     x4, x0, x4
+    mov     x5, #PT_SIZE
+    madd    x3, x3, x5, x4
+    ldr     x3, [x3, #PT_FLAGS]
+    ubfx    x3, x3, #3, #2
+    b       9f
+8:  mov     x3, #0
+9:  str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_partial_flags
 
@@ -1936,7 +1950,7 @@ END_FUNCTION libp2p_partial_flags
 LOCAL_FUNCTION libp2p_wants_partial
     ENTER   32
     mov     x19, x1
-    bl      libp2p_partial_flags
+    PARTIAL_FLAGS 96
     mov     x20, x0
     mov     x0, x19
     TOPIC_AT 96
@@ -1953,7 +1967,7 @@ END_FUNCTION libp2p_wants_partial
 LOCAL_FUNCTION libp2p_sends_partial
     ENTER   32
     mov     x19, x1
-    bl      libp2p_partial_flags
+    PARTIAL_FLAGS 96
     lsr     x20, x0, #1                     /* LIBP2P_PARTIAL_SUPPORTS of the peer */
     mov     x0, x19
     TOPIC_AT 96
@@ -2007,7 +2021,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     b.ne    31f
     ldr     w0, [x22, x24, lsl #2]          /* the fanout: the peers that want them */
     mov     x1, x21
-    bl      libp2p_partial_flags
+    PARTIAL_FLAGS 272
     and     x0, x0, #LIBP2P_PARTIAL_REQUESTS
     b       32f
 31: ldr     w0, [x22, x24, lsl #2]
@@ -2048,7 +2062,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     str     x0, [x26]
     ldr     w0, [x22, x24, lsl #2]
     mov     x1, x21
-    bl      libp2p_partial_flags
+    PARTIAL_FLAGS 272
     str     x0, [x26, #8]
     add     x26, x26, #16
     add     x24, x24, #1
@@ -2064,7 +2078,7 @@ END_FUNCTION libp2p_on_partial_peers
  * x19 event, x20 peer, x21 with message, x22 peer index.
  */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   16
+    ENTER   32
     mov     x19, x0
     CFG     x9, LIBP2P_CFG_PARTIAL_MESSAGES
     cbz     x9, 9f
@@ -2087,7 +2101,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     TOPIC_IDX 96
     mov     x1, x0
     mov     x0, x22
-    bl      libp2p_partial_flags
+    PARTIAL_FLAGS 96
     and     x21, x0, #LIBP2P_PARTIAL_REQUESTS
 1:  ldr     x9, [x19, #LIBP2P_EV_PSEND_META_LEN]
     orr     x9, x9, x21
@@ -2096,7 +2110,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     mov     x1, x19
     mov     x2, x21
     bl      libp2p_gs_send_partial
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_partial_send
 
 /*
