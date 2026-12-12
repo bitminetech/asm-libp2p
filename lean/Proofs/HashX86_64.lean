@@ -257,8 +257,10 @@ private theorem iteration (base : Val) (initial s : Cpu) (bytes : List UInt8) (i
       rw [inv.mem, inv.cursor, e.bytes ⟨i, within⟩]
       have exactByte : Value.zext .b (value.toBitVec.setWidth 64) =
           value.toBitVec.setWidth 64 := by
-        simp [Value.zext, Value.trunc, Size.mask]
-        bv_decide
+        apply BitVec.eq_of_toNat_eq
+        simp [Value.zext, Value.uval, Value.trunc, Size.mask, BitVec.toNat_and]
+        rw [show (255 : Nat) = 2 ^ 8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+        exact Nat.mod_eq_of_lt value.toBitVec.isLt
       change (b.setReg .d .rcx (Value.zext .b (value.toBitVec.setWidth 64))).setRip (b.rip + 3) = c
       rw [exactByte])
   have o6 := observeAt 6 i (initial := initial) (s := c) imageHere inv.running pc6 (notRet (by decide) _)
@@ -291,8 +293,13 @@ private theorem iteration (base : Val) (initial s : Cpu) (bytes : List UInt8) (i
   · rw [List.take_succ_eq_append_getElem within, List.foldl_append]
     have narrow (prior : Val) (v : BitVec 8) :
         Value.writeView .d prior (v.setWidth 64) = v.setWidth 64 := by
-      simp [Value.writeView, Value.trunc, Size.mask]
-      bv_decide
+      apply BitVec.eq_of_toNat_eq
+      simp [Value.writeView, Value.trunc, Size.mask, BitVec.toNat_and, BitVec.toNat_setWidth]
+      have small := v.isLt
+      have masked := Nat.and_two_pow_sub_one_eq_mod v.toNat 32
+      rw [show 2 ^ 32 - 1 = 4294967295 by decide,
+        Nat.mod_eq_of_lt (show v.toNat < 2 ^ 32 by omega)] at masked
+      simpa only [Nat.mod_eq_of_lt (show v.toNat < 18446744073709551616 by omega)] using masked
     have byteReg : c.regs.rcx = value.toBitVec.setWidth 64 := by
       simpa [c, Cpu.setReg, Cpu.setRip, Regs.set] using narrow b.regs.rcx value.toBitVec
     change (s.regs.rax ^^^ c.regs.rcx) * s.regs.r8 = _
