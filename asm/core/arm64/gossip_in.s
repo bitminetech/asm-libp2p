@@ -1881,16 +1881,28 @@ LOCAL_FUNCTION libp2p_seen_delivered
     ret
 END_FUNCTION libp2p_seen_delivered
 
-/* libp2p_on_app_score(event): the application-specific score of a peer (P5). */
+/* libp2p_on_app_score(state, scoreIn) -> status. */
 LOCAL_FUNCTION libp2p_on_app_score
-    ENTER   16
-    mov     x19, x0
-    ldr     x0, [x19, #LIBP2P_EV_PEER]
-    LIVE_SLOT_LOOKUP libp2p_peer, 96
-    cbz     x0, 9f
-    ldr     x9, [x19, #LIBP2P_EV_SCORE]
-    str     x9, [x0, #P_APP_SCORE]
-9:  LEAVE   16
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    add     x2, sp, #32
+    bl      libp2p_peer
+    ldr     x3, [sp, #32]
+    cbz     x3, 9f
+    ldp     x4, x5, [sp, #16]
+    ldr     x6, [x5, #8]
+    add     x4, x4, x3
+    str     x6, [x4, #P_APP_SCORE]
+9:  mov     x0, xzr
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_app_score
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */

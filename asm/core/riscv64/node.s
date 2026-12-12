@@ -916,6 +916,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 17: li      t1, 18
     bne     t0, t1, 18f
+    addi    a1, a0, LIBP2P_EV_PEER
+    mv      a0, s9
     call    libp2p_on_app_score
     j       99f
 18: li      t1, 19

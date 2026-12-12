@@ -932,6 +932,8 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 17: cmp     $18, %rax
     jne     18f
+    lea     LIBP2P_EV_PEER(%rdi), %rsi
+    mov     %r15, %rdi
     call    libp2p_on_app_score
     jmp     99f
 18: cmp     $19, %rax
