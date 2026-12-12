@@ -25,6 +25,8 @@ PROVIDERS = (
 )
 EXPECTED_MODULES = (
     "Reference/Hash",
+    *(f"Reference/{name}" for name in ("SeenArgsKeep", "SeenArgs", "McArgs")),
+    *(f"Models/{name}{isa}" for name in ("SeenArgsKeep", "SeenArgs", "McArgs") for isa in ARCHITECTURES),
     *(f"Models/Hash{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/Hash{isa}" for isa in ARCHITECTURES),
     "Models/HashRISCV64Schedule",
@@ -32,7 +34,6 @@ EXPECTED_MODULES = (
 )
 BASELINE = (
     "Models.RISCV64Placement", "Models.VarintLengthARM64",
-    *(f"Models.{name}{isa}" for name in ("SeenArgsKeep", "SeenArgs", "McArgs") for isa in ARCHITECTURES),
     "Models.VarintLengthX86_64Trace", "Models.YamuxHeaderX86_64Trace", "Models.WakeAtRISCV64",
     "Proofs.Baseline", "Proofs.RISCV64LinuxRAMData",
     "Proofs.CopyARM64Steps",
