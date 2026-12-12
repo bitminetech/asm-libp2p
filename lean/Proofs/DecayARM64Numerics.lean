@@ -212,4 +212,118 @@ theorem compare_below (product threshold : Word) :
   unfold below
   exact congrArg (fun result => !isNaN product && !isNaN threshold && !sign threshold && result) cmp
 
+private theorem zeroComponents (word : Word) :
+    isZero word = (exponent word == 0 && fraction word == 0) := by
+  unfold isZero
+  rw [magnitudeComponents]
+  have both : fraction word + 2^52 * exponent word = 0 ↔ exponent word = 0 ∧ fraction word = 0 := by
+    omega
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, Bool.and_eq_true]
+  exact both
+
+private theorem fp_unpacked_nan (word : BitVec fpFormat64.width)
+    (nan : isNaN word = true) :
+    fpFormat64.unpackFp word = .nan (signalingNaN word) := by
+  obtain ⟨e,f⟩ : exponent word = 2047 ∧ fraction word ≠ 0 := by simpa [isNaN] using nan
+  unfold FpFormat.unpackFp
+  dsimp only
+  rw [unpackRaw_eq word]
+  change (if exponent word == 2047 then
+    if fraction word == 0 then UnpackedFp.inf (sign word)
+    else UnpackedFp.nan (((fraction word >>> 51) &&& 1) == 0)
+    else _) = _
+  have fracBound : fraction word < 2^52 := Nat.mod_lt _ (by decide)
+  have bit : fraction word / 2^51 < 2 := by
+    apply (Nat.div_lt_iff_lt_mul (by decide)).mpr
+    exact fracBound
+  have quiet : ((fraction word >>> 51) &&& 1 == 0) = decide (fraction word < 2^51) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod, Nat.mod_eq_of_lt bit,
+      beq_iff_eq, decide_eq_true_eq]
+    rw [Nat.div_eq_zero_iff]
+    simp
+  simp [e,f,signalingNaN,nan]
+  simpa only [Nat.and_one_is_mod] using quiet
+
+private theorem fp_unpacked_infinity (word : BitVec fpFormat64.width)
+    (infinite : isInfinity word = true) : fpFormat64.unpackFp word = .inf (sign word) := by
+  obtain ⟨e,f⟩ : exponent word = 2047 ∧ fraction word = 0 := by simpa [isInfinity] using infinite
+  unfold FpFormat.unpackFp
+  dsimp only
+  rw [unpackRaw_eq word, e, f]
+  rfl
+
+private theorem nonExceptional (word : Word) (nan : isNaN word = false)
+    (infinite : isInfinity word = false) : exponent word ≠ 2047 := by
+  intro e
+  unfold isNaN at nan
+  unfold isInfinity at infinite
+  by_cases f : fraction word = 0
+  · simp [e, f] at infinite
+  · simp [e, f] at nan
+
+private theorem arm_unpack (word : BitVec fpFormat64.width) :
+    fpFormat64.unpackFp word =
+      if isNaN word then .nan (signalingNaN word)
+      else if isInfinity word then .inf (sign word)
+      else if isZero word then .zero (sign word)
+      else .finite (sign word) (significand word) (power word) := by
+  cases nan : isNaN word
+  · cases infinite : isInfinity word
+    · have finite := nonExceptional word nan infinite
+      cases zero : isZero word
+      · have live : exponent word ≠ 0 ∨ fraction word ≠ 0 := by
+          rw [zeroComponents] at zero
+          by_cases e : exponent word = 0
+          · right
+            simpa [e] using zero
+          · exact Or.inl e
+        simpa only [nan, infinite, zero, Bool.false_eq_true, if_false] using finite_unpack word finite live
+      · obtain ⟨e, f⟩ : exponent word = 0 ∧ fraction word = 0 := by
+          simpa [zeroComponents] using zero
+        simpa only [nan, infinite, zero, Bool.false_eq_true, if_false, if_true] using known_zero_unpack word e f
+    · simpa only [nan, infinite, Bool.false_eq_true, if_false, if_true] using fp_unpacked_infinity word infinite
+  · simpa only [nan, if_true] using fp_unpacked_nan word nan
+
+set_option linter.unusedSimpArgs false in
+theorem mul_value (a b : BitVec fpFormat64.width) :
+    (fpMul fpFormat64 .RNE a b).1 = armProduct a b := by
+  have signFalse (word : Word) (nan : isNaN word = false) : signalingNaN word = false := by
+    simp [signalingNaN, nan]
+  unfold fpMul processNaNs2 armProduct
+  rw [arm_unpack a, arm_unpack b]
+  cases an : isNaN a <;> cases bn : isNaN b
+  · simp only [an, bn, signFalse a an, signFalse b bn, Bool.false_eq_true, if_false]
+    unfold canonicalProduct
+    simp only [an, bn, Bool.or_self, Bool.false_eq_true, if_false]
+    cases ai : isInfinity a <;> cases bi : isInfinity b
+    · have h := finite_mul_value a b (nonExceptional a an ai) (nonExceptional b bn bi)
+      unfold fpMul processNaNs2 at h
+      rw [arm_unpack a, arm_unpack b] at h
+      simpa [an, bn, ai, bi] using h
+    · have bz : isZero b = false := by
+        have e : exponent b = 2047 := ((by simpa [isInfinity] using bi) : exponent b = 2047 ∧ fraction b = 0).1
+        simp [zeroComponents, e]
+      cases az : isZero a <;> simp [ai, bi, az, bz, fp_sign]
+      all_goals first | exact pack_eq _ 2047 0 (by decide) (by decide) | rfl
+    · have az : isZero a = false := by
+        have e : exponent a = 2047 := ((by simpa [isInfinity] using ai) : exponent a = 2047 ∧ fraction a = 0).1
+        simp [zeroComponents, e]
+      cases bz : isZero b <;> simp [ai, bi, az, bz, fp_sign]
+      all_goals first | exact pack_eq _ 2047 0 (by decide) (by decide) | rfl
+    · have z (word : Word) (inf : isInfinity word = true) : isZero word = false := by
+        have e : exponent word = 2047 := ((by simpa [isInfinity] using inf) : exponent word = 2047 ∧ fraction word = 0).1
+        simp [zeroComponents, e]
+      simp [ai, bi, z a ai, z b bi, fp_sign]
+      exact pack_eq _ 2047 0 (by decide) (by decide)
+  · cases bs : signalingNaN b <;>
+      cases ai : isInfinity a <;> cases az : isZero a <;>
+      simp [an, bn, signFalse a an, bs, ai, az] <;> rfl
+  · cases aS : signalingNaN a <;>
+      cases bi : isInfinity b <;> cases bz : isZero b <;>
+      simp [an, bn, aS, signFalse b bn, bi, bz] <;> rfl
+  · cases aS : signalingNaN a <;> cases bs : signalingNaN b <;>
+      simp [an, bn, aS, bs] <;> rfl
+
 end Libp2p.Decay.ARM64

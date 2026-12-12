@@ -75,6 +75,15 @@ def canonicalProduct (a b : Word) : Word × Flags :=
   else if isInfinity a || isInfinity b then (encode (sign a != sign b) 2047 0, {})
   else finiteProduct a b
 
+/-- ARM64 chooses the first signaling NaN in operand order, then the first
+    quiet NaN. Invalid multiplication without a NaN operand uses a default NaN. -/
+def armProduct (a b : Word) : Word :=
+  if signalingNaN a then a ||| 0x0008000000000000
+  else if signalingNaN b then b ||| 0x0008000000000000
+  else if isNaN a then a
+  else if isNaN b then b
+  else (canonicalProduct a b).1
+
 /-- Compare the absolute product to the signed threshold. Equality or an
     unordered comparison retains the original product, including its sign. -/
 def below (product threshold : Word) : Bool :=
