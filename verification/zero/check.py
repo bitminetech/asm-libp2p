@@ -129,7 +129,7 @@ BASELINE = (
 # Later reviewed modules may coexist with Zero if their exact additions are
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
-    ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "ebf77be4d32ed7af88ad4d256a2ef757b3d8a6e3"),
+    ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
     ("QClose", "0e41b6307b2929f0a4291220150924105ef41840", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
     ("Hash", "b0df753886d09d9a9fef9e921e89b82d82e46ac3", "0e41b6307b2929f0a4291220150924105ef41840"),
     ("McSent", "5d39465b761a11d1c9393bf708ac7bedc9971793",
