@@ -168,6 +168,8 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("QReset", "ac4f1a01bd6d7a57e5721eabd51b089ed23d0199",
+         "d2b83e7d1bbc17e6b94657fba2abafeae519d8de"),
         ("McSent", "5d39465b761a11d1c9393bf708ac7bedc9971793",
          "575f513a780e128fe7ddc8e1e75e67cba04097ca"),
         ("QEvent", "d6735bbf5c9154761ac7cb7faf39d980f414b015",

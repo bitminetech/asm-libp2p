@@ -383,6 +383,13 @@ REGISTRATIONS = (
          "verification/mc-sent/check-linked.py", "verification/mc-sent/vectors.sh",
          "verification/mc-sent/vectors.c"), (),
     ),
+    (
+        "QReset", "ac4f1a01bd6d7a57e5721eabd51b089ed23d0199",
+        "a77ff093a51397618128d4e3e737f82f176e4b61", "QEvent",
+        ("tests/runner/qreset-vectors.sh", "verification/qreset/ExportImage.lean",
+         "verification/qreset/check-linked.py", "verification/qreset/callers.json",
+         "verification/qreset/check.py", "verification/qreset/vectors.c"), (),
+    ),
 )
 
 
@@ -390,6 +397,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qreset_link_pin = "a77ff093a51397618128d4e3e737f82f176e4b61"
+    qreset_guard_pin = "0053e4810987085112f7033a833c50b228331249"
+    has_qreset = (repo / "lean/Reference/QReset.lean").is_file()
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
     mc_sent_guard_pin = "5cf7d4f6f91df1738401ef4d3b95f605833ec61d"
     qevent_guard_pin = "1e36e8acd07c89e64a5b11726b4c01f8e65c2b3e"
@@ -433,7 +443,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "Zero": "verification/zero/check.py",
                 "ByteEquality": "verification/byte-equality/check.py",
             }[leaf]
-            pin = "7bb9732c4ee86daaa9f3288b3678ad3eba92a13a" if leaf == "TopicAt" else mc_sent_guard_pin
+            if leaf == "TopicAt":
+                pin = "7bb9732c4ee86daaa9f3288b3678ad3eba92a13a"
+            else:
+                pin = "d1a2c6ef93b43eb263f75d5e6d98a495519fc414" if has_qreset else mc_sent_guard_pin
             unchanged(repo, pin, revision, [relocated])
         elif leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
@@ -446,7 +459,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "StreamHandle": "verification/stream-handle/check-linked.py",
                 "ConnHandle": "verification/conn-handle/check-linked.py",
             }[leaf]
-            unchanged(repo, qevent_link_pin, revision, [relocated])
+            pin = qreset_link_pin if leaf == "StreamHandle" and has_qreset else qevent_link_pin
+            unchanged(repo, pin, revision, [relocated])
         elif (repo / "lean/Reference/QEvent.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = ("verification/zero/check.py" if leaf == "Zero"
                          else "verification/byte-equality/check.py")
@@ -805,15 +819,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
         if leaf == "QRoom" and (repo / "lean/Reference/QEvent.lean").is_file():
             link_check = "verification/qroom/check-linked.py"
-            unchanged(repo, qevent_link_pin, revision, [link_check])
+            unchanged(repo, qreset_link_pin if has_qreset else qevent_link_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "QReset":
+            cold_check = "verification/qreset/check.py"
+            unchanged(repo, "67db4dda6542de4748e64a1993fc0f77a405475f", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "McSent":
             cold_check = "verification/mc-sent/check.py"
             unchanged(repo, "60b2048cd8d070c9681d9c5dc3814f9d8777b9e2", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
         if leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
             link_check = "verification/qevent/check-linked.py"
-            unchanged(repo, "4af4467ca51c4cbc4a03c115f1ced39e88da0204", revision, [link_check])
+            pin = qreset_link_pin if has_qreset else "4af4467ca51c4cbc4a03c115f1ced39e88da0204"
+            unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "IdLess":
             cold_check = "verification/id-less/check.py"
@@ -824,7 +843,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
             link_check = "verification/qstream-of/check-linked.py"
-            unchanged(repo, "6823c43ff58b705e31c9c308c0cdaa1133936bc7", revision, [link_check])
+            pin = qreset_link_pin if has_qreset else "6823c43ff58b705e31c9c308c0cdaa1133936bc7"
+            unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QConnOf":
             cold_check = "verification/qconn-of/check.py"
@@ -855,7 +875,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/McSent.lean").is_file():
+            if has_qreset:
+                guard_pin = qreset_guard_pin
+            elif (repo / "lean/Reference/McSent.lean").is_file():
                 guard_pin = mc_sent_guard_pin
             elif (repo / "lean/Reference/QEvent.lean").is_file():
                 guard_pin = qevent_guard_pin
@@ -900,6 +922,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if predecessor is None:
             # This reference uses its pinned compatibility setup in the dedicated checker.
             continue
+        if leaf == "QReset":
+            # Older QEvent checkouts build the prior requirements in their own
+            # verifier. QReset also imports them in the ordinary Lake graph.
+            registered_lake = registered_lake.replace(
+                '"Reference.McSent",', '"Reference.McSent", "Reference.QEvent",', 1
+            )
         before = f'"Reference.{predecessor}",'
         if registered_lake.count(before) != 1:
             raise SystemExit(f"cannot locate Lake registration predecessor for {leaf}")
