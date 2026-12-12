@@ -363,6 +363,13 @@ REGISTRATIONS = (
          "verification/qstream-of/check-linked.py", "verification/qstream-of/check.py",
          "verification/qstream-of/vectors.c"), (),
     ),
+    (
+        "IdLess", "580ea3df15eea2abdfe2ffbf842bda7cef896bc6",
+        "4a9e75831537ea63b1dc3fb9336c11b823bc6784", None,
+        ("tests/runner/id-less-vectors.sh", "verification/id-less/ExportImage.lean",
+         "verification/id-less/CheckVectors.lean", "verification/id-less/check-linked.py",
+         "verification/id-less/check.py", "verification/id-less/vectors.c"), (),
+    ),
 )
 
 
@@ -406,6 +413,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/IdLess.lean").is_file() and leaf in (
+                "Handle", "ByteComparison", "PeerOther", "PeerConns"
+        ):
+            relocated = {
+                "Handle": "tests/verify/handle_linked_image.py",
+                "ByteComparison": "tests/verify/handle_linked_image.py",
+                "PeerOther": "tests/verify/peer_other_linked_image.py",
+                "PeerConns": "tests/verify/peer_conns_linked_image.py",
+            }[leaf]
+            unchanged(repo, "4a9e75831537ea63b1dc3fb9336c11b823bc6784", revision, [relocated])
         elif (repo / "lean/Reference/QStreamOf.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = {
                 "Zero": "verification/zero/check.py",
@@ -740,6 +757,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
+            cold_check = "verification/peer-conns/check.py"
+            unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "QStreamOf":
             cold_check = "verification/qstream-of/check.py"
             unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
