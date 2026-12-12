@@ -377,6 +377,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    id_less_guard_pin = "eda54d6ad7913a4d2c40aa34d18d744fba9fe5ec"
     qstream_of_guard_pin = "029d38a624228566e3fdbeb71e3b4363414c5863"
     qconn_of_cold_pin = "9290b5c60536a05f78686c43efaf3563bbe1978d"
     qconn_of_guard_pin = "d5b6cad0e60bc56cd76ca4dc0d7cf9544453ce82"
@@ -423,6 +424,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "PeerConns": "tests/verify/peer_conns_linked_image.py",
             }[leaf]
             unchanged(repo, "4a9e75831537ea63b1dc3fb9336c11b823bc6784", revision, [relocated])
+        elif (repo / "lean/Reference/IdLess.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero"
+                         else "verification/byte-equality/check.py")
+            unchanged(repo, id_less_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/QStreamOf.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = {
                 "Zero": "verification/zero/check.py",
@@ -797,7 +802,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/QStreamOf.lean").is_file():
+            if (repo / "lean/Reference/IdLess.lean").is_file():
+                guard_pin = id_less_guard_pin
+            elif (repo / "lean/Reference/QStreamOf.lean").is_file():
                 guard_pin = qstream_of_guard_pin
             elif (repo / "lean/Reference/QConnOf.lean").is_file():
                 guard_pin = qconn_of_guard_pin
