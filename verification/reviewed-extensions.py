@@ -370,6 +370,13 @@ REGISTRATIONS = (
          "verification/id-less/CheckVectors.lean", "verification/id-less/check-linked.py",
          "verification/id-less/check.py", "verification/id-less/vectors.c"), (),
     ),
+    (
+        "QEvent", "7189cefdae182b4dd6db8f3cfb9a0d9a09bcc127",
+        "3dfab6070c363f2e1ff356767ab94eb5e1be635b", None,
+        ("tests/runner/qevent-vectors.sh", "verification/qevent/ExportImage.lean",
+         "verification/qevent/check-linked.py", "verification/qevent/check.py",
+         "verification/qevent/vectors.c"), (),
+    ),
 )
 
 
@@ -377,6 +384,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
+    qevent_guard_pin = "1e36e8acd07c89e64a5b11726b4c01f8e65c2b3e"
     id_less_guard_pin = "eda54d6ad7913a4d2c40aa34d18d744fba9fe5ec"
     qstream_of_guard_pin = "029d38a624228566e3fdbeb71e3b4363414c5863"
     qconn_of_cold_pin = "9290b5c60536a05f78686c43efaf3563bbe1978d"
@@ -414,6 +423,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/QEvent.lean").is_file() and leaf in (
+                "StreamAt", "StreamHandle", "ConnHandle"
+        ):
+            relocated = {
+                "StreamAt": "tests/verify/stream_at_linked_image.py",
+                "StreamHandle": "verification/stream-handle/check-linked.py",
+                "ConnHandle": "verification/conn-handle/check-linked.py",
+            }[leaf]
+            unchanged(repo, qevent_link_pin, revision, [relocated])
+        elif (repo / "lean/Reference/QEvent.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero"
+                         else "verification/byte-equality/check.py")
+            unchanged(repo, qevent_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/IdLess.lean").is_file() and leaf in (
                 "Handle", "ByteComparison", "PeerOther", "PeerConns"
         ):
@@ -766,6 +788,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
+        if leaf == "QRoom" and (repo / "lean/Reference/QEvent.lean").is_file():
+            link_check = "verification/qroom/check-linked.py"
+            unchanged(repo, qevent_link_pin, revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
         if leaf == "QStreamOf":
             cold_check = "verification/qstream-of/check.py"
             unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
@@ -802,7 +828,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/IdLess.lean").is_file():
+            if (repo / "lean/Reference/QEvent.lean").is_file():
+                guard_pin = qevent_guard_pin
+            elif (repo / "lean/Reference/IdLess.lean").is_file():
                 guard_pin = id_less_guard_pin
             elif (repo / "lean/Reference/QStreamOf.lean").is_file():
                 guard_pin = qstream_of_guard_pin
