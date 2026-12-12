@@ -1114,10 +1114,15 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     ld      a2, MC_ID_LEN(s5)
     call    libp2p_dontwant
     bnez    a0, 1b
+    CFG     t0, LIBP2P_CFG_RETRANSMISSION
+    sd      s1, FL(sp)
+    sd      t0, (FL + 8)(sp)
     mv      a0, s5
-    mv      a1, s1
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 16)
     call    libp2p_mc_sent
-    beqz    a0, 1b
+    ld      t0, (FL + 16)(sp)
+    beqz    t0, 1b
     ld      a0, MC_TOPIC(s5)
     TOPIC_AT FL
     mv      a1, a0

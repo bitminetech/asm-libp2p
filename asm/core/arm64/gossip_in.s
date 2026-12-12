@@ -1122,10 +1122,14 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     ldr     x2, [x23, #MC_ID_LEN]
     bl      libp2p_dontwant
     cbnz    x0, 1b
+    ldr     x9, [x27, #(ST_CONFIG + LIBP2P_CFG_RETRANSMISSION)]
+    stp     x19, x9, [sp, #96]
     mov     x0, x23
-    mov     x1, x19
+    add     x1, sp, #96
+    add     x2, sp, #112
     bl      libp2p_mc_sent
-    cbz     x0, 1b
+    ldr     x9, [sp, #112]
+    cbz     x9, 1b
     ldr     x0, [x23, #MC_TOPIC]
     TOPIC_AT 96
     mov     x1, x0

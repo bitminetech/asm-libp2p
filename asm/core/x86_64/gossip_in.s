@@ -1192,11 +1192,15 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     call    libp2p_dontwant
     test    %rax, %rax
     jnz     1b
+    mov     (ST_CONFIG + LIBP2P_CFG_RETRANSMISSION)(%r15), %rax
+    mov     %rbx, 32(%rsp)
+    mov     %rax, 40(%rsp)
     mov     X23(%rsp), %rdi
-    mov     %rbx, %rsi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    libp2p_mc_sent
-    test    %rax, %rax
-    jz      1b
+    cmpq    $0, 48(%rsp)
+    je      1b
     mov     X23(%rsp), %rax
     mov     MC_TOPIC(%rax), %rdi
     TOPIC_AT 32
