@@ -15,6 +15,7 @@ on:
       - fv/libp2p-varint-len-results-expected
       - fv/libp2p-hash
       - fv/libp2p-hash-expected
+      - fv/libp2p-hash-expected-clean
       - fv/hash-receipt/**
   pull_request:
   workflow_dispatch:

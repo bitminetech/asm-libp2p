@@ -45,6 +45,8 @@ BASELINE = (
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
     "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64RAM", "+X86.Effects", "+X86.Theorems",
 )
+PRIOR_EXPECTED = "66ff49fafc3207fd8f3c287caca2f13b20c693c3"
+PRIOR_CANDIDATE = "b0df753886d09d9a9fef9e921e89b82d82e46ac3"
 FORBIDDEN = ("Hash", "QStreamOf", "QConnOf", "PartialFlags", "QStreamBind", "QConnBind", "QReason", "SeenDelivered", "CheckAddr", "McTail", "SeenTail", "PeerConns", "McArgs", "SeenArgs", "BackoffSecs", "QRoom", "ListScore", "ListOutbound", "PeerOther")
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
@@ -53,12 +55,13 @@ open Lean
 
 def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
-  let roots := args.toArray.map fun module => { module := module.toName }
+  let roots := (args.takeWhile (· != "--forbidden")).toArray.map fun module => { module := module.toName }
+  let additional := (args.dropWhile (· != "--forbidden")).drop 1
   let env ← importModules roots {} (loadExts := false)
   let forbidden := ["Proofs.Hash", "Proofs.QStreamOf", "Proofs.QConnOf", "Proofs.PartialFlags", "Proofs.QStreamBind", "Proofs.QConnBind", "Proofs.QReason", "Proofs.SeenDelivered", "Proofs.CheckAddr", "Proofs.McTail", "Proofs.SeenTail", "Proofs.PeerConns", "Proofs.McArgs", "Proofs.SeenArgs", "Proofs.BackoffSecs", "Proofs.QRoom",
     "Proofs.ListScore", "Proofs.ListOutbound", "Proofs.PeerOther"]
   for module in env.header.moduleNames do
-    if forbidden.any (fun provider => module.toString.startsWith provider) then
+    if additional.contains module.toString || forbidden.any (fun provider => module.toString.startsWith provider) then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
@@ -84,17 +87,23 @@ def validate(args):
         raise SystemExit("run this verifier from the pinned expected checkout")
     git = SHARED["git"]
     providers = tuple(f"lean/Proofs/{name}.lean" for name in PROVIDERS)
-    if git(args.trusted, "ls-tree", args.revision, *providers):
+    prior = git(args.candidate, "diff", "--name-only", "--diff-filter=A",
+                PRIOR_EXPECTED, PRIOR_CANDIDATE, "--", "lean/Proofs").splitlines()
+    if len(prior) != 378:
+        raise SystemExit("unexpected previously verified provider set")
+    if git(args.trusted, "ls-tree", args.revision, *providers, *prior):
         raise SystemExit("candidate provider source exists in the reviewed checkout")
-    excluded = [f":(exclude){path}" for path in providers]
+    run(["git", "-C", str(args.candidate), "diff", "--exit-code", PRIOR_CANDIDATE, args.commit, "--", *prior])
+    excluded = [f":(exclude){path}" for path in (*providers, *prior)]
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
          args.commit, "--", ".", *excluded])
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
         raise SystemExit("unexpected toolchain registration")
+    return tuple(Path(path).stem for path in prior)
 
 
 def check(args, root):
-    validate(args)
+    prior = validate(args)
     lean = Path(shutil.which("lean")).resolve()
     if not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,"):
         raise SystemExit("unexpected Lean binary")
@@ -146,12 +155,13 @@ def check(args, root):
                     str(export_source)])
     expected_roots.append("ExportImage")
     for path in [modules, *(Path(path) for path in baseline_path.split(os.pathsep))]:
-        for name in FORBIDDEN:
-            if list((path / "Proofs").glob(f"{name}*.olean*")):
-                raise SystemExit(f"unexpected provider artifact in expected closure: {name}")
+        for pattern in [*(f"{name}*.olean*" for name in FORBIDDEN), *(f"{name}.olean*" for name in prior)]:
+            if list((path / "Proofs").glob(pattern)):
+                raise SystemExit(f"unexpected provider artifact in expected closure: {pattern}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    run(reviewed + ["--run", str(import_audit), *expected_roots, "--forbidden",
+                    *(f"Proofs.{name}" for name in prior)])
     run(reviewed + ["--run", str(args.trusted / HERE / "CheckVectors.lean")])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
