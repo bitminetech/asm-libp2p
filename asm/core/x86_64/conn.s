@@ -1039,9 +1039,12 @@ LOCAL_FUNCTION libp2p_peer_find
 9:  LEAVE   64
 END_FUNCTION libp2p_peer_find
 
-/* libp2p_id_less(a, alen, b, blen) -> 1 when byte string a sorts before b, else 0. A leaf. */
+/* libp2p_id_less(a, alen, b, blen, result) -> status. Lengths and result are u64 buffers. */
 LOCAL_FUNCTION libp2p_id_less
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
+    mov     (%rcx), %rcx
+    mov     %r8, %r10
     mov     %rsi, %r8
     cmp     %rcx, %r8
     cmova   %rcx, %r8
@@ -1059,8 +1062,10 @@ LOCAL_FUNCTION libp2p_id_less
 2:  cmp     %rcx, %rsi
     jb      7f
 8:  xor     %eax, %eax
-    ret
+    jmp     9f
 7:  mov     $1, %eax
+9:  mov     %rax, (%r10)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_id_less
 
@@ -1158,10 +1163,12 @@ LOCAL_FUNCTION libp2p_peer_bind
     test    $CF_OUTBOUND, %rax
     jz      84f                             /* same dialer */
     lea     ST_PEER_ID(%r15), %rdi          /* is our ID the smaller? */
-    mov     ST_PEER_ID_LEN(%r15), %rsi
+    lea     ST_PEER_ID_LEN(%r15), %rsi
     lea     C_RID(%rbx), %rdx
-    mov     C_RID_LEN(%rbx), %rcx
+    lea     C_RID_LEN(%rbx), %rcx
+    lea     32(%rsp), %r8
     call    libp2p_id_less
+    mov     32(%rsp), %rax
     mov     C_FLAGS(%rbx), %rcx
     and     $CF_OUTBOUND, %rcx              /* 1 when we dialled the new one */
     cmp     %rcx, %rax

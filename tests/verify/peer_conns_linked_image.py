@@ -17,17 +17,17 @@ LEAF = "libp2p_peer_conns"
 # Bind the frame and the peer index, result slot, limit, and successful bind.
 CALLERS = {
     "arm64": {
-        "libp2p_peer_bind": ("a9ae7bfd", 0x518,
+        "libp2p_peer_bind": ("a9ae7bfd", 0x520,
             "f9429b69 8b090369 cb090289 d280170a 9aca0929 f90033e9 aa1b03e0 910183e1 9101a3e2",
             "f94037e9 f100113f 54000162 f94033e9 f9000a69"),
     },
     "riscv64": {
-        "libp2p_peer_bind": ("7169", 0x3a6,
+        "libp2p_peer_bind": ("7169", 0x3aa,
             "530cb283 92e6 405902b3 0b800313 0262d2b3 f896 8566 188c 18b0",
             "7566 4291 02557163 72c6 0054b823"),
     },
     "x86_64": {
-        "libp2p_peer_bind": ("4881ece8000000", 0x6a8,
+        "libp2p_peer_bind": ("4881ece8000000", 0x6b2,
             "4889e8 492b8730050000 4c29f8 31d2 b9b8000000 48f7f1 4889442420 4c89ff 488d742420 488d542428",
             "48837c242804 7322 488b442420 48894310"),
     },
