@@ -16,8 +16,8 @@ function. A function with no tests of its own (an L0 helper) is tested
 through the functions that call it: it gets a tick when every L2 function
 that reaches it on that target passed there. A function documented for
 some OSes ("- OS:" line) gets ticks on those OSes only. A missing results
-file leaves the cells of its target empty. An optional exact proof receipt
-can fill the equal column after its pinned revisions and runners match.
+file leaves the cells of its target empty. Exact proof receipts can fill the equal column after their pinned revisions
+and runners match. Pass --receipt once per receipt file or directory.
 """
 
 import argparse
@@ -35,47 +35,126 @@ TICK = "✅"
 MARKER = "<!-- CI generates the tick table for each function here. -->"
 
 
-EQUAL_RECEIPTS = {"libp2p_ns_nonce": "Libp2p.NoiseNonce"}
+NONCE = "libp2p_ns_nonce"
+YAMUX = "libp2p_yamux_header"
 PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
 
 
-def equal_receipts(path, candidate, expected, build_dir):
-    """Return verified (function, OS, ISA) entries from this build's receipt."""
-    if (path is None or not re.fullmatch(r"[0-9a-f]{40}", candidate or "") or
-            not re.fullmatch(r"[0-9a-f]{40}", expected or "") or candidate == expected):
-        return set()
+def receipt_lines(path):
+    if path.is_symlink() or not path.is_file():
+        return []
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        return path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeError):
-        return set()
-    for label, commit in (("candidate", candidate), ("expected", expected)):
-        if [line for line in lines if line.startswith(label + " ")] != [f"{label} {commit}"]:
-            return set()
-    if not any(re.fullmatch(r"EXPECTED IMPORTS PASS [1-9][0-9]* reviewed modules", line)
-               for line in lines):
+        return []
+
+
+def pinned(lines, candidate, expected):
+    return (candidate != expected and all(
+        re.fullmatch(r"[0-9a-f]{40}", commit or "") and
+        [line for line in lines if line.startswith(label + " ")] == [f"{label} {commit}"]
+        for label, commit in (("candidate", candidate), ("expected", expected))))
+
+
+def axioms_pass(lines, theorem):
+    prefix = f"AXIOMS PASS {theorem}: "
+    reports = [line[len(prefix):] for line in lines if line.startswith(prefix)]
+    if len(reports) != 1 or not re.fullmatch(r"#\[[A-Za-z., ]*\]", reports[0]):
+        return False
+    contents = reports[0][2:-1]
+    names = contents.split(", ") if contents else []
+    return set(names) <= PERMITTED_AXIOMS
+
+
+def runner_matches(build_dir, os_name, isa, digest):
+    runner = Path(build_dir, f"{os_name}-{isa}", "runner.exe" if os_name == "windows" else "runner")
+    if not runner.is_file() or runner.is_symlink():
+        return False
+    try:
+        sha256 = hashlib.sha256()
+        with runner.open("rb") as binary:
+            for chunk in iter(lambda: binary.read(1024 * 1024), b""):
+                sha256.update(chunk)
+        return sha256.hexdigest() == digest
+    except OSError:
+        return False
+
+
+def nonce_receipt(path, candidate, expected, build_dir):
+    lines = receipt_lines(path)
+    if not pinned(lines, candidate, expected) or not any(
+        re.fullmatch(r"EXPECTED IMPORTS PASS [1-9][0-9]* reviewed modules", line)
+        for line in lines
+    ):
         return set()
     verified = set()
-    for function, namespace in EQUAL_RECEIPTS.items():
-        for os_name, isa in SUPPORTED:
-            target = f"{os_name}-{isa}"
-            theorem = f"{namespace}.{isa.upper()}.equal"
-            axiom_prefix = f"AXIOMS PASS {theorem}: "
-            axioms = [line[len(axiom_prefix):] for line in lines if line.startswith(axiom_prefix)]
-            if len(axioms) != 1 or not re.fullmatch(r"#\[[A-Za-z., ]*\]", axioms[0]):
-                continue
-            names = axioms[0][2:-1].split(", ") if axioms[0][2:-1] else []
-            if not set(names) <= PERMITTED_AXIOMS or lines.count(f"KERNEL PASS {theorem}") != 1:
-                continue
-            links = [line for line in lines if line.startswith(f"{target}: {function} ")]
-            if len(links) != 1:
-                continue
-            link = re.fullmatch(
-                rf"{target}: {function} linked at 0x[0-9a-f]+, [1-9][0-9]* bytes; runner sha256 ([0-9a-f]{{64}})",
-                links[0])
-            runner = Path(build_dir, target, "runner.exe" if os_name == "windows" else "runner")
-            if link and runner.is_file() and not runner.is_symlink():
-                if hashlib.sha256(runner.read_bytes()).hexdigest() == link[1]:
-                    verified.add((function, os_name, isa))
+    for os_name, isa in SUPPORTED:
+        target = f"{os_name}-{isa}"
+        theorem = f"Libp2p.NoiseNonce.{isa.upper()}.equal"
+        if not axioms_pass(lines, theorem) or lines.count(f"KERNEL PASS {theorem}") != 1:
+            continue
+        links = [line for line in lines if line.startswith(f"{target}: {NONCE} ")]
+        if len(links) != 1:
+            continue
+        link = re.fullmatch(
+            rf"{target}: {NONCE} linked at 0x[0-9a-f]+, [1-9][0-9]* bytes; runner sha256 ([0-9a-f]{{64}})",
+            links[0])
+        if link and runner_matches(build_dir, os_name, isa, link[1]):
+            verified.add((NONCE, os_name, isa))
+    return verified
+
+
+def yamux_receipt(path, candidate, expected, build_dir):
+    lean = receipt_lines(path / "lean.txt")
+    if not pinned(lean, candidate, expected):
+        return set()
+    verified = set()
+    for os_name, isa in SUPPORTED:
+        prefix = f"Libp2p.YamuxHeader.{isa.upper()}"
+        theorem = f"{prefix}.equal"
+        model = f"PINNED MODEL PASS {prefix}.requirements"
+        models = [line for line in lean if line.startswith(model)]
+        kernel = f"KERNEL PASS Libp2p.YamuxHeader.frame_encode_words, {theorem}"
+        if (len(models) != 1 or
+                not re.fullmatch(rf"{re.escape(model)} \([1-9][0-9]* modules\)", models[0]) or
+                not axioms_pass(lean, theorem) or lean.count(kernel) != 1):
+            continue
+        target = f"{os_name}-{isa}"
+        lines = receipt_lines(path / f"{target}.txt")
+        if not pinned(lines, candidate, expected) or lines.count("proof equal") != 1:
+            continue
+        links = [line for line in lines if line.startswith(f"{target} {YAMUX} ")]
+        if len(links) != 1:
+            continue
+        link = re.fullmatch(
+            rf"{target} {YAMUX} equal image (0x[0-9a-f]+)\.\.(0x[0-9a-f]+); runner sha256 ([0-9a-f]{{64}})",
+            links[0])
+        if not link or int(link[1], 16) >= int(link[2], 16):
+            continue
+        calls = [line for line in lines if line.startswith("call ")]
+        call_sites = set()
+        for call in calls:
+            edge = re.fullmatch(r"call (0x[0-9a-f]+) -> (0x[0-9a-f]+); resumes (0x[0-9a-f]+)", call)
+            if not edge or edge[2] != link[1] or int(edge[1], 16) >= int(edge[3], 16):
+                break
+            call_sites.add(edge[1])
+        if len(calls) == len(call_sites) == 7 and runner_matches(build_dir, os_name, isa, link[3]):
+            verified.add((YAMUX, os_name, isa))
+    return verified
+
+
+def equal_receipts(paths, candidate, expected, build_dir, yamux_expected=None):
+    """Return exact linked receipts for the selected revision of each function."""
+    verified = set()
+    if yamux_expected is None:
+        yamux_expected = expected
+    for path in paths or ():
+        if path.is_symlink():
+            continue
+        if path.is_dir():
+            verified.update(yamux_receipt(path, candidate, yamux_expected, build_dir))
+        else:
+            verified.update(nonce_receipt(path, candidate, expected, build_dir))
     return verified
 
 
@@ -165,9 +244,9 @@ def table(function, role, results_dir, graphs, roles, verified):
     return "\n".join(lines)
 
 
-def main(results_dir, build_dir, receipt=None, candidate=None, expected=None):
+def main(results_dir, build_dir, receipt=None, candidate=None, expected=None, yamux_expected=None):
     docs = documented()
-    verified = equal_receipts(receipt, candidate, expected, build_dir)
+    verified = equal_receipts(receipt, candidate, expected, build_dir, yamux_expected)
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
     for path, functions in docs:
@@ -190,7 +269,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results_dir")
     parser.add_argument("build_dir")
-    parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--receipt", type=Path, action="append")
     parser.add_argument("--candidate")
     parser.add_argument("--expected")
+    parser.add_argument("--yamux-expected")
     main(**vars(parser.parse_args()))
