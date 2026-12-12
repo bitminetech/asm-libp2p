@@ -1889,10 +1889,19 @@ LOCAL_FUNCTION libp2p_on_validation
     jnz     31f
     mov     X24(%rsp), %rax
     mov     X25(%rsp), %rcx
-    movl    (%rcx,%rax,4), %edi
-    mov     %r12, %rsi
+    movl    (%rcx,%rax,4), %eax
+    mov     %rax, 32(%rsp)
+    xor     %ecx, %ecx
+    lea     56(%rsp), %rsi
+    test    %r12, %r12
+    jz      30f
+    movl    SN_COUNT(%r12), %ecx
+    lea     SN_PEERS(%r12), %rsi
+30: mov     %rcx, 40(%rsp)
+    lea     32(%rsp), %rdi
+    lea     48(%rsp), %rdx
     call    libp2p_seen_delivered
-    test    %rax, %rax
+    cmpq    $0, 48(%rsp)
     jnz     31f
     mov     X24(%rsp), %rax
     mov     X25(%rsp), %rcx
@@ -1934,24 +1943,23 @@ LOCAL_FUNCTION libp2p_on_validation
 9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
 
-/* libp2p_seen_delivered(peer index, seen) -> 1 when the peer is a deliverer of the seen message, else 0. A leaf. */
+/* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */
 LOCAL_FUNCTION libp2p_seen_delivered
     UNWIND_END_PROLOGUE
-    test    %rsi, %rsi
-    jz      8f
-    movl    SN_COUNT(%rsi), %ecx
-    lea     SN_PEERS(%rsi), %rdx
+    mov     8(%rdi), %rcx
+    mov     (%rdi), %rdi
 1:  test    %rcx, %rcx
     jz      8f
-    movzwl  (%rdx), %eax
-    add     $2, %rdx
+    movzwl  (%rsi), %eax
     cmp     %rdi, %rax
     je      7f
+    add     $2, %rsi
     dec     %rcx
     jmp     1b
-7:  mov     $1, %eax
-    ret
-8:  xor     %eax, %eax
+7:  movq    $1, (%rdx)
+    jmp     9f
+8:  movq    $0, (%rdx)
+9:  xor     %eax, %eax
     ret
 END_FUNCTION libp2p_seen_delivered
 
