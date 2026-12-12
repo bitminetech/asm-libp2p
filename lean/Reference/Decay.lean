@@ -41,14 +41,11 @@ def round (coefficient : Nat) (shift : Int) : Nat × Bool :=
     let increment := divisor < 2 * rest || (divisor == 2 * rest && whole % 2 == 1)
     (whole + if increment then 1 else 0, rest != 0)
 
-/-- Exact integer product, rounded once as binary64. The minimum output quantum
-    is 2⁻¹⁰⁷⁴. Tininess for accrued exceptions is detected after rounding. -/
-def finiteProduct (a b : Word) : Word × Flags :=
-  let negative := sign a != sign b
-  let coefficient := significand a * significand b
+/-- Round a signed exact dyadic value to binary64. The minimum output quantum
+    is 2⁻¹⁰⁷⁴. Tininess for RV64D exceptions is detected after rounding. -/
+def roundProduct (negative : Bool) (coefficient : Nat) (inputPower : Int) : Word × Flags :=
   if coefficient = 0 then (encode negative 0 0, {})
   else
-    let inputPower := power a + power b
     let top := inputPower + Int.ofNat coefficient.log2
     let quantum := max (-1074) (top - 52)
     let (rounded, inexact) := round coefficient (quantum - inputPower)
@@ -63,6 +60,9 @@ def finiteProduct (a b : Word) : Word × Flags :=
         let tiny := top = -1023 ∧ unbounded.1 < 2^53
         (encode negative exponent.toNat ((if carry then rounded / 2 else rounded) - 2^52),
           { underflow := inexact && decide tiny, inexact })
+
+def finiteProduct (a b : Word) : Word × Flags :=
+  roundProduct (sign a != sign b) (significand a * significand b) (power a + power b)
 
 def canonicalNaN : Word := 0x7ff8000000000000
 
