@@ -521,41 +521,58 @@ libp2p_qstream_bind(handle, stream)
 
 ## Function `libp2p_qreason`
 
-Gives the libp2p reason of an asm-quic DIAL_FAILED reason.
+Translates the QUIC error carried by a DIAL_FAILED action into its libp2p reason.
 
 ### Signature
 
 ```
-libp2p_qreason(reason) -> reason
+libp2p_qreason(input, reason) -> status
+Outputs: reason
 ```
 
 ### Arguments
 
-| Name | Role | Type |
-|---|---|---|
-| `reason` | input | u64: `QUIC_ERR_<NAME>` |
+- `input` points to an aligned, read-only 8-byte little-endian QUIC error word.
+- `reason` points to an aligned writable 8-byte little-endian libp2p reason word.
+
+### Returns
+
+- Status `0`.
+
+### Caller must
+
+- Keep both regions accessible, disjoint from one another and separate from code
+  and the return frame for the duration of the call.
+- Protect both regions from concurrent writes during the call. Other operations
+  may access disjoint memory. The error, mapped reason and addresses are public.
 
 ### Function does
 
-- PEER_ID: `LIBP2P_REASON_PEER_ID`.
-- LIMIT: `LIBP2P_REASON_LIMIT`.
-- HANDSHAKE_TIMEOUT: `LIBP2P_REASON_CONNECT`.
-- Any other: `LIBP2P_REASON_HANDSHAKE`.
+- PEER_ID maps to `LIBP2P_REASON_PEER_ID`.
+- LIMIT maps to `LIBP2P_REASON_LIMIT`.
+- HANDSHAKE_TIMEOUT maps to `LIBP2P_REASON_CONNECT`.
+- Every other u64 maps to `LIBP2P_REASON_HANDSHAKE`.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the input or makes a call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The output occupies 8 bytes. The stack bound is 8 bytes on x86-64 including
+  the return address and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qreason`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the reason, not a status.
-- Argument order: `reason`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `input`, `reason`.
+
+### Proofs
+
+- [Reference, model and linked evidence](../models/qreason.md).
+- [ARM64 `equal`](../../lean/Proofs/QReasonARM64Equal.lean), [x86-64 `equal`](../../lean/Proofs/QReasonX86_64Equal.lean) and [RISC-V `equal`](../../lean/Proofs/QReasonRISCV64Equal.lean).
 
 ## Function `libp2p_quic_need`
 
@@ -1245,9 +1262,9 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QReasonX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QReasonARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QReasonRISCV64Equal.lean) |
 
 ### `libp2p_quic_need`
 
