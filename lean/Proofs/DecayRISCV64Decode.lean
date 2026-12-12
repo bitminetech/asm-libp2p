@@ -306,4 +306,28 @@ theorem decoded_with_extensions (m : Machine)
   · exact decode_group11 m compressed landingPads multiplyEnabled multiplyOnly csrEnabled g11
   · exact decode_group12 m compressed landingPads multiplyEnabled multiplyOnly csrEnabled g12
 
+/-- All decoded sites start at the stated byte offset in the exact image. -/
+private theorem offsets_match :
+    sites.map (fun site => encodingAt (image.map (fun byte => BitVec.ofNat 8 byte.toNat)) site.offset) =
+      sites.map (fun site => some site.encoding) := by
+  decide +kernel
+
+theorem decode_image (bytes : List (BitVec 8)) (m : Machine)
+    (same : bytes = image.map (fun byte => BitVec.ofNat 8 byte.toNat))
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m)
+    (multiplyEnabled : (currentlyEnabled .Ext_M).run m = .ok true m)
+    {multiplySubset : Bool}
+    (multiplyOnly : (currentlyEnabled .Ext_Zmmul).run m = .ok multiplySubset m)
+    (csrEnabled : (currentlyEnabled .Ext_Zicsr).run m = .ok true m)
+    {site : Site} (member : site ∈ sites) :
+    decodeAt bytes site.offset m = some (site.encoding.width, .ok site.instr m) := by
+  obtain ⟨n, bound, location⟩ := List.getElem_of_mem member
+  have atIndex := congrArg (fun slots : List (Option YamuxHeader.RISCV64.Encoding) => slots[n]?) offsets_match
+  simp only [List.getElem?_map, List.getElem?_eq_getElem bound, Option.map_some, location, Option.some.injEq] at atIndex
+  unfold decodeAt
+  rw [same, atIndex]
+  simp only [Option.map_some, decoded_with_extensions m compressed landingPads multiplyEnabled multiplyOnly
+    csrEnabled member]
+
 end Libp2p.Decay.RISCV64
