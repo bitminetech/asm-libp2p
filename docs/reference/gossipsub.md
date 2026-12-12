@@ -956,31 +956,62 @@ libp2p_mc_find(id, n) -> entry
 
 ## Function `libp2p_mc_tail`
 
-Gives the oldest message cache entry.
+Gives the offset and index of the oldest message cache entry.
 
 ### Signature
 
 ```
-libp2p_mc_tail() -> entry, index
+libp2p_mc_tail(state) -> status
+Outputs: result
 ```
+
+### Arguments
+
+- `state` is the aligned read-only [State](node.md#type-state) buffer.
+- `result` is an aligned writable 16-byte buffer. It holds two little-endian
+  u64 values in order: the entry's byte offset from the start of State and its
+  zero-based ring index. The empty result is two zero words.
+
+### Returns
+
+- Status `0`.
+
+### Caller must
+
+- Supply a well-formed message cache within the accessible State extent.
+  The insertion head is below capacity, and the used count is at most
+  capacity. The configured stride and capacity determine the extent of every
+  entry.
+- Keep the output disjoint from State, code and the callee's stack. Other
+  operations may access disjoint memory during the call. The borrowed State
+  and output remain protected until return.
+- Treat cache geometry, head, occupancy and the result as public.
 
 ### Function does
 
-- Gives the entry at the tail of the ring and its index, or entry 0.
+- On a nonempty cache, gives row `(head + capacity - used) % capacity` and
+  its byte offset `entries + row * stride`.
+- On an empty cache, writes zero to both result words.
 
 ### Function never
 
-- Makes an OS call.
+- Changes State, reads a message entry, or makes a call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The fixed result is 16 bytes. The x86-64 stack use includes its 8-byte
+  return address. ARM64 and RISC-V need no stack space of their own.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_mc_tail`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the entry in x0, rax or a0 and its index in x1, rdx or a1.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `result`.
+
+### Proofs
+
+[Reference requirements and checked images](../models/mc-tail.md).
 
 ## Function `libp2p_mc_drop_tail`
 
@@ -4447,9 +4478,9 @@ A peer joined or left a topic.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [equal](../../lean/Proofs/McTailX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [equal](../../lean/Proofs/McTailARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [equal](../../lean/Proofs/McTailRISCV64Equal.lean) |
 
 ### `libp2p_mc_drop_tail`
 
