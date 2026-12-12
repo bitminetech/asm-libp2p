@@ -1,6 +1,6 @@
 # Yamux header models
 
-The models verify that the Yamux header helper encodes its four input words into the 12-byte header specified by pinned EthLib.
+Check 12-byte Yamux headers against pinned EthLib.
 
 ## Source
 

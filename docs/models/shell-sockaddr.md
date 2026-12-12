@@ -1,6 +1,6 @@
 # Native socket address construction
 
-The models check how the portable address becomes a Linux, Windows, or macOS socket address.
+Check native socket addresses built from portable inputs.
 
 ## Source
 
