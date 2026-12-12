@@ -1,5 +1,6 @@
 import Models.DecayImage
 import Models.YamuxHeaderRISCV64
+import Models.RISCV64FFlags
 
 noncomputable section
 
@@ -216,5 +217,48 @@ def sites : List Site :=
 set_option maxRecDepth 1000000 in
 theorem linked_bytes : (sites.flatMap (fun site => site.encoding.bytes)).map (fun byte => UInt8.ofNat byte.toNat) = image := by
   decide +kernel
+
+def expand : instruction → Option ExecutionResult
+  | .C_ADD (dst, src) => some (execute_C_ADD dst src)
+  | .C_ADDI (imm, dst) => some (execute_C_ADDI imm dst)
+  | .C_BNEZ (imm, src) => some (execute_C_BNEZ imm src)
+  | .C_J imm => some (execute_C_J imm)
+  | .C_JR src => some (execute_C_JR src)
+  | .C_LD (imm, src, dst) => some (execute_C_LD imm src dst)
+  | .C_LI (imm, dst) => some (execute_C_LI imm dst)
+  | .C_MV (dst, src) => some (execute_C_MV dst src)
+  | .C_SLLI (imm, dst) => some (execute_C_SLLI imm dst)
+  | .C_SRLI (imm, dst) => some (execute_C_SRLI imm dst)
+  | _ => none
+
+def executeScalar : instruction → SailM ExecutionResult
+  | .ITYPE (imm, src, dst, op) => execute_ITYPE imm src dst op
+  | .BTYPE (imm, rs2, rs1, op) => execute_BTYPE imm rs2 rs1 op
+  | .LOAD (imm, src, dst, unsigned, width) => execute_LOAD imm src dst unsigned width
+  | .STORE (imm, src, dst, width) => execute_STORE imm src dst width
+  | .UTYPE (imm, dst, op) => execute_UTYPE imm dst op
+  | .RTYPE (rs2, rs1, dst, op) => execute_RTYPE rs2 rs1 dst op
+  | .MUL (rs2, rs1, dst, op) => execute_MUL rs2 rs1 dst op
+  | .SHIFTIOP (imm, src, dst, op) => execute_SHIFTIOP imm src dst op
+  | .JAL (imm, dst) => execute_JAL imm dst
+  | .JALR (imm, src, dst) => execute_JALR imm src dst
+  | .CSRReg (selector, src, dst, .CSRRS) =>
+    if selector = 1#12 ∧ dst == zreg then Libp2p.RISCV64.FFlags.csrSetFFlags src
+    else pure (.Illegal_Instruction ())
+  | _ => pure (.Illegal_Instruction ())
+
+def executeLeaf (i : instruction) : SailM ExecutionResult :=
+  match expand i with
+  | some (.ExecuteAs scalar) => executeScalar scalar
+  | _ => executeScalar i
+
+def retireDecoded (width : Nat) (i : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← executeLeaf i with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
 
 end Libp2p.Decay.RISCV64

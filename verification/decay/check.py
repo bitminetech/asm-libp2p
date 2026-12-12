@@ -23,7 +23,10 @@ PROVIDERS = (
     "DecayX86_64Steps", "DecayX86_64Values", "DecayX86_64",
     "DecayX86_64Concurrency", "DecayX86_64Equal",
 )
-PARTIAL_PROVIDERS = ("DecayRISCV64Decode", "DecayRISCV64Numerics", "RISCV64FFlags")
+PARTIAL_PROVIDERS = (
+    "DecayRISCV64Decode", "DecayRISCV64Numerics", "DecayRISCV64Expansion",
+    "DecayRISCV64Retire", "RISCV64FFlags",
+)
 EXPECTED_MODULES = (
     "Reference/Decay", "Models/DecayImage",
     *(f"Models/Decay{isa}" for isa in ARCHITECTURES),
