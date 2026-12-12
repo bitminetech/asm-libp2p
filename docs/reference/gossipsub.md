@@ -719,31 +719,65 @@ libp2p_seen_drop_tail()
 
 ## Function `libp2p_seen_tail`
 
-Gives the oldest seen entry.
+Gives the offset of the oldest seen entry.
 
 ### Signature
 
 ```
-libp2p_seen_tail() -> seen
+libp2p_seen_tail(state, entry_offset) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | Input | Initialized portable State buffer |
+| `entry_offset` | Output | One aligned little-endian u64 |
+
+### Returns
+
+- `0` for every permitted call, including an empty ring.
+
+### Caller must
+
+- Supply an aligned, readable State buffer with an initialized seen ring and a capacity from 1 through 16777216 entries.
+- Supply a next insertion index below capacity and a used count at most capacity.
+- Supply the readable State extent containing the header, the aligned 96-byte entries and the index table that follows them.
+- Supply an aligned writable output word disjoint from State, code and the callee's stack.
+- Serialize calls sharing State and exclude concurrent writes to the borrowed regions.
 
 ### Function does
 
-- Gives the [`SeenEntry`](#type-seenentry) at the tail of the ring, or 0.
+- Reads the ring offset, capacity, head and used count at State byte offsets 1368, 1376, 1528 and 1536.
+- Writes zero for an empty ring. Otherwise writes the State-relative byte offset of the oldest entry.
+- Uses one masked capacity adjustment for a negative displacement from the insertion index.
+- Gives the same instruction and memory-address trace for fixed argument addresses under the target timing model.
 
 ### Function never
 
-- Makes an OS call.
+- Writes State, accesses an entry's contents, retains a pointer or requests an external effect.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_seen_tail`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the entry or 0, not a status.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `entry_offset`.
+
+### Reference
+
+- [SeenTail reference](../../lean/Reference/SeenTail.lean).
+- [Pinned ring layout](https://github.com/bitminetech/asm-libp2p/blob/f07c7abda5ecada758f18c98cc490d2a9115ecc6/include/state.inc) and [pinned ring operations](https://github.com/bitminetech/asm-libp2p/blob/f07c7abda5ecada758f18c98cc490d2a9115ecc6/asm/core/arm64/gossip.s).
+
+### Proofs
+
+- [AArch64](../../lean/Requirements/SeenTailARM64Equal.lean).
+- [x86-64](../../lean/Requirements/SeenTailX86_64Equal.lean).
+- [RISC-V 64](../../lean/Requirements/SeenTailRISCV64Equal.lean).
 
 ## Function `libp2p_seen_add`
 
@@ -824,6 +858,7 @@ libp2p_seen_expire()
 
 ### Function does
 
+- Borrows one private aligned output word for the tail offset and reconstructs the entry address only when the offset is nonzero.
 - Drops entries from the tail while their first-seen time + `seen_ttl_ms` is not after now.
 
 ### Function never
@@ -832,7 +867,7 @@ libp2p_seen_expire()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
