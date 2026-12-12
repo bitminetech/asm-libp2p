@@ -313,10 +313,15 @@ LOCAL_FUNCTION libp2p_score_duplicate
     ldr     x9, [x20, #SN_STATUS]
     cmp     x9, #SS_PENDING
     b.ne    2f
-    mov     x0, x19
-    mov     x1, x20
+    str     x19, [sp, #96]
+    ldr     w9, [x20, #SN_COUNT]
+    str     x9, [sp, #104]
+    add     x0, sp, #96
+    add     x1, x20, #SN_PEERS
+    add     x2, sp, #112
     bl      libp2p_seen_delivered
-    cbnz    x0, 9f
+    ldr     x9, [sp, #112]
+    cbnz    x9, 9f
     ldr     w9, [x20, #SN_COUNT]
     cmp     x9, #LIBP2P_MAX_DELIVERERS
     b.hs    9f

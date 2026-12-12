@@ -1800,10 +1800,19 @@ LOCAL_FUNCTION libp2p_on_validation
     bnez    a0, 31f
     slli    t0, s6, 2
     add     t0, s7, t0
-    lwu     a0, 0(t0)
-    mv      a1, s3
+    lwu     t0, 0(t0)
+    sd      t0, FL(sp)
+    li      t1, 0
+    addi    a1, sp, FL + 24
+    beqz    s3, 30f
+    lwu     t1, SN_COUNT(s3)
+    addi    a1, s3, SN_PEERS
+30: sd      t1, FL + 8(sp)
+    addi    a0, sp, FL
+    addi    a2, sp, FL + 16
     call    libp2p_seen_delivered
-    bnez    a0, 31f
+    ld      t0, FL + 16(sp)
+    bnez    t0, 31f
     slli    t0, s6, 2
     add     t0, s7, t0
     lwu     a0, 0(t0)
@@ -1842,21 +1851,22 @@ LOCAL_FUNCTION libp2p_on_validation
 9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
 
-/* libp2p_seen_delivered(peer index, seen) -> 1 when the peer is a deliverer of the seen message, else 0. A leaf. */
+/* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */
 LOCAL_FUNCTION libp2p_seen_delivered
     UNWIND_END_PROLOGUE
-    beqz    a1, 8f
-    lwu     a2, SN_COUNT(a1)
-    addi    a3, a1, SN_PEERS
-1:  beqz    a2, 8f
-    lhu     a4, 0(a3)
-    addi    a3, a3, 2
-    beq     a4, a0, 7f
-    addi    a2, a2, -1
+    ld      a3, 8(a0)
+    ld      a4, 0(a0)
+1:  beqz    a3, 8f
+    lhu     a5, 0(a1)
+    beq     a5, a4, 7f
+    addi    a1, a1, 2
+    addi    a3, a3, -1
     j       1b
-7:  li      a0, 1
-    ret
-8:  li      a0, 0
+7:  li      a5, 1
+    sd      a5, 0(a2)
+    j       9f
+8:  sd      zero, 0(a2)
+9:  li      a0, 0
     ret
 END_FUNCTION libp2p_seen_delivered
 
