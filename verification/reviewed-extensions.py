@@ -443,7 +443,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "Zero": "verification/zero/check.py",
                 "ByteEquality": "verification/byte-equality/check.py",
             }[leaf]
-            pin = "7bb9732c4ee86daaa9f3288b3678ad3eba92a13a" if leaf == "TopicAt" else mc_sent_guard_pin
+            if leaf == "TopicAt":
+                pin = "7bb9732c4ee86daaa9f3288b3678ad3eba92a13a"
+            else:
+                pin = "d1a2c6ef93b43eb263f75d5e6d98a495519fc414" if has_qreset else mc_sent_guard_pin
             unchanged(repo, pin, revision, [relocated])
         elif leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
@@ -818,6 +821,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             link_check = "verification/qroom/check-linked.py"
             unchanged(repo, qreset_link_pin if has_qreset else qevent_link_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "QReset":
+            cold_check = "verification/qreset/check.py"
+            unchanged(repo, "2ce9155949fb5856498f58215b754f153a9ac7cf", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "McSent":
             cold_check = "verification/mc-sent/check.py"
             unchanged(repo, "60b2048cd8d070c9681d9c5dc3814f9d8777b9e2", revision, [cold_check])
