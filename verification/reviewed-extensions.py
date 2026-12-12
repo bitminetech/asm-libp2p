@@ -741,6 +741,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/qstream-of/check.py"
             unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
+            link_check = "verification/qstream-of/check-linked.py"
+            unchanged(repo, "6823c43ff58b705e31c9c308c0cdaa1133936bc7", revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
         if leaf == "QConnOf":
             cold_check = "verification/qconn-of/check.py"
             unchanged(repo, qconn_of_cold_pin, revision, [cold_check])
