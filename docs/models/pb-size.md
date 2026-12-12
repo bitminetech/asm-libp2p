@@ -1,6 +1,6 @@
 # Protobuf length-delimited field size models
 
-The models check the encoded size of a length-delimited Protobuf field and report overflow.
+Check the encoded size of a length-delimited Protobuf field.
 
 ## Source
 
