@@ -127,7 +127,10 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
         length = sum(int(code[1:]) if code.startswith("?") else len(code) // 2 for code in encodings)
         start = linked_address(runner, target, length, nm, caller)
         first = positions[start]
-        for row, pinned in zip(listing[first:first + len(encodings)], encodings, strict=True):
+        rows = listing[first:first + len(encodings)]
+        if len(rows) != len(encodings):
+            raise ValueError(f"{runner}: {caller} disassembly is incomplete")
+        for row, pinned in zip(rows, encodings):
             if pinned.startswith("?"):
                 matches = len(row[1]) == int(pinned[1:]) * 2
             else:
