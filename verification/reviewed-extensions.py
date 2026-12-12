@@ -766,6 +766,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
+        if leaf == "IdLess":
+            cold_check = "verification/id-less/check.py"
+            unchanged(repo, "21087fc7c8d1dcf944fbad21e5c07ce72fad43fd", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "QStreamOf":
             cold_check = "verification/qstream-of/check.py"
             unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
