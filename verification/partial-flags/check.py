@@ -21,8 +21,8 @@ PROVIDERS = (
     "ARM64Steps", "ARM64Path", "ARM64Schedule", "ARM64Equal",
     "X86_64Steps", "X86_64Slice", "X86_64Path", "X86_64Call", "X86_64Locality",
     "X86_64Schedule", "X86_64Equal",
-    "RISCV64Decode", "RISCV64Fetch", "RISCV64Boundary", "RISCV64Locality",
-    "RISCV64Path", "RISCV64Return", "RISCV64Setup", "RISCV64Interleavings",
+    "RISCV64Decode", "RISCV64Fetch", "RISCV64Boundary", "RISCV64Interleavings",
+    "RISCV64Locality", "RISCV64Path", "RISCV64Return", "RISCV64Setup",
     "RISCV64Execution", "RISCV64Equal",
 )
 # Recompile the independently checked earlier lemmas used by this provider from
