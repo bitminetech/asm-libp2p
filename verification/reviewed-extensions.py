@@ -342,6 +342,13 @@ REGISTRATIONS = (
          "verification/qstream-bind/check-linked.py", "verification/qstream-bind/check.py",
          "verification/qstream-bind/vectors.c"), (),
     ),
+    (
+        "PartialFlags", "a0cf323dcbc75f901cb86a9b08b2e9f6fb298efa",
+        "4cbab356e63ab66ecdc02da6e6bc44ec7e71e124", "Params",
+        ("verification/partial-flags/ExportImage.lean", "verification/partial-flags/check-linked.py",
+         "verification/partial-flags/check.py", "verification/partial-flags/vectors.c",
+         "verification/partial-flags/vectors.sh"), (),
+    ),
 )
 
 
@@ -351,6 +358,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     reviewed_builds = {}
     qstream_bind_guard_pin = "bd4fa1563ef1cc55ab4b6aeccd6db33702685dc7"
     qconn_bind_guard_pin = "57d7edfee8fb2f007d11875dafa2cfe152044d6d"
+    partial_flags_guard_pin = "39074924cb56e578a1c893842e4dd60a9adbfcc0"
+    partial_flags_link_pin = "fc3eef57fed939647855bec3950d736d0a957512"
     qreason_guard_pin = "89fb32300bbd3283c74147bc66d11ff224a5685a"
     seen_delivered_guard_pin = "1cc4d0f0b3cda5ca9cb95acb705c5c5e39cebc2c"
     seen_delivered_link_pin = "04bd90d2ed3650d911fb9ea29c5f9f01e2c4f169"
@@ -379,6 +388,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/PartialFlags.lean").is_file() and leaf in (
+                "Peer", "PeerAt", "PeerIdx", "TopicAt", "TopicIdx", "Zero", "ByteEquality"
+        ):
+            relocated = {
+                "Peer": "verification/peer/check-linked.py",
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = partial_flags_guard_pin if leaf in ("Zero", "ByteEquality") else partial_flags_link_pin
+            unchanged(repo, pin, revision, [relocated])
         elif (repo / "lean/Reference/QStreamBind.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, qstream_bind_guard_pin, revision, [relocated])
@@ -699,7 +722,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/QStreamBind.lean").is_file():
+            if (repo / "lean/Reference/PartialFlags.lean").is_file():
+                guard_pin = partial_flags_guard_pin
+            elif (repo / "lean/Reference/QStreamBind.lean").is_file():
                 guard_pin = qstream_bind_guard_pin
             elif (repo / "lean/Reference/QConnBind.lean").is_file():
                 guard_pin = qconn_bind_guard_pin
