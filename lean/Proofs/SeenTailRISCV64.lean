@@ -299,6 +299,12 @@ private theorem image_stored {c : Call} {p : Placement} {s t : Machine}
 private theorem written_registers (s : Machine) (physical value : Address) :
     (patchWord s physical value).regs = s.regs := rfl
 
+private theorem imageAfterWrite {p : Placement} {base : Address} {t : Machine}
+    (i : Fin 17) (r : Register) (v : RegisterType r)
+    (loaded : ImageMapped (p.view t) base) :
+    ImageMapped (p.view (writeAdvanced base i t r v)) base :=
+  MemStable.image (s := t) (t := writeAdvanced base i t r v) rfl loaded
+
 private theorem readAdvancedSame (base : Address) (i : Fin 17) (t : Machine)
     (r : Register) (v : RegisterType r) (npc : .PC ≠ r) :
     (writeAdvanced base i t r v).regs.get? r = some v := by
@@ -353,7 +359,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
         exact run_read m .x10 _ known
     · intro m; rfl
   have stable1 := stable_write stable0 c.base 0 .x12 used (by decide)
-  have image1 : ImageMapped (p.view t1) c.base := image0
+  have image1 : ImageMapped (p.view t1) c.base :=
+    imageAfterWrite (p := p) (t := t0) 0 .x12 used image0
   have event0 : observe c.base (siteAt 0) t0 = expectedEvent c 0 := by
     change Observation.mk _ _ ((t0.regs.get? .x10).map fun p => (p + 1536#64, 8)) = _
     simp (disch := decide) only [t0, readAdvancedOther, argState]
@@ -373,7 +380,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
         exact run_read m .x10 _ known
     · intro m; rfl
   have stable2 := stable_write stable1 c.base 1 .x13 head (by decide)
-  have image2 : ImageMapped (p.view t2) c.base := image1
+  have image2 : ImageMapped (p.view t2) c.base :=
+    imageAfterWrite (p := p) (t := t1) 1 .x13 head image1
   have event1 : observe c.base (siteAt 1) t1 = expectedEvent c 1 := by
     change Observation.mk _ _ ((t1.regs.get? .x10).map fun p => (p + 1528#64, 8)) = _
     simp (disch := decide) only [t1, t0, readAdvancedOther, argState]
@@ -393,7 +401,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
         exact run_read m .x10 _ known
     · intro m; rfl
   have stable3 := stable_write stable2 c.base 2 .x14 count (by decide)
-  have image3 : ImageMapped (p.view t3) c.base := image2
+  have image3 : ImageMapped (p.view t3) c.base :=
+    imageAfterWrite (p := p) (t := t2) 2 .x14 count image2
   have event2 : observe c.base (siteAt 2) t2 = expectedEvent c 2 := by
     change Observation.mk _ _ ((t2.regs.get? .x10).map fun p => (p + 1376#64, 8)) = _
     simp (disch := decide) only [t2, t1, t0, readAdvancedOther, argState]
@@ -421,7 +430,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     exact ShellRoom.RISCV64.execute_sub m (put m .x13 delta)
       (.Regidx 13) (.Regidx 12) (.Regidx 13) head used read13 read12 rfl
   have stable4 := stable_write stable3 c.base 3 .x13 delta (by decide)
-  have image4 : ImageMapped (p.view t4) c.base := image3
+  have image4 : ImageMapped (p.view t4) c.base :=
+    imageAfterWrite (p := p) (t := t3) 3 .x13 delta image3
   have event3 : observe c.base (siteAt 3) t3 = expectedEvent c 3 := rfl
   have pc4 : t4.regs.get? .PC = some (sitePC c.base 4) := by
     rw [← next_pc c.base 3 4 (by decide)]
@@ -439,7 +449,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     change (execute_SHIFTIOP 63 (.Regidx 13) (.Regidx 15) .SRAI).run m = _
     exact execute_srai63 m (put m .x15 sign) (.Regidx 13) (.Regidx 15) delta read13 rfl
   have stable5 := stable_write stable4 c.base 4 .x15 sign (by decide)
-  have image5 : ImageMapped (p.view t5) c.base := image4
+  have image5 : ImageMapped (p.view t5) c.base :=
+    imageAfterWrite (p := p) (t := t4) 4 .x15 sign image4
   have event4 : observe c.base (siteAt 4) t4 = expectedEvent c 4 := rfl
   have pc5 : t5.regs.get? .PC = some (sitePC c.base 5) := by
     rw [← next_pc c.base 4 5 (by decide)]
@@ -464,7 +475,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     exact ShellRoom.RISCV64.execute_and m (put m .x15 adjustment)
       (.Regidx 15) (.Regidx 14) (.Regidx 15) sign count read15 read14 rfl
   have stable6 := stable_write stable5 c.base 5 .x15 adjustment (by decide)
-  have image6 : ImageMapped (p.view t6) c.base := image5
+  have image6 : ImageMapped (p.view t6) c.base :=
+    imageAfterWrite (p := p) (t := t5) 5 .x15 adjustment image5
   have event5 : observe c.base (siteAt 5) t5 = expectedEvent c 5 := rfl
   have pc6 : t6.regs.get? .PC = some (sitePC c.base 6) := by
     rw [← next_pc c.base 5 6 (by decide)]
@@ -489,7 +501,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     exact ShellSize.RISCV64.execute_add m (.Regidx 13) (.Regidx 15) (.Regidx 13)
       delta adjustment (put m .x13 row) read13 read15 rfl
   have stable7 := stable_write stable6 c.base 6 .x13 row (by decide)
-  have image7 : ImageMapped (p.view t7) c.base := image6
+  have image7 : ImageMapped (p.view t7) c.base :=
+    imageAfterWrite (p := p) (t := t6) 6 .x13 row image6
   have event6 : observe c.base (siteAt 6) t6 = expectedEvent c 6 := rfl
   have pc7 : t7.regs.get? .PC = some (sitePC c.base 7) := by
     rw [← next_pc c.base 6 7 (by decide)]
@@ -506,7 +519,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
         exact run_read m .x10 _ known
     · intro m; rfl
   have stable8 := stable_write stable7 c.base 7 .x14 entries (by decide)
-  have image8 : ImageMapped (p.view t8) c.base := image7
+  have image8 : ImageMapped (p.view t8) c.base :=
+    imageAfterWrite (p := p) (t := t7) 7 .x14 entries image7
   have event7 : observe c.base (siteAt 7) t7 = expectedEvent c 7 := by
     change Observation.mk _ _ ((t7.regs.get? .x10).map fun p => (p + 1368#64, 8)) = _
     simp (disch := decide) only [t7, t6, t5, t4, t3, t2, t1, t0, readAdvancedOther, argState]
@@ -523,7 +537,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     change (execute_ITYPE 96 (.Regidx 0) (.Regidx 15) .ADDI).run m = _
     exact execute_addi m (put m .x15 stride) (.Regidx 0) (.Regidx 15) 96 0 read0 rfl
   have stable9 := stable_write stable8 c.base 8 .x15 stride (by decide)
-  have image9 : ImageMapped (p.view t9) c.base := image8
+  have image9 : ImageMapped (p.view t9) c.base :=
+    imageAfterWrite (p := p) (t := t8) 8 .x15 stride image8
   have event8 : observe c.base (siteAt 8) t8 = expectedEvent c 8 := rfl
   have pc9 : t9.regs.get? .PC = some (sitePC c.base 9) := by
     rw [← next_pc c.base 8 9 (by decide)]
@@ -549,7 +564,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     exact ShellSize.RISCV64.execute_multiply m (.Regidx 13) (.Regidx 15) (.Regidx 13)
       row stride (put m .x13 relative) read13 read15 rfl
   have stable10 := stable_write stable9 c.base 9 .x13 relative (by decide)
-  have image10 : ImageMapped (p.view t10) c.base := image9
+  have image10 : ImageMapped (p.view t10) c.base :=
+    imageAfterWrite (p := p) (t := t9) 9 .x13 relative image9
   have event9 : observe c.base (siteAt 9) t9 = expectedEvent c 9 := rfl
   have pc10 : t10.regs.get? .PC = some (sitePC c.base 10) := by
     rw [← next_pc c.base 9 10 (by decide)]
@@ -574,7 +590,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     exact ShellSize.RISCV64.execute_add m (.Regidx 13) (.Regidx 14) (.Regidx 13)
       relative entries (put m .x13 position) read13 read14 rfl
   have stable11 := stable_write stable10 c.base 10 .x13 position (by decide)
-  have image11 : ImageMapped (p.view t11) c.base := image10
+  have image11 : ImageMapped (p.view t11) c.base :=
+    imageAfterWrite (p := p) (t := t10) 10 .x13 position image10
   have event10 : observe c.base (siteAt 10) t10 = expectedEvent c 10 := rfl
   have pc11 : t11.regs.get? .PC = some (sitePC c.base 11) := by
     rw [← next_pc c.base 10 11 (by decide)]
@@ -594,9 +611,10 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     change (execute_RTYPE (.Regidx 12) (.Regidx 0) (.Regidx 12) .SUB).run m = _
     exact ShellRoom.RISCV64.execute_sub m (put m .x12 negUsed)
       (.Regidx 0) (.Regidx 12) (.Regidx 12) 0 used read0 read12
-      (by rw [BitVec.zero_sub]; rfl)
+      (by erw [show (0#64 : BitVec 64) - used = negUsed from BitVec.zero_sub used]; rfl)
   have stable12 := stable_write stable11 c.base 11 .x12 negUsed (by decide)
-  have image12 : ImageMapped (p.view t12) c.base := image11
+  have image12 : ImageMapped (p.view t12) c.base :=
+    imageAfterWrite (p := p) (t := t11) 11 .x12 negUsed image11
   have event11 : observe c.base (siteAt 11) t11 = expectedEvent c 11 := rfl
   have pc12 : t12.regs.get? .PC = some (sitePC c.base 12) := by
     rw [← next_pc c.base 11 12 (by decide)]
@@ -614,7 +632,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     change (execute_SHIFTIOP 63 (.Regidx 12) (.Regidx 12) .SRAI).run m = _
     exact execute_srai63 m (put m .x12 mask) (.Regidx 12) (.Regidx 12) negUsed read12 rfl
   have stable13 := stable_write stable12 c.base 12 .x12 mask (by decide)
-  have image13 : ImageMapped (p.view t13) c.base := image12
+  have image13 : ImageMapped (p.view t13) c.base :=
+    imageAfterWrite (p := p) (t := t12) 12 .x12 mask image12
   have event12 : observe c.base (siteAt 12) t12 = expectedEvent c 12 := rfl
   have pc13 : t13.regs.get? .PC = some (sitePC c.base 13) := by
     rw [← next_pc c.base 12 13 (by decide)]
@@ -640,7 +659,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     exact ShellRoom.RISCV64.execute_and m (put m .x13 (position &&& mask))
       (.Regidx 13) (.Regidx 12) (.Regidx 13) position mask read13 read12 rfl
   have stable14 := stable_write stable13 c.base 13 .x13 result (by decide)
-  have image14 : ImageMapped (p.view t14) c.base := image13
+  have image14 : ImageMapped (p.view t14) c.base :=
+    imageAfterWrite (p := p) (t := t13) 13 .x13 result image13
   have event13 : observe c.base (siteAt 13) t13 = expectedEvent c 13 := rfl
   have pc14 : t14.regs.get? .PC = some (sitePC c.base 14) := by
     rw [← next_pc c.base 13 14 (by decide)]
@@ -675,7 +695,8 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     intro m _
     exact VarintLength.RISCV64.execute_zero m
   have stable16 := stable_write stable15 c.base 15 .x10 0 (by decide)
-  have image16 : ImageMapped (p.view t16) c.base := image15
+  have image16 : ImageMapped (p.view t16) c.base :=
+    imageAfterWrite (p := p) (t := t15) 15 .x10 0 image15
   have event15 : observe c.base (siteAt 15) t15 = expectedEvent c 15 := rfl
   have pc16 : t16.regs.get? .PC = some (sitePC c.base 16) := by
     rw [← next_pc c.base 15 16 (by decide)]
