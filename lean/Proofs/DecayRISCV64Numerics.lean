@@ -112,4 +112,94 @@ theorem scanBitLength (half : Word) (acc : Nat) (nonzero : half ≠ 0) :
   change 0 + s1.2 = _ at eq
   simpa only [Nat.zero_add] using eq
 
+/-- The two discarded-bit tests used before the carry are equivalent to comparing
+    the discarded remainder with the half-quantum in the reviewed reference. -/
+theorem round_guard_sticky (coefficient distance : Nat) (positive : 0 < distance) :
+    let quantum := 2^distance
+    let half := 2^(distance - 1)
+    let retained := coefficient / quantum
+    let discarded := coefficient % quantum
+    let guard := decide (half ≤ discarded)
+    let sticky := discarded % half != 0
+    (retained + (if guard && (sticky || retained % 2 == 1) then 1 else 0),
+       guard || sticky) = round coefficient ((distance : Int)) := by
+  let quantum := 2^distance
+  let half := 2^(distance - 1)
+  let retained := coefficient / quantum
+  let discarded := coefficient % quantum
+  have halfPos : 0 < half := Nat.two_pow_pos _
+  have double : quantum = 2 * half := by
+    change 2^distance = 2 * 2^(distance - 1)
+    calc
+      2^distance = 2^(distance - 1 + 1) := congrArg (fun n : Nat => 2^n) (by omega)
+      _ = 2 * 2^(distance - 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+  have bound : discarded < quantum := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have dist : ¬ (distance : Int) ≤ 0 := by omega
+  have unpacked : round coefficient ((distance : Int)) =
+      (retained + (if decide (quantum < 2 * discarded) ||
+        (quantum == 2 * discarded && retained % 2 == 1) then 1 else 0), discarded != 0) := by
+    simp only [round, if_neg dist, retained, discarded, quantum]
+    rfl
+  rw [unpacked]
+  change (retained + (if decide (half ≤ discarded) &&
+      (discarded % half != 0 || retained % 2 == 1) then 1 else 0),
+      decide (half ≤ discarded) || discarded % half != 0) = _
+  by_cases less : discarded < half
+  · have gt : ¬ half ≤ discarded := by omega
+    have belowHalf : ¬ quantum < 2 * discarded := by omega
+    have unequal : ¬ quantum = 2 * discarded := by omega
+    simp [gt, belowHalf, beq_eq_false_iff_ne.mpr unequal, Nat.mod_eq_of_lt less]
+  · have higher : half ≤ discarded := by omega
+    have nz : discarded ≠ 0 := by omega
+    by_cases tie : discarded = half
+    · have eq : quantum = 2 * discarded := by omega
+      have remainder : discarded % half = 0 := by rw [tie, Nat.mod_self]
+      simp [higher, eq, remainder, nz]
+    · have bigger : quantum < 2 * discarded := by omega
+      have rem : discarded % half = discarded - half := by
+        rw [Nat.mod_eq_sub_mod higher, Nat.mod_eq_of_lt (by omega)]
+      have remNZ : discarded - half ≠ 0 := by omega
+      simp [higher, bigger, rem, remNZ, nz]
+
+theorem coefficient_fits (a b : Word) : significand a * significand b < 2^106 := by
+  have sig (w : Word) : significand w < 2^53 := by
+    have f : fraction w < 2^52 := Nat.mod_lt _ (Nat.two_pow_pos _)
+    unfold significand
+    split <;> omega
+  have lt := Nat.mul_lt_mul_of_lt_of_le (sig a) (Nat.le_of_lt (sig b)) (by decide : 0 < 2^53)
+  exact lt
+
+/-- Nonzero binary64 coefficients never need a left shift at the binary64 output
+    quantum. Two subnormals necessarily use the fixed minimum quantum. -/
+theorem quantum_shift_nonnegative (a b : Word)
+    (za : significand a ≠ 0) (zb : significand b ≠ 0) :
+    let inputPower := power a + power b
+    let top := inputPower + ((significand a * significand b).log2 : Int)
+    0 ≤ max (-1074) (top - 52) - inputPower := by
+  have fromNormal (x : Word) (h : exponent x ≠ 0) : 2^52 ≤ significand x := by
+    unfold significand
+    simp only [if_neg h]
+    omega
+  let coefficient := significand a * significand b
+  have pos : coefficient ≠ 0 := Nat.mul_ne_zero za zb
+  have logEnough (h : 2^52 ≤ coefficient) :
+      0 ≤ max (-1074) (power a + power b + (coefficient.log2 : Int) - 52) - (power a + power b) := by
+    have log : 52 ≤ coefficient.log2 := (Nat.le_log2 pos).mpr h
+    have le : power a + power b + (coefficient.log2 : Int) - 52 ≤
+        max (-1074) (power a + power b + (coefficient.log2 : Int) - 52) := Int.le_max_right ..
+    omega
+  by_cases ea : exponent a = 0
+  · by_cases eb : exponent b = 0
+    · change 0 ≤ max (-1074) (power a + power b + (coefficient.log2 : Int) - 52) - (power a + power b)
+      have low : (-1074 : Int) ≤ max (-1074) (power a + power b + (coefficient.log2 : Int) - 52) :=
+        Int.le_max_left ..
+      have source : power a + power b = -2148 := by simp [power, ea, eb]
+      omega
+    · apply logEnough
+      apply Nat.le_trans (fromNormal b eb)
+      exact Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero za)
+  · apply logEnough
+    apply Nat.le_trans (fromNormal a ea)
+    exact Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero zb)
+
 end Libp2p.Decay.RISCV64
