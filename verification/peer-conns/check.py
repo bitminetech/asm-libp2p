@@ -135,6 +135,7 @@ def validate(args):
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", BASE_CANDIDATE,
          args.commit, "--", *earlier])
     excluded = [f":(exclude){path}" for path in (*providers, *earlier)]
+    excluded.extend(SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit))
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
          args.commit, "--", ".", *excluded])
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
