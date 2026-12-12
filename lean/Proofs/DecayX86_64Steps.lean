@@ -34,6 +34,10 @@ theorem simd_masked (s : Cpu) (fl : BitVec 32) (k : Cpu → Cpu)
   unfold Cpu.withSimd
   simp only [flagZero, bne_self_eq_false, Bool.false_eq_true, if_false]
 
+def mulResult (s : Cpu) (p : Word × BitVec 32) : Cpu :=
+  ({s with mxcsr := s.mxcsr ||| p.2}.setXmm .x1
+    (((s.getXmm .x1 >>> (64 : Nat)) <<< (64 : Nat)) ||| (p.1.setWidth 64).setWidth 128)).setRip (s.rip + 4)
+
 def mulEffect (s : Cpu) : Cpu :=
   let p := varithLow .mul .q (mxcsrRC s.mxcsr) (s.getXmm .x1) ((s.getXmm .x0).setWidth 64)
   ({s with mxcsr := s.mxcsr ||| p.2}.setXmm .x1 p.1).setRip (s.rip + 4)
