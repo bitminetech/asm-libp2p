@@ -53,7 +53,7 @@ CALLERS = {
     "x86_64": {
         "libp2p_gossip_peer_down": (104, 32, "4883ec68", ((109, 0),)),
         "libp2p_prune_to": (104, 32, "4883ec68", ((220, 0),)),
-        "libp2p_ctl_iwant": (72, 32, "4883ec48", ((242, 0),)),
+        "libp2p_ctl_iwant": (72, 32, "4883ec48", ((269, 0),)),
         "libp2p_mesh_add": (104, 32, "4883ec68", ((119, 0),)),
         "libp2p_mesh_remove": (104, 32, "4883ec68", ((122, 0),)),
         "libp2p_on_validation": (136, 32, "4881ec88000000", ((313, 0),)),
@@ -67,7 +67,7 @@ CALLERS = {
     "arm64": {
         "libp2p_gossip_peer_down": (160, 96, "a9b67bfd", ((108, 0),)),
         "libp2p_prune_to": (160, 96, "a9b67bfd", ((196, 0),)),
-        "libp2p_ctl_iwant": (128, 96, "a9b87bfd", ((220, 0),)),
+        "libp2p_ctl_iwant": (128, 96, "a9b87bfd", ((236, 0),)),
         "libp2p_mesh_add": (160, 96, "a9b67bfd", ((124, 0),)),
         "libp2p_mesh_remove": (160, 96, "a9b67bfd", ((128, 0),)),
         "libp2p_on_validation": (192, 96, "a9b47bfd", ((280, 0),)),
@@ -81,7 +81,7 @@ CALLERS = {
     "riscv64": {
         "libp2p_gossip_peer_down": (176, 112, "7171", ((76, 0),)),
         "libp2p_prune_to": (176, 112, "7171", ((126, 0),)),
-        "libp2p_ctl_iwant": (144, 112, "7175", ((154, 0),)),
+        "libp2p_ctl_iwant": (144, 112, "7175", ((168, 0),)),
         "libp2p_mesh_add": (176, 112, "7171", ((88, 0),)),
         "libp2p_mesh_remove": (176, 112, "7171", ((88, 0),)),
         "libp2p_on_validation": (208, 112, "7155", ((220, 0),)),

@@ -1120,7 +1120,7 @@ Counts one IWANT answer of a message to a peer.
 ### Signature
 
 ```
-libp2p_mc_sent(entry, peer) -> 1 or 0
+libp2p_mc_sent(entry, query, allowed) -> status
 ```
 
 ### Arguments
@@ -1128,12 +1128,17 @@ libp2p_mc_sent(entry, peer) -> 1 or 0
 | Name | Role | Type |
 |---|---|---|
 | `entry` | state | [`CacheEntry`](#type-cacheentry) |
-| `peer` | input | u64: a peer slot index |
+| `query` | input | Two aligned little-endian u64 words holding the peer slot index and configured retransmission limit |
+
+### Outputs
+
+- `allowed` is an aligned little-endian u64. Its value is 1 when the caller may send the message and 0 when it may not.
 
 ### Function does
 
-- Keeps 2 bits for each peer.
-- Gives 1 and counts one more when the peer got the message fewer than `retransmission` times (at most 3), else 0.
+- Selects one two-bit counter from the entry. The caller supplies a peer index below the configured slot count and a complete entry with room for every configured slot.
+- Increments the selected counter and writes 1 when its old value is below the configured limit and below 3. Otherwise it leaves the entry unchanged and writes 0.
+- Returns status 0 for both outcomes. The state and output are separate from each other and from the query.
 
 ### Function never
 
@@ -1147,8 +1152,8 @@ libp2p_mc_sent(entry, peer) -> 1 or 0
 
 - Role: L0.
 - Symbol: `libp2p_mc_sent`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `entry`, `peer`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `entry`, `query`, `allowed`.
 
 ## Function `libp2p_pend`
 

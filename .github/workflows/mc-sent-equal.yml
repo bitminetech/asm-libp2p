@@ -1,0 +1,207 @@
+name: Packed retransmission counter equal
+
+on:
+  push:
+    branches: ['fv/mc-sent-receipt/**']
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Reviewed immutable statement and model revision
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+
+jobs:
+  theorem-and-images:
+    runs-on: ubuntu-24.04
+    outputs:
+      registered: ${{ steps.expected.outputs.registered }}
+      expected: ${{ steps.expected.outputs.expected }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed statement and verifier
+        id: expected
+        run: |
+          case "$GITHUB_REF_NAME" in
+            fv/mc-sent-receipt/*) EXPECTED_COMMIT=${GITHUB_REF_NAME#fv/mc-sent-receipt/} ;;
+          esac
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          echo "EXPECTED_COMMIT=$EXPECTED_COMMIT" >> "$GITHUB_ENV"
+          echo "expected=$EXPECTED_COMMIT" >> "$GITHUB_OUTPUT"
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/expected"
+          git -C "$RUNNER_TEMP/expected" checkout --quiet --detach "$EXPECTED_COMMIT"
+          test -f "$RUNNER_TEMP/expected/verification/mc-sent/check.py"
+          git -C "$RUNNER_TEMP/expected" submodule update --init --depth 1
+          echo 'registered=true' >> "$GITHUB_OUTPUT"
+      - name: Install pinned Lean and Lake
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Freshly check the theorems and export the three reviewed images
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          python3 -I "$RUNNER_TEMP/expected/verification/mc-sent/check.py" \
+            --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA" \
+            --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT" \
+            --export "$RUNNER_TEMP/mc-sent-model.json" | tee "$RUNNER_TEMP/mc-sent-proofs.txt"
+      - name: Build all seven library and runner targets
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          python3 -I "$RUNNER_TEMP/expected/verification/pb-varint/check-coff-unwind.py"
+          docker build -t mc-sent-artifacts "$RUNNER_TEMP/expected/platform/linux"
+          docker run --rm -v "$PWD:/src" -w /src mc-sent-artifacts platform/build-all.sh
+      - name: Build direct retransmission counter vectors for all seven targets
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64 macos-x86_64 macos-arm64; do
+            docker run --rm --network none -v "$PWD:/src" -v "$RUNNER_TEMP/expected:/expected:ro" -w /src mc-sent-artifacts \
+              /expected/verification/mc-sent/vectors.sh "${target%%-*}" "${target#*-}" "/src/build/$target" /expected/verification/mc-sent/vectors.c
+          done
+      - name: Verify linked Linux and Windows runners and vector entries
+        if: steps.expected.outputs.registered == 'true'
+        run: |
+          set -o pipefail
+          for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do
+            runner=runner
+            vector=mc-sent-test
+            if [[ "$target" == windows-* ]]; then
+              runner=runner.exe
+              vector=mc-sent-test.exe
+            fi
+            docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
+              -v "$RUNNER_TEMP/mc-sent-model.json:/model.json:ro" -w /src mc-sent-artifacts \
+              python3 -I /expected/verification/mc-sent/check-linked.py \
+                "$target" --runner "/src/build/$target/$runner" --vectors-runner "/src/build/$target/$vector" --model /model.json \
+              | tee "$RUNNER_TEMP/mc-sent-$target-image.txt"
+            for prior in topic-at peer-at; do
+              docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+                --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+                -v "$PWD:/src:ro" -v "$RUNNER_TEMP/expected:/expected:ro" \
+                -v "$RUNNER_TEMP/mc-sent-$prior-model.json:/model.json:ro" -w /src mc-sent-artifacts \
+                python3 -I "/expected/tests/verify/${prior/-/_}_linked_image.py" "$target" \
+                  --runner "/src/build/$target/$runner" --model /model.json \
+                | tee -a "$RUNNER_TEMP/mc-sent-$target-image.txt"
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: mc-sent-review-evidence
+          path: ${{ runner.temp }}/mc-sent-*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.expected.outputs.registered == 'true'
+        with:
+          name: mc-sent-runners
+          path: |
+            build/linux-*/runner
+            build/windows-*/runner.exe
+            build/linux-*/mc-sent-test
+            build/windows-*/mc-sent-test.exe
+            build/macos-arm64/
+            build/macos-x86_64/
+
+  target-receipt:
+    needs: theorem-and-images
+    if: needs.theorem-and-images.outputs.registered == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x86_64,   isa: x86_64,  theorem: X86_64,  runner: ubuntu-24.04 }
+          - { target: linux-arm64,    isa: arm64,   theorem: ARM64,   runner: ubuntu-24.04-arm }
+          - { target: linux-riscv64,  isa: riscv64,  theorem: RISCV64, runner: ubuntu-24.04-arm }
+          - { target: windows-x86_64, isa: x86_64,  theorem: X86_64,  runner: windows-2025 }
+          - { target: windows-arm64,  isa: arm64,   theorem: ARM64,   runner: windows-11-arm }
+          - { target: macos-x86_64,   isa: x86_64,  theorem: X86_64,  runner: macos-15-intel }
+          - { target: macos-arm64,    isa: arm64,   theorem: ARM64,   runner: macos-15 }
+    env:
+      EXPECTED_COMMIT: ${{ needs.theorem-and-images.outputs.expected }}
+      TARGET: ${{ matrix.target }}
+      ISA: ${{ matrix.isa }}
+      THEOREM: ${{ matrix.theorem }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: runner.os == 'macOS'
+        with:
+          ref: ${{ env.EXPECTED_COMMIT }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mc-sent-runners
+          path: build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mc-sent-review-evidence
+          path: reviewed
+      - name: Install Linux RISC-V user emulator
+        if: matrix.target == 'linux-riscv64'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - name: Link and check the native macOS runner
+        if: runner.os == 'macOS'
+        run: |
+          set -o pipefail
+          verification/mc-sent/vectors.sh macos "$ISA" "$PWD/build/$TARGET" verification/mc-sent/vectors.c link
+          platform/macos/link-runner.sh "$ISA" "$PWD/build/$TARGET"
+          python3 -I verification/mc-sent/check-linked.py "$TARGET" --runner "$PWD/build/$TARGET/runner" \
+            --vectors-runner "$PWD/build/$TARGET/mc-sent-test" --model reviewed/mc-sent-model.json --objdump "$(xcrun --find llvm-objdump)" \
+            --nm "$(xcrun --find llvm-nm)" | tee "reviewed/mc-sent-$TARGET-image.txt"
+          for prior in topic-at peer-at; do
+            python3 -I "tests/verify/${prior/-/_}_linked_image.py" "$TARGET" \
+              --runner "$PWD/build/$TARGET/runner" --model "reviewed/mc-sent-$prior-model.json" \
+              --objdump "$(xcrun --find llvm-objdump)" --nm "$(xcrun --find llvm-nm)" \
+              | tee -a "reviewed/mc-sent-$TARGET-image.txt"
+          done
+      - name: Execute all ordinary scenarios using the checked runner
+        shell: bash
+        run: |
+          set -o pipefail
+          receipt="mc-sent-$TARGET-equal.txt"
+          cat reviewed/mc-sent-proofs.txt "reviewed/mc-sent-$TARGET-image.txt" > "$receipt"
+          case "$TARGET" in
+            windows-*) exe="build/$TARGET/runner.exe"; cmd=("$exe"); expected_hash=$(sha256sum "$exe") ;;
+            linux-riscv64) exe="build/$TARGET/runner"; cmd=(qemu-riscv64 "$exe"); expected_hash=$(sha256sum "$exe") ;;
+            macos-*) exe="build/$TARGET/runner"; cmd=("$exe"); expected_hash=$(shasum -a 256 "$exe") ;;
+            *) exe="build/$TARGET/runner"; cmd=("$exe"); expected_hash=$(sha256sum "$exe") ;;
+          esac
+          chmod +x "$exe"
+          grep -q "\"runner_sha256\": \"${expected_hash%% *}\"" "reviewed/mc-sent-$TARGET-image.txt"
+          "${cmd[@]}" | tee -a "$receipt"
+          grep -Eq '^[0-9]+ scenarios, 0 failures' "$receipt"
+          vector="build/$TARGET/mc-sent-test"
+          case "$TARGET" in
+            windows-*) vector="$vector.exe"; vec=("$vector") ;;
+            linux-riscv64) vec=(qemu-riscv64 "$vector") ;;
+            *) vec=("$vector") ;;
+          esac
+          chmod +x "$vector"
+          if [[ "$TARGET" == macos-* ]]; then
+            vector_hash=$(shasum -a 256 "$vector")
+          else
+            vector_hash=$(sha256sum "$vector")
+          fi
+          grep -q "\"vectors_sha256\": \"${vector_hash%% *}\"" "reviewed/mc-sent-$TARGET-image.txt"
+          "${vec[@]}" | tee -a "$receipt"
+          grep -q '^McSent vectors passed 252 aligned-buffer cases$' "$receipt"
+          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "Libp2p.McSent.$THEOREM.equal" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mc-sent-${{ matrix.target }}-receipt
+          path: mc-sent-${{ matrix.target }}-equal.txt

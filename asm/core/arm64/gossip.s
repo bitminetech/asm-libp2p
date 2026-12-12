@@ -739,12 +739,14 @@ LOCAL_FUNCTION libp2p_mc_shift
 END_FUNCTION libp2p_mc_shift
 
 /*
- * libp2p_mc_sent(entry, peer index) -> 1 when the message may go to the peer
- * for an IWANT once more (fewer than retransmission sends), counting it;
- * else 0. Two bits for each peer. A leaf.
+ * libp2p_mc_sent(entry, query, allowed) -> status.
+ * Query holds the peer index and configured retransmission limit in two u64 words.
+ * A leaf. Only the selected peer's two bits are incremented, up to the limit.
  */
 LOCAL_FUNCTION libp2p_mc_sent
     UNWIND_END_PROLOGUE
+    mov     x9, x2
+    ldp     x1, x7, [x1]
     lsr     x2, x1, #5                      /* word */
     and     x3, x1, #31
     lsl     x3, x3, #1                      /* bit */
@@ -752,10 +754,10 @@ LOCAL_FUNCTION libp2p_mc_sent
     ldr     x5, [x4, x2, lsl #3]
     lsr     x6, x5, x3
     and     x6, x6, #3
-    ldr     x7, [x27, #(ST_CONFIG + LIBP2P_CFG_RETRANSMISSION)]
     cmp     x7, #3
     mov     x8, #3
     csel    x7, x7, x8, lo
+    mov     x0, #0
     cmp     x6, x7
     b.hs    8f
     mov     x8, #1
@@ -763,8 +765,8 @@ LOCAL_FUNCTION libp2p_mc_sent
     add     x5, x5, x8
     str     x5, [x4, x2, lsl #3]
     mov     x0, #1
-    ret
-8:  mov     x0, #0
+8:  str     x0, [x9]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_mc_sent
 
