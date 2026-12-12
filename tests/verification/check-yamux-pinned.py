@@ -87,6 +87,8 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("QStreamOf", "b95082c7ea50fdf310bb75cb7915c166353d7638",
+         "0dd9f954270e40f1a0ec39e7321f15d6b249dc7f"),
         ("QConnOf", "71a08865ae632fc6c9e95ad90666c52d1d7ec0fe",
          "85b53e8582f214b7901987bde5a83af83d0fed46"),
         ("PartialFlags", "57d9125108c1100b53525b908d7d65d7e8b0ccff",
