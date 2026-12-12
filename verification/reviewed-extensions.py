@@ -811,6 +811,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/mc-sent/check.py"
             unchanged(repo, "60b2048cd8d070c9681d9c5dc3814f9d8777b9e2", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
+        if leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
+            link_check = "verification/qevent/check-linked.py"
+            unchanged(repo, "4af4467ca51c4cbc4a03c115f1ced39e88da0204", revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
         if leaf == "IdLess":
             cold_check = "verification/id-less/check.py"
             unchanged(repo, "21087fc7c8d1dcf944fbad21e5c07ce72fad43fd", revision, [cold_check])
