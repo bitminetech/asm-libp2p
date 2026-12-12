@@ -39,6 +39,7 @@ MARKER = "<!-- CI generates the tick table for each function here. -->"
 NONCE = "libp2p_ns_nonce"
 YAMUX = "libp2p_yamux_header"
 VARINT_LENGTH = "libp2p_varint_len"
+VARINT_GET = "libp2p_varint_get"
 VARINT_PUT = "libp2p_varint_put"
 PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
 
@@ -196,7 +197,8 @@ def json_report(lines):
         return record
 
     try:
-        return json.loads(records[0], object_pairs_hook=unique_keys)
+        record = json.loads(records[0], object_pairs_hook=unique_keys)
+        return record if isinstance(record, dict) else {}
     except ValueError:
         return {}
 
@@ -237,6 +239,46 @@ def varint_put_receipts(path, candidate, expected, build_dir):
         return matched
 
     return complete_isa_receipts(path, VARINT_PUT, read_isa)
+
+
+def varint_get_receipts(path, candidate, expected, build_dir):
+    def read_isa(path, isa, targets):
+        theorem = f"Libp2p.VarintGet.{isa.upper()}.equal"
+        proof = receipt_lines(path / "proof.txt")
+        model = json_report(receipt_lines(path / "model.json"))
+        image = model.get(isa)
+        if (not pinned(proof, candidate, expected) or not axioms_pass(proof, theorem) or
+                proof.count(f"KERNEL PASS {theorem}") != 1 or
+                proof.count("ETHLIB PASS 1db5572e8a2fe0b0404741f619511cb9f2a496ef") != 1 or
+                proof.count("PROTOBUF SOURCE PASS 183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682") != 1 or
+                sum(bool(re.fullmatch(r"EXPECTED IMPORTS PASS [1-9][0-9]* reviewed modules", line))
+                    for line in proof) != 1 or
+                not isinstance(image, list) or not image or
+                any(type(byte) is not int or not 0 <= byte <= 255 for byte in image)):
+            return set()
+        digest = hashlib.sha256(bytes(image)).hexdigest()
+        if proof.count(f"model {isa} sha256 {digest}") != 1:
+            return set()
+        vectors = receipt_lines(path / "vectors.txt")
+        if vectors.count("varint_get: 805 vectors passed") != 3:
+            return set()
+        matched = set()
+        for os_name in targets:
+            target = f"{os_name}-{isa}"
+            lines = receipt_lines(path / f"{target}.txt")
+            link = json_report(lines)
+            address = link.get("address")
+            runner_digest = link.get("runner_sha256")
+            if (not pinned(lines, candidate, expected) or type(address) is not int or address <= 0 or
+                    type(link.get("image_bytes")) is not int or not isinstance(runner_digest, str)):
+                continue
+            fields = {"target": target, "entry": VARINT_GET, "address": address,
+                      "image_sha256": digest, "image_bytes": len(image), "runner_sha256": runner_digest}
+            if link == fields and runner_matches(build_dir, os_name, isa, runner_digest):
+                matched.add(os_name)
+        return matched
+
+    return complete_isa_receipts(path, VARINT_GET, read_isa)
 
 
 def equal_receipts(paths, candidate, expected, build_dir, yamux_expected=None):
@@ -342,11 +384,13 @@ def table(function, role, results_dir, graphs, roles, verified):
 
 def main(results_dir, build_dir, receipt=None, candidate=None, expected=None, yamux_expected=None,
          varint_length_receipts_dir=None, varint_length_expected=None,
-         varint_put_receipts_dir=None, varint_put_expected=None):
+         varint_put_receipts_dir=None, varint_put_expected=None,
+         varint_get_receipts_dir=None, varint_get_expected=None):
     docs = documented()
     verified = equal_receipts(receipt, candidate, expected, build_dir, yamux_expected)
     verified.update(varint_length_receipts(varint_length_receipts_dir, candidate, varint_length_expected, build_dir))
     verified.update(varint_put_receipts(varint_put_receipts_dir, candidate, varint_put_expected, build_dir))
+    verified.update(varint_get_receipts(varint_get_receipts_dir, candidate, varint_get_expected, build_dir))
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
     for path, functions in docs:
@@ -377,4 +421,6 @@ if __name__ == "__main__":
     parser.add_argument("--varint-length-expected")
     parser.add_argument("--varint-put-receipts", dest="varint_put_receipts_dir", type=Path)
     parser.add_argument("--varint-put-expected")
+    parser.add_argument("--varint-get-receipts", dest="varint_get_receipts_dir", type=Path)
+    parser.add_argument("--varint-get-expected")
     main(**vars(parser.parse_args()))
