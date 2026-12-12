@@ -356,6 +356,13 @@ REGISTRATIONS = (
          "verification/qconn-of/CheckVectors.lean", "verification/qconn-of/check-linked.py",
          "verification/qconn-of/check.py", "verification/qconn-of/vectors.c"), (),
     ),
+    (
+        "QStreamOf", "ae147afe7e323f47709496f17fa01cbb255b6a0b",
+        "b95082c7ea50fdf310bb75cb7915c166353d7638", None,
+        ("tests/runner/qstream-of-vectors.sh", "verification/qstream-of/ExportImage.lean",
+         "verification/qstream-of/check-linked.py", "verification/qstream-of/check.py",
+         "verification/qstream-of/vectors.c"), (),
+    ),
 )
 
 
@@ -363,6 +370,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qstream_of_guard_pin = "029d38a624228566e3fdbeb71e3b4363414c5863"
     qconn_of_cold_pin = "9290b5c60536a05f78686c43efaf3563bbe1978d"
     qconn_of_guard_pin = "d5b6cad0e60bc56cd76ca4dc0d7cf9544453ce82"
     qconn_of_link_pin = "71a08865ae632fc6c9e95ad90666c52d1d7ec0fe"
@@ -398,6 +406,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/QStreamOf.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = {
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            unchanged(repo, qstream_of_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/QConnOf.lean").is_file() and leaf in (
                 "Zero", "ByteEquality", "QStreamBind"
         ):
@@ -746,7 +760,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/QConnOf.lean").is_file():
+            if (repo / "lean/Reference/QStreamOf.lean").is_file():
+                guard_pin = qstream_of_guard_pin
+            elif (repo / "lean/Reference/QConnOf.lean").is_file():
                 guard_pin = qconn_of_guard_pin
             elif (repo / "lean/Reference/PartialFlags.lean").is_file():
                 guard_pin = partial_flags_guard_pin
