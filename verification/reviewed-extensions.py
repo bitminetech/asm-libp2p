@@ -363,6 +363,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    qconn_of_cold_pin = "9290b5c60536a05f78686c43efaf3563bbe1978d"
     qconn_of_guard_pin = "d5b6cad0e60bc56cd76ca4dc0d7cf9544453ce82"
     qconn_of_link_pin = "71a08865ae632fc6c9e95ad90666c52d1d7ec0fe"
     qstream_bind_guard_pin = "bd4fa1563ef1cc55ab4b6aeccd6db33702685dc7"
@@ -722,6 +723,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "QConnOf":
+            cold_check = "verification/qconn-of/check.py"
+            unchanged(repo, qconn_of_cold_pin, revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
             unchanged(repo, mc_tail_guard_pin, revision, [link_check])

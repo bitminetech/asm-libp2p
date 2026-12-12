@@ -24,6 +24,8 @@ PROVIDERS = (
     )),
 )
 EXPECTED_MODULES = (
+    "Reference/QConnBind", "Reference/QStreamBind",
+    *(f"Models/QStreamBind{isa}" for isa in ARCHITECTURES),
     "Reference/QConnOf",
     *(f"Models/QConnOf{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/QConnOf{isa}" for isa in ARCHITECTURES),
@@ -31,8 +33,7 @@ EXPECTED_MODULES = (
     *(f"Requirements/QConnOf{isa}Equal" for isa in ARCHITECTURES),
 )
 BASELINE = (
-    "Reference.Conn", "Reference.QConnBind",
-    *(f"Models.QStreamBind{isa}" for isa in ARCHITECTURES), "Proofs.ShellAddressRISCV64Operands",
+    "Reference.Conn", "Reference.StreamAt", "Proofs.ShellAddressRISCV64Operands",
     "Proofs.ShellAddressX86_64Steps", "Models.RISCV64Placement", "Models.VarintLengthARM64",
     "Models.VarintLengthX86_64Trace", "Models.YamuxHeaderX86_64Trace", "Models.WakeAtRISCV64",
     "Proofs.Baseline", "Proofs.RISCV64LinuxRAM",
