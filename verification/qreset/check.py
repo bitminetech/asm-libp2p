@@ -56,6 +56,7 @@ BASELINE = (
     "Proofs.WakeAtRISCV64RAM", "Proofs.VarintLengthRISCV64Output",
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
     "Proofs.MplexHeaderRISCV64Frame", "Proofs.MplexHeaderX86_64Concurrency",
+    "Equal.VarintPutARM64", "Equal.VarintPutX86_64", "Equal.VarintPutRISCV64",
     "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64RAM", "+X86.Effects", "+X86.Theorems",
 )
 PRIOR_REVIEWED = "14a35b95e18c5d06fd6c345429104b37bb6111bd"
