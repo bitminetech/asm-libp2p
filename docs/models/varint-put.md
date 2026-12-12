@@ -62,7 +62,10 @@ The [pinned workflow](../../.github/workflows/varint-put-arm64-equal.yml)
 uses a separate immutable checkout for the statement and semantic dependencies,
 checks the candidate theorem's type, audits transitive axioms, replays the
 closure in a fresh kernel and checks the actual linked writer in all seven
-runners. The x86-64 model checks the first return through the caller's stack
+runners. The [Results workflow](../../.github/workflows/ci.yml) replays that
+check against the runners from the same CI run. Each ISA's proof tick requires
+all of its supported operating systems to match the pinned image and recorded
+runner digests. The x86-64 model checks the first return through the caller's stack
 slot. Its public trace includes instruction and data addresses and widths.
 Finite peer writes may interleave before each instruction when disjoint from
 the image, both buffers and the return slot. The proof checks the complete

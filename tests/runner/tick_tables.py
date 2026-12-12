@@ -23,6 +23,7 @@ and runners match. Pass --receipt once per receipt file or directory.
 import argparse
 import glob
 import hashlib
+import json
 import os
 import re
 import sys
@@ -38,6 +39,7 @@ MARKER = "<!-- CI generates the tick table for each function here. -->"
 NONCE = "libp2p_ns_nonce"
 YAMUX = "libp2p_yamux_header"
 VARINT_LENGTH = "libp2p_varint_len"
+VARINT_PUT = "libp2p_varint_put"
 PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
 
 
@@ -144,21 +146,30 @@ def yamux_receipt(path, candidate, expected, build_dir):
     return verified
 
 
-def varint_length_receipts(path, candidate, expected, build_dir):
+def complete_isa_receipts(path, function, read_isa):
+    """Accept an ISA only when its proof and every applicable runner agree."""
     if path is None or path.is_symlink() or not path.is_dir():
         return set()
     verified = set()
     for isa, _ in ISAS:
+        targets = {os_name for os_name, arch in SUPPORTED if arch == isa}
+        matched = read_isa(path, isa, targets)
+        if matched == targets:
+            verified.update((function, os_name, isa) for os_name in matched)
+    return verified
+
+
+def varint_length_receipts(path, candidate, expected, build_dir):
+    def read_isa(path, isa, targets):
         lines = receipt_lines(path / f"varint-{isa}-receipt.txt")
         theorem = f"Libp2p.VarintLength.{isa.upper()}.equal"
         if (not pinned(lines, candidate, expected) or not axioms_pass(lines, theorem) or
                 lines.count(f"{isa.upper()} MODEL-IMAGE PASS") != 1 or
                 lines.count(f"KERNEL PASS {theorem}") != 1 or
                 lines.count(f"Pinned {isa.upper()} baseline theorem passed; artifact receipt remains required.") != 1):
-            continue
-        isa_targets = {(VARINT_LENGTH, os_name, isa) for os_name, arch in SUPPORTED if arch == isa}
+            return set()
         matched = set()
-        for _, os_name, _ in isa_targets:
+        for os_name in targets:
             target = f"{os_name}-{isa}"
             links = [line for line in lines if line.startswith(f"{target}: {VARINT_LENGTH} ")]
             if len(links) != 1:
@@ -167,10 +178,65 @@ def varint_length_receipts(path, candidate, expected, build_dir):
                 rf"{target}: {VARINT_LENGTH} linked at 0x[0-9a-f]+, [1-9][0-9]* bytes; runner sha256 ([0-9a-f]{{64}})",
                 links[0])
             if link and runner_matches(build_dir, os_name, isa, link[1]):
-                matched.add((VARINT_LENGTH, os_name, isa))
-        if matched == isa_targets:
-            verified.update(matched)
-    return verified
+                matched.add(os_name)
+        return matched
+
+    return complete_isa_receipts(path, VARINT_LENGTH, read_isa)
+
+
+def json_report(lines):
+    records = [line for line in lines if line.startswith("{")]
+    if len(records) != 1:
+        return {}
+
+    def unique_keys(pairs):
+        record = dict(pairs)
+        if len(pairs) != len(record):
+            raise ValueError("duplicate field in proof receipt")
+        return record
+
+    try:
+        return json.loads(records[0], object_pairs_hook=unique_keys)
+    except ValueError:
+        return {}
+
+
+def varint_put_receipts(path, candidate, expected, build_dir):
+    def read_isa(path, isa, targets):
+        theorem = f"Libp2p.VarintPut.{isa.upper()}.equal"
+        lines = receipt_lines(path / f"{isa}-varint-put-proof.txt")
+        proof = json_report(lines)
+        image_size = proof.get("image_bytes")
+        model_prefix = "model sha256 "
+        model_digests = [line[len(model_prefix):] for line in lines if line.startswith(model_prefix)]
+        if (not pinned(lines, candidate, expected) or not axioms_pass(lines, theorem) or
+                lines.count(f"KERNEL PASS {theorem}") != 1 or
+                len(model_digests) != 1 or not re.fullmatch(r"[0-9a-f]{64}", model_digests[0]) or
+                type(image_size) is not int or image_size <= 0 or
+                proof != {"candidate": candidate, "expected": expected, "theorem": theorem,
+                          "lean": "4.29.1", "image_bytes": image_size}):
+            return set()
+        matched = set()
+        for os_name in targets:
+            target = f"{os_name}-{isa}"
+            lines = receipt_lines(path / f"{target}-varint-put-image.txt")
+            link = json_report(lines)
+            address = link.get("address")
+            image_digest = link.get("image_sha256")
+            runner_digest = link.get("runner_sha256")
+            if (not pinned(lines, candidate, expected) or type(address) is not int or address <= 0 or
+                    image_digest != model_digests[0] or
+                    not isinstance(runner_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", runner_digest)):
+                continue
+            fields = {"target": target, "entry": VARINT_PUT, "address": address,
+                      "image_sha256": image_digest, "image_bytes": image_size, "runner_sha256": runner_digest}
+            if isa == "x86_64":
+                fields["decoded_instructions"] = 19
+            if link == fields and runner_matches(build_dir, os_name, isa, runner_digest):
+                matched.add(os_name)
+        return matched
+
+    return complete_isa_receipts(path, VARINT_PUT, read_isa)
 
 
 def equal_receipts(paths, candidate, expected, build_dir, yamux_expected=None):
@@ -275,10 +341,12 @@ def table(function, role, results_dir, graphs, roles, verified):
 
 
 def main(results_dir, build_dir, receipt=None, candidate=None, expected=None, yamux_expected=None,
-         varint_length_receipts_dir=None, varint_length_expected=None):
+         varint_length_receipts_dir=None, varint_length_expected=None,
+         varint_put_receipts_dir=None, varint_put_expected=None):
     docs = documented()
     verified = equal_receipts(receipt, candidate, expected, build_dir, yamux_expected)
     verified.update(varint_length_receipts(varint_length_receipts_dir, candidate, varint_length_expected, build_dir))
+    verified.update(varint_put_receipts(varint_put_receipts_dir, candidate, varint_put_expected, build_dir))
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
     for path, functions in docs:
@@ -307,4 +375,6 @@ if __name__ == "__main__":
     parser.add_argument("--yamux-expected")
     parser.add_argument("--varint-length-receipts", dest="varint_length_receipts_dir", type=Path)
     parser.add_argument("--varint-length-expected")
+    parser.add_argument("--varint-put-receipts", dest="varint_put_receipts_dir", type=Path)
+    parser.add_argument("--varint-put-expected")
     main(**vars(parser.parse_args()))
