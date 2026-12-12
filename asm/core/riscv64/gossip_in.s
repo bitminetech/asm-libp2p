@@ -4,6 +4,16 @@
  * application, and peers coming and going. Included by gossip.s.
  */
 
+.macro PARTIAL_FLAGS off
+    sd      a0, \off(sp)
+    sd      a1, (\off + 8)(sp)
+    mv      a0, s9
+    addi    a1, sp, \off
+    addi    a2, sp, (\off + 16)
+    call    libp2p_partial_flags
+    ld      a0, (\off + 16)(sp)
+.endm
+
 /* ---------------------------------------------------------------- Peers */
 
 /*
@@ -736,7 +746,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     TOPIC_IDX (FL + 112)
     mv      a1, a0
     mv      a0, s1
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS (FL + 112)
     sd      a0, (FL + 32)(sp)
     ld      t0, (FL + 40)(sp)               # a message: only on a topic we want them on
     andi    t0, t0, TF_REQUESTS_PARTIAL
@@ -1904,35 +1914,38 @@ END_FUNCTION libp2p_on_topic_params
 /* ---------------------------------------------------------------- Partial messages */
 
 /*
- * libp2p_partial_flags(peer index, topic index) -> the LIBP2P_PARTIAL_* flags
- * of the peer's subscription to the topic; 0 when partial_messages is off
- * or the peer lacks the extension. A leaf.
+ * libp2p_partial_flags(state, query, output) stores the subscription flags
+ * and returns status zero. The aligned query contains two u64 indices,
+ * peer then topic. The aligned output contains one u64.
  */
 LOCAL_FUNCTION libp2p_partial_flags
     UNWIND_END_PROLOGUE
-    CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
+    ld      t0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(a0)
     beqz    t0, 8f
-    ld      t0, ST_PEER_OFF(s9)
-    add     t0, s9, t0
-    li      t1, P_SIZE
-    mul     t1, a0, t1
-    add     t0, t0, t1
+    ld      t1, 0(a1)
+    ld      t0, ST_PEER_OFF(a0)
+    add     t0, a0, t0
+    li      t2, P_SIZE
+    mul     t2, t1, t2
+    add     t0, t0, t2
     ld      t0, P_FLAGS(t0)
     andi    t0, t0, PF_PARTIAL
     beqz    t0, 8f
-    ld      t0, ST_TOPIC_COUNT(s9)
-    mul     a0, a0, t0
-    add     a0, a0, a1
-    li      t1, PT_SIZE
-    mul     a0, a0, t1
-    ld      t0, ST_PT_OFF(s9)
-    add     t0, s9, t0
-    add     a0, a0, t0
-    ld      a0, PT_FLAGS(a0)
-    srli    a0, a0, 3
-    andi    a0, a0, 3
-    ret
-8:  li      a0, 0
+    ld      t0, ST_TOPIC_COUNT(a0)
+    mul     t1, t1, t0
+    ld      t0, 8(a1)
+    add     t1, t1, t0
+    slli    t1, t1, 6
+    ld      t0, ST_PT_OFF(a0)
+    add     t0, a0, t0
+    add     t1, t1, t0
+    ld      t1, PT_FLAGS(t1)
+    srli    t1, t1, 3
+    andi    t1, t1, 3
+    j       9f
+8:  li      t1, 0
+9:  sd      t1, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_partial_flags
 
@@ -1944,7 +1957,7 @@ END_FUNCTION libp2p_partial_flags
 LOCAL_FUNCTION libp2p_wants_partial
     ENTER   32
     mv      s1, a1
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS FL
     mv      s2, a0
     mv      a0, s1
     TOPIC_AT FL
@@ -1963,7 +1976,7 @@ END_FUNCTION libp2p_wants_partial
 LOCAL_FUNCTION libp2p_sends_partial
     ENTER   32
     mv      s1, a1
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS FL
     srli    s2, a0, 1                       # LIBP2P_PARTIAL_SUPPORTS of the peer
     mv      a0, s1
     TOPIC_AT FL
@@ -2019,7 +2032,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     add     t0, s4, t0
     lwu     a0, 0(t0)
     mv      a1, s3
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS (FL + 176)
     andi    a0, a0, LIBP2P_PARTIAL_REQUESTS
     j       32f
 31: slli    t0, s6, 2
@@ -2072,7 +2085,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     add     t0, s4, t0
     lwu     a0, 0(t0)
     mv      a1, s3
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS (FL + 176)
     sd      a0, 8(s8)
     addi    s8, s8, 16
     addi    s6, s6, 1
@@ -2088,7 +2101,7 @@ END_FUNCTION libp2p_on_partial_peers
  * s1 event, s2 peer, s3 with message, s4 peer index.
  */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   16
+    ENTER   32
     mv      s1, a0
     CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
     beqz    t0, 9f
@@ -2111,7 +2124,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     TOPIC_IDX FL
     mv      a1, a0
     mv      a0, s4
-    call    libp2p_partial_flags
+    PARTIAL_FLAGS FL
     andi    s3, a0, LIBP2P_PARTIAL_REQUESTS
 1:  ld      t0, LIBP2P_EV_PSEND_META_LEN(s1)
     or      t0, t0, s3
@@ -2120,7 +2133,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     mv      a1, s1
     mv      a2, s3
     call    libp2p_gs_send_partial
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_partial_send
 
 /*
