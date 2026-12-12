@@ -400,7 +400,8 @@ REGISTRATIONS = (
         "67fc9e2a4eb4c3c43ba9c8d06b293417c00a81d5", "QClose",
         ("tests/runner/qreset-vectors.sh", "verification/qreset/ExportImage.lean",
          "verification/qreset/check-linked.py", "verification/qreset/callers.json",
-         "verification/qreset/check.py", "verification/qreset/vectors.c"), (),
+         "verification/qreset/check.py", "verification/qreset/CheckEqual.lean",
+         "verification/qreset/vectors.c"), (),
     ),
 )
 
@@ -842,6 +843,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             link_check = "verification/qroom/check-linked.py"
             unchanged(repo, qreset_link_pin if has_reset else qevent_link_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "QReset":
+            for check in ("verification/qreset/check.py", "verification/qreset/CheckEqual.lean"):
+                unchanged(repo, "140678e7a9e58a9c1c027325a5f443d5ab86db94", revision, [check])
+                tools_at_checkpoint.remove(check)
         if leaf == "McSent":
             cold_check = "verification/mc-sent/check.py"
             unchanged(repo, "60b2048cd8d070c9681d9c5dc3814f9d8777b9e2", revision, [cold_check])
