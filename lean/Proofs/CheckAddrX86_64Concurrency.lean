@@ -3,7 +3,6 @@ import Proofs.VarintLengthX86_64Concurrency
 
 namespace Libp2p.CheckAddr.X86_64
 open X86
-open Libp2p.ShellSize.X86_64 (mov_load mov_store conditional_branch zero_reg32)
 open Libp2p.VarintLength.X86_64 (ReadEq RelatedPatch StateEq applyStateWrites may_readN
   writeN_commute readEq_patch return_mem_change applyStateWrites_append)
 
