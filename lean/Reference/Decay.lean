@@ -84,6 +84,14 @@ def armProduct (a b : Word) : Word :=
   else if isNaN b then b
   else (canonicalProduct a b).1
 
+/-- x86-64 takes the first NaN in operand order and quiets it. Invalid
+    multiplication without an input NaN returns the negative indefinite. -/
+def x86Product (a b : Word) : Word :=
+  if isNaN a then a ||| 0x0008000000000000
+  else if isNaN b then b ||| 0x0008000000000000
+  else if (isInfinity a && isZero b) || (isZero a && isInfinity b) then 0xfff8000000000000
+  else (canonicalProduct a b).1
+
 /-- Compare the absolute product to the signed threshold. Equality or an
     unordered comparison retains the original product, including its sign. -/
 def below (product threshold : Word) : Bool :=

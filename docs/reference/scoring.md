@@ -460,6 +460,10 @@ The counter is disjoint from both read-only inputs. The five calls borrow four c
 - Writes positive zero if the absolute rounded product is strictly below the threshold. Equality and unordered comparisons keep the product, including the sign of zero.
 - Preserves each ISA's exceptional result behavior and accrued floating-point flags. The RISC-V implementation uses integer operations and explicitly accrues the RV64D flags under the specified rounding environment.
 
+The floating-point environment uses round-to-nearest-even, gradual underflow, and masked traps. Incoming exception flags may be set. The leaf accrues exceptions without changing the control mode. All three binary64 operands may hold arbitrary bit patterns. The NaN payload rules follow the original instructions on each ISA.
+
+The counter, factor, threshold, and their addresses are public to the invoking scorer for this leaf's observation model. The instruction path can expose distinctions among those operands. The call grants one write to the counter and leaves the factor and threshold read-only. The architectural trace counts retired instructions and records their data addresses. Its instruction count does not bound processor cycles.
+
 The pinned scoring references specify multiplication and a strict cutoff. The local binary64 format supplies the rounding and absolute-value rules. [Pinned GossipSub decay](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#parameter-decay) · [Pinned leanp2p decay counter](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean#L363-L367)
 
 ### Function never
