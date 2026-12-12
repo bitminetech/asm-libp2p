@@ -838,6 +838,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             link_check = "verification/seen-args-keep/check-linked.py"
             unchanged(repo, hash_review_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "QClose":
+            checker = "verification/qclose/check.py"
+            unchanged(repo, "827d8b3b7363a53cbd5def70d422dcdb4aa85c2f", revision, [checker])
+            tools_at_checkpoint.remove(checker)
         if leaf == "Hash" and has_close:
             checker = "verification/hash/check.py"
             unchanged(repo, qclose_guard_pin, revision, [checker])
