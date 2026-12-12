@@ -1,5 +1,7 @@
 # Yamux header models
 
+The models verify that the Yamux header helper encodes its four input words into the 12-byte header specified by pinned EthLib.
+
 ## Source
 
 The shared baseline uses the pinned ARM64, Sail RISC-V and x86lean ISA models
@@ -58,3 +60,6 @@ target-specific receipts record the runner hash, the helper's linked
 interval, every direct call and its continuation, the proof ID, and the
 candidate and expected revisions. The macOS receipts use runners linked
 with the native macOS SDK and the native link map.
+
+CI generates a proof tick for an ISA after the strict kernel check and every supported
+OS receipt pass for the selected revisions and the same linked runners.
