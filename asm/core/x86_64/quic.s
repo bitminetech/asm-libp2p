@@ -310,20 +310,23 @@ LOCAL_FUNCTION libp2p_qstream_bind
 9:  ret
 END_FUNCTION libp2p_qstream_bind
 
-/* libp2p_qreason(reason) -> the libp2p reason of a QUIC_ERR_* reason of DIAL_FAILED. A leaf. */
+/* libp2p_qreason(input, output): maps the pointed-to QUIC error word. */
 LOCAL_FUNCTION libp2p_qreason
     UNWIND_END_PROLOGUE
-    mov     $LIBP2P_REASON_PEER_ID, %eax
-    cmp     $QUIC_ERR_PEER_ID, %rdi
-    je      9f
-    mov     $LIBP2P_REASON_LIMIT, %eax
-    cmp     $QUIC_ERR_LIMIT, %rdi
-    je      9f
-    mov     $LIBP2P_REASON_CONNECT, %eax
-    cmp     $QUIC_ERR_HANDSHAKE_TIMEOUT, %rdi
-    je      9f
+    mov     (%rdi), %rdi
     mov     $LIBP2P_REASON_HANDSHAKE, %eax
-9:  ret
+    mov     $LIBP2P_REASON_PEER_ID, %edx
+    cmp     $QUIC_ERR_PEER_ID, %rdi
+    cmove   %rdx, %rax
+    mov     $LIBP2P_REASON_LIMIT, %edx
+    cmp     $QUIC_ERR_LIMIT, %rdi
+    cmove   %rdx, %rax
+    mov     $LIBP2P_REASON_CONNECT, %edx
+    cmp     $QUIC_ERR_HANDSHAKE_TIMEOUT, %rdi
+    cmove   %rdx, %rax
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_qreason
 
 /* ---------------------------------------------------------------- Actions of asm-quic */
@@ -524,9 +527,12 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     jz      9f
     cmpl    $PH_DIALING, C_PHASE(%rbp)
     jne     9f
-    mov     QUIC_ACT_REASON(%rbx), %rdi
+    mov     QUIC_ACT_REASON(%rbx), %rax
+    mov     %rax, 40(%rsp)
+    lea     40(%rsp), %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_qreason
-    mov     %rax, %rsi
+    mov     48(%rsp), %rsi
     mov     %rbp, %rdi
     call    libp2p_conn_teardown
     mov     %rbp, %rdi

@@ -322,21 +322,23 @@ LOCAL_FUNCTION libp2p_qstream_bind
 9:  ret
 END_FUNCTION libp2p_qstream_bind
 
-/* libp2p_qreason(reason) -> the libp2p reason of a QUIC_ERR_* reason of DIAL_FAILED. A leaf. */
+/* libp2p_qreason(input, output): maps the pointed-to QUIC error word. */
 LOCAL_FUNCTION libp2p_qreason
     UNWIND_END_PROLOGUE
-    mov     x1, x0
-    mov     x0, #LIBP2P_REASON_PEER_ID
-    cmp     x1, #QUIC_ERR_PEER_ID
-    b.eq    9f
-    mov     x0, #LIBP2P_REASON_LIMIT
-    cmp     x1, #QUIC_ERR_LIMIT
-    b.eq    9f
-    mov     x0, #LIBP2P_REASON_CONNECT
-    cmp     x1, #QUIC_ERR_HANDSHAKE_TIMEOUT
-    b.eq    9f
-    mov     x0, #LIBP2P_REASON_HANDSHAKE
-9:  ret
+    ldr     x2, [x0]
+    mov     x3, #LIBP2P_REASON_HANDSHAKE
+    mov     x4, #LIBP2P_REASON_PEER_ID
+    cmp     x2, #QUIC_ERR_PEER_ID
+    csel    x3, x4, x3, eq
+    mov     x4, #LIBP2P_REASON_LIMIT
+    cmp     x2, #QUIC_ERR_LIMIT
+    csel    x3, x4, x3, eq
+    mov     x4, #LIBP2P_REASON_CONNECT
+    cmp     x2, #QUIC_ERR_HANDSHAKE_TIMEOUT
+    csel    x3, x4, x3, eq
+    str     x3, [x1]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_qreason
 
 /* ---------------------------------------------------------------- Actions of asm-quic */
@@ -538,9 +540,12 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     ldr     w9, [x20, #C_PHASE]
     cmp     w9, #PH_DIALING
     b.ne    9f
-    ldr     x0, [x19, #QUIC_ACT_REASON]
+    ldr     x9, [x19, #QUIC_ACT_REASON]
+    str     x9, [sp, #96]
+    add     x0, sp, #96
+    add     x1, sp, #104
     bl      libp2p_qreason
-    mov     x1, x0
+    ldr     x1, [sp, #104]
     mov     x0, x20
     bl      libp2p_conn_teardown
     mov     x0, x20

@@ -1,0 +1,57 @@
+import Arm64.Trusted.ISA.Semantics
+import Reference.QReason
+
+namespace Libp2p.QReason.ARM64
+
+open Arm64
+
+def words : List (BitVec 32) :=
+  [0xf9400002, 0xd2800043, 0xd2800064, 0xf100185f, 0x9a830083, 0xd2800084, 0xf100205f,
+   0x9a830083, 0xd2800024, 0xf100105f, 0x9a830083, 0xf9000023, 0xd2800000, 0xd65f03c0]
+
+abbrev x2 : Reg := .gpr 2
+abbrev x3 : Reg := .gpr 3
+abbrev x4 : Reg := .gpr 4
+
+def instructions : List Instr :=
+  [.ldr .W64 .X64 false x2 (.Offset .x0 0),
+   .moveWide .W64 .MOVZ x3 2 0,
+   .moveWide .W64 .MOVZ x4 3 0,
+   .addSubImm .W64 .SUBS .xzr x2 6 false,
+   .condSelect .W64 .CSEL x3 x4 x3 .EQ,
+   .moveWide .W64 .MOVZ x4 4 0,
+   .addSubImm .W64 .SUBS .xzr x2 8 false,
+   .condSelect .W64 .CSEL x3 x4 x3 .EQ,
+   .moveWide .W64 .MOVZ x4 1 0,
+   .addSubImm .W64 .SUBS .xzr x2 4 false,
+   .condSelect .W64 .CSEL x3 x4 x3 .EQ,
+   .str .X64 x3 (.Offset .x1 0), .moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
+
+theorem decode_words : (words).map decode = (instructions).map some := by
+  decide +kernel
+
+def program (base : BitVec 64) : Program :=
+  Program.ofWords base (words) [] noSyscalls
+
+def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ i : Fin (words).length,
+    let address := base + BitVec.ofNat 64 (4 * i.val)
+    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
+    memory.read32 address = (words)[i.val]
+
+theorem fetch_instruction {base : BitVec 64} {memory : Memory}
+    (loaded : HasImage base memory) (i : Fin (words).length) :
+    (program base).fetchMem memory (base + BitVec.ofNat 64 (4 * i.val)) =
+      some ((instructions)[i.val]'(by exact i.isLt)) := by
+  obtain ⟨aligned, executable, word⟩ := loaded i
+  have decodes : decode (words)[i.val] = some ((instructions)[i.val]'(by exact i.isLt)) := by
+    have atSite := congrArg (fun list : List (Option Instr) => list[i.val]?) (decode_words)
+    dsimp only at atSite
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+      List.getElem?_eq_getElem (show i.val < (instructions).length by exact i.isLt)] at atSite
+    exact Option.some.inj atSite
+  unfold Program.fetchMem
+  change (if false then none else if _ then none else if !_ then none else _) = _
+  simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word, decodes, ne_eq, not_true_eq_false]
+
+end Libp2p.QReason.ARM64
