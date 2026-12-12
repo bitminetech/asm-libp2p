@@ -1,0 +1,3 @@
+import Requirements.PartialFlagsARM64Equal
+import Requirements.PartialFlagsX86_64Equal
+import Requirements.PartialFlagsRISCV64Equal
