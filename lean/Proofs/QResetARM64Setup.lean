@@ -461,7 +461,7 @@ private theorem step9 {base : Addr} {s : State} {q : Input} (e : Entry base s q)
   apply wrapper_step 9 loaded live pc
   · change granted t instructions[9]!
     exact ⟨by simp [observed, instructions], trivial⟩
-  · change (t.writeReg64 .lr (t.pc + 4)).setPC (t.pc + (-276#64)) = _
+  · change (t.writeReg64 .lr (t.pc + 4)).setPC (t.pc + (-212#64)) = _
     rw [pc, call_target]
     simp [t, setupState, site, resume, BitVec.add_assoc]
   · change observed t instructions[9]! = _
@@ -511,12 +511,12 @@ private theorem slot_next (s : State) : slot s 2 + (8 : Addr) = slot s 3 := by
 private theorem resume_apart (base : Addr) (i : Fin 21) :
     resume base ≠ callee base + BitVec.ofNat 64 (4 * i.val) := by
   intro same
-  change base + 40#64 = base - 240#64 + BitVec.ofNat 64 (4 * i.val) at same
+  change base + 40#64 = base - 176#64 + BitVec.ofNat 64 (4 * i.val) at same
   rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at same
   have cancel := (BitVec.add_right_inj base).mp same
-  have moved := congrArg (fun a => 240#64 + a) cancel
-  change 240#64 + 40#64 = 240#64 + ((-240#64) + BitVec.ofNat 64 (4 * i.val)) at moved
-  rw [← BitVec.add_assoc, show 240#64 + (-240#64) = 0#64 from rfl, BitVec.zero_add] at moved
+  have moved := congrArg (fun a => 176#64 + a) cancel
+  change 176#64 + 40#64 = 176#64 + ((-176#64) + BitVec.ofNat 64 (4 * i.val)) at moved
+  rw [← BitVec.add_assoc, show 176#64 + (-176#64) = 0#64 from rfl, BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
   change 280 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
   have bound : 4 * i.val < 2^64 := by have := i.isLt; omega

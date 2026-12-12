@@ -65,6 +65,11 @@ jobs:
           python3 -I "$RUNNER_TEMP/expected/verification/pb-varint/check-coff-unwind.py"
           docker build -t qreset-artifacts "$RUNNER_TEMP/expected/platform/linux"
           docker run --rm -v "$PWD:/src" -w /src qreset-artifacts platform/build-all.sh
+          quic=build/deps/asm-quic
+          test "$(git -C "$quic" rev-parse HEAD)" = d12ea4b467050a694ac9125ed1c2a88d9d97b041
+          for definition in 'QUIC_EVENT_STREAM_RESET, 6' 'QUIC_EV_RESET_SIZE, 32' 'QUIC_EV_STREAM, 16' 'QUIC_EV_CODE, 24'; do
+            grep -Eq "^\.set $definition[[:space:]]+" "$quic/include/quic.inc"
+          done
           for target in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64 macos-x86_64 macos-arm64; do
             docker run --rm --network none -v "$PWD:/src" -v "$RUNNER_TEMP/expected:/expected:ro" -w /src qreset-artifacts \
               /expected/tests/runner/qreset-vectors.sh "${target%%-*}" "${target#*-}" "/src/build/$target" /expected/verification/qreset/vectors.c

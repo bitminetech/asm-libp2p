@@ -31,13 +31,19 @@ PROVIDERS = (
 )
 EXPECTED_MODULES = (
     "Reference/ShellRoom", "Reference/QRoom", "Reference/QEvent", "Reference/QReset",
+    *(f"Models/QEvent{isa}" for isa in ARCHITECTURES),
+    *(f"Requirements/QEvent{isa}" for isa in ARCHITECTURES),
+    "Models/QEventRISCV64Schedule",
+    *(f"Requirements/QEvent{isa}Equal" for isa in ARCHITECTURES),
     *(f"Models/QReset{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/QReset{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/QReset{isa}Equal" for isa in ARCHITECTURES),
 )
 UPSTREAM_ROOTS = (
     "Proofs.QEventARM64Equal", "Proofs.QEventX86_64Equal", "Proofs.QEventRISCV64Equal",
-    "Proofs.ConnHandleRISCV64Registers",
+    "Proofs.ConnHandleRISCV64Registers", "Proofs.ShellAddressARM64Steps",
+    "Proofs.HandleARM64Steps", "Proofs.MplexHeaderARM64", "Proofs.MplexHeaderX86_64",
+    "Proofs.MplexHeaderRISCV64",
 )
 BASELINE = (
     "Proofs.ShellAddressRISCV64Operands",
@@ -49,12 +55,13 @@ BASELINE = (
     "Proofs.ShellPollSetRISCV64Boundary", "Proofs.ShellPollSetRISCV64RAM",
     "Proofs.WakeAtRISCV64RAM", "Proofs.VarintLengthRISCV64Output",
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
-    "Proofs.MplexHeaderRISCV64Boundary", "Proofs.MplexHeaderX86_64Concurrency",
+    "Proofs.MplexHeaderRISCV64Frame", "Proofs.MplexHeaderX86_64Concurrency",
+    "Equal.VarintPutARM64", "Equal.VarintPutX86_64", "Equal.VarintPutRISCV64",
     "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64RAM", "+X86.Effects", "+X86.Theorems",
 )
 PRIOR_REVIEWED = "14a35b95e18c5d06fd6c345429104b37bb6111bd"
 PRIOR_VERIFIED = "ac4f1a01bd6d7a57e5721eabd51b089ed23d0199"
-FORBIDDEN = ("QReset", "QEvent", "IdLess", "McSent", "QStreamOf", "QConnOf", "PartialFlags", "QStreamBind", "QConnBind", "QReason", "SeenDelivered", "CheckAddr", "McTail", "SeenTail", "PeerConns", "McArgs", "SeenArgs", "BackoffSecs", "QRoom", "ListScore", "ListOutbound", "PeerOther")
+FORBIDDEN = ("QReset", "QClose", "Hash", "QEvent", "IdLess", "McSent", "QStreamOf", "QConnOf", "PartialFlags", "QStreamBind", "QConnBind", "QReason", "SeenDelivered", "CheckAddr", "McTail", "SeenTail", "PeerConns", "McArgs", "SeenArgs", "BackoffSecs", "QRoom", "ListScore", "ListOutbound", "PeerOther")
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
 
@@ -64,7 +71,7 @@ def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
   let roots := args.toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
-  let forbidden := ["Proofs.QReset", "Proofs.QEvent", "Proofs.IdLess", "Proofs.McSent", "Proofs.QStreamOf", "Proofs.QConnOf", "Proofs.PartialFlags", "Proofs.QStreamBind", "Proofs.QConnBind", "Proofs.QReason", "Proofs.SeenDelivered", "Proofs.CheckAddr", "Proofs.McTail", "Proofs.SeenTail", "Proofs.PeerConns", "Proofs.McArgs", "Proofs.SeenArgs", "Proofs.BackoffSecs", "Proofs.QRoom",
+  let forbidden := ["Proofs.QReset", "Proofs.QClose", "Proofs.Hash", "Proofs.QEvent", "Proofs.IdLess", "Proofs.McSent", "Proofs.QStreamOf", "Proofs.QConnOf", "Proofs.PartialFlags", "Proofs.QStreamBind", "Proofs.QConnBind", "Proofs.QReason", "Proofs.SeenDelivered", "Proofs.CheckAddr", "Proofs.McTail", "Proofs.SeenTail", "Proofs.PeerConns", "Proofs.McArgs", "Proofs.SeenArgs", "Proofs.BackoffSecs", "Proofs.QRoom",
     "Proofs.ListScore", "Proofs.ListOutbound", "Proofs.PeerOther"]
   for module in env.header.moduleNames do
     if forbidden.any (fun provider => module.toString.startsWith provider) then

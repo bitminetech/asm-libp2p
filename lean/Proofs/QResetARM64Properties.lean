@@ -29,18 +29,18 @@ theorem trace_range {base : Addr} {s t : State} {es : List Access}
 private theorem separate_code (base : Addr) : Disjoint base 68 (callee base) 84 := by
   rintro a ⟨i, hi, here⟩ ⟨j, hj, there⟩
   have same := here.symm.trans there
-  change base + BitVec.ofNat 64 i = base - 240#64 + BitVec.ofNat 64 j at same
+  change base + BitVec.ofNat 64 i = base - 176#64 + BitVec.ofNat 64 j at same
   rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at same
   have cancel := (BitVec.add_right_inj base).mp same
-  have moved := congrArg (fun a => 240#64 + a) cancel
-  change 240#64 + BitVec.ofNat 64 i = 240#64 + ((-240#64) + BitVec.ofNat 64 j) at moved
-  rw [← BitVec.add_assoc, show 240#64 + (-240#64) = 0#64 from rfl, BitVec.zero_add] at moved
+  have moved := congrArg (fun a => 176#64 + a) cancel
+  change 176#64 + BitVec.ofNat 64 i = 176#64 + ((-176#64) + BitVec.ofNat 64 j) at moved
+  rw [← BitVec.add_assoc, show 176#64 + (-176#64) = 0#64 from rfl, BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
   have hi' : i < 2^64 := by omega
   have hj' : j < 2^64 := by omega
-  have sum : 240 + i < 2^64 := by omega
+  have sum : 176 + i < 2^64 := by omega
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi', Nat.mod_eq_of_lt hj',
-    show (240#64).toNat = 240 from rfl, Nat.mod_eq_of_lt sum] at n
+    show (176#64).toNat = 176 from rfl, Nat.mod_eq_of_lt sum] at n
   omega
 
 private theorem same_step {base : Addr} {s t u : State} {e f : Access}

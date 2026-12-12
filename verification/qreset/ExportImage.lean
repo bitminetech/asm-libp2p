@@ -10,8 +10,8 @@ import Lean.Data.Json
 open Libp2p.QReset Lean
 
 def main : IO Unit := do
-  letI : X86_64.Placement := ⟨-208, by decide +kernel⟩
-  letI : RISCV64.Placement := ⟨-176, by decide +kernel⟩
+  letI : X86_64.Placement := ⟨-160, by decide +kernel⟩
+  letI : RISCV64.Placement := ⟨-128, by decide +kernel⟩
   let arm := Discv5.Baseline.arm64Image ARM64.words
   let leafARM := Discv5.Baseline.arm64Image Libp2p.QEvent.ARM64.words
   let bits := fun image : List (BitVec 8) => image.map (UInt8.ofNat ∘ BitVec.toNat)
