@@ -35,6 +35,7 @@ BASELINE = (
     *(f"Models.{name}{isa}" for name in ("Handle", "PeerOther", "PeerConns") for isa in ARCHITECTURES),
     "Models.VarintLengthX86_64Trace", "Models.YamuxHeaderX86_64Trace", "Models.WakeAtRISCV64",
     "Proofs.Baseline", "Proofs.RISCV64LinuxRAMData",
+    "Proofs.CopyARM64Steps",
     "Proofs.ShellSizeARM64Steps", "Proofs.ShellSizeX86_64Steps",
     "Proofs.ShellSizeRISCV64Steps", "Proofs.VarintLengthRISCV64",
     "Proofs.ShellPollSetRISCV64Boundary",
