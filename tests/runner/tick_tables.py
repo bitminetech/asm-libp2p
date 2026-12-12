@@ -37,6 +37,7 @@ MARKER = "<!-- CI generates the tick table for each function here. -->"
 
 NONCE = "libp2p_ns_nonce"
 YAMUX = "libp2p_yamux_header"
+VARINT_LENGTH = "libp2p_varint_len"
 PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
 
 
@@ -143,6 +144,35 @@ def yamux_receipt(path, candidate, expected, build_dir):
     return verified
 
 
+def varint_length_receipts(path, candidate, expected, build_dir):
+    if path is None or path.is_symlink() or not path.is_dir():
+        return set()
+    verified = set()
+    for isa, _ in ISAS:
+        lines = receipt_lines(path / f"varint-{isa}-receipt.txt")
+        theorem = f"Libp2p.VarintLength.{isa.upper()}.equal"
+        if (not pinned(lines, candidate, expected) or not axioms_pass(lines, theorem) or
+                lines.count(f"{isa.upper()} MODEL-IMAGE PASS") != 1 or
+                lines.count(f"KERNEL PASS {theorem}") != 1 or
+                lines.count(f"Pinned {isa.upper()} baseline theorem passed; artifact receipt remains required.") != 1):
+            continue
+        isa_targets = {(VARINT_LENGTH, os_name, isa) for os_name, arch in SUPPORTED if arch == isa}
+        matched = set()
+        for _, os_name, _ in isa_targets:
+            target = f"{os_name}-{isa}"
+            links = [line for line in lines if line.startswith(f"{target}: {VARINT_LENGTH} ")]
+            if len(links) != 1:
+                continue
+            link = re.fullmatch(
+                rf"{target}: {VARINT_LENGTH} linked at 0x[0-9a-f]+, [1-9][0-9]* bytes; runner sha256 ([0-9a-f]{{64}})",
+                links[0])
+            if link and runner_matches(build_dir, os_name, isa, link[1]):
+                matched.add((VARINT_LENGTH, os_name, isa))
+        if matched == isa_targets:
+            verified.update(matched)
+    return verified
+
+
 def equal_receipts(paths, candidate, expected, build_dir, yamux_expected=None):
     """Return exact linked receipts for the selected revision of each function."""
     verified = set()
@@ -244,9 +274,11 @@ def table(function, role, results_dir, graphs, roles, verified):
     return "\n".join(lines)
 
 
-def main(results_dir, build_dir, receipt=None, candidate=None, expected=None, yamux_expected=None):
+def main(results_dir, build_dir, receipt=None, candidate=None, expected=None, yamux_expected=None,
+         varint_length_receipts_dir=None, varint_length_expected=None):
     docs = documented()
     verified = equal_receipts(receipt, candidate, expected, build_dir, yamux_expected)
+    verified.update(varint_length_receipts(varint_length_receipts_dir, candidate, varint_length_expected, build_dir))
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
     for path, functions in docs:
@@ -273,4 +305,6 @@ if __name__ == "__main__":
     parser.add_argument("--candidate")
     parser.add_argument("--expected")
     parser.add_argument("--yamux-expected")
+    parser.add_argument("--varint-length-receipts", dest="varint_length_receipts_dir", type=Path)
+    parser.add_argument("--varint-length-expected")
     main(**vars(parser.parse_args()))
