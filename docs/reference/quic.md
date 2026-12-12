@@ -279,23 +279,26 @@ libp2p_qclose(conn) -> event
 
 ## Function `libp2p_qreset`
 
-Adds an asm-quic STREAM_RESET event.
+Adds a STREAM_RESET event to the asm-quic event list.
 
 ### Signature
 
 ```
-libp2p_qreset(stream) -> event
+libp2p_qreset(events, stream) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | u64: an asm-quic stream handle |
+| `events` | state | 8-byte aligned asm-quic event list |
+| `stream` | input | 8-byte aligned buffer containing the complete u64 stream handle |
 
 ### Function does
 
-- Adds STREAM_RESET with the handle and code 0, and gives the event; 0 when the list has no room.
+- Reserves 32 bytes through `libp2p_qevent`. On success it appends four u64 words for the size (32), kind (STREAM_RESET, 6), stream handle and code (0), increments the published byte count by 32 and returns status 0.
+- Returns status 1 when fewer than 32 bytes remain and preserves the entire event list.
+- Preserves the handle input.
 
 ### Function never
 
@@ -303,14 +306,14 @@ libp2p_qreset(stream) -> event
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack: 80 bytes on x86-64 including return addresses, 64 bytes on ARM64, and 48 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qreset`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the event address or 0, not a status.
-- Argument order: `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `events`, `stream`.
 
 ## Function `libp2p_qev_drop`
 
