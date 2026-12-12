@@ -270,9 +270,12 @@ libp2p_qclose(events, conn) -> status
 
 - Makes an OS call.
 
-### Limits
+### ABI
 
-- The core ABI and buffer disjointness rules are in ARCHITECTURE.md section 6.
+- Role: L0.
+- Symbol: `libp2p_qclose`, local to its object.
+- Convention: the core ABI and buffer disjointness rules in ARCHITECTURE.md
+  section 6. Argument order is `events`, `conn`.
 - Maximum stack use including the call and both return addresses is 56 bytes on
   x86-64, 64 bytes on ARM64, and 48 bytes on RISC-V.
 
