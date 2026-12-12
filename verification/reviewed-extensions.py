@@ -306,6 +306,14 @@ REGISTRATIONS = (
          "verification/mc-tail/check-linked.py", "verification/mc-tail/check.py",
          "verification/mc-tail/vectors.c"), (),
     ),
+    (
+        "CheckAddr", "0b11b1c434c98a5fc0bffb940d1336edbf83e4ee",
+        "4f18100eb1d99eea3bcea375aef966b7dbeaaf35", None,
+        ("tests/runner/check-addr-vectors.sh", "verification/check-addr/ExportImage.lean",
+         "verification/check-addr/CheckVectors.lean", "verification/check-addr/check-linked.py",
+         "verification/check-addr/check.py", "verification/check-addr/vectors.c"), (),
+    ),
+
 )
 
 
@@ -317,6 +325,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
     seen_args_guard_pin = "c99acfe35c5ceaf9caf11e50a501c33e47e2a614"
     peer_conns_guard_pin = "be0362355fbf35f1c7372bce266021bc5155a0d8"
+    check_addr_guard_pin = "7bd7d1e6170aae0b7609ef3167b444579caea510"
     mc_tail_guard_pin = "e1c81c2e007ce5c0f3b5d5ba8702746cc6198325"
     mc_tail_legacy_guard_pin = "1fcd011ac0d00777de4f7b2d11e0dbcbfda2ea47"
     action_shrink_guard_pin = "87dc9ee0ac3425c0cda9943dc827dd6948360d5d"
@@ -348,6 +357,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, mc_args_link_pin, revision, [relocated])
+        elif (repo / "lean/Reference/CheckAddr.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
+            unchanged(repo, check_addr_guard_pin, revision, [relocated])
         elif (repo / "lean/Reference/McTail.lean").is_file() and leaf in ("Zero", "ByteEquality", "PeerConns"):
             relocated = {
                 "Zero": "verification/zero/check.py",
@@ -634,7 +646,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/McTail.lean").is_file():
+            if (repo / "lean/Reference/CheckAddr.lean").is_file():
+                guard_pin = check_addr_guard_pin
+            elif (repo / "lean/Reference/McTail.lean").is_file():
                 guard_pin = mc_tail_guard_pin
             elif (repo / "lean/Reference/PeerConns.lean").is_file():
                 guard_pin = peer_conns_guard_pin
