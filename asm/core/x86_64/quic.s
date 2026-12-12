@@ -222,29 +222,31 @@ END_FUNCTION libp2p_on_datagram
 
 /* ---------------------------------------------------------------- Handles of asm-quic */
 
-/* libp2p_qconn_of(handle) -> the QUIC connection of an asm-quic connection handle, or 0. A leaf. */
+/* libp2p_qconn_of(state, handle, result): store the live QUIC slot offset or zero. */
 LOCAL_FUNCTION libp2p_qconn_of
     UNWIND_END_PROLOGUE
-    mov     %edi, %ecx
-    mov     ST_CONN_COUNT(%r15), %rdx
-    cmp     %rdx, %rcx
+    mov     (%rsi), %rsi
+    mov     %esi, %r8d
+    mov     ST_CONN_COUNT(%rdi), %r9
+    cmp     %r9, %r8
     jae     8f
-    mov     ST_QCMAP_OFF(%r15), %rsi
-    add     %r15, %rsi
-    movl    (%rsi,%rcx,4), %eax
-    cmp     %rdx, %rax
+    mov     ST_QCMAP_OFF(%rdi), %rcx
+    add     %rdi, %rcx
+    mov     (%rcx,%r8,4), %eax
+    cmp     %r9, %rax
     jae     8f
     imul    $C_SIZE, %rax, %rax
-    add     ST_CONN_OFF(%r15), %rax
-    add     %r15, %rax
-    cmpl    $0, C_PHASE(%rax)
+    add     ST_CONN_OFF(%rdi), %rax
+    lea     (%rdi,%rax), %r10
+    cmpl    $0, C_PHASE(%r10)
     je      8f
-    testq   $CF_QUIC, C_FLAGS(%rax)
+    testq   $CF_QUIC, C_FLAGS(%r10)
     jz      8f
-    cmp     C_QUIC(%rax), %rdi
-    jne     8f
-    ret
+    cmp     C_QUIC(%r10), %rsi
+    je      9f
 8:  xor     %eax, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_qconn_of
 
@@ -554,11 +556,17 @@ END_FUNCTION libp2p_q_dial_failed
 
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 LOCAL_FUNCTION libp2p_q_closed
-    ENTER   0
-    mov     QUIC_ACT_CONN(%rdi), %rdi
+    ENTER   16
+    mov     QUIC_ACT_CONN(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_qconn_of
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     mov     %rax, %rbx
     cmpl    $PH_CLOSING, C_PHASE(%rbx)
     je      1f
@@ -567,7 +575,7 @@ LOCAL_FUNCTION libp2p_q_closed
     call    libp2p_conn_teardown
 1:  mov     %rbx, %rdi
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_closed
 
 /*
@@ -607,10 +615,16 @@ LOCAL_FUNCTION libp2p_q_opened
     lea     32(%rsp), %rsi
     call    libp2p_qstream_bind
     jmp     9f
-1:  mov     QUIC_ACT_S_CONN(%rbx), %rdi     /* the peer's */
+1:  mov     QUIC_ACT_S_CONN(%rbx), %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_qconn_of
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      7f
+    add     %r15, %rax
     cmpl    $PH_OPEN, C_PHASE(%rax)
     jne     7f
     test    %r12, %r12

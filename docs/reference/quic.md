@@ -375,24 +375,36 @@ libp2p_on_datagram(event)
 
 ## Function `libp2p_qconn_of`
 
-Finds the QUIC connection of an asm-quic connection handle.
+Finds the live QUIC connection for an asm-quic connection handle.
 
 ### Signature
 
 ```
-libp2p_qconn_of(handle) -> conn
+libp2p_qconn_of(state, handle, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: an asm-quic connection handle |
+| `state` | Input | Initialized [State](node.md#type-state) including connection slots and the QUIC connection map |
+| `handle` | Input | u64 asm-quic connection handle |
+| `result` | Output | u64 State-relative byte offset of the matching connection, or zero |
+
+### Returns
+
+- `0` for every permitted call, including a lookup with no matching slot.
+
+### Caller must
+
+- Supply 8-byte aligned buffers. The result buffer is disjoint from both inputs, code and stack used by the callee.
+- Supply initialized connection table geometry and the complete QUIC map. The table has 1680-byte slots and the connection map has one 4-byte entry per slot.
 
 ### Function does
 
-- Reads the connection index at the slot index of the handle (its low 32 bits) in the connection map.
-- Gives the [`Connection`](connections.md#type-connection) when it is in use, has the QUIC flag and holds the same handle; else 0.
+- Bounds-checks the low 32 bits of the handle against the map count before reading the map and bounds-checks the u32 candidate row against the connection count before reading it.
+- Stores the row offset when the row has a nonzero phase, its QUIC flag is set and its full u64 handle equals the input. Every other lookup writes zero.
+- Only writes the eight result bytes. The handle, map indices, phases, flags and stored QUIC handles are public lookup metadata.
 
 ### Function never
 
@@ -400,14 +412,20 @@ libp2p_qconn_of(handle) -> conn
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qconn_of`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot address or 0, not a status.
-- Argument order: `handle`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `handle`, `result`.
+
+### Reference
+
+- [Lookup and slot bounds](../../lean/Reference/QConnOf.lean).
+- [ARM64 `equal`](../../lean/Proofs/QConnOfARM64Equal.lean), [x86-64 `equal`](../../lean/Proofs/QConnOfX86_64Equal.lean) and [RISC-V `equal`](../../lean/Proofs/QConnOfRISCV64Equal.lean).
+- [Pinned State layout](https://github.com/bitminetech/asm-libp2p/blob/3e5de0ae20bafc87a579166ddd62955d176c69d1/include/state.inc).
 
 ## Function `libp2p_qconn_bind`
 
@@ -1260,9 +1278,9 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QConnOfX86_64Equal.lean) |
+| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QConnOfARM64Equal.lean) |
+| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QConnOfRISCV64Equal.lean) |
 
 ### `libp2p_qconn_bind`
 

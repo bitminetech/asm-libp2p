@@ -231,34 +231,35 @@ END_FUNCTION libp2p_on_datagram
 
 /* ---------------------------------------------------------------- Handles of asm-quic */
 
-/* libp2p_qconn_of(handle) -> the QUIC connection of an asm-quic connection handle, or 0. A leaf. */
+/* libp2p_qconn_of(state, handle, result): store the live QUIC slot offset or zero. */
 LOCAL_FUNCTION libp2p_qconn_of
     UNWIND_END_PROLOGUE
-    slli    a1, a0, 32
-    srli    a1, a1, 32
-    ld      a2, ST_CONN_COUNT(s9)
-    bgeu    a1, a2, 8f
-    ld      a3, ST_QCMAP_OFF(s9)
-    add     a3, s9, a3
-    slli    a4, a1, 2
-    add     a3, a3, a4
-    lwu     a4, 0(a3)
-    bgeu    a4, a2, 8f
-    ld      a5, ST_CONN_OFF(s9)
-    add     a5, s9, a5
-    li      a6, C_SIZE
-    mul     a6, a4, a6
-    add     a5, a5, a6
-    lwu     a6, C_PHASE(a5)
-    beqz    a6, 8f
-    ld      a6, C_FLAGS(a5)
-    andi    a6, a6, CF_QUIC
-    beqz    a6, 8f
-    ld      a6, C_QUIC(a5)
-    bne     a6, a0, 8f
-    mv      a0, a5
-    ret
-8:  li      a0, 0
+    ld      a1, 0(a1)
+    slli    a3, a1, 32
+    srli    a3, a3, 32
+    ld      a4, ST_CONN_COUNT(a0)
+    bgeu    a3, a4, 8f
+    ld      a5, ST_QCMAP_OFF(a0)
+    add     a5, a0, a5
+    slli    a3, a3, 2
+    add     a5, a5, a3
+    lwu     a5, 0(a5)
+    bgeu    a5, a4, 8f
+    ld      a6, ST_CONN_OFF(a0)
+    li      a7, C_SIZE
+    mul     a5, a5, a7
+    add     a6, a6, a5
+    add     a7, a0, a6
+    lwu     t0, C_PHASE(a7)
+    beqz    t0, 8f
+    ld      t0, C_FLAGS(a7)
+    andi    t0, t0, CF_QUIC
+    beqz    t0, 8f
+    ld      t0, C_QUIC(a7)
+    beq     t0, a1, 9f
+8:  li      a6, 0
+9:  sd      a6, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_qconn_of
 
@@ -583,10 +584,16 @@ END_FUNCTION libp2p_q_dial_failed
 
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 LOCAL_FUNCTION libp2p_q_closed
-    ENTER   0
-    ld      a0, QUIC_ACT_CONN(a0)
+    ENTER   16
+    ld      t0, QUIC_ACT_CONN(a0)
+    sd      t0, 112(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 120
     call    libp2p_qconn_of
+    ld      a0, 120(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     mv      s1, a0
     lwu     t0, C_PHASE(s1)
     li      t1, PH_CLOSING
@@ -595,7 +602,7 @@ LOCAL_FUNCTION libp2p_q_closed
     call    libp2p_conn_teardown
 1:  mv      a0, s1
     call    libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_closed
 
 /*
@@ -631,9 +638,15 @@ LOCAL_FUNCTION libp2p_q_opened
     addi    a1, sp, 112
     call    libp2p_qstream_bind
     j       9f
-1:  ld      a0, QUIC_ACT_S_CONN(s1)         # the peer's
+1:  ld      t0, QUIC_ACT_S_CONN(s1)
+    sd      t0, 112(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 120
     call    libp2p_qconn_of
+    ld      a0, 120(sp)
     beqz    a0, 7f
+    add     a0, s9, a0
     lwu     t0, C_PHASE(a0)
     li      t1, PH_OPEN
     bne     t0, t1, 7f
