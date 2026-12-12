@@ -1,12 +1,15 @@
 import Models.DecayImage
 import Models.YamuxHeaderRISCV64
 import Models.RISCV64FFlags
+import Models.RISCV64LinuxRAM
 
 noncomputable section
 
 namespace Libp2p.Decay.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline
+open Discv5.RISCV64.LinuxRAM (LinuxMapping)
 
 abbrev Machine := YamuxHeader.RISCV64.Machine
 abbrev Site := YamuxHeader.RISCV64.Site
@@ -217,6 +220,17 @@ def sites : List Site :=
 set_option maxRecDepth 1000000 in
 theorem linked_bytes : (sites.flatMap (fun site => site.encoding.bytes)).map (fun byte => UInt8.ofNat byte.toNat) = image := by
   decide +kernel
+
+def imageBits : List (BitVec 8) := image.map UInt8.toBitVec
+
+def executableExtent : Nat := 560
+
+def ImageMapped (mapping : LinuxMapping) (base : Address) : Prop :=
+  ∀ i, i < imageBits.length → mapping.byteAt (base + BitVec.ofNat 64 i) = imageBits[i]!
+
+def fetchedEncoding : YamuxHeader.RISCV64.Encoding → FetchResult
+  | .compressed bits => .F_RVC bits
+  | .base bits => .F_Base bits
 
 def expand : instruction → Option ExecutionResult
   | .C_ADD (dst, src) => some (execute_C_ADD dst src)
