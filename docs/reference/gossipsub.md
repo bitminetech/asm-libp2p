@@ -3221,15 +3221,16 @@ Tells whether a peer is a deliverer of a seen message.
 ### Signature
 
 ```
-libp2p_seen_delivered(peer, seen) -> 1 or 0
+libp2p_seen_delivered(query, deliverers, membership) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `seen` | input | [`SeenEntry`](#type-seenentry), or 0 |
+| `query` | input | 16 bytes containing the u64 peer slot followed by the u64 count |
+| `deliverers` | input | 24 bytes reserved for up to 12 little-endian u16 peer slots |
+| `membership` | output | u64, 1 when the peer appears in the counted prefix and 0 otherwise |
 
 ### Function does
 

@@ -314,6 +314,13 @@ REGISTRATIONS = (
          "verification/check-addr/check.py", "verification/check-addr/vectors.c"), (),
     ),
 
+    (
+        "SeenDelivered", "f4258ab139cb0807491a1657f977ab786b876ef6",
+        "3932a52d85dc1e76df35b74308265fed9a9b006d", "SeenArgsKeep",
+        ("verification/seen-delivered/ExportImage.lean", "verification/seen-delivered/check-linked.py",
+         "verification/seen-delivered/check.py", "verification/seen-delivered/vectors.c",
+         "verification/seen-delivered/vectors.sh"), (),
+    ),
 )
 
 
@@ -321,6 +328,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
     paths = []
     reviewed_builds = {}
+    seen_delivered_guard_pin = "1cc4d0f0b3cda5ca9cb95acb705c5c5e39cebc2c"
+    seen_delivered_link_pin = "04bd90d2ed3650d911fb9ea29c5f9f01e2c4f169"
     score_guard_pin = "94012f89def5f84cc9ad14541474620296514904"
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
     seen_args_guard_pin = "c99acfe35c5ceaf9caf11e50a501c33e47e2a614"
@@ -346,6 +355,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "ActionShrink":
             relocated = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [relocated])
+        elif (repo / "lean/Reference/SeenDelivered.lean").is_file() and leaf in (
+                "PeerAt", "Params", "Zero", "ByteEquality"
+        ):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "Params": "tests/verify/params_linked_image.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = seen_delivered_link_pin if leaf in ("PeerAt", "Params") else seen_delivered_guard_pin
+            unchanged(repo, pin, revision, [relocated])
         elif leaf == "StreamHandle" and (repo / "lean/Reference/QRoom.lean").is_file():
             relocated = "verification/stream-handle/check-linked.py"
             unchanged(repo, "feccaf97c75f3c16194b283ab022078dcf49c024", revision, [relocated])
@@ -646,7 +666,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/CheckAddr.lean").is_file():
+            if (repo / "lean/Reference/SeenDelivered.lean").is_file():
+                guard_pin = seen_delivered_guard_pin
+            elif (repo / "lean/Reference/CheckAddr.lean").is_file():
                 guard_pin = check_addr_guard_pin
             elif (repo / "lean/Reference/McTail.lean").is_file():
                 guard_pin = mc_tail_guard_pin
