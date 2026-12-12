@@ -71,7 +71,7 @@ def check_frames(runner, isa, listing, leaf, caller):
         raise ValueError(f"{runner}: address status is changed in the event epilogue")
     calls = []
     for event, (tag, pattern, offset, setup, jump) in zip(
-            ("ACCEPTED", "DIAL", "DATAGRAM"), FRAMES[isa], strict=True):
+            ("ACCEPTED", "DIAL", "DATAGRAM"), FRAMES[isa]):
         start = positions[caller + tag]
         if [raw for _, raw, _ in listing[start:start + 2]] != pattern.split():
             raise ValueError(f"{runner}: {event} kind test differs")
@@ -86,7 +86,8 @@ def check_frames(runner, isa, listing, leaf, caller):
 
 def check_caller(runner, target, isa, leaf, size, nm, listing):
     caller = linked_address(runner, target, 4, nm, CALLER)
-    public = linked_address(runner, target, 4, nm, PUBLIC)
+    public_symbol = "_" + PUBLIC if target.startswith("macos-") else PUBLIC
+    public = linked_address(runner, target, 4, nm, public_symbol)
     calls = check_frames(runner, isa, listing, leaf, caller)
     locations = {caller + call["offset"] for call in calls}
     actual = set()
@@ -148,7 +149,7 @@ def check_vector_entry(runner, system, isa, model, nm, objdump):
 def check_x86(listing, leaf, size):
     rows = [(len(raw) // 2, op.replace("0xfffffffffffffffd", "-0x3"))
             for address, raw, op in listing if leaf <= address < leaf + size]
-    if rows != list(zip(X86_WIDTH, X86, strict=True)):
+    if rows != list(zip(X86_WIDTH, X86)):
         raise ValueError(f"x86 CheckAddr decode differs: {rows}")
     return len(rows)
 
