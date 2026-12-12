@@ -31,6 +31,10 @@ PROVIDERS = (
 )
 EXPECTED_MODULES = (
     "Reference/ShellRoom", "Reference/QRoom", "Reference/QEvent", "Reference/QReset",
+    *(f"Models/QEvent{isa}" for isa in ARCHITECTURES),
+    *(f"Requirements/QEvent{isa}" for isa in ARCHITECTURES),
+    "Models/QEventRISCV64Schedule",
+    *(f"Requirements/QEvent{isa}Equal" for isa in ARCHITECTURES),
     *(f"Models/QReset{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/QReset{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/QReset{isa}Equal" for isa in ARCHITECTURES),
@@ -49,7 +53,7 @@ BASELINE = (
     "Proofs.ShellPollSetRISCV64Boundary", "Proofs.ShellPollSetRISCV64RAM",
     "Proofs.WakeAtRISCV64RAM", "Proofs.VarintLengthRISCV64Output",
     *(f"Proofs.VarintLength{isa}Concurrency" for isa in ARCHITECTURES),
-    "Proofs.MplexHeaderRISCV64Boundary", "Proofs.MplexHeaderX86_64Concurrency",
+    "Proofs.MplexHeaderRISCV64Frame", "Proofs.MplexHeaderX86_64Concurrency",
     "Proofs.VarintLengthRISCV64Fetch", "Proofs.VarintPutRISCV64RAM", "+X86.Effects", "+X86.Theorems",
 )
 PRIOR_REVIEWED = "14a35b95e18c5d06fd6c345429104b37bb6111bd"
