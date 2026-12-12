@@ -350,18 +350,30 @@ Checks the family and port of an address.
 ### Signature
 
 ```
-libp2p_check_addr(addr) -> 0 or 1
+libp2p_check_addr(addr) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `addr` | input | [`Address`](#type-address) |
+| `addr` | Input | [`Address`](#type-address) |
+
+### Returns
+
+- `0` when the family is 4 or 6 and the port is at most 65535.
+- `2` when either field is invalid.
+
+### Caller must
+
+- Supply a readable 32-byte Address at an 8-byte-aligned address.
+- Exclude concurrent writes to the Address for the duration of the call.
 
 ### Function does
 
-- Takes family 4 or 6 and a port below 65536.
+- Reads the little-endian u64 family and port at byte offsets 0 and 8.
+- Leaves the Address unchanged.
+- Uses the same instruction and address trace for either status at fixed argument addresses.
 
 ### Function never
 
@@ -369,14 +381,25 @@ libp2p_check_addr(addr) -> 0 or 1
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_check_addr`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 0 when the address is good, else 1, not a status.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `addr`.
+
+### Reference
+
+- [Address validation reference](../../lean/Reference/CheckAddr.lean).
+- [Pinned Address and event layout](https://github.com/bitminetech/asm-libp2p/blob/30947ae28fc5710c62c13d8c339f1289f0301232/include/libp2p.inc).
+
+### Proofs
+
+- [ARM64](../../lean/Requirements/CheckAddrARM64Equal.lean).
+- [x86-64](../../lean/Requirements/CheckAddrX86_64Equal.lean).
+- [RISC-V](../../lean/Requirements/CheckAddrRISCV64Equal.lean).
 
 ## Function `libp2p_event_room`
 

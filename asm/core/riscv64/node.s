@@ -671,20 +671,18 @@ END_FUNCTION libp2p_check_event
     .hword  LIBP2P_EV_PSEND_BYTES, LIBP2P_EV_PSCORE_TOPIC, LIBP2P_EV_DG_DATA
     .p2align 2
 
-/* libp2p_check_addr(addr) -> 0 when the family is 4 or 6 and the port below 65536, else 1. A leaf. */
+/* libp2p_check_addr(addr) -> 0 for IPv4/IPv6 and a 16-bit port, 2 otherwise. */
 LOCAL_FUNCTION libp2p_check_addr
     UNWIND_END_PROLOGUE
     ld      a1, LIBP2P_ADDR_FAMILY(a0)
     ld      a2, LIBP2P_ADDR_PORT(a0)
-    li      a0, 1
-    li      a3, 4
-    beq     a1, a3, 1f
-    li      a3, 6
-    bne     a1, a3, 9f
-1:  li      a3, 0x10000
-    bgeu    a2, a3, 9f
-    li      a0, 0
-9:  ret
+    andi    a1, a1, -3
+    xori    a1, a1, 4
+    srli    a2, a2, 16
+    or      a1, a1, a2
+    snez    a0, a1
+    slli    a0, a0, 1
+    ret
 END_FUNCTION libp2p_check_addr
 
 /*
