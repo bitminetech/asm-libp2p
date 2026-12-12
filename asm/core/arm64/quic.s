@@ -227,33 +227,34 @@ END_FUNCTION libp2p_on_datagram
 
 /* ---------------------------------------------------------------- Handles of asm-quic */
 
-/* libp2p_qconn_of(handle) -> the QUIC connection of an asm-quic connection handle, or 0. A leaf. */
+/* libp2p_qconn_of(state, handle, result): store the live QUIC slot offset or zero. */
 LOCAL_FUNCTION libp2p_qconn_of
     UNWIND_END_PROLOGUE
-    mov     w1, w0
-    ldr     x2, [x27, #ST_CONN_COUNT]
-    cmp     x1, x2
+    ldr     x1, [x1]
+    mov     w3, w1
+    ldr     x4, [x0, #ST_CONN_COUNT]
+    cmp     x3, x4
     b.hs    8f
-    ldr     x3, [x27, #ST_QCMAP_OFF]
-    add     x3, x27, x3
-    ldr     w4, [x3, x1, lsl #2]
-    cmp     x4, x2
+    ldr     x5, [x0, #ST_QCMAP_OFF]
+    add     x5, x0, x5
+    ldr     w6, [x5, x3, lsl #2]
+    cmp     x6, x4
     b.hs    8f
-    ldr     x5, [x27, #ST_CONN_OFF]
-    add     x5, x27, x5
-    mov     x6, #C_SIZE
-    madd    x5, x4, x6, x5
-    ldr     w6, [x5, #C_PHASE]
-    cbz     w6, 8f
-    ldr     x6, [x5, #C_FLAGS]
-    tst     x6, #CF_QUIC
+    ldr     x7, [x0, #ST_CONN_OFF]
+    mov     x8, #C_SIZE
+    madd    x7, x6, x8, x7
+    add     x8, x0, x7
+    ldr     w9, [x8, #C_PHASE]
+    cbz     w9, 8f
+    ldr     x9, [x8, #C_FLAGS]
+    tst     x9, #CF_QUIC
     b.eq    8f
-    ldr     x6, [x5, #C_QUIC]
-    cmp     x6, x0
-    b.ne    8f
-    mov     x0, x5
-    ret
-8:  mov     x0, #0
+    ldr     x9, [x8, #C_QUIC]
+    cmp     x9, x1
+    b.eq    9f
+8:  mov     x7, #0
+9:  str     x7, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_qconn_of
 
@@ -575,10 +576,16 @@ END_FUNCTION libp2p_q_dial_failed
 
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 LOCAL_FUNCTION libp2p_q_closed
-    ENTER   0
-    ldr     x0, [x0, #QUIC_ACT_CONN]
+    ENTER   16
+    ldr     x9, [x0, #QUIC_ACT_CONN]
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      libp2p_qconn_of
+    ldr     x0, [sp, #104]
     cbz     x0, 9f
+    add     x0, x27, x0
     mov     x19, x0
     ldr     w9, [x19, #C_PHASE]
     cmp     w9, #PH_CLOSING
@@ -587,7 +594,7 @@ LOCAL_FUNCTION libp2p_q_closed
     bl      libp2p_conn_teardown
 1:  mov     x0, x19
     bl      libp2p_conn_free
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_q_closed
 
 /*
@@ -623,9 +630,15 @@ LOCAL_FUNCTION libp2p_q_opened
     add     x1, sp, #96
     bl      libp2p_qstream_bind
     b       9f
-1:  ldr     x0, [x19, #QUIC_ACT_S_CONN]     /* the peer's */
+1:  ldr     x9, [x19, #QUIC_ACT_S_CONN]
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      libp2p_qconn_of
+    ldr     x0, [sp, #104]
     cbz     x0, 7f
+    add     x0, x27, x0
     ldr     w9, [x0, #C_PHASE]
     cmp     w9, #PH_OPEN
     b.ne    7f
