@@ -3623,20 +3623,22 @@ Gives the partial flags of a peer in a topic.
 ### Signature
 
 ```
-libp2p_partial_flags(peer, topic) -> flags
+libp2p_partial_flags(state, query, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
+| `state` | input | Aligned core state buffer containing the configuration and peer and subscription tables |
+| `query` | input | Aligned 16-byte buffer with the u64 peer and topic indices at offsets 0 and 8 |
+| `output` | output | Aligned 8-byte buffer for the u64 partial-message flags |
 
 ### Function does
 
-- Gives the `LIBP2P_PARTIAL_*` flags of the SubOpts of the peer.
-- Gives 0 when `partial_messages` is off or the peer is not marked PF_PARTIAL.
+- Stores 0 when local partial messages are disabled or the peer has no partial-message capability.
+- Otherwise stores the request and support bits from the peer's subscription entry for the topic.
+- Returns status 0. The caller supplies valid indices for the tables read on the selected path.
 
 ### Function never
 
@@ -3650,8 +3652,8 @@ libp2p_partial_flags(peer, topic) -> flags
 
 - Role: L0.
 - Symbol: `libp2p_partial_flags`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the flags, not a status.
-- Argument order: `peer`, `topic`.
+- Convention: section 6 of ARCHITECTURE.md.
+- Argument order: `state`, `query`, `output`.
 
 ## Function `libp2p_wants_partial`
 
