@@ -145,7 +145,7 @@ def check(args, root):
         expected_module = f"Requirements.SeenDelivered{isa}Equal"
         checked = output(audited + ["--run", str(args.trusted / AUDIT / "CheckARM64Equal.lean"),
                                    proof_module, expected_module, f"{prefix}.equal",
-                                   f"{prefix}.requirements", "Libp2p.SeenDelivered.boundary_vectors"])
+                                   f"{prefix}.requirements", "Libp2p.SeenDelivered.membership_cons"])
         print(next(line for line in checked.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
         run(audited + ["--run", str(args.trusted / AUDIT / "ReplayPreliminary.lean"),
                        proof_module, f"{prefix}.equal"])
