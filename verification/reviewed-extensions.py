@@ -737,6 +737,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "QStreamOf":
+            cold_check = "verification/qstream-of/check.py"
+            unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "QConnOf":
             cold_check = "verification/qconn-of/check.py"
             unchanged(repo, qconn_of_cold_pin, revision, [cold_check])
