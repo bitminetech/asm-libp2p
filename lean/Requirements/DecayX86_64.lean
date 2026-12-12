@@ -3,12 +3,22 @@ import Reference.Decay
 
 namespace Libp2p.Decay.X86_64
 
-open X86
+open X86 X86.SoftFloat
 
 def counter (s : Cpu) : Word := s.mem.readSize .q s.regs.rdi
 def factor (s : Cpu) : Word := s.mem.readSize .q s.regs.rsi
 def threshold (s : Cpu) : Word := s.mem.readSize .q s.regs.rdx
 def output (s : Cpu) : Word := update (x86Product (counter s) (factor s)) (threshold s)
+
+def product (s : Cpu) : Word := x86Product (counter s) (factor s)
+def multiplicationFlags (s : Cpu) : BitVec 32 := (fmul binary64 0 (counter s) (factor s)).2
+def comparisonFlags (s : Cpu) : BitVec 32 := preFlags binary64 false (threshold s) (binary64.mag (product s))
+
+def GprsKept (s t : Cpu) : Prop :=
+  ∀ r : GPR, r ∉ [.rax, .rcx, .rsp] → t.regs.get r = s.regs.get r
+
+def XmmKept (s t : Cpu) : Prop :=
+  ∀ r : XmmReg, r ∉ [.x0, .x1, .x2, .x3] → t.getXmm r = s.getXmm r
 
 def fpEnvironment (s : Cpu) : Prop := s.mxcsr &&& 0xffc0 = 0x1f80
 
@@ -59,13 +69,30 @@ def observe (s : Cpu) (i : Instr) : Event :=
   | .ret => some (false, s.regs.rsp, 8)
   | _ => none)
 
+structure StepConditions (i : Fin 14) (s : Cpu) : Prop where
+  floating : i.val = 2 ∨ i.val = 8 → (s.mxcsr >>> (7 : Nat)) &&& 63 = 63
+  branching : i.val = 9 → X86.canonical (s.rip + 2 + 4) = true
+  returning : i.val = 13 → X86.canonical (s.mem.readSize .q s.regs.rsp) = true
+
 inductive ObservedStep (base : Val) : Cpu → Cpu → Event → Prop
-  | exec {s : Cpu} {i : Instr} (running : s.ms = none) (fetched : fetch base s = some i) :
-      ObservedStep base s (step i s) (observe s i)
+  | exec {s : Cpu} (i : Fin 14) (running : s.ms = none) (conditions : StepConditions i s)
+      (fetched : fetch base s = some instructions[i.val]) :
+      ObservedStep base s (step instructions[i.val] s) (observe s instructions[i.val])
 
 inductive Retires (base : Val) : List Event → Cpu → Cpu → Prop
   | done (s : Cpu) : Retires base [] s s
   | next {event trace initial after final} : ObservedStep base initial after event →
       Retires base trace after final → Retires base (event :: trace) initial final
+
+inductive Interleaves (base : Val) : List Event → Cpu → Cpu → Prop
+  | done (s : Cpu) : Interleaves base [] s s
+  | cpu {event trace initial after final} : ObservedStep base initial after event →
+      Interleaves base trace after final → Interleaves base (event :: trace) initial final
+  | peer {trace initial final} (address : Val) (byte : BitVec 8)
+      (code : ∀ i : Fin image.length, base + BitVec.ofNat 64 i.val ≠ address)
+      (data : ∀ event ∈ trace, ∀ write p n, event.2 = some (write, p, n) →
+        ∀ i : Fin n, p + BitVec.ofNat 64 i.val ≠ address) :
+      Interleaves base trace {initial with mem := initial.mem.write address byte} final →
+      Interleaves base trace initial final
 
 end Libp2p.Decay.X86_64

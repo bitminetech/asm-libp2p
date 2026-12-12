@@ -5,10 +5,6 @@ namespace Libp2p.Decay.X86_64
 
 open X86 X86.SoftFloat
 
-def product (s : Cpu) : Word := x86Product (counter s) (factor s)
-def multiplicationFlags (s : Cpu) : BitVec 32 := (fmul binary64 0 (counter s) (factor s)).2
-def comparisonFlags (s : Cpu) : BitVec 32 := preFlags binary64 false (threshold s) (binary64.mag (product s))
-
 private theorem observeAt (base : Val) (s t : Cpu) (event : Event) (i : Fin 14)
     (loaded : ImageLoaded base s.mem) (running : s.ms = none)
     (pc : s.rip = base + BitVec.ofNat 64 offsets[i.val])
@@ -20,7 +16,7 @@ private theorem observeAt (base : Val) (s t : Cpu) (event : Event) (i : Fin 14)
   have fetched := fetch_site base s i.val i.isLt loaded pc
   rw [getElem!_pos instructions i.val i.isLt] at fetched
   rw [← observation, ← state, ← instruction_effect i s running floating branching returning]
-  exact .exec running fetched
+  exact .exec i running ⟨floating, branching, returning⟩ fetched
 
 private theorem append {base : Val} {s t u : Cpu} {before after : List Event}
     (first : Retires base before s t) (second : Retires base after t u) :
@@ -108,12 +104,6 @@ private theorem first_prefix (base : Val) (s : Cpu) (e : Entry base s) :
     env4, flags, ?_⟩
   intro r keep
   cases r <;> first | rfl | simp at keep
-
-private def GprsKept (s t : Cpu) : Prop :=
-  ∀ r : GPR, r ∉ [.rax, .rcx, .rsp] → t.regs.get r = s.regs.get r
-
-private def XmmKept (s t : Cpu) : Prop :=
-  ∀ r : XmmReg, r ∉ [.x0, .x1, .x2, .x3] → t.getXmm r = s.getXmm r
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 5000000 in
