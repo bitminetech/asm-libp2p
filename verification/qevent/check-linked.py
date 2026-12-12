@@ -260,7 +260,7 @@ SLOTS = {"arm64": 96, "x86_64": 32, "riscv64": 112}
 LOCAL = re.compile(r"^([a-z.]+) (?:.*?, )?(0x[0-9a-f]+)(?:\s|$)")
 
 
-def check_callers(runner, target, isa, leaf, size, nm, listing):
+def check_callers(runner, target, isa, leaf, size, nm, objdump, listing):
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     slot = SLOTS[isa]
     expected = {}
@@ -290,9 +290,22 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
             if destination not in linked:
                 # The ARM64 Mach-O map describes copy's assembly entry as a zero-size label.
                 # The archive-owner resolution and executable instruction boundary still apply.
-                extent = 0 if destination == "libp2p_copy" and target == "macos-arm64" else 1
+                copy_x86_macho = destination == "libp2p_copy" and target == "macos-x86_64"
+                extent = 1
+                if destination == "libp2p_copy" and target == "macos-arm64":
+                    extent = 0
+                elif copy_x86_macho:
+                    extent = 4
                 linked[destination] = linked_address(runner, target, extent, nm, destination)
-                if linked[destination] not in positions:
+                entry = linked[destination]
+                if copy_x86_macho:
+                    # Local symbols are stripped from the disassembly. A zero byte
+                    # after the preceding function can desynchronize the linear decode.
+                    copy_entry = disassembly(runner, objdump, isa, f"--start-address={entry:#x}",
+                                             f"--stop-address={entry + 4:#x}")
+                    if copy_entry != [(entry, "4c8b5728", "mov r10, qword ptr [rdi + 0x28]")]:
+                        raise ValueError(f"{runner}: {destination} has the wrong linked entry instruction")
+                elif entry not in positions:
                     raise ValueError(f"{runner}: {destination} does not start at an instruction")
             branch = BRANCH.match(listing[positions[start + offset]][2])
             if not branch or branch[1].rstrip("q") != operation or int(branch[2], 16) != linked[destination]:
@@ -389,7 +402,8 @@ def main():
         "image_sha256": hashlib.sha256(actual).hexdigest(),
         "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
         "vectors_sha256": hashlib.sha256(options.vectors_runner.read_bytes()).hexdigest(),
-        "calls": check_callers(runner, options.target, isa, leaf, len(expected), options.nm, listing),
+        "calls": check_callers(runner, options.target, isa, leaf, len(expected),
+                               options.nm, options.objdump, listing),
     }
     if isa == "x86_64":
         result["decoded_instructions"] = check_x86(listing, leaf, len(expected))
