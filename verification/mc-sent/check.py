@@ -28,7 +28,7 @@ PROVIDERS = (
     )),
 )
 EXPECTED_MODULES = (
-    "Reference/McSent",
+    "Reference/CheckAddr", "Reference/McSent",
     *(f"Models/McSent{isa}" for isa in ARCHITECTURES),
     *(f"Models/McSent{isa}Contract" for isa in ARCHITECTURES),
     "Requirements/McSentRISCV64",
@@ -36,7 +36,7 @@ EXPECTED_MODULES = (
     *(f"Requirements/McSent{isa}Equal" for isa in ARCHITECTURES),
 )
 BASELINE = (
-    "Proofs.ShellAddressARM64Steps", "Proofs.VarintGetRISCV64Steps",
+    "Proofs.ShellAddressARM64Steps", "Proofs.VarintGetRISCV64Steps", "Proofs.ShellEntryX86_64",
     "Models.SeenDeliveredARM64Contract", "Models.SeenDeliveredRISCV64", "Models.CheckAddrRISCV64",
     "Models.PeerOtherX86_64",
     *(f"Models.{name}{isa}" for name in ("TopicAt", "PeerAt") for isa in ARCHITECTURES),
