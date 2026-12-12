@@ -395,6 +395,13 @@ REGISTRATIONS = (
          "verification/qclose/check-linked.py", "verification/qclose/check.py",
          "verification/qclose/vectors.c"), (),
     ),
+    (
+        "QReset", "c1605fc82738b26d61649855c2bdfe12af155306",
+        "67fc9e2a4eb4c3c43ba9c8d06b293417c00a81d5", "QClose",
+        ("tests/runner/qreset-vectors.sh", "verification/qreset/ExportImage.lean",
+         "verification/qreset/check-linked.py", "verification/qreset/callers.json",
+         "verification/qreset/check.py", "verification/qreset/vectors.c"), (),
+    ),
 )
 
 
@@ -405,6 +412,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     qclose_link_pin = "21cb06477dd67833722a73892188046c8c1e1071"
     qclose_guard_pin = "e9ac22fb86f710932696cb0668fb40490a0fa2d2"
     hash_review_pin = "346017db775a76df45a7ed0f7fcffd3279325c04"
+    qreset_guard_pin = "9e2010ddee31ab512fb907d3161bb34599a3efc9"
+    qreset_link_pin = "678c0ffad91fc4ae0c6b396d9bd74ec302047cd3"
+    has_reset = (repo / "lean/Reference/QReset.lean").is_file()
     has_close = (repo / "lean/Reference/QClose.lean").is_file()
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
     mc_sent_guard_pin = "5cf7d4f6f91df1738401ef4d3b95f605833ec61d"
@@ -449,7 +459,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "Zero": "verification/zero/check.py",
                 "ByteEquality": "verification/byte-equality/check.py",
             }[leaf]
-            unchanged(repo, qclose_link_pin if leaf == "StreamAt" else qclose_guard_pin, revision, [relocated])
+            pin = qclose_link_pin if leaf == "StreamAt" else qreset_guard_pin if has_reset else qclose_guard_pin
+            unchanged(repo, pin, revision, [relocated])
         elif (repo / "lean/Reference/McSent.lean").is_file() and leaf in ("TopicAt", "Zero", "ByteEquality"):
             relocated = {
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
@@ -469,7 +480,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "StreamHandle": "verification/stream-handle/check-linked.py",
                 "ConnHandle": "verification/conn-handle/check-linked.py",
             }[leaf]
-            unchanged(repo, qevent_link_pin, revision, [relocated])
+            pin = qreset_link_pin if leaf == "StreamHandle" and has_reset else qevent_link_pin
+            unchanged(repo, pin, revision, [relocated])
         elif (repo / "lean/Reference/QEvent.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = ("verification/zero/check.py" if leaf == "Zero"
                          else "verification/byte-equality/check.py")
@@ -828,7 +840,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
         if leaf == "QRoom" and (repo / "lean/Reference/QEvent.lean").is_file():
             link_check = "verification/qroom/check-linked.py"
-            unchanged(repo, qevent_link_pin, revision, [link_check])
+            unchanged(repo, qreset_link_pin if has_reset else qevent_link_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "McSent":
             cold_check = "verification/mc-sent/check.py"
@@ -844,7 +856,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(checker)
         if leaf == "QEvent" and has_close:
             link_check = "verification/qevent/check-linked.py"
-            unchanged(repo, qclose_link_pin, revision, [link_check])
+            unchanged(repo, qreset_link_pin if has_reset else qclose_link_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
             predecessor = "QRoom"
         elif leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
@@ -860,7 +872,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             unchanged(repo, "fc91910bfb04b9c1899189c3aee1f9b1e5d298be", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
             link_check = "verification/qstream-of/check-linked.py"
-            unchanged(repo, "6823c43ff58b705e31c9c308c0cdaa1133936bc7", revision, [link_check])
+            pin = qreset_link_pin if has_reset else "6823c43ff58b705e31c9c308c0cdaa1133936bc7"
+            unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QConnOf":
             cold_check = "verification/qconn-of/check.py"
@@ -895,7 +908,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_close:
+            if has_reset:
+                guard_pin = qreset_guard_pin
+            elif has_close:
                 guard_pin = qclose_guard_pin
             elif (repo / "lean/Reference/McSent.lean").is_file():
                 guard_pin = mc_sent_guard_pin
