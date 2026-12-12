@@ -1,5 +1,7 @@
 # Native socket address construction
 
+Check native socket addresses built from portable inputs.
+
 ## Source
 
 The portable input uses the repository's [Address layout](../reference/node.md#type-address). The native result follows the reviewed OS headers below. The leaf supplies a 32-byte buffer with a 16- or 28-byte native record followed by zeroed room. The companion little-endian length word describes the record.

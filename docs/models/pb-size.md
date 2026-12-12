@@ -1,5 +1,7 @@
 # Protobuf length-delimited field size models
 
+Check the encoded size of a length-delimited Protobuf field.
+
 ## Source
 
 The [reference](../../lean/Reference/PBSize.lean) uses the unchanged EthLib

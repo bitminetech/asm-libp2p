@@ -745,6 +745,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             link_check = "verification/mc-args/check-linked.py"
             unchanged(repo, mc_tail_guard_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "NoiseNonce":
+            tick_generator = "tests/runner/tick_tables.py"
+            if "def yamux_receipt(" in (repo / tick_generator).read_text(encoding="utf-8"):
+                # This reporting-only update retains the Nonce checks and adds Yamux receipts.
+                unchanged(repo, "c6903f7519b715e2a63d9e546da813e81cdbdf29", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
         unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
