@@ -26,6 +26,11 @@ on:
       - fv/libp2p-decay-cumulative
       - fv/libp2p-decay-cumulative-expected
       - fv/decay-receipt/**
+      - fv/libp2p-quic-need
+      - fv/libp2p-quic-need-expected
+      - fv/libp2p-quic-need-cumulative
+      - fv/libp2p-quic-need-cumulative-expected
+      - fv/quic-need-receipt/**
   pull_request:
   workflow_dispatch:
     inputs:

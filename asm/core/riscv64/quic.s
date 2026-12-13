@@ -432,36 +432,38 @@ END_FUNCTION libp2p_qreason
 /* ---------------------------------------------------------------- Actions of asm-quic */
 
 /*
- * libp2p_quic_need(action) -> the action bytes handling an asm-quic action
+ * libp2p_quic_need(action, room_out) -> status 0. Writes the room an action
  * may need: its size for SEND, 64 + 16 for each byte of STREAM_DATA, 16384
  * for CONNECTED, DIAL_FAILED and CLOSED, 0 for WAKEUP, else 1024. A leaf.
  */
 LOCAL_FUNCTION libp2p_quic_need
     UNWIND_END_PROLOGUE
-    ld      a1, QUIC_ACT_KIND(a0)
+    ld      t0, QUIC_ACT_KIND(a0)
     li      a2, QUIC_ACTION_SEND
-    bne     a1, a2, 1f
+    bne     t0, a2, 1f
     ld      a0, QUIC_ACT_SIZE(a0)
-    ret
+    j       5f
 1:  li      a2, QUIC_ACTION_STREAM_DATA
-    bne     a1, a2, 2f
+    bne     t0, a2, 2f
     ld      a2, QUIC_ACT_S_COUNT(a0)
     slli    a2, a2, 4
     addi    a0, a2, 64
-    ret
+    j       5f
 2:  li      a2, QUIC_ACTION_WAKEUP
-    bne     a1, a2, 3f
+    bne     t0, a2, 3f
     li      a0, 0
-    ret
+    j       5f
 3:  li      a2, QUIC_ACTION_CONNECTED
-    beq     a1, a2, 4f
+    beq     t0, a2, 4f
     li      a2, QUIC_ACTION_DIAL_FAILED
-    beq     a1, a2, 4f
+    beq     t0, a2, 4f
     li      a2, QUIC_ACTION_CLOSED
-    beq     a1, a2, 4f
+    beq     t0, a2, 4f
     li      a0, 1024
-    ret
+    j       5f
 4:  li      a0, 16384
+5:  sd      a0, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_quic_need
 
@@ -482,8 +484,9 @@ LOCAL_FUNCTION libp2p_quic_actions
     add     s3, s1, t0
     add     s3, s3, s2
     mv      a0, s3
+    addi    a1, sp, 112
     call    libp2p_quic_need
-    mv      s4, a0
+    ld      s4, 112(sp)
     ACTION_ROOM 112
     bltu    a0, s4, 8f
     mv      a0, s3
