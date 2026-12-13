@@ -1021,24 +1021,26 @@ END_FUNCTION libp2p_on_stream_reset
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 
-/* libp2p_stream_append(stream, chunk): a send chunk (a state offset, its length set) goes on the queue of the stream. */
+/* libp2p_stream_append(state, input): append a prepared state-relative chunk. */
 LOCAL_FUNCTION libp2p_stream_append
     UNWIND_END_PROLOGUE
-    sub     x2, x1, #HB_HEADER
-    add     x2, x27, x2
-    ldr     x3, [x0, #S_Q_TAIL]
+    ldr     x2, [x1]
+    ldr     x1, [x1, #8]
+    add     x2, x0, x2
+    add     x5, x0, x1
+    ldr     x3, [x2, #S_Q_TAIL]
+    ldr     x6, [x2, #S_Q_BYTES]
+    ldr     x4, [x5, #(CH_LEN - HB_HEADER)]
     cmn     x3, #1
     b.ne    1f
-    str     x1, [x0, #S_Q_HEAD]
+    str     x1, [x2, #S_Q_HEAD]
     b       2f
-1:  sub     x3, x3, #HB_HEADER
-    add     x3, x27, x3
-    str     x1, [x3, #CH_NEXT]
-2:  str     x1, [x0, #S_Q_TAIL]
-    ldr     x3, [x0, #S_Q_BYTES]
-    ldr     x4, [x2, #CH_LEN]
-    add     x3, x3, x4
-    str     x3, [x0, #S_Q_BYTES]
+1:  add     x3, x0, x3
+    str     x1, [x3]
+2:  str     x1, [x2, #S_Q_TAIL]
+    add     x6, x6, x4
+    str     x6, [x2, #S_Q_BYTES]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_stream_append
 
@@ -1214,8 +1216,10 @@ LOCAL_FUNCTION libp2p_identify
     mov     x1, #6
     add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_AGENT)
     bl      libp2p_pb_bytes
-8:  mov     x0, x19
-    mov     x1, x24
+8:  sub     x9, x19, x27
+    stp     x9, x24, [sp]
+    mov     x0, x27
+    mov     x1, sp
     bl      libp2p_stream_append
 9:  ldr     x9, [x19, #S_FLAGS]             /* then FIN */
     orr     x9, x9, #SF_FIN
