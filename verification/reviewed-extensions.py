@@ -439,7 +439,7 @@ REGISTRATIONS = (
          "verification/quic-need/check.py", "verification/quic-need/check-linked.py"), (),
     ),
     (
-        "GsProposal", "b87402288ebcf808e6df3568079d453a60935f40", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446", "GsReady",
+        "GsProposal", "b6931ef463aa5de68fd62517cd8d357e95434e1e", "d001e8c6d4e54f365e8eec565eed5ad7ad89907c", "GsReady",
         (".github/workflows/gs-proposal-equal.yml", "tests/runner/gs-proposal-vectors.sh",
          "verification/gs-proposal/ExportImage.lean", "verification/gs-proposal/check.py",
          "verification/gs-proposal/check-linked.py", "verification/gs-proposal/vectors.c"), (),
