@@ -421,6 +421,17 @@ REGISTRATIONS = (
          "verification/decay/check.py", "verification/decay/check-linked.py",
          "verification/riscv64-fflags/CheckBinding.lean"), (),
     ),
+    (
+        "BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4",
+        "c8785bf8d2546a9b93043026c984429953282238", "QReset",
+        ("tests/runner/behaviour-penalty-vectors.sh", "verification/behaviour-penalty/ExportImage.lean",
+         "verification/behaviour-penalty/check.py", "verification/behaviour-penalty/check-linked.py",
+         "verification/behaviour-penalty/vectors.c", "verification/riscv64-fflags/CheckBinding.lean",
+         *(f"verification/behaviour-penalty/prerequisites/{name}.lean" for name in (
+             "Reference/Decay", "Proofs/DecayRounding", "Proofs/DecayARM64Rounding",
+             "Proofs/DecayX86_64Rounding", "Proofs/DecayX86_64Encoding", "Proofs/RISCV64FFlags",
+         ))), (),
+    ),
 )
 
 
@@ -475,14 +486,23 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
-                and not (leaf == "Decay" and path == "lean/Models/RISCV64FFlags.lean")
+                and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         if leaf == "NoiseNonce":
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_wants_partial and leaf in (
+        if (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("PeerAt", "TopicAt"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+            }[leaf]
+            unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
+        elif (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "8ac8b00f87896f6fe3962c51435fe74e85dbab7b", revision, [relocated])
+        elif has_wants_partial and leaf in (
                 "PeerAt", "TopicAt", "PartialFlags", "SeenDelivered", "SendsPartial", "Zero", "ByteEquality"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
@@ -892,6 +912,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "BehaviourPenalty":
+            cold_check = "verification/behaviour-penalty/check.py"
+            unchanged(repo, "13fd7a10b1c2590acf1494354515e58fc06bd717", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
+        if leaf == "Decay" and (repo / "lean/Reference/BehaviourPenalty.lean").is_file():
+            cold_check = "verification/decay/check.py"
+            unchanged(repo, "8ac8b00f87896f6fe3962c51435fe74e85dbab7b", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
@@ -989,7 +1017,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_decay:
+            if (repo / "lean/Reference/BehaviourPenalty.lean").is_file():
+                guard_pin = "8ac8b00f87896f6fe3962c51435fe74e85dbab7b"
+            elif has_decay:
                 guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
             elif has_wants_partial:
                 guard_pin = wants_partial_guard_pin
