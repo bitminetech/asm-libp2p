@@ -129,6 +129,9 @@ BASELINE = (
 # Later reviewed modules may coexist with Zero if their exact additions are
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
+    ("GsProposal", "b87402288ebcf808e6df3568079d453a60935f40", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
+    ("PBSize", "b87402288ebcf808e6df3568079d453a60935f40", "06ce09408395357237795854d354a4c6ce6b7b46"),
+    ("QuicNeed", "26284d148d69437b5b86acf909a5eb684b92a6c1", "217f17e8f30d46760ffb938a76169469e33504d2"),
     ("Decay", "53865755955fc6211a840da3275c13b588e2a721", "1ef7f713bc8833ddf25ff82d274680d2537728fb"),
     ("BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
     ("WantsPartial", "45ea263e3e3138801e6c75a275e3a27f0bd469eb", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
@@ -242,7 +245,8 @@ def later_extensions(repo, revision, submission):
     has_wants = (repo / "lean/Reference/WantsPartial.lean").is_file()
     has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
     for name, base, pin in LATER_REVIEWED:
-        if not (repo / f"lean/Reference/{name}.lean").is_file():
+        area = "Requirements" if name == "QuicNeed" else "Reference"
+        if not (repo / f"lean/{area}/{name}.lean").is_file():
             continue
         additions = SHARED["git"](repo, "diff", "--name-only", "--diff-filter=A",
                                   base, pin, "--", "lean").splitlines()
@@ -259,7 +263,7 @@ def later_extensions(repo, revision, submission):
             audit = {"PeerOther": "peer_other_provider_exclusions",
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
-        elif name in ("QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
+        elif name in ("GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
                       "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial", "BehaviourPenalty", "Decay"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"

@@ -168,6 +168,9 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("GsProposal", "b87402288ebcf808e6df3568079d453a60935f40", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
+        ("PBSize", "b87402288ebcf808e6df3568079d453a60935f40", "06ce09408395357237795854d354a4c6ce6b7b46"),
+        ("QuicNeed", "26284d148d69437b5b86acf909a5eb684b92a6c1", "217f17e8f30d46760ffb938a76169469e33504d2"),
         ("Decay", "53865755955fc6211a840da3275c13b588e2a721", "1ef7f713bc8833ddf25ff82d274680d2537728fb"),
         ("BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("WantsPartial", "45ea263e3e3138801e6c75a275e3a27f0bd469eb", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
@@ -243,7 +246,8 @@ def validate(args):
     has_wants = (args.trusted / "lean/Reference/WantsPartial.lean").is_file()
     has_p7 = (args.trusted / "lean/Reference/BehaviourPenalty.lean").is_file()
     for leaf, earlier, pin in later_revisions:
-        if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
+        area = "Requirements" if leaf == "QuicNeed" else "Reference"
+        if not (args.trusted / f"lean/{area}/{leaf}.lean").is_file():
             continue
         paths = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
                               earlier, pin, "--", "lean").splitlines()

@@ -127,6 +127,12 @@ def poll_events_exclusions(repo, revision):
                 r"lean/(?:Models|Proofs|Reference|Requirements)/PBSize[A-Za-z0-9_]*\.lean", path)
                 for path in size_files):
             raise SystemExit("unexpected module in the reviewed protobuf-size registration")
+        provider_paths = [path for path in size_files if path.startswith("lean/Proofs/")]
+        providers_present = SHARED["git"](repo, "ls-tree", revision, *provider_paths).splitlines()
+        if providers_present and len(providers_present) != len(provider_paths):
+            raise SystemExit("partial PBSize provider set in expected tree")
+        if not providers_present:
+            size_files = [path for path in size_files if not path.startswith("lean/Proofs/")]
         SHARED["unchanged"](repo, PB_SIZE_CHECKPOINT, revision, size_files)
         files.extend(size_files)
     if (repo / "lean/Reference/VarintGet.lean").is_file():
