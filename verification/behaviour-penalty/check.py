@@ -89,6 +89,8 @@ BASELINE = (
     "Proofs.RISCV64LinuxRAM", "Proofs.RoomRISCV64Steps",
     "Proofs.ShellSizeRISCV64Steps", "Proofs.ShellSizeX86_64Steps",
     "Proofs.VarintGetRISCV64Steps", "+X86.SoftFloat", "+Arm64.Trusted.ISA.Float",
+    "+Models.YamuxHeaderX86_64Trace", "Models.VarintLengthX86_64Trace",
+    "Models.RISCV64Placement", "+X86.Semantics", "+X86.Theorems",
 )
 PRIOR_PAIRS = (
     ("6beeee128fc2d3e7e0fdd14a45bbda040d04e0fc", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", 456),
