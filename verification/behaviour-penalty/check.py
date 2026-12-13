@@ -163,7 +163,9 @@ def validate(args):
             raise SystemExit(f"unexpected reviewed prerequisite bytes: {module}")
     if git(args.trusted, "ls-tree", args.revision, *providers, *prior):
         raise SystemExit("candidate provider source exists in the reviewed checkout")
-    run(["git", "-C", str(args.candidate), "diff", "--exit-code", prior_candidate, args.commit, "--", *prior])
+    relocated = set(SHARED["p7_relocated_providers"](args.candidate, args.revision, args.commit))
+    unchanged_prior = [path for path in prior if path not in relocated]
+    run(["git", "-C", str(args.candidate), "diff", "--exit-code", prior_candidate, args.commit, "--", *unchanged_prior])
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
          args.commit, "--", ".", *excluded])

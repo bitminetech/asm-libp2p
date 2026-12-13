@@ -240,6 +240,7 @@ def run(command, **kwargs):
 def later_extensions(repo, revision, submission):
     paths = []
     has_wants = (repo / "lean/Reference/WantsPartial.lean").is_file()
+    has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
     for name, base, pin in LATER_REVIEWED:
         if not (repo / f"lean/Reference/{name}.lean").is_file():
             continue
@@ -263,6 +264,8 @@ def later_extensions(repo, revision, submission):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"
                             if name == "SendsPartial" and has_wants else pin)
+            if name in ("SendsPartial", "WantsPartial") and has_wants and has_p7:
+                reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
             SHARED["unchanged"](repo, reviewed_pin, revision, reviewed)
             SHARED["later_provider_exclusions"](repo, revision, submission)
         else:

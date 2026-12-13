@@ -241,6 +241,7 @@ def validate(args):
          "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9"),
     )
     has_wants = (args.trusted / "lean/Reference/WantsPartial.lean").is_file()
+    has_p7 = (args.trusted / "lean/Reference/BehaviourPenalty.lean").is_file()
     for leaf, earlier, pin in later_revisions:
         if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -254,6 +255,8 @@ def validate(args):
             raise SystemExit(f"unexpected {leaf} dependency extension")
         reviewed_pin = ("dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
                         if leaf == "SendsPartial" and has_wants else pin)
+        if leaf in ("SendsPartial", "WantsPartial") and has_wants and has_p7:
+            reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
         SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
