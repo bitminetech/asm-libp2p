@@ -860,6 +860,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "BehaviourPenalty":
+            cold_check = "verification/behaviour-penalty/check.py"
+            unchanged(repo, "0e8f4b8f92fbd4af0060b65f1d63a76e4e318311", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
