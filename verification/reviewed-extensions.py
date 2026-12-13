@@ -862,7 +862,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         tools_at_checkpoint = [path for path in tools if path != relocated]
         if leaf == "BehaviourPenalty":
             cold_check = "verification/behaviour-penalty/check.py"
-            unchanged(repo, "0e8f4b8f92fbd4af0060b65f1d63a76e4e318311", revision, [cold_check])
+            unchanged(repo, "57ec1d8e2d8aa253bd6727bc3e78e0f23ebe0bc3", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
