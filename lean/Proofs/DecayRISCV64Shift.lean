@@ -231,4 +231,65 @@ theorem kept_value (high low : Word) (distance : Nat) :
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.toNat_append]
   rw [← Nat.shiftLeft_add_eq_or_of_lt low.isLt, Nat.shiftLeft_eq]
 
+theorem guard_value (high low : Word) (distance : Nat)
+    (positive : 0 < distance) (bound : distance ≤ 128) :
+    (exactShift high low distance).guard =
+      decide (2^(distance - 1) ≤ (high ++ low).toNat % 2^distance) := by
+  let half := 2^(distance - 1)
+  let whole := (high ++ low).toNat
+  have exponent : 127 - (128 - distance) = distance - 1 := by omega
+  have quantum : 2^distance = half * 2 := by
+    change 2^distance = 2^(distance - 1) * 2
+    rw [← Nat.pow_succ, show (distance - 1).succ = distance by omega]
+  have notBefore : ¬ 127 < 128 - distance := by omega
+  change ((high ++ low) <<< (128 - distance)).getLsbD 127 =
+    decide (half ≤ whole % 2^distance)
+  rw [BitVec.getLsbD_shiftLeft, exponent]
+  simp only [notBefore, decide_false, Bool.not_false, Bool.and_true,
+    show 127 < 64 + 64 by decide, decide_true, Bool.true_and]
+  change (whole.testBit (distance - 1)) = _
+  rw [Nat.testBit_eq_decide_div_mod_eq]
+  change decide (whole / half % 2 = 1) = decide (half ≤ whole % 2^distance)
+  rw [quantum, ← Nat.mod_mul_right_div_self]
+  let rem := whole % (half * 2)
+  change decide (rem / half = 1) = decide (half ≤ rem)
+  have halfPos : 0 < half := Nat.two_pow_pos _
+  have less : rem < half * 2 := Nat.mod_lt _ (Nat.mul_pos halfPos (by decide))
+  have smaller : rem / half < 2 := Nat.div_lt_of_lt_mul less
+  have enough : 1 ≤ rem / half ↔ half ≤ rem := by
+    rw [Nat.le_div_iff_mul_le halfPos]
+    simp
+  have same : rem / half = 1 ↔ 1 ≤ rem / half := by omega
+  simp only [same, enough]
+
+theorem sticky_value (high low : Word) (distance : Nat)
+    (positive : 0 < distance) (bound : distance ≤ 128) :
+    (exactShift high low distance).sticky = ((high ++ low).toNat % 2^(distance - 1) != 0) := by
+  let offset := 128 - distance + 1
+  let half := 2^(distance - 1)
+  have total : 2^128 = 2^offset * half := by
+    rw [← Nat.pow_add]
+    congr 1
+    dsimp only [offset]
+    omega
+  have nonzero : 0 < 2^offset := Nat.two_pow_pos _
+  have same : (((high ++ low) <<< offset) = 0#128) ↔ (high ++ low).toNat % half = 0 := by
+    rw [BitVec.toNat_eq]
+    simp only [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, BitVec.toNat_ofNat]
+    rw [Nat.zero_mod, total, Nat.mul_comm (high ++ low).toNat, Nat.mul_mod_mul_left]
+    rw [Nat.mul_eq_zero]
+    simp only [Nat.ne_of_gt nonzero, false_or]
+  change ((((high ++ low) <<< (128 - distance)) <<< (1 : Nat)) != 0) =
+    ((high ++ low).toNat % half != 0)
+  rw [← BitVec.shiftLeft_add]
+  by_cases zero : (high ++ low).toNat % half = 0
+  · have allZero := same.mpr zero
+    change ((high ++ low) <<< offset != 0#128) = ((high ++ low).toNat % half != 0)
+    rw [allZero, zero]
+    rfl
+  · have any := fun h => zero (same.mp h)
+    change (!(((high ++ low) <<< offset) == 0#128)) =
+      (!((high ++ low).toNat % half == 0))
+    rw [beq_eq_false_iff_ne.mpr any, beq_eq_false_iff_ne.mpr zero]
+
 end Libp2p.Decay.RISCV64
