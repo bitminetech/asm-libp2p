@@ -23,7 +23,7 @@ private theorem topic_resume_outside (base : Address) (i : TopicAt.RISCV64.Site)
     topicEntry base + BitVec.ofNat 64 i.offset ≠ topicResume base := by
   have bound : ∀ k ∈ TopicAt.RISCV64.sites, k.offset < 24 := by decide +kernel
   intro eq
-  have reduced : BitVec.ofNat 64 i.offset = 16412#64 := by
+  have reduced : BitVec.ofNat 64 i.offset = 16460#64 := by
     unfold topicEntry topicResume at eq
     rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at eq
     have moved := (BitVec.add_right_inj base).mp eq
@@ -32,7 +32,7 @@ private theorem topic_resume_outside (base : Address) (i : TopicAt.RISCV64.Site)
       exact moved
     exact BitVec.eq_sub_iff_add_eq.mpr sum
   have toNat := congrArg BitVec.toNat reduced
-  change i.offset % 2^64 = 16412 at toNat
+  change i.offset % 2^64 = 16460 at toNat
   rw [Nat.mod_eq_of_lt (by have := bound _ member; omega)] at toNat
   have := bound _ member
   omega

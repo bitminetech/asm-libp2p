@@ -203,7 +203,7 @@ private theorem topic_resume_apart (base : Addr) (i : Fin 7) :
   rw [← BitVec.add_assoc, show (21936#64 : Addr) + (-21936#64) = 0#64 from rfl,
     BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
-  change 21960 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
+  change 21976 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := i.isLt; omega)] at n
   have := i.isLt
   omega
