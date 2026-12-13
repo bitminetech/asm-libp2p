@@ -221,4 +221,23 @@ theorem RegisterView.set_next_pc {s : Machine} {t : ScalarState} (view : Registe
   rw [project_put_non_gpr s .nextPC pc rfl]
   exact view r
 
+theorem read_replace_non_gpr (s : Machine) (dst : regidx) (value : Word) (reg : Register)
+    (outside : registerNumber reg = 0) :
+    (replaceReg s value dst).regs.get? reg = s.regs.get? reg := by
+  cases dst with
+  | Regidx index =>
+    by_cases zero : index = 0#5
+    · simp [replaceReg, zero]
+    · have other : reg ≠ (physicalReg index.toNat).1 := by
+        intro eq
+        have value := (physical_index index zero).symm.trans
+          ((congrArg registerNumber eq.symm).trans outside)
+        exact zero (BitVec.eq_of_toNat_eq value)
+      simp only [replaceReg, zero, if_false]
+      exact read_put_other _ _ _ _ other
+
+theorem read_replace_next_pc (s : Machine) (dst : regidx) (value : Word) :
+    (replaceReg s value dst).regs.get? .nextPC = s.regs.get? .nextPC :=
+  read_replace_non_gpr _ _ _ _ rfl
+
 end Libp2p.Decay.RISCV64

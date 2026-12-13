@@ -97,4 +97,35 @@ theorem linkedTrace_length {offset : Nat} {path : List Nat}
 theorem entryTrace_length {path : List Nat} (trace : LinkedTrace 0 path) : path.length ≤ 130 :=
   rank_entry ▸ linkedTrace_length trace
 
+private def branchAddressCheck (site : Site) : Bool :=
+  let base := BitVec.ofNat 64 site.offset
+  match site.scalar with
+  | .BTYPE (imm, _, _, _) =>
+      (base + sign_extend (m := 64) imm) ==
+        BitVec.ofNat 64 (Int.ofNat site.offset + imm.toInt).toNat
+  | .JAL (imm, _) =>
+      (base + sign_extend (m := 64) imm) ==
+        BitVec.ofNat 64 (Int.ofNat site.offset + imm.toInt).toNat
+  | _ => true
+
+private theorem allBranchAddresses : sites.all branchAddressCheck = true := by decide +kernel
+
+theorem branch_address {site : Site} (member : site ∈ sites) (base : BitVec 64)
+    (imm : BitVec 13) (rhs lhs : regidx) (op : bop)
+    (kind : site.scalar = .BTYPE (imm, rhs, lhs, op)) :
+    (base + BitVec.ofNat 64 site.offset) + sign_extend (m := 64) imm =
+      base + BitVec.ofNat 64 (Int.ofNat site.offset + imm.toInt).toNat := by
+  have checked := List.all_eq_true.mp allBranchAddresses site member
+  rw [branchAddressCheck, kind] at checked
+  rw [BitVec.add_assoc, beq_iff_eq.mp checked]
+
+theorem jump_address {site : Site} (member : site ∈ sites) (base : BitVec 64)
+    (imm : BitVec 21) (dst : regidx)
+    (kind : site.scalar = .JAL (imm, dst)) :
+    (base + BitVec.ofNat 64 site.offset) + sign_extend (m := 64) imm =
+      base + BitVec.ofNat 64 (Int.ofNat site.offset + imm.toInt).toNat := by
+  have checked := List.all_eq_true.mp allBranchAddresses site member
+  rw [branchAddressCheck, kind] at checked
+  rw [BitVec.add_assoc, beq_iff_eq.mp checked]
+
 end Libp2p.Decay.RISCV64
