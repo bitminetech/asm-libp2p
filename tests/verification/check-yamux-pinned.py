@@ -87,6 +87,7 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("BehaviourPenalty", "c8785bf8d2546a9b93043026c984429953282238", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("QReset", "67fc9e2a4eb4c3c43ba9c8d06b293417c00a81d5", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
         ("QClose", "21cb06477dd67833722a73892188046c8c1e1071", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
         ("Hash", "346017db775a76df45a7ed0f7fcffd3279325c04", "0e41b6307b2929f0a4291220150924105ef41840"),
@@ -140,6 +141,8 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
             continue
         proof_paths = [f":(glob)lean/Proofs/{name}*.lean"]
         semantic = [ref, f":(glob)lean/Models/{name}*.lean", f":(glob)lean/Requirements/{name}*.lean"]
+        if name == "BehaviourPenalty":
+            semantic.append("lean/Models/RISCV64FFlags.lean")
         if name == "SeenArgs":
             proof_paths.append(":(exclude,glob)lean/Proofs/SeenArgsKeep*.lean")
             semantic.extend((":(exclude,glob)lean/Models/SeenArgsKeep*.lean",
