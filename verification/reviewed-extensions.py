@@ -1036,6 +1036,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             link_check = "verification/qevent/check-linked.py"
             unchanged(repo, "4af4467ca51c4cbc4a03c115f1ced39e88da0204", revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "NoiseOut" and has_event_room:
+            checker = "verification/noise-out/check.py"
+            unchanged(repo, "ac8eb0f6a9af8a1e497768ad442d8e86c4f78235", revision, [checker])
+            tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
             cold_check = "verification/id-less/check.py"
             unchanged(repo, "21087fc7c8d1dcf944fbad21e5c07ce72fad43fd", revision, [cold_check])
