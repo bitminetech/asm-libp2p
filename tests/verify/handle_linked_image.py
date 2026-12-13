@@ -159,6 +159,15 @@ PARTIAL_FLAGS_CALL_OFFSETS = {
     "riscv64": {"rpc_partial": 348, "on_partial_peers": 492},
 }
 
+# WantsPartial changes the call setup earlier in these two callers.
+# Their Handle frames, arguments, results, and resolved targets are unchanged.
+WANTS_PARTIAL_CALL_OFFSETS = {
+    "x86_64": {"on_partial_peers": 979, "emit_gossip": 1312},
+    "arm64": {"on_partial_peers": 736, "emit_gossip": 988},
+    "riscv64": {"on_partial_peers": 516, "emit_gossip": 724},
+}
+
+
 PORTABLE_STREAM_MS = {
     "x86_64": (875, 88, "4883ec58"),
     "arm64": (696, 144, "a9b77bfd"),
@@ -175,7 +184,9 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {entry[0]: i for i, entry in enumerate(listing)}
     expected = {}
     partial_flags = (ROOT / "lean/Reference/PartialFlags.lean").is_file()
-    adjusted = PARTIAL_FLAGS_CALL_OFFSETS[isa] if partial_flags else {}
+    adjusted = PARTIAL_FLAGS_CALL_OFFSETS[isa].copy() if partial_flags else {}
+    if (ROOT / "lean/Reference/WantsPartial.lean").is_file():
+        adjusted.update(WANTS_PARTIAL_CALL_OFFSETS[isa])
     for owner, offset, frame, allocation, slot, setup, result in CALLS[isa]:
         offset = adjusted.get(owner, offset)
         owner = "libp2p_" + owner
