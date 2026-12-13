@@ -421,6 +421,12 @@ REGISTRATIONS = (
          "verification/decay/check.py", "verification/decay/check-linked.py",
          "verification/riscv64-fflags/CheckBinding.lean"), (),
     ),
+    (
+        "QuicNeed", "cc299a08e99fd5a7a87d86c0d34a3398a0089fc0", "2d0239d63730ccf9820d781b1f0d4359a0630d02", None,
+        (".github/workflows/quic-need-equal.yml", "tests/runner/quic-need-vectors.sh",
+         "tests/runner/quic-need.c", "verification/quic-need/ExportImage.lean",
+         "verification/quic-need/check.py", "verification/quic-need/check-linked.py"), (),
+    ),
 )
 
 
@@ -469,8 +475,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
     has_decay = (repo / "lean/Reference/Decay.lean").is_file()
+    has_quic_need = (repo / "lean/Requirements/QuicNeed.lean").is_file()
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
-        if not (repo / f"lean/Reference/{leaf}.lean").is_file():
+        area = "Requirements" if leaf == "QuicNeed" else "Reference"
+        if not (repo / f"lean/{area}/{leaf}.lean").is_file():
             continue
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
@@ -482,7 +490,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_wants_partial and leaf in (
+        if has_quic_need and leaf in ("Room", "WakeAt"):
+            # The sizing output uses an existing caller-local word before the two prior edges.
+            name = {"Room": "room", "WakeAt": "wake_at"}[leaf]
+            relocated = f"tests/verify/{name}_linked_image.py"
+            unchanged(repo, "2d0239d63730ccf9820d781b1f0d4359a0630d02", revision, [relocated])
+        elif has_wants_partial and leaf in (
                 "PeerAt", "TopicAt", "PartialFlags", "SeenDelivered", "SendsPartial", "Zero", "ByteEquality"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
@@ -989,7 +1002,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_decay:
+            if has_quic_need:
+                guard_pin = "0def5a2dc1a9eabace604ffc45129bd807ffe184"
+            elif has_decay:
                 guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
             elif has_wants_partial:
                 guard_pin = wants_partial_guard_pin
