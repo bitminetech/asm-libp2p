@@ -1029,7 +1029,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
             if has_p7:
-                guard_pin = "28d4a603404a31d29968eb2bd5b0396b8b05225c"
+                guard_pin = "11d3d2b1caf10d908f765cc22437b48c735a007b"
             elif has_decay:
                 guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
             elif has_wants_partial:
