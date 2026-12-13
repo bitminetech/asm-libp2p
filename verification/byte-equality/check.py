@@ -168,6 +168,7 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
         ("QClose", "0e41b6307b2929f0a4291220150924105ef41840", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
         ("Hash", "b0df753886d09d9a9fef9e921e89b82d82e46ac3", "0e41b6307b2929f0a4291220150924105ef41840"),
@@ -243,6 +244,7 @@ def validate(args):
                               earlier, pin, "--", "lean").splitlines()
         if not paths or any(not re.fullmatch(
                 rf"lean/(Reference|Models|Proofs|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                and not (leaf == "BehaviourPenalty" and path == "lean/Models/RISCV64FFlags.lean")
                 for path in paths):
             raise SystemExit(f"unexpected {leaf} dependency extension")
         SHARED["unchanged"](args.candidate, pin, args.commit, paths)
