@@ -3,6 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 
+#if defined(_WIN32) && defined(__x86_64__)
+__attribute__((sysv_abi))
+#endif
 extern unsigned test_gs_proposal(const uint64_t *, const uint64_t *, char *);
 
 struct output_frame {
