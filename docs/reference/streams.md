@@ -553,24 +553,30 @@ libp2p_stream_open(conn, target, tag, proposals, count) -> stream
 
 ## Function `libp2p_gs_proposal`
 
-Gives the gossipsub protocol an outbound stream proposes now.
+Selects the protocol ID for an outbound Gossipsub proposal.
 
 ### Signature
 
 ```
-libp2p_gs_proposal(stream) -> message
+libp2p_gs_proposal(config: *Config, index: *u64, proposal: *[16]u8) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `config` | input | Borrowed validated node configuration, aligned to 8 bytes |
+| `index` | input | Proposal index, unsigned 64-bit little-endian word aligned to 8 bytes |
+| `proposal` | output | Writable 16-byte buffer aligned to 8 bytes, disjoint from the inputs |
 
 ### Function does
 
-- Gives the proposals in this order: "/meshsub/1.3.0" when `gossipsub_v13` is on, "/meshsub/1.2.0" when `gossipsub_v12` is on, then "/meshsub/1.1.0".
-- Each message is 15 bytes, the newline included.
+- Selects `/meshsub/1.3.0` when enabled, then `/meshsub/1.2.0` when enabled, then `/meshsub/1.1.0`, starting at index zero. Indexes past the enabled list also select `/meshsub/1.1.0`.
+- Requires the validated flag pairs (0,0), (1,0), or (1,1) for v1.2 and v1.3. The flag words are at byte offsets 640 and 688. Every unsigned 64-bit index is accepted.
+- Writes the 14 UTF-8 protocol-ID bytes, a newline, and one zero padding byte. The proposal queue and comparison use the first 15 bytes. The caller supplies the multistream-select length prefix.
+- Both `libp2p_stream_propose` and `libp2p_stream_is_proposal` pass the node configuration and stream index with a private stack output buffer.
+
+The checked reference uses the pinned leanp2p v1.1 ID and the pinned libp2p v1.2 and v1.3 IDs. The consensus protocol negotiation requirement provides exact matching and supports preferring newer versions. The pinned local configuration and stream contracts define the flag dependency, proposal ordering, and v1.1 fallback. [leanp2p v1.1 ID](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Constants.lean#L29-L30) · [GossipSub v1.2 ID](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.2.md#protocol-id) · [GossipSub v1.3 ID](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.3.md#protocol-id) · [Multistream-select framing](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/connections/README.md#multistream-select) · [Consensus protocol negotiation](https://github.com/ethereum/consensus-specs/blob/313cbfe561517a81eb11607fea7c6985e562eaa9/specs/phase0/p2p-interface.md#protocol-negotiation) · [Local proposal contract](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/docs/reference/streams.md#function-libp2p_gs_proposal) · [Local flag layout](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/docs/reference/node.md#L1459-L1470)
 
 ### Function never
 
@@ -579,13 +585,14 @@ libp2p_gs_proposal(stream) -> message
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Buffer addresses, configuration flags, and the index are public. The literal reads select a row using those inputs.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gs_proposal`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address of the message, not a status.
-- Argument order: `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with status zero on success.
+- Argument order: `config`, `index`, `proposal`.
 
 ## Function `libp2p_stream_propose`
 
@@ -614,7 +621,7 @@ libp2p_stream_propose(stream) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -649,7 +656,7 @@ libp2p_stream_is_proposal(stream) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

@@ -439,34 +439,49 @@ LOCAL_FUNCTION libp2p_stream_open
 END_FUNCTION libp2p_stream_open
 
 /*
- * libp2p_gs_proposal(stream) -> the multistream message of the gossipsub
- * proposal at S_PROP_INDEX: /meshsub/1.3.0 first when gossipsub_v13 is on,
- * /meshsub/1.2.0 next when gossipsub_v12 is on, then /meshsub/1.1.0. Each
- * is 15 bytes. A leaf.
+ * libp2p_gs_proposal(config, index, output) -> status.
+ * The validated flags count newer proposals. Saturated subtraction chooses
+ * the literal index, and the output contains 15 message bytes plus zero padding.
  */
 LOCAL_FUNCTION libp2p_gs_proposal
     UNWIND_END_PROLOGUE
-    ld      t0, S_PROP_INDEX(a0)
-    CFG     t1, LIBP2P_CFG_GOSSIPSUB_V12
-    CFG     t2, LIBP2P_CFG_GOSSIPSUB_V13
-    add     t1, t1, t2                      # the index of /meshsub/1.1.0
-    lla     a0, 435b
-    bgeu    t0, t1, 1f
-    lla     a0, 437b
-    bnez    t0, 1f
-    beqz    t2, 1f
-    lla     a0, .Llibp2p_ms_meshsub_v13
-1:  ret
+    ld      t0, LIBP2P_CFG_GOSSIPSUB_V12(a0)
+    ld      t1, LIBP2P_CFG_GOSSIPSUB_V13(a0)
+    ld      t2, 0(a1)
+    add     t0, t0, t1
+    sltu    t1, t0, t2
+    addi    t1, t1, -1
+    sub     t0, t0, t2
+    and     t0, t0, t1
+    slli    t0, t0, 4
+    lla     t1, .Lgs_proposal_literals
+    add     t1, t1, t0
+    ld      t2, 0(t1)
+    ld      t3, 8(t1)
+    sd      t2, 0(a2)
+    sd      t3, 8(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_gs_proposal
+
+    .p2align 3
+.Lgs_proposal_literals:
+    .ascii  "/meshsub/1.1.0\n\0"
+    .ascii  "/meshsub/1.2.0\n\0"
+    .ascii  "/meshsub/1.3.0\n\0"
+
 
 /* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     ld      t0, S_PROPOSALS(s1)
     bnez    t0, 1f
-    call    libp2p_gs_proposal              # gossipsub
-    mv      a1, a0
+    addi    a0, s9, ST_CONFIG
+    addi    a1, s1, S_PROP_INDEX
+    addi    a2, sp, FL
+    call    libp2p_gs_proposal
+    addi    a1, sp, FL
     mv      a0, s1
     li      a2, 15
     call    libp2p_stream_ms_out
@@ -479,7 +494,7 @@ LOCAL_FUNCTION libp2p_stream_propose
     addi    a1, t0, LIBP2P_PROTO_BYTES
     ld      a2, LIBP2P_PROTO_LEN(t0)
     call    libp2p_stream_ms_proto
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
 /* libp2p_stream_is_proposal(stream) -> 1 when the multistream message of the stream is its current proposal. */
@@ -488,8 +503,11 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     mv      s1, a0
     ld      t0, S_PROPOSALS(s1)
     bnez    t0, 1f
+    addi    a0, s9, ST_CONFIG
+    addi    a1, s1, S_PROP_INDEX
+    addi    a2, sp, FL
     call    libp2p_gs_proposal
-    mv      a1, a0
+    addi    a1, sp, FL
     addi    a0, s1, S_MS_STATE
     li      a2, 15
     call    libp2p_ms_is
