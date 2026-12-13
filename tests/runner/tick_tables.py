@@ -41,6 +41,7 @@ YAMUX = "libp2p_yamux_header"
 VARINT_LENGTH = "libp2p_varint_len"
 VARINT_GET = "libp2p_varint_get"
 VARINT_PUT = "libp2p_varint_put"
+PB_SIZE = "libp2p_pb_size"
 PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
 
 
@@ -281,6 +282,65 @@ def varint_get_receipts(path, candidate, expected, build_dir):
     return complete_isa_receipts(path, VARINT_GET, read_isa)
 
 
+def pb_size_receipts(path, candidate, expected):
+    """Bind a cold PbSize theorem and each linked target to the runner that passed."""
+    if path is None or path.is_symlink() or not path.is_dir():
+        return set()
+    proof = receipt_lines(path / "pb-size-proofs.txt")
+    model = json_report(receipt_lines(path / "pb-size-model.json"))
+    vectors = receipt_lines(path / "pb-size-vectors.txt")
+    if (not pinned(proof, candidate, expected) or set(model) != {isa for isa, _ in ISAS} or
+            proof.count("ETHLIB PASS 1db5572e8a2fe0b0404741f619511cb9f2a496ef") != 1 or
+            proof.count("PROTOBUF SOURCE PASS 183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682") != 1 or
+            sum(bool(re.fullmatch(r"EXPECTED IMPORTS PASS [1-9][0-9]* reviewed modules", line))
+                for line in proof) != 1 or
+            vectors.count("protobuf size pointer ABI and inline caller vectors passed") != len(ISAS)):
+        return set()
+
+    def read_isa(path, isa, targets):
+        theorem = f"Libp2p.PBSize.{isa.upper()}.equal"
+        image = model[isa]
+        if (not axioms_pass(proof, theorem) or proof.count(f"KERNEL PASS {theorem}") != 1 or
+                not isinstance(image, list) or not image or
+                any(type(byte) is not int or not 0 <= byte <= 255 for byte in image)):
+            return set()
+        digest = hashlib.sha256(bytes(image)).hexdigest()
+        model_hash = f"model {isa} sha256 {digest}"
+        if [line for line in proof if line.startswith(f"model {isa} ")] != [model_hash]:
+            return set()
+        matched = set()
+        for os_name in targets:
+            target = f"{os_name}-{isa}"
+            lines = receipt_lines(path / f"pb-size-{target}-equal.txt")
+            if (lines[:len(proof)] != proof or not pinned(lines, candidate, expected) or
+                    [line for line in lines if line.startswith("proof ")] != [f"proof {theorem}"] or
+                    [line for line in lines if line.startswith("profile ")] !=
+                    [f"profile {target}/ordinary-user-memory"] or
+                    [line for line in lines if re.match(r"^[0-9]+ scenarios,", line)] !=
+                    ["26 scenarios, 0 failures"]):
+                continue
+            link = json_report(lines[len(proof):])
+            address, offsets = link.get("address"), link.get("caller_offsets")
+            runner_digest = link.get("runner_sha256")
+            if (type(address) is not int or address <= 0 or
+                    not isinstance(offsets, list) or len(offsets) != 21 or
+                    any(type(offset) is not int or offset == 0 or address + offset <= 0 for offset in offsets) or
+                    offsets != sorted(set(offsets)) or
+                    type(link.get("image_bytes")) is not int or
+                    not isinstance(runner_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", runner_digest)):
+                continue
+            fields = {"target": target, "entry": PB_SIZE, "address": address,
+                      "image_bytes": len(image), "image_sha256": digest, "runner_sha256": runner_digest,
+                      "caller_offsets": offsets}
+            if isa == "x86_64":
+                fields["decoded_instructions"] = 23
+            if link == fields and runner_matches(path / "build", os_name, isa, runner_digest):
+                matched.add(os_name)
+        return matched
+
+    return complete_isa_receipts(path, PB_SIZE, read_isa)
+
+
 def equal_receipts(paths, candidate, expected, build_dir, yamux_expected=None):
     """Return exact linked receipts for the selected revision of each function."""
     verified = set()
@@ -385,12 +445,14 @@ def table(function, role, results_dir, graphs, roles, verified):
 def main(results_dir, build_dir, receipt=None, candidate=None, expected=None, yamux_expected=None,
          varint_length_receipts_dir=None, varint_length_expected=None,
          varint_put_receipts_dir=None, varint_put_expected=None,
-         varint_get_receipts_dir=None, varint_get_expected=None):
+         varint_get_receipts_dir=None, varint_get_expected=None,
+         pb_size_receipts_dir=None, pb_size_expected=None):
     docs = documented()
     verified = equal_receipts(receipt, candidate, expected, build_dir, yamux_expected)
     verified.update(varint_length_receipts(varint_length_receipts_dir, candidate, varint_length_expected, build_dir))
     verified.update(varint_put_receipts(varint_put_receipts_dir, candidate, varint_put_expected, build_dir))
     verified.update(varint_get_receipts(varint_get_receipts_dir, candidate, varint_get_expected, build_dir))
+    verified.update(pb_size_receipts(pb_size_receipts_dir, candidate, pb_size_expected))
     roles = {f: r for _, functions in docs for f, r in functions}
     graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
     for path, functions in docs:
@@ -423,4 +485,6 @@ if __name__ == "__main__":
     parser.add_argument("--varint-put-expected")
     parser.add_argument("--varint-get-receipts", dest="varint_get_receipts_dir", type=Path)
     parser.add_argument("--varint-get-expected")
+    parser.add_argument("--pb-size-receipts", dest="pb_size_receipts_dir", type=Path)
+    parser.add_argument("--pb-size-expected")
     main(**vars(parser.parse_args()))
