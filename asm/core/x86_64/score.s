@@ -416,12 +416,13 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
 9:  LEAVE   32
 END_FUNCTION libp2p_score_mesh_leave
 
-/* libp2p_decay(address, factor in xmm0): the f64 at address times the factor, 0 below decay_to_zero. A leaf. */
+/* libp2p_decay(counter, factor, threshold): update one binary64 counter. A leaf. */
 LOCAL_FUNCTION libp2p_decay
     UNWIND_END_PROLOGUE
     movsd   (%rdi), %xmm1
+    movsd   (%rsi), %xmm0
     mulsd   %xmm0, %xmm1
-    movsd   (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %xmm2
+    movsd   (%rdx), %xmm2
     movq    %xmm1, %rcx                     /* the absolute value */
     movabs  $0x7FFFFFFFFFFFFFFF, %rax
     and     %rax, %rcx
@@ -430,6 +431,7 @@ LOCAL_FUNCTION libp2p_decay
     jbe     1f
     xorpd   %xmm1, %xmm1
 1:  movsd   %xmm1, (%rdi)
+    xorl    %eax, %eax
     ret
 END_FUNCTION libp2p_decay
 
@@ -459,25 +461,30 @@ LOCAL_FUNCTION libp2p_score_decay
     mov     %r12, %rsi
     PEER_TOPIC_AT 64
     mov     %rax, X23(%rsp)
-    movsd   LIBP2P_TP_FIRST_DECAY(%r13), %xmm0
+    lea     LIBP2P_TP_FIRST_DECAY(%r13), %rsi
     lea     PT_FIRST(%rax), %rdi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
     call    libp2p_decay
-    movsd   LIBP2P_TP_MESH_DECAY(%r13), %xmm0
+    lea     LIBP2P_TP_MESH_DECAY(%r13), %rsi
     mov     X23(%rsp), %rdi
     add     $PT_MESH_DEL, %rdi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
     call    libp2p_decay
-    movsd   LIBP2P_TP_FAIL_DECAY(%r13), %xmm0
+    lea     LIBP2P_TP_FAIL_DECAY(%r13), %rsi
     mov     X23(%rsp), %rdi
     add     $PT_MESH_FAIL, %rdi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
     call    libp2p_decay
-    movsd   LIBP2P_TP_INVALID_DECAY(%r13), %xmm0
+    lea     LIBP2P_TP_INVALID_DECAY(%r13), %rsi
     mov     X23(%rsp), %rdi
     add     $PT_INVALID, %rdi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
     call    libp2p_decay
 21: inc     %r12
     jmp     2b
-3:  movsd   (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)(%r15), %xmm0
+3:  lea     (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)(%r15), %rsi
     lea     P_BEHAVIOUR(%rbx), %rdi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
     call    libp2p_decay
 4:  inc     %rbp
     jmp     1b
