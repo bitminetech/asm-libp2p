@@ -172,7 +172,7 @@ jobs:
           python -c 'import json,sys; assert json.load(open(sys.argv[1]))["runner_sha256"] == sys.argv[2]' \
             "reviewed/behaviour-penalty-$TARGET-image.txt" "${expected_hash%% *}"
           "${cmd[@]}" | tee -a "$receipt"
-          grep -Eq '^[0-9]+ scenarios, 0 failures' "$receipt"
+          grep -q '^26 scenarios, 0 failures$' "$receipt"
           loop="build/$TARGET/loop"
           case "$TARGET" in
             windows-*) loop="$loop.exe"; loop_cmd=("$loop") ;;
@@ -181,6 +181,7 @@ jobs:
           esac
           chmod +x "$loop"
           "${loop_cmd[@]}" | tee -a "$receipt"
+          grep -q '^3 rounds, 0 failures$' "$receipt"
           vector="build/$TARGET/behaviour-penalty-test"
           case "$TARGET" in
             windows-*) vector="$vector.exe"; vec=("$vector") ;;
@@ -203,3 +204,11 @@ jobs:
         with:
           name: behaviour-penalty-${{ matrix.target }}-receipt
           path: behaviour-penalty-${{ matrix.target }}-equal.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'macOS'
+        with:
+          name: behaviour-penalty-${{ matrix.target }}-linked
+          path: |
+            build/${{ matrix.target }}/runner
+            build/${{ matrix.target }}/behaviour-penalty-test
+            build/${{ matrix.target }}/loop
