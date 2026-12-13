@@ -116,7 +116,7 @@ theorem prefix_run {rights : Rights} {base : Addr} {s : Cpu} (e : Entry rights b
   have stack : f.regs.rsp - 8#64 = slot s 0 := by
     rw [h4.1, h3.2.1, h2.2.1, h1.2.1, h0.1]
     exact nested_slot s
-  have target : canonical (f.rip + 5#64 + (-268#64)) = true := by
+  have target : canonical (f.rip + 5#64 + (-236#64)) = true := by
     rw [resume, flags_target]
     exact e.flagsCanonical.1
   generalize r5 : step instructions[5]! f = t
@@ -124,7 +124,7 @@ theorem prefix_run {rights : Rights} {base : Addr} {s : Cpu} (e : Entry rights b
       t.regs = {f.regs with rsp := slot s 0} ∧
       t.mem = f.mem.writeSize .q (slot s 0) (flagsResume base) ∧ t.ms = none := by
     rw [← r5]
-    have h := call_effect f h4.2.2.2 (-268#64) target
+    have h := call_effect f h4.2.2.2 (-236#64) target
     simpa only [resume, stack, flags_target] using h
   have code (p : Addr) (inside : Span base image.length p) : rights.execute p 1 :=
     e.executable p (.inl inside)

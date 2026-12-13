@@ -322,7 +322,7 @@ private theorem prefix5 {base : Addr} {s : State} (e : Entry base s) :
   apply wrapper_step 5 loaded live (by rfl)
   · change granted t instructions[5]!
     exact ⟨by simp [observed, instructions], trivial⟩
-  · change (program base).evalInst (.bl (-260)) t = _
+  · change (program base).evalInst (.bl (-212)) t = _
     have h := flags_target base
     simp [Program.evalInst, execInstWithSvc, t, flagsReady, prefixState, flagsResume, site] at h ⊢
     simpa [BitVec.add_assoc] using h

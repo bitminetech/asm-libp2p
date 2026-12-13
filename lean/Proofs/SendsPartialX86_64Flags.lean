@@ -106,17 +106,17 @@ private theorem flagsReturn_apart (base : Addr) :
     ∀ off ∈ PartialFlags.X86_64.offsets,
       flagsEntry base + BitVec.ofNat 64 off ≠ flagsResume base := by
   intro off h hit
-  have bound : ∀ off ∈ PartialFlags.X86_64.offsets, off < 240 := by decide +kernel
+  have bound : ∀ off ∈ PartialFlags.X86_64.offsets, off < 208 := by decide +kernel
   have fits := bound off h
-  change base - 240#64 + BitVec.ofNat 64 off = base + 28#64 at hit
+  change base - 208#64 + BitVec.ofNat 64 off = base + 28#64 at hit
   rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at hit
   have initial := (BitVec.add_right_inj base).mp hit
-  have moved := congrArg (fun v => 240#64 + v) initial
-  change 240#64 + (-240#64 + BitVec.ofNat 64 off) = 268#64 at moved
-  rw [← BitVec.add_assoc, show 240#64 + (-240#64) = 0#64 by rfl, BitVec.zero_add] at moved
+  have moved := congrArg (fun v => 208#64 + v) initial
+  change 208#64 + (-208#64 + BitVec.ofNat 64 off) = 236#64 at moved
+  rw [← BitVec.add_assoc, show 208#64 + (-208#64) = 0#64 by rfl, BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : off < 2^64)] at n
-  change off = 268 at n
+  change off = 236 at n
   omega
 
 theorem flagsBoundary {rights : Rights} {base : Addr} {s t : Cpu} (e : Entry rights base s)

@@ -148,14 +148,14 @@ private theorem flags_call_edge {c : Call} {p : Placement} {s t : Machine} (e : 
     simpa only [u, applyPeerWrites_regs] using scene.pc
   have atPC : m.regs.get? .PC = some (sitePC c.base 6) := (prepare_read (by decide)).trans pc
   have profile := e.profile m (stable.put .nextPC (sequential c.base 6) rfl)
-  have target : sitePC c.base 6 + (-236#21).signExtend 64 = flagsEntry c.base := by
+  have target : sitePC c.base 6 + (-188#21).signExtend 64 = flagsEntry c.base := by
     unfold sitePC flagsEntry
     rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
     rfl
   have aligned : Sail.BitVec.access (flagsEntry c.base) 0 = 0#1 :=
     halfword_aligned_of_toNat (flagsEntry c.base) e.flagsEven
   have jump := MplexHeader.RISCV64.execute_call m (sitePC c.base 6) (sequential c.base 6)
-    (-236#21) atPC (read_put _ _ _) (target.symm ▸ aligned) profile.1
+    (-188#21) atPC (read_put _ _ _) (target.symm ▸ aligned) profile.1
   have resume : sequential c.base 6 = flagsResume c.base := by
     unfold sequential sitePC flagsResume
     rw [BitVec.add_assoc]

@@ -109,16 +109,16 @@ private theorem flags_resume_outside (base : Address) (i : PartialFlags.RISCV64.
     flagsEntry base + BitVec.ofNat 64 i.offset ≠ flagsResume base := by
   have bound : ∀ k ∈ PartialFlags.RISCV64.sites, k.offset < 90 := by decide +kernel
   intro eq
-  have reduced : BitVec.ofNat 64 i.offset = 240#64 := by
+  have reduced : BitVec.ofNat 64 i.offset = 192#64 := by
     unfold flagsEntry flagsResume at eq
     rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at eq
     have reduced := (BitVec.add_right_inj base).mp eq
-    have sum : BitVec.ofNat 64 i.offset + (-224#64) = 16#64 := by
+    have sum : BitVec.ofNat 64 i.offset + (-176#64) = 16#64 := by
       rw [BitVec.add_comm]
       exact reduced
     exact BitVec.eq_sub_iff_add_eq.mpr sum
   have toNat := congrArg BitVec.toNat reduced
-  change i.offset % 2^64 = 240 at toNat
+  change i.offset % 2^64 = 192 at toNat
   rw [Nat.mod_eq_of_lt (by have := bound _ member; omega)] at toNat
   have := bound _ member
   omega

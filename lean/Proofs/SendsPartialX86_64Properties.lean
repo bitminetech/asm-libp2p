@@ -29,21 +29,21 @@ private theorem separate_before (base : Addr) (left right delta : Nat)
 
 private theorem wrapper_flags (base : Addr) :
     Disjoint base image.length (flagsEntry base) PartialFlags.X86_64.image.length :=
-  separate_before base _ _ 240 (by decide) (by decide)
+  separate_before base _ _ 208 (by decide) (by decide)
 
 private theorem wrapper_topic (base : Addr) :
     Disjoint base image.length (topicEntry base) TopicAt.X86_64.image.length :=
-  separate_before base _ _ 22992 (by decide) (by decide)
+  separate_before base _ _ 23008 (by decide) (by decide)
 
 private theorem flags_topic (base : Addr) :
     Disjoint (flagsEntry base) PartialFlags.X86_64.image.length
       (topicEntry base) TopicAt.X86_64.image.length := by
-  have address : flagsEntry base - BitVec.ofNat 64 22752 = topicEntry base := by
+  have address : flagsEntry base - BitVec.ofNat 64 22800 = topicEntry base := by
     unfold flagsEntry topicEntry
     rw [BitVec.sub_sub]
     rfl
   rw [← address]
-  exact separate_before _ _ _ 22752 (by decide) (by decide)
+  exact separate_before _ _ _ 22800 (by decide) (by decide)
 
 private theorem wrapper_in (base : Addr) (i : Fin 24) : Span base image.length (site base i.val) :=
   ⟨offsets[i.val]!, (show ∀ k : Fin 24, offsets[k.val]! < image.length by decide +kernel) i, rfl⟩

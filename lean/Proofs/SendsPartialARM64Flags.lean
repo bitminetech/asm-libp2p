@@ -138,15 +138,15 @@ theorem flagsTrace {base : Addr} {s : State} (e : Entry base s) :
 private theorem flags_resume_apart (base : Addr) (i : Fin 24) :
     flagsResume base ≠ PartialFlags.offset (flagsEntry base) (4 * i.val) := by
   intro same
-  change base + 24#64 = base - 240#64 + BitVec.ofNat 64 (4 * i.val) at same
+  change base + 24#64 = base - 192#64 + BitVec.ofNat 64 (4 * i.val) at same
   rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at same
   have cancel := (BitVec.add_right_inj base).mp same
-  have moved := congrArg (fun a => 240#64 + a) cancel
-  change 240#64 + 24#64 = 240#64 + (-240#64 + BitVec.ofNat 64 (4 * i.val)) at moved
-  rw [← BitVec.add_assoc, show (240#64 : Addr) + (-240#64) = 0#64 from rfl,
+  have moved := congrArg (fun a => 192#64 + a) cancel
+  change 192#64 + 24#64 = 192#64 + (-192#64 + BitVec.ofNat 64 (4 * i.val)) at moved
+  rw [← BitVec.add_assoc, show (192#64 : Addr) + (-192#64) = 0#64 from rfl,
     BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
-  change 264 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
+  change 216 = (BitVec.ofNat 64 (4 * i.val)).toNat at n
   have bound : 4 * i.val < 2^64 := by have := i.isLt; omega
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound] at n
   have := i.isLt
