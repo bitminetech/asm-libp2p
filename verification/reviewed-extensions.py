@@ -403,6 +403,12 @@ REGISTRATIONS = (
          "verification/qreset/check.py", "verification/qreset/CheckEqual.lean",
          "verification/qreset/vectors.c"), (),
     ),
+    (
+        "SendsPartial", "050b77ca6e20ff6d112c8f040cadaa20a5e9e896", "32d69442a9bc00fee394c09d7accd99fcd3ef945", "QReset",
+        ("verification/sends-partial/ExportImage.lean", "verification/sends-partial/check-linked.py",
+         "verification/sends-partial/check.py", "verification/sends-partial/vectors.c",
+         "verification/sends-partial/vectors.sh"), (),
+    ),
 )
 
 
@@ -416,6 +422,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     qreset_guard_pin = "9e2010ddee31ab512fb907d3161bb34599a3efc9"
     qreset_link_pin = "678c0ffad91fc4ae0c6b396d9bd74ec302047cd3"
     qreset_opened_pin = "b34d26e842c401b57249fb1b96b2338cfb998118"
+    sends_partial_link_pin = "32d69442a9bc00fee394c09d7accd99fcd3ef945"
+    sends_partial_guard_pin = "9eff0b5075548eb6fea928a1f34742a70765830e"
+    has_sends_partial = (repo / "lean/Reference/SendsPartial.lean").is_file()
     has_reset = (repo / "lean/Reference/QReset.lean").is_file()
     has_close = (repo / "lean/Reference/QClose.lean").is_file()
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
@@ -455,7 +464,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
+        if has_sends_partial and leaf in ("PeerAt", "TopicAt", "PartialFlags", "Zero", "ByteEquality"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "PartialFlags": "verification/partial-flags/check-linked.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = sends_partial_guard_pin if leaf in ("Zero", "ByteEquality") else sends_partial_link_pin
+            unchanged(repo, pin, revision, [relocated])
+        elif has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
             relocated = {
                 "StreamAt": "tests/verify/stream_at_linked_image.py",
                 "Zero": "verification/zero/check.py",
@@ -931,7 +950,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_reset:
+            if has_sends_partial:
+                guard_pin = sends_partial_guard_pin
+            elif has_reset:
                 guard_pin = qreset_guard_pin
             elif has_close:
                 guard_pin = qclose_guard_pin
