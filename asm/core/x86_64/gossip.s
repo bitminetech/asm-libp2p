@@ -88,6 +88,16 @@ END_FUNCTION libp2p_topic_at
     add     %r15, %rax
 .endm
 
+.macro SENDS_PARTIAL off
+    mov     %rdi, \off(%rsp)
+    mov     %rsi, (\off + 8)(%rsp)
+    mov     %r15, %rdi
+    lea     \off(%rsp), %rsi
+    lea     (\off + 16)(%rsp), %rdx
+    call    libp2p_sends_partial
+    mov     (\off + 16)(%rsp), %rax
+.endm
+
 /* Invert an existing topic's relative record offset.
  * 456 * 0x2e08fb824 = 32 modulo 2^37; extract product bits 5 through 36. */
 LOCAL_FUNCTION libp2p_topic_idx
@@ -1543,7 +1553,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     cmp     PD_PEER(%rbx), %rdi
     je      2f
     mov     PD_TOPIC(%rbx), %rsi
-    call    libp2p_sends_partial
+    SENDS_PARTIAL 32
     test    %rax, %rax
     jnz     2f
     movl    (%rbp,%r13,4), %edi

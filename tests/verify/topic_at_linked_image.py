@@ -95,16 +95,33 @@ CALLERS = {
 }
 
 
+SENDS_PARTIAL = "libp2p_sends_partial"
+SENDS_PARTIAL_FRAME = {
+    "x86_64": (40, 32, "4883ec28", 46,
+        "488b3c24 488b742408 4883c608 488d542420", "488b442420 48030424 488b4008"),
+    "arm64": (64, 48, "a9bc7bfd", 36,
+        "a94107e0 91002021 9100c3e2", "f9400be3 a94297e4 8b050063 f9400463"),
+    "riscv64": (48, 40, "7179", 24,
+        "6522 65c2 05a1 1030", "62a2 7322 929a 0082b283"),
+}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
+        if owner == SENDS_PARTIAL:
+            frame_size, result, prologue, offset, prefix, suffix = SENDS_PARTIAL_FRAME[isa]
+            if listing[positions[base]][1] == prologue:
+                expected[base + offset] = (owner, offset, frame_size, None, result, prefix, suffix)
+                continue
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for offset, frame in edges:
-            expected[base + offset] = (owner, offset, frame, extent, slot)
+            prefix, suffix = FRAMES[isa][frame]
+            expected[base + offset] = (owner, offset, extent, slot, slot + 8, prefix, suffix)
     calls = []
     for index, (address, _, operation) in enumerate(listing):
         branch = re.match(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)", operation)
@@ -112,14 +129,14 @@ def check_callers(runner, target, isa, leaf, nm, listing):
             continue
         if address not in expected:
             raise ValueError(f"{runner}: unexpected TopicAt call at {address:#x}")
-        owner, offset, frame, extent, slot = expected.pop(address)
-        prefix, suffix = (part.split() for part in FRAMES[isa][frame])
+        owner, offset, extent, slot, result, prefix, suffix = expected.pop(address)
+        prefix, suffix = prefix.split(), suffix.split()
         before = [row[1] for row in listing[index - len(prefix):index]]
         after = [row[1] for row in listing[index + 1:index + 1 + len(suffix)]]
         if before != prefix or after != suffix:
             raise ValueError(f"{runner}: {owner}+{offset} has different argument or result bytes")
         calls.append({"caller": owner, "offset": offset, "frame": extent, "index_slot": slot,
-                      "output_slot": slot + 8, "setup": before, "result": after})
+                      "output_slot": result, "setup": before, "result": after})
     if expected:
         raise ValueError(f"{runner}: missing TopicAt call edges {sorted(expected)}")
     return calls
