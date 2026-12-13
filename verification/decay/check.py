@@ -27,7 +27,8 @@ PARTIAL_PROVIDERS = (
     "DecayRISCV64Decode", "DecayRISCV64Numerics", "DecayRISCV64Expansion",
     "DecayRISCV64Retire", "DecayRISCV64Fetch", "DecayRISCV64Control",
     "DecayRISCV64Boundary", "DecayRISCV64Shift", "DecayRISCV64Scalar",
-    "DecayRISCV64Registers", "DecayRISCV64Refine", "DecayRISCV64Threshold", "RISCV64FFlags",
+    "DecayRISCV64Registers", "DecayRISCV64Refine", "DecayRISCV64Threshold",
+    "DecayRISCV64Tininess", "RISCV64FFlags",
 )
 EXPECTED_MODULES = (
     "Reference/Decay", "Models/DecayImage",

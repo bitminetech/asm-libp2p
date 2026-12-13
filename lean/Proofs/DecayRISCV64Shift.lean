@@ -231,23 +231,12 @@ theorem kept_value (high low : Word) (distance : Nat) :
   simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, BitVec.toNat_append]
   rw [← Nat.shiftLeft_add_eq_or_of_lt low.isLt, Nat.shiftLeft_eq]
 
-theorem guard_value (high low : Word) (distance : Nat)
-    (positive : 0 < distance) (bound : distance ≤ 128) :
-    (exactShift high low distance).guard =
-      decide (2^(distance - 1) ≤ (high ++ low).toNat % 2^distance) := by
+private theorem threshold_bit (whole distance : Nat) (positive : 0 < distance) :
+    whole.testBit (distance - 1) = decide (2^(distance - 1) ≤ whole % 2^distance) := by
   let half := 2^(distance - 1)
-  let whole := (high ++ low).toNat
-  have exponent : 127 - (128 - distance) = distance - 1 := by omega
   have quantum : 2^distance = half * 2 := by
     change 2^distance = 2^(distance - 1) * 2
     rw [← Nat.pow_succ, show (distance - 1).succ = distance by omega]
-  have notBefore : ¬ 127 < 128 - distance := by omega
-  change ((high ++ low) <<< (128 - distance)).getLsbD 127 =
-    decide (half ≤ whole % 2^distance)
-  rw [BitVec.getLsbD_shiftLeft, exponent]
-  simp only [notBefore, decide_false, Bool.not_false, Bool.and_true,
-    show 127 < 64 + 64 by decide, decide_true, Bool.true_and]
-  change (whole.testBit (distance - 1)) = _
   rw [Nat.testBit_eq_decide_div_mod_eq]
   change decide (whole / half % 2 = 1) = decide (half ≤ whole % 2^distance)
   rw [quantum, ← Nat.mod_mul_right_div_self]
@@ -261,6 +250,35 @@ theorem guard_value (high low : Word) (distance : Nat)
     simp
   have same : rem / half = 1 ↔ 1 ≤ rem / half := by omega
   simp only [same, enough]
+
+theorem guard_value (high low : Word) (distance : Nat)
+    (positive : 0 < distance) (bound : distance ≤ 128) :
+    (exactShift high low distance).guard =
+      decide (2^(distance - 1) ≤ (high ++ low).toNat % 2^distance) := by
+  have exponent : 127 - (128 - distance) = distance - 1 := by omega
+  have notBefore : ¬ 127 < 128 - distance := by omega
+  change ((high ++ low) <<< (128 - distance)).getLsbD 127 = _
+  rw [BitVec.getLsbD_shiftLeft, exponent]
+  simp only [notBefore, decide_false, Bool.not_false, Bool.and_true,
+    show 127 < 64 + 64 by decide, decide_true, Bool.true_and]
+  exact threshold_bit _ distance positive
+
+theorem next_value (high low : Word) (distance : Nat)
+    (positive : 0 < distance) (bound : distance ≤ 128) :
+    (exactShift high low distance).next =
+      if distance = 1 then false else
+        decide (2^(distance - 2) ≤ (high ++ low).toNat % 2^(distance - 1)) := by
+  change ((high ++ low) <<< (128 - distance)).getLsbD 126 = _
+  rw [BitVec.getLsbD_shiftLeft]
+  by_cases minimum : distance = 1
+  · subst distance
+    rfl
+  · have exponent : 126 - (128 - distance) = distance - 1 - 1 := by omega
+    have notBefore : ¬ 126 < 128 - distance := by omega
+    simp only [exponent, notBefore, decide_false, Bool.not_false, Bool.and_true,
+      show 126 < 64 + 64 by decide, decide_true, Bool.true_and, if_neg minimum]
+    have same : distance - 1 - 1 = distance - 2 := by omega
+    simpa only [same] using threshold_bit (high ++ low).toNat (distance - 1) (by omega)
 
 theorem sticky_value (high low : Word) (distance : Nat)
     (positive : 0 < distance) (bound : distance ≤ 128) :
