@@ -405,7 +405,7 @@ REGISTRATIONS = (
     ),
     (
         "BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4",
-        "7d2d9ba75cf221396c9370422e2a62223c9a95a9", "QReset",
+        "c8785bf8d2546a9b93043026c984429953282238", "QReset",
         ("tests/runner/behaviour-penalty-vectors.sh", "verification/behaviour-penalty/ExportImage.lean",
          "verification/behaviour-penalty/check.py", "verification/behaviour-penalty/check-linked.py",
          "verification/behaviour-penalty/vectors.c", "verification/riscv64-fflags/CheckBinding.lean",
@@ -473,6 +473,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, "7d2d9ba75cf221396c9370422e2a62223c9a95a9", revision, [relocated])
+        elif (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "9a5a4180f55627f80a164828c1ee2bd213fdbd25", revision, [relocated])
         elif has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
             relocated = {
                 "StreamAt": "tests/verify/stream_at_linked_image.py",
@@ -857,6 +860,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "BehaviourPenalty":
+            cold_check = "verification/behaviour-penalty/check.py"
+            unchanged(repo, "13fd7a10b1c2590acf1494354515e58fc06bd717", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
@@ -943,7 +950,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_reset:
+            if (repo / "lean/Reference/BehaviourPenalty.lean").is_file():
+                guard_pin = "66d3b2c2ad8ed813b2d3ff225d45e0a025d37d22"
+            elif has_reset:
                 guard_pin = qreset_guard_pin
             elif has_close:
                 guard_pin = qclose_guard_pin
