@@ -31,6 +31,13 @@ on:
       - fv/libp2p-quic-need-cumulative
       - fv/libp2p-quic-need-cumulative-expected
       - fv/quic-need-receipt/**
+      - fv/libp2p-gs-proposal
+      - fv/libp2p-gs-proposal-expected
+      - fv/libp2p-gs-proposal-cumulative
+      - fv/libp2p-gs-proposal-cumulative-expected
+      - fv/libp2p-gs-proposal-pb-base
+      - fv/libp2p-gs-proposal-pb-base-expected
+      - fv/gs-proposal-receipt/**
   pull_request:
   workflow_dispatch:
     inputs:
