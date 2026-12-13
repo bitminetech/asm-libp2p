@@ -1,14 +1,11 @@
 import Proofs.DecayRISCV64Fields
+import Proofs.DecayRISCV64Segments
 
 namespace Libp2p.Decay.RISCV64
 
 open LeanRV64D LeanRV64D.Functions
 
 private abbrev r : BitVec 5 → regidx := .Regidx
-
-private theorem ignorePath (offset : Nat) (tail : Option (List Nat × ScalarState)) :
-    (tail.map fun after => (offset :: after.1, after.2)).map Prod.snd = tail.map Prod.snd := by
-  cases tail <;> rfl
 
 @[local simp] private theorem read_after (s : ScalarState) (i j : BitVec 5) (value : Word) :
     (s.write (r i) value).read (r j) =
@@ -24,10 +21,11 @@ def normalized (s : ScalarState) (exp sig : BitVec 5) (rawExp : Word) : ScalarSt
 
 theorem normalize_right (s : ScalarState) (mask : s.read (r 7) = (2^52 : Word))
     (one : s.read (r 16) = 1) :
-    (runUntil sites 82 3 72 s).map Prod.snd = some (normalized s 15 6 (s.read (r 15))) := by
+    runUntil sites 82 3 72 s = some ((if s.read (r 15) = 0 then [72,74,76] else [72,78]),
+      normalized s 15 6 (s.read (r 15))) := by
   have found : sites.find? (fun atSite => atSite.offset == 72) = some sites1[10] := rfl
   have step : scalarStep sites1[10] s = some (.offset (if branchTaken .BNE (s.read (r 15)) 0 then 78 else 74), s) := rfl
-  rw [runUntil_step (by decide) found step, ignorePath]
+  rw [runUntil_step (by decide) found step]
   by_cases zero : s.read (r 15) = 0
   · let t := s.write (r 15) (registerResult .ADD 0 (s.read (r 16)))
     have m74 : sites.find? (fun atSite => atSite.offset == 74) = some sites1[11] := rfl
@@ -35,12 +33,12 @@ theorem normalize_right (s : ScalarState) (mask : s.read (r 7) = (2^52 : Word))
     have step74 : scalarStep sites1[11] s = some (.offset 76, t) := rfl
     have step76 : scalarStep sites1[12] t = some (.offset 82, t) := rfl
     have skipped : ¬ branchTaken .BNE (s.read (r 15)) 0 = true := by rw [zero]; decide
-    rw [if_neg skipped]
-    rw [runUntil_step (by decide) m74 step74, ignorePath, runUntil_step (by decide) m76 step76,
-      ignorePath, runUntil_done]
+    rw [if_neg skipped, if_pos zero]
+    rw [runUntil_step (by decide) m74 step74, runUntil_step (by decide) m76 step76,
+      runUntil_done]
     unfold normalized
     rw [if_pos zero]
-    change some (s.write (r 15) (0 + s.read (r 16))) = _
+    change some ([72,74,76], s.write (r 15) (0 + s.read (r 16))) = _
     rw [one]
     rfl
   · let t := s.write (r 6) (registerResult .OR (s.read (r 6)) (s.read (r 7)))
@@ -48,15 +46,17 @@ theorem normalize_right (s : ScalarState) (mask : s.read (r 7) = (2^52 : Word))
     have step78 : scalarStep sites1[13] s = some (.offset 82, t) := rfl
     have bit : branchTaken .BNE (s.read (r 15)) 0 = true := by
       exact bne_iff_ne.mpr zero
-    rw [if_pos bit, runUntil_step (by decide) m78 step78, ignorePath, runUntil_done]
-    simp only [Option.map_some, normalized, if_neg zero, t, registerResult, mask]
+    rw [if_pos bit, if_neg zero, runUntil_step (by decide) m78 step78, runUntil_done]
+    simp only [normalized, if_neg zero, t, registerResult, mask]
+    rfl
 
 theorem normalize_left (s : ScalarState) (mask : s.read (r 7) = (2^52 : Word))
     (one : s.read (r 16) = 1) :
-    (runUntil sites 72 3 62 s).map Prod.snd = some (normalized s 14 5 (s.read (r 14))) := by
+    runUntil sites 72 3 62 s = some ((if s.read (r 14) = 0 then [62,64,66] else [62,68]),
+      normalized s 14 5 (s.read (r 14))) := by
   have found : sites.find? (fun atSite => atSite.offset == 62) = some sites1[6] := rfl
   have step : scalarStep sites1[6] s = some (.offset (if branchTaken .BNE (s.read (r 14)) 0 then 68 else 64), s) := rfl
-  rw [runUntil_step (by decide) found step, ignorePath]
+  rw [runUntil_step (by decide) found step]
   by_cases zero : s.read (r 14) = 0
   · let t := s.write (r 14) (registerResult .ADD 0 (s.read (r 16)))
     have m74 : sites.find? (fun atSite => atSite.offset == 64) = some sites1[7] := rfl
@@ -64,12 +64,12 @@ theorem normalize_left (s : ScalarState) (mask : s.read (r 7) = (2^52 : Word))
     have step74 : scalarStep sites1[7] s = some (.offset 66, t) := rfl
     have step76 : scalarStep sites1[8] t = some (.offset 72, t) := rfl
     have skipped : ¬ branchTaken .BNE (s.read (r 14)) 0 = true := by rw [zero]; decide
-    rw [if_neg skipped]
-    rw [runUntil_step (by decide) m74 step74, ignorePath, runUntil_step (by decide) m76 step76,
-      ignorePath, runUntil_done]
+    rw [if_neg skipped, if_pos zero]
+    rw [runUntil_step (by decide) m74 step74, runUntil_step (by decide) m76 step76,
+      runUntil_done]
     unfold normalized
     rw [if_pos zero]
-    change some (s.write (r 14) (0 + s.read (r 16))) = _
+    change some ([62,64,66], s.write (r 14) (0 + s.read (r 16))) = _
     rw [one]
     rfl
   · let t := s.write (r 5) (registerResult .OR (s.read (r 5)) (s.read (r 7)))
@@ -77,8 +77,9 @@ theorem normalize_left (s : ScalarState) (mask : s.read (r 7) = (2^52 : Word))
     have step78 : scalarStep sites1[9] s = some (.offset 72, t) := rfl
     have bit : branchTaken .BNE (s.read (r 14)) 0 = true := by
       exact bne_iff_ne.mpr zero
-    rw [if_pos bit, runUntil_step (by decide) m78 step78, ignorePath, runUntil_done]
-    simp only [Option.map_some, normalized, if_neg zero, t, registerResult, mask]
+    rw [if_pos bit, if_neg zero, runUntil_step (by decide) m78 step78, runUntil_done]
+    simp only [normalized, if_neg zero, t, registerResult, mask]
+    rfl
 
 private theorem bit52_disjoint (x : Word) (bounded : x.toNat < 2^52) :
     (x ||| (2^52 : Word)).toNat = x.toNat + 2^52 := by
@@ -157,5 +158,89 @@ theorem coefficient_linked (s : ScalarState) (a b : Word)
     congr 1
     unfold power
     omega
+
+private theorem finite_prepare (s : ScalarState)
+    (first : s.read (r 14) ≠ s.read (r 16)) (second : s.read (r 15) ≠ s.read (r 16)) :
+    let t := (s.write (r 16) 1).write (r 7) (2^52 : Word)
+    runUntil sites 62 4 48 s = some ([48,52,56,58], t) := by
+  let mid := s.write (r 16) 1
+  let t := mid.write (r 7) (2^52 : Word)
+  have f48 : sites.find? (fun x => x.offset == 48) = some sites1[2] := rfl
+  have f52 : sites.find? (fun x => x.offset == 52) = some sites1[3] := rfl
+  have f56 : sites.find? (fun x => x.offset == 56) = some sites1[4] := rfl
+  have f58 : sites.find? (fun x => x.offset == 58) = some sites1[5] := rfl
+  have a48 : scalarStep sites1[2] s =
+      some (.offset (if s.read (r 14) == s.read (r 16) then 454 else 52), s) := rfl
+  have a52 : scalarStep sites1[3] s =
+      some (.offset (if s.read (r 15) == s.read (r 16) then 454 else 56), s) := rfl
+  have a56 : scalarStep sites1[4] s = some (.offset 58, mid) := rfl
+  have a58 : scalarStep sites1[5] mid = some (.offset 62, t) := by
+    change some (StepTarget.offset 62, mid.write (r 7) (shiftResult .SLLI 1 52)) = _
+    have mask : shiftResult .SLLI 1 52 = (2^52 : Word) := by decide +kernel
+    rw [mask]
+  dsimp only
+  rw [runUntil_step (by decide) f48 a48, if_neg (fun h => first (beq_iff_eq.mp h)),
+    runUntil_step (by decide) f52 a52, if_neg (fun h => second (beq_iff_eq.mp h)),
+    runUntil_step (by decide) f56 a56, runUntil_step (by decide) f58 a58, runUntil_done]
+  rfl
+
+private theorem normalized_other (s : ScalarState) (e f target : BitVec 5) (exp : Word)
+    (left : e ≠ target) (right : f ≠ target) :
+    (normalized s e f exp).read (r target) = s.read (r target) := by
+  unfold normalized
+  split <;> by_cases z : target = 0#5
+  · rw [read_after, if_pos z, z]
+    rfl
+  · rw [read_after, if_neg z, if_neg left]
+  · rw [read_after, if_pos z, z]
+    rfl
+  · rw [read_after, if_neg z, if_neg right]
+
+set_option maxRecDepth 4096 in
+theorem finite_normalize_linked (s : ScalarState) (a b : Word)
+    (ea : (s.read (r 14)).toNat = exponent a) (eb : (s.read (r 15)).toNat = exponent b)
+    (fa : (s.read (r 5)).toNat = fraction a) (fb : (s.read (r 6)).toNat = fraction b)
+    (full : s.read (r 16) = 2047) (finiteA : exponent a ≠ 2047) (finiteB : exponent b ≠ 2047) :
+    ∃ fuel path t, runUntil sites 82 fuel 48 s = some (path, t) ∧ 546 ∉ path ∧
+      (t.read (r 14)).toNat = max 1 (exponent a) ∧ (t.read (r 15)).toNat = max 1 (exponent b) ∧
+      (t.read (r 5)).toNat = significand a ∧ (t.read (r 6)).toNat = significand b ∧
+      t.read (r 13) = s.read (r 13) ∧ t.read (r 12) = s.read (r 12) ∧ t.read (r 17) = s.read (r 17) := by
+  have notFullA : s.read (r 14) ≠ s.read (r 16) := by
+    intro eq
+    exact finiteA (ea.symm.trans ((congrArg BitVec.toNat (eq.trans full))))
+  have notFullB : s.read (r 15) ≠ s.read (r 16) := by
+    intro eq
+    exact finiteB (eb.symm.trans ((congrArg BitVec.toNat (eq.trans full))))
+  let initialized := (s.write (r 16) 1).write (r 7) (2^52 : Word)
+  let left := normalized initialized 14 5 (initialized.read (r 14))
+  let right := normalized left 15 6 (left.read (r 15))
+  let leftPath := if initialized.read (r 14) = 0 then [62,64,66] else [62,68]
+  let rightPath := if left.read (r 15) = 0 then [72,74,76] else [72,78]
+  have prep := finite_prepare s notFullA notFullB
+  have stepLeft : runUntil sites 72 3 62 initialized = some (leftPath, left) := normalize_left initialized rfl rfl
+  have checkMask : left.read (r 7) = (2^52 : Word) := normalized_other _ _ _ _ _ (by decide) (by decide)
+  have checkOne : left.read (r 16) = 1 := normalized_other _ _ _ _ _ (by decide) (by decide)
+  have stepRight : runUntil sites 82 3 72 left = some (rightPath, right) := normalize_right left checkMask checkOne
+  have leftExp : left.read (r 15) = s.read (r 15) := normalized_other _ _ _ _ _ (by decide) (by decide)
+  have leftSig : left.read (r 6) = s.read (r 6) := normalized_other _ _ _ _ _ (by decide) (by decide)
+  obtain ⟨expA, sigA⟩ := normalized_values initialized a 14 5 (by decide) (by decide) (by decide) ea fa
+  obtain ⟨expB, sigB⟩ := normalized_values left b 15 6 (by decide) (by decide) (by decide)
+    ((congrArg BitVec.toNat leftExp).trans eb) ((congrArg BitVec.toNat leftSig).trans fb)
+  refine ⟨([48,52,56,58] : List Nat).length + (leftPath.length + 3),
+    [48,52,56,58] ++ leftPath ++ rightPath, right, ?_, ?_, ?_, expB, ?_, sigB, ?_, ?_, ?_⟩
+  · have safeLeft : 82 ∉ leftPath := by unfold leftPath; split <;> decide
+    have safePrep : 82 ∉ ([48,52,56,58] : List Nat) := by decide
+    rw [runUntil_continue prep safePrep, runUntil_continue stepLeft safeLeft, stepRight]
+    simp only [Option.map_some, List.append_assoc]
+  · unfold leftPath rightPath
+    split <;> split <;> decide
+  · exact (congrArg BitVec.toNat (normalized_other _ _ _ _ _ (by decide) (by decide))).trans expA
+  · exact (congrArg BitVec.toNat (normalized_other _ _ _ _ _ (by decide) (by decide))).trans sigA
+  · exact (normalized_other _ _ _ _ _ (by decide) (by decide)).trans
+      (normalized_other _ _ _ _ _ (by decide) (by decide))
+  · exact (normalized_other _ _ _ _ _ (by decide) (by decide)).trans
+      (normalized_other _ _ _ _ _ (by decide) (by decide))
+  · exact (normalized_other _ _ _ _ _ (by decide) (by decide)).trans
+      (normalized_other _ _ _ _ _ (by decide) (by decide))
 
 end Libp2p.Decay.RISCV64

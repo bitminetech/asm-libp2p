@@ -8,7 +8,7 @@ open LeanRV64D LeanRV64D.Functions
 
 private abbrev r : BitVec 5 → regidx := .Regidx
 
-private def signWord (negative : Bool) : Word :=
+def signWord (negative : Bool) : Word :=
   if negative then BitVec.ofNat 64 (2^63) else 0
 
 
