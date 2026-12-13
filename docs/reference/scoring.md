@@ -183,19 +183,20 @@ Adds to the behaviour penalty counter of a peer.
 ### Signature
 
 ```
-libp2p_behaviour_penalty(peer, count)
+libp2p_behaviour_penalty(counter, count)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | state | [`Peer`](connections.md#type-peer) slot |
-| `count` | input | u64 |
+| `counter` | state | Pointer to the 8-byte aligned binary64 P7 field in a [`Peer`](connections.md#type-peer) slot |
+| `count` | input | Pointer to an 8-byte aligned u64 count |
 
 ### Function does
 
-- Adds `count` to P7.
+- Converts the unsigned count to binary64, adds it to P7, writes the rounded sum back to the field, and returns status 0.
+- Both operations use round-to-nearest, ties-to-even and gradual underflow under the default masked floating-point environment. Accrued exception flags remain set.
 
 ### Function never
 
@@ -210,7 +211,7 @@ libp2p_behaviour_penalty(peer, count)
 - Role: L0.
 - Symbol: `libp2p_behaviour_penalty`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `peer`, `count`.
+- Argument order: `counter`, `count`.
 
 ## Function `libp2p_score_invalid`
 

@@ -117,7 +117,8 @@ LOCAL_FUNCTION libp2p_heartbeat
     movq    $NONE, PR_PEER(%rbx)
     PEER_AT 32
     mov     %rax, %rdi
-    mov     $1, %esi
+    add     $P_BEHAVIOUR, %rdi
+    lea     .Llibp2p_penalty_one(%rip), %rsi
     call    libp2p_behaviour_penalty
 31: add     $PR_SIZE, %rbx
     dec     %rbp
