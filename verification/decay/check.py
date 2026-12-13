@@ -42,7 +42,7 @@ EXPECTED_MODULES = (
 BASELINE = (
     "Proofs.Baseline", "Proofs.VarintLengthARM64Concurrency",
     "Proofs.VarintLengthX86_64Concurrency", "Proofs.VarintLengthRISCV64Concurrency",
-    "Proofs.VarintLengthRISCV64Output", "+X86.Effects",
+    "Proofs.VarintLengthRISCV64Output", "+Models.YamuxHeaderRISCV64", "+X86.Effects",
 )
 PRIOR_EXPECTED = "6beeee128fc2d3e7e0fdd14a45bbda040d04e0fc"
 PRIOR_CANDIDATE = "56cd861ab39b10cdc59d11b74e8d1f191367bdb4"
