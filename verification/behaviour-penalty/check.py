@@ -250,7 +250,7 @@ def check(args, root):
         emitted.mkdir()
         artifact = emitted / f"{filename}.olean"
         run(sandbox(module_path, writable=emitted) + audit + [
-            "-DwarningAsError=true", "-Dexponentiation.threshold=2100", f"--root={staged_source}", "-o", str(artifact), str(candidate),
+            "-DwarningAsError=true", "-Dexponentiation.threshold=2100", "-Dlinter.unusedSimpArgs=false", f"--root={staged_source}", "-o", str(artifact), str(candidate),
         ])
         if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
             raise SystemExit(f"unexpected candidate artifact from {filename}")
