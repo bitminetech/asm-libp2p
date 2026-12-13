@@ -105,6 +105,7 @@ def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("GsProposal", "d001e8c6d4e54f365e8eec565eed5ad7ad89907c", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
         ("QuicNeed", "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", "217f17e8f30d46760ffb938a76169469e33504d2"),
         ("BehaviourPenalty", "c8785bf8d2546a9b93043026c984429953282238", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("Decay", "54752db9c340a5c568bfd1603392da3aca12fb66", "01c54341411abdaff018044a370b0c414ec9ac08"),
