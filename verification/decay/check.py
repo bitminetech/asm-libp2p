@@ -31,6 +31,7 @@ PARTIAL_PROVIDERS = (
     "DecayRISCV64Tininess", "DecayRISCV64Schedule", "DecayRISCV64Invariants",
     "DecayRISCV64Tail", "DecayRISCV64Loads", "DecayRISCV64Middle", "DecayRISCV64Call",
     "DecayRISCV64Fields", "DecayRISCV64Normalize", "DecayRISCV64Segments", "DecayRISCV64Scan",
+    "DecayRISCV64Quantum",
     "RISCV64FFlags",
 )
 EXPECTED_MODULES = (
