@@ -670,7 +670,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     b.hs    7f
     ldr     w0, [x24, x23, lsl #2]
     mov     x1, x19
-    bl      libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 128
     cbz     x0, 61f
     ldr     w9, [x24, x23, lsl #2]          /* partial gossip: to the front of the list */
     str     w9, [x24, x26, lsl #2]

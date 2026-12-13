@@ -88,14 +88,18 @@ END_FUNCTION libp2p_topic_at
     add     %r15, %rax
 .endm
 
-.macro SENDS_PARTIAL off
+.macro PARTIAL_PREDICATE callee, off
     mov     %rdi, \off(%rsp)
     mov     %rsi, (\off + 8)(%rsp)
     mov     %r15, %rdi
     lea     \off(%rsp), %rsi
     lea     (\off + 16)(%rsp), %rdx
-    call    libp2p_sends_partial
+    call    \callee
     mov     (\off + 16)(%rsp), %rax
+.endm
+
+.macro SENDS_PARTIAL off
+    PARTIAL_PREDICATE libp2p_sends_partial, \off
 .endm
 
 /* Invert an existing topic's relative record offset.

@@ -65,23 +65,34 @@ SENDS_PARTIAL_EDGE = {
 PEERS_LATER_EDGE = {"x86_64": (959, 1002), "arm64": (728, 752), "riscv64": (524, 536)}
 
 
+WANTS_PARTIAL = "libp2p_wants_partial"
+WANTS_READ = {
+    "x86_64": (68, "488b4c2418 83e101 4821c8"),
+    "arm64": (44, "a94297e4 8b050063 f9400463 d3430c63 8a040063"),
+    "riscv64": (42, "7302 00137313 0062f2b3"),
+}
+WANTS_PEERS_EDGE = {"x86_64": 1045, "arm64": 776, "riscv64": 548}
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     sends = linked_address(runner, target, 1, nm, SENDS_PARTIAL)
     frame_size, output, site, marker, prefix, suffix, read_offset, read_encoding = SENDS_PARTIAL_EDGE[isa]
     moved = listing[indices[sends]][1] == marker
+    wants = linked_address(runner, target, 1, nm, WANTS_PARTIAL)
+    wants_moved = listing[indices[wants]][1] == marker
     for symbol, frame, slot, offset, prologue, setup, continuation in CALLS[isa]:
         caller = linked_address(runner, target, 1, nm, symbol)
-        if symbol == SENDS_PARTIAL and moved:
-            start = indices[caller + read_offset]
-            reading = read_encoding.split()
+        if (symbol == SENDS_PARTIAL and moved) or (symbol == WANTS_PARTIAL and wants_moved):
+            read_site, read_bytes = WANTS_READ[isa] if symbol == WANTS_PARTIAL else (read_offset, read_encoding)
+            start = indices[caller + read_site]
+            reading = read_bytes.split()
             if [row[1] for row in listing[start:start + len(reading)]] != reading:
                 raise ValueError(f"{runner}: changed {symbol} support-bit consumption")
             expected[caller + site] = (symbol, frame_size, None, output, site, prefix.split(), suffix.split())
             continue
         if symbol == "libp2p_on_partial_peers" and moved and offset == PEERS_LATER_EDGE[isa][0]:
-            offset = PEERS_LATER_EDGE[isa][1]
+            offset = WANTS_PEERS_EDGE[isa] if wants_moved else PEERS_LATER_EDGE[isa][1]
         entry = indices[caller] + (6 if isa == "x86_64" else 0)
         needed = 24
         if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:

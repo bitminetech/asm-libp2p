@@ -136,19 +136,35 @@ SEND_PARTIAL_RELOCATION = {
 }
 
 
+WANTS_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
+WANTS_PARTIAL_RELOCATION = {
+    "x86_64": (28, 28, 43, 28, 28),
+    "arm64": (24, 24, 24, 24, 24),
+    "riscv64": (12, 12, 12, 12, 12),
+}
+WANTS_PARTIAL_CALLS = (
+    ("libp2p_on_publish", 0), ("libp2p_on_validation", 0), ("libp2p_on_partial_peers", 0),
+    ("libp2p_emit_gossip", 0), ("libp2p_emit_gossip", 1),
+)
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     sends = linked_address(runner, target, 1, nm, "libp2p_sends_partial")
     relocated = listing[positions[sends]][1] == SEND_PARTIAL_ALLOCATIONS[isa]
+    wants = linked_address(runner, target, 1, nm, "libp2p_wants_partial")
+    wants_moved = listing[positions[wants]][1] == WANTS_PARTIAL_ALLOCATIONS[isa]
+    moves = dict(zip(WANTS_PARTIAL_CALLS, WANTS_PARTIAL_RELOCATION[isa], strict=True))
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
-        for offset, frame in edges:
+        for index, (offset, frame) in enumerate(edges):
             if relocated:
                 offset += SEND_PARTIAL_RELOCATION[isa].get(owner, 0)
+            if wants_moved:
+                offset += moves.get((owner, index), 0)
             expected[base + offset] = (owner, offset, frame, extent, slot)
     calls = []
     for index, (address, _, operation) in enumerate(listing):

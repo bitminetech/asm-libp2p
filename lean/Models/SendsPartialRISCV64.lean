@@ -13,8 +13,8 @@ open Handle.RISCV64 (Encoding Site Machine)
 private abbrev r : BitVec 5 → regidx := .Regidx
 private abbrev c : BitVec 3 → cregidx := .Cregidx
 
-def flagsEntry (base : Address) : Address := base - 224
-def topicEntry (base : Address) : Address := base - 16416
+def flagsEntry (base : Address) : Address := base - 176
+def topicEntry (base : Address) : Address := base - 16384
 def flagsResume (base : Address) : Address := base + 16
 def topicResume (base : Address) : Address := base + 28
 
@@ -25,12 +25,12 @@ def sites : List Site :=
    ⟨6, .compressed 0xe82e, .C_SDSP (2, r 11), .STORE (16, r 11, r 2, 8)⟩,
    ⟨8, .compressed 0xec32, .C_SDSP (3, r 12), .STORE (24, r 12, r 2, 8)⟩,
    ⟨10, .compressed 0x1010, .C_ADDI4SPN (c 4, 8), .ITYPE (32, r 2, r 12, .ADDI)⟩,
-   ⟨12, .base 0xf15ff0ef, .JAL (-236, r 1), .JAL (-236, r 1)⟩,
+   ⟨12, .base 0xf45ff0ef, .JAL (-188, r 1), .JAL (-188, r 1)⟩,
    ⟨16, .compressed 0x6522, .C_LDSP (1, r 10), .LOAD (8, r 2, r 10, false, 8)⟩,
    ⟨18, .compressed 0x65c2, .C_LDSP (2, r 11), .LOAD (16, r 2, r 11, false, 8)⟩,
    ⟨20, .compressed 0x05a1, .C_ADDI (8, r 11), .ITYPE (8, r 11, r 11, .ADDI)⟩,
    ⟨22, .compressed 0x1030, .C_ADDI4SPN (c 4, 10), .ITYPE (40, r 2, r 12, .ADDI)⟩,
-   ⟨24, .base 0xfc9fb0ef, .JAL (-16440, r 1), .JAL (-16440, r 1)⟩,
+   ⟨24, .base 0xfe9fb0ef, .JAL (-16408, r 1), .JAL (-16408, r 1)⟩,
    ⟨28, .compressed 0x62a2, .C_LDSP (1, r 5), .LOAD (8, r 2, r 5, false, 8)⟩,
    ⟨30, .compressed 0x7322, .C_LDSP (5, r 6), .LOAD (40, r 2, r 6, false, 8)⟩,
    ⟨32, .compressed 0x929a, .C_ADD (r 5, r 6), .RTYPE (r 6, r 5, r 5, .ADD)⟩,
@@ -62,13 +62,13 @@ def sitePC (base : Address) (i : Fin 27) : Address :=
 def sequential (base : Address) (i : Fin 27) : Address :=
   sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
 
-theorem flags_target (base : Address) : sitePC base 6 + (-236#64) = flagsEntry base := by
-  change base + 12#64 + (-236#64) = base - 224#64
+theorem flags_target (base : Address) : sitePC base 6 + (-188#64) = flagsEntry base := by
+  change base + 12#64 + (-188#64) = base - 176#64
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 
-theorem topic_target (base : Address) : sitePC base 11 + (-16440#64) = topicEntry base := by
-  change base + 24#64 + (-16440#64) = base - 16416#64
+theorem topic_target (base : Address) : sitePC base 11 + (-16408#64) = topicEntry base := by
+  change base + 24#64 + (-16408#64) = base - 16384#64
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 

@@ -89,14 +89,18 @@ END_FUNCTION libp2p_topic_at
     add     a0, s9, a0
 .endm
 
-.macro SENDS_PARTIAL off
+.macro PARTIAL_PREDICATE callee, off
     sd      a0, \off(sp)
     sd      a1, (\off + 8)(sp)
     mv      a0, s9
     addi    a1, sp, \off
     addi    a2, sp, (\off + 16)
-    call    libp2p_sends_partial
+    call    \callee
     ld      a0, (\off + 16)(sp)
+.endm
+
+.macro SENDS_PARTIAL off
+    PARTIAL_PREDICATE libp2p_sends_partial, \off
 .endm
 
 /* Invert an existing topic's relative record offset.

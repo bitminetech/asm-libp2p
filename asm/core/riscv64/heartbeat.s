@@ -694,7 +694,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     add     t0, s6, t0
     lwu     a0, 0(t0)
     mv      a1, s1
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, (FL + 32)
     beqz    a0, 61f
     slli    t0, s5, 2                       # partial gossip: to the front of the list
     add     t0, s6, t0

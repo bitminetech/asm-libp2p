@@ -50,15 +50,29 @@ CALLERS = {
 }
 
 
+WANTS_PARTIAL = "libp2p_wants_partial"
+WANTS_PROLOGUE = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
+RELOCATED_NESTED = {
+    "x86_64": {"flags": (23, 28, -208), "topic": (46, 51, -23008)},
+    "arm64": {"flags": (20, 24, -192), "topic": (36, 40, -21920)},
+    "riscv64": {"flags": (12, 16, -176), "topic": (24, 28, -16384)},
+}
+RELOCATED_PEERS = {"x86_64": 365, "arm64": 304, "riscv64": 224}
+
+
 def check_callers(runner, target, isa, body, size, listing, nm):
     indices = {addr: idx for idx, (addr, _, _) in enumerate(listing)}
     expected = {}
     checked = []
+    wants = linked_address(runner, target, 1, nm, WANTS_PARTIAL)
+    wants_moved = listing[indices[wants]][1] == WANTS_PROLOGUE[isa]
     for name, (offset, slot, frame_size, frame, prefix, suffix) in CALLERS[isa].items():
         start = linked_address(runner, target, 1, nm, name)
         prologue = indices[start] + (6 if isa == "x86_64" else 0)
         if listing[prologue][1] != frame or slot % 8 or slot + 24 > frame_size:
             raise ValueError(f"{runner}: wrong frame for {name}")
+        if name == "libp2p_on_partial_peers" and wants_moved:
+            offset = RELOCATED_PEERS[isa]
         call = indices[start + offset]
         before, after = prefix.split(), suffix.split()
         if ([row[1] for row in listing[call-len(before):call]] != before or
@@ -98,7 +112,7 @@ def vector_address(path, platform, nm, name):
     return int(addresses[0], 16)
 
 
-def check_nested(path, isa, addresses, image, objdump):
+def check_nested(path, isa, addresses, image, objdump, nested):
     body = addresses["body"]
     for name, address in addresses.items():
         expected = bytes(image[name])
@@ -112,7 +126,7 @@ def check_nested(path, isa, addresses, image, objdump):
               if (match := CALL.match(op))]
     expected = []
     links = {}
-    for callee, (offset, resume, delta) in NESTED[isa].items():
+    for callee, (offset, resume, delta) in nested.items():
         address = addresses[callee]
         if address != body + delta or sites.get(body + offset, 0) != resume - offset or body + resume not in sites:
             raise ValueError(f"{path}: wrong call or continuation of {SYMBOLS[callee]}")
@@ -141,8 +155,11 @@ def main():
     image = models[isa]
     addresses = {name: linked_address(runner, args.target, len(image[name]), args.nm, symbol)
                  for name, symbol in SYMBOLS.items()}
-    links = check_nested(runner, isa, addresses, image, args.objdump)
     listing = disassembly(runner, args.objdump, isa)
+    wants = linked_address(runner, args.target, 1, args.nm, WANTS_PARTIAL)
+    allocation = next(code for address, code, _ in listing if address == wants)
+    nested = (RELOCATED_NESTED if allocation == WANTS_PROLOGUE[isa] else NESTED)[isa]
+    links = check_nested(runner, isa, addresses, image, args.objdump, nested)
     callers = check_callers(runner, args.target, isa, addresses["body"], len(image["body"]), listing, args.nm)
     peer_checker = runpy.run_path(str(ROOT / "tests/verify/peer_at_linked_image.py"))
     topic_checker = runpy.run_path(str(ROOT / "tests/verify/topic_at_linked_image.py"))
@@ -158,7 +175,7 @@ def main():
     vector = args.vectors_runner
     vector_addresses = {name: vector_address(vector, system, args.nm, symbol)
                         for name, symbol in SYMBOLS.items()}
-    check_nested(vector, isa, vector_addresses, image, args.objdump)
+    check_nested(vector, isa, vector_addresses, image, args.objdump, nested)
     entry_name = "_test_sends_partial" if system == "macos" else "test_sends_partial"
     entry = vector_address(vector, system, args.nm, entry_name)
     rows = disassembly(vector, args.objdump, isa, f"--start-address={entry:#x}",

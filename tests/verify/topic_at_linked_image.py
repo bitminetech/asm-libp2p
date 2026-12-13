@@ -111,7 +111,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
-        if owner == SENDS_PARTIAL:
+        if owner in (SENDS_PARTIAL, "libp2p_wants_partial"):
             frame_size, result, prologue, offset, prefix, suffix = SENDS_PARTIAL_FRAME[isa]
             if listing[positions[base]][1] == prologue:
                 expected[base + offset] = (owner, offset, frame_size, None, result, prefix, suffix)
