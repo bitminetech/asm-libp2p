@@ -84,7 +84,7 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
     return [f":(exclude){path}" for path in providers]
 
 
-P7_PARTIAL_RELOCATION = "80bc1163ca7516df780436cd9721a38ee42eb022"
+P7_PARTIAL_RELOCATION = "3e2de42e9a89ef9eeccdc8eaada7d9d1b9ee80bf"
 
 
 def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
