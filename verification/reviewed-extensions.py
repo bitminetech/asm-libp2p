@@ -511,7 +511,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         relocated = None
         if has_wants_partial and leaf in ("Handle", "ByteComparison"):
             relocated = "tests/verify/handle_linked_image.py"
-            unchanged(repo, "335bcaddd340b674684a6d24d2da5d34fe6867dc", revision, [relocated])
+            unchanged(repo, "564890d32a25e3d567786a4f441eea1555027e8a", revision, [relocated])
         elif has_p7 and leaf in ("PeerAt", "TopicAt"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
@@ -520,7 +520,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
         elif has_p7 and leaf in ("Zero", "ByteEquality"):
             relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
-            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [relocated])
+            unchanged(repo, "5b63f5bf4a26c8ed1b18680b609602784e7adc81" if (repo / "lean/Reference/GsProposal.lean").is_file()
+                      else "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [relocated])
         elif has_p7 and leaf in ("SendsPartial", "WantsPartial"):
             relocated = ("verification/sends-partial/check-linked.py" if leaf == "SendsPartial"
                          else "verification/wants-partial/check-linked.py")
