@@ -277,23 +277,28 @@ END_FUNCTION libp2p_ns_dh
 /* ---------------------------------------------------------------- Handshake */
 
 /*
- * libp2p_noise_out(conn, n) -> the place for n more bytes in the output buffer
- * of the connection, with C_OUT_LEN already moved past them; 0 when they
- * do not fit. A leaf.
+ * libp2p_noise_out(conn, requested, offset): reserve bytes in C_OUT.
+ * requested and offset are aligned u64 buffers. Returns status; the
+ * successful offset is relative to C_OUT. Shortage leaves state and
+ * output unchanged. The connection's used length is at most C_OUT_CAP.
  */
 LOCAL_FUNCTION libp2p_noise_out
     UNWIND_END_PROLOGUE
-    mov     C_OUT_LEN(%rdi), %rdx
-    lea     (%rdx,%rsi), %rcx
-    cmp     $C_OUT_CAP, %rcx
+    mov     C_OUT_LEN(%rdi), %r8
+    mov     (%rsi), %rcx
+    mov     $C_OUT_CAP, %eax
+    sub     %r8, %rax
+    cmp     %rax, %rcx
     ja      8f
+    add     %r8, %rcx
     mov     %rcx, C_OUT_LEN(%rdi)
     testq   $CF_TRANSPORT, C_FLAGS(%rdi)
     jnz     1f
-    mov     %rcx, C_OUT_RAW(%rdi)           /* before the transport keys, bytes go out as they are */
-1:  lea     C_OUT(%rdi,%rdx), %rax
+    mov     %rcx, C_OUT_RAW(%rdi)
+1:  mov     %r8, (%rdx)
+    xor     %eax, %eax
     ret
-8:  xor     %eax, %eax
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
     ret
 END_FUNCTION libp2p_noise_out
 
@@ -331,8 +336,14 @@ LOCAL_FUNCTION libp2p_noise_begin
     jz      9f
     mov     %rbx, %rdi                      /* -> e */
     mov     $34, %esi
+    mov     %rsi, 40(%rsp)
+    lea     40(%rsp), %rsi
+    lea     (40 + 8)(%rsp), %rdx
     call    libp2p_noise_out
-    mov     %rax, %rbp
+    test    %rax, %rax
+    jnz     9f
+    mov     (40 + 8)(%rsp), %rax
+    lea     C_OUT(%rbx,%rax), %rbp
     movb    $0, (%rbp)
     movb    $32, 1(%rbp)
     lea     2(%rbp), %rdi
@@ -516,9 +527,14 @@ LOCAL_FUNCTION libp2p_noise_message
     mov     ST_PAYLOAD_LEN(%r15), %r13
     lea     (2 + 32 + 48 + 16)(%r13), %rsi
     mov     %rbx, %rdi
+    mov     %rsi, 40(%rsp)
+    lea     40(%rsp), %rsi
+    lea     (40 + 8)(%rsp), %rdx
     call    libp2p_noise_out
     test    %rax, %rax
-    jz      80f
+    jnz     80f
+    mov     (40 + 8)(%rsp), %rax
+    lea     C_OUT(%rbx,%rax), %rax
     mov     %rax, X23(%rsp)
     lea     (32 + 48 + 16)(%r13), %rcx
     mov     %rcx, %rdx
@@ -658,9 +674,14 @@ LOCAL_FUNCTION libp2p_noise_message
 31: mov     ST_PAYLOAD_LEN(%r15), %r13
     lea     (2 + 48 + 16)(%r13), %rsi
     mov     %rbx, %rdi
+    mov     %rsi, 40(%rsp)
+    lea     40(%rsp), %rsi
+    lea     (40 + 8)(%rsp), %rdx
     call    libp2p_noise_out
     test    %rax, %rax
-    jz      80f
+    jnz     80f
+    mov     (40 + 8)(%rsp), %rax
+    lea     C_OUT(%rbx,%rax), %rax
     mov     %rax, X23(%rsp)
     lea     (48 + 16)(%r13), %rcx
     mov     %rcx, %rdx

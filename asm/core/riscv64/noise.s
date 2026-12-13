@@ -301,25 +301,28 @@ END_FUNCTION libp2p_ns_dh
 /* ---------------------------------------------------------------- Handshake */
 
 /*
- * libp2p_noise_out(conn, n) -> the place for n more bytes in the output buffer
- * of the connection, with C_OUT_LEN already moved past them; 0 when they
- * do not fit. A leaf.
+ * libp2p_noise_out(conn, requested, offset): reserve bytes in C_OUT.
+ * requested and offset are aligned u64 buffers. Returns status; the
+ * successful offset is relative to C_OUT. Shortage leaves state and
+ * output unchanged. The connection's used length is at most C_OUT_CAP.
  */
 LOCAL_FUNCTION libp2p_noise_out
     UNWIND_END_PROLOGUE
-    ld      a2, C_OUT_LEN(a0)
-    add     a3, a2, a1
-    li      a4, C_OUT_CAP
-    bltu    a4, a3, 8f
-    sd      a3, C_OUT_LEN(a0)
-    ld      a4, C_FLAGS(a0)
-    andi    a4, a4, CF_TRANSPORT
-    bnez    a4, 1f
-    sd      a3, C_OUT_RAW(a0)               # before the transport keys, bytes go out as they are
-1:  addi    a0, a0, C_OUT
-    add     a0, a0, a2
+    ld      a3, C_OUT_LEN(a0)
+    ld      a4, 0(a1)
+    li      a5, C_OUT_CAP
+    sub     a5, a5, a3
+    bltu    a5, a4, 8f
+    add     a4, a3, a4
+    sd      a4, C_OUT_LEN(a0)
+    ld      a5, C_FLAGS(a0)
+    andi    a5, a5, CF_TRANSPORT
+    bnez    a5, 1f
+    sd      a4, C_OUT_RAW(a0)
+1:  sd      a3, 0(a2)
+    li      a0, 0
     ret
-8:  li      a0, 0
+8:  li      a0, LIBP2P_BUFFER_TOO_SMALL
     ret
 END_FUNCTION libp2p_noise_out
 
@@ -358,8 +361,14 @@ LOCAL_FUNCTION libp2p_noise_begin
     beqz    t0, 9f
     mv      a0, s1                          # -> e
     li      a1, 34
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_noise_out
-    mv      s2, a0
+    bnez    a0, 9f
+    ld      s2, (FL + 8)(sp)
+    add     s2, s1, s2
+    addi    s2, s2, C_OUT
     li      t0, 32
     sb      zero, 0(s2)
     sb      t0, 1(s2)
@@ -538,9 +547,14 @@ LOCAL_FUNCTION libp2p_noise_message
     ld      s4, ST_PAYLOAD_LEN(s9)
     addi    a1, s4, (2 + 32 + 48 + 16)
     mv      a0, s1
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_noise_out
-    beqz    a0, 80f
-    mv      s5, a0
+    bnez    a0, 80f
+    ld      s5, (FL + 8)(sp)
+    add     s5, s1, s5
+    addi    s5, s5, C_OUT
     addi    t0, s4, (32 + 48 + 16)
     srli    t1, t0, 8
     sb      t1, 0(s5)
@@ -666,9 +680,14 @@ LOCAL_FUNCTION libp2p_noise_message
     ld      s4, ST_PAYLOAD_LEN(s9)
     addi    a1, s4, (2 + 48 + 16)
     mv      a0, s1
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_noise_out
-    beqz    a0, 80f
-    mv      s5, a0
+    bnez    a0, 80f
+    ld      s5, (FL + 8)(sp)
+    add     s5, s1, s5
+    addi    s5, s5, C_OUT
     addi    t0, s4, (48 + 16)
     srli    t1, t0, 8
     sb      t1, 0(s5)
