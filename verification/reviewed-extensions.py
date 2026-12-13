@@ -520,7 +520,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
         elif has_p7 and leaf in ("Zero", "ByteEquality"):
             relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
-            unchanged(repo, "5b63f5bf4a26c8ed1b18680b609602784e7adc81" if (repo / "lean/Reference/GsProposal.lean").is_file()
+            unchanged(repo, "3827b2e765574938260dff8838d1ac644f860bfb" if (repo / "lean/Reference/GsProposal.lean").is_file()
                       else "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [relocated])
         elif has_p7 and leaf in ("SendsPartial", "WantsPartial"):
             relocated = ("verification/sends-partial/check-linked.py" if leaf == "SendsPartial"
@@ -1018,7 +1018,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
             receipt_source = (repo / tick_generator).read_text(encoding="utf-8")
-            if "def varint_get_receipts(" in receipt_source:
+            if "def pb_size_receipts(" in receipt_source:
+                unchanged(repo, "9009b5fb9d4396159bc12177b775071e7df8e0f7", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def varint_get_receipts(" in receipt_source:
                 unchanged(repo, "5f1bbd0f57266213dddd1b6954e9b12505ce3998", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
             elif "def varint_put_receipts(" in receipt_source:

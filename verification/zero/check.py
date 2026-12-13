@@ -130,7 +130,7 @@ BASELINE = (
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
     ("GsProposal", "b87402288ebcf808e6df3568079d453a60935f40", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
-    ("PBSize", "b87402288ebcf808e6df3568079d453a60935f40", "06ce09408395357237795854d354a4c6ce6b7b46"),
+    ("PBSize", "be4f77d13fcbe4174ba6a550a56a0a18608174e9", "c3808103d056cef0f0f36a6e758f420f431c9d2c"),
     ("QuicNeed", "26284d148d69437b5b86acf909a5eb684b92a6c1", "217f17e8f30d46760ffb938a76169469e33504d2"),
     ("Decay", "53865755955fc6211a840da3275c13b588e2a721", "1ef7f713bc8833ddf25ff82d274680d2537728fb"),
     ("BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
