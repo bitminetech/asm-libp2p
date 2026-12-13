@@ -14,7 +14,7 @@ abbrev x4 : Reg := .gpr 4
 abbrev x5 : Reg := .gpr 5
 
 def words : List (BitVec 32) :=
-  [0xa9bc7bfd, 0x910003fd, 0xa90107e0, 0xf90013e2, 0x9100a3e2, 0x97ffffbf,
+  [0xa9bc7bfd, 0x910003fd, 0xa90107e0, 0xf90013e2, 0x9100a3e2, 0x97ffffcb,
    0xa94107e0, 0x91002021, 0x9100c3e2, 0x97ffea8f, 0xf9400be3, 0xa94297e4,
    0x8b050063, 0xf9400463, 0xd3420863, 0x8a440463, 0xf94013e2, 0xf9000043,
    0xd2800000, 0xa8c47bfd, 0xd65f03c0]
@@ -25,7 +25,7 @@ def instructions : List Instr :=
    .stp .W64 .x0 x1 (.Offset .sp 16),
    .str .X64 x2 (.Offset .sp 32),
    .addSubImm .W64 .ADD x2 .sp 40 false,
-   .bl (-260),
+   .bl (-212),
    .ldp .W64 false .x0 x1 (.Offset .sp 16),
    .addSubImm .W64 .ADD x1 x1 8 false,
    .addSubImm .W64 .ADD x2 .sp 48 false,
@@ -44,7 +44,7 @@ def instructions : List Instr :=
 
 theorem image_decode : words.map decode = instructions.map some := by decide +kernel
 
-def flagsEntry (base : Addr) : Addr := base - 240
+def flagsEntry (base : Addr) : Addr := base - 192
 def topicEntry (base : Addr) : Addr := base - 21920
 def flagsResume (base : Addr) : Addr := base + 24
 def topicResume (base : Addr) : Addr := base + 40
@@ -58,8 +58,8 @@ def HasImage (base : Addr) (memory : Memory) : Prop :=
     (site base i).toNat % 4 = 0 ∧ memory.canExec (site base i) 4 = true ∧
     memory.read32 (site base i) = words[i.val]!
 
-theorem flags_target (base : Addr) : site base 5 + (-260#64) = flagsEntry base := by
-  change base + 20#64 + (-260#64) = base - 240#64
+theorem flags_target (base : Addr) : site base 5 + (-212#64) = flagsEntry base := by
+  change base + 20#64 + (-212#64) = base - 192#64
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 

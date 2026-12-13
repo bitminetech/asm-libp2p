@@ -1679,7 +1679,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     X24(%rsp), %rcx
     movl    (%rcx,%rax,4), %edi
     mov     %r12, %rsi
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 32
     test    %rax, %rax
     jnz     71f
     mov     X26(%rsp), %rax
@@ -1898,7 +1898,7 @@ LOCAL_FUNCTION libp2p_on_validation
     cmp     PD_PEER(%rbp), %rdi
     je      31f
     mov     PD_TOPIC(%rbp), %rsi
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 32
     test    %rax, %rax
     jnz     31f
     mov     X24(%rsp), %rax
@@ -2040,22 +2040,40 @@ LOCAL_FUNCTION libp2p_partial_flags
 END_FUNCTION libp2p_partial_flags
 
 /*
- * libp2p_wants_partial(peer index, topic index) -> 1 when we send partial
- * messages on the topic and the peer wants them, else 0.
- * rbx topic index, rbp the peer's flags.
+ * libp2p_wants_partial(state, query, output) stores 1 when the peer
+ * requests partial messages and the topic supports sending them, else 0.
+ * The query holds aligned u64 peer and topic indices. Status is zero.
  */
 LOCAL_FUNCTION libp2p_wants_partial
-    ENTER   32
-    mov     %rsi, %rbx
-    PARTIAL_FLAGS 32
-    mov     %rax, %rbp
-    mov     %rbx, %rdi
-    TOPIC_AT 32
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    lea     24(%rsp), %rdx
+    call    libp2p_partial_flags
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     $8, %rsi
+    lea     32(%rsp), %rdx
+    call    libp2p_topic_at
+    mov     32(%rsp), %rax
+    add     (%rsp), %rax
     mov     T_FLAGS(%rax), %rax
     shr     $3, %rax                        /* TF_SUPPORTS_PARTIAL */
-    and     %rbp, %rax                      /* and LIBP2P_PARTIAL_REQUESTS of the peer */
+    mov     24(%rsp), %rcx
+    and     $1, %ecx                        /* LIBP2P_PARTIAL_REQUESTS */
+    and     %rcx, %rax
     and     $1, %eax
-    LEAVE   32
+    mov     16(%rsp), %rdx
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_wants_partial
 
 /*
@@ -2146,7 +2164,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     jmp     32f
 31: movl    (%r13,%rax,4), %edi
     mov     %r12, %rsi
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 208
     mov     %rax, X26(%rsp)
     mov     X24(%rsp), %rax
     movl    (%r13,%rax,4), %edi

@@ -6,8 +6,8 @@ namespace Libp2p.SendsPartial.X86_64
 
 open X86
 
-def flagsEntry (base : Val) : Val := base - 240
-def topicEntry (base : Val) : Val := base - 22992
+def flagsEntry (base : Val) : Val := base - 208
+def topicEntry (base : Val) : Val := base - 23008
 def flagsResume (base : Val) : Val := base + 28
 def topicResume (base : Val) : Val := base + 51
 
@@ -19,12 +19,12 @@ def sites : List (List UInt8 × Instr) :=
    ([0x48, 0x89, 0x74, 0x24, 8], ⟨.mov .q (stack 8) (.reg .rsi), 5⟩),
    ([0x48, 0x89, 0x54, 0x24, 16], ⟨.mov .q (stack 16) (.reg .rdx), 5⟩),
    ([0x48, 0x8d, 0x54, 0x24, 24], ⟨.lea .q .rdx {base := some .rsp, disp := 24}, 5⟩),
-   ([0xe8, 0xf4, 0xfe, 0xff, 0xff], ⟨.call (.rel (-268)), 5⟩),
+   ([0xe8, 0x14, 0xff, 0xff, 0xff], ⟨.call (.rel (-236)), 5⟩),
    ([0x48, 0x8b, 0x3c, 0x24], ⟨.mov .q (.reg .rdi) (stack 0), 4⟩),
    ([0x48, 0x8b, 0x74, 0x24, 8], ⟨.mov .q (.reg .rsi) (stack 8), 5⟩),
    ([0x48, 0x83, 0xc6, 8], ⟨.bin .add .q (.reg .rsi) (.imm 8), 4⟩),
    ([0x48, 0x8d, 0x54, 0x24, 32], ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩),
-   ([0xe8, 0xfd, 0xa5, 0xff, 0xff], ⟨.call (.rel (-23043)), 5⟩),
+   ([0xe8, 0xed, 0xa5, 0xff, 0xff], ⟨.call (.rel (-23059)), 5⟩),
    ([0x48, 0x8b, 0x44, 0x24, 32], ⟨.mov .q (.reg .rax) (stack 32), 5⟩),
    ([0x48, 0x03, 0x04, 0x24], ⟨.bin .add .q (.reg .rax) (stack 0), 4⟩),
    ([0x48, 0x8b, 0x40, 8], ⟨.mov .q (.reg .rax) (.mem {base := some .rax, disp := 8}), 4⟩),
@@ -81,12 +81,12 @@ theorem fetch_site (base : Val) (s : Cpu) (i : Fin 24)
   rw [byteOffset, if_pos member, loaded]
   simpa only [getElem!_pos, ii] using Option.some.inj decoded
 
-theorem flags_target (base : Val) : flagsResume base + (-268#64) = flagsEntry base := by
+theorem flags_target (base : Val) : flagsResume base + (-236#64) = flagsEntry base := by
   unfold flagsResume flagsEntry
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 
-theorem topic_target (base : Val) : topicResume base + (-23043#64) = topicEntry base := by
+theorem topic_target (base : Val) : topicResume base + (-23059#64) = topicEntry base := by
   unfold topicResume topicEntry
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl

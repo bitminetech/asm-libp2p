@@ -710,7 +710,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     X24(%rsp), %rcx
     movl    (%rcx,%rax,4), %edi
     mov     %rbx, %rsi
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 64
     test    %rax, %rax
     jz      61f
     mov     X23(%rsp), %rax                 /* partial gossip: to the front of the list */
