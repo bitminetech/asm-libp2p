@@ -87,6 +87,7 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("WantsPartial", "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
         ("SendsPartial", "32d69442a9bc00fee394c09d7accd99fcd3ef945", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
         ("QReset", "67fc9e2a4eb4c3c43ba9c8d06b293417c00a81d5", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
         ("QClose", "21cb06477dd67833722a73892188046c8c1e1071", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
@@ -135,7 +136,10 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
          "db574f7ff93e60a878dac42182f7522f43386a63"),
     )
     excluded = []
+    has_wants = bool(git(repo, "ls-tree", trusted, "lean/Reference/WantsPartial.lean"))
     for name, reviewed, verified in checkpoints:
+        if name == "SendsPartial" and has_wants:
+            reviewed, verified = "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
         ref = f"lean/Reference/{name}.lean"
         if not git(repo, "ls-tree", trusted, ref):
             continue

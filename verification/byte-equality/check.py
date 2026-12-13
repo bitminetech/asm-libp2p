@@ -168,6 +168,7 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("WantsPartial", "45ea263e3e3138801e6c75a275e3a27f0bd469eb", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
         ("SendsPartial", "39daed59f0c7f337dc508288b3a80e8302bdb5fb", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
         ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
         ("QClose", "0e41b6307b2929f0a4291220150924105ef41840", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
@@ -237,7 +238,10 @@ def validate(args):
         ("ConnLive", "9fb326b3075055e5044584d7dbda5db12bde5c41",
          "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9"),
     )
+    has_wants = (args.trusted / "lean/Reference/WantsPartial.lean").is_file()
     for leaf, earlier, pin in later_revisions:
+        if leaf == "SendsPartial" and has_wants:
+            pin = "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
         if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
             continue
         paths = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
