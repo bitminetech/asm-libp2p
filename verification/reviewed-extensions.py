@@ -943,7 +943,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_reset:
+            if (repo / "lean/Reference/BehaviourPenalty.lean").is_file():
+                guard_pin = "66d3b2c2ad8ed813b2d3ff225d45e0a025d37d22"
+            elif has_reset:
                 guard_pin = qreset_guard_pin
             elif has_close:
                 guard_pin = qclose_guard_pin
