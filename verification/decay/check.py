@@ -159,6 +159,8 @@ def check(args, root):
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
     run(reviewed + ["--run", str(import_audit), *expected_roots, "--forbidden",
                     *(f"Proofs.{name}" for name in prior)])
+    run(reviewed + ["-DwarningAsError=true",
+                    str(args.trusted / "verification/riscv64-fflags/CheckBinding.lean")])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for filename in PROVIDERS:
