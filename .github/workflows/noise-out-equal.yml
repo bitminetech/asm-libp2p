@@ -1,6 +1,8 @@
 name: Noise output reservation equal
 
 on:
+  push:
+    branches: ['fv/noise-out-receipt/**']
   workflow_dispatch:
     inputs:
       expected_commit:
@@ -28,6 +30,9 @@ jobs:
       - name: Check out the reviewed statement and verifier
         id: expected
         run: |
+          case "$GITHUB_REF_NAME" in
+            fv/noise-out-receipt/*) EXPECTED_COMMIT=${GITHUB_REF_NAME#fv/noise-out-receipt/} ;;
+          esac
           [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           echo "EXPECTED_COMMIT=$EXPECTED_COMMIT" >> "$GITHUB_ENV"
           echo "expected=$EXPECTED_COMMIT" >> "$GITHUB_OUTPUT"
