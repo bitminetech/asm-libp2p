@@ -39,7 +39,7 @@ private theorem load_memory (c : Call) (site : Site) (m : Machine) (dst : regidx
     (put (replaceReg (prepared c site m) word dst) .PC (nextAddress c site)).mem = m.mem :=
   replace_memory (prepared c site m) dst word
 
-private theorem loaded_view {c : Call} {p : Placement} {initial m : Machine} {site : Site}
+theorem arithmeticFrame {c : Call} {p : Placement} {initial m : Machine} {site : Site}
     {s : ScalarState} (view : RegisterView m s) (stable : Stable p initial m)
     (rom : ImageMapped (p.view m) c.base) (dst : regidx) (word : Word)
     (allowed : writableGpr dst = true) :
@@ -75,7 +75,7 @@ theorem loads_prefix {c : Call} {p : Placement} {m : Machine} {s : ScalarState}
     let y := s.readWord c.factor
     let z := s.readWord c.threshold
     let t := ((s.write (.Regidx 5) x).write (.Regidx 6) y).write (.Regidx 12) z
-    ∃ next events, Prefix c p m events next ∧ events.length = 3 ∧
+    ∃ next events, Prefix c p m events next ∧ events.length = 3 ∧ next.mem = m.mem ∧
       Stable p m next ∧ RegisterView next t ∧ ImageMapped (p.view next) c.base ∧
       next.regs.get? .PC = some (addressAt c.base 10) := by
   dsimp only
@@ -120,13 +120,13 @@ theorem loads_prefix {c : Call} {p : Placement} {m : Machine} {s : ScalarState}
     (read_put _ _ _).trans (congrArg some (Libp2p.VarintLength.RISCV64.address_offset _ _ _))
   have stable := Stable.refl p m
   obtain ⟨stable1, view1, rom1, mem1⟩ :=
-    loaded_view (site := loadSite0) view stable entry.codeMapped (.Regidx 5) x rfl
+    arithmeticFrame (site := loadSite0) view stable entry.codeMapped (.Regidx 5) x rfl
   obtain ⟨stable2, view2, rom2, mem2⟩ :=
-    loaded_view (site := loadSite1) view1 stable1 rom1 (.Regidx 6) y rfl
+    arithmeticFrame (site := loadSite1) view1 stable1 rom1 (.Regidx 6) y rfl
   obtain ⟨stable3, view3, rom3, _⟩ :=
-    loaded_view (site := loadSite2) view2 stable2 rom2 (.Regidx 12) z rfl
+    arithmeticFrame (site := loadSite2) view2 stable2 rom2 (.Regidx 12) z rfl
   refine ⟨m3, [observed c loadSite0 m, observed c loadSite1 m1, observed c loadSite2 m2],
-    ?_, rfl, stable3, view3, rom3, pc3⟩
+    ?_, rfl, ?_, stable3, view3, rom3, pc3⟩
   refine Prefix.next (t := m1) ?_ (Prefix.next (t := m2) ?_ (Prefix.next (t := m3) ?_ (.done _)))
   · simpa only [r10] using load_local entry stable loadLinked0 entry.codeMapped pc0 view
       (.Regidx 10) (.Regidx 5) rfl (by rw [r10]; simp [Call.buffers]) (by rw [reader])
@@ -138,5 +138,8 @@ theorem loads_prefix {c : Call} {p : Placement} {m : Machine} {s : ScalarState}
       (.Regidx 12) (.Regidx 12) rfl (by rw [r12']; simp [Call.buffers]) (by
         change mappedBytes (p.view m2) (s2.read (.Regidx 12)) 8 = s.readWord (s2.read (.Regidx 12))
         rw [reader, mem2, mem1])
+
+  · exact (load_memory c loadSite2 m2 _ z).trans
+      ((load_memory c loadSite1 m1 _ y).trans (load_memory c loadSite0 m _ x))
 
 end Libp2p.Decay.RISCV64
