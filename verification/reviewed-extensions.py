@@ -451,7 +451,7 @@ REGISTRATIONS = (
          "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
     ),
     (
-        "NoiseOut", "ccd6d95cdb4e9e0e7cd234582302072b40c91a7c", "72f8bcedb0d30ae9838ff334955d662af4c5e1b6", None,
+        "NoiseOut", "ccd6d95cdb4e9e0e7cd234582302072b40c91a7c", "4ce6ad5fd44293347912d85c68706e2f85b6cc02", None,
         (".github/workflows/noise-out-equal.yml", "tests/runner/noise-out-vectors.sh",
          "tests/runner/noise-out.c", "tests/verify/noise_out_linked_image.py",
          "verification/noise-out/ExportImage.lean", "verification/noise-out/check.py"), (),
