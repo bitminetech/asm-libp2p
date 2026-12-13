@@ -129,6 +129,7 @@ BASELINE = (
 # Later reviewed modules may coexist with Zero if their exact additions are
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
+    ("StreamAppend", "b87402288ebcf808e6df3568079d453a60935f40", "86442ac8e5deef84bb1f2703db2c5333d8b632e3"),
     ("GsProposal", "b87402288ebcf808e6df3568079d453a60935f40", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
     ("PBSize", "be4f77d13fcbe4174ba6a550a56a0a18608174e9", "c3808103d056cef0f0f36a6e758f420f431c9d2c"),
     ("QuicNeed", "26284d148d69437b5b86acf909a5eb684b92a6c1", "217f17e8f30d46760ffb938a76169469e33504d2"),
@@ -264,7 +265,7 @@ def later_extensions(repo, revision, submission):
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
         elif name in ("GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
-                      "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial", "BehaviourPenalty", "Decay"):
+                      "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial", "BehaviourPenalty", "Decay", "StreamAppend"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"
                             if name == "SendsPartial" and has_wants else pin)
