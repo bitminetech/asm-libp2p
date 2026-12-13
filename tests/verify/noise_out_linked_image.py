@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Check the exact Noise output reservation image and its four linked callers."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+
+shared = runpy.run_path(str(Path(__file__).with_name("wake_at_linked_image.py")))
+TARGETS = shared["TARGETS"]
+ENTRY = "libp2p_noise_out"
+BEGIN = "libp2p_noise_begin"
+MESSAGE = "libp2p_noise_message"
+CONN = "libp2p_conn_out"
+WRAPPER = "test_libp2p_noise_out"
+JUMP = re.compile(r"^(?:jmpq?|b|j|jal) (?:zero, )?(0x[0-9a-f]+)(?: |$)")
+CALL = re.compile(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)")
+
+# Caller-relative call and shortage destinations, setup bytes and consuming reload.
+CALLS = {
+    "arm64": (
+        (BEGIN, 0x278, 0x3B8, "aa1303e0 d2800441 f90033e1 910183e1 9101a3e2", "b50009e0 f94037f4 8b140274 91028294"),
+        (MESSAGE, 0x180, 0x824, "91018ac1 aa1303e0 f90033e1 910183e1 9101a3e2", "b5003500 f94037f7 8b170277 910282f7"),
+        (MESSAGE, 0x7A8, 0x824, "91010ac1 aa1303e0 f90033e1 910183e1 9101a3e2", "b50003c0 f94037f7 8b170277 910282f7"),
+        (CONN, 0x38, 0x58, "aa0203f5 910006a1 f90033e1 910183e1 9101a3e2", "b50000e0 f94037e0 8b000260 91028000"),
+    ),
+    "riscv64": (
+        (BEGIN, 0x194, 0x256, "8526 02200593 f8ae 188c 18b0", "ed5d 7966 9926 0a090913"),
+        (MESSAGE, 0xFC, 0x548, "062a0593 8526 f8ae 188c 18b0", "44051463 7ae6 9aa6 0a0a8a93"),
+        (MESSAGE, 0x4E8, 0x548, "042a0593 8526 f8ae 188c 18b0", "ed31 7ae6 9aa6 0a0a8a93"),
+        (CONN, 0x2C, 0x42, "89b2 00198593 f8ae 188c 18b0", "e909 7566 9526 0a050513"),
+    ),
+    "x86_64": (
+        (BEGIN, 0x2C2, 0x41B, "4889df be22000000 4889742428 488d742428 488d542430", "4885c0 0f854b010000 488b442430 488dac03a0000000"),
+        (MESSAGE, 0x1A1, 0x966, "498d7562 4889df 4889742428 488d742428 488d542430", "4885c0 0f85b7070000 488b442430 488d8403a0000000 48890424"),
+        (MESSAGE, 0x8CD, 0x966, "498d7542 4889df 4889742428 488d742428 488d542430", "4885c0 0f858b000000 488b442430 488d8403a0000000 48890424"),
+        (CONN, 0x2B, 0x4D, "4989d4 498d742401 4889742428 488d742428 488d542430", "4885c0 7518 488b442430 488dbc03a0000000"),
+    ),
+}
+
+
+# Each reservation operates with two aligned eight-byte words in its owner's live frame.
+FRAME = {
+    "arm64": {
+        BEGIN: (256, 96, 104, "a9b07bfd", 0x3B8, "a8d07bfd"),
+        MESSAGE: (320, 96, 104, "a9ac7bfd", 0x830, "a8d47bfd"),
+        CONN: (112, 96, 104, "a9b97bfd", 0x58, "a8c77bfd"),
+    },
+    "riscv64": {
+        BEGIN: (272, 112, 120, "716d", 0x256, "6151"),
+        MESSAGE: (336, 112, 120, "714d", 0x54E, "6171"),
+        CONN: (128, 112, 120, "7119", 0x42, "6109"),
+    },
+    "x86_64": {
+        BEGIN: (200, 40, 48, "4881ecc8000000", 0x41B, "4881c4c8000000"),
+        MESSAGE: (264, 40, 48, "4881ec08010000", 0x972, "4881c408010000"),
+        CONN: (56, 40, 48, "4883ec38", 0x4D, "4883c438"),
+    },
+}
+
+
+def check_frame(isa, name, start, listing, at):
+    frame, request, output, reserve, restore_offset, release = FRAME[isa][name]
+    if request % 8 or output % 8 or request + 8 > output or output + 8 > frame:
+        raise ValueError(f"invalid registered argument frame for {name}")
+    if isa == "x86_64":
+        prefix = f"53 55 4154 4155 4156 4157 {reserve}"
+        suffix = f"{release} 415f 415e 415d 415c 5d 5b c3"
+    elif isa == "arm64":
+        prefix = f"{reserve} 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb"
+        suffix = f"a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 {release} d65f03c0"
+    else:
+        prefix = f"{reserve} e006 e422 e826 ec4a f04e f452 f856 fc5a"
+        suffix = f"6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 {release} 8082"
+    for address, encoded in ((start, prefix), (start + restore_offset, suffix)):
+        position = at[address]
+        words = encoded.split()
+        if [row[1] for row in listing[position:position + len(words)]] != words:
+            raise ValueError(f"changed frame setup or restoration for {name}")
+
+
+def checked_model(path, isa):
+    model = json.loads(path.read_text())
+    if set(model) != set(CALLS):
+        raise ValueError("expected all three independently exported ISA images")
+    return bytes(model[isa])
+
+
+def check(args, runner, vector=False):
+    isa = args.target.split("-", 1)[1]
+    model = checked_model(args.model, isa)
+    listing = shared["disassembly"](runner, args.objdump, isa)
+    at = {address: index for index, (address, _, _) in enumerate(listing)}
+
+    def address(symbol, length=1):
+        return shared["linked_address"](runner, args.target, length, args.nm, symbol)
+
+    leaf = address(ENTRY, len(model))
+    if shared["text_bytes"](runner, leaf, len(model), args.objdump) != model:
+        raise ValueError("linked reservation instructions differ from the reviewed image")
+
+    if vector:
+        wrapper = at[address(WRAPPER)]
+        match = JUMP.match(listing[wrapper][2])
+        if match is None or int(match[1], 16) != leaf:
+            raise ValueError("vector entry does not tail-call the reviewed reservation image")
+
+    owners = {name: address(name) for name in (BEGIN, MESSAGE, CONN)}
+    for name, start in owners.items():
+        check_frame(isa, name, start, listing, at)
+    observed = {source for source, _, op in listing
+                if (match := CALL.match(op)) and int(match[1], 16) == leaf}
+    expected = {owners[name] + off for name, off, _, _, _ in CALLS[isa]}
+    if observed != expected:
+        raise ValueError(f"unexpected resolved reservation call sites {sorted(observed)}")
+
+    for name, off, fail, setup, consume in CALLS[isa]:
+        position = at[owners[name] + off]
+        leading, trailing = setup.split(), consume.split()
+        if ([row[1] for row in listing[position - len(leading):position]] != leading or
+                [row[1] for row in listing[position + 1:position + 1 + len(trailing)]] != trailing):
+            raise ValueError(f"changed argument setup or output consumer for {name}+{off:#x}")
+        branch = listing[position + (2 if isa == "x86_64" else 1)][2]
+        target = re.search(r"0x([0-9a-f]+)(?: |$)", branch)
+        if target is None or int(target[1], 16) != owners[name] + fail:
+            raise ValueError(f"changed shortage edge for {name}+{off:#x}")
+
+    return {"target": args.target,
+            "image_sha256": hashlib.sha256(model).hexdigest(),
+            "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
+            "callers": [[name, off, fail] for name, off, fail, _, _ in CALLS[isa]]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=TARGETS)
+    parser.add_argument("--runner", type=Path, required=True)
+    parser.add_argument("--vectors", type=Path)
+    parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--objdump", default="llvm-objdump")
+    parser.add_argument("--nm", default="llvm-nm")
+    args = parser.parse_args()
+    ordinary = check(args, args.runner)
+    record = {"target": args.target, "ordinary": ordinary}
+    if args.vectors is not None:
+        record["vectors"] = check(args, args.vectors, vector=True)
+    print(json.dumps(record, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
