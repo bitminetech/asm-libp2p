@@ -239,8 +239,6 @@ def later_extensions(repo, revision, submission):
     paths = []
     has_wants = (repo / "lean/Reference/WantsPartial.lean").is_file()
     for name, base, pin in LATER_REVIEWED:
-        if name == "SendsPartial" and has_wants:
-            pin = "9234349697df8d315cbd5f86a0aead47cfc3834b"
         if not (repo / f"lean/Reference/{name}.lean").is_file():
             continue
         additions = SHARED["git"](repo, "diff", "--name-only", "--diff-filter=A",
@@ -259,7 +257,9 @@ def later_extensions(repo, revision, submission):
         elif name in ("QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
                       "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
-            SHARED["unchanged"](repo, pin, revision, reviewed)
+            reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"
+                            if name == "SendsPartial" and has_wants else pin)
+            SHARED["unchanged"](repo, reviewed_pin, revision, reviewed)
             SHARED["later_provider_exclusions"](repo, revision, submission)
         else:
             SHARED["unchanged"](repo, pin, revision, additions)
