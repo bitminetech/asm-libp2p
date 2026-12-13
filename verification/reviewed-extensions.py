@@ -432,7 +432,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     sends_partial_guard_pin = "9eff0b5075548eb6fea928a1f34742a70765830e"
     sends_partial_legacy_pin = "22f8841a8fcfd504efcfe4c6fa9cf866eaac5e2f"
     wants_partial_link_pin = "9234349697df8d315cbd5f86a0aead47cfc3834b"
-    wants_partial_guard_pin = "8f8700bf19b6cefe4016e9877c620345a86dd9b5"
+    wants_partial_guard_pin = "6daad7b08860c2a66b58e98ac38caa9875fe012b"
     has_wants_partial = (repo / "lean/Reference/WantsPartial.lean").is_file()
     has_sends_partial = (repo / "lean/Reference/SendsPartial.lean").is_file()
     has_reset = (repo / "lean/Reference/QReset.lean").is_file()
