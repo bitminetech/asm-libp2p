@@ -129,6 +129,7 @@ BASELINE = (
 # Later reviewed modules may coexist with Zero if their exact additions are
 # pinned and neither the expected nor the submitted Zero closure resolves them.
 LATER_REVIEWED = (
+    ("WantsPartial", "8f5a4c806fad1ea01cb0e293141ca0dbf7ff3cb6", "9234349697df8d315cbd5f86a0aead47cfc3834b"),
     ("SendsPartial", "39daed59f0c7f337dc508288b3a80e8302bdb5fb", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
     ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
     ("QClose", "0e41b6307b2929f0a4291220150924105ef41840", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
@@ -236,7 +237,10 @@ def run(command, **kwargs):
 
 def later_extensions(repo, revision, submission):
     paths = []
+    has_wants = (repo / "lean/Reference/WantsPartial.lean").is_file()
     for name, base, pin in LATER_REVIEWED:
+        if name == "SendsPartial" and has_wants:
+            pin = "9234349697df8d315cbd5f86a0aead47cfc3834b"
         if not (repo / f"lean/Reference/{name}.lean").is_file():
             continue
         additions = SHARED["git"](repo, "diff", "--name-only", "--diff-filter=A",
@@ -253,7 +257,7 @@ def later_extensions(repo, revision, submission):
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
         elif name in ("QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
-                      "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial"):
+                      "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             SHARED["unchanged"](repo, pin, revision, reviewed)
             SHARED["later_provider_exclusions"](repo, revision, submission)
