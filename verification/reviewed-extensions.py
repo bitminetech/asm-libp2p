@@ -405,7 +405,7 @@ REGISTRATIONS = (
     ),
     (
         "BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4",
-        "7d2d9ba75cf221396c9370422e2a62223c9a95a9", "QReset",
+        "c8785bf8d2546a9b93043026c984429953282238", "QReset",
         ("tests/runner/behaviour-penalty-vectors.sh", "verification/behaviour-penalty/ExportImage.lean",
          "verification/behaviour-penalty/check.py", "verification/behaviour-penalty/check-linked.py",
          "verification/behaviour-penalty/vectors.c", "verification/riscv64-fflags/CheckBinding.lean",
@@ -473,6 +473,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, "7d2d9ba75cf221396c9370422e2a62223c9a95a9", revision, [relocated])
+        elif (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "9a5a4180f55627f80a164828c1ee2bd213fdbd25", revision, [relocated])
         elif has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
             relocated = {
                 "StreamAt": "tests/verify/stream_at_linked_image.py",
