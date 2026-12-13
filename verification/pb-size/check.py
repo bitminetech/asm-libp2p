@@ -43,6 +43,8 @@ BASELINE = (
     "Proofs.ShellEntryRISCV64Steps", "Proofs.ShellSizeRISCV64Steps",
     "+X86.Effects",
 )
+CUMULATIVE_CANDIDATE = "b87402288ebcf808e6df3568079d453a60935f40"
+CUMULATIVE_EXPECTED = "b6931ef463aa5de68fd62517cd8d357e95434e1e"
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
 
@@ -50,10 +52,11 @@ open Lean
 
 def main (args : List String) : IO Unit := do
   initSearchPath (← findSysroot)
-  let roots := args.toArray.map fun module => { module := module.toName }
+  let roots := (args.takeWhile (· != "--forbidden")).toArray.map fun module => { module := module.toName }
+  let additional := (args.dropWhile (· != "--forbidden")).drop 1
   let env ← importModules roots {} (loadExts := false)
   for module in env.header.moduleNames do
-    if module.toString.startsWith "Proofs.PBSize" then
+    if additional.contains module.toString || module.toString.startsWith "Proofs.PBSize" then
       throw (IO.userError s!"unexpected candidate provider in reviewed closure: {module}")
   IO.println s!"EXPECTED IMPORTS PASS {env.header.moduleNames.size} reviewed modules"
 """
@@ -82,7 +85,23 @@ def validate(args):
              "verification", "docs/models/pb-size.md", "docs/reference/peer-ids.md",
              ".github/workflows"]
     providers = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
-    SHARED["unchanged"](args.candidate, args.revision, args.commit, fixed + providers)
+    prior = []
+    historical = subprocess.run(
+        ["git", "-C", str(args.candidate), "merge-base", "--is-ancestor", CUMULATIVE_CANDIDATE, args.commit],
+        capture_output=True,
+    )
+    if historical.returncode == 0:
+        git = SHARED["git"]
+        prior = git(args.candidate, "diff", "--name-only", "--diff-filter=A",
+                    CUMULATIVE_EXPECTED, CUMULATIVE_CANDIDATE, "--", "lean/Proofs").splitlines()
+        if len(prior) != 643:
+            raise SystemExit("unexpected cumulative provider set")
+        if git(args.trusted, "ls-tree", args.revision, *prior,
+               *(f"lean/Proofs/{name}.lean" for name in PROVIDERS)):
+            raise SystemExit("candidate provider source exists in the reviewed checkout")
+        SHARED["unchanged"](args.candidate, CUMULATIVE_CANDIDATE, args.commit, prior)
+    SHARED["unchanged"](args.candidate, args.revision, args.commit,
+                        fixed + providers + [f":(exclude){path}" for path in prior])
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
         if (args.trusted / source).exists():
@@ -92,10 +111,11 @@ def validate(args):
                 raise SystemExit(f"{source}: differing inert source in reviewed tree")
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
         raise SystemExit("unexpected toolchain registration")
+    return tuple(f"Proofs.{Path(path).stem}" for path in prior)
 
 
 def check(args, root):
-    validate(args)
+    prior = validate(args)
     lean = Path(shutil.which("lean")).resolve()
     if not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,"):
         raise SystemExit("unexpected Lean binary")
@@ -156,7 +176,7 @@ def check(args, root):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    run(reviewed + ["--run", str(import_audit), *expected_roots, "--forbidden", *prior])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for filename in PROVIDERS:
