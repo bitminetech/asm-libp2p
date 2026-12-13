@@ -1050,7 +1050,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_quic_need:
+            if (repo / "lean/Reference/GsProposal.lean").is_file():
+                guard_pin = "11693210471e6bcdf5a35e78e807c7d09e813361"
+            elif has_quic_need:
                 guard_pin = "f41a2930c96660fb0ca368173f59bad570d84d05"
             elif has_p7:
                 guard_pin = "11d3d2b1caf10d908f765cc22437b48c735a007b"
