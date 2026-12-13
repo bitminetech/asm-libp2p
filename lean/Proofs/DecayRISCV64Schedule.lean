@@ -8,28 +8,6 @@ open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (patchByte patchWord applyPeerWrites applyPeerWrites_regs
   applyPeerWrites_append mappedBytes_peers view_patch_peer patchWord_commute_peers put_peers)
 
-structure PeerSafe (c : Call) (p : Placement) (peer : Address) : Prop where
-  ordinary : p.ordinary peer
-  code : ∀ i < executableExtent, p.physical (addressAt c.base i) ≠ peer
-  buffers : ∀ arg ∈ c.buffers, ∀ i < 8, p.physical (addressAt arg i) ≠ peer
-  returnCode : ∀ i < 2, p.physical (addressAt c.back i) ≠ peer
-
-structure Observation where
-  pc : Address
-  granules : List (Address × Nat)
-  data : Option (Bool × Address × Nat)
-
-def observed (c : Call) (site : Site) (s : Machine) : Observation :=
-  let address := addressAt c.base site.offset
-  let encoding : VarintLength.RISCV64.Encoding := match site.encoding with
-    | .compressed word => .compressed word
-    | .base word => .base word
-  ⟨address, VarintLength.RISCV64.granulesAt address encoding,
-    match site.scalar with
-    | .LOAD (_, src, _, _, bytes) => (projectReg s src).map fun a => (false, a, bytes.toNat)
-    | .STORE (_, _, dst, bytes) => (projectReg s dst).map fun a => (true, a, bytes.toNat)
-    | _ => none⟩
-
 theorem project_peers (s : Machine) (writes : List (Address × BitVec 8)) (r : regidx) :
     projectReg (applyPeerWrites s writes) r = projectReg s r := by
   cases r
@@ -37,11 +15,8 @@ theorem project_peers (s : Machine) (writes : List (Address × BitVec 8)) (r : r
 
 theorem observe_peers (c : Call) (site : Site) (s : Machine) (writes : List (Address × BitVec 8)) :
     observed c site (applyPeerWrites s writes) = observed c site s := by
-  unfold observed
+  unfold observed observedData
   split <;> simp only [project_peers]
-
-structure ObservedStep (c : Call) (event : Observation) (s t : Machine) : Prop where
-  linked : ∃ site ∈ sites, Single c site s t ∧ event = observed c site s
 
 inductive Closed (c : Call) (p : Placement) : Machine → List Observation → Machine → Prop
   | done (s : Machine) (returned : s.regs.get? .PC = some c.back) : Closed c p s [] s
@@ -49,15 +24,6 @@ inductive Closed (c : Call) (p : Placement) : Machine → List Observation → M
       (step : ∀ writes, (∀ w ∈ writes, PeerSafe c p w.1) →
         ObservedStep c event (applyPeerWrites s writes) (applyPeerWrites t writes))
       (rest : Closed c p t events final) : Closed c p s (event :: events) final
-
-inductive Interleaves (c : Call) (p : Placement) : Machine → List Observation → Machine → Prop
-  | done (s : Machine) (returned : s.regs.get? .PC = some c.back) : Interleaves c p s [] s
-  | cpu {s t final : Machine} {event : Observation} {events : List Observation}
-      (step : ObservedStep c event s t) (rest : Interleaves c p t events final) :
-      Interleaves c p s (event :: events) final
-  | peer {s final : Machine} {events : List Observation} (address : Address) (byte : BitVec 8)
-      (allowed : PeerSafe c p address) (rest : Interleaves c p (patchByte s address byte) events final) :
-      Interleaves c p s events final
 
 theorem Closed.prefix {c : Call} {p : Placement} {s final : Machine} {events : List Observation}
     (run : Closed c p s events final)

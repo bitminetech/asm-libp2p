@@ -1,3 +1,4 @@
+import Models.DecayRISCV64Scalar
 import Proofs.DecayRISCV64Expansion
 import Proofs.RISCV64LinuxRAM
 
@@ -17,44 +18,6 @@ theorem retire_site {s updated : Machine} {site : Site} (member : site ∈ sites
   have readPC : (get_arch_pc ()).run s = .ok current s := run_read s .PC current atPC
   simp only [retireDecoded, run_bind, readPC, run_next_pc, execute_linked_site member,
     effect, run_tick _ _ atNext, run_pure]
-
-def registerResult (op : rop) (a b : BitVec 64) : BitVec 64 :=
-  match op with
-  | .ADD => a + b
-  | .SUB => a - b
-  | .SLT => zero_extend (m := 64) (bool_to_bit (zopz0zI_s a b))
-  | .SLTU => zero_extend (m := 64) (bool_to_bit (zopz0zI_u a b))
-  | .AND => a &&& b
-  | .OR => a ||| b
-  | .XOR => a ^^^ b
-  | .SLL => Sail.shift_bits_left a (Sail.BitVec.extractLsb b ((LeanRV64D.Functions.log2_xlen : Int) - 1).toNat 0)
-  | .SRL => Sail.shift_bits_right a (Sail.BitVec.extractLsb b ((LeanRV64D.Functions.log2_xlen : Int) - 1).toNat 0)
-  | .SRA => shift_bits_right_arith a (Sail.BitVec.extractLsb b ((LeanRV64D.Functions.log2_xlen : Int) - 1).toNat 0)
-
-def immediateResult (op : iop) (a : BitVec 64) (imm : BitVec 12) : BitVec 64 :=
-  let b := sign_extend (m := 64) imm
-  match op with
-  | .ADDI => a + b
-  | .SLTI => zero_extend (m := 64) (bool_to_bit (zopz0zI_s a b))
-  | .SLTIU => zero_extend (m := 64) (bool_to_bit (zopz0zI_u a b))
-  | .ANDI => a &&& b
-  | .ORI => a ||| b
-  | .XORI => a ^^^ b
-
-def shiftResult (op : sop) (a : BitVec 64) (imm : BitVec 6) : BitVec 64 :=
-  match op with
-  | .SLLI => Sail.shift_bits_left a (Sail.BitVec.extractLsb imm ((LeanRV64D.Functions.log2_xlen : Int) - 1).toNat 0)
-  | .SRLI => Sail.shift_bits_right a (Sail.BitVec.extractLsb imm ((LeanRV64D.Functions.log2_xlen : Int) - 1).toNat 0)
-  | .SRAI => shift_bits_right_arith a (Sail.BitVec.extractLsb imm ((LeanRV64D.Functions.log2_xlen : Int) - 1).toNat 0)
-
-def branchTaken (op : bop) (a b : BitVec 64) : Bool :=
-  match op with
-  | .BEQ => a == b
-  | .BNE => a != b
-  | .BLT => zopz0zI_s a b
-  | .BGE => zopz0zKzJ_s a b
-  | .BLTU => zopz0zI_u a b
-  | .BGEU => zopz0zKzJ_u a b
 
 theorem execute_register (s after : Machine) (lhs rhs dst : regidx) (op : rop) (a b : BitVec 64)
     (left : (rX_bits lhs).run s = .ok a s) (right : (rX_bits rhs).run s = .ok b s)

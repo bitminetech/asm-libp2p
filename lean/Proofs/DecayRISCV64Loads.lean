@@ -68,6 +68,29 @@ private theorem read_after (s : ScalarState) (i j : BitVec 5) (value : Word) :
   by_cases z : j = 0#5 <;> simp [z]
 
 set_option maxRecDepth 4096 in
+def FPControlKept (s t : Machine) : Prop :=
+  t.regs.get? .fcsr = s.regs.get? .fcsr ∧ t.regs.get? .mstatus = s.regs.get? .mstatus
+
+theorem FPControlKept.trans {a b c : Machine} (ab : FPControlKept a b)
+    (bc : FPControlKept b c) : FPControlKept a c :=
+  ⟨bc.1.trans ab.1, bc.2.trans ab.2⟩
+
+theorem fpControl_arithmetic (c : Call) (site : Site) (m : Machine) (dst : regidx) (word : Word) :
+    FPControlKept m (put (replaceReg (prepared c site m) word dst) .PC (nextAddress c site)) := by
+  constructor <;>
+    simp only [prepared, read_put_other _ _ _ _ (show Register.fcsr ≠ .PC by decide),
+      read_put_other _ _ _ _ (show Register.fcsr ≠ .nextPC by decide),
+      read_put_other _ _ _ _ (show Register.mstatus ≠ .PC by decide),
+      read_put_other _ _ _ _ (show Register.mstatus ≠ .nextPC by decide),
+      read_replace_non_gpr _ _ _ .fcsr rfl, read_replace_non_gpr _ _ _ .mstatus rfl]
+
+theorem fpControl_put {m : Machine} (r : Register) (value : RegisterType r)
+    (hf : r ≠ .fcsr) (hs : r ≠ .mstatus) : FPControlKept m (put m r value) :=
+  ⟨read_put_other _ _ _ _ (Ne.symm hf), read_put_other _ _ _ _ (Ne.symm hs)⟩
+
+theorem fpControl_prepare (c : Call) (site : Site) (s : Machine) :
+    FPControlKept s (prepared c site s) := fpControl_put .nextPC _ (by decide) (by decide)
+
 theorem loads_prefix {c : Call} {p : Placement} {m : Machine} {s : ScalarState}
     (entry : Entry c p m) (view : RegisterView m s)
     (reader : ∀ a, s.readWord a = mappedBytes (p.view m) a 8) :
@@ -75,7 +98,7 @@ theorem loads_prefix {c : Call} {p : Placement} {m : Machine} {s : ScalarState}
     let y := s.readWord c.factor
     let z := s.readWord c.threshold
     let t := ((s.write (.Regidx 5) x).write (.Regidx 6) y).write (.Regidx 12) z
-    ∃ next events, Prefix c p m events next ∧ events.length = 3 ∧ next.mem = m.mem ∧
+    ∃ next events, Prefix c p m events next ∧ events.length = 3 ∧ events = observations c [0,4,8] ∧ next.mem = m.mem ∧ FPControlKept m next ∧
       Stable p m next ∧ RegisterView next t ∧ ImageMapped (p.view next) c.base ∧
       next.regs.get? .PC = some (addressAt c.base 10) := by
   dsimp only
@@ -126,20 +149,30 @@ theorem loads_prefix {c : Call} {p : Placement} {m : Machine} {s : ScalarState}
   obtain ⟨stable3, view3, rom3, _⟩ :=
     arithmeticFrame (site := loadSite2) view2 stable2 rom2 (.Regidx 12) z rfl
   refine ⟨m3, [observed c loadSite0 m, observed c loadSite1 m1, observed c loadSite2 m2],
-    ?_, rfl, ?_, stable3, view3, rom3, pc3⟩
-  refine Prefix.next (t := m1) ?_ (Prefix.next (t := m2) ?_ (Prefix.next (t := m3) ?_ (.done _)))
-  · simpa only [r10] using load_local entry stable loadLinked0 entry.codeMapped pc0 view
-      (.Regidx 10) (.Regidx 5) rfl (by rw [r10]; simp [Call.buffers]) (by rw [reader])
-  · simpa only [r11'] using load_local (s := s1) entry stable1 loadLinked1 rom1 pc1 view1
-      (.Regidx 11) (.Regidx 6) rfl (by rw [r11']; simp [Call.buffers]) (by
-        change mappedBytes (p.view m1) (s1.read (.Regidx 11)) 8 = s.readWord (s1.read (.Regidx 11))
-        rw [reader, mem1])
-  · simpa only [r12'] using load_local (s := s2) entry stable2 loadLinked2 rom2 pc2 view2
-      (.Regidx 12) (.Regidx 12) rfl (by rw [r12']; simp [Call.buffers]) (by
-        change mappedBytes (p.view m2) (s2.read (.Regidx 12)) 8 = s.readWord (s2.read (.Regidx 12))
-        rw [reader, mem2, mem1])
+    ?_, rfl, ?_, ?_, ?_, stable3, view3, rom3, pc3⟩
+  · refine Prefix.next (t := m1) ?_ (Prefix.next (t := m2) ?_ (Prefix.next (t := m3) ?_ (.done _)))
+    · simpa only [r10] using load_local entry stable loadLinked0 entry.codeMapped pc0 view
+        (.Regidx 10) (.Regidx 5) rfl (by rw [r10]; simp [Call.buffers]) (by rw [reader])
+    · simpa only [r11'] using load_local (s := s1) entry stable1 loadLinked1 rom1 pc1 view1
+        (.Regidx 11) (.Regidx 6) rfl (by rw [r11']; simp [Call.buffers]) (by
+          change mappedBytes (p.view m1) (s1.read (.Regidx 11)) 8 = s.readWord (s1.read (.Regidx 11))
+          rw [reader, mem1])
+    · simpa only [r12'] using load_local (s := s2) entry stable2 loadLinked2 rom2 pc2 view2
+        (.Regidx 12) (.Regidx 12) rfl (by rw [r12']; simp [Call.buffers]) (by
+          change mappedBytes (p.view m2) (s2.read (.Regidx 12)) 8 = s.readWord (s2.read (.Regidx 12))
+          rw [reader, mem2, mem1])
 
+  · have counter : projectReg m (.Regidx 10) = some c.counter := by rw [view, r10]
+    have factor : projectReg m1 (.Regidx 11) = some c.factor := by rw [view1, r11']
+    have threshold : projectReg m2 (.Regidx 12) = some c.threshold := by rw [view2, r12']
+    change [{ publicObservation c loadSite0 with data := (projectReg m (.Regidx 10)).map (fun a => (false, a, 8)) },
+      { publicObservation c loadSite1 with data := (projectReg m1 (.Regidx 11)).map (fun a => (false, a, 8)) },
+      { publicObservation c loadSite2 with data := (projectReg m2 (.Regidx 12)).map (fun a => (false, a, 8)) }] = _
+    rw [counter, factor, threshold]
+    rfl
   · exact (load_memory c loadSite2 m2 _ z).trans
       ((load_memory c loadSite1 m1 _ y).trans (load_memory c loadSite0 m _ x))
+  · exact ((fpControl_arithmetic c loadSite0 m _ x).trans
+      (fpControl_arithmetic c loadSite1 m1 _ y)).trans (fpControl_arithmetic c loadSite2 m2 _ z)
 
 end Libp2p.Decay.RISCV64

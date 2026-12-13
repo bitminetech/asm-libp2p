@@ -15,35 +15,34 @@ import tempfile
 HERE = Path("verification/decay")
 CHECKS = Path("tests/verification")
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[2] / CHECKS / "check-yamux-pinned.py"))
-ARCHITECTURES = ("ARM64", "X86_64")
+ARCHITECTURES = ("ARM64", "X86_64", "RISCV64")
 PROVIDERS = (
     "DecayRounding", "DecayARM64Rounding", "DecayARM64Numerics",
     "DecayARM64", "DecayARM64Concurrency", "DecayARM64Equal",
     "DecayX86_64Rounding", "DecayX86_64Encoding", "DecayX86_64Numerics",
     "DecayX86_64Steps", "DecayX86_64Values", "DecayX86_64",
     "DecayX86_64Concurrency", "DecayX86_64Equal",
-)
-PARTIAL_PROVIDERS = (
-    "DecayRISCV64Decode", "DecayRISCV64Numerics", "DecayRISCV64Expansion",
-    "DecayRISCV64Retire", "DecayRISCV64Fetch", "DecayRISCV64Control",
-    "DecayRISCV64Boundary", "DecayRISCV64Shift", "DecayRISCV64Scalar",
-    "DecayRISCV64Registers", "DecayRISCV64Refine", "DecayRISCV64Threshold",
-    "DecayRISCV64Tininess", "DecayRISCV64Schedule", "DecayRISCV64Invariants",
-    "DecayRISCV64Tail", "DecayRISCV64Loads", "DecayRISCV64Middle", "DecayRISCV64Call",
-    "DecayRISCV64Fields", "DecayRISCV64Normalize", "DecayRISCV64Segments", "DecayRISCV64Scan",
-    "DecayRISCV64Quantum", "DecayRISCV64RoundBits", "DecayRISCV64Special", "DecayRISCV64Finite",
+    "DecayRISCV64Decode", "DecayRISCV64Fetch", "DecayRISCV64Expansion", "DecayRISCV64Retire",
+    "RISCV64FFlags", "DecayRISCV64Boundary", "DecayRISCV64Control", "DecayRISCV64Scalar",
+    "DecayRISCV64Public", "DecayRISCV64Registers", "DecayRISCV64Refine", "DecayRISCV64Schedule",
+    "DecayRISCV64Invariants", "DecayRISCV64Loads", "DecayRISCV64Middle", "DecayRISCV64Tail",
+    "DecayRISCV64Numerics", "DecayRISCV64Fields", "DecayRISCV64Segments", "DecayRISCV64Normalize",
+    "DecayRISCV64Threshold", "DecayRISCV64Special", "DecayRISCV64Finite", "DecayRISCV64Shift",
+    "DecayRISCV64Tininess", "DecayRISCV64RoundBits", "DecayRISCV64Scan", "DecayRISCV64Quantum",
     "DecayRISCV64Discard", "DecayRISCV64Pack", "DecayRISCV64RoundMath", "DecayRISCV64Nonzero",
-    "RISCV64FFlags",
+    "DecayRISCV64Call", "DecayRISCV64Equal",
 )
 EXPECTED_MODULES = (
-    "Reference/Decay", "Models/DecayImage",
+    "Reference/Decay", "Models/DecayImage", "Models/RISCV64FFlags",
     *(f"Models/Decay{isa}" for isa in ARCHITECTURES),
+    "Models/DecayRISCV64Scalar",
     *(f"Requirements/Decay{isa}" for isa in ARCHITECTURES),
     *(f"Requirements/Decay{isa}Equal" for isa in ARCHITECTURES),
 )
 BASELINE = (
     "Proofs.Baseline", "Proofs.VarintLengthARM64Concurrency",
-    "Proofs.VarintLengthX86_64Concurrency", "+X86.Effects",
+    "Proofs.VarintLengthX86_64Concurrency", "Proofs.VarintLengthRISCV64Concurrency",
+    "Proofs.VarintLengthRISCV64Output", "+X86.Effects",
 )
 PRIOR_EXPECTED = "6beeee128fc2d3e7e0fdd14a45bbda040d04e0fc"
 PRIOR_CANDIDATE = "56cd861ab39b10cdc59d11b74e8d1f191367bdb4"
@@ -84,7 +83,7 @@ def validate(args):
     if Path(__file__).resolve() != args.trusted / HERE / "check.py":
         raise SystemExit("run this verifier from the pinned expected checkout")
     git = SHARED["git"]
-    providers = tuple(f"lean/Proofs/{name}.lean" for name in (*PROVIDERS, *PARTIAL_PROVIDERS))
+    providers = tuple(f"lean/Proofs/{name}.lean" for name in PROVIDERS)
     prior = git(args.candidate, "diff", "--name-only", "--diff-filter=A",
                 PRIOR_EXPECTED, PRIOR_CANDIDATE, "--", "lean/Proofs").splitlines()
     if len(prior) != 456:

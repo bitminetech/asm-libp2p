@@ -5,46 +5,6 @@ namespace Libp2p.Decay.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Discv5.RISCV64.LinuxRAM
 
-def physicalReg (index : Nat) : {r : Register // RegisterType r = Word} :=
-  match index with
-  | 1 => ⟨.x1, rfl⟩
-  | 2 => ⟨.x2, rfl⟩
-  | 3 => ⟨.x3, rfl⟩
-  | 4 => ⟨.x4, rfl⟩
-  | 5 => ⟨.x5, rfl⟩
-  | 6 => ⟨.x6, rfl⟩
-  | 7 => ⟨.x7, rfl⟩
-  | 8 => ⟨.x8, rfl⟩
-  | 9 => ⟨.x9, rfl⟩
-  | 10 => ⟨.x10, rfl⟩
-  | 11 => ⟨.x11, rfl⟩
-  | 12 => ⟨.x12, rfl⟩
-  | 13 => ⟨.x13, rfl⟩
-  | 14 => ⟨.x14, rfl⟩
-  | 15 => ⟨.x15, rfl⟩
-  | 16 => ⟨.x16, rfl⟩
-  | 17 => ⟨.x17, rfl⟩
-  | 18 => ⟨.x18, rfl⟩
-  | 19 => ⟨.x19, rfl⟩
-  | 20 => ⟨.x20, rfl⟩
-  | 21 => ⟨.x21, rfl⟩
-  | 22 => ⟨.x22, rfl⟩
-  | 23 => ⟨.x23, rfl⟩
-  | 24 => ⟨.x24, rfl⟩
-  | 25 => ⟨.x25, rfl⟩
-  | 26 => ⟨.x26, rfl⟩
-  | 27 => ⟨.x27, rfl⟩
-  | 28 => ⟨.x28, rfl⟩
-  | 29 => ⟨.x29, rfl⟩
-  | 30 => ⟨.x30, rfl⟩
-  | _ => ⟨.x31, rfl⟩
-
-def projectReg (s : Machine) : regidx → Option Word
-  | .Regidx index =>
-    if index = 0#5 then some 0 else
-      let ref := physicalReg index.toNat
-      (s.regs.get? ref.1).map (cast ref.2)
-
 def replaceReg (s : Machine) (value : Word) : regidx → Machine
   | .Regidx index =>
     if index = 0#5 then s else

@@ -117,12 +117,22 @@ def check(args, runner, image, vectors=False):
         if [r[1] for r in listing[index - len(words):index]] != words or listing[index + 1][1] != resume:
             raise ValueError(f"{runner}: Decay argument setup or resume differs at {offset}")
 
-    return {
+    evidence = {
         "address": entry,
         "image_sha256": hashlib.sha256(actual).hexdigest(),
         "runner_sha256": hashlib.sha256(runner.read_bytes()).hexdigest(),
         "calls": dict(zip(COUNTERS, (offset for offset, _, _ in SITES[isa]))),
     }
+    if not vectors:
+        earlier = {}
+        for function in ("params", "pt", "peer_at"):
+            guard = runpy.run_path(str(ROOT / f"tests/verify/{function}_linked_image.py"))
+            leaf = guard["linked_address"](runner, args.target, 1, args.nm, guard["LEAF"])
+            edges = guard["check_callers"](runner, args.target, isa, leaf, args.nm, listing)
+            earlier[function] = len(edges)
+        evidence["earlier_edges"] = earlier
+    return evidence
+
 
 
 if __name__ == "__main__":

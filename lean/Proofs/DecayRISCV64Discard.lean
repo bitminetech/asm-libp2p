@@ -13,9 +13,17 @@ private theorem shl1 (v : Word) : shiftResult .SLLI v 1 = v <<< (1 : Nat) := rfl
 
 private theorem high_read (v : Word) :
     shiftResult .SRLI v 63 = bitWord (v.getLsbD 63) := by
-  change BitVec.ushiftRight v 63 = _
-  unfold bitWord
-  split <;> bv_decide
+  change (v >>> (63 : Nat)) = _
+  apply BitVec.eq_of_getLsbD_eq
+  intro index bound
+  rw [BitVec.getLsbD_ushiftRight]
+  by_cases low : index = 0
+  · subst index
+    cases h : v.getLsbD 63 <;> simp [bitWord]
+  · have outside : 64 ≤ 63 + index := by omega
+    rw [BitVec.getLsbD_of_ge v _ outside]
+    unfold bitWord
+    split <;> simp [low]
 
 private theorem high_after_left (v : Word) :
     (v <<< (1 : Nat)).getLsbD 63 = v.getLsbD 62 := by

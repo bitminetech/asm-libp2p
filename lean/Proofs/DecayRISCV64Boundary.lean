@@ -1,4 +1,4 @@
-import Requirements.DecayRISCV64
+import Requirements.DecayRISCV64Equal
 import Proofs.DecayRISCV64Fetch
 import Proofs.DecayRISCV64Retire
 import Proofs.RISCV64FFlags
@@ -10,13 +10,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Sail.ConcurrencyInterfaceV1.PreSail
 open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (address_offset virtualWordWrite patchWord)
-
-structure Single (c : Call) (site : Site) (s t : Machine) : Prop where
-  pc : s.regs.get? .PC = some (addressAt c.base site.offset)
-  inside : s.regs.get? .PC ≠ some c.back
-  fetched : (fetch ()).run s = .ok (fetchedEncoding site.encoding) s
-  decoded : site.encoding.decode.run s = .ok site.instr s
-  retired : (retireDecoded site.encoding.width site.instr).run s = .ok true t
 
 theorem single {c : Call} {p : Placement} {initial s t : Machine} {site : Site}
     (entry : Entry c p initial) (stable : Stable p initial s)

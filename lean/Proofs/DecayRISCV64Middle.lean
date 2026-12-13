@@ -1,3 +1,4 @@
+import Proofs.DecayRISCV64Public
 import Proofs.DecayRISCV64Loads
 
 namespace Libp2p.Decay.RISCV64
@@ -100,7 +101,7 @@ theorem middleStep {c : Call} {p : Placement} {initial m : Machine} {site : Site
     {s : ScalarState} (view : RegisterView m s) :
     ∃ offset scalar machine, 10 ≤ offset ∧ offset ≤ 546 ∧
       scalarStep site s = some (.offset offset, scalar) ∧
-      scalar.read (.Regidx 10) = s.read (.Regidx 10) ∧ machine.mem = m.mem ∧
+      scalar.read (.Regidx 10) = s.read (.Regidx 10) ∧ machine.mem = m.mem ∧ FPControlKept m machine ∧
       RegisterView machine scalar ∧ Stable p initial machine ∧ ImageMapped (p.view machine) c.base ∧
       machine.regs.get? .PC = some (addressAt c.base offset) ∧
       (∀ writes, (∀ w ∈ writes, PeerSafe c p w.1) →
@@ -118,7 +119,7 @@ theorem middleStep {c : Call} {p : Placement} {initial m : Machine} {site : Site
       have newPC : next.regs.get? .PC = some (addressAt c.base (site.offset + site.encoding.width)) :=
         (read_put _ _ _).trans (congrArg some (address_offset _ _ _))
       refine ⟨_, _, next, allowed.2.1, allowed.2.2, effect.scalar, keep_counter s dst word allowed.1.2,
-        ?_, newView, newStable, newROM, newPC, arithmetic_local entry stable member rom pc view effect⟩
+        ?_, fpControl_arithmetic c site m dst word, newView, newStable, newROM, newPC, arithmetic_local entry stable member rom pc view effect⟩
       change (replaceReg (prepared c site m) word dst).mem = _
       cases dst with
       | Regidx index =>
@@ -132,7 +133,9 @@ theorem middleStep {c : Call} {p : Placement} {initial m : Machine} {site : Site
       let offset := (Int.ofNat site.offset + imm.toInt).toNat
       let target := addressAt c.base offset
       let next := put (put (prepared c site m) .nextPC target) .PC target
-      refine ⟨offset, s, next, bounds.1, bounds.2, ?_, rfl, rfl,
+      refine ⟨offset, s, next, bounds.1, bounds.2, ?_, rfl, rfl, ((fpControl_prepare c site m).trans
+          (fpControl_put .nextPC _ (by decide) (by decide))).trans
+          (fpControl_put .PC _ (by decide) (by decide)),
         ((view.set_next_pc _).set_next_pc _).set_pc _,
         (((stable.prepare site).put .nextPC _ rfl).put .PC _ rfl), rom, read_put _ _ _,
         jump_local entry stable member rom pc view imm decoded⟩
@@ -149,7 +152,9 @@ theorem middleStep {c : Call} {p : Placement} {initial m : Machine} {site : Site
       · let offset := (Int.ofNat site.offset + imm.toInt).toNat
         let target := addressAt c.base offset
         let next := put (put (prepared c site m) .nextPC target) .PC target
-        refine ⟨offset, s, next, bounds.2.1, bounds.2.2, ?_, rfl, rfl,
+        refine ⟨offset, s, next, bounds.2.1, bounds.2.2, ?_, rfl, rfl, ((fpControl_prepare c site m).trans
+            (fpControl_put .nextPC _ (by decide) (by decide))).trans
+            (fpControl_put .PC _ (by decide) (by decide)),
           ((view.set_next_pc _).set_next_pc _).set_pc _,
           (((stable.prepare site).put .nextPC _ rfl).put .PC _ rfl), rom, read_put _ _ _, ?_⟩
         · simp only [scalarStep, decoded, if_pos taken, offset]
@@ -157,7 +162,8 @@ theorem middleStep {c : Call} {p : Placement} {initial m : Machine} {site : Site
       · let offset := site.offset + site.encoding.width
         let target := addressAt c.base offset
         let next := put (prepared c site m) .PC target
-        refine ⟨offset, s, next, bounds.1.1, bounds.1.2, ?_, rfl, rfl,
+        refine ⟨offset, s, next, bounds.1.1, bounds.1.2, ?_, rfl, rfl, (fpControl_prepare c site m).trans
+            (fpControl_put .PC _ (by decide) (by decide)),
           (view.set_next_pc _).set_pc _, ((stable.prepare site).put .PC _ rfl), rom, read_put _ _ _, ?_⟩
         · simp only [scalarStep, decoded, if_neg taken, offset]
         · simpa only [if_neg taken] using live
@@ -169,8 +175,8 @@ theorem middlePrefix {c : Call} {p : Placement} {initial m : Machine}
     (pc : m.regs.get? .PC = some (addressAt c.base offset))
     {s t : ScalarState} (view : RegisterView m s) {path : List Nat}
     (run : runUntil sites 546 fuel offset s = some (path, t)) :
-    ∃ next events, Prefix c p m events next ∧ events.length = path.length ∧
-      t.read (.Regidx 10) = s.read (.Regidx 10) ∧ next.mem = m.mem ∧
+    ∃ next events, Prefix c p m events next ∧ events.length = path.length ∧ events = observations c path ∧
+      t.read (.Regidx 10) = s.read (.Regidx 10) ∧ next.mem = m.mem ∧ FPControlKept m next ∧
       RegisterView next t ∧ Stable p initial next ∧ ImageMapped (p.view next) c.base ∧
       next.regs.get? .PC = some (addressAt c.base 546) := by
   induction fuel generalizing offset m s t path with
@@ -179,14 +185,14 @@ theorem middlePrefix {c : Call} {p : Placement} {initial m : Machine}
     · subst offset
       rw [runUntil_done] at run
       obtain ⟨rfl, rfl⟩ := Option.some.inj run
-      exact ⟨m, [], .done m, rfl, rfl, rfl, view, stable, rom, pc⟩
+      exact ⟨m, [], .done m, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, view, stable, rom, pc⟩
     · simp only [runUntil.eq_def, if_neg stop, reduceCtorEq] at run
   | succ fuel ih =>
     by_cases stop : offset = 546
     · subst offset
       rw [runUntil_done] at run
       obtain ⟨rfl, rfl⟩ := Option.some.inj run
-      exact ⟨m, [], .done m, rfl, rfl, rfl, view, stable, rom, pc⟩
+      exact ⟨m, [], .done m, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, view, stable, rom, pc⟩
     · cases found : sites.find? (fun site => site.offset == offset) with
       | none =>
         rw [runUntil.eq_def, if_neg stop] at run
@@ -199,7 +205,7 @@ theorem middlePrefix {c : Call} {p : Placement} {initial m : Machine}
         have off : site.offset = offset := beq_iff_eq.mp agrees
         have pc' : m.regs.get? .PC = some (addressAt c.base site.offset) := by rw [off]; exact pc
         have inside : 10 ≤ site.offset ∧ site.offset < 546 := by rw [off]; omega
-        obtain ⟨afterOffset, scalar, machine, low, high, step, pointer, memory, agreesView, kept,
+        obtain ⟨afterOffset, scalar, machine, low, high, step, pointer, memory, fpKept, agreesView, kept,
           stillMapped, nextPC, localStep⟩ := middleStep entry stable member rom pc' inside view
         rw [runUntil_step stop found step] at run
         cases rest : runUntil sites 546 fuel afterOffset scalar with
@@ -209,10 +215,13 @@ theorem middlePrefix {c : Call} {p : Placement} {initial m : Machine}
           rw [rest] at run
           change some (site.offset :: tailPath, result) = some (path, t) at run
           obtain ⟨rfl, rfl⟩ := Option.some.inj run
-          obtain ⟨next, events, suffix, length, stillPointer, sameMemory, registerView, frame,
+          obtain ⟨next, events, suffix, length, trace, stillPointer, sameMemory, fpSame, registerView, frame,
             image, finalPC⟩ := ih kept stillMapped low high nextPC agreesView rest
-          exact ⟨next, observed c site m :: events, .next localStep suffix,
-            congrArg Nat.succ length, stillPointer.trans pointer, sameMemory.trans memory,
-            registerView, frame, image, finalPC⟩
+          refine ⟨next, observed c site m :: events, .next localStep suffix,
+            congrArg Nat.succ length, ?_, stillPointer.trans pointer, sameMemory.trans memory,
+            fpKept.trans fpSame, registerView, frame, image, finalPC⟩
+          have findSite : sites.find? (fun s => s.offset == site.offset) = some site := by simpa only [off] using found
+          rw [middle_observation member inside c m, trace]
+          simp only [observations, List.filterMap_cons, findSite, Option.map_some]
 
 end Libp2p.Decay.RISCV64

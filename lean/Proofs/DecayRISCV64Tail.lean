@@ -41,7 +41,7 @@ theorem tail_closed {c : Call} {p : Placement} {initial m : Machine}
     (pc : m.regs.get? .PC = some (addressAt c.base 546))
     (pointer : m.regs.get? .x10 = some c.counter)
     {s : ScalarState} (view : RegisterView m s) :
-    ∃ events final, Closed c p m events final ∧ events.length = 4 ∧
+    ∃ events final, Closed c p m events final ∧ events.length = 4 ∧ events = observations c [546,550,554,556] ∧ Stable p initial final ∧
       TailResult c p m final (s.read (.Regidx 5)) ((s.read (.Regidx 17)).setWidth 5) := by
   let profile := entry.profile m stable
   obtain ⟨ctl, fcsr⟩ := profile.control
@@ -93,12 +93,18 @@ theorem tail_closed {c : Call} {p : Placement} {initial m : Machine}
     rw [project_counter_pointer] at projected
     exact projected
   refine ⟨[observed c csrSite m, observed c storeSite m1, observed c statusSite m2, observed c backSite m3],
-    m4, ?_, rfl, ⟨rfl, returned, statusZero, ctl, status, fcsr, mstatus, ?_, ?_⟩⟩
+    m4, ?_, rfl, ?_, (((stable3.prepare backSite).put .nextPC _ rfl).put .PC _ rfl), ⟨rfl, returned, statusZero, ctl, status, fcsr, mstatus, ?_, ?_⟩⟩
   · exact .next (fflags_local entry stable csrLinked rom pc view rfl ctl status fcsr mstatus)
       (.next (store_local entry stable1 storeLinked rom pc1 view1 rfl ptr1)
         (.next (arithmetic_local entry stable2 statusLinked rom2 pc2 view2 zero)
           (.next (return_local entry stable3 backLinked rom2 pc3 view3 rfl)
             (.done _ returned))))
+  · have ptr : projectReg m1 (.Regidx 10) = some c.counter := (project_counter_pointer m1).trans ptr1
+    change [publicObservation c csrSite,
+      { publicObservation c storeSite with data := (projectReg m1 (.Regidx 10)).map (fun a => (true, a, 8)) },
+      publicObservation c statusSite, publicObservation c backSite] = _
+    rw [ptr]
+    rfl
   · have noPC : Register.fcsr ≠ .PC := by decide
     have noNext : Register.fcsr ≠ .nextPC := by decide
     simp only [m4, m3, m2, m1, afterWord, prepared, read_put_other _ _ _ _ noPC,

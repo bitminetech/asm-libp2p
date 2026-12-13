@@ -75,25 +75,30 @@ theorem carry_flags_linked (s : ScalarState) :
   · rw [if_neg exp, show (s.read (r 14) == 1) = false from Bool.eq_false_iff.mpr exp, runUntil_done]
     exact ⟨[356,358], s1, rfl, by decide, rfl, rfl, rfl, rfl, rfl⟩
 
+set_option maxRecDepth 4096 in
 private theorem assemble (negative : Bool) (e f : Word)
     (exp : e.toNat < 2048) (frac : f.toNat < 2^52) :
     (f ||| (e <<< (52 : Nat))) ||| signWord negative = encode negative e.toNat f.toNat := by
-  have expBound : BitVec.ult e (2048#64) = true := by
-    exact BitVec.ult_iff_toNat_lt.mpr exp
-  have fracBound : BitVec.ult f (0x0010000000000000#64) = true := by
-    exact BitVec.ult_iff_toNat_lt.mpr frac
-  unfold encode
-  simp only [BitVec.ofNat_add, BitVec.ofNat_mul, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-  have shift := BitVec.shiftLeft_eq_mul_twoPow e 52
-  change e <<< (52 : Nat) = e * BitVec.ofNat 64 (2^52) at shift
-  rw [← shift]
-  cases negative <;> simp only [signWord, if_true, if_false, Bool.false_eq_true]
-  · change BitVec.or (BitVec.or f (BitVec.shiftLeft e 52)) 0#64 =
-      0#64 + BitVec.shiftLeft e 52 + f
-    bv_decide
-  · change BitVec.or (BitVec.or f (BitVec.shiftLeft e 52)) 0x8000000000000000#64 =
-      0x8000000000000000#64 + BitVec.shiftLeft e 52 + f
-    bv_decide
+  let signPart := if negative then 2^63 else 0
+  have shifted : BitVec.ofNat 64 (e.toNat * 2^52) = e <<< (52 : Nat) := by
+    rw [BitVec.ofNat_mul, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.shiftLeft_eq_mul_twoPow]
+    rfl
+  have combo : f.toNat ||| e.toNat * 2^52 = e.toNat * 2^52 + f.toNat := by
+    rw [Nat.or_comm, Nat.mul_comm e.toNat]
+    exact (Nat.two_pow_add_eq_or_of_lt frac e.toNat).symm
+  have comboBound : e.toNat * 2^52 + f.toNat < 2^63 := by omega
+  have signBits : BitVec.ofNat 64 signPart = signWord negative := by cases negative <;> rfl
+  have finalBits : (e.toNat * 2^52 + f.toNat) ||| signPart =
+      signPart + e.toNat * 2^52 + f.toNat := by
+    cases negative
+    · simp [signPart]
+    · change (e.toNat * 2^52 + f.toNat) ||| 2^63 = _
+      rw [Nat.or_comm, ← Nat.two_pow_add_eq_or_of_lt comboBound 1]
+      simp [signPart, Nat.add_assoc]
+  calc
+    _ = BitVec.ofNat 64 ((f.toNat ||| e.toNat * 2^52) ||| signPart) := by
+      rw [BitVec.ofNat_or, BitVec.ofNat_or, shifted, signBits, BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    _ = _ := by rw [combo, finalBits]; rfl
 
 def carryAmount (rounded : Nat) : Nat := if 2^53 ≤ rounded then 1 else 0
 

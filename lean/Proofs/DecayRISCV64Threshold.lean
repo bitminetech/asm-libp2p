@@ -1,3 +1,4 @@
+import Requirements.DecayRISCV64
 import Proofs.DecayRISCV64Numerics
 import Proofs.DecayRISCV64Scalar
 import Init.Data.BitVec.Bitblast
@@ -34,10 +35,6 @@ theorem sign_value (word : Word) : sign word = decide (word.toInt < 0) := by
   change word.getLsbD (64 - 1) = _
   rw [← BitVec.msb_eq_getLsbD_last]
   exact BitVec.msb_eq_toInt
-
-def raisedFlags (flags : Flags) : BitVec 5 :=
-  (if flags.invalid then 16 else 0) ||| (if flags.overflow then 4 else 0) |||
-    (if flags.underflow then 2 else 0) ||| (if flags.inexact then 1 else 0)
 
 def cutoff (product threshold : Word) (flags : BitVec 5) : Word × BitVec 5 :=
   let productMagnitude := (product <<< (1 : Nat)) >>> (1 : Nat)

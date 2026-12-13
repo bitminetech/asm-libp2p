@@ -1,4 +1,4 @@
-import Models.DecayRISCV64
+import Models.DecayRISCV64Scalar
 import Models.VarintLengthRISCV64
 import Models.RISCV64Placement
 import Reference.Decay
@@ -60,6 +60,7 @@ structure Entry (c : Call) (p : Placement) (s : Machine) : Prop where
   counterArg : s.regs.get? .x10 = some c.counter
   factorArg : s.regs.get? .x11 = some c.factor
   thresholdArg : s.regs.get? .x12 = some c.threshold
+  registerFile : ∀ r, (projectReg s r).isSome = true
   backAligned : Sail.BitVec.access c.back 0 = 0#1
   backOutside : ∀ site ∈ sites, addressAt c.base site.offset ≠ c.back
   profile : ∀ t, Stable p s t → Profile t
@@ -78,6 +79,10 @@ structure Entry (c : Call) (p : Placement) (s : Machine) : Prop where
   separateFactor : buffersSeparate p c.factor c.counter 8 8
   separateThreshold : buffersSeparate p c.threshold c.counter 8 8
   separateReturn : buffersSeparate p c.back c.counter 2 8
+
+def raisedFlags (flags : Flags) : BitVec 5 :=
+  (if flags.invalid then 16 else 0) ||| (if flags.overflow then 4 else 0) |||
+    (if flags.underflow then 2 else 0) ||| (if flags.inexact then 1 else 0)
 
 def reference (c : Call) (p : Placement) (s : Machine) : Word × Flags :=
   canonical (mappedBytes (p.view s) c.counter 8) (mappedBytes (p.view s) c.factor 8)
