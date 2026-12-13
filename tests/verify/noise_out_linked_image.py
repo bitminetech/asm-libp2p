@@ -88,6 +88,21 @@ def checked_model(path, isa):
     return bytes(model[isa])
 
 
+def macos_vector_address(runner, symbol, length):
+    link_map = runner.with_suffix(".map").read_text()
+    objects = dict(re.findall(r"^\[\s*(\d+)\]\s+(.+)$", link_map, re.M))
+    if symbol == WRAPPER:
+        symbol = "_" + symbol
+    rows = re.findall(r"^0x([0-9a-fA-F]+)\s+0x([0-9a-fA-F]+)\s+\[\s*(\d+)\]\s+"
+                      + re.escape(symbol) + r"$", link_map, re.M)
+    if len(rows) != 1:
+        raise ValueError(f"{runner}: expected one vector definition of {symbol}")
+    address, extent, owner = rows[0]
+    if int(extent, 16) < length or Path(objects.get(owner, "")).name != "noise-out-test.o":
+        raise ValueError(f"{runner}: incorrect vector object or extent for {symbol}")
+    return int(address, 16)
+
+
 def check(args, runner, vector=False):
     isa = args.target.split("-", 1)[1]
     model = checked_model(args.model, isa)
@@ -95,6 +110,8 @@ def check(args, runner, vector=False):
     at = {address: index for index, (address, _, _) in enumerate(listing)}
 
     def address(symbol, length=1):
+        if vector and args.target.startswith("macos-"):
+            return macos_vector_address(runner, symbol, length)
         return shared["linked_address"](runner, args.target, length, args.nm, symbol)
 
     leaf = address(ENTRY, len(model))

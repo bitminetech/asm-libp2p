@@ -193,3 +193,13 @@ jobs:
         with:
           name: noise-out-${{ matrix.target }}-receipt
           path: noise-out-${{ matrix.target }}-equal.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'macOS'
+        with:
+          name: noise-out-${{ matrix.target }}-linked
+          path: |
+            build/${{ matrix.target }}/runner
+            build/${{ matrix.target }}/runner.map
+            build/${{ matrix.target }}/noise-out-test
+            build/${{ matrix.target }}/noise-out-test.map
+          if-no-files-found: error
