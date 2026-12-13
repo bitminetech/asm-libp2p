@@ -50,16 +50,43 @@ CALLS = {
 }
 
 
+SENDS_PARTIAL = "libp2p_sends_partial"
+SENDS_PARTIAL_EDGE = {
+    "x86_64": (40, 24, 23, "4883ec28",
+        "4883ec28 48893c24 4889742408 4889542410 488d542418",
+        "488b3c24 488b742408 4883c608 488d542420", 68, "488b4c2418 48d1e9 4821c8"),
+    "arm64": (64, 40, 20, "a9bc7bfd",
+        "a9bc7bfd 910003fd a90107e0 f90013e2 9100a3e2",
+        "a94107e0 91002021 9100c3e2", 44, "a94297e4 8b050063 f9400463 d3420863 8a440463"),
+    "riscv64": (48, 32, 12, "7179",
+        "7179 e006 e42a e82e ec32 1010",
+        "6522 65c2 05a1 1030", 42, "7302 00135313 0062f2b3"),
+}
+PEERS_LATER_EDGE = {"x86_64": (959, 1002), "arm64": (728, 752), "riscv64": (524, 536)}
+
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
+    sends = linked_address(runner, target, 1, nm, SENDS_PARTIAL)
+    frame_size, output, site, marker, prefix, suffix, read_offset, read_encoding = SENDS_PARTIAL_EDGE[isa]
+    moved = listing[indices[sends]][1] == marker
     for symbol, frame, slot, offset, prologue, setup, continuation in CALLS[isa]:
         caller = linked_address(runner, target, 1, nm, symbol)
+        if symbol == SENDS_PARTIAL and moved:
+            start = indices[caller + read_offset]
+            reading = read_encoding.split()
+            if [row[1] for row in listing[start:start + len(reading)]] != reading:
+                raise ValueError(f"{runner}: changed {symbol} support-bit consumption")
+            expected[caller + site] = (symbol, frame_size, None, output, site, prefix.split(), suffix.split())
+            continue
+        if symbol == "libp2p_on_partial_peers" and moved and offset == PEERS_LATER_EDGE[isa][0]:
+            offset = PEERS_LATER_EDGE[isa][1]
         entry = indices[caller] + (6 if isa == "x86_64" else 0)
         needed = 24
         if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:
             raise ValueError(f"{runner}: changed local frame of {symbol}")
-        expected[caller + offset] = (symbol, frame, slot, offset, setup.split(), continuation.split())
+        expected[caller + offset] = (symbol, frame, slot, slot + 16, offset, setup.split(), continuation.split())
 
     edges = []
     for index, (address, encoding, operation) in enumerate(listing):
@@ -75,13 +102,13 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         encoded = encoded if isa == "x86_64" else encoded[::-1]
         if len(encoded) != size or call_target(isa, address, encoded) != leaf:
             raise ValueError(f"{runner}: encoded call at {address:#x} does not reach {ENTRY}")
-        symbol, frame, slot, offset, setup, continuation = expected.pop(address)
+        symbol, frame, slot, output, offset, setup, continuation = expected.pop(address)
         before = [row[1] for row in listing[index - len(setup):index]]
         after = [row[1] for row in listing[index + 1:index + 1 + len(continuation)]]
         if before != setup or after != continuation:
             raise ValueError(f"{runner}: changed {symbol} arguments or result consumption")
         edges.append({"caller": symbol, "offset": offset, "frame": frame,
-                      "query_offset": slot, "result_offset": slot + 16,
+                      "query_offset": slot, "result_offset": output,
                       "setup": setup, "continuation": continuation})
     if expected:
         raise ValueError(f"{runner}: missing the original calls to {ENTRY}")

@@ -1974,22 +1974,45 @@ LOCAL_FUNCTION libp2p_wants_partial
 END_FUNCTION libp2p_wants_partial
 
 /*
- * libp2p_sends_partial(peer index, topic index) -> 1 when we want partial
- * messages on the topic and the peer sends them, else 0.
- * s1 topic index, s2 the peer's flags.
+ * libp2p_sends_partial(state, query, output) stores 1 when the topic
+ * requests partial messages and the peer supports them, else 0.
+ * The query holds aligned u64 peer and topic indices. Status is zero.
  */
 LOCAL_FUNCTION libp2p_sends_partial
-    ENTER   32
-    mv      s1, a1
-    PARTIAL_FLAGS FL
-    srli    s2, a0, 1                       # LIBP2P_PARTIAL_SUPPORTS of the peer
-    mv      a0, s1
-    TOPIC_AT FL
-    ld      t0, T_FLAGS(a0)
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    sd      a2, 24(sp)
+    addi    a2, sp, 32
+    call    libp2p_partial_flags
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    addi    a1, a1, 8
+    addi    a2, sp, 40
+    call    libp2p_topic_at
+    ld      t0, 8(sp)
+    ld      t1, 40(sp)
+    add     t0, t0, t1
+    ld      t0, T_FLAGS(t0)
     srli    t0, t0, 2                       # TF_REQUESTS_PARTIAL
-    and     a0, s2, t0
-    andi    a0, a0, 1
-    LEAVE   32
+    ld      t1, 32(sp)
+    srli    t1, t1, 1                       # LIBP2P_PARTIAL_SUPPORTS
+    and     t0, t0, t1
+    andi    t0, t0, 1
+    ld      a2, 24(sp)
+    sd      t0, 0(a2)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_sends_partial
 
 /*
@@ -2050,7 +2073,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     add     t0, s4, t0
     lwu     a0, 0(t0)
     mv      a1, s3
-    call    libp2p_sends_partial
+    SENDS_PARTIAL (FL + 176)
     or      a0, a0, s8
 32: beqz    a0, 4f
     slli    t0, s6, 2
