@@ -444,6 +444,12 @@ REGISTRATIONS = (
          "verification/gs-proposal/ExportImage.lean", "verification/gs-proposal/check.py",
          "verification/gs-proposal/check-linked.py", "verification/gs-proposal/vectors.c"), (),
     ),
+    (
+        "StreamAppend", "d0706c7ec10cad6a91b927cdbd9e9d6e471a262f", "3c543ec0559cfa2b829674fe4d3e213355cae41c", "StreamAt",
+        (".github/workflows/stream-append-equal.yml", "verification/stream-append/ExportImage.lean",
+         "verification/stream-append/check.py", "verification/stream-append/check-linked.py",
+         "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
+    ),
 )
 
 
@@ -494,6 +500,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_decay = (repo / "lean/Reference/Decay.lean").is_file()
     has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
     p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
+    has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
     has_quic_need = (repo / "lean/Requirements/QuicNeed.lean").is_file()
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         area = "Requirements" if leaf == "QuicNeed" else "Reference"
@@ -518,6 +525,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
+        elif has_stream_append and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "be98d1941461e90b29859e9ffe635a5ccb4dacaf", revision, [relocated])
         elif has_p7 and leaf in ("Zero", "ByteEquality"):
             relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
             unchanged(repo, "3827b2e765574938260dff8838d1ac644f860bfb" if (repo / "lean/Reference/GsProposal.lean").is_file()
@@ -945,6 +955,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             vectors = "verification/gs-proposal/vectors.c"
             unchanged(repo, "03d6c8d98c863a1e49dd354798ac98d14c2db48f", revision, [vectors])
             tools_at_checkpoint.remove(vectors)
+            if has_stream_append:
+                cold_check = "verification/gs-proposal/check.py"
+                unchanged(repo, "be98d1941461e90b29859e9ffe635a5ccb4dacaf", revision, [cold_check])
+                tools_at_checkpoint.remove(cold_check)
         if leaf == "QuicNeed" and (repo / "lean/Reference/PBSize.lean").is_file():
             cold_check = "verification/quic-need/check.py"
             unchanged(repo, "52c269277a6eeff51bba0991ad5c420da1f25629", revision, [cold_check])
@@ -1063,7 +1077,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/GsProposal.lean").is_file():
+            if has_stream_append:
+                guard_pin = "be98d1941461e90b29859e9ffe635a5ccb4dacaf"
+            elif (repo / "lean/Reference/GsProposal.lean").is_file():
                 guard_pin = "5b2ea8c9a99a8159ac59655755cab5f48248b067"
             elif has_quic_need:
                 guard_pin = "f41a2930c96660fb0ca368173f59bad570d84d05"
