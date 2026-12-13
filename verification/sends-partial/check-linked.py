@@ -53,9 +53,9 @@ CALLERS = {
 WANTS_PARTIAL = "libp2p_wants_partial"
 WANTS_PROLOGUE = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
 RELOCATED_NESTED = {
-    "x86_64": {"flags": (23, 28, -208), "topic": (46, 51, -23008)},
-    "arm64": {"flags": (20, 24, -192), "topic": (36, 40, -21920)},
-    "riscv64": {"flags": (12, 16, -176), "topic": (24, 28, -16384)},
+    "x86_64": {"flags": (23, 28, -208), "topic": (46, 51, -23040)},
+    "arm64": {"flags": (20, 24, -192), "topic": (36, 40, -21936)},
+    "riscv64": {"flags": (12, 16, -176), "topic": (24, 28, -16432)},
 }
 RELOCATED_PEERS = {"x86_64": 365, "arm64": 304, "riscv64": 224}
 

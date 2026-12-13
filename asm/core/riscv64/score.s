@@ -208,13 +208,152 @@ LOCAL_FUNCTION libp2p_score_all
 9:  LEAVE   0
 END_FUNCTION libp2p_score_all
 
-/* libp2p_behaviour_penalty(peer, count): P7 counter += count. A leaf. */
+/* The four scoring sites pass this aligned u64 input by address. */
+.p2align 3
+.Llibp2p_penalty_one:
+    .quad   1
+
+/* Convert the unsigned count and add it to the binary64 counter, each with
+ * nearest-even rounding. The low three bits of an extended significand
+ * hold the guard, round and sticky bits. a2 accumulates IEEE exceptions.
+ * No floating-point register is modified. */
 LOCAL_FUNCTION libp2p_behaviour_penalty
     UNWIND_END_PROLOGUE
-    fcvt.d.lu fa1, a1
-    fld     fa0, P_BEHAVIOUR(a0)
-    fadd.d  fa0, fa0, fa1
-    fsd     fa0, P_BEHAVIOUR(a0)
+    ld      a1, 0(a1)
+    ld      a3, 0(a0)
+    li      a2, 0
+    slli    a4, a3, 1                   # magnitude (without sign)
+    srli    a4, a4, 1
+    srli    a5, a4, 52                  # counter exponent
+    li      t0, 2047
+    beq     a5, t0, .Lpenalty_special
+    bnez    a1, .Lpenalty_convert
+    bnez    a4, .Lpenalty_keep          # x + +0 preserves x, except -0
+    li      a3, 0
+    j       .Lpenalty_keep
+
+.Lpenalty_special:
+    slli    t0, a4, 12
+    beqz    t0, .Lpenalty_infinite      # signed infinity + finite
+    srli    t0, t0, 63
+    bnez    t0, .Lpenalty_nan
+    ori     a2, a2, 16                 # NV for signaling NaN
+.Lpenalty_nan:
+    li      a3, 0x7ff8000000000000
+.Lpenalty_infinite:
+    # Conversion must still record loss of precision independently.
+    beqz    a1, .Lpenalty_keep
+    li      t6, 1
+    j       .Lpenalty_count
+
+.Lpenalty_convert:
+    li      t6, 0
+.Lpenalty_count:
+    # Normalize to bit 63. a6 holds the biased exponent.
+    li      a6, 1086
+.Lpenalty_count_normalize:
+    bltz    a1, .Lpenalty_count_round
+    slli    a1, a1, 1
+    addi    a6, a6, -1
+    j       .Lpenalty_count_normalize
+.Lpenalty_count_round:
+    srli    a7, a1, 11
+    andi    t0, a1, 2047
+    snez    t1, t0
+    or      a2, a2, t1                 # NX for nonzero discarded bits
+    andi    t1, a7, 1                  # add half minus one, plus retained parity
+    addi    t0, t0, 1023
+    add     t0, t0, t1
+    srli    t0, t0, 11
+    add     a7, a7, t0
+    srli    t0, a7, 53
+    beqz    t0, .Lpenalty_count_ready
+    srli    a7, a7, 1
+    addi    a6, a6, 1
+.Lpenalty_count_ready:
+    bnez    t6, .Lpenalty_keep
+    # a5/a6 are the counter/count exponents, t1/a7 their significands.
+    srli    t2, a3, 63
+    slli    t1, a4, 12
+    srli    t1, t1, 12
+    beqz    a5, .Lpenalty_subnormal
+    li      t0, 1
+    slli    t0, t0, 52
+    or      t1, t1, t0
+    j       .Lpenalty_order
+.Lpenalty_subnormal:
+    li      a5, 1
+.Lpenalty_order:
+    # Sort by absolute value, retaining the larger operand's sign.
+    mv      t3, t2
+    bgtu    a5, a6, .Lpenalty_align
+    bltu    a5, a6, .Lpenalty_swap
+    bgeu    t1, a7, .Lpenalty_align
+.Lpenalty_swap:
+    mv      t0, a5
+    mv      a5, a6
+    mv      a6, t0
+    mv      t0, t1
+    mv      t1, a7
+    mv      a7, t0
+    li      t3, 0
+.Lpenalty_align:
+    slli    t1, t1, 3
+    slli    a7, a7, 3
+    sub     t0, a5, a6
+    beqz    t0, .Lpenalty_add_sub
+    li      t4, 64
+    bgeu    t0, t4, .Lpenalty_far
+    sub     t4, t4, t0
+    sll     t4, a7, t4
+    snez    t4, t4
+    srl     a7, a7, t0
+    or      a7, a7, t4
+    j       .Lpenalty_add_sub
+.Lpenalty_far:
+    snez    a7, a7
+.Lpenalty_add_sub:
+    bnez    t2, .Lpenalty_subtract
+    add     t1, t1, a7
+    srli    t0, t1, 56
+    beqz    t0, .Lpenalty_round
+    andi    t0, t1, 1
+    srli    t1, t1, 1
+    or      t1, t1, t0
+    addi    a5, a5, 1
+    j       .Lpenalty_round
+.Lpenalty_subtract:
+    sub     t1, t1, a7
+    beqz    t1, .Lpenalty_positive_zero
+.Lpenalty_sum_normalize:
+    srli    t0, t1, 55
+    bnez    t0, .Lpenalty_round
+    slli    t1, t1, 1
+    addi    a5, a5, -1
+    j       .Lpenalty_sum_normalize
+.Lpenalty_positive_zero:
+    li      a3, 0
+    j       .Lpenalty_keep
+
+.Lpenalty_round:
+    andi    t0, t1, 7
+    snez    t0, t0
+    or      a2, a2, t0
+    srli    t0, t1, 3
+    andi    t0, t0, 1
+    addi    t1, t1, 3
+    add     t1, t1, t0
+    srli    t1, t1, 3
+    # Adding the leading bit advances the exponent, including a rounding carry.
+    addi    a5, a5, -1
+    slli    a5, a5, 52
+    add     a3, a5, t1
+    slli    t3, t3, 63
+    or      a3, a3, t3
+.Lpenalty_keep:
+    csrs    fflags, a2
+    sd      a3, 0(a0)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_behaviour_penalty
 

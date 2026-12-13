@@ -84,9 +84,28 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
     return [f":(exclude){path}" for path in providers]
 
 
+P7_PARTIAL_RELOCATION = "3e2de42e9a89ef9eeccdc8eaada7d9d1b9ee80bf"
+
+
+def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
+    """Check the exact retained wrapper proof files with a relocated TopicAt call."""
+    prerequisites = ("lean/Reference/BehaviourPenalty.lean", "lean/Reference/WantsPartial.lean")
+    if not all(git(repo, "ls-tree", trusted, path) for path in prerequisites):
+        return []
+    relocated = git(repo, "diff", "--name-only", "c7339cc7f09b3ae0484017e4580a76fba079c1d0", P7_PARTIAL_RELOCATION,
+                    "--", ":(glob)lean/Proofs/SendsPartial*.lean",
+                    ":(glob)lean/Proofs/WantsPartial*.lean").splitlines()
+    if len(relocated) != 16:
+        raise SystemExit("unexpected retained P7 TopicAt relocation provider set")
+    subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                    P7_PARTIAL_RELOCATION, commit, "--", *relocated], check=True)
+    return relocated
+
+
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("BehaviourPenalty", "c8785bf8d2546a9b93043026c984429953282238", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("Decay", "54752db9c340a5c568bfd1603392da3aca12fb66", "01c54341411abdaff018044a370b0c414ec9ac08"),
         ("WantsPartial", "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
         ("SendsPartial", "32d69442a9bc00fee394c09d7accd99fcd3ef945", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
@@ -138,14 +157,21 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
     )
     excluded = []
     has_wants = bool(git(repo, "ls-tree", trusted, "lean/Reference/WantsPartial.lean"))
+    p7_layout = has_wants and bool(git(repo, "ls-tree", trusted, "lean/Reference/BehaviourPenalty.lean"))
     for name, reviewed, verified in checkpoints:
         if name == "SendsPartial" and has_wants:
             reviewed, verified = "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
+        if p7_layout and name in ("SendsPartial", "WantsPartial"):
+            semantic_pin = verified = P7_PARTIAL_RELOCATION
+        else:
+            semantic_pin = reviewed
         ref = f"lean/Reference/{name}.lean"
         if not git(repo, "ls-tree", trusted, ref):
             continue
         proof_paths = [f":(glob)lean/Proofs/{name}*.lean"]
         semantic = [ref, f":(glob)lean/Models/{name}*.lean", f":(glob)lean/Requirements/{name}*.lean"]
+        if name == "BehaviourPenalty":
+            semantic.append("lean/Models/RISCV64FFlags.lean")
         if name == "Decay":
             proof_paths.append("lean/Proofs/RISCV64FFlags.lean")
             semantic.append("lean/Models/RISCV64FFlags.lean")
@@ -161,7 +187,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
                          "--", *proof_paths).splitlines()
         if providers != registered:
             raise SystemExit(f"{name} providers differ from the independently checked submission")
-        for first, second, checked in ((reviewed, trusted, semantic), (verified, commit, providers)):
+        for first, second, checked in ((semantic_pin, trusted, semantic), (verified, commit, providers)):
             subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
                             first, second, "--", *checked], check=True)
         excluded.extend(f":(exclude){path}" for path in providers)

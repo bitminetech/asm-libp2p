@@ -7,7 +7,7 @@ namespace Libp2p.SendsPartial.X86_64
 open X86
 
 def flagsEntry (base : Val) : Val := base - 208
-def topicEntry (base : Val) : Val := base - 23008
+def topicEntry (base : Val) : Val := base - 23040
 def flagsResume (base : Val) : Val := base + 28
 def topicResume (base : Val) : Val := base + 51
 
@@ -24,7 +24,7 @@ def sites : List (List UInt8 × Instr) :=
    ([0x48, 0x8b, 0x74, 0x24, 8], ⟨.mov .q (.reg .rsi) (stack 8), 5⟩),
    ([0x48, 0x83, 0xc6, 8], ⟨.bin .add .q (.reg .rsi) (.imm 8), 4⟩),
    ([0x48, 0x8d, 0x54, 0x24, 32], ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩),
-   ([0xe8, 0xed, 0xa5, 0xff, 0xff], ⟨.call (.rel (-23059)), 5⟩),
+   ([0xe8, 0xcd, 0xa5, 0xff, 0xff], ⟨.call (.rel (-23091)), 5⟩),
    ([0x48, 0x8b, 0x44, 0x24, 32], ⟨.mov .q (.reg .rax) (stack 32), 5⟩),
    ([0x48, 0x03, 0x04, 0x24], ⟨.bin .add .q (.reg .rax) (stack 0), 4⟩),
    ([0x48, 0x8b, 0x40, 8], ⟨.mov .q (.reg .rax) (.mem {base := some .rax, disp := 8}), 4⟩),
@@ -86,7 +86,7 @@ theorem flags_target (base : Val) : flagsResume base + (-236#64) = flagsEntry ba
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 
-theorem topic_target (base : Val) : topicResume base + (-23059#64) = topicEntry base := by
+theorem topic_target (base : Val) : topicResume base + (-23091#64) = topicEntry base := by
   unfold topicResume topicEntry
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl

@@ -194,13 +194,20 @@ LOCAL_FUNCTION libp2p_score_all
 9:  LEAVE   0
 END_FUNCTION libp2p_score_all
 
-/* libp2p_behaviour_penalty(peer, count): P7 counter += count. A leaf. */
+/* The four scoring sites pass this aligned u64 input by address. */
+.p2align 3
+.Llibp2p_penalty_one:
+    .quad   1
+
+/* Update the binary64 counter from the separate u64 input. */
 LOCAL_FUNCTION libp2p_behaviour_penalty
     UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
     ucvtf   d1, x1
-    ldr     d0, [x0, #P_BEHAVIOUR]
+    ldr     d0, [x0]
     fadd    d0, d0, d1
-    str     d0, [x0, #P_BEHAVIOUR]
+    str     d0, [x0]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_behaviour_penalty
 

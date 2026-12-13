@@ -213,13 +213,30 @@ LOCAL_FUNCTION libp2p_score_all
 9:  LEAVE   0
 END_FUNCTION libp2p_score_all
 
-/* libp2p_behaviour_penalty(peer, count): P7 counter += count. A leaf. */
+/* The four scoring sites pass this aligned u64 input by address. */
+.p2align 3
+.Llibp2p_penalty_one:
+    .quad   1
+
+/* Update the binary64 counter from the separate u64 input. */
 LOCAL_FUNCTION libp2p_behaviour_penalty
     UNWIND_END_PROLOGUE
-    cvtsi2sdq %rsi, %xmm1
-    movsd   P_BEHAVIOUR(%rdi), %xmm0
+    mov     (%rsi), %rax
+    test    %rax, %rax
+    js      1f
+    cvtsi2sdq %rax, %xmm1
+    jmp     2f
+1:  /* Halve before the signed conversion. Jam the dropped bit into bit 0. */
+    mov     %rax, %rcx
+    and     $1, %ecx
+    shr     $1, %rax
+    or      %rcx, %rax
+    cvtsi2sdq %rax, %xmm1
+    addsd   %xmm1, %xmm1
+2:  movsd   (%rdi), %xmm0
     addsd   %xmm1, %xmm0
-    movsd   %xmm0, P_BEHAVIOUR(%rdi)
+    movsd   %xmm0, (%rdi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_behaviour_penalty
 

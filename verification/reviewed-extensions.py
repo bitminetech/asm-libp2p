@@ -421,6 +421,17 @@ REGISTRATIONS = (
          "verification/decay/check.py", "verification/decay/check-linked.py",
          "verification/riscv64-fflags/CheckBinding.lean"), (),
     ),
+    (
+        "BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4",
+        "c8785bf8d2546a9b93043026c984429953282238", "QReset",
+        ("tests/runner/behaviour-penalty-vectors.sh", "verification/behaviour-penalty/ExportImage.lean",
+         "verification/behaviour-penalty/check.py", "verification/behaviour-penalty/check-linked.py",
+         "verification/behaviour-penalty/vectors.c", "verification/riscv64-fflags/CheckBinding.lean",
+         *(f"verification/behaviour-penalty/prerequisites/{name}.lean" for name in (
+             "Reference/Decay", "Proofs/DecayRounding", "Proofs/DecayARM64Rounding",
+             "Proofs/DecayX86_64Rounding", "Proofs/DecayX86_64Encoding", "Proofs/RISCV64FFlags",
+         ))), (),
+    ),
 )
 
 
@@ -469,20 +480,35 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
     has_decay = (repo / "lean/Reference/Decay.lean").is_file()
+    has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
+    p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
-                and not (leaf == "Decay" and path == "lean/Models/RISCV64FFlags.lean")
+                and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         if leaf == "NoiseNonce":
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_wants_partial and leaf in (
+        if has_p7 and leaf in ("PeerAt", "TopicAt"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+            }[leaf]
+            unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
+        elif has_p7 and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [relocated])
+        elif has_p7 and leaf in ("SendsPartial", "WantsPartial"):
+            relocated = ("verification/sends-partial/check-linked.py" if leaf == "SendsPartial"
+                         else "verification/wants-partial/check-linked.py")
+            unchanged(repo, p7_relocation, revision, [relocated])
+        elif has_wants_partial and leaf in (
                 "PeerAt", "TopicAt", "PartialFlags", "SeenDelivered", "SendsPartial", "Zero", "ByteEquality"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
@@ -892,6 +918,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "BehaviourPenalty":
+            cold_check = "verification/behaviour-penalty/check.py"
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
+        if leaf == "Decay" and has_p7:
+            cold_check = "verification/decay/check.py"
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
@@ -969,7 +1003,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 # This reporting-only update retains the Nonce checks and adds Yamux receipts.
                 unchanged(repo, "c6903f7519b715e2a63d9e546da813e81cdbdf29", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
-        if has_wants_partial and leaf == "SendsPartial":
+        if has_p7 and leaf in ("SendsPartial", "WantsPartial"):
+            relocated_models = [path for path in modules if path.startswith("lean/Models/")]
+            unchanged(repo, p7_relocation, revision, relocated_models)
+            modules = [path for path in modules if path not in relocated_models]
+            paths.extend(relocated_models)
+        elif has_wants_partial and leaf == "SendsPartial":
             relocated_models = [path for path in modules if path.startswith("lean/Models/")]
             unchanged(repo, wants_partial_link_pin, revision, relocated_models)
             modules = [path for path in modules if path not in relocated_models]
@@ -989,7 +1028,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_decay:
+            if has_p7:
+                guard_pin = "11d3d2b1caf10d908f765cc22437b48c735a007b"
+            elif has_decay:
                 guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
             elif has_wants_partial:
                 guard_pin = wants_partial_guard_pin

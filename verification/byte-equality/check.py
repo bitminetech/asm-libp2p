@@ -168,6 +168,8 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("Decay", "53865755955fc6211a840da3275c13b588e2a721", "1ef7f713bc8833ddf25ff82d274680d2537728fb"),
+        ("BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("WantsPartial", "45ea263e3e3138801e6c75a275e3a27f0bd469eb", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
         ("SendsPartial", "39daed59f0c7f337dc508288b3a80e8302bdb5fb", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
         ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
@@ -239,6 +241,7 @@ def validate(args):
          "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9"),
     )
     has_wants = (args.trusted / "lean/Reference/WantsPartial.lean").is_file()
+    has_p7 = (args.trusted / "lean/Reference/BehaviourPenalty.lean").is_file()
     for leaf, earlier, pin in later_revisions:
         if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -246,10 +249,14 @@ def validate(args):
                               earlier, pin, "--", "lean").splitlines()
         if not paths or any(not re.fullmatch(
                 rf"lean/(Reference|Models|Proofs|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                and not (leaf in ("BehaviourPenalty", "Decay") and path == "lean/Models/RISCV64FFlags.lean")
+                and not (leaf == "Decay" and path == "lean/Proofs/RISCV64FFlags.lean")
                 for path in paths):
             raise SystemExit(f"unexpected {leaf} dependency extension")
         reviewed_pin = ("dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
                         if leaf == "SendsPartial" and has_wants else pin)
+        if leaf in ("SendsPartial", "WantsPartial") and has_wants and has_p7:
+            reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
         SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)

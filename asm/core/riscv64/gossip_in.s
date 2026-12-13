@@ -644,7 +644,8 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     andi    t1, t0, (PF_EXT_SEEN | PF_EXT_GOT)
     beqz    t1, 1f
     mv      a0, s4                          # not the first: a protocol violation
-    li      a1, 1
+    addi    a0, a0, P_BEHAVIOUR
+    lla     a1, .Llibp2p_penalty_one
     call    libp2p_behaviour_penalty
     j       9f
 1:  ori     t0, t0, PF_EXT_GOT
@@ -888,7 +889,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mv      a0, s1                          # within the backoff
     PEER_AT FL
     mv      s6, a0
-    li      a1, 1
+    addi    a0, a0, P_BEHAVIOUR
+    lla     a1, .Llibp2p_penalty_one
     call    libp2p_behaviour_penalty
     ld      t0, PT_BACKOFF(s4)
     CFG     t1, LIBP2P_CFG_PRUNE_BACKOFF_MS
@@ -897,7 +899,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     add     t0, t0, t1
     bgeu    s5, t0, 8f
     mv      a0, s6
-    li      a1, 1
+    addi    a0, a0, P_BEHAVIOUR
+    lla     a1, .Llibp2p_penalty_one
     call    libp2p_behaviour_penalty
     j       8f
 2:  mv      a0, s1
