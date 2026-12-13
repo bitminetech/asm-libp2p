@@ -69,6 +69,34 @@ def runScalar (program : List Site) (remaining offset : Nat) (s : ScalarState) :
       pure (site.offset :: path, back, final)
     | .link back => pure ([site.offset], back, after)
 
+def runUntil (program : List Site) (stop : Nat) (remaining offset : Nat) (s : ScalarState) :
+    Option (List Nat × ScalarState) :=
+  if offset = stop then some ([], s)
+  else match remaining with
+  | 0 => none
+  | remaining + 1 => do
+    let site ← program.find? fun site => site.offset == offset
+    let (target, after) ← scalarStep site s
+    match target with
+    | .offset next =>
+      let (path, final) ← runUntil program stop remaining next after
+      pure (site.offset :: path, final)
+    | .link _ => none
+
+@[simp] theorem runUntil_done (program : List Site) (stop remaining : Nat) (s : ScalarState) :
+    runUntil program stop remaining stop s = some ([], s) := by
+  rw [runUntil.eq_def, if_pos rfl]
+
+theorem runUntil_step {program : List Site} {stop remaining offset : Nat} {s t : ScalarState}
+    {site : Site} {next : Nat} (different : offset ≠ stop)
+    (fetched : program.find? (fun atSite => atSite.offset == offset) = some site)
+    (step : scalarStep site s = some (.offset next, t)) :
+    runUntil program stop (remaining + 1) offset s =
+      (runUntil program stop remaining next t).map (fun (path, final) => (site.offset :: path, final)) := by
+  rw [runUntil]
+  simp [different, fetched, step, Option.map]
+  cases runUntil program stop remaining next t <;> rfl
+
 theorem scalar_successor {site : Site} {s t : ScalarState} {next : Nat}
     (step : scalarStep site s = some (.offset next, t)) :
     next ∈ successorOffsets site := by
