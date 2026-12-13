@@ -415,6 +415,12 @@ REGISTRATIONS = (
          "verification/wants-partial/check.py", "verification/wants-partial/vectors.c",
          "verification/wants-partial/vectors.sh"), (),
     ),
+    (
+        "Decay", "fed7c4352e537a7d1a6bf340490e3b517804fc52", "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1", None,
+        ("tests/runner/decay-vectors.sh", "tests/runner/decay.c", "verification/decay/ExportImage.lean",
+         "verification/decay/check.py", "verification/decay/check-linked.py",
+         "verification/riscv64-fflags/CheckBinding.lean"), (),
+    ),
 )
 
 
@@ -462,12 +468,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     action_shrink_guard_pin = "87dc9ee0ac3425c0cda9943dc827dd6948360d5d"
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
+    has_decay = (repo / "lean/Reference/Decay.lean").is_file()
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                and not (leaf == "Decay" and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         if leaf == "NoiseNonce":
@@ -589,6 +597,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         elif (repo / "lean/Reference/QReason.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, qreason_guard_pin, revision, [relocated])
+        elif leaf == "Params" and has_decay:
+            relocated = "tests/verify/params_linked_image.py"
+            unchanged(repo, "7b9c75c8bcb6287bb1e29329c4232b400a7dbe61", revision, [relocated])
         elif (repo / "lean/Reference/SeenDelivered.lean").is_file() and leaf in (
                 "PeerAt", "Params", "Zero", "ByteEquality"
         ):
@@ -978,7 +989,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_wants_partial:
+            if has_decay:
+                guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
+            elif has_wants_partial:
                 guard_pin = wants_partial_guard_pin
             elif has_sends_partial:
                 guard_pin = sends_partial_guard_pin
