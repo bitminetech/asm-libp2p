@@ -407,17 +407,205 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
 9:  LEAVE   32
 END_FUNCTION libp2p_score_mesh_leave
 
-/* libp2p_decay(address, factor in fa0): the f64 at address times the factor, 0 below decay_to_zero. A leaf. */
+/* libp2p_decay(counter, factor, threshold): update one binary64 counter. A leaf. */
 LOCAL_FUNCTION libp2p_decay
     UNWIND_END_PROLOGUE
-    fld     fa1, 0(a0)
-    fmul.d  fa1, fa1, fa0
-    fld     fa2, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(s9)
-    fabs.d  fa3, fa1
-    flt.d   a1, fa3, fa2
-    beqz    a1, 1f
-    fmv.d.x fa1, zero
-1:  fsd     fa1, 0(a0)
+    ld      t0, 0(a0)
+    ld      t1, 0(a1)
+    ld      a2, 0(a2)
+    xor     a3, t0, t1
+    srli    a3, a3, 63
+    /* result sign */
+    slli    a3, a3, 63
+    slli    a4, t0, 1
+    /* first biased exponent */
+    srli    a4, a4, 53
+    slli    a5, t1, 1
+    /* second biased exponent */
+    srli    a5, a5, 53
+    slli    t0, t0, 12
+    /* first fraction */
+    srli    t0, t0, 12
+    slli    t1, t1, 12
+    /* second fraction */
+    srli    t1, t1, 12
+    li      a6, 2047
+    /* accrued RISC-V exception bits */
+    li      a7, 0
+    beq     a4, a6, .Ldecay_special
+    beq     a5, a6, .Ldecay_special
+    li      a6, 1
+    slli    t2, a6, 52
+    bnez    a4, .Ldecay_normal_a
+    mv      a4, a6
+    j       .Ldecay_second
+.Ldecay_normal_a:
+    or      t0, t0, t2
+.Ldecay_second:
+    bnez    a5, .Ldecay_normal_b
+    mv      a5, a6
+    j       .Ldecay_multiply
+.Ldecay_normal_b:
+    or      t1, t1, t2
+.Ldecay_multiply:
+    beqz    t0, .Ldecay_signed_zero
+    beqz    t1, .Ldecay_signed_zero
+    add     t2, a4, a5
+    addi    t2, t2, -1075
+    /* power of the exact product */
+    addi    t2, t2, -1075
+    mulhu   t3, t0, t1
+    /* The exact coefficient spans t3 and t0. */
+    mul     t0, t0, t1
+    mv      t4, t3
+    li      t5, 64
+    bnez    t3, .Ldecay_log2
+    mv      t4, t0
+    li      t5, 0
+.Ldecay_log2:
+    /* Binary search for the highest set bit in the nonzero half. */
+    .irp    bit,32,16,8,4,2,1
+    srli    t6, t4, \bit
+    beqz    t6, 1f
+    mv      t4, t6
+    addi    t5, t5, \bit
+1:
+    .endr
+    add     t5, t5, t2
+    addi    t5, t5, -52
+    li      t4, -1074
+    bge     t5, t4, .Ldecay_quantum
+    mv      t5, t4
+.Ldecay_quantum:
+    /* prospective biased exponent */
+    addi    a4, t5, 1075
+    /* right shift of exact coefficient */
+    sub     t5, t5, t2
+    beqz    t5, .Ldecay_encode
+    li      t4, 64
+    blt     t5, t4, .Ldecay_round_low
+    beq     t5, t4, .Ldecay_round_64
+    li      t6, 128
+    bge     t5, t6, .Ldecay_tiny
+    sub     t5, t5, t4
+    sub     t6, t4, t5
+    /* guard and sticky prefix in high half */
+    sll     t1, t3, t6
+    srli    t4, t1, 63
+    slli    t1, t1, 1
+    srli    t2, t1, 63
+    li      t6, 1
+    bne     t5, t6, 2f
+    srli    t2, t0, 63
+2:  or      t1, t1, t0
+    srl     t0, t3, t5
+    j       .Ldecay_round
+.Ldecay_round_64:
+    srli    t4, t0, 63
+    slli    t1, t0, 1
+    srli    t2, t1, 63
+    mv      t0, t3
+    j       .Ldecay_round
+.Ldecay_round_low:
+    sub     t6, t4, t5
+    sll     t1, t0, t6
+    srli    t4, t1, 63
+    slli    t1, t1, 1
+    srli    t2, t1, 63
+    srl     t0, t0, t5
+    sll     t3, t3, t6
+    or      t0, t0, t3
+.Ldecay_round:
+    /* sticky below the guard bit */
+    snez    t1, t1
+    /* inexact */
+    or      a7, t1, t4
+    andi    t6, t0, 1
+    or      t1, t1, t6
+    /* ties to even */
+    and     t1, t1, t4
+    add     t0, t0, t1
+    /* Tininess uses rounding to precision with an unbounded exponent.
+     * A subnormal tie can carry to the minimum normal yet still be tiny.
+     */
+    li      t6, 1
+    bne     a4, t6, .Ldecay_encode
+    beqz    t1, .Ldecay_encode
+    bnez    t2, .Ldecay_encode
+    slli    t6, t6, 52
+    bne     t0, t6, .Ldecay_encode
+    ori     a7, a7, 2
+    j       .Ldecay_encode
+.Ldecay_tiny:
+    /* a nonzero exact product rounded to zero */
+    li      a7, 1
+    li      t0, 0
+.Ldecay_encode:
+    srli    t1, t0, 52
+    beqz    t1, .Ldecay_subnormal
+    srli    t1, t1, 1
+    add     a4, a4, t1
+    srl     t0, t0, t1
+    li      t1, 2047
+    bge     a4, t1, .Ldecay_overflow
+    slli    t0, t0, 12
+    srli    t0, t0, 12
+    slli    a4, a4, 52
+    or      t0, t0, a4
+    j       .Ldecay_sign
+.Ldecay_subnormal:
+    slli    t1, a7, 1
+    /* underflow implies inexact here */
+    or      a7, a7, t1
+    j       .Ldecay_sign
+.Ldecay_overflow:
+    li      a7, 5
+.Ldecay_infinity:
+    li      t0, 2047
+    slli    t0, t0, 52
+    j       .Ldecay_sign
+.Ldecay_signed_zero:
+    li      t0, 0
+.Ldecay_sign:
+    or      t0, t0, a3
+    j       .Ldecay_threshold
+.Ldecay_special:
+    beq     a4, a6, .Ldecay_special_a
+    bnez    t1, .Ldecay_nan
+    or      t0, t0, a4
+    bnez    t0, .Ldecay_infinity
+    j       .Ldecay_nan
+.Ldecay_special_a:
+    bnez    t0, .Ldecay_nan
+    beq     a5, a6, .Ldecay_two_special
+    or      t1, t1, a5
+    bnez    t1, .Ldecay_infinity
+    j       .Ldecay_nan
+.Ldecay_two_special:
+    beqz    t1, .Ldecay_infinity
+.Ldecay_nan:
+    /* FLT.D is signaling for every NaN, including a quiet product. */
+    li      t0, 0x7ff8000000000000
+    li      a7, 16
+    j       .Ldecay_store
+.Ldecay_threshold:
+    slli    t1, a2, 1
+    srli    t1, t1, 1
+    li      t2, 0x7ff0000000000000
+    bgtu    t1, t2, .Ldecay_unordered
+    bltz    a2, .Ldecay_store
+    slli    t2, t0, 1
+    srli    t2, t2, 1
+    /* equality retains the signed product */
+    bgeu    t2, t1, .Ldecay_store
+    li      t0, 0
+    j       .Ldecay_store
+.Ldecay_unordered:
+    ori     a7, a7, 16
+.Ldecay_store:
+    csrs    fflags, a7
+    sd      t0, 0(a0)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_decay
 
@@ -447,22 +635,27 @@ LOCAL_FUNCTION libp2p_score_decay
     mv      a1, s3
     PEER_TOPIC_AT 144
     mv      s5, a0
-    fld     fa0, LIBP2P_TP_FIRST_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_FIRST_DECAY
     addi    a0, s5, PT_FIRST
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
-    fld     fa0, LIBP2P_TP_MESH_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_MESH_DECAY
     addi    a0, s5, PT_MESH_DEL
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
-    fld     fa0, LIBP2P_TP_FAIL_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_FAIL_DECAY
     addi    a0, s5, PT_MESH_FAIL
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
-    fld     fa0, LIBP2P_TP_INVALID_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_INVALID_DECAY
     addi    a0, s5, PT_INVALID
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
 21: addi    s3, s3, 1
     j       2b
-3:  fld     fa0, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)(s9)
+3:  addi    a1, s9, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)
     addi    a0, s1, P_BEHAVIOUR
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
 4:  addi    s2, s2, 1
     j       1b

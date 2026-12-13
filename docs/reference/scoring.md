@@ -436,24 +436,35 @@ libp2p_score_mesh_leave(peer, topic)
 
 ## Function `libp2p_decay`
 
-Multiplies one counter by its decay factor.
+Multiplies one counter by its decay factor and snaps a sufficiently small result to zero.
 
 ### Signature
 
 ```
-libp2p_decay(address, factor)
+libp2p_decay(counter, factor, threshold) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `address` | state | f64 |
-| `factor` | input | f64 in d0, xmm0 or fa0 |
+| `counter` | state | 8-byte aligned binary64 |
+| `factor` | input | 8-byte aligned binary64 |
+| `threshold` | input | 8-byte aligned binary64 |
+
+The counter is disjoint from both read-only inputs. The five calls borrow four counters from the peer-topic record and the behavior penalty from the peer record, with factors in the topic parameters and fixed configuration. Each borrows the fixed configuration's decay threshold.
 
 ### Function does
 
-- Writes the counter times the factor, or 0 when its absolute value is below `decay_to_zero`.
+- Rounds the binary64 product to nearest with ties to even and gradual underflow, as required by the [shell floating-point environment](shell.md#os-calls).
+- Writes positive zero if the absolute rounded product is strictly below the threshold. Equality and unordered comparisons keep the product, including the sign of zero.
+- Preserves each ISA's exceptional result behavior and accrued floating-point flags. The RISC-V implementation uses integer operations and explicitly accrues the RV64D flags under the specified rounding environment.
+
+The floating-point environment uses round-to-nearest-even, gradual underflow, and masked traps. Incoming exception flags may be set. The leaf accrues exceptions without changing the control mode. All three binary64 operands may hold arbitrary bit patterns. The NaN payload rules follow the original instructions on each ISA.
+
+The counter, factor, threshold, and their addresses are public to the invoking scorer for this leaf's observation model. The instruction path can expose distinctions among those operands. The call grants one write to the counter and leaves the factor and threshold read-only. The architectural trace counts retired instructions and records their data addresses. Its instruction count does not bound processor cycles.
+
+The pinned scoring references specify multiplication and a strict cutoff. The local binary64 format supplies the rounding and absolute-value rules. [Pinned GossipSub decay](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#parameter-decay) · [Pinned leanp2p decay counter](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean#L363-L367)
 
 ### Function never
 
@@ -467,8 +478,9 @@ libp2p_decay(address, factor)
 
 - Role: L0.
 - Symbol: `libp2p_decay`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `address`, `factor`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `counter`, `factor`, `threshold`.
+- Status: 0 after updating the counter.
 
 ## Function `libp2p_score_decay`
 

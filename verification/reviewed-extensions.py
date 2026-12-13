@@ -432,6 +432,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     partial_flags_link_pin = "cff6150be5205391214bf8e5d34b3d9641401baf"
     qreason_guard_pin = "89fb32300bbd3283c74147bc66d11ff224a5685a"
     seen_delivered_guard_pin = "1cc4d0f0b3cda5ca9cb95acb705c5c5e39cebc2c"
+    decay_link_pin = "7b9c75c8bcb6287bb1e29329c4232b400a7dbe61"
     seen_delivered_link_pin = "04bd90d2ed3650d911fb9ea29c5f9f01e2c4f169"
     score_guard_pin = "94012f89def5f84cc9ad14541474620296514904"
     backoff_guard_pin = "c94502395c223ca5a2c90a16f01e14106392f6e1"
@@ -547,6 +548,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         elif (repo / "lean/Reference/QReason.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, qreason_guard_pin, revision, [relocated])
+        elif leaf == "Params" and (repo / "lean/Reference/Decay.lean").is_file():
+            unchanged(repo, decay_link_pin, revision, ["tests/verify/params_linked_image.py"])
         elif (repo / "lean/Reference/SeenDelivered.lean").is_file() and leaf in (
                 "PeerAt", "Params", "Zero", "ByteEquality"
         ):

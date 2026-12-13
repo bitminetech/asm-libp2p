@@ -388,17 +388,19 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
 9:  LEAVE   32
 END_FUNCTION libp2p_score_mesh_leave
 
-/* libp2p_decay(address, factor in d0): the f64 at address times the factor, 0 below decay_to_zero. A leaf. */
+/* libp2p_decay(counter, factor, threshold): update one binary64 counter. A leaf. */
 LOCAL_FUNCTION libp2p_decay
     UNWIND_END_PROLOGUE
     ldr     d1, [x0]
+    ldr     d0, [x1]
     fmul    d1, d1, d0
-    ldr     d2, [x27, #(ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)]
+    ldr     d2, [x2]
     fabs    d3, d1
     fcmp    d3, d2
     b.pl    1f
     fmov    d1, xzr
 1:  str     d1, [x0]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_decay
 
@@ -430,22 +432,27 @@ LOCAL_FUNCTION libp2p_score_decay
     mov     x1, x21
     PEER_TOPIC_AT 128
     mov     x23, x0
-    ldr     d0, [x22, #LIBP2P_TP_FIRST_DECAY]
+    add     x1, x22, #LIBP2P_TP_FIRST_DECAY
     add     x0, x23, #PT_FIRST
+    add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     bl      libp2p_decay
-    ldr     d0, [x22, #LIBP2P_TP_MESH_DECAY]
+    add     x1, x22, #LIBP2P_TP_MESH_DECAY
     add     x0, x23, #PT_MESH_DEL
+    add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     bl      libp2p_decay
-    ldr     d0, [x22, #LIBP2P_TP_FAIL_DECAY]
+    add     x1, x22, #LIBP2P_TP_FAIL_DECAY
     add     x0, x23, #PT_MESH_FAIL
+    add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     bl      libp2p_decay
-    ldr     d0, [x22, #LIBP2P_TP_INVALID_DECAY]
+    add     x1, x22, #LIBP2P_TP_INVALID_DECAY
     add     x0, x23, #PT_INVALID
+    add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     bl      libp2p_decay
 21: add     x21, x21, #1
     b       2b
-3:  ldr     d0, [x27, #(ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)]
+3:  add     x1, x27, #(ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)
     add     x0, x19, #P_BEHAVIOUR
+    add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     bl      libp2p_decay
 4:  add     x20, x20, #1
     b       1b
