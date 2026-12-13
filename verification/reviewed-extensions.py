@@ -409,6 +409,12 @@ REGISTRATIONS = (
          "verification/sends-partial/check.py", "verification/sends-partial/vectors.c",
          "verification/sends-partial/vectors.sh"), (),
     ),
+    (
+        "WantsPartial", "8f5a4c806fad1ea01cb0e293141ca0dbf7ff3cb6", "9234349697df8d315cbd5f86a0aead47cfc3834b", "SendsPartial",
+        ("verification/wants-partial/ExportImage.lean", "verification/wants-partial/check-linked.py",
+         "verification/wants-partial/check.py", "verification/wants-partial/vectors.c",
+         "verification/wants-partial/vectors.sh"), (),
+    ),
 )
 
 
@@ -425,6 +431,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     sends_partial_link_pin = "32d69442a9bc00fee394c09d7accd99fcd3ef945"
     sends_partial_guard_pin = "9eff0b5075548eb6fea928a1f34742a70765830e"
     sends_partial_legacy_pin = "22f8841a8fcfd504efcfe4c6fa9cf866eaac5e2f"
+    wants_partial_link_pin = "9234349697df8d315cbd5f86a0aead47cfc3834b"
+    wants_partial_guard_pin = "09c24d772e39c60e7b45766c7b0355187748bd09"
+    has_wants_partial = (repo / "lean/Reference/WantsPartial.lean").is_file()
     has_sends_partial = (repo / "lean/Reference/SendsPartial.lean").is_file()
     has_reset = (repo / "lean/Reference/QReset.lean").is_file()
     has_close = (repo / "lean/Reference/QClose.lean").is_file()
@@ -465,7 +474,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_sends_partial and leaf in ("PeerAt", "TopicAt", "PartialFlags", "Zero", "ByteEquality"):
+        if has_wants_partial and leaf in (
+                "PeerAt", "TopicAt", "PartialFlags", "SeenDelivered", "SendsPartial", "Zero", "ByteEquality"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "PartialFlags": "verification/partial-flags/check-linked.py",
+                "SeenDelivered": "verification/seen-delivered/check-linked.py",
+                "SendsPartial": "verification/sends-partial/check-linked.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = wants_partial_guard_pin if leaf in ("Zero", "ByteEquality") else wants_partial_link_pin
+            unchanged(repo, pin, revision, [relocated])
+        elif has_sends_partial and leaf in ("PeerAt", "TopicAt", "PartialFlags", "Zero", "ByteEquality"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
@@ -936,6 +958,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 # This reporting-only update retains the Nonce checks and adds Yamux receipts.
                 unchanged(repo, "c6903f7519b715e2a63d9e546da813e81cdbdf29", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
+        if has_wants_partial and leaf == "SendsPartial":
+            relocated_models = [path for path in modules if path.startswith("lean/Models/")]
+            unchanged(repo, wants_partial_link_pin, revision, relocated_models)
+            modules = [path for path in modules if path not in relocated_models]
+            paths.extend(relocated_models)
         unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
@@ -951,7 +978,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_sends_partial:
+            if has_wants_partial:
+                guard_pin = wants_partial_guard_pin
+            elif has_sends_partial:
                 guard_pin = sends_partial_guard_pin
             elif has_reset:
                 guard_pin = qreset_guard_pin
