@@ -9,7 +9,7 @@ private abbrev r : BitVec 5 → regidx := .Regidx
 
 set_option maxRecDepth 4096 in
 theorem fields_linked (s : ScalarState) :
-    ∃ path t, runUntil sites 48 13 10 s = some (path, t) ∧
+    ∃ path t, runUntil sites 48 13 10 s = some (path, t) ∧ 546 ∉ path ∧
       t.read (r 13) = (if sign (s.read (r 5)) != sign (s.read (r 6)) then 0x8000000000000000 else 0) ∧
       (t.read (r 14)).toNat = exponent (s.read (r 5)) ∧
       (t.read (r 15)).toNat = exponent (s.read (r 6)) ∧
@@ -55,7 +55,7 @@ theorem fields_linked (s : ScalarState) :
   have step11 : scalarStep sites1[0] t11 = some (.offset 46, t12) := rfl
   have found12 : sites.find? (fun atSite => atSite.offset == 46) = some sites1[1] := rfl
   have step12 : scalarStep sites1[1] t12 = some (.offset 48, t13) := rfl
-  refine ⟨[10, 14, 16, 18, 22, 24, 28, 30, 32, 36, 38, 42, 46], t13, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
+  refine ⟨[10, 14, 16, 18, 22, 24, 28, 30, 32, 36, 38, 42, 46], t13, ?_, by decide, ?_, ?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
   · rw [runUntil_step (by decide) found0 step0,
       runUntil_step (by decide) found1 step1,
       runUntil_step (by decide) found2 step2,
