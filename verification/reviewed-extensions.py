@@ -1046,7 +1046,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
             receipt_source = (repo / tick_generator).read_text(encoding="utf-8")
-            if "def pb_size_receipts(" in receipt_source:
+            if "def pb_head_receipts(" in receipt_source:
+                unchanged(repo, "6f2b9cbe53f64b93dc6c8099d4a87424c502e6d9", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def pb_size_receipts(" in receipt_source:
                 unchanged(repo, "9009b5fb9d4396159bc12177b775071e7df8e0f7", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
             elif "def varint_get_receipts(" in receipt_source:
@@ -1167,6 +1170,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         reporting = ["tests/runner/test_pb_size_receipts.py", "verification/pb-size/check.py"]
         unchanged(repo, pb_expected, revision, reporting)
         paths.extend((*providers, *reporting))
+    if (repo / "tests/runner/test_pb_head_receipts.py").is_file():
+        test = "tests/runner/test_pb_head_receipts.py"
+        unchanged(repo, "6f2b9cbe53f64b93dc6c8099d4a87424c502e6d9", revision, [test])
+        paths.append(test)
     for path, checkpoint in reviewed_builds.items():
         unchanged(repo, checkpoint, revision, [path])
     if git(repo, "show", f"{revision}:lakefile.toml") != registered_lake:
