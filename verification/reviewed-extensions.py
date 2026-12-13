@@ -495,7 +495,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_p7 and leaf in ("PeerAt", "TopicAt"):
+        if has_wants_partial and leaf in ("Handle", "ByteComparison"):
+            relocated = "tests/verify/handle_linked_image.py"
+            unchanged(repo, "335bcaddd340b674684a6d24d2da5d34fe6867dc", revision, [relocated])
+        elif has_p7 and leaf in ("PeerAt", "TopicAt"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
