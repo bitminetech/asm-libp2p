@@ -3,6 +3,12 @@ name: protobuf length header equal
 on:
   push:
     branches: [fv/libp2p-pb-head]
+  workflow_call:
+    inputs:
+      expected_commit:
+        description: Reviewed immutable statement and model revision
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       expected_commit:
@@ -49,6 +55,10 @@ jobs:
         run: |
           set -o pipefail
           python3 -I "$RUNNER_TEMP/expected/verification/pb-head/check.py"             --candidate "$GITHUB_WORKSPACE" --commit "$GITHUB_SHA"             --trusted "$RUNNER_TEMP/expected" --revision "$EXPECTED_COMMIT"             --export "$RUNNER_TEMP/pb-head-model.json" | tee "$RUNNER_TEMP/pb-head-proofs.txt"
+      - name: Bind the exported model to the kernel receipt
+        run: |
+          digest=$(sha256sum "$RUNNER_TEMP/pb-head-model.json")
+          printf 'model sha256 %s\n' "${digest%% *}" >> "$RUNNER_TEMP/pb-head-proofs.txt"
       - name: Build and check Linux and Windows runner bytes and both resolved calls
         if: steps.expected.outputs.registered == 'true'
         run: |
@@ -63,7 +73,7 @@ jobs:
         if: steps.expected.outputs.registered == 'true'
         run: |
           set -o pipefail
-          docker run --rm --network none -v "$PWD:/src" -w /src pb-head-artifacts             verification/pb-head/vectors-linux.sh | tee "$RUNNER_TEMP/pb-head-vectors.txt"
+          docker run --rm --network none -v "$PWD:/src" -w /src pb-head-artifacts verification/pb-head/vectors-linux.sh | tee "$RUNNER_TEMP/pb-head-vectors.txt"
           [[ $(grep -c '^pb_head: 280 vectors passed$' "$RUNNER_TEMP/pb-head-vectors.txt") -eq 3 ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.expected.outputs.registered == 'true'
@@ -122,7 +132,7 @@ jobs:
           set -o pipefail
           platform/macos/link-runner.sh "$ISA" "$PWD/build/$TARGET"
           python3 -I verification/pb-head/check-linked.py "$TARGET"             --model reviewed/pb-head-model.json --objdump "$(xcrun --find llvm-objdump)"             --nm "$(xcrun --find llvm-nm)" | tee "reviewed/pb-head-$TARGET-image.txt"
-      - name: Execute peer ID and GossipSub scenarios using the checked runner
+      - name: Execute all ordinary scenarios using the checked runner
         shell: bash
         run: |
           set -o pipefail
@@ -136,12 +146,24 @@ jobs:
           esac
           chmod +x "$exe"
           grep -q "\"runner_sha256\": \"${expected_hash%% *}\"" "reviewed/pb-head-$TARGET-image.txt"
-          "${cmd[@]}" peer_id gossip gossip_lazy secondary scoring idontwant partial quic_gossip | tee -a "$receipt"
-          grep -q '^8 scenarios, 0 failures' "$receipt"
-          theorem="Libp2p.PBHead.$THEOREM.placement_equal"
-          grep -Fq "AXIOMS PASS ${theorem}:" reviewed/pb-head-proofs.txt
-          printf 'proof %s\ncandidate %s\nexpected %s\nprofile %s\n'             "$theorem" "$GITHUB_SHA" "$EXPECTED_COMMIT" "$TARGET/ordinary-user-memory"             >> "$receipt"
+          "${cmd[@]}" | tee -a "$receipt"
+          grep -q '^26 scenarios, 0 failures$' "$receipt"
+          theorem="Libp2p.PBHead.$THEOREM.equal"
+          placement="Libp2p.PBHead.$THEOREM.placement_equal"
+          for claim in "$theorem" "$placement"; do
+            grep -Fq "AXIOMS PASS ${claim}:" reviewed/pb-head-proofs.txt
+            grep -Fxq "KERNEL PASS ${claim}" reviewed/pb-head-proofs.txt
+          done
+          printf 'proof %s\nplacement %s\nprofile %s\n' \
+            "$theorem" "$placement" "$TARGET/ordinary-user-memory" >> "$receipt"
+          mkdir -p "pb-head-results/build/$TARGET"
+          cp "$receipt" pb-head-results/
+          cp "$exe" "pb-head-results/build/$TARGET/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pb-head-${{ matrix.target }}-receipt
           path: pb-head-${{ matrix.target }}-equal.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pb-head-results-${{ matrix.target }}
+          path: pb-head-results/

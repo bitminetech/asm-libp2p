@@ -17,6 +17,8 @@ HERE = Path("verification/pb-head")
 PB_VARINT = Path("verification/pb-varint")
 MPLEX = Path("verification/mplex-header")
 CHECKED_MPLEX = "3bcea042b5190e74d13bbb551053438ac692067f"
+CUMULATIVE_CANDIDATE = "0c1b52d9cd068f3238f0283ff9ab75a8b8a0caa6"
+CUMULATIVE_EXPECTED = "4ab5bd279b1f1ab28273581ec68618d5c57aa1a8"
 INTEGRATED_BASE = "7d82aa64afe4096edd095327e30b57a0fec2cd22"
 PB_VARINT_RELOCATIONS_SHA256 = "9b77940910293261d524a90e2b2bbf4a48defd329415d6ba5b51870e3321c623"
 PB_VARINT_PLACEMENT_SHA256 = "290efeaa69fad8031e2166431b86601cc7789fe93a4035bc881f136e03b46a7c"
@@ -51,10 +53,11 @@ import Lean
 open Lean
 
 def main (args : List String) : IO Unit := do
-  let forbidden := ["Proofs.PBHeadARM64Equal", "Proofs.PBHeadX86_64Equal",
-    "Proofs.PBHeadRISCV64Equal"].map String.toName
+  let (expected, tail) := args.span (· != "--forbidden")
+  let forbidden := (["Proofs.PBHeadARM64Equal", "Proofs.PBHeadX86_64Equal",
+    "Proofs.PBHeadRISCV64Equal"] ++ tail.drop 1).map String.toName
   initSearchPath (← findSysroot)
-  let roots := args.toArray.map fun module => { module := module.toName }
+  let roots := expected.toArray.map fun module => { module := module.toName }
   let env ← importModules roots {} (loadExts := false)
   for provider in forbidden do
     if (env.getModuleIdx? provider).isSome then
@@ -177,8 +180,21 @@ def validate(args):
              "verification", "docs/models/pb-head.md", "docs/reference/gossipsub.md",
              ".github/workflows"]
     allowed = [f":(exclude)lean/Proofs/{name}.lean" for name in PROVIDERS]
+    prior = []
+    historical = subprocess.run(
+        ["git", "-C", str(args.candidate), "merge-base", "--is-ancestor", CUMULATIVE_CANDIDATE, args.commit],
+        capture_output=True,
+    )
+    if historical.returncode == 0:
+        git = SHARED["git"]
+        prior = git(args.candidate, "diff", "--name-only", "--diff-filter=A",
+                    CUMULATIVE_EXPECTED, CUMULATIVE_CANDIDATE, "--", "lean/Proofs").splitlines()
+        if len(prior) != 721 or git(args.trusted, "ls-tree", args.revision, *prior):
+            raise SystemExit("unexpected cumulative provider set in the reviewed checkout")
+        SHARED["unchanged"](args.candidate, CUMULATIVE_CANDIDATE, args.commit, prior)
     SHARED["unchanged"](args.candidate, args.revision, args.commit,
-                        fixed + allowed + [f":(exclude){HERE / 'check.py'}"])
+                        fixed + allowed + [f":(exclude){path}" for path in prior]
+                        + [f":(exclude){HERE / 'check.py'}"])
     placement_files = PLACEMENT["exclusions"](args.trusted, args.revision, SHARED["git"])
     SHARED["unchanged"](args.trusted, CHECKED_MPLEX, args.revision, [
         ":(glob)lean/*/MplexHeader*.lean", str(MPLEX), *placement_files,
@@ -223,10 +239,11 @@ def validate(args):
             print(f"MIRROR {source} {pinned}", flush=True)
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
         raise SystemExit("unexpected toolchain registration")
+    return tuple(f"Proofs.{Path(path).stem}" for path in prior)
 
 
 def check(args, root):
-    validate(args)
+    prior = validate(args)
     lean = Path(shutil.which("lean")).resolve()
     if not output([str(lean), "--version"]).startswith("Lean (version 4.29.1,"):
         raise SystemExit("unexpected Lean binary")
@@ -298,7 +315,7 @@ def check(args, root):
             raise SystemExit(f"unexpected candidate provider artifact in expected overlay: {name}")
     import_audit = root / "CheckExpectedImports.lean"
     import_audit.write_text(EXPECTED_IMPORT_AUDIT)
-    run(reviewed + ["--run", str(import_audit), *expected_roots])
+    run(reviewed + ["--run", str(import_audit), *expected_roots, "--forbidden", *prior])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
     for isa in ARCHITECTURES:

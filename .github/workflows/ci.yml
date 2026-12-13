@@ -43,6 +43,14 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      pb_head_results_only:
+        description: Check generated proof results for PbHead only
+        type: boolean
+        required: false
+      pb_head_expected_commit:
+        description: Independently reviewed protobuf length-header revision
+        type: string
+        required: false
       pb_size_results_only:
         description: Check generated proof results for PbSize only
         type: boolean
@@ -85,7 +93,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ !inputs.pb_size_results_only }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -119,14 +127,14 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verification/check-object-images.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build sh -c 'for t in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do python3 -I tests/verification/check-linked-images.py "$t" || exit $?; done'
       - name: Execute the VarintGet direct vectors on all three ISAs
-        if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+        if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
         run: |
           set -o pipefail
           docker run --rm --network none -v "$PWD:/src" -w /src asm-libp2p-build \
             verification/varint-get/vectors-linux.sh | tee "$RUNNER_TEMP/vectors.txt"
           [[ $(grep -c '^varint_get: 805 vectors passed$' "$RUNNER_TEMP/vectors.txt") -eq 3 ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+        if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
         with:
           name: varint-get-vectors
           path: ${{ runner.temp }}/vectors.txt
@@ -239,7 +247,7 @@ jobs:
             varint-put-linked-macos-${{ matrix.isa }}.json
 
   equal-varint-length-arm64:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -290,7 +298,7 @@ jobs:
           path: ${{ runner.temp }}/varint-arm64-receipt.txt
 
   equal-varint-length-riscv64:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux]
     runs-on: ubuntu-24.04
     env:
@@ -339,7 +347,7 @@ jobs:
           path: ${{ runner.temp }}/varint-riscv64-receipt.txt
 
   equal-varint-length-x86_64:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -390,7 +398,7 @@ jobs:
           path: ${{ runner.temp }}/varint-x86_64-receipt.txt
 
   equal-noise-nonce:
-    if: ${{ !inputs.pb_size_results_only && (inputs.nonce_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && (inputs.nonce_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -435,7 +443,7 @@ jobs:
           path: ${{ runner.temp }}/noise-nonce-receipt.txt
 
   equal-yamux-header:
-    if: ${{ !inputs.pb_size_results_only && (inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && (inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -497,7 +505,7 @@ jobs:
           path: ${{ runner.temp }}/yamux
 
   equal-varint-put:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_put_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_put_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -566,7 +574,7 @@ jobs:
           if-no-files-found: error
 
   equal-varint-get:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -636,7 +644,7 @@ jobs:
   # each muxer they offer, both directions, one job per ISA and implementation.
   # The RISC-V node runs under QEMU user mode on ARM64.
   interop-tcp:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     strategy:
       fail-fast: false
@@ -671,7 +679,7 @@ jobs:
   # ISA against each of the 12 implementations, both directions, one job per
   # ISA and implementation. The RISC-V node runs under QEMU user mode on ARM64.
   interop-quic:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     strategy:
       fail-fast: false
@@ -706,7 +714,7 @@ jobs:
   # on each ISA. quic-v1: 12 implementations, both directions, so 24.
   interop-results:
     needs: [interop-tcp, interop-quic]
-    if: always() && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only
+    if: always() && !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -742,7 +750,7 @@ jobs:
   # of asm-libp2p with each of go-libp2p, rust-libp2p, jvm-libp2p and
   # nim-libp2p, and of all five.
   gossipsub:
-    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -817,14 +825,20 @@ jobs:
             ${{ runner.temp }}/gs/test-plans/gossipsub-interop/shadow-outputs/*/hosts/*/*.stderr
 
   equal-pb-size:
-    if: ${{ !inputs.yamux_results_only && (inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.yamux_results_only && (inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     uses: ./.github/workflows/pb-size-equal.yml
     with:
       expected_commit: ${{ inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
 
+  equal-pb-head:
+    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.pb_head_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    uses: ./.github/workflows/pb-head-equal.yml
+    with:
+      expected_commit: ${{ inputs.pb_head_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+
   # Publish generated tables and panels for this build.
   results:
-    needs: [build, linux, windows, macos, interop-tcp, interop-quic, interop-results, gossipsub, equal-noise-nonce, equal-yamux-header, equal-varint-length-arm64, equal-varint-length-x86_64, equal-varint-length-riscv64, equal-varint-put, equal-varint-get, equal-pb-size]
+    needs: [build, linux, windows, macos, interop-tcp, interop-quic, interop-results, gossipsub, equal-noise-nonce, equal-yamux-header, equal-varint-length-arm64, equal-varint-length-x86_64, equal-varint-length-riscv64, equal-varint-put, equal-varint-get, equal-pb-size, equal-pb-head]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -901,8 +915,21 @@ jobs:
           pattern: pb-size-results-*
           path: ${{ runner.temp }}/received-pb-size
           merge-multiple: true
-      - name: Test the PbSize receipt adapter
-        run: python3 -I tests/runner/test_pb_size_receipts.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-pb-head.result == 'success'
+        with:
+          name: pb-head-review-evidence
+          path: ${{ runner.temp }}/received-pb-head
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-pb-head.result == 'success'
+        with:
+          pattern: pb-head-results-*
+          path: ${{ runner.temp }}/received-pb-head
+          merge-multiple: true
+      - name: Test the protobuf receipt adapters
+        run: |
+          python3 -I tests/runner/test_pb_size_receipts.py
+          python3 -I tests/runner/test_pb_head_receipts.py
       - name: Write the tick tables
         env:
           CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -910,9 +937,15 @@ jobs:
           YAMUX_EXPECTED: ${{ inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           VARINT_LENGTH_EXPECTED: ${{ inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           VARINT_PUT_EXPECTED: ${{ inputs.varint_put_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+          PB_HEAD_REQUIRED: ${{ inputs.pb_head_results_only }}
+          PB_HEAD_EXPECTED: ${{ inputs.pb_head_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           PB_SIZE_EXPECTED: ${{ inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           VARINT_GET_EXPECTED: ${{ inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
         run: |
+          required=()
+          if [[ "$PB_HEAD_REQUIRED" == true ]]; then
+            required+=(--require-pb-head)
+          fi
           python3 -I tests/runner/tick_tables.py results build \
             --receipt proof-receipts/noise-nonce-receipt.txt --receipt proof-receipts/yamux \
             --varint-length-receipts proof-receipts/varint-length \
@@ -920,7 +953,8 @@ jobs:
             --varint-length-expected "$VARINT_LENGTH_EXPECTED" \
             --varint-put-receipts "$RUNNER_TEMP/received-varint-put" --varint-put-expected "$VARINT_PUT_EXPECTED" \
             --varint-get-receipts "$RUNNER_TEMP/received-varint-get" --varint-get-expected "$VARINT_GET_EXPECTED" \
-            --pb-size-receipts "$RUNNER_TEMP/received-pb-size" --pb-size-expected "$PB_SIZE_EXPECTED"
+            --pb-size-receipts "$RUNNER_TEMP/received-pb-size" --pb-size-expected "$PB_SIZE_EXPECTED" \
+            --pb-head-receipts "$RUNNER_TEMP/received-pb-head" --pb-head-expected "$PB_HEAD_EXPECTED" "${required[@]}"
       - name: Write the verification heatmap
         run: python3 -I tests/runner/heatmap.py
       - name: Write the README panels
