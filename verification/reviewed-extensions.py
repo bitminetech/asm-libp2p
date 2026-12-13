@@ -940,9 +940,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "QuicNeed" and (repo / "lean/Reference/PBSize.lean").is_file():
+            cold_check = "verification/quic-need/check.py"
+            unchanged(repo, "52c269277a6eeff51bba0991ad5c420da1f25629", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "BehaviourPenalty":
             cold_check = "verification/behaviour-penalty/check.py"
-            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
+            unchanged(repo, "52c269277a6eeff51bba0991ad5c420da1f25629" if (repo / "lean/Reference/PBSize.lean").is_file()
+                      else "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
         if leaf == "Decay" and has_p7:
             cold_check = "verification/decay/check.py"
@@ -1051,7 +1056,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
             if (repo / "lean/Reference/GsProposal.lean").is_file():
-                guard_pin = "11693210471e6bcdf5a35e78e807c7d09e813361"
+                guard_pin = "5b2ea8c9a99a8159ac59655755cab5f48248b067"
             elif has_quic_need:
                 guard_pin = "f41a2930c96660fb0ca368173f59bad570d84d05"
             elif has_p7:

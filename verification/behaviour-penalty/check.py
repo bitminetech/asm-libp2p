@@ -167,6 +167,7 @@ def validate(args):
     unchanged_prior = [path for path in prior if path not in relocated]
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", prior_candidate, args.commit, "--", *unchanged_prior])
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
+    excluded.extend(SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit))
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
          args.commit, "--", ".", *excluded])
     if (args.trusted / "lean-toolchain").read_text().strip() != "leanprover/lean4:v4.29.1":
