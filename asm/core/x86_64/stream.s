@@ -1013,19 +1013,24 @@ END_FUNCTION libp2p_on_stream_reset
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 
-/* libp2p_stream_append(stream, chunk): a send chunk (a state offset, its length set) goes on the queue of the stream. A leaf. */
+/* libp2p_stream_append(state, input): append a prepared state-relative chunk. */
 LOCAL_FUNCTION libp2p_stream_append
     UNWIND_END_PROLOGUE
-    lea     -HB_HEADER(%r15,%rsi), %rdx
-    mov     S_Q_TAIL(%rdi), %rcx
+    mov     (%rsi), %rdx
+    mov     8(%rsi), %rsi
+    add     %rdi, %rdx
+    mov     S_Q_TAIL(%rdx), %rcx
+    mov     S_Q_BYTES(%rdx), %r8
+    mov     (CH_LEN - HB_HEADER)(%rdi,%rsi), %rax
     cmp     $NONE, %rcx
     jne     1f
-    mov     %rsi, S_Q_HEAD(%rdi)
+    mov     %rsi, S_Q_HEAD(%rdx)
     jmp     2f
-1:  mov     %rsi, (CH_NEXT - HB_HEADER)(%r15,%rcx)
-2:  mov     %rsi, S_Q_TAIL(%rdi)
-    mov     CH_LEN(%rdx), %rax
-    add     %rax, S_Q_BYTES(%rdi)
+1:  mov     %rsi, (%rdi,%rcx)
+2:  mov     %rsi, S_Q_TAIL(%rdx)
+    add     %rax, %r8
+    mov     %r8, S_Q_BYTES(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_stream_append
 
@@ -1236,8 +1241,13 @@ LOCAL_FUNCTION libp2p_identify
     mov     $6, %esi
     lea     (ST_CONFIG + LIBP2P_CFG_AGENT)(%r15), %rdx
     call    libp2p_pb_bytes
-8:  mov     %rbx, %rdi
-    mov     X24(%rsp), %rsi
+8:  mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     X24(%rsp), %rcx
+    mov     %rax, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_append
 9:  orq     $SF_FIN, S_FLAGS(%rbx)          /* then FIN */
     LEAVE   96, 80
