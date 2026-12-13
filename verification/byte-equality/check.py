@@ -240,8 +240,6 @@ def validate(args):
     )
     has_wants = (args.trusted / "lean/Reference/WantsPartial.lean").is_file()
     for leaf, earlier, pin in later_revisions:
-        if leaf == "SendsPartial" and has_wants:
-            pin = "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
         if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
             continue
         paths = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
@@ -250,7 +248,9 @@ def validate(args):
                 rf"lean/(Reference|Models|Proofs|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
                 for path in paths):
             raise SystemExit(f"unexpected {leaf} dependency extension")
-        SHARED["unchanged"](args.candidate, pin, args.commit, paths)
+        reviewed_pin = ("dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
+                        if leaf == "SendsPartial" and has_wants else pin)
+        SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
