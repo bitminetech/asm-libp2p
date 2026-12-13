@@ -11,7 +11,7 @@ def Run (base : Val) (s t : Cpu) : Prop := Retires base (callTrace base s) s t
 def writeFootprint (s : Cpu) (a : Val) : Prop :=
   InBytes a (s.regs.rdi + 152) 8 ∨ InBytes a (s.regs.rdi + 1624) 8 ∨ InBytes a s.regs.rdx 8
 
-def stepsFor (s : Cpu) : Nat := if fits s then if transport s then 14 else 15 else 8
+def stepsFor (s : Cpu) : Nat := if fits s then if transport s then 13 else 14 else 8
 
 def ReferenceClaim : Prop := ∀ base s, Entry base s →
   ∃ final, Run base s final ∧ final.regs.rax = expectedStatus s ∧ final.mem = expectedMemory s ∧
