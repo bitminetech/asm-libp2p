@@ -55,6 +55,10 @@ BASELINE = (
 )
 PRIOR_EXPECTED = "b6931ef463aa5de68fd62517cd8d357e95434e1e"
 PRIOR_CANDIDATE = "b87402288ebcf808e6df3568079d453a60935f40"
+PRIOR_PAIRS = (
+    ("d0706c7ec10cad6a91b927cdbd9e9d6e471a262f", "d97c45c5bc9598fa0afebec6ef078865e085ef53", 677),
+    (PRIOR_EXPECTED, PRIOR_CANDIDATE, 643),
+)
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
 
@@ -92,15 +96,27 @@ def validate(args):
         raise SystemExit("run this verifier from the pinned expected checkout")
     git = SHARED["git"]
     providers = tuple(f"lean/Proofs/{name}.lean" for name in PROVIDERS)
+    def descends(repo, base, revision):
+        return subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", base, revision],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ).returncode == 0
+
+    pinned = next((pair for pair in PRIOR_PAIRS
+                   if descends(args.trusted, pair[0], args.revision)
+                   and descends(args.candidate, pair[1], args.commit)), None)
+    if pinned is None:
+        raise SystemExit("candidate and expected are outside the reviewed base pairs")
+    prior_expected, prior_candidate, provider_count = pinned
     prior = git(args.candidate, "diff", "--name-only", "--diff-filter=A",
-                PRIOR_EXPECTED, PRIOR_CANDIDATE, "--", "lean/Proofs").splitlines()
-    if len(prior) != 643:
+                prior_expected, prior_candidate, "--", "lean/Proofs").splitlines()
+    if len(prior) != provider_count:
         raise SystemExit("unexpected previously verified provider set")
     if git(args.trusted, "ls-tree", args.revision, *providers, *prior):
         raise SystemExit("candidate provider source exists in the reviewed checkout")
     relocated = set(SHARED["p7_relocated_providers"](args.candidate, args.revision, args.commit))
     unchanged_prior = [path for path in prior if path not in relocated]
-    run(["git", "-C", str(args.candidate), "diff", "--exit-code", PRIOR_CANDIDATE, args.commit, "--", *unchanged_prior])
+    run(["git", "-C", str(args.candidate), "diff", "--exit-code", prior_candidate, args.commit, "--", *unchanged_prior])
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
     excluded.extend(SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit))
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
