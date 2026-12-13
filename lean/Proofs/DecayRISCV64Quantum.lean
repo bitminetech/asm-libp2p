@@ -19,7 +19,7 @@ theorem quantum_linked (s : ScalarState) (inputPower : Int) (topBit : Nat)
     (r7 : s.read (r 7) = BitVec.ofInt 64 inputPower)
     (r30 : s.read (r 30) = BitVec.ofNat 64 topBit) :
     let quantum := max (-1074) (inputPower + Int.ofNat topBit - 52)
-    ∃ path t, runUntil sites 222 7 198 s = some (path, t) ∧
+    ∃ path t, runUntil sites 222 7 198 s = some (path, t) ∧ 546 ∉ path ∧
       t.read (r 14) = BitVec.ofInt 64 (quantum + 1075) ∧
       t.read (r 30) = BitVec.ofInt 64 (quantum - inputPower) ∧
       t.read (r 7) = s.read (r 7) ∧ t.read (r 12) = s.read (r 12) ∧
@@ -97,7 +97,7 @@ theorem quantum_linked (s : ScalarState) (inputPower : Int) (topBit : Nat)
         runUntil_step (by decide) f218 a218, runUntil_done]
       rfl
   refine ⟨[198,200,204,208] ++ (if -1074 ≤ requested then [214,218] else [212,214,218]), t, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · by_cases large : -1074 ≤ requested
     · rw [if_pos (decide_eq_true large), if_pos large]
       rw [if_pos large, if_pos large] at actual
@@ -107,6 +107,7 @@ theorem quantum_linked (s : ScalarState) (inputPower : Int) (topBit : Nat)
       rw [if_neg large, if_neg large] at actual
       rw [actual]
       rfl
+  · split <;> decide
   · change stage.read (r 30) + BitVec.ofInt 64 1075 = _
     rw [computed, BitVec.ofInt_add]
   · change stage.read (r 30) - stage.read (r 7) = _

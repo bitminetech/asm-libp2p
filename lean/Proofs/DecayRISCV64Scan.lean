@@ -70,7 +70,7 @@ private def probes (s : ScalarState) : ScalarState :=
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 1500000 in
 private theorem sequence_linked (s : ScalarState) :
-    ∃ fuel path, runUntil sites 198 fuel 124 s = some (path, probes s) := by
+    ∃ fuel path, runUntil sites 198 fuel 124 s = some (path, probes s) ∧ 546 ∉ path := by
   let s1 := probe 32 s
   let path1 := if shiftResult .SRLI (s.read (r 29)) 32 = 0 then [124, 128] else [124, 128, 132, 134]
   have stage1 : runUntil sites 138 4 124 s = some (path1, s1) :=
@@ -119,11 +119,19 @@ private theorem sequence_linked (s : ScalarState) :
       rfl rfl rfl rfl (by decide) (by decide) (by decide) (by decide)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl s5
   refine ⟨path1.length + (path2.length + (path3.length + (path4.length + (path5.length + 4)))),
-    path1 ++ path2 ++ path3 ++ path4 ++ path5 ++ path6, ?_⟩
-  rw [runUntil_continue stage1 safe1, runUntil_continue stage2 safe2, runUntil_continue stage3 safe3,
-    runUntil_continue stage4 safe4, runUntil_continue stage5 safe5, stage6]
-  simp only [Option.map_some, List.append_assoc]
-  rfl
+    path1 ++ path2 ++ path3 ++ path4 ++ path5 ++ path6, ?_, ?_⟩
+  · rw [runUntil_continue stage1 safe1, runUntil_continue stage2 safe2, runUntil_continue stage3 safe3,
+      runUntil_continue stage4 safe4, runUntil_continue stage5 safe5, stage6]
+    simp only [Option.map_some, List.append_assoc]
+    rfl
+  · simp only [List.mem_append, not_or]
+    refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
+    · unfold path1; split <;> decide
+    · unfold path2; split <;> decide
+    · unfold path3; split <;> decide
+    · unfold path4; split <;> decide
+    · unfold path5; split <;> decide
+    · unfold path6; split <;> decide
 
 private def projected (s : ScalarState) : Nat × Nat :=
   ((s.read (r 29)).toNat, (s.read (r 30)).toNat)
@@ -171,9 +179,20 @@ private theorem probe_projected (s : ScalarState) (k : BitVec 6)
     rw [shifted, sum]
     exact ⟨rfl, Nat.le_refl _⟩
 
+private theorem probe_commutes (s : ScalarState) (k : BitVec 6) (i : BitVec 5)
+    (a : i ≠ 29#5) (b : i ≠ 30#5) (c : i ≠ 31#5) :
+    (probe k s).read (r i) = s.read (r i) := by
+  have oa : (r 29 == r i) = false := (show ((29#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm a))
+  have ob : (r 30 == r i) = false := (show ((30#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm b))
+  have oc : (r 31 == r i) = false := (show ((31#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm c))
+  unfold probe
+  dsimp only
+  split <;> simp only [ScalarState.read, ScalarState.write, oa, ob, oc, Bool.false_eq_true, if_false]
+
 theorem scan_linked (s : ScalarState) (half : s.read (r 29) ≠ 0)
     (small : (s.read (r 30)).toNat ≤ 64) :
-    ∃ fuel path t, runUntil sites 198 fuel 124 s = some (path, t) ∧
+    ∃ fuel path t, runUntil sites 198 fuel 124 s = some (path, t) ∧ 546 ∉ path ∧
+      (∀ i, i ≠ 29#5 → i ≠ 30#5 → i ≠ 31#5 → t.read (r i) = s.read (r i)) ∧
       (t.read (r 29)).toNat = 1 ∧
       (t.read (r 30)).toNat = (s.read (r 29)).toNat.log2 + (s.read (r 30)).toNat := by
   let s1 := probe 32 s
@@ -209,15 +228,20 @@ theorem scan_linked (s : ScalarState) (half : s.read (r 29) ≠ 0)
     rw [h6.1, show projected s5 = _ from h5.1, show projected s4 = _ from h4.1,
       show projected s3 = _ from h3.1, show projected s2 = _ from h2.1, show projected s1 = _ from h1.1]
     rfl
-  obtain ⟨fuel, path, run⟩ := sequence_linked s
-  refine ⟨fuel, path, probes s, run, ?_⟩
-  change (projected (probes s)).1 = 1 ∧ (projected (probes s)).2 = _
-  rw [result]
-  exact scanBitLength _ _ half
+  obtain ⟨fuel, path, run, safe⟩ := sequence_linked s
+  refine ⟨fuel, path, probes s, run, safe, ?_, ?_⟩
+  · intro i a b c
+    unfold probes
+    rw [probe_commutes _ _ _ a b c, probe_commutes _ _ _ a b c, probe_commutes _ _ _ a b c,
+      probe_commutes _ _ _ a b c, probe_commutes _ _ _ a b c, probe_commutes _ _ _ a b c]
+  · change (projected (probes s)).1 = 1 ∧ (projected (probes s)).2 = _
+    rw [result]
+    exact scanBitLength _ _ half
 
 set_option maxRecDepth 4096 in
 theorem scan_select_highest (s : ScalarState) (nonzero : s.read (r 28) ≠ 0 ∨ s.read (r 5) ≠ 0) :
-    ∃ path t, runUntil sites 124 5 110 s = some (path, t) ∧
+    ∃ path t, runUntil sites 124 5 110 s = some (path, t) ∧ 546 ∉ path ∧
+      (∀ i, i ≠ 29#5 → i ≠ 30#5 → t.read (r i) = s.read (r i)) ∧
       t.read (r 29) ≠ 0 ∧ (t.read (r 30)).toNat ≤ 64 ∧
       (t.read (r 29)).toNat.log2 + (t.read (r 30)).toNat =
         ((s.read (r 28)).toNat * 2^64 + (s.read (r 5)).toNat).log2 := by
@@ -247,13 +271,21 @@ theorem scan_select_highest (s : ScalarState) (nonzero : s.read (r 28) ≠ 0 ∨
     have step122 : scalarStep sites2[11] s3 = some (.offset 124, t) := rfl
     rw [if_neg skip, runUntil_step (by decide) found120 step120,
       runUntil_step (by decide) found122 step122, runUntil_done]
-    refine ⟨[110,112,116,120,122], t, rfl, lowNonzero, by change 0 ≤ 64; decide, ?_⟩
+    refine ⟨[110,112,116,120,122], t, rfl, by decide, ?_, lowNonzero, by change 0 ≤ 64; decide, ?_⟩
+    · exact fun i a b => by
+        have oa : (r 29 == r i) = false := (show ((29#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm a))
+        have ob : (r 30 == r i) = false := (show ((30#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm b))
+        simp only [t, s3, s2, s1, ScalarState.read, ScalarState.write, oa, ob, Bool.false_eq_true, if_false]
     change (s.read (r 5)).toNat.log2 + 0 = _
     have zeroNat : (s.read (r 28)).toNat = 0 := congrArg BitVec.toNat highZero
     simp only [zeroNat, Nat.zero_mul, Nat.zero_add, Nat.add_zero]
   · have falls : branchTaken .BNE (s.read (r 28)) 0 = true := bne_iff_ne.mpr highZero
     rw [if_pos falls, runUntil_done]
-    refine ⟨[110,112,116], s2, rfl, highZero, by change 64 ≤ 64; decide, ?_⟩
+    refine ⟨[110,112,116], s2, rfl, by decide, ?_, highZero, by change 64 ≤ 64; decide, ?_⟩
+    · exact fun i a b => by
+        have oa : (r 29 == r i) = false := (show ((29#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm a))
+        have ob : (r 30 == r i) = false := (show ((30#5) == i) = false from beq_eq_false_iff_ne.mpr (Ne.symm b))
+        simp only [s2, s1, ScalarState.read, ScalarState.write, oa, ob, Bool.false_eq_true, if_false]
     let coefficient := (s.read (r 28)).toNat * 2^64 + (s.read (r 5)).toNat
     have quotient : coefficient / 2^64 = (s.read (r 28)).toNat := by
       have lo := (s.read (r 5)).isLt

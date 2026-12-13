@@ -1,5 +1,6 @@
 import Proofs.DecayRISCV64Middle
 import Proofs.DecayRISCV64Tail
+import Proofs.DecayRISCV64Nonzero
 
 namespace Libp2p.Decay.RISCV64
 
@@ -36,5 +37,27 @@ theorem scalarCall_refines {c : Call} {p : Placement} {initial : Machine} {s t :
   · simpa only [List.append_assoc] using prefixLoads.follow (prefixMiddle.follow tailRun)
   · simp only [List.length_append, loadLen, middleLen, tailLen]
     omega
+
+theorem call_numeric_refines {c : Call} {p : Placement} {initial : Machine} {s : ScalarState}
+    (entry : Entry c p initial) (view : RegisterView initial s)
+    (reader : ∀ a, s.readWord a = mappedBytes (p.view initial) a 8) :
+    let result := canonical (mappedBytes (p.view initial) c.counter 8)
+      (mappedBytes (p.view initial) c.factor 8) (mappedBytes (p.view initial) c.threshold 8)
+    ∃ events beforeWrite final, Closed c p initial events final ∧
+      beforeWrite.mem = initial.mem ∧ TailResult c p beforeWrite final result.1 (raisedFlags result.2) := by
+  let loaded := ((s.write (.Regidx 5) (s.readWord c.counter)).write (.Regidx 6) (s.readWord c.factor)).write
+    (.Regidx 12) (s.readWord c.threshold)
+  have a : loaded.read (.Regidx 5) = s.readWord c.counter := rfl
+  have b : loaded.read (.Regidx 6) = s.readWord c.factor := rfl
+  have t : loaded.read (.Regidx 12) = s.readWord c.threshold := rfl
+  obtain ⟨_, _, scratch, run, value, flags⟩ := numeric_from_loaded_words loaded
+  obtain ⟨events, beforeWrite, final, closed, _, mem, output⟩ := scalarCall_refines entry view reader run
+  change scratch.read (.Regidx 5) =
+    (canonical (loaded.read (.Regidx 5)) (loaded.read (.Regidx 6)) (loaded.read (.Regidx 12))).1 at value
+  change (scratch.read (.Regidx 17)).setWidth 5 =
+    raisedFlags (canonical (loaded.read (.Regidx 5)) (loaded.read (.Regidx 6)) (loaded.read (.Regidx 12))).2 at flags
+  rw [a, b, t, reader, reader, reader] at value flags
+  rw [value, flags] at output
+  exact ⟨events, beforeWrite, final, closed, mem, output⟩
 
 end Libp2p.Decay.RISCV64

@@ -114,7 +114,7 @@ theorem coefficient_linked (s : ScalarState) (a b : Word)
     (exB : (s.read (r 15)).toNat = max 1 (exponent b))
     (sigA : (s.read (r 5)).toNat = significand a)
     (sigB : (s.read (r 6)).toNat = significand b) :
-    ∃ path t, runUntil sites 110 5 90 s = some (path, t) ∧
+    ∃ path t, runUntil sites 110 5 90 s = some (path, t) ∧ 546 ∉ path ∧
       (t.read (r 28)).toNat * 2^64 + (t.read (r 5)).toNat = significand a * significand b ∧
       t.read (r 7) = BitVec.ofInt 64 (power a + power b) ∧
       t.read (r 13) = s.read (r 13) ∧ t.read (r 12) = s.read (r 12) ∧
@@ -134,7 +134,7 @@ theorem coefficient_linked (s : ScalarState) (a b : Word)
   have step98 : scalarStep sites2[4] p2 = some (.offset 102, p3) := rfl
   have step102 : scalarStep sites2[5] p3 = some (.offset 106, p4) := rfl
   have step106 : scalarStep sites2[6] p4 = some (.offset 110, t) := rfl
-  refine ⟨[90, 94, 98, 102, 106], t, ?_, ?_, ?_, rfl, rfl, rfl⟩
+  refine ⟨[90, 94, 98, 102, 106], t, ?_, by decide, ?_, ?_, rfl, rfl, rfl⟩
   · rw [runUntil_step (by decide) f90 step90, runUntil_step (by decide) f94 step94,
       runUntil_step (by decide) f98 step98, runUntil_step (by decide) f102 step102,
       runUntil_step (by decide) f106 step106, runUntil_done]
