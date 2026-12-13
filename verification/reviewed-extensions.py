@@ -424,6 +424,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     qreset_opened_pin = "b34d26e842c401b57249fb1b96b2338cfb998118"
     sends_partial_link_pin = "32d69442a9bc00fee394c09d7accd99fcd3ef945"
     sends_partial_guard_pin = "9eff0b5075548eb6fea928a1f34742a70765830e"
+    sends_partial_legacy_pin = "22f8841a8fcfd504efcfe4c6fa9cf866eaac5e2f"
     has_sends_partial = (repo / "lean/Reference/SendsPartial.lean").is_file()
     has_reset = (repo / "lean/Reference/QReset.lean").is_file()
     has_close = (repo / "lean/Reference/QClose.lean").is_file()
@@ -472,7 +473,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "Zero": "verification/zero/check.py",
                 "ByteEquality": "verification/byte-equality/check.py",
             }[leaf]
-            pin = sends_partial_guard_pin if leaf in ("Zero", "ByteEquality") else sends_partial_link_pin
+            pin = sends_partial_legacy_pin if leaf in ("Zero", "ByteEquality") else sends_partial_link_pin
             unchanged(repo, pin, revision, [relocated])
         elif has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
             relocated = {
