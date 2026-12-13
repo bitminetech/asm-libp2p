@@ -1124,6 +1124,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if registered_lake.count(before) != 1:
             raise SystemExit(f"cannot locate Lake registration predecessor for {leaf}")
         registered_lake = registered_lake.replace(before, f'{before} "Reference.{leaf}",', 1)
+    if (repo / "lean/Reference/PBSize.lean").is_file() and not (
+            repo / "lean/Proofs/PBSize.lean").is_file():
+        pb_expected = "518c7dc50bbc712506884d9d3f04301bd35726e9"
+        pb_verified = "06ce09408395357237795854d354a4c6ce6b7b46"
+        providers = git(repo, "diff", "--name-only", "--diff-filter=A", pb_expected, pb_verified,
+                        "--", ":(glob)lean/Proofs/PBSize*.lean").splitlines()
+        if len(providers) != 16 or git(repo, "ls-tree", revision, *providers):
+            raise SystemExit("unexpected provider tree for the reviewed PbSize closure")
+        reporting = ["tests/runner/test_pb_size_receipts.py", "verification/pb-size/check.py"]
+        unchanged(repo, pb_expected, revision, reporting)
+        paths.extend((*providers, *reporting))
     for path, checkpoint in reviewed_builds.items():
         unchanged(repo, checkpoint, revision, [path])
     if git(repo, "show", f"{revision}:lakefile.toml") != registered_lake:

@@ -194,7 +194,10 @@ def validate(args):
     ])
     prior_checker = args.trusted / PB_VARINT / "check.py"
     approved_checker = PB_VARINT_COMPAT_SHA256
-    if pb_placement:
+    if pb_placement and (args.trusted / "lean/Reference/PBSize.lean").is_file() and not (
+            args.trusted / "lean/Proofs/PBSize.lean").is_file():
+        approved_checker = "f6f4308387d00ad3a51762db8243711eac6103c4e8e0c2c4b3292e19d5eb43b3"
+    elif pb_placement:
         approved_checker = PB_VARINT_RELOCATIONS_SHA256
     elif placement_files:
         approved_checker = PB_VARINT_PLACEMENT_SHA256
