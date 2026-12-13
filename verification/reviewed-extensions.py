@@ -480,6 +480,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
     has_decay = (repo / "lean/Reference/Decay.lean").is_file()
+    has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
+    p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
         if not (repo / f"lean/Reference/{leaf}.lean").is_file():
             continue
@@ -493,15 +495,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("PeerAt", "TopicAt"):
+        if has_p7 and leaf in ("PeerAt", "TopicAt"):
             relocated = {
                 "PeerAt": "tests/verify/peer_at_linked_image.py",
                 "TopicAt": "tests/verify/topic_at_linked_image.py",
             }[leaf]
             unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
-        elif (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("Zero", "ByteEquality"):
+        elif has_p7 and leaf in ("Zero", "ByteEquality"):
             relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
-            unchanged(repo, "8ac8b00f87896f6fe3962c51435fe74e85dbab7b", revision, [relocated])
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [relocated])
+        elif has_p7 and leaf in ("SendsPartial", "WantsPartial"):
+            relocated = ("verification/sends-partial/check-linked.py" if leaf == "SendsPartial"
+                         else "verification/wants-partial/check-linked.py")
+            unchanged(repo, p7_relocation, revision, [relocated])
         elif has_wants_partial and leaf in (
                 "PeerAt", "TopicAt", "PartialFlags", "SeenDelivered", "SendsPartial", "Zero", "ByteEquality"):
             relocated = {
@@ -914,11 +920,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         tools_at_checkpoint = [path for path in tools if path != relocated]
         if leaf == "BehaviourPenalty":
             cold_check = "verification/behaviour-penalty/check.py"
-            unchanged(repo, "13fd7a10b1c2590acf1494354515e58fc06bd717", revision, [cold_check])
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
-        if leaf == "Decay" and (repo / "lean/Reference/BehaviourPenalty.lean").is_file():
+        if leaf == "Decay" and has_p7:
             cold_check = "verification/decay/check.py"
-            unchanged(repo, "8ac8b00f87896f6fe3962c51435fe74e85dbab7b", revision, [cold_check])
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
@@ -997,7 +1003,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 # This reporting-only update retains the Nonce checks and adds Yamux receipts.
                 unchanged(repo, "c6903f7519b715e2a63d9e546da813e81cdbdf29", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
-        if has_wants_partial and leaf == "SendsPartial":
+        if has_p7 and leaf in ("SendsPartial", "WantsPartial"):
+            relocated_models = [path for path in modules if path.startswith("lean/Models/")]
+            unchanged(repo, p7_relocation, revision, relocated_models)
+            modules = [path for path in modules if path not in relocated_models]
+            paths.extend(relocated_models)
+        elif has_wants_partial and leaf == "SendsPartial":
             relocated_models = [path for path in modules if path.startswith("lean/Models/")]
             unchanged(repo, wants_partial_link_pin, revision, relocated_models)
             modules = [path for path in modules if path not in relocated_models]
@@ -1017,8 +1028,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if (repo / "lean/Reference/BehaviourPenalty.lean").is_file():
-                guard_pin = "8ac8b00f87896f6fe3962c51435fe74e85dbab7b"
+            if has_p7:
+                guard_pin = "28d4a603404a31d29968eb2bd5b0396b8b05225c"
             elif has_decay:
                 guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
             elif has_wants_partial:
