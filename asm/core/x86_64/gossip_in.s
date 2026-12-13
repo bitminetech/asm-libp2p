@@ -682,7 +682,8 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     testq   $(PF_EXT_SEEN | PF_EXT_GOT), P_FLAGS(%r13)
     jz      1f
     mov     %r13, %rdi                      /* not the first: a protocol violation */
-    mov     $1, %esi
+    add     $P_BEHAVIOUR, %rdi
+    lea     .Llibp2p_penalty_one(%rip), %rsi
     call    libp2p_behaviour_penalty
     jmp     9f
 1:  orq     $PF_EXT_GOT, P_FLAGS(%r13)
@@ -945,7 +946,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     PEER_AT 32
     mov     %rax, X24(%rsp)
     mov     %rax, %rdi
-    mov     $1, %esi
+    add     $P_BEHAVIOUR, %rdi
+    lea     .Llibp2p_penalty_one(%rip), %rsi
     call    libp2p_behaviour_penalty
     mov     PT_BACKOFF(%r13), %rax
     sub     (ST_CONFIG + LIBP2P_CFG_PRUNE_BACKOFF_MS)(%r15), %rax
@@ -953,7 +955,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     cmp     %rax, X23(%rsp)
     jae     8f
     mov     X24(%rsp), %rdi
-    mov     $1, %esi
+    add     $P_BEHAVIOUR, %rdi
+    lea     .Llibp2p_penalty_one(%rip), %rsi
     call    libp2p_behaviour_penalty
     jmp     8f
 2:  mov     %rbx, %rdi
