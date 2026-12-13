@@ -403,6 +403,17 @@ REGISTRATIONS = (
          "verification/qreset/check.py", "verification/qreset/CheckEqual.lean",
          "verification/qreset/vectors.c"), (),
     ),
+    (
+        "BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4",
+        "7d2d9ba75cf221396c9370422e2a62223c9a95a9", "QReset",
+        ("tests/runner/behaviour-penalty-vectors.sh", "verification/behaviour-penalty/ExportImage.lean",
+         "verification/behaviour-penalty/check.py", "verification/behaviour-penalty/check-linked.py",
+         "verification/behaviour-penalty/vectors.c", "verification/riscv64-fflags/CheckBinding.lean",
+         *(f"verification/behaviour-penalty/prerequisites/{name}.lean" for name in (
+             "Reference/Decay", "Proofs/DecayRounding", "Proofs/DecayARM64Rounding",
+             "Proofs/DecayX86_64Rounding", "Proofs/DecayX86_64Encoding", "Proofs/RISCV64FFlags",
+         ))), (),
+    ),
 )
 
 
@@ -449,13 +460,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                and not (leaf == "BehaviourPenalty" and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         if leaf == "NoiseNonce":
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
+        if (repo / "lean/Reference/BehaviourPenalty.lean").is_file() and leaf in ("PeerAt", "TopicAt"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+            }[leaf]
+            unchanged(repo, "7d2d9ba75cf221396c9370422e2a62223c9a95a9", revision, [relocated])
+        elif has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
             relocated = {
                 "StreamAt": "tests/verify/stream_at_linked_image.py",
                 "Zero": "verification/zero/check.py",

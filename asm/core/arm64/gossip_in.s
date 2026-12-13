@@ -652,7 +652,8 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     tst     x9, #(PF_EXT_SEEN | PF_EXT_GOT)
     b.eq    1f
     mov     x0, x22                         /* not the first: a protocol violation */
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
     b       9f
 1:  orr     x9, x9, #PF_EXT_GOT
@@ -895,7 +896,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mov     x0, x19                         /* within the backoff */
     PEER_AT 96
     mov     x24, x0
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
     ldr     x9, [x22, #PT_BACKOFF]
     CFG     x10, LIBP2P_CFG_PRUNE_BACKOFF_MS
@@ -905,7 +907,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     cmp     x23, x9
     b.hs    8f
     mov     x0, x24
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
     b       8f
 2:  mov     x0, x19
