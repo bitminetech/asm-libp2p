@@ -168,7 +168,7 @@ private theorem instruction_patch {s t : Cpu} {a : Val} {b : BitVec 8}
       Operand.isMem, Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
       Cpu.setFlags, Flags.shiftCount, Regs.get]
     exact ⟨rfl, related.2⟩
-  · apply (mplexLocal peer_call) related running (-22947)
+  · apply (mplexLocal peer_call) related running (-22979)
     intro j jn
     exact (apart true (s.regs.rsp - 8#64) 8 List.mem_cons_self j jn).symm
   · apply peer_load related running .rax .rsp 32 5

@@ -181,7 +181,7 @@ private theorem between3 {base : Addr} {s t : State} (e : Entry base s) (callee 
   apply wrapper_step 9 loaded live (by rfl)
   · change granted u instructions[9]!
     exact ⟨by simp [observed, instructions], trivial⟩
-  · change (program base).evalInst (.bl (-21860)) u = _
+  · change (program base).evalInst (.bl (-21876)) u = _
     have h := topic_target base
     simp [Program.evalInst, execInstWithSvc, u, topicReady, between, topicResume, site] at h ⊢
     simpa [BitVec.add_assoc] using h
@@ -195,12 +195,12 @@ theorem between_retire {base : Addr} {s t : State} (e : Entry base s) (callee : 
 private theorem topic_resume_apart (base : Addr) (i : Fin 7) :
     topicResume base ≠ topicEntry base + BitVec.ofNat 64 (4 * i.val) := by
   intro eq
-  change base + 40#64 = base - 21824#64 + BitVec.ofNat 64 (4 * i.val) at eq
+  change base + 40#64 = base - 21840#64 + BitVec.ofNat 64 (4 * i.val) at eq
   rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at eq
   have cancel := (BitVec.add_right_inj base).mp eq
-  have moved := congrArg (fun a => 21824#64 + a) cancel
-  change 21824#64 + 40#64 = 21824#64 + (-21824#64 + BitVec.ofNat 64 (4 * i.val)) at moved
-  rw [← BitVec.add_assoc, show (21824#64 : Addr) + (-21824#64) = 0#64 from rfl,
+  have moved := congrArg (fun a => 21840#64 + a) cancel
+  change 21840#64 + 40#64 = 21840#64 + (-21840#64 + BitVec.ofNat 64 (4 * i.val)) at moved
+  rw [← BitVec.add_assoc, show (21840#64 : Addr) + (-21840#64) = 0#64 from rfl,
     BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
   change 21864 = (BitVec.ofNat 64 (4 * i.val)).toNat at n

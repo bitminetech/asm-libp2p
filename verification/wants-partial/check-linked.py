@@ -20,9 +20,9 @@ SYMBOLS = {"body": ENTRY, "flags": "libp2p_partial_flags", "topic": "libp2p_topi
 CALL = re.compile(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)")
 EDGE = re.compile(r"^(?:callq?|bl|b|j[a-z.]*|cbn?z) (?:[^, ]+, )*(0x[0-9a-f]+)(?:\s|$)")
 NESTED = {
-    "x86_64": {"flags": (23, 28, -96), "topic": (46, 51, -22896)},
-    "arm64": {"flags": (20, 24, -96), "topic": (36, 40, -21824)},
-    "riscv64": {"flags": (12, 16, -96), "topic": (24, 28, -16304)},
+    "x86_64": {"flags": (23, 28, -96), "topic": (46, 51, -22928)},
+    "arm64": {"flags": (20, 24, -96), "topic": (36, 40, -21840)},
+    "riscv64": {"flags": (12, 16, -96), "topic": (24, 28, -16352)},
 }
 CALLERS = {
     "arm64": {

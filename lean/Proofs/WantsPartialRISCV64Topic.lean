@@ -27,7 +27,7 @@ private theorem topic_resume_outside (base : Address) (i : TopicAt.RISCV64.Site)
     unfold topicEntry topicResume at eq
     rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at eq
     have moved := (BitVec.add_right_inj base).mp eq
-    have sum : BitVec.ofNat 64 i.offset + (-16304#64) = 28#64 := by
+    have sum : BitVec.ofNat 64 i.offset + (-16352#64) = 28#64 := by
       rw [BitVec.add_comm]
       exact moved
     exact BitVec.eq_sub_iff_add_eq.mpr sum

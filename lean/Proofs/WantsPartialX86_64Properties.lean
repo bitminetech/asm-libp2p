@@ -33,7 +33,7 @@ private theorem wrapper_flags (base : Addr) :
 
 private theorem wrapper_topic (base : Addr) :
     Disjoint base image.length (topicEntry base) TopicAt.X86_64.image.length :=
-  separate_before base _ _ 22896 (by decide) (by decide)
+  separate_before base _ _ 22928 (by decide) (by decide)
 
 private theorem flags_topic (base : Addr) :
     Disjoint (flagsEntry base) PartialFlags.X86_64.image.length

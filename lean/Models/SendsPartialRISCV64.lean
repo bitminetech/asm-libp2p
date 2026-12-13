@@ -14,7 +14,7 @@ private abbrev r : BitVec 5 → regidx := .Regidx
 private abbrev c : BitVec 3 → cregidx := .Cregidx
 
 def flagsEntry (base : Address) : Address := base - 176
-def topicEntry (base : Address) : Address := base - 16384
+def topicEntry (base : Address) : Address := base - 16432
 def flagsResume (base : Address) : Address := base + 16
 def topicResume (base : Address) : Address := base + 28
 
@@ -30,7 +30,7 @@ def sites : List Site :=
    ⟨18, .compressed 0x65c2, .C_LDSP (2, r 11), .LOAD (16, r 2, r 11, false, 8)⟩,
    ⟨20, .compressed 0x05a1, .C_ADDI (8, r 11), .ITYPE (8, r 11, r 11, .ADDI)⟩,
    ⟨22, .compressed 0x1030, .C_ADDI4SPN (c 4, 10), .ITYPE (40, r 2, r 12, .ADDI)⟩,
-   ⟨24, .base 0xfe9fb0ef, .JAL (-16408, r 1), .JAL (-16408, r 1)⟩,
+   ⟨24, .base 0xfb9fb0ef, .JAL (-16456, r 1), .JAL (-16456, r 1)⟩,
    ⟨28, .compressed 0x62a2, .C_LDSP (1, r 5), .LOAD (8, r 2, r 5, false, 8)⟩,
    ⟨30, .compressed 0x7322, .C_LDSP (5, r 6), .LOAD (40, r 2, r 6, false, 8)⟩,
    ⟨32, .compressed 0x929a, .C_ADD (r 5, r 6), .RTYPE (r 6, r 5, r 5, .ADD)⟩,
@@ -67,8 +67,8 @@ theorem flags_target (base : Address) : sitePC base 6 + (-188#64) = flagsEntry b
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 
-theorem topic_target (base : Address) : sitePC base 11 + (-16408#64) = topicEntry base := by
-  change base + 24#64 + (-16408#64) = base - 16384#64
+theorem topic_target (base : Address) : sitePC base 11 + (-16456#64) = topicEntry base := by
+  change base + 24#64 + (-16456#64) = base - 16432#64
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 

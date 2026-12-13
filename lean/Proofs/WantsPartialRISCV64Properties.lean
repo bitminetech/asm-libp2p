@@ -36,7 +36,7 @@ private theorem wrapper_flags (c : Call) (i j : Nat) (hi : i < executableExtent)
 private theorem wrapper_topic (c : Call) (i j : Nat) (hi : i < executableExtent)
     (hj : j < TopicAt.RISCV64.executableExtent) :
     c.base + BitVec.ofNat 64 i ≠ topicEntry c.base + BitVec.ofNat 64 j :=
-  disjoint_offsets c.base _ _ 16304 (by decide) (by decide) i j hi hj
+  disjoint_offsets c.base _ _ 16352 (by decide) (by decide) i j hi hj
 
 private theorem flags_topic (c : Call) (i j : Nat) (hi : i < PartialFlags.RISCV64.executableExtent)
     (hj : j < TopicAt.RISCV64.executableExtent) :

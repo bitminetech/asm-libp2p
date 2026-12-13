@@ -109,14 +109,14 @@ theorem bridge_run {rights : Rights} {base : Addr} {s t : Cpu} (e : Entry rights
     rw [h9.1]
     change c.regs.rsp - 8#64 = _
     rw [cSP, nested_slot]
-  have target : canonical (d.rip + 5#64 + (-22947#64)) = true := by
+  have target : canonical (d.rip + 5#64 + (-22979#64)) = true := by
     rw [readyPC, topic_target]
     exact e.topicCanonical
   generalize r10 : step instructions[10]! d = u
   have h10 : u.rip = topicEntry base ∧ u.regs = {d.regs with rsp := slot s 0} ∧
       u.mem = d.mem.writeSize .q (slot s 0) (topicResume base) ∧ u.ms = none := by
     rw [← r10]
-    simpa only [readyPC, readySP, topic_target] using call_effect d h9.2.2.2 (-22947#64) target
+    simpa only [readyPC, readySP, topic_target] using call_effect d h9.2.2.2 (-22979#64) target
   have code (p : Addr) (inside : Span base image.length p) : rights.execute p 1 :=
     e.executable p (.inl inside)
   have image : HasImage base t.mem := by
@@ -182,17 +182,17 @@ private theorem topicReturn_apart (base : Addr) :
     ∀ off ∈ TopicAt.X86_64.offsets,
       topicResume base ≠ topicEntry base + BitVec.ofNat 64 off := by
   intro off h hit
-  have bound : ∀ off ∈ TopicAt.X86_64.offsets, off < 22896 := by decide +kernel
+  have bound : ∀ off ∈ TopicAt.X86_64.offsets, off < 22928 := by decide +kernel
   have fits := bound off h
-  change base + 51#64 = base - 22896#64 + BitVec.ofNat 64 off at hit
+  change base + 51#64 = base - 22928#64 + BitVec.ofNat 64 off at hit
   rw [BitVec.sub_eq_add_neg, BitVec.add_assoc] at hit
-  have moved := congrArg (fun v => 22896#64 + v) ((BitVec.add_right_inj base).mp hit)
-  change 22947#64 = 22896#64 + (-22896#64 + BitVec.ofNat 64 off) at moved
-  rw [← BitVec.add_assoc, show 22896#64 + (-22896#64) = 0#64 by rfl, BitVec.zero_add] at moved
+  have moved := congrArg (fun v => 22928#64 + v) ((BitVec.add_right_inj base).mp hit)
+  change 22979#64 = 22928#64 + (-22928#64 + BitVec.ofNat 64 off) at moved
+  rw [← BitVec.add_assoc, show 22928#64 + (-22928#64) = 0#64 by rfl, BitVec.zero_add] at moved
   have n := congrArg BitVec.toNat moved
-  change 22947 = off % 2^64 at n
+  change 22979 = off % 2^64 at n
   rw [Nat.mod_eq_of_lt (by omega : off < 2^64)] at n
-  change 22947 = off at n
+  change 22979 = off at n
   omega
 
 theorem topicBoundary {rights : Rights} {base : Addr} {s t : Cpu} (e : Entry rights base s)

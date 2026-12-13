@@ -28,7 +28,7 @@ private theorem wrapper_flags (base : Addr) : Disjoint base 84 (flagsEntry base)
   separate_before base 84 96 96 (by decide) (by decide)
 
 private theorem wrapper_topic (base : Addr) : Disjoint base 84 (topicEntry base) 28 :=
-  separate_before base 84 28 21824 (by decide) (by decide)
+  separate_before base 84 28 21840 (by decide) (by decide)
 
 private theorem flags_topic (base : Addr) : Disjoint (flagsEntry base) 96 (topicEntry base) 28 := by
   have exactly : flagsEntry base - BitVec.ofNat 64 21728 = topicEntry base := by
