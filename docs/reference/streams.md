@@ -1067,39 +1067,62 @@ libp2p_on_stream_reset(event)
 
 ## Function `libp2p_stream_append`
 
-Puts a filled send chunk at the end of the queue of a stream.
+Appends a prepared send chunk to a live stream's queue.
 
 ### Signature
 
 ```
-libp2p_stream_append(stream, chunk)
+libp2p_stream_append(state, input) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `chunk` | input | u64: heap offset of a [`Chunk`](muxers.md#type-chunk) with its length set |
+| `state` | state | Aligned portable library state containing the stream slot and its heap blocks |
+| `input` | input | Two aligned little-endian u64 offsets from the state start, the stream slot at byte 0 and the incoming chunk payload at byte 8 |
+
+### Returns
+
+- `0` after the queue owns the chunk.
+
+### Caller must
+
+- Provide the complete, nonwrapping state and a readable 16-byte input buffer. Both start at addresses divisible by 8 and occupy disjoint regions.
+- Supply a live 368-byte stream slot and a distinct, occupied heap block for the incoming chunk, with its full header and payload inside the state.
+- Supply a detached chunk with `next = NONE`, `done = 0`, and length within its block capacity.
+- Own the stream, queue and incoming chunk exclusively for the call. The existing queue is a finite ordered chain of distinct occupied heap blocks. Each member's `done` is at most its length.
+- Set head and tail to `NONE` for an empty queue. Otherwise they identify the first and last members, and the last member's next offset is `NONE`.
+- Set the byte count to the sum of the members' unsent bytes. The sum after appending fits in u64.
 
 ### Function does
 
-- Links the chunk last and counts its bytes.
+- Set the head to the incoming offset for an empty queue. Otherwise set the previous tail's next field to the incoming offset.
+- Set the tail to the incoming offset and add the incoming length to the queued byte count.
+- Preserve existing membership order and transfer the incoming chunk to the same stream as the last member.
 
 ### Function never
 
-- Makes an OS call.
+- Allocates, frees, copies payload data, or calls the OS.
+- Modifies the input, the incoming chunk, or state bytes outside the selected link, tail and byte-count words.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The assembly handles either empty or nonempty queues in a fixed number of steps with no queue traversal.
+- Its stack footprint is the 8-byte return word on x86-64 and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_append`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`, `chunk`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `input`.
+
+### Requirements source
+
+- [Pinned state, stream and heap field layout](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/include/state.inc)
+- [Pinned preparation and owner transfer in the Identify caller](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/asm/core/arm64/stream.s)
+- [Pinned definition of the unsent byte count](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/asm/core/arm64/mux.s)
 
 ## Type `Stream`
 
