@@ -937,6 +937,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "GsProposal":
+            vectors = "verification/gs-proposal/vectors.c"
+            unchanged(repo, "03d6c8d98c863a1e49dd354798ac98d14c2db48f", revision, [vectors])
+            tools_at_checkpoint.remove(vectors)
         if leaf == "BehaviourPenalty":
             cold_check = "verification/behaviour-penalty/check.py"
             unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
