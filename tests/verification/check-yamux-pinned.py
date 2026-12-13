@@ -105,6 +105,7 @@ def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("QuicNeed", "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", "217f17e8f30d46760ffb938a76169469e33504d2"),
         ("BehaviourPenalty", "c8785bf8d2546a9b93043026c984429953282238", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
         ("Decay", "54752db9c340a5c568bfd1603392da3aca12fb66", "01c54341411abdaff018044a370b0c414ec9ac08"),
         ("WantsPartial", "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
@@ -165,7 +166,8 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
             semantic_pin = verified = P7_PARTIAL_RELOCATION
         else:
             semantic_pin = reviewed
-        ref = f"lean/Reference/{name}.lean"
+        area = "Requirements" if name == "QuicNeed" else "Reference"
+        ref = f"lean/{area}/{name}.lean"
         if not git(repo, "ls-tree", trusted, ref):
             continue
         proof_paths = [f":(glob)lean/Proofs/{name}*.lean"]
