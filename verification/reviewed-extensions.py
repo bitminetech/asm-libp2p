@@ -432,6 +432,12 @@ REGISTRATIONS = (
              "Proofs/DecayX86_64Rounding", "Proofs/DecayX86_64Encoding", "Proofs/RISCV64FFlags",
          ))), (),
     ),
+    (
+        "QuicNeed", "fdee6d97dab5a36660faa0dacb37072a1adeed87", "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", None,
+        (".github/workflows/quic-need-equal.yml", "tests/runner/quic-need-vectors.sh",
+         "tests/runner/quic-need.c", "verification/quic-need/ExportImage.lean",
+         "verification/quic-need/check.py", "verification/quic-need/check-linked.py"), (),
+    ),
 )
 
 
@@ -482,8 +488,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_decay = (repo / "lean/Reference/Decay.lean").is_file()
     has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
     p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
+    has_quic_need = (repo / "lean/Requirements/QuicNeed.lean").is_file()
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
-        if not (repo / f"lean/Reference/{leaf}.lean").is_file():
+        area = "Requirements" if leaf == "QuicNeed" else "Reference"
+        if not (repo / f"lean/{area}/{leaf}.lean").is_file():
             continue
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
@@ -790,6 +798,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         elif leaf == "ByteEquality" and (repo / "lean/Reference/Peer.lean").is_file():
             relocated = "verification/byte-equality/check.py"
             unchanged(repo, "84424cae004187130cd5bfc5cea9cdec02a676b8", revision, [relocated])
+        elif has_quic_need and leaf in ("Room", "WakeAt"):
+            # The sizing output uses an existing caller-local word before the two prior edges.
+            name = {"Room": "room", "WakeAt": "wake_at"}[leaf]
+            relocated = f"tests/verify/{name}_linked_image.py"
+            unchanged(repo, "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", revision, [relocated])
         elif leaf in ("WakeAt", "Room", "ByteEquality", "Zero") and (
                 repo / "lean/Reference/ConnLive.lean").is_file():
             # ConnLive moves only the drain edges and adds a disjoint proof closure.
@@ -1028,7 +1041,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_p7:
+            if has_quic_need:
+                guard_pin = "f41a2930c96660fb0ca368173f59bad570d84d05"
+            elif has_p7:
                 guard_pin = "11d3d2b1caf10d908f765cc22437b48c735a007b"
             elif has_decay:
                 guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
