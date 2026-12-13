@@ -31,12 +31,12 @@ private theorem wrapper_topic (base : Addr) : Disjoint base 84 (topicEntry base)
   separate_before base 84 28 21936 (by decide) (by decide)
 
 private theorem flags_topic (base : Addr) : Disjoint (flagsEntry base) 96 (topicEntry base) 28 := by
-  have exactly : flagsEntry base - BitVec.ofNat 64 21728 = topicEntry base := by
+  have exactly : flagsEntry base - BitVec.ofNat 64 21744 = topicEntry base := by
     unfold flagsEntry topicEntry
     rw [BitVec.sub_sub]
     rfl
   rw [← exactly]
-  exact separate_before (flagsEntry base) 96 28 21728 (by decide) (by decide)
+  exact separate_before (flagsEntry base) 96 28 21744 (by decide) (by decide)
 
 private theorem wrapper_in (base : Addr) (i : Fin 21) : Span base 84 (site base i.val) :=
   ⟨4 * i.val, by have := i.isLt; omega, rfl⟩

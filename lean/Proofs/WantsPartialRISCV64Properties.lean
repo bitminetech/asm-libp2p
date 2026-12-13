@@ -41,11 +41,11 @@ private theorem wrapper_topic (c : Call) (i j : Nat) (hi : i < executableExtent)
 private theorem flags_topic (c : Call) (i j : Nat) (hi : i < PartialFlags.RISCV64.executableExtent)
     (hj : j < TopicAt.RISCV64.executableExtent) :
     flagsEntry c.base + BitVec.ofNat 64 i ≠ topicEntry c.base + BitVec.ofNat 64 j := by
-  have shifted : flagsEntry c.base - BitVec.ofNat 64 16208 = topicEntry c.base := by
+  have shifted : flagsEntry c.base - BitVec.ofNat 64 16256 = topicEntry c.base := by
     unfold flagsEntry topicEntry
     rw [BitVec.sub_sub]; rfl
   rw [← shifted]
-  exact disjoint_offsets _ _ _ 16208 (by decide) (by decide) i j hi hj
+  exact disjoint_offsets _ _ _ 16256 (by decide) (by decide) i j hi hj
 
 private theorem wrapper_bound (i : Fin 27) : (siteAt i).offset < executableExtent := by
   have b := site_bounds (show siteAt i ∈ sites from List.getElem_mem i.isLt)
