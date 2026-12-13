@@ -243,19 +243,23 @@ END_FUNCTION libp2p_conn_free
 
 /* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     lea     1(%r12), %rsi
+    mov     %rsi, 40(%rsp)
+    lea     40(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    libp2p_noise_out
     test    %rax, %rax
-    jz      9f
-    mov     %rax, %rdi
+    jnz     9f
+    mov     48(%rsp), %rax
+    lea     C_OUT(%rbx,%rax), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
     call    libp2p_ms_put
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_conn_out
 
 /*
