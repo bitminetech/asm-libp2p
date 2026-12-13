@@ -21,6 +21,11 @@ on:
       - fv/libp2p-hash-expected
       - fv/libp2p-hash-expected-clean
       - fv/hash-receipt/**
+      - fv/libp2p-decay
+      - fv/libp2p-decay-expected-cold
+      - fv/libp2p-decay-cumulative
+      - fv/libp2p-decay-cumulative-expected
+      - fv/decay-receipt/**
   pull_request:
   workflow_dispatch:
     inputs:
