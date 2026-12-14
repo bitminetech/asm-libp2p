@@ -1,3 +1,4 @@
+import Requirements.OnAppScoreRISCV64Plan
 import Proofs.OnAppScoreRISCV64Setup
 
 noncomputable section
@@ -13,11 +14,6 @@ open MplexHeader.RISCV64 (Outside physicalApart)
 open VarintLength.RISCV64 (address_offset)
 
 variable [placement : Placement] [peerPlacement : Peer.RISCV64.Placement]
-
-omit peerPlacement in
-def child (c : Call) (p : Mapping) (s : Machine) : Peer.RISCV64.Call :=
-  ⟨leaf c.base, c.node, c.input, c.out, c.frame, c.resume, c.extent, c.geometry,
-    BitVec.ofNat 64 (Slot.lookup (Peer.slotTable c.geometry) (c.header p s) (c.handle p s))⟩
 
 omit peerPlacement in
 theorem childFrameBase (c : Call) (p : Mapping) (s : Machine) :
