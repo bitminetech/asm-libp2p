@@ -72,3 +72,4 @@ wake-at WakeAt tests/verify/wake_at_linked_image.py runner tests/runner/wake-at-
 wants-partial WantsPartial verification/wants-partial/check-linked.py vectors-runner verification/wants-partial/vectors.sh verification/wants-partial/vectors.c
 zero Zero verification/zero/check-linked.py build verification/zero/vectors-linux.sh verification/zero/vectors.c
 peer-find PeerFind verification/peer-find/check-linked.py vectors-runner tests/runner/peer-find-vectors.sh tests/runner/peer-find.c
+mux-rst MuxRst verification/mux-rst/check-linked.py vectors-runner tests/runner/mux-rst-vectors.sh tests/runner/mux-rst.c
