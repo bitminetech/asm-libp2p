@@ -10,6 +10,8 @@
  * and runs quic_step again until nothing is left to do or due.
  */
 
+.include "qack.inc"
+
 /* ---------------------------------------------------------------- Setup */
 
 /*
@@ -506,7 +508,7 @@ END_FUNCTION libp2p_quic_actions
 
 /* libp2p_quic_action(action): one action of asm-quic: a direct call for each kind. */
 LOCAL_FUNCTION libp2p_quic_action
-    ENTER   0
+    ENTER   QACK_SIZE
     ld      t0, QUIC_ACT_KIND(a0)
     li      t1, QUIC_ACTION_SEND
     bne     t0, t1, 1f
@@ -547,8 +549,14 @@ LOCAL_FUNCTION libp2p_quic_action
     j       9f
 10: li      t1, QUIC_ACTION_STREAM_ACKED
     bne     t0, t1, 9f
+    ld      t0, QUIC_ACT_STREAM(a0)
+    ld      t1, QUIC_ACT_S_COUNT(a0)
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    addi    a0, sp, FL
+    mv      a1, s9
     call    libp2p_q_acked
-9:  LEAVE   0
+9:  LEAVE   QACK_SIZE
 END_FUNCTION libp2p_quic_action
 
 /* libp2p_q_send(action): an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
@@ -798,26 +806,29 @@ LOCAL_FUNCTION libp2p_q_reset
 9:  LEAVE   16
 END_FUNCTION libp2p_q_reset
 
-/* libp2p_q_acked(action): the peer has bytes of a stream: they leave the bytes in flight. */
+/* libp2p_q_acked(ack, state): apply acknowledged bytes to the selected stream. */
 LOCAL_FUNCTION libp2p_q_acked
     ENTER   16
     mv      s1, a0
-    ld      a0, QUIC_ACT_STREAM(s1)
+    mv      s2, a1
+    ld      a0, QACK_HANDLE(s1)
     sd      a0, FL(sp)
-    mv      a0, s9
+    mv      a0, s2
     addi    a1, sp, FL
     addi    a2, sp, (FL + 8)
     call    libp2p_qstream_of
     ld      a0, (FL + 8)(sp)
     beqz    a0, 9f
-    add     a0, s9, a0
+    add     a0, s2, a0
     ld      t0, S_QFLIGHT(a0)
-    ld      t1, QUIC_ACT_S_COUNT(s1)
-    bltu    t1, t0, 1f
-    mv      t1, t0
-1:  sub     t0, t0, t1
+    ld      t1, QACK_COUNT(s1)
+    sltu    t2, t0, t1
+    sub     t0, t0, t1
+    addi    t2, t2, -1
+    and     t0, t0, t2
     sd      t0, S_QFLIGHT(a0)
-9:  LEAVE   16
+9:  li      a0, 0
+    LEAVE   16
 END_FUNCTION libp2p_q_acked
 
 /* ---------------------------------------------------------------- From libp2p to asm-quic */

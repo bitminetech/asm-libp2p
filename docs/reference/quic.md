@@ -1058,19 +1058,27 @@ Takes acknowledged bytes off the bytes in flight of a stream.
 ### Signature
 
 ```
-libp2p_q_acked(action)
+libp2p_q_acked(ack, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic STREAM_ACKED action |
+| `ack` | input | 16 aligned bytes holding two little-endian u64 words, stream handle then acknowledged byte count |
+| `state` | state | an aligned, well-formed State buffer with the QUIC stream map and stream table |
+
+### Caller must
+
+- Supply disjoint eight-byte aligned input and state regions. The stream table and map must be initialized and fit in State.
+- Provide a private stack and exclusive write access to the selected in-flight counter. Keep the input and lookup fields stable during this call.
+- Treat lookup metadata, addresses and the hit or miss as public. The count and flight values do not control the execution path.
 
 ### Function does
 
-- Finds the stream of the handle.
-- Takes the count, at most the bytes in flight, off the bytes in flight. `libp2p_quic_emit` then writes more of the queue.
+- Looks up the stream handle with `libp2p_qstream_of`.
+- If the stream exists, writes `max(0, bytes_in_flight - acknowledged_count)` to its bytes-in-flight field. A miss leaves State untouched.
+- Returns status 0 on either outcome. The later `libp2p_quic_emit` can write more of the queue.
 
 ### Function never
 
@@ -1078,14 +1086,23 @@ libp2p_q_acked(action)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_q_acked`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- Convention: the pointer ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `ack`, `state`.
+- The dispatcher copies both words from the validated 32-byte STREAM_ACKED record into its own stack input. This separates the input from the State buffer that contains the action list. [asm-quic action layout](https://github.com/bitminetech/asm-quic/blob/d12ea4b467050a694ac9125ed1c2a88d9d97b041/include/quic.inc#L125-L137).
+
+### Reference
+
+- [Acknowledgment accounting](../../lean/Reference/QAcked.lean) uses the initialized stream layout and [QUIC stream lookup](../../lean/Reference/QStreamOf.lean). See the [model and trust assumptions](../models/q-acked.md).
+
+### Proofs
+
+- The [ARM64](../../lean/Requirements/QAckedARM64Equal.lean), [x86-64](../../lean/Requirements/QAckedX86_64Equal.lean) and [RISC-V](../../lean/Requirements/QAckedRISCV64Equal.lean) statements cover `equal` for the fixed call displacement and `placement_equal` for each encodable placement, including the lookup, accounting write, caller frame, public trace and interleavings.
 
 ## Function `libp2p_quic_emit`
 

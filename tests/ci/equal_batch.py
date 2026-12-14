@@ -52,7 +52,7 @@ class Check(NamedTuple):
         elif self.name in ("shell-poll-events", "shell-poll-set") and isa != "riscv64":
             prefix += ".Windows" if system == "windows" else ".POSIX"
         names = [prefix + ".equal"]
-        if self.name in ("mplex", "pb-varint"):
+        if self.name in ("mplex", "pb-varint", "q-acked"):
             names.append(prefix + ".placement_equal")
         return names
 
@@ -154,6 +154,8 @@ def linked(item, target, model):
             command.extend(["--sends-vectors-runner", exe(target, "sends-partial-test")])
     if item.name == "byte-comparison":
         command.extend(["--callee-model", model.with_name("callee.json")])
+    if item.name == "q-acked":
+        command.extend(["--lookup-model", model.with_name("lookup.json")])
     if item.name == "ms-is":
         command.extend(["--compare-model", model.with_name("compare.json"),
                         "--leaf-model", model.with_name("leaf.json")])
@@ -184,6 +186,8 @@ def replay(item, folder, commit, revision):
             flags += ["--export", model]
             if item.name == "byte-comparison":
                 flags += ["--callee-export", folder / "callee.json"]
+            if item.name == "q-acked":
+                flags += ["--lookup-export", folder / "lookup.json"]
             if item.name == "ms-is":
                 flags += ["--compare-export", folder / "compare.json", "--leaf-export", folder / "leaf.json"]
             if item.name == "on-app-score":
@@ -262,6 +266,7 @@ def checked_targets(reports, commit, revision, writer):
         # Require both linked callees even when local symbol aliases hide an edge.
         graph.setdefault("libp2p_compare", set()).update(("libp2p_peer_find", "libp2p_ms_is"))
         graph.setdefault("libp2p_equal", set()).add("libp2p_compare")
+        graph.setdefault("libp2p_qstream_of", set()).add("libp2p_q_acked")
         graph.setdefault("libp2p_peer", set()).add("libp2p_on_app_score")
         graph.setdefault("libp2p_slot", set()).add("libp2p_peer")
         remaining = {fn for fn, os_name, arch in valid if (os_name, arch) == (system, isa)}
