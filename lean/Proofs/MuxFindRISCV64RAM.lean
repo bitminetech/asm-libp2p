@@ -1,0 +1,29 @@
+import Proofs.MuxFindRISCV64Steps
+import Proofs.ShellSizeRISCV64RAM
+
+namespace Libp2p.MuxFind.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+theorem field_vmem_from_RAM {mapping : LinuxMapping} {s : Machine} {address base offset : Address} (src : regidx)
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run s = .ok mode s)
+    (ram : OrdinaryRead mapping s address 8 (.Load .Data)) (aligned : address.toNat % 8 = 0)
+    (reads : (rX_bits src).run s = .ok base s) (sum : base + offset = address)
+    (unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run s = .ok (.Virtaddr address) s) :
+    (vmem_read src offset 8 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes mapping address 8)) s := by
+  have source : (get_transformed_data_addr src offset (.Load .Data) 8).run s =
+      .ok (.Ext_DataAddr_OK (.Virtaddr address)) s := by
+    simp only [get_transformed_data_addr, ext_data_get_addr, run_bind, run_pure, reads,
+      sum, unmasked]
+  have mappedRead := Discv5.IPLAN.RISCV64.word_vmem_from_RAM status mode atStatus mp user translateMode ram aligned
+  simp only [EStateM.run] at source mappedRead
+  simp [vmem_read, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
+    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
+    pure, EStateM.pure, source, mappedRead]
+
+end Libp2p.MuxFind.RISCV64

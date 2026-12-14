@@ -96,28 +96,50 @@ LOCAL_FUNCTION libp2p_mux_end_frame
 9:  LEAVE   32
 END_FUNCTION libp2p_mux_end_frame
 
-/* libp2p_mux_find(conn, id, local) -> the stream of the connection with the muxer ID and side, or 0. */
+/* libp2p_mux_find(state, query, result) -> status.
+ * Query contains the connection head, stream ID and opening side.
+ * The result is a state offset, zero for a miss. */
 LOCAL_FUNCTION libp2p_mux_find
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     C_STREAM_HEAD(%rbx), %r13
-1:  cmp     $NONE, %r13
+    UNWIND_END_PROLOGUE
+    mov     ST_STREAM_OFF(%rdi), %r10
+    mov     (%rsi), %rcx
+    mov     8(%rsi), %r8
+    mov     16(%rsi), %r9
+1:  cmp     $NONE, %rcx
     je      8f
-    mov     %r13, %rdi
-    STREAM_AT 32
-    cmp     S_ID(%rax), %rbp
+    imul    $S_SIZE, %rcx, %rax
+    add     %r10, %rax
+    mov     S_ID(%rdi,%rax), %r11
+    cmp     %r8, %r11
     jne     2f
-    mov     S_FLAGS(%rax), %rcx
-    and     $SF_LOCAL, %rcx
-    cmp     %r12, %rcx
+    mov     S_FLAGS(%rdi,%rax), %r11
+    and     $SF_LOCAL, %r11
+    cmp     %r9, %r11
     je      9f
-2:  mov     S_NEXT(%rax), %r13
+2:  mov     S_NEXT(%rdi,%rax), %rcx
     jmp     1b
-8:  xor     %eax, %eax
-9:  LEAVE   32
+8:  mov     $0, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_mux_find
+
+/* The frame holds the query and separate result in 32 local bytes. */
+.macro MUX_FIND
+    mov     C_STREAM_HEAD(%rbx), %rax
+    mov     %rax, 32(%rsp)
+    mov     %rbp, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
+    call    libp2p_mux_find
+    mov     56(%rsp), %rax
+    test    %rax, %rax
+    jz      98f
+    add     %r15, %rax
+98:
+.endm
 
 /* libp2p_mux_rst(queue, input): append the u32 reset word if the queue has room. */
 LOCAL_FUNCTION libp2p_mux_rst
@@ -271,20 +293,18 @@ END_FUNCTION libp2p_yamux_frame
  * no slot for it, or with 256 not acknowledged, it is reset.
  */
 LOCAL_FUNCTION libp2p_yamux_stream
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     test    $YF_SYN, %r12
     jnz     1f
     mov     $SF_LOCAL, %edx                 /* ours, then the peer's */
-    call    libp2p_mux_find
+    MUX_FIND
     test    %rax, %rax
     jnz     9f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
     xor     %edx, %edx
-    call    libp2p_mux_find
+    MUX_FIND
     jmp     9f
 1:  mov     C_FLAGS(%rbx), %rax
     and     $CF_OUTBOUND, %rax              /* the peer's IDs: even when we dialled */
@@ -293,10 +313,8 @@ LOCAL_FUNCTION libp2p_yamux_stream
     xor     $1, %rcx
     cmp     %rcx, %rax
     jne     8f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
     xor     %edx, %edx
-    call    libp2p_mux_find
+    MUX_FIND
     test    %rax, %rax
     jnz     8f
     cmpq    $LIBP2P_YAMUX_BACKLOG, C_BACKLOG(%rbx)
@@ -317,7 +335,7 @@ LOCAL_FUNCTION libp2p_yamux_stream
     xor     %eax, %eax
     jmp     9f
 8:  mov     $NONE, %rax
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_yamux_stream
 
 /* ---------------------------------------------------------------- mplex input */
@@ -383,7 +401,7 @@ END_FUNCTION libp2p_mplex_feed
  * rbx conn, rbp ID, r12 flag, r13 length.
  */
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     shr     $3, %rbp
@@ -402,10 +420,8 @@ LOCAL_FUNCTION libp2p_mplex_frame
     movq    $0, C_MX_FLAGS(%rbx)
     test    %r12, %r12
     jnz     1f
-    mov     %rbx, %rdi                      /* NewStream: the data is a name, dropped */
-    mov     %rbp, %rsi
     xor     %edx, %edx
-    call    libp2p_mux_find
+    MUX_FIND
     test    %rax, %rax
     jnz     80f
     mov     %rbx, %rdi
@@ -424,9 +440,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     mov     $SF_LOCAL, %ecx
     test    $1, %r12
     cmovnz  %rcx, %rdx
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    libp2p_mux_find
+    MUX_FIND
     test    %rax, %rax
     jz      9f                              /* no such stream: drop the data */
     mov     %rax, %rdi
@@ -446,7 +460,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     jmp     99f
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
-99: LEAVE   16
+99: LEAVE   32
 END_FUNCTION libp2p_mplex_frame
 
 /* ---------------------------------------------------------------- Frame output */
@@ -984,7 +998,6 @@ LOCAL_FUNCTION libp2p_drain
 END_FUNCTION libp2p_drain
 .endm
 .p2align 4
-.space 160
 
 /*
  * libp2p_drain_conn(conn) -> 1 when it wrote one SEND action, 0 when the
