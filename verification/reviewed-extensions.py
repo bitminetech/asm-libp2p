@@ -482,6 +482,12 @@ REGISTRATIONS = (
          "verification/on-sent/check.py", "verification/on-sent/check-linked.py"), (),
     ),
     (
+        "OutDrop", "1e01a29cc0ecfa2ba3655639a21380a11408aca7", "f0143f7c394d8adca0a8a135610588b772015d10", None,
+        ("tests/runner/out-drop-vectors.sh", "verification/out-drop/vectors.c",
+         "verification/out-drop/ExportImage.lean", "verification/out-drop/ReferenceVectors.lean",
+         "verification/out-drop/check.py", "verification/out-drop/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -600,6 +606,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "Conn": "verification/conn/check-linked.py",
     }
+    has_out_drop = (repo / "lean/Reference/OutDrop.lean").is_file()
+    out_drop_tools = "f0143f7c394d8adca0a8a135610588b772015d10"
+    out_drop_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ConnHandle": "verification/conn-handle/check-linked.py",
+        "ActionShrink": "verification/action-shrink/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -642,7 +656,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_sent and leaf in on_sent_changes:
+        if has_out_drop and leaf in out_drop_changes:
+            relocated = out_drop_changes[leaf]
+            unchanged(repo, out_drop_tools, revision, [relocated])
+        elif has_on_sent and leaf in on_sent_changes:
             relocated = on_sent_changes[leaf]
             unchanged(repo, on_sent_tools, revision, [relocated])
         elif has_ms_is and leaf == "StreamHandle":
@@ -1117,6 +1134,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if has_out_drop and leaf == "ActionShrink":
+            guard = "verification/action-shrink/check.py"
+            unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [guard])
+            tools_at_checkpoint.remove(guard)
         if has_keep_outbound and leaf == "ListScore":
             guard = "verification/list-score/check.py"
             unchanged(repo, score_guard_pin, revision, [guard])
@@ -1261,7 +1282,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_sent:
+            if has_out_drop:
+                guard_pin = out_drop_tools
+            elif has_on_sent:
                 guard_pin = on_sent_tools
             elif has_app_stream:
                 guard_pin = app_stream_tools
