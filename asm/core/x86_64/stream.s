@@ -772,16 +772,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     S_PROP_INDEX(%rbx), %rax
     inc     %rax
     cmp     S_PROP_COUNT(%rbx), %rax
-    jae     31f
+    jae     80f
     mov     %rax, S_PROP_INDEX(%rbx)
     mov     %rbx, %rdi
     call    libp2p_stream_propose
     jmp     70f
-31: movq    $0, S_MS_LEN(%rbx)
-    mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_PROTOCOL, %esi
-    call    libp2p_stream_abort
-    jmp     99f
 40: lea     S_MS_STATE(%rbx), %rdi          /* a remote stream: a proposal */
     lea     435b(%rip), %rsi
     movq    $15, 48(%rsp)
@@ -822,7 +817,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     call    libp2p_stream_ms_out
     movq    $0, S_MS_LEN(%rbx)
     movq    $SK_GOSSIP_IN, S_KIND(%rbx)
-    mov     %rbx, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gossip_in_ready
     jmp     99f
 50: lea     S_MS_STATE(%rbx), %rdi          /* identify */

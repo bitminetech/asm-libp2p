@@ -102,12 +102,14 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 83)
+        self.assertEqual(len(names), 84)
         self.assertEqual(CHECKS["on-app-score"].theorems("macos-x86_64"),
                          ["Libp2p.OnAppScore.X86_64.equal"])
         self.assertEqual(CHECKS["mux-rst"].theorems("windows-arm64"),
                          ["Libp2p.MuxRst.ARM64.equal"])
         self.assertEqual(CHECKS["on-sent"].theorems("linux-riscv64"), ["Libp2p.OnSent.RISCV64.equal"])
+        self.assertEqual(CHECKS["gossip-in-ready"].theorems("linux-riscv64"),
+                         ["Libp2p.GossipInReady.RISCV64.equal"])
         self.assertEqual(CHECKS["fanout-clear-topic"].theorems("linux-riscv64"), ["Libp2p.FanoutClearTopic.RISCV64.equal"])
         self.assertEqual(CHECKS["qev-drop"].theorems("linux-riscv64"), ["Libp2p.QEvDrop.RISCV64.equal"])
         self.assertEqual(CHECKS["out-drop"].theorems("linux-riscv64"), ["Libp2p.OutDrop.RISCV64.equal"])

@@ -771,16 +771,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     add     x9, x9, #1
     ldr     x10, [x19, #S_PROP_COUNT]
     cmp     x9, x10
-    b.hs    31f
+    b.hs    80f
     str     x9, [x19, #S_PROP_INDEX]
     mov     x0, x19
     bl      libp2p_stream_propose
     b       70f
-31: str     xzr, [x19, #S_MS_LEN]
-    mov     x0, x19
-    mov     x1, #LIBP2P_REASON_PROTOCOL
-    bl      libp2p_stream_abort
-    b       99f
 40: add     x0, x19, #S_MS_STATE            /* a remote stream: a proposal */
     adr     x1, 435b
     mov     x9, #15
@@ -822,7 +817,10 @@ LOCAL_FUNCTION libp2p_stream_ms
     str     xzr, [x19, #S_MS_LEN]
     mov     x9, #SK_GOSSIP_IN
     str     x9, [x19, #S_KIND]
-    mov     x0, x19
+    sub     x9, x19, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_gossip_in_ready
     b       99f
 50: add     x0, x19, #S_MS_STATE            /* identify */

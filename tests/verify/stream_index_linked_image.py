@@ -30,12 +30,15 @@ X86 = (
 FRAMES = {
     "x86_64": (
         ("4c29ff 48897c2420 4c89ff 488d742420 488d542428", "488b442428"),
+        ("48893c24 4889742408 488d542410", "488b3c24 488b442408 488b00"),
     ),
     "arm64": (
         ("cb1b0000 f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0"),
+        ("a90107e0 910083e2", "a94107e0 f9400029"),
     ),
     "riscv64": (
         ("41950533 f8aa 8566 188c 18b0", "7566"),
+        ("e42a e82e 0830", "6522 65c2 0005b283"),
     ),
 }
 
@@ -68,12 +71,23 @@ CALLERS = {
 }
 
 
+GOSSIP_IN_READY = {
+    "x86_64": (40, 8, "4883ec28", (18, 1)),
+    "arm64": (64, 24, "a9bc7bfd", (16, 1)),
+    "riscv64": (48, 16, "7179", (10, 1)),
+}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     for owner, (extent, slot, allocation, edge) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
-        alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
+        portable_ready = (owner == "libp2p_gossip_in_ready"
+                          and listing[positions[base]][1] == GOSSIP_IN_READY[isa][2])
+        if portable_ready:
+            extent, slot, allocation, edge = GOSSIP_IN_READY[isa]
+        alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 16 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         offset, frame = edge
@@ -91,7 +105,8 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         after = [row[1] for row in listing[index + 1:index + 1 + len(suffix)]]
         if before != prefix or after != suffix:
             raise ValueError(f"{runner}: {owner}+{offset} has different argument or result bytes")
-        calls.append({"caller": owner, "offset": offset, "frame": extent, "offset_slot": slot,
+        input_slot_key = "saved_input_pointer_slot" if frame == 1 else "offset_slot"
+        calls.append({"caller": owner, "offset": offset, "frame": extent, input_slot_key: slot,
                       "output_slot": slot + 8, "setup": before, "result": after})
     if expected:
         raise ValueError(f"{runner}: missing StreamIndex call edges {sorted(expected)}")

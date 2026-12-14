@@ -820,7 +820,10 @@ LOCAL_FUNCTION libp2p_stream_ms
     sd      zero, S_MS_LEN(s1)
     li      t0, SK_GOSSIP_IN
     sd      t0, S_KIND(s1)
-    mv      a0, s1
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_gossip_in_ready
     j       99f
 50: addi    a0, s1, S_MS_STATE              # identify

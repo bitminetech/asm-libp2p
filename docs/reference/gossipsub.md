@@ -2075,39 +2075,81 @@ libp2p_gossip_out_ready(stream)
 
 ## Function `libp2p_gossip_in_ready`
 
-Notes the peer's gossipsub stream to us.
+Records the inbound GossipSub stream for its peer and resets extension negotiation.
 
 ### Signature
 
 ```
-libp2p_gossip_in_ready(stream)
+libp2p_gossip_in_ready(state, query) → status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `state` | state | [State](node.md#type-state) |
+| `query` | input | 8-byte aligned word holding the state-relative byte offset of the stream record |
+
+### Caller must
+
+- Supply an aligned and well-formed state with disjoint stream and peer tables.
+- Supply the offset of an existing stream with a valid peer index and make the query readable separately from state and stack storage.
+- Serialize writes to the two selected peer fields during the invocation.
 
 ### Function does
 
-- Keeps the stream index in the peer slot.
-- Clears PF_EXT_SEEN, PF_EXT_GOT and PF_PARTIAL: the first RPC on the stream gives the extensions of the peer.
+- Uses StreamIndex and PeerAt to locate the stream index and peer record.
+- Sets `P_GS_IN` to the stream index and clears `PF_EXT_SEEN`, `PF_EXT_GOT`, and `PF_PARTIAL`.
+- Preserves all other state bytes and the query, then returns status zero.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains a pointer, or publishes an action.
+
+### Ownership and disclosure
+
+The caller establishes the table extents, the alignment and separation of the
+buffers, and exclusive access to the state. It keeps the query stable until
+return. The runtime supplies the mapped instructions, a private stack and
+ordinary memory with the declared permissions. Concurrent writes may only
+touch disjoint memory. The caller retains both buffers on return.
+
+Code, stack and buffer addresses, the stream offset and the selected peer
+offset are public. Other record contents are private. Only the inbound index
+and the masked flags change in state. The caller protects temporary stack
+storage and registers and controls when to invoke the function and how to
+use the updated state.
+
+### Proof claims
+
+The `equal` claim includes both lookups, the ordered peer updates, the
+zero status and preservation of the query and all other state bytes.
+
+- [Libp2p.GossipInReady.X86_64.equal](../../lean/Requirements/GossipInReadyX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.GossipInReady.ARM64.equal](../../lean/Requirements/GossipInReadyARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.GossipInReady.RISCV64.equal](../../lean/Requirements/GossipInReadyRISCV64Equal.lean) covers Linux.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Private stack frame: 64 bytes on ARM64, 48 bytes on RISC-V, and 40 bytes on x86-64. Each x86-64 nested call uses one further eight-byte return slot.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gossip_in_ready`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`.
+- Convention: section 6 of ARCHITECTURE.md.
+- Argument order: `state`, `query`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/GossipInReady.lean) uses the
+[pinned stream and peer layout](https://github.com/bitminetech/asm-libp2p/blob/1ef7f713bc8833ddf25ff82d274680d2537728fb/include/state.inc)
+and the [GossipSub specification](https://github.com/libp2p/specs/tree/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub).
+
+### Test vectors
+
+- [Lean reference vectors](../../verification/gossip-in-ready/ReferenceVectors.lean) cover 7,560 combinations of stream index, peer index, table placement, flags and prior contents.
+- [Direct assembly vectors](../../verification/gossip-in-ready/vectors.c) check the state, query and status against the expected updates.
 
 ## Function `libp2p_gossip_rx`
 
