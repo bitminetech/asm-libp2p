@@ -573,6 +573,12 @@ REGISTRATIONS = (
          "verification/q-send/vectors.sh", "verification/q-send/vectors.c"), (),
     ),
     (
+        "OnDatagram", "524a713fc7c89b7ce6d96a74f5a4a6f8b10fda15", "b867d769e25151bad035fa11e7ef80ca001d8765", None,
+        ("verification/on-datagram/ExportImage.lean", "verification/on-datagram/ReferenceVectors.lean",
+         "verification/on-datagram/check.py", "verification/on-datagram/check-linked.py",
+         "verification/on-datagram/vectors.sh", "verification/on-datagram/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -827,6 +833,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ActionReserve": "verification/action/check-linked.py",
         "QAcked": "verification/q-acked/check-linked.py",
     }
+    has_on_datagram = (repo / "lean/Reference/OnDatagram.lean").is_file()
+    on_datagram_tools = "b867d769e25151bad035fa11e7ef80ca001d8765"
+    on_datagram_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -869,7 +882,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_q_send and leaf in q_send_changes:
+        if has_on_datagram and leaf in on_datagram_changes:
+            relocated = on_datagram_changes[leaf]
+            unchanged(repo, on_datagram_tools, revision, [relocated])
+        elif has_q_send and leaf in q_send_changes:
             relocated = q_send_changes[leaf]
             unchanged(repo, q_send_tools, revision, [relocated])
         elif has_pend_status and leaf in pend_status_changes:
@@ -1451,7 +1467,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(checker)
         if leaf == "QEvent" and has_close:
             link_check = "verification/qevent/check-linked.py"
-            unchanged(repo, qreset_link_pin if has_reset else qclose_link_pin, revision, [link_check])
+            pin = on_datagram_tools if has_on_datagram else (qreset_link_pin if has_reset else qclose_link_pin)
+            unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
             predecessor = "QRoom"
         elif leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
@@ -1540,7 +1557,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_q_send:
+            if has_on_datagram:
+                guard_pin = on_datagram_tools
+            elif has_q_send:
                 guard_pin = q_send_tools
             elif has_pend_status:
                 guard_pin = pend_status_tools
