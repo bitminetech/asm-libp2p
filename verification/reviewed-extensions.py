@@ -549,6 +549,12 @@ REGISTRATIONS = (
          "verification/shell-conn-event/check.py", "verification/shell-conn-event/check-linked.py"), (),
     ),
     (
+        "ActionReserve", "a8d1686b565870d69c3edc38d45be91202254dc9", "ee1d9f44e4cbc6b02f51c8c5703c7e58ba27b9ba", None,
+        ("verification/action/ExportImage.lean", "verification/action/ReferenceVectors.lean",
+         "verification/action/check.py", "verification/action/check-linked.py",
+         "verification/action/vectors.sh", "verification/action/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -756,6 +762,24 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "ShellEvent": "verification/shell-event/check-linked.py",
     }
+    has_action = (repo / "lean/Reference/ActionReserve.lean").is_file()
+    action_tools = "ee1d9f44e4cbc6b02f51c8c5703c7e58ba27b9ba"
+    action_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GossipInReady": "tests/verify/gossip_in_ready_linked_image.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerConns": "tests/verify/peer_conns_linked_image.py",
+        "ActionShrink": "verification/action-shrink/check-linked.py",
+        "CheckAddr": "verification/check-addr/check-linked.py",
+        "ConnHandle": "verification/conn-handle/check-linked.py",
+        "IdLess": "verification/id-less/check-linked.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+        "OutDrop": "verification/out-drop/check-linked.py",
+        "PartialFlags": "verification/partial-flags/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -798,7 +822,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_conn_event and leaf in shell_conn_event_changes:
+        if has_action and leaf in action_changes:
+            relocated = action_changes[leaf]
+            unchanged(repo, action_tools, revision, [relocated])
+        elif has_shell_conn_event and leaf in shell_conn_event_changes:
             relocated = shell_conn_event_changes[leaf]
             unchanged(repo, shell_conn_event_tools, revision, [relocated])
         elif has_shell_event and leaf in shell_event_changes:
@@ -1457,7 +1484,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_conn_event:
+            if has_action:
+                guard_pin = action_tools
+            elif has_shell_conn_event:
                 guard_pin = shell_conn_event_tools
             elif has_shell_event:
                 guard_pin = shell_event_tools
