@@ -31,8 +31,14 @@ SUPPORT = (
     ("QStreamOfRISCV64",),
 )
 EXPECTED = (
-    ("Models/QAckedARM64", "Models/QAckedRISCV64", "Models/QAckedX86_64", "Reference/QAcked",),
-    ("Requirements/QAckedARM64", "Requirements/QAckedRISCV64", "Requirements/QAckedX86_64",),
+    ("Models/QAckedRISCV64", "Models/QStreamOfRISCV64", "Reference/QStreamBind",),
+    ("Reference/QStreamOf",),
+    ("Models/QStreamOfARM64", "Models/QStreamOfX86_64", "Reference/QAcked", "Requirements/QStreamOfRISCV64",),
+    ("Models/QAckedARM64", "Models/QAckedX86_64", "Models/QStreamOfRISCV64Schedule",
+     "Requirements/QStreamOfARM64", "Requirements/QStreamOfX86_64",),
+    ("Requirements/QAckedARM64", "Requirements/QAckedRISCV64", "Requirements/QAckedX86_64",
+     "Requirements/QStreamOfARM64Equal", "Requirements/QStreamOfRISCV64Equal",
+     "Requirements/QStreamOfX86_64Equal",),
     ("Requirements/QAckedARM64Equal", "Requirements/QAckedRISCV64Equal", "Requirements/QAckedX86_64Equal",),
 )
 SUBMISSION = (
@@ -58,14 +64,13 @@ SUBMISSION = (
 )
 PROVIDERS = tuple(name for group in SUBMISSION for name in group)
 BASELINE = (
+    "Reference.StreamAt", "Models.RISCV64Placement", "Models.YamuxHeaderX86_64Trace",
+    "Models.WakeAtRISCV64", "Proofs.VarintLengthRISCV64Concurrency", "Proofs.VarintPutRISCV64RAM",
+    "+X86.Effects", "+X86.Theorems",
     "Models.HandleRISCV64",
     "Models.MplexHeaderARM64",
     "Models.MplexHeaderRISCV64",
     "Models.MplexHeaderX86_64",
-    "Models.QStreamOfARM64",
-    "Models.QStreamOfRISCV64",
-    "Models.QStreamOfRISCV64Schedule",
-    "Models.QStreamOfX86_64",
     "Models.VarintLengthARM64",
     "Models.VarintLengthX86_64Trace",
     "Proofs.Baseline",
@@ -91,13 +96,6 @@ BASELINE = (
     "Proofs.VarintLengthRISCV64Output",
     "Proofs.VarintLengthX86_64Concurrency",
     "Proofs.WakeAtRISCV64RAM",
-    "Reference.QStreamOf",
-    "Requirements.QStreamOfARM64",
-    "Requirements.QStreamOfARM64Equal",
-    "Requirements.QStreamOfRISCV64",
-    "Requirements.QStreamOfRISCV64Equal",
-    "Requirements.QStreamOfX86_64",
-    "Requirements.QStreamOfX86_64Equal",
 )
 EXPECTED_IMPORT_AUDIT = r"""
 import Lean
