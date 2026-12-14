@@ -381,6 +381,21 @@ through `libp2p_copy` and back to the caller. The linked-image check also
 checks the argument setup in `libp2p_quic_pump`. The caller remains responsible
 for list validity and the count supplied by `quic_step`.
 
+### Proof claims
+
+The `equal` claim covers prefix removal, the complete nested copy, the
+status, memory and register effects, the trace and the return to the caller.
+
+- [Libp2p.QEvDrop.X86_64.equal](../../lean/Requirements/QEvDropX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.QEvDrop.ARM64.equal](../../lean/Requirements/QEvDropARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.QEvDrop.RISCV64.equal](../../lean/Requirements/QEvDropRISCV64Equal.lean) covers Linux.
+
+### Test vectors
+
+The [assembly vectors](../../verification/qev-drop/vectors.c) and
+[reference vectors](../../verification/qev-drop/ReferenceVectors.lean)
+cover empty and full lists, mixed event widths and counts beyond the end.
+
 ### ABI
 
 - Role: L0.
