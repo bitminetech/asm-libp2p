@@ -469,6 +469,13 @@ REGISTRATIONS = (
          "verification/keep-outbound/check.py", "tests/verify/keep_outbound_linked_image.py"), (),
     ),
     (
+        "AppStream", "8e81e5c401e0801d4fb929e7380ce9aafbe25af0", "851365010212e9ccc69fe347cf849b2d58f1fb11", None,
+        ("tests/runner/app-stream-vectors.sh", "verification/app-stream/vectors.c",
+         "verification/app-stream/ExportImage.lean", "verification/app-stream/ReferenceVectors.lean",
+         "verification/app-stream/check.py", "verification/app-stream/check-linked.py",
+         "verification/app-stream/callers.json"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -573,6 +580,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ListOutbound": "tests/verify/list_outbound_linked_image.py",
         "ListScore": "tests/verify/list_score_linked_image.py",
     }
+    has_app_stream = (repo / "lean/Reference/AppStream.lean").is_file()
+    app_stream_tools = "851365010212e9ccc69fe347cf849b2d58f1fb11"
+    app_stream_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Stream": "verification/stream/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -615,7 +629,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_keep_outbound and leaf in keep_outbound_changes:
+        if has_app_stream and leaf in app_stream_changes:
+            relocated = app_stream_changes[leaf]
+            unchanged(repo, app_stream_tools, revision, [relocated])
+        elif has_keep_outbound and leaf in keep_outbound_changes:
             relocated = keep_outbound_changes[leaf]
             unchanged(repo, keep_outbound_tools, revision, [relocated])
         elif has_q_acked and leaf in q_acked_changes:
@@ -1223,7 +1240,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_keep_outbound:
+            if has_app_stream:
+                guard_pin = app_stream_tools
+            elif has_keep_outbound:
                 guard_pin = keep_outbound_tools
             elif has_q_acked:
                 guard_pin = q_acked_tools
