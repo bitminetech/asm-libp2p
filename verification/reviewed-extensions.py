@@ -603,6 +603,12 @@ REGISTRATIONS = (
          "verification/conn-pending/vectors.sh", "verification/conn-pending/vectors.c"), (),
     ),
     (
+        "OnStreamClose", "5118550da0d6c102adaa48042933d5d9c6b8d841", "e6500ea4490bdac4faddd56e094066d22856c0cb", None,
+        ("verification/on-stream-close/ExportImage.lean", "verification/on-stream-close/ReferenceVectors.lean",
+         "verification/on-stream-close/check.py", "verification/on-stream-close/check-linked.py",
+         "verification/on-stream-close/vectors.sh", "verification/on-stream-close/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -896,6 +902,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamAt": "tests/verify/stream_at_linked_image.py",
         "Room": "tests/verify/room_linked_image.py",
     }
+    has_on_stream_close = (repo / "lean/Reference/OnStreamClose.lean").is_file()
+    on_stream_close_tools = "e6500ea4490bdac4faddd56e094066d22856c0cb"
+    on_stream_close_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "AppStream": "verification/app-stream/check-linked.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -938,7 +953,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_pending and leaf in conn_pending_changes:
+        if has_on_stream_close and leaf in on_stream_close_changes:
+            relocated = on_stream_close_changes[leaf]
+            unchanged(repo, on_stream_close_tools, revision, [relocated])
+        elif has_conn_pending and leaf in conn_pending_changes:
             relocated = conn_pending_changes[leaf]
             unchanged(repo, conn_pending_tools, revision, [relocated])
         elif has_mux_find and leaf in mux_find_changes:
@@ -1476,6 +1494,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if has_on_stream_close and leaf == "AppStream":
+            callers = "verification/app-stream/callers.json"
+            unchanged(repo, on_stream_close_tools, revision, [callers])
+            tools_at_checkpoint.remove(callers)
         if has_out_drop and leaf == "ActionShrink":
             guard = "verification/action-shrink/check.py"
             unchanged(repo, "bd45958277b404d5091cc3936c1f353fb85c2016", revision, [guard])
@@ -1629,7 +1651,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_pending:
+            if has_on_stream_close:
+                guard_pin = on_stream_close_tools
+            elif has_conn_pending:
                 guard_pin = conn_pending_tools
             elif has_mux_find:
                 guard_pin = mux_find_tools
