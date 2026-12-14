@@ -168,6 +168,7 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
         ("EventRoom", "0c1b52d9cd068f3238f0283ff9ab75a8b8a0caa6", "7afe87ce7178f5be5143e50f5da02c3e3d8c4248"),

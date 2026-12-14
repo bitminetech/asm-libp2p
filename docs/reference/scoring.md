@@ -528,11 +528,30 @@ libp2p_on_app_score(state, scoreIn) -> status
 | `state` | state | Aligned initialized State, with a well-formed peer table |
 | `scoreIn` | input | Eight-byte-aligned 16-byte payload of an [`AppScoreEvent`](#type-appscoreevent), starting at its peer handle |
 
+### Returns
+
+- Status zero whether or not the handle selects a connected peer.
+
+### Caller must
+
+- Provide a valid initialized State, including a bounded peer table with the recorded layout and live-generation fields.
+- Keep the score payload readable and stable, and grant exclusive write access to State for this call.
+- Supply the full aligned stack and valid return address described in the [model notes](../models/on-app-score.md). Keep the stack, input, State and executable ranges separate.
+
 ### Function does
 
 - Resolves the handle through [`libp2p_peer`](node.md#function-libp2p_peer), which requires a matching generation and a connected peer.
 - On a hit, copies the eight raw score bytes into the selected peer's `app_score` at offset 120. On a miss, leaves every State byte intact.
 - Returns status zero on a hit or miss. The dispatcher supplies the checked event payload directly.
+
+### Function never
+
+- Writes to another peer or changes State on a miss.
+- Interprets the score as a floating-point operand or calls an OS service.
+
+### Effects
+
+- On a hit, only the selected eight-byte score changes in State. Stack scratch space and caller-saved registers can change.
 
 ### Limits
 
@@ -545,7 +564,19 @@ libp2p_on_app_score(state, scoreIn) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - The writable State extent is disjoint from the input payload, code and the complete call stack.
 
+### Reference
+
 P5 is assigned by the application for the individual peer. The local ABI stores its binary64 representation as raw bits. [Pinned GossipSub score function](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function) · [Pinned leanp2p P5 term](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean#L355-L361)
+
+### Proofs
+
+The `equal` claim covers the [reference update](../../lean/Reference/OnAppScore.lean), ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects. The target statements quantify over the handler and peer call displacements. CI resolves each displacement in the linked image. Linux supports all three ISAs. Windows and macOS support ARM64 and x86-64.
+
+| Registered theorem | Expected statement |
+|---|---|
+| `Libp2p.OnAppScore.ARM64.equal` | [`PlacementClaim`](../../lean/Requirements/OnAppScoreARM64Equal.lean) |
+| `Libp2p.OnAppScore.X86_64.equal` | [`PlacementClaim`](../../lean/Requirements/OnAppScoreX86_64Equal.lean) |
+| `Libp2p.OnAppScore.RISCV64.equal` | [`PlacementClaim`](../../lean/Requirements/OnAppScoreRISCV64Equal.lean) |
 
 ## Function `libp2p_on_topic_params`
 
