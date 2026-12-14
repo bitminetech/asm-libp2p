@@ -199,13 +199,21 @@ def replay(item, folder, commit, revision):
         print("PASS", target, item.function, data["runner_sha256"], flush=True)
 
 
+def batch_checks(index):
+    # Later baselines compile reviewed helpers from these providers into
+    # Lake's shared search path. Check their independent overlays first,
+    # while no artifacts from those helpers are visible to the checker.
+    first = {"copy", "wake-at", "room", "slot"}
+    return sorted(CHECKS[index::BATCHES], key=lambda item: item.name not in first)
+
+
 def batch(index, reports, commit, revision):
     if index not in range(BATCHES) or ROOT == Path.cwd():
         raise ValueError("invalid batch or missing independent checkout")
     subprocess.run(["docker", "build", "-t", "libp2p-linked", ROOT / "platform/linux"], check=True)
     reports.mkdir()
     failures = []
-    for item in CHECKS[index::BATCHES]:
+    for item in batch_checks(index):
         print("Checking", item.function, flush=True)
         try:
             replay(item, reports / item.name, commit, revision)
