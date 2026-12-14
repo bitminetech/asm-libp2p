@@ -193,6 +193,7 @@ def validate(args):
         ("MsPut", "9f31434531b7693caca1e537d83e24447eb2aaf0", "2132ee3dcb34b513dc36bf49c79afdd67f78ab25"),
         ("MsProtoPut", "c87d17468f4b80690521bf3945671a6e83089928", "6d782676143cc5c4e23d2b023e8c80791017bf6e"),
         ("MuxFind", "b0a0f794c152e5a679c59577ba90e61c026260e7", "5d9a3a715c20700054ae29ba98eac956d667c9cc"),
+        ("ConnPending", "74c59e837cdd949584616db2f6f4742cbd486778", "96dab19cfade9ab8901312191e33c81c7f54ce9d"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
