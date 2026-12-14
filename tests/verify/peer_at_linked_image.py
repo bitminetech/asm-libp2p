@@ -31,6 +31,7 @@ FRAMES = {
         ("48897c2450 4889742460 4889542468 4c89ff 488d742450 488d542458", "488b442458 488b7c2450 488b742460 488b542468 4c01f8"),
         ("48897c2470 4889b42480000000 4889942488000000 4c89ff 488d742470 488d542478", "488b442478 488b7c2470 488bb42480000000 488b942488000000 4c01f8"),
         ("48897c2430 4889742440 4889542448 4c89ff 488d742430 488d542438", "488b442438 488b7c2430 488b742440 488b542448 4c01f8"),
+        ("4889442418 488d742418 488d542420", "488b442420 48030424"),
     ),
     "arm64": (
         ("f90033e0 f9003be3 aa1b03e0 910183e1 9101a3e2", "f94037e0 f9403be3 8b000360"),
@@ -38,6 +39,7 @@ FRAMES = {
         ("f9004be0 f90053e3 aa1b03e0 910243e1 910263e2", "f9404fe0 f94053e3 8b000360"),
         ("f9005be0 f90063e3 aa1b03e0 9102c3e1 9102e3e2", "f9405fe0 f94063e3 8b000360"),
         ("f9003be0 f90043e3 aa1b03e0 9101c3e1 9101e3e2", "f9403fe0 f94043e3 8b000360"),
+        ("f90017e9 9100a3e1 9100c3e2", "f9400be0 f94013e9 f9401bea"),
     ),
     "riscv64": (
         ("f8aa e136 8566 188c 18b0", "7566 668a 9566"),
@@ -45,6 +47,7 @@ FRAMES = {
         ("f12a f936 8566 110c 1130", "752a 76ca 9566"),
         ("e1aa e9b6 8566 018c 01b0", "652e 66ce 9566"),
         ("e12a e936 8566 010c 0130", "652a 66ca 9566"),
+        ("f016 100c 1030", "72a2 6322 929a"),
     ),
 }
 
@@ -151,6 +154,11 @@ FANOUT_CLEAR_ALLOCATIONS = {
     "x86_64": (4, "4883ec18"), "arm64": (0, "a9bb7bfd"), "riscv64": (0, "7139"),
 }
 FANOUT_MAINTAIN_OFFSETS = {"x86_64": 244, "arm64": 236, "riscv64": 160}
+GOSSIP_IN_READY = {
+    "x86_64": (40, 24, "4883ec28", ((55, 5),)),
+    "arm64": (64, 40, "a9bc7bfd", ((48, 5),)),
+    "riscv64": (48, 32, "7179", ((34, 5),)),
+}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):
@@ -166,8 +174,12 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     fanout_moved = listing[positions[fanout] + alloc_index][1] == opcode
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
-        alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
-        if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
+        portable_ready = (owner == "libp2p_gossip_in_ready"
+                          and listing[positions[base]][1] == GOSSIP_IN_READY[isa][2])
+        if portable_ready:
+            extent, slot, allocation, edges = GOSSIP_IN_READY[isa]
+        alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready else 0)
+        if listing[alloc_index][1] != allocation or slot % 8 or slot + (16 if portable_ready else 32) > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for index, (offset, frame) in enumerate(edges):
             if fanout_moved and owner == "libp2p_fanout_maintain":

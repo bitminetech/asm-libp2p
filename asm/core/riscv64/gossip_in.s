@@ -146,22 +146,48 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
 END_FUNCTION libp2p_gossip_out_ready
 
 /*
- * libp2p_gossip_in_ready(stream): the peer opened its gossipsub stream to us:
- * its extensions come with the first RPC on it.
+ * libp2p_gossip_in_ready(state, query) records the peer's inbound stream.
+ * The aligned query word is the stream's state-relative offset.
+ * Clears the three extension-negotiation flags and returns status zero.
  */
 LOCAL_FUNCTION libp2p_gossip_in_ready
-    ENTER   32
-    mv      s1, a0
-    STREAM_INDEX FL
-    mv      s2, a0
-    ld      a0, S_PEER(s1)
-    PEER_AT FL
-    sd      s2, P_GS_IN(a0)
-    ld      t0, P_FLAGS(a0)
-    andi    t0, t0, ~(PF_EXT_SEEN | PF_EXT_GOT | PF_PARTIAL)
-    sd      t0, P_FLAGS(a0)
-    LEAVE   32
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    addi    a2, sp, 24
+    call    libp2p_stream_index
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      t0, 0(a1)
+    add     t0, a0, t0
+    ld      t0, S_PEER(t0)
+    sd      t0, 32(sp)
+    addi    a1, sp, 32
+    addi    a2, sp, 40
+    call    libp2p_peer_at
+    ld      t0, 40(sp)
+    ld      t1, 8(sp)
+    add     t0, t0, t1
+    ld      t1, 24(sp)
+    sd      t1, P_GS_IN(t0)
+    ld      t1, P_FLAGS(t0)
+    andi    t1, t1, ~(PF_EXT_SEEN | PF_EXT_GOT | PF_PARTIAL)
+    sd      t1, P_FLAGS(t0)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gossip_in_ready
+
+/* Preserve the established placement of later linked GossipSub code. */
+    .space 48
 
 /* ---------------------------------------------------------------- RPC reader */
 

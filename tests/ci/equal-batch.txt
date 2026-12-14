@@ -82,3 +82,4 @@ on-sent OnSent verification/on-sent/check-linked.py vectors-runner tests/runner/
 out-drop OutDrop verification/out-drop/check-linked.py vectors-runner tests/runner/out-drop-vectors.sh verification/out-drop/vectors.c
 qev-drop QEvDrop verification/qev-drop/check-linked.py vectors-runner tests/runner/qev-drop-vectors.sh verification/qev-drop/vectors.c
 fanout-clear-topic FanoutClearTopic tests/verify/fanout_clear_topic_linked_image.py vectors-runner tests/runner/fanout-clear-topic-vectors.sh verification/fanout-clear-topic/vectors.c
+gossip-in-ready GossipInReady tests/verify/gossip_in_ready_linked_image.py vectors-runner tests/runner/gossip-in-ready-vectors.sh verification/gossip-in-ready/vectors.c

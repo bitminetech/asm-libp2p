@@ -266,6 +266,8 @@ def checked_targets(reports, commit, revision, writer):
         # Require both linked callees even when local symbol aliases hide an edge.
         graph.setdefault("libp2p_compare", set()).update(("libp2p_peer_find", "libp2p_ms_is"))
         graph.setdefault("libp2p_equal", set()).add("libp2p_compare")
+        graph.setdefault("libp2p_stream_index", set()).add("libp2p_gossip_in_ready")
+        graph.setdefault("libp2p_peer_at", set()).add("libp2p_gossip_in_ready")
         graph.setdefault("libp2p_pt", set()).add("libp2p_fanout_clear_topic")
         graph.setdefault("libp2p_copy", set()).update(("libp2p_out_drop", "libp2p_qev_drop"))
         graph.setdefault("libp2p_conn", set()).add("libp2p_on_sent")
