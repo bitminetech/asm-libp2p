@@ -302,6 +302,7 @@ END_FUNCTION libp2p_score_valid
 .space 32
 
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
+.macro EMIT_SCORE_REJECTED
 LOCAL_FUNCTION libp2p_score_rejected
     ENTER   0
     mov     x19, x0
@@ -319,6 +320,9 @@ LOCAL_FUNCTION libp2p_score_rejected
     b       1b
 9:  LEAVE   0
 END_FUNCTION libp2p_score_rejected
+.endm
+.p2align 4
+.space 48
 
 /*
  * libp2p_score_duplicate(peer index, seen): a message the peer sent that was

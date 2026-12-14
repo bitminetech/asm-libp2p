@@ -1262,22 +1262,69 @@ libp2p_pend_free(pending)
 
 ## Function `libp2p_pend_status`
 
-Gives MESSAGE_STATUS for a pending message.
+Appends a MESSAGE_STATUS action for a pending message.
 
 ### Signature
 
 ```
-libp2p_pend_status(pending, status)
+libp2p_pend_status(actions, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `pending` | input | [`Pending`](#type-pending) slot |
-| `status` | input | u64: `LIBP2P_MSG_<NAME>` |
+| `actions` | state | [ByteList](node.md#type-bytelist) of actions |
+| `request` | input | Three little-endian u64 words giving MESSAGE_STATUS (17), the pending message handle and its outcome |
+
+### Returns
+
+- `OK` if at least 32 bytes remain. Otherwise returns `BUFFER_TOO_SMALL` with byte-for-byte list preservation.
+
+### Caller must
+
+- Provide the exclusively owned list at its true accessible size. The offset must be at least 24. The offset and used count must be multiples of eight and their sum must fit in the list.
+- Provide a separate readable 24-byte request. Use kind 17 and the pending handle before releasing the slot. The message ID paths reuse the checked event handle for NEW or DUPLICATE. The timeout path obtains the handle from the live slot for DROPPED.
+- Keep both buffers live and eight-byte aligned during the call, separate from instructions, the return path and callee stack. Allow concurrent writes only in separately owned, disjoint memory.
 
 ### Function does
+
+- On success appends size 32, kind 17, handle and outcome in order and adds 32 to the used count. The outcome word identifies the message decision independently of the function status.
+
+### Function never
+
+- Changes previous records, trailing space, the request or any other header word.
+- Reads old payload data, calls another function, performs an OS operation or retains a pointer.
+
+### Effects
+
+- The caller retains ownership of the pending slot and list. The enclosing step handles action publication, rollback and delivery.
+
+### Limits
+
+- At most 20 modeled instructions on ARM64 and x86-64 and 19 on RISC-V. The only stack access is the eight-byte x86-64 return address.
+- List dimensions and addresses are public. The trace is independent of the handle and outcome. The model assumes fixed latency for scalar operations at the same addresses. The caller controls invocation timing and disclosure of the record.
+
+### ABI
+
+- The L0 symbol `libp2p_pend_status` is local to the core object. Pass pointers to `actions` and `request` in that order and return a u64 status under the section 6 core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PendStatus.lean) implements the [pinned message status action](https://github.com/bitminetech/asm-libp2p/blob/a78448ce634fb904f15402c51f9d0ab781eab94d/docs/reference/gossipsub.md#function-libp2p_pend_status). The [refinement proof](../../lean/Proofs/PendStatusReference.lean) relates the complete state update and status to the common fixed-size record writer.
+
+### Proofs
+
+- [Libp2p.PendStatus.X86_64.equal](../../lean/Requirements/PendStatusX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.PendStatus.ARM64.equal](../../lean/Requirements/PendStatusARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.PendStatus.RISCV64.equal](../../lean/Requirements/PendStatusRISCV64Equal.lean) covers Linux.
+- The [linked checker](../../verification/pend-status/check-linked.py) binds the production and vector code and checks all three call sites. Callers remain responsible for descriptor validity and slot ownership. The loader must preserve the image, return path and ordinary RAM mapping. RISC-V permits fetching two bytes beyond the last instruction.
+
+### Test vectors
+
+- The [Lean](../../verification/pend-status/ReferenceVectors.lean) and [assembly](../../verification/pend-status/vectors.c) vectors exercise 1,320 combinations of handles, outcomes, offsets, counts and capacities, including exact fits and one-byte shortages.
+
+## Function does
 
 - Gives MESSAGE_STATUS with the handle of the message and the status.
 

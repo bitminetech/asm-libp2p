@@ -93,3 +93,4 @@ shell-event ShellEvent verification/shell-event/check-linked.py loop - -
 shell-conn-event ShellConnEvent verification/shell-conn-event/check-linked.py loop - -
 action ActionReserve verification/action/check-linked.py vectors-runner verification/action/vectors.sh verification/action/vectors.c
 stream-failed StreamFailed verification/stream-failed/check-linked.py vectors-runner verification/stream-failed/vectors.sh verification/stream-failed/vectors.c
+pend-status PendStatus verification/pend-status/check-linked.py vectors-runner verification/pend-status/vectors.sh verification/pend-status/vectors.c

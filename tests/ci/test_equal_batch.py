@@ -102,7 +102,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 94)
+        self.assertEqual(len(names), 95)
+        self.assertEqual(CHECKS["pend-status"].theorems("linux-riscv64"),
+                         ["Libp2p.PendStatus.RISCV64.equal"])
         self.assertEqual(CHECKS["stream-failed"].theorems("linux-arm64"),
                          ["Libp2p.StreamFailed.ARM64.equal"])
         self.assertEqual(CHECKS["action"].theorems("windows-x86_64"),

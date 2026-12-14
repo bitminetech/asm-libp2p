@@ -27,8 +27,13 @@ LOCAL_FUNCTION libp2p_gossip_timers
     ACTION_ROOM 112
     cmp     x0, #64
     b.lo    12f
-    mov     x0, x19
-    mov     x1, #LIBP2P_MSG_DROPPED
+    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, x19, 96
+    mov     x9, #LIBP2P_ACTION_MESSAGE_STATUS
+    stp     x9, x0, [sp, #96]
+    mov     x9, #LIBP2P_MSG_DROPPED
+    str     x9, [sp, #112]
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, sp, #96
     bl      libp2p_pend_status
     mov     x0, x19
     bl      libp2p_pend_free

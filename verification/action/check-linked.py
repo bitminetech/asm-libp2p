@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the reviewed leaf and the 25 incoming calls to the linked images."""
+"""Bind the reviewed leaf and the 24 incoming calls to the linked images."""
 
 import argparse
 import hashlib
@@ -61,7 +61,6 @@ CALLS = {
         ("libp2p_peer_bind", 288, 96, 900, "a9ae7bfd"),
         ("libp2p_peer_down", 288, 96, 56, "a9ae7bfd"),
         ("libp2p_peer_topic", 320, 96, 68, "a9ac7bfd"),
-        ("libp2p_pend_status", 128, 96, 56, "a9b87bfd"),
         ("libp2p_q_send", 256, 96, 52, "a9b07bfd"),
         ("libp2p_rpc_msg", 352, 96, 600, "a9aa7bfd"),
         ("libp2p_rpc_partial", 384, 144, 404, "a9a87bfd"),
@@ -88,7 +87,6 @@ CALLS = {
         ("libp2p_peer_bind", 232, 32, 1168, "4881ece8000000"),
         ("libp2p_peer_down", 232, 32, 54, "4881ece8000000"),
         ("libp2p_peer_topic", 264, 32, 62, "4881ec08010000"),
-        ("libp2p_pend_status", 72, 32, 49, "4883ec48"),
         ("libp2p_q_send", 200, 32, 47, "4881ecc8000000"),
         ("libp2p_rpc_msg", 296, 32, 750, "4881ec28010000"),
         ("libp2p_rpc_partial", 328, 80, 555, "4881ec48010000"),
@@ -115,7 +113,6 @@ CALLS = {
         ("libp2p_peer_bind", 304, 112, 662, "7169"),
         ("libp2p_peer_down", 304, 112, 50, "7169"),
         ("libp2p_peer_topic", 336, 112, 56, "714d"),
-        ("libp2p_pend_status", 144, 112, 48, "7175"),
         ("libp2p_q_send", 272, 112, 44, "716d"),
         ("libp2p_rpc_msg", 368, 112, 398, "7149"),
         ("libp2p_rpc_partial", 400, 160, 292, "7165"),
