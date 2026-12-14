@@ -451,7 +451,7 @@ REGISTRATIONS = (
          "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
     ),
     (
-        "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "141d60c7caf0a9779ab53d09b82d5ff00aaff3e6", None,
+        "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
          "verification/on-app-score/check-linked.py"), (),
@@ -533,7 +533,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_noise_out = (repo / "lean/Reference/NoiseOut.lean").is_file()
     has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
-    app_score_tools = "141d60c7caf0a9779ab53d09b82d5ff00aaff3e6"
+    app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
         "Peer": "verification/peer/check-linked.py",
         "Zero": "verification/zero/check.py",
