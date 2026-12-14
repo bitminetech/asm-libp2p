@@ -900,22 +900,32 @@ LOCAL_FUNCTION libp2p_pend_free
 END_FUNCTION libp2p_pend_free
 .endm
 
-/* libp2p_pend_status(pending, status): MESSAGE_STATUS for the application. */
+/* libp2p_pend_status(actions, request) -> status: MESSAGE_STATUS for the application. */
 .macro EMIT_PEND_STATUS
 LOCAL_FUNCTION libp2p_pend_status
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     $LIBP2P_ACTION_MESSAGE_STATUS, %edi
-    mov     $LIBP2P_ACT_STATUS_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %r12
-    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, %rbx, 32
-    mov     %rax, LIBP2P_ACT_HANDLE(%r12)
-    mov     %rbp, LIBP2P_ACT_STATUS(%r12)
-9:  LEAVE   32
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_BL_SIZE(%rdi), %rax
+    mov     LIBP2P_BL_OFFSET(%rdi), %r8
+    mov     LIBP2P_BL_COUNT(%rdi), %rdx
+    mov     $LIBP2P_ACT_STATUS_SIZE, %ecx
+    mov     (%rsi), %r9
+    add     %rdx, %r8
+    sub     %r8, %rax
+    cmp     %rcx, %rax
+    jb      8f
+    mov     8(%rsi), %rax
+    mov     16(%rsi), %rsi
+    add     %rdi, %r8
+    add     %rcx, %rdx
+    mov     %rdx, LIBP2P_BL_COUNT(%rdi)
+    mov     %rcx, LIBP2P_ACT_SIZE(%r8)
+    mov     %r9, LIBP2P_ACT_KIND(%r8)
+    mov     %rax, LIBP2P_ACT_HANDLE(%r8)
+    mov     %rsi, LIBP2P_ACT_STATUS(%r8)
+    xor     %eax, %eax
+    ret
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION libp2p_pend_status
 .endm
 .p2align 4

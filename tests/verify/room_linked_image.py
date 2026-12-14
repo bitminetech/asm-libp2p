@@ -56,7 +56,7 @@ CALLERS = {'arm64': {'libp2p_drain': [112, 96, 'a9b97bfd', [84]],
              'libp2p_step': [128, 112, '7119', [268]]},
  'x86_64': {'libp2p_drain': [56, 32, '4883ec38', [79]],
             'libp2p_drain_conn': [216, 192, '4881ecd8000000', [78]],
-            'libp2p_gossip_timers': [72, 48, '4883ec48', [79]],
+            'libp2p_gossip_timers': [72, 48, '4883ec48', [87]],
             'libp2p_quic_actions': [56, 32, '4883ec38', [78]],
             'libp2p_step': [56, 32, '4883ec38', [334]]}}
 

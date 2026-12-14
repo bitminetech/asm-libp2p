@@ -1668,7 +1668,7 @@ END_FUNCTION libp2p_on_unsubscribe
 EMIT_FIELD_BYTES
 .purgem EMIT_FIELD_BYTES
 .p2align 4
-.space 112
+.space 48
 
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
@@ -1875,8 +1875,12 @@ LOCAL_FUNCTION libp2p_on_message_id
     mov     PD_PEER(%rbp), %rdi
     mov     %r12, %rsi
     call    libp2p_score_duplicate
-    mov     %rbp, %rdi
-    mov     $LIBP2P_MSG_DUPLICATE, %esi
+    mov     LIBP2P_EV_HANDLE(%rbx), %rax
+    movq    $LIBP2P_ACTION_MESSAGE_STATUS, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    movq    $LIBP2P_MSG_DUPLICATE, 48(%rsp)
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_status
     mov     %rbp, %rdi
     call    libp2p_pend_free
@@ -1895,8 +1899,12 @@ LOCAL_FUNCTION libp2p_on_message_id
     movl    $PDS_WAIT_VERDICT, PD_STATE(%rbp)
     mov     %rbp, %rdi
     call    libp2p_gs_idontwant
-    mov     %rbp, %rdi
-    mov     $LIBP2P_MSG_NEW, %esi
+    mov     LIBP2P_EV_HANDLE(%rbx), %rax
+    movq    $LIBP2P_ACTION_MESSAGE_STATUS, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    movq    $LIBP2P_MSG_NEW, 48(%rsp)
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_status
 9:  LEAVE   160
 END_FUNCTION libp2p_on_message_id

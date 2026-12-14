@@ -847,21 +847,32 @@ END_FUNCTION libp2p_pend_free
 .p2align 4
 .space 16
 
-/* libp2p_pend_status(pending, status): MESSAGE_STATUS for the application. */
+/* libp2p_pend_status(actions, request) -> status: MESSAGE_STATUS for the application. */
 .macro EMIT_PEND_STATUS
 LOCAL_FUNCTION libp2p_pend_status
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x0, #LIBP2P_ACTION_MESSAGE_STATUS
-    mov     x1, #LIBP2P_ACT_STATUS_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 9f
-    mov     x21, x0
-    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, x19, 96
-    str     x0, [x21, #LIBP2P_ACT_HANDLE]
-    str     x20, [x21, #LIBP2P_ACT_STATUS]
-9:  LEAVE   32
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #LIBP2P_BL_SIZE]
+    ldr     x3, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    mov     x5, #LIBP2P_ACT_STATUS_SIZE
+    ldr     x6, [x1]
+    add     x3, x3, x4
+    sub     x2, x2, x3
+    cmp     x2, x5
+    b.lo    8f
+    ldr     x2, [x1, #8]
+    ldr     x1, [x1, #16]
+    add     x3, x0, x3
+    add     x4, x4, x5
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    str     x5, [x3, #LIBP2P_ACT_SIZE]
+    str     x6, [x3, #LIBP2P_ACT_KIND]
+    str     x2, [x3, #LIBP2P_ACT_HANDLE]
+    str     x1, [x3, #LIBP2P_ACT_STATUS]
+    mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_pend_status
 .endm
 .p2align 4

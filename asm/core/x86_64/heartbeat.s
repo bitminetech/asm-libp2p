@@ -28,8 +28,12 @@ LOCAL_FUNCTION libp2p_gossip_timers
     ACTION_ROOM 48
     cmp     $64, %rax
     jb      12f
-    mov     %rbx, %rdi
-    mov     $LIBP2P_MSG_DROPPED, %esi
+    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, %rbx, 32
+    movq    $LIBP2P_ACTION_MESSAGE_STATUS, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    movq    $LIBP2P_MSG_DROPPED, 48(%rsp)
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_status
     mov     %rbx, %rdi
     call    libp2p_pend_free
