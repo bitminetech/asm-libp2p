@@ -557,6 +557,44 @@ static void check_shell_layout(void) {
     puts("FUNCTION libp2p_shell_layout PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_event_probe(uint64_t *events, const uint64_t *request);
+
+static void check_shell_event(void) {
+    static const uint64_t sizes[] = {16, 24, 32, 40, 48, 56, 64, 72, 256, 1024, UINT64_MAX - 7};
+    uint64_t storage[175], expected[175];
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; ++i) {
+        for (uint64_t offset = 24; offset <= 64; offset += 8) {
+            for (uint64_t count = 0; count <= 128; count += 32) {
+                uint64_t length = sizes[i];
+                uint64_t rooms[] = {0, 1, 15, 16, 31, 32, 55, 56, 63, 64, 1023, 1024, 1025};
+                for (size_t j = 0; j < sizeof rooms / sizeof rooms[0]; ++j) {
+                    uint64_t kind = (i + j) % 6 + 1;
+                    uint64_t request[] = {length, kind};
+                    for (size_t k = 0; k < 175; ++k)
+                        storage[k] = UINT64_C(0xabcddcba13572468) ^ (k * 271 + j);
+                    storage[1] = offset + count + rooms[j];
+                    storage[2] = offset;
+                    storage[3] = count;
+                    memcpy(expected, storage, sizeof expected);
+                    int fits = rooms[j] >= length;
+                    if (fits) {
+                        uint64_t *record = expected + 1 + (offset + count) / 8;
+                        memset(record, 0, (size_t)length);
+                        record[0] = length;
+                        record[1] = kind;
+                        expected[3] += length;
+                    }
+                    uint64_t status = libp2p_shell_event_probe(storage + 1, request);
+                    if (status != (fits ? 0 : 1) || request[0] != length || request[1] != kind ||
+                        memcmp(storage, expected, sizeof storage))
+                        fail("shell event capacity, encoding or rollback");
+                }
+            }
+        }
+    }
+    puts("FUNCTION libp2p_shell_event PASS");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_room_probe(const uint64_t *events, uint64_t *room);
 
 static void check_shell_room(void) {
@@ -737,6 +775,10 @@ int main(int argc, char **argv) {
         check_shell_layout();
         return 0;
     }
+    if (argc == 2 && strcmp(argv[1], "--event-only") == 0) {
+        check_shell_event();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--room-only") == 0) {
         check_shell_room();
         return 0;
@@ -755,13 +797,14 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--layout-only|--room-only|--sockaddr-only|--address-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--layout-only|--event-only|--room-only|--sockaddr-only|--address-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
     check_shell_move();
     check_shell_move_any();
     check_shell_layout();
+    check_shell_event();
     check_shell_room();
     check_shell_sockaddr();
     check_shell_address();

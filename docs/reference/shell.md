@@ -656,36 +656,70 @@ All three arguments are 8-byte aligned. The caller owns the context and supplies
 
 ## Function `libp2p_shell_event`
 
-Adds one zeroed event to an event list.
+Reserves a zero-initialized event in a byte list.
 
 ### Signature
 
 ```
-libp2p_shell_event(events, kind, size) -> event
+libp2p_shell_event(events, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `events` | state | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
-| `kind` | input | u64 |
-| `size` | input | u64: a multiple of 8 |
+| `events` | state | [ByteList](node.md#type-bytelist) of [Event](node.md#type-event) values |
+| `request` | input | Two little-endian u64 words containing the record size in bytes and the event kind |
+
+### Returns
+
+- `OK` when the requested record fits, including an exact fit.
+- `BUFFER_TOO_SMALL` when the remaining room is smaller than the requested size. The entire list stays unchanged.
+
+### Caller must
+
+- Supply an eight-byte-aligned, exclusively owned list whose accessible extent matches its size header. The data offset is at least 24. Both offset and used byte count are multiples of eight, and their sum is at most the extent.
+- Supply a separate, readable, eight-byte-aligned 16-byte request. Its size word is a multiple of eight and at least 16. The caller chooses the kind and size for the event it will complete before publication.
+- Keep both regions live throughout the call, separate from the executable image, return path and stack. Concurrent operations may write only separately owned memory.
 
 ### Function does
 
-- Writes `size` and `kind` and zeroes the rest; gives 0 when the list has no room.
+- Computes remaining room from the offset and used byte count. Checks capacity before writing.
+- On success increases the used byte count by the record size, writes the size and kind at the old end and zeroes every remaining word of the new record.
+
+### Function never
+
+- Changes any existing event, the request, the offset or the unused bytes beyond the new end.
+- Reads old record contents, publishes an incomplete record, calls another function or retains a pointer.
+
+### Effects
+
+- The caller retains ownership and completes the event fields. The helper performs no OS operation and acquires no resources.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 96 bytes on macOS ARM64, 8 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included).
+- The x86-64 return address needs eight stack bytes. ARM64 and RISC-V use no stack space.
+- For a request of `16 + 8 × n` bytes, execution takes at most `19 + 5 × n` modeled instructions on ARM64 and x86-64 and `17 + 5 × n` on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_shell_event`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the event or 0, not a status.
-- Argument order: `events`, `kind`, `size`.
+- The local L0 symbol `libp2p_shell_event` uses the section 6 core ABI. The pointers are passed in the order `events`, `request`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ShellEvent.lean) implements the [pinned reservation requirements](https://github.com/bitminetech/asm-libp2p/blob/78dd824758c03814aaf23c3ec19a83290b867b21/docs/reference/shell.md#function-libp2p_shell_event) with a status return and a two-word input. The [capacity proof](../../lean/Proofs/ShellEventReference.lean) bounds every write by the list extent.
+
+### Proofs
+
+- [Libp2p.ShellEvent.X86_64.equal](../../lean/Requirements/ShellEventX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellEvent.ARM64.equal](../../lean/Requirements/ShellEventARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellEvent.RISCV64.equal](../../lean/Requirements/ShellEventRISCV64Equal.lean) covers Linux.
+- The caller establishes the listed memory and ABI conditions. The loader supplies the checked image and a stable return path. The RISC-V user-mode mapping grants ordinary RAM accesses and fetches up to two bytes beyond the last instruction.
+- Addresses, list dimensions and requested size are public. The trace is independent of the kind and prior payload. The scalar timing model assumes fixed latency for data operations at the same addresses.
+
+### Test vectors
+
+- The [Lean vectors](../../verification/shell-event/ReferenceVectors.lean) and [shell probes](../../tests/shell/loop.c) cover 4,290 combinations of size, offset, count, kind and remaining capacity. They include zero room, exact fits, one-byte shortages and the largest aligned u64 request.
 
 ## Function `libp2p_shell_room`
 
@@ -760,7 +794,7 @@ libp2p_shell_conn_event(events, kind, handle, value)
 
 ### Limits
 
-- Stack of its own: 112 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included).
+- Stack of its own: 128 bytes on Linux x86-64, 112 bytes on Linux ARM64, 128 bytes on Linux RISC-V, 128 bytes on macOS x86-64, 112 bytes on macOS ARM64, 128 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included).
 
 ### ABI
 

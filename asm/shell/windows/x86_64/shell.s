@@ -688,35 +688,38 @@ END_FUNCTION libp2p_shell_entry
 
 /* ---------------------------------------------------------------- Event list */
 
-/*
- * libp2p_shell_event(events, kind, size) -> the new event, zeroed, with
- * size and kind set; 0 when the list has no room. A leaf.
- */
+/* libp2p_shell_event(events, request) -> status. Request holds size and kind. */
 LOCAL_FUNCTION libp2p_shell_event
     UNWIND_END_PROLOGUE
     mov     LIBP2P_BL_SIZE(%rdi), %rax
-    sub     LIBP2P_BL_OFFSET(%rdi), %rax
-    sub     LIBP2P_BL_COUNT(%rdi), %rax
-    cmp     %rdx, %rax
-    jb      8f
     mov     LIBP2P_BL_OFFSET(%rdi), %r8
-    add     LIBP2P_BL_COUNT(%rdi), %r8
+    mov     LIBP2P_BL_COUNT(%rdi), %rdx
+    mov     (%rsi), %rcx
+    mov     8(%rsi), %r9
+    add     %rdx, %r8
+    sub     %r8, %rax
+    cmp     %rcx, %rax
+    jb      8f
     add     %rdi, %r8
-    add     %rdx, LIBP2P_BL_COUNT(%rdi)
-    xor     %eax, %eax
-    xor     %ecx, %ecx
-1:  cmp     %rdx, %rcx
-    jae     2f
-    mov     %rax, (%r8,%rcx)
-    add     $8, %rcx
+    add     %rcx, %rdx
+    mov     %rdx, LIBP2P_BL_COUNT(%rdi)
+    mov     %rcx, LIBP2P_EV_SIZE(%r8)
+    mov     %r9, LIBP2P_EV_KIND(%r8)
+    mov     $16, %eax
+1:  cmp     %rcx, %rax
+    je      2f
+    movq    $0, (%r8,%rax)
+    add     $8, %rax
     jmp     1b
-2:  mov     %rdx, LIBP2P_EV_SIZE(%r8)
-    mov     %rsi, LIBP2P_EV_KIND(%r8)
-    mov     %r8, %rax
+2:  xor     %eax, %eax
     ret
-8:  xor     %eax, %eax
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
     ret
 END_FUNCTION libp2p_shell_event
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_event_probe
+    .set libp2p_shell_event_probe, libp2p_shell_event
+.endif
 
 /* libp2p_shell_room(events, &room): saturating room from the three header words. */
 LOCAL_FUNCTION libp2p_shell_room
@@ -734,16 +737,21 @@ END_FUNCTION libp2p_shell_room
 
 /* libp2p_shell_conn_event(events, kind, handle, value): an event with a connection handle and a value (error or count). */
 LOCAL_FUNCTION libp2p_shell_conn_event
-    SENTER  FRAME_SMALL
+    SENTER  (FRAME_SMALL + 16)
     mov     %rdx, %rbx
     mov     %rcx, %rbp
-    mov     $LIBP2P_EV_CONN_SIZE, %edx
+    mov     LIBP2P_BL_OFFSET(%rdi), %r12
+    add     LIBP2P_BL_COUNT(%rdi), %r12
+    add     %rdi, %r12
+    movq    $LIBP2P_EV_CONN_SIZE, LOC(%rsp)
+    mov     %rsi, (LOC + 8)(%rsp)
+    lea     LOC(%rsp), %rsi
     call    libp2p_shell_event
     test    %rax, %rax
-    jz      9f
-    mov     %rbx, LIBP2P_EV_CONN(%rax)
-    mov     %rbp, LIBP2P_EV_ERROR(%rax)
-9:  SLEAVE  FRAME_SMALL
+    jnz     9f
+    mov     %rbx, LIBP2P_EV_CONN(%r12)
+    mov     %rbp, LIBP2P_EV_ERROR(%r12)
+9:  SLEAVE  (FRAME_SMALL + 16)
 END_FUNCTION libp2p_shell_conn_event
 
 /* ---------------------------------------------------------------- Sockets */
@@ -1549,11 +1557,17 @@ LOCAL_FUNCTION libp2p_shell_accept
     mov     $OS_TCP_NODELAY, %edx
     OS_SETSOCKOPT_ONE
     mov     %rbp, %rdi
-    mov     $LIBP2P_EVENT_ACCEPTED, %esi
-    mov     $LIBP2P_EV_ACCEPTED_SIZE, %edx
+    mov     LIBP2P_BL_OFFSET(%rbp), %r12
+    add     LIBP2P_BL_COUNT(%rbp), %r12
+    add     %rbp, %r12
+    movq    $LIBP2P_EV_ACCEPTED_SIZE, L_S0(%rsp)
+    movq    $LIBP2P_EVENT_ACCEPTED, L_S1(%rsp)
+    lea     L_S0(%rsp), %rsi
     call    libp2p_shell_event
-    mov     %r15, LIBP2P_EV_TOKEN(%rax)
-    lea     LIBP2P_EV_ACCEPTED_ADDR(%rax), %rsi
+    test    %rax, %rax
+    jnz     9f
+    mov     %r15, LIBP2P_EV_TOKEN(%r12)
+    lea     LIBP2P_EV_ACCEPTED_ADDR(%r12), %rsi
     lea     L_SA(%rsp), %rdi
     mov     %rsi, %rdx
     lea     L_SALEN(%rsp), %rsi

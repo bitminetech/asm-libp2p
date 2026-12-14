@@ -573,38 +573,38 @@ END_FUNCTION libp2p_shell_entry
 
 /* ---------------------------------------------------------------- Event list */
 
-/*
- * libp2p_shell_event(events, kind, size) -> the new event, zeroed, with
- * size and kind set; 0 when the list has no room.
- */
+/* libp2p_shell_event(events, request) -> status. Request holds size and kind. */
 LOCAL_FUNCTION libp2p_shell_event
-    SENTER  0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    ldr     x9, [x19, #LIBP2P_BL_SIZE]
-    ldr     x10, [x19, #LIBP2P_BL_OFFSET]
-    ldr     x11, [x19, #LIBP2P_BL_COUNT]
-    sub     x9, x9, x10
-    sub     x9, x9, x11
-    mov     x0, #0
-    cmp     x9, x21
-    b.lo    9f
-    add     x22, x19, x10
-    add     x22, x22, x11
-    add     x11, x11, x21
-    str     x11, [x19, #LIBP2P_BL_COUNT]
-    mov     x0, #0
-1:  cmp     x0, x21
-    b.hs    2f
-    str     xzr, [x22, x0]
-    add     x0, x0, #8
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #LIBP2P_BL_SIZE]
+    ldr     x3, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    ldr     x5, [x1]
+    ldr     x6, [x1, #8]
+    add     x3, x3, x4
+    sub     x2, x2, x3
+    cmp     x2, x5
+    b.lo    8f
+    add     x3, x0, x3
+    add     x4, x4, x5
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    str     x5, [x3, #LIBP2P_EV_SIZE]
+    str     x6, [x3, #LIBP2P_EV_KIND]
+    mov     x2, #16
+1:  cmp     x2, x5
+    b.eq    2f
+    str     xzr, [x3, x2]
+    add     x2, x2, #8
     b       1b
-2:  str     x21, [x22, #LIBP2P_EV_SIZE]
-    str     x20, [x22, #LIBP2P_EV_KIND]
-    mov     x0, x22
-9:  SLEAVE  0
+2:  mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_shell_event
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_event_probe
+    .set _libp2p_shell_event_probe, libp2p_shell_event
+.endif
 
 /* libp2p_shell_room(events, &room): saturating room from the three header words. */
 LOCAL_FUNCTION libp2p_shell_room
@@ -623,15 +623,21 @@ END_FUNCTION libp2p_shell_room
 
 /* libp2p_shell_conn_event(events, kind, handle, value): an event with a connection handle and a value (error or count). */
 LOCAL_FUNCTION libp2p_shell_conn_event
-    SENTER  0
+    SENTER  16
     mov     x19, x2
     mov     x20, x3
-    mov     x2, #LIBP2P_EV_CONN_SIZE
+    ldr     x21, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x9, [x0, #LIBP2P_BL_COUNT]
+    add     x21, x21, x9
+    add     x21, x0, x21
+    mov     x9, #LIBP2P_EV_CONN_SIZE
+    stp     x9, x1, [sp, #96]
+    add     x1, sp, #96
     bl      libp2p_shell_event
-    cbz     x0, 9f
-    str     x19, [x0, #LIBP2P_EV_CONN]
-    str     x20, [x0, #LIBP2P_EV_ERROR]
-9:  SLEAVE  0
+    cbnz    x0, 9f
+    str     x19, [x21, #LIBP2P_EV_CONN]
+    str     x20, [x21, #LIBP2P_EV_ERROR]
+9:  SLEAVE  16
 END_FUNCTION libp2p_shell_conn_event
 
 /* ---------------------------------------------------------------- Sockets */
@@ -1452,11 +1458,18 @@ LOCAL_FUNCTION libp2p_shell_accept
     mov     x2, #OS_TCP_NODELAY
     OS_SETSOCKOPT_ONE
     mov     x0, x20
-    mov     x1, #LIBP2P_EVENT_ACCEPTED
-    mov     x2, #LIBP2P_EV_ACCEPTED_SIZE
+    ldr     x25, [x20, #LIBP2P_BL_OFFSET]
+    ldr     x9, [x20, #LIBP2P_BL_COUNT]
+    add     x25, x25, x9
+    add     x25, x20, x25
+    mov     x9, #LIBP2P_EV_ACCEPTED_SIZE
+    mov     x10, #LIBP2P_EVENT_ACCEPTED
+    stp     x9, x10, [sp, #240]
+    add     x1, sp, #240
     bl      libp2p_shell_event
-    str     x24, [x0, #LIBP2P_EV_TOKEN]
-    add     x1, x0, #LIBP2P_EV_ACCEPTED_ADDR
+    cbnz    x0, 9f
+    str     x24, [x25, #LIBP2P_EV_TOKEN]
+    add     x1, x25, #LIBP2P_EV_ACCEPTED_ADDR
     add     x0, sp, #96
     mov     x2, x1
     add     x1, sp, #224
