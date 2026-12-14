@@ -174,6 +174,10 @@ PORTABLE_STREAM_MS = {
     "riscv64": (610, 160, "7135"),
 }
 
+# MsIs uses the same saved registers and Handle descriptor frame. Its
+# additional input/result setup moves this later Handle call.
+MS_IS_STREAM_MS = {"x86_64": 993, "arm64": 792, "riscv64": 658}
+
 PORTABLE_WRAPPERS = {
     "libp2p_conn_handle": PORTABLE_CONNECTION,
     "libp2p_stream_handle": PORTABLE_STREAM,
@@ -215,6 +219,13 @@ def check_callers(runner, target, isa, leaf, nm, listing):
             allocation_index = start + (len(SAVED[isa].split()) if isa == "x86_64" else 0)
             if listing[allocation_index][1] == larger:
                 offset, frame, allocation = moved, extent, larger
+                shifted = MS_IS_STREAM_MS[isa]
+                shifted_call = positions.get(symbol + shifted)
+                if shifted_call is not None:
+                    branch = re.match(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)",
+                                      listing[shifted_call][2])
+                    if branch and int(branch[1], 16) == leaf:
+                        offset = shifted
         call = positions[symbol + offset]
         save = SAVED[isa].split()
         prologue = save + [allocation] if isa == "x86_64" else [allocation] + save

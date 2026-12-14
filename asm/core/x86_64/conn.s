@@ -24,16 +24,22 @@
 430:
     .ascii  "/multistream/1.0.0\n"
 .set MS_HEADER_LEN, 19
+    .p2align 3
 431:
     .ascii  "na\n"
+    .p2align 3
 432:
     .ascii  "/noise\n"
+    .p2align 3
 433:
     .ascii  "/yamux/1.0.0\n"
+    .p2align 3
 434:
     .ascii  "/mplex/6.7.0\n"
+    .p2align 3
 435:
     .ascii  "/meshsub/1.1.0\n"
+    .p2align 3
 436:
     .ascii  "/ipfs/id/1.0.0\n"
     .p2align 2
@@ -132,21 +138,34 @@ LOCAL_FUNCTION libp2p_ms_take
 9:  LEAVE   48
 END_FUNCTION libp2p_ms_take
 
-/* libp2p_ms_is(ms, str, n) -> 1 when the message in ms is the n bytes at str, else 0. */
+/* libp2p_ms_is(ms, bytes, length, result) -> status. */
 LOCAL_FUNCTION libp2p_ms_is
-    ENTER   192
-    mov     MS_NEED(%rdi), %rax
-    mov     MS_LEN(%rdi), %rcx
-    lea     MS_BUF(%rdi), %r8
-    mov     %rax, 40(%rsp)
-    sub     %rax, %rcx
-    mov     %rdx, %r9
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     (%rdx), %r8
+    movq    $0, (%rcx)
+    cmp     $128, %r8
+    ja      1f
+    mov     MS_NEED(%rdi), %r9
+    mov     MS_LEN(%rdi), %r10
+    sub     %r9, %r10
+    movq    $136, 0(%rsp)
+    mov     %r9, 8(%rsp)
+    mov     %r8, 16(%rsp)
+    movq    $0, 24(%rsp)
+    mov     %r10, 32(%rsp)
+    mov     %r8, 40(%rsp)
     mov     %rsi, %rdx
-    mov     %rcx, %rsi
-    mov     %r9, %rcx
-    mov     %r8, %rdi
-    COMPARE_BYTES 32, 136, 128, 1, 1
-    LEAVE   192
+    lea     MS_BUF(%rdi), %rsi
+    lea     0(%rsp), %rdi
+    call    libp2p_compare
+1:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_ms_is
 
 /* ---------------------------------------------------------------- Connection slots */
@@ -864,8 +883,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     jnz     2f
     lea     C_MS_STATE(%rbx), %rdi          /* the header */
     lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
+    movq    $MS_HEADER_LEN, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      80f
     or      $CF_GOT_HEADER, %rbp
@@ -885,8 +907,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     jne     20f
     lea     C_MS_STATE(%rbx), %rdi
     lea     432b(%rip), %rsi
-    mov     $7, %edx
+    movq    $7, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      60f
     mov     %rbx, %rdi
@@ -899,8 +924,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     jz      21f
     lea     C_MS_STATE(%rbx), %rdi
     lea     433b(%rip), %rsi
-    mov     $13, %edx
+    movq    $13, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      21f
     or      $CF_YAMUX, %rbp
@@ -911,8 +939,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     jz      60f
     lea     C_MS_STATE(%rbx), %rdi
     lea     434b(%rip), %rsi
-    mov     $13, %edx
+    movq    $13, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      60f
     or      $CF_MPLEX, %rbp
@@ -936,8 +967,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     jne     41f
     lea     C_MS_STATE(%rbx), %rdi
     lea     432b(%rip), %rsi
-    mov     $7, %edx
+    movq    $7, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      80f
     jmp     30b
@@ -946,8 +980,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     test    $CF_MPLEX_TRIED, %rbp
     cmovnz  %rax, %rsi
     lea     C_MS_STATE(%rbx), %rdi
-    mov     $13, %edx
+    movq    $13, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      42f
     mov     $CF_YAMUX, %eax
@@ -962,8 +999,11 @@ LOCAL_FUNCTION libp2p_conn_ms
     jmp     99f
 42: lea     C_MS_STATE(%rbx), %rdi          /* na: mplex next, when yamux was refused and mplex is on */
     lea     431b(%rip), %rsi
-    mov     $3, %edx
+    movq    $3, 16(%rsp)
+    lea     16(%rsp), %rdx
+    lea     24(%rsp), %rcx
     call    libp2p_ms_is
+    mov     24(%rsp), %rax
     test    %rax, %rax
     jz      80f
     test    $CF_MPLEX_TRIED, %rbp
@@ -1002,15 +1042,16 @@ LOCAL_FUNCTION libp2p_conn_opened
     movl    $PH_OPEN, C_PHASE(%rbx)
     mov     C_FLAGS(%rbx), %rax
     xor     %ecx, %ecx
-    test    $CF_YAMUX, %rax
+    test    $CF_YAMUX, %al
     jz      1f
     mov     $2, %ecx
     mov     $1, %edx
-    test    $CF_OUTBOUND, %rax
+    test    $CF_OUTBOUND, %al
     cmovnz  %rdx, %rcx
 1:  mov     %rcx, C_MX_NEXT_ID(%rbx)
-    movq    $0, C_MX_HLEN(%rbx)
-    movq    $0, C_MX_REMAIN(%rbx)
+    xor     %eax, %eax
+    mov     %rax, C_MX_HLEN(%rbx)
+    mov     %rax, C_MX_REMAIN(%rbx)
     mov     %rbx, %rdi
     call    libp2p_peer_bind
     LEAVE   0
@@ -1328,7 +1369,7 @@ END_FUNCTION libp2p_peer_bind
 
 /* Preserve the independently verified Mplex jump displacement. */
 .p2align 4
-.space 0x260
+.space 0x1e0
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends

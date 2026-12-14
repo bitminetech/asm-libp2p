@@ -102,11 +102,12 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 75)
+        self.assertEqual(len(names), 76)
         self.assertEqual(CHECKS["on-app-score"].theorems("macos-x86_64"),
                          ["Libp2p.OnAppScore.X86_64.equal"])
         self.assertEqual(CHECKS["mux-rst"].theorems("windows-arm64"),
                          ["Libp2p.MuxRst.ARM64.equal"])
+        self.assertEqual(CHECKS["ms-is"].theorems("linux-riscv64"), ["Libp2p.MsIs.RISCV64.equal"])
         self.assertEqual(CHECKS["peer-find"].theorems("linux-riscv64"),
                          ["Libp2p.PeerFind.RISCV64.equal"])
         for item in CHECKS.values():

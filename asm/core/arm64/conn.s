@@ -22,18 +22,25 @@
 430:
     .ascii  "/multistream/1.0.0\n"
 .set MS_HEADER_LEN, 19
+    .p2align 3
 431:
     .ascii  "na\n"
+    .p2align 3
 432:
     .ascii  "/noise\n"
+    .p2align 3
 433:
     .ascii  "/yamux/1.0.0\n"
+    .p2align 3
 434:
     .ascii  "/mplex/6.7.0\n"
+    .p2align 3
 435:
     .ascii  "/meshsub/1.1.0\n"
+    .p2align 3
 436:
     .ascii  "/ipfs/id/1.0.0\n"
+    .p2align 3
 437:
     .ascii  "/meshsub/1.2.0\n"
     .p2align 2
@@ -127,21 +134,34 @@ LOCAL_FUNCTION libp2p_ms_take
 9:  LEAVE   48
 END_FUNCTION libp2p_ms_take
 
-/* libp2p_ms_is(ms, str, n) -> 1 when the message in ms is the n bytes at str, else 0. */
+/* libp2p_ms_is(ms, bytes, length, result) -> status. */
 LOCAL_FUNCTION libp2p_ms_is
-    ENTER   192
-    mov     x19, x1
-    mov     x20, x2
-    ldr     x9, [x0, #MS_NEED]
-    ldr     x10, [x0, #MS_LEN]
-    add     x11, x0, #MS_BUF
-    mov     x0, x11
-    str     x9, [sp, #104]
-    sub     x1, x10, x9
-    mov     x2, x19
-    mov     x3, x20
-    COMPARE_BYTES 96, 136, 128, 1, 1
-    LEAVE   192
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x2]
+    str     xzr, [x3]
+    cmp     x9, #128
+    b.hi    1f
+    ldr     x10, [x0, #MS_NEED]
+    ldr     x11, [x0, #MS_LEN]
+    sub     x11, x11, x10
+    mov     x12, #136
+    stp     x12, x10, [sp, #16]
+    stp     x9, xzr, [sp, #32]
+    stp     x11, x9, [sp, #48]
+    mov     x2, x1
+    add     x1, x0, #MS_BUF
+    add     x0, sp, #16
+    bl      libp2p_compare
+1:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_ms_is
 
 /* ---------------------------------------------------------------- Connection slots */
@@ -854,7 +874,7 @@ END_FUNCTION libp2p_conn_propose_muxer
  * x19 conn, x20 flags, x21 phase.
  */
 LOCAL_FUNCTION libp2p_conn_ms
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     ldr     x20, [x19, #C_FLAGS]
     ldr     w21, [x19, #C_PHASE]
@@ -862,8 +882,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     b.ne    2f
     add     x0, x19, #C_MS_STATE            /* the header */
     adr     x1, 430b
-    mov     x2, #MS_HEADER_LEN
+    mov     x9, #MS_HEADER_LEN
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 80f
     orr     x20, x20, #CF_GOT_HEADER
     str     x20, [x19, #C_FLAGS]
@@ -882,8 +906,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     b.ne    20f
     add     x0, x19, #C_MS_STATE
     adr     x1, 432b
-    mov     x2, #7
+    mov     x9, #7
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 60f
     mov     x0, x19
     adr     x1, 432b
@@ -895,8 +923,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     b.eq    21f
     add     x0, x19, #C_MS_STATE
     adr     x1, 433b
-    mov     x2, #13
+    mov     x9, #13
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 21f
     orr     x20, x20, #CF_YAMUX
     adr     x23, 433b
@@ -905,8 +937,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     b.eq    60f
     add     x0, x19, #C_MS_STATE
     adr     x1, 434b
-    mov     x2, #13
+    mov     x9, #13
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 60f
     orr     x20, x20, #CF_MPLEX
     adr     x23, 434b
@@ -929,8 +965,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     b.ne    41f
     add     x0, x19, #C_MS_STATE
     adr     x1, 432b
-    mov     x2, #7
+    mov     x9, #7
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 80f
     b       30b
 41: tst     x20, #CF_MPLEX_TRIED
@@ -939,8 +979,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     csel    x23, x9, x23, ne
     add     x0, x19, #C_MS_STATE
     mov     x1, x23
-    mov     x2, #13
+    mov     x9, #13
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 42f
     tst     x20, #CF_MPLEX_TRIED
     mov     x9, #CF_YAMUX
@@ -954,8 +998,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     b       99f
 42: add     x0, x19, #C_MS_STATE            /* na: mplex next, when yamux was refused and mplex is on */
     adr     x1, 431b
-    mov     x2, #3
+    mov     x9, #3
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 80f
     tst     x20, #CF_MPLEX_TRIED
     b.ne    80f
@@ -978,7 +1026,7 @@ LOCAL_FUNCTION libp2p_conn_ms
 80: mov     x0, x19
     mov     x1, #LIBP2P_REASON_HANDSHAKE
     bl      libp2p_conn_close
-99: LEAVE   0
+99: LEAVE   16
 END_FUNCTION libp2p_conn_ms
 
 /* ---------------------------------------------------------------- Peers */
@@ -1008,6 +1056,10 @@ LOCAL_FUNCTION libp2p_conn_opened
     bl      libp2p_peer_bind
     LEAVE   0
 END_FUNCTION libp2p_conn_opened
+
+/* Retain the checked relative call from peer_find to compare. */
+.p2align 4
+.space 16
 
 /* Find the first occupied peer slot with the ID and write its state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_find
@@ -1310,7 +1362,7 @@ END_FUNCTION libp2p_peer_bind
 
 /* Preserve the independently verified Mplex jump displacement. */
 .p2align 4
-.space 0x260
+.space 0x1f0
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends

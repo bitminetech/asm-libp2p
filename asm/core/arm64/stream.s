@@ -511,8 +511,12 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     bl      libp2p_gs_proposal
     add     x1, sp, #96
     add     x0, x19, #S_MS_STATE
-    mov     x2, #15
+    mov     x9, #15
+    str     x9, [sp, #112]
+    add     x2, sp, #112
+    add     x3, sp, #120
     bl      libp2p_ms_is
+    ldr     x0, [sp, #120]
     b       9f
 1:  ldr     x10, [x19, #S_PROP_INDEX]       /* the message is the bytes and a newline */
     mov     x11, #LIBP2P_PROTO_SIZE
@@ -710,8 +714,12 @@ LOCAL_FUNCTION libp2p_stream_ms
     b.ne    2f
     add     x0, x19, #S_MS_STATE
     adr     x1, 430b
-    mov     x2, #MS_HEADER_LEN
+    mov     x9, #MS_HEADER_LEN
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 80f
     orr     x20, x20, #SF_GOT_HEADER
     str     x20, [x19, #S_FLAGS]
@@ -752,8 +760,12 @@ LOCAL_FUNCTION libp2p_stream_ms
     b       99f
 30: add     x0, x19, #S_MS_STATE            /* na: the next proposal */
     adr     x1, 431b
-    mov     x2, #3
+    mov     x9, #3
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 80f
     ldr     x9, [x19, #S_PROP_INDEX]
     add     x9, x9, #1
@@ -771,25 +783,37 @@ LOCAL_FUNCTION libp2p_stream_ms
     b       99f
 40: add     x0, x19, #S_MS_STATE            /* a remote stream: a proposal */
     adr     x1, 435b
-    mov     x2, #15
+    mov     x9, #15
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     adr     x21, 435b
     cbnz    x0, 41f
     CFG     x9, LIBP2P_CFG_GOSSIPSUB_V12
     cbz     x9, 50f
     add     x0, x19, #S_MS_STATE
-    adr     x1, 437b
-    mov     x2, #15
+    adr     x1, .Lgs_proposal_literals+16
+    mov     x9, #15
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
-    adr     x21, 437b
+    ldr     x0, [sp, #104]
+    adr     x21, .Lgs_proposal_literals+16
     cbnz    x0, 41f
     CFG     x9, LIBP2P_CFG_GOSSIPSUB_V13
     cbz     x9, 50f
     add     x0, x19, #S_MS_STATE
-    adr     x1, .Llibp2p_ms_meshsub_v13
-    mov     x2, #15
+    adr     x1, .Lgs_proposal_literals+32
+    mov     x9, #15
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
-    adr     x21, .Llibp2p_ms_meshsub_v13
+    ldr     x0, [sp, #104]
+    adr     x21, .Lgs_proposal_literals+32
     cbz     x0, 50f
 41: mov     x0, x19                         /* gossipsub: echo the version */
     mov     x1, x21
@@ -803,8 +827,12 @@ LOCAL_FUNCTION libp2p_stream_ms
     b       99f
 50: add     x0, x19, #S_MS_STATE            /* identify */
     adr     x1, 436b
-    mov     x2, #15
+    mov     x9, #15
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      libp2p_ms_is
+    ldr     x0, [sp, #104]
     cbz     x0, 51f
     mov     x0, x19
     adr     x1, 436b
