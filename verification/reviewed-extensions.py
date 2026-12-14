@@ -585,6 +585,12 @@ REGISTRATIONS = (
          "verification/ms-put/vectors.sh", "verification/ms-put/vectors.c"), (),
     ),
     (
+        "MsProtoPut", "11851809a557b9b333bab387e542ac292c21ddb0", "099c9819901abedac4ebef13292a2ee0cf3512c3", None,
+        ("verification/ms-put-proto/ExportImage.lean", "verification/ms-put-proto/ReferenceVectors.lean",
+         "verification/ms-put-proto/check.py", "verification/ms-put-proto/check-linked.py",
+         "verification/ms-put-proto/vectors.sh", "verification/ms-put-proto/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -854,6 +860,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "MsIs": "verification/ms-is/check-linked.py",
         "NoiseOut": "tests/verify/noise_out_linked_image.py",
     }
+    has_ms_put_proto = (repo / "lean/Reference/MsProtoPut.lean").is_file()
+    ms_put_proto_tools = "099c9819901abedac4ebef13292a2ee0cf3512c3"
+    ms_put_proto_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -896,7 +909,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ms_put and leaf in ms_put_changes:
+        if has_ms_put_proto and leaf in ms_put_proto_changes:
+            relocated = ms_put_proto_changes[leaf]
+            unchanged(repo, ms_put_proto_tools, revision, [relocated])
+        elif has_ms_put and leaf in ms_put_changes:
             relocated = ms_put_changes[leaf]
             unchanged(repo, ms_put_tools, revision, [relocated])
         elif has_on_datagram and leaf in on_datagram_changes:
@@ -1501,6 +1517,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = "5eda446d54d69737a58b9534da4af7697397b12a"
             if has_ms_put:
                 pin = "c54b814f95764dd1f38716258f5d67ae29ab8c61"
+            if has_ms_put_proto:
+                pin = ms_put_proto_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -1576,7 +1594,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ms_put:
+            if has_ms_put_proto:
+                guard_pin = ms_put_proto_tools
+            elif has_ms_put:
                 guard_pin = ms_put_tools
             elif has_on_datagram:
                 guard_pin = on_datagram_tools
