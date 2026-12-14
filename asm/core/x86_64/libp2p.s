@@ -373,33 +373,41 @@ END_FUNCTION libp2p_reseed
 /* ---------------------------------------------------------------- Actions and time */
 
 /*
- * libp2p_action(kind, size) -> the new action, zeroed, with size and kind set;
- * 0 when the action list has no room. size is a multiple of 8.
+ * libp2p_action(actions, request) -> status. Reserve an aligned record of
+ * request.size bytes with request.kind and a zero body, or leave actions
+ * unchanged when there is insufficient room.
  */
 LOCAL_FUNCTION libp2p_action
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     SC_ACTIONS(%r14), %r12
-    mov     LIBP2P_BL_COUNT(%r12), %rax
-    mov     LIBP2P_BL_SIZE(%r12), %rcx
-    sub     $LIBP2P_BL_FIXED, %rcx
-    sub     %rax, %rcx
-    cmp     %rbp, %rcx
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_BL_SIZE(%rdi), %rax
+    mov     LIBP2P_BL_OFFSET(%rdi), %r8
+    mov     LIBP2P_BL_COUNT(%rdi), %rdx
+    mov     (%rsi), %rcx
+    mov     8(%rsi), %r9
+    add     %rdx, %r8
+    sub     %r8, %rax
+    cmp     %rcx, %rax
     jb      8f
-    lea     LIBP2P_BL_FIXED(%r12,%rax), %r13
-    add     %rbp, %rax
-    mov     %rax, LIBP2P_BL_COUNT(%r12)
-    mov     %r13, %rdi
-    mov     %rbp, %rsi
-    ZERO_FULL 40
-    mov     %rbp, LIBP2P_ACT_SIZE(%r13)
-    mov     %rbx, LIBP2P_ACT_KIND(%r13)
-    mov     %r13, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   32
+    add     %rdi, %r8
+    add     %rcx, %rdx
+    mov     %rdx, LIBP2P_BL_COUNT(%rdi)
+    mov     %rcx, LIBP2P_ACT_SIZE(%r8)
+    mov     %r9, LIBP2P_ACT_KIND(%r8)
+    mov     $16, %eax
+1:  cmp     %rcx, %rax
+    je      2f
+    movq    $0, (%r8,%rax)
+    add     $8, %rax
+    jmp     1b
+2:  xor     %eax, %eax
+    ret
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION libp2p_action
+
+/* Keep the earlier lookup and list helper placements stable. */
+.p2align 4
+.space 48
 
 /* libp2p_room(actions, reserve, result) -> status. */
 LOCAL_FUNCTION libp2p_room
@@ -704,3 +712,19 @@ EMIT_PEND_FREE
 .purgem EMIT_PEND_FREE
 EMIT_SCORE_ALL
 .purgem EMIT_SCORE_ALL
+
+/* Keep established direct-call encodings stable across the action ABI change. */
+EMIT_FREE_KEPT
+.purgem EMIT_FREE_KEPT
+EMIT_ON_ACCEPTED
+.purgem EMIT_ON_ACCEPTED
+EMIT_STREAM_DATA
+.purgem EMIT_STREAM_DATA
+EMIT_PEND_STATUS
+.purgem EMIT_PEND_STATUS
+EMIT_ON_UNSUBSCRIBE
+.purgem EMIT_ON_UNSUBSCRIBE
+EMIT_SCORE_VALID
+.purgem EMIT_SCORE_VALID
+EMIT_DRAIN
+.purgem EMIT_DRAIN

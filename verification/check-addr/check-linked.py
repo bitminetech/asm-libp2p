@@ -47,9 +47,9 @@ EPILOGUE = {
     "riscv64": (0x338, "6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6165 8082"),
 }
 PUBLIC_STATUS = {
-    "arm64": (0x90, "aa0003e9 d2800060 b50009e9", 0x1d8),
-    "x86_64": (0x70, "4889c1 b803000000 4885c9 0f8547010000", 0x1cd),
-    "riscv64": (0x60, "82aa 450d 0e029c63", 0x160),
+    "arm64": (0x90, "aa0003e9 d2800060 b5000b69", 0x208),
+    "x86_64": (0x70, "4889c1 b803000000 4885c9 0f8575010000", 0x1fb),
+    "riscv64": (0x60, "82aa 450d 10029d63", 0x182),
 }
 X86 = ("mov rcx, qword ptr [rdi]", "mov rdx, qword ptr [rdi + 0x8]",
        "and rcx, -0x3", "xor rcx, 0x4", "shr rdx, 0x10", "xor eax, eax",

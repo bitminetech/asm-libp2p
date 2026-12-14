@@ -954,40 +954,70 @@ libp2p_reseed(entropy)
 
 ## Function `libp2p_action`
 
-Adds one zeroed action to the action list.
+Reserves a record for the current step to finish before publication.
 
 ### Signature
 
 ```
-libp2p_action(kind, size) -> action
+libp2p_action(actions, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `kind` | input | u64 |
-| `size` | input | u64: a multiple of 8 |
+| `actions` | state | [ByteList](#type-bytelist) of action records |
+| `request` | input | Two little-endian u64 words giving the record size in bytes and the action kind |
+
+### Returns
+
+- `OK` when the entire record fits.
+- `BUFFER_TOO_SMALL` when there is insufficient room. The entire list remains byte-for-byte unchanged.
+
+### Caller must
+
+- Own the list exclusively and provide the full extent in its size header. The offset is at least 24. Both offset and used byte count are multiples of eight and their sum is at most the size.
+- Provide a separate readable 16-byte request with a record size of at least 16 and a multiple of eight. Choose a kind and size suitable for the intended action.
+- Keep both buffers aligned to eight bytes, live throughout the call and separate from the code, return path and callee stack. Concurrent writers must own disjoint memory.
 
 ### Function does
 
-- Writes `size` and `kind` and zeroes the rest.
-- Gives 0 and writes nothing when the list has no room for `size` bytes.
+- Checks remaining capacity before the first write. Exact fits succeed.
+- On success writes the size and kind at the previous end of the list, zeroes every remaining word of the new record and increases the count by the size.
 
 ### Function never
 
-- Makes an OS call.
+- Changes existing actions, the request, the list offset or the tail beyond the new record.
+- Reads the old payload, publishes a record, calls another function or retains a pointer.
+
+### Effects
+
+- The enclosing step owns the reservation. It must complete the record before it publishes actions and must honor the step's rollback and delivery requirements. This helper performs no OS operation and transfers no resources.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- For a record of `16 + 8n` bytes the instruction bound is `19 + 5n` on ARM64 and x86-64 and `17 + 5n` on RISC-V. The only stack access is the eight-byte return address on x86-64.
+- Addresses, list dimensions and requested size are public. The address and control traces do not depend on the kind or prior payload. The timing model assumes fixed latency for the scalar data operations at the same addresses. Callers control invocation timing and publication.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_action`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the action or 0, not a status.
-- Argument order: `kind`, `size`.
+- The L0 symbol `libp2p_action` is local to the core object. Under the section 6 core ABI, pass the two pointers in order and return a u64 status.
+- The 26 production calls use a private request slot. With the fixed offset of 24 established by `libp2p_step`, the caller recovers the successful record at the list base plus 24 plus the new count minus the request size. On failure it uses a null pointer.
+
+### Reference
+
+- The [action reference](../../lean/Reference/ActionReserve.lean) implements the [pinned action reservation requirements](https://github.com/bitminetech/asm-libp2p/blob/d5f3c9774165099eb3d5f04ccc0061234174c166/docs/reference/node.md#function-libp2p_action) with explicit buffer arguments. It uses the same [record format and capacity rule](../../lean/Reference/ShellEvent.lean) as event reservation. Both leaves use identical machine instructions and share the [record bounds proof](../../lean/Proofs/ShellEventReference.lean).
+
+### Proofs
+
+- [Libp2p.ActionReserve.X86_64.equal](../../lean/Requirements/ActionReserveX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ActionReserve.ARM64.equal](../../lean/Requirements/ActionReserveARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ActionReserve.RISCV64.equal](../../lean/Requirements/ActionReserveRISCV64Equal.lean) covers Linux.
+- The loader must preserve the checked code, return path and mapping. The RISC-V profile requires ordinary user RAM and permits fetching two bytes beyond the last instruction. The [linked checker](../../verification/action/check-linked.py) binds the production and vector code independently, including each production call's frame, request slot and status handling. Caller correctness remains a separate obligation.
+
+### Test vectors
+
+- The [Lean vectors](../../verification/action/ReferenceVectors.lean) and [assembly vectors](../../verification/action/vectors.c) cover 4,290 combinations including empty lists, nonzero offsets and counts, exact fits, short buffers and the largest aligned u64 request.
 
 ## Function `libp2p_room`
 

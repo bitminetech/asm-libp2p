@@ -143,6 +143,26 @@
     ld      a4, (\off + 40)(sp)
 .endm
 
+/* Stage the size and kind in a private request. Step sets the action list
+ * offset to BL_FIXED. Recover the new record from the committed byte count. */
+.macro APPEND_ACTION slot
+    sd      a1, \slot(sp)
+    sd      a0, (\slot + 8)(sp)
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, sp, \slot
+    call    libp2p_action
+    bnez    a0, 991f
+    ld      a0, SC_ACTIONS(s10)
+    ld      t0, LIBP2P_BL_COUNT(a0)
+    ld      t1, \slot(sp)
+    sub     t0, t0, t1
+    addi    a0, a0, LIBP2P_BL_FIXED
+    add     a0, a0, t0
+    j       992f
+991: li     a0, 0
+992:
+.endm
+
 /* Use the step's explicit ActionList and reserve field, with a private result. */
 .macro ACTION_ROOM result
     ld      a0, SC_ACTIONS(s10)

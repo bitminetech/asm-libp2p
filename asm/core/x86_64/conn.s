@@ -355,7 +355,7 @@ LOCAL_FUNCTION libp2p_conn_teardown
     mov     %rax, C_FLAGS(%rbx)
     mov     $LIBP2P_ACTION_DIAL_FAILED, %edi
     mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      4f
     mov     C_TAG(%rbx), %rcx
@@ -404,7 +404,7 @@ LOCAL_FUNCTION libp2p_conn_send_close
     jmp     9f
 0:  mov     $LIBP2P_ACTION_CLOSE, %edi
     mov     $LIBP2P_ACT_CLOSE_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jnz     1f
     orq     $CF_NEED_CLOSE, C_FLAGS(%rbx)
@@ -418,6 +418,7 @@ END_FUNCTION libp2p_conn_send_close
 /* ---------------------------------------------------------------- Shell events */
 
 /* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
+.macro EMIT_ON_ACCEPTED
 LOCAL_FUNCTION libp2p_on_accepted
     ENTER   160
     mov     %rdi, %rbx
@@ -427,7 +428,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     jnz     1f
     mov     $LIBP2P_ACTION_REFUSE, %edi
     mov     $LIBP2P_ACT_REFUSE_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     LIBP2P_EV_TOKEN(%rbx), %rcx
@@ -441,7 +442,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     movl    $PH_SECURITY, C_PHASE(%rbp)
     mov     $LIBP2P_ACTION_ADOPT, %edi
     mov     $LIBP2P_ACT_ADOPT_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     mov     %rax, %r12
     test    %r12, %r12
     jz      8f
@@ -453,6 +454,9 @@ LOCAL_FUNCTION libp2p_on_accepted
     call    libp2p_conn_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
+.endm
+.p2align 4
+.space 176
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -470,7 +474,7 @@ LOCAL_FUNCTION libp2p_on_dial
     jnz     1f
     mov     $LIBP2P_ACTION_DIAL_FAILED, %edi
     mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     LIBP2P_EV_TAG(%rbx), %rcx
@@ -497,7 +501,7 @@ LOCAL_FUNCTION libp2p_on_dial
     jmp     9f
 2:  mov     $LIBP2P_ACTION_DIAL, %edi
     mov     $LIBP2P_ACT_DIAL_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     mov     %rax, %r12
     test    %r12, %r12
     jz      8f
@@ -1324,7 +1328,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     orq     $CF_REPORTED, C_FLAGS(%rbx)
     mov     $LIBP2P_ACTION_PEER_CONNECTED, %edi
     mov     $LIBP2P_ACT_PC_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      6f
     mov     %rax, %r12
@@ -1387,7 +1391,7 @@ END_FUNCTION libp2p_peer_bind
 
 /* Preserve the independently verified Mplex jump displacement. */
 .p2align 4
-.space 0x1e0
+.space 0x1b0
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
@@ -1453,7 +1457,7 @@ LOCAL_FUNCTION libp2p_peer_down
     call    libp2p_gossip_peer_down
     mov     $LIBP2P_ACTION_PEER_DISCONNECTED, %edi
     mov     $LIBP2P_ACT_PD_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      1f
     mov     %rax, %rbp

@@ -528,7 +528,7 @@ LOCAL_FUNCTION libp2p_q_send
     mov     %rdi, %rbx
     mov     $LIBP2P_ACTION_SEND_DATAGRAM, %edi
     mov     QUIC_ACT_SIZE(%rbx), %rsi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     lea     16(%rax), %rdi

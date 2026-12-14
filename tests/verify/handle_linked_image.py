@@ -45,19 +45,19 @@ CALLS = {
     "x86_64": (
         ("conn_handle", 65, 72, "4883ec48", 32,
          "4889fa 4c29fa 4889542420 498b8710050000 4889442428 48b8b21ffbb101000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("peer_down", 103, 232, "4881ece8000000", 32,
+        ("peer_down", 149, 232, "4881ece8000000", 32,
          "4889da 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("stream_handle", 65, 72, "4883ec48", 32,
          "4889fa 4c29fa 4889542420 498b8720050000 4889442428 48b84e6f7ad301000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("stream_ms", 819, 72, "4883ec48", 32,
          "4889d2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("pend_status", 94, 72, "4883ec48", 32,
+        ("pend_status", 140, 72, "4883ec48", 32,
          "4889da 4c29fa 4889542420 498b8790050000 4889442428 48b8abaaaaaa00000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("peer_topic", 170, 264, "4881ec08010000", 32,
+        ("peer_topic", 216, 264, "4881ec08010000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("rpc_msg", 803, 296, "4881ec28010000", 48,
+        ("rpc_msg", 849, 296, "4881ec28010000", 48,
          "488b542408 4c29fa 4889542430 498b8790050000 4889442438 48b8abaaaaaa00000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
-        ("rpc_msg", 932, 296, "4881ec28010000", 48,
+        ("rpc_msg", 978, 296, "4881ec28010000", 48,
          "4889c2 4c29fa 4889542430 498b8730050000 4889442438 48b89cdef4a603000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
         ("rpc_partial", 634, 328, "4881ec48010000", 80,
          "4889c2 4c29fa 4889542450 498b8730050000 4889442458 48b89cdef4a603000000 4889442460 4c89ff 488d742450 488d542468", "488b442468"),
@@ -65,25 +65,25 @@ CALLS = {
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("emit_gossip", 1284, 296, "4881ec28010000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("peer_bind", 1217, 232, "4881ece8000000", 32,
+        ("peer_bind", 1263, 232, "4881ece8000000", 32,
          "4889ea 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
     ),
     "arm64": (
         ("conn_handle", 72, 128, "a9b87bfd", 96,
          "cb1b0003 f90033e3 f9428b63 f90037e3 d283f643 f2b63f63 f2c00023 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("peer_down", 100, 288, "a9ae7bfd", 96,
+        ("peer_down", 148, 288, "a9ae7bfd", 96,
          "cb1b0263 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("stream_handle", 72, 128, "a9b87bfd", 96,
          "cb1b0003 f90033e3 f9429363 f90037e3 d28de9c3 f2ba6f43 f2c00023 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("stream_ms", 656, 128, "a9b87bfd", 96,
          "cb1b0043 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("pend_status", 96, 128, "a9b87bfd", 96,
+        ("pend_status", 144, 128, "a9b87bfd", 96,
          "cb1b0263 f90033e3 f942cb63 f90037e3 d2955563 f2b55543 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("peer_topic", 152, 320, "a9ac7bfd", 96,
+        ("peer_topic", 200, 320, "a9ac7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("rpc_msg", 640, 352, "a9aa7bfd", 112,
+        ("rpc_msg", 688, 352, "a9aa7bfd", 112,
          "cb1b0303 f9003be3 f942cb63 f9003fe3 d2955563 f2b55543 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
-        ("rpc_msg", 736, 352, "a9aa7bfd", 112,
+        ("rpc_msg", 784, 352, "a9aa7bfd", 112,
          "cb1b0003 f9003be3 f9429b63 f9003fe3 d29bd383 f2b4de83 f2c00063 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
         ("rpc_partial", 464, 384, "a9a87bfd", 144,
          "cb1b0003 f9004be3 f9429b63 f9004fe3 d29bd383 f2b4de83 f2c00063 f90053e3 aa1b03e0 910243e1 9102a3e2", "f94057e0"),
@@ -91,25 +91,25 @@ CALLS = {
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("emit_gossip", 964, 352, "a9aa7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("peer_bind", 944, 288, "a9ae7bfd", 96,
+        ("peer_bind", 992, 288, "a9ae7bfd", 96,
          "cb1b0283 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
     ),
     "riscv64": (
         ("conn_handle", 62, 144, "7175", 112,
          "419502b3 f896 510cb283 fc96 000d92b7 fd928293 02b6 fb228293 e116 8566 188c 0130", "652a"),
-        ("peer_down", 82, 304, "7169", 112,
+        ("peer_down", 116, 304, "7169", 112,
          "419482b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
         ("stream_handle", 62, 144, "7175", 112,
          "419502b3 f896 520cb283 fc96 001d32b7 7a728293 02b2 f4e28293 e116 8566 188c 0130", "652a"),
         ("stream_ms", 586, 144, "7175", 112,
          "419602b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
-        ("pend_status", 80, 144, "7175", 112,
+        ("pend_status", 114, 144, "7175", 112,
          "419482b3 f896 590cb283 fc96 000ab2b7 aab28293 02b2 aab28293 e116 8566 188c 0130", "652a"),
-        ("peer_topic", 110, 336, "714d", 112,
+        ("peer_topic", 144, 336, "714d", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
-        ("rpc_msg", 432, 368, "7149", 128,
+        ("rpc_msg", 466, 368, "7149", 128,
          "419b02b3 e116 590cb283 e516 000ab2b7 aab28293 02b2 aab28293 e916 8566 010c 0930", "656a"),
-        ("rpc_msg", 498, 368, "7149", 128,
+        ("rpc_msg", 532, 368, "7149", 128,
          "419502b3 e116 530cb283 e516 001d32b7 7a728293 02b6 e9c28293 e916 8566 010c 0930", "656a"),
         ("rpc_partial", 336, 400, "7165", 160,
          "419502b3 f116 530cb283 f516 001d32b7 7a728293 02b6 e9c28293 f916 8566 110c 1930", "756a"),
@@ -117,7 +117,7 @@ CALLS = {
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
         ("emit_gossip", 712, 368, "7149", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
-        ("peer_bind", 696, 304, "7169", 112,
+        ("peer_bind", 730, 304, "7169", 112,
          "419902b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
     ),
 }
@@ -154,17 +154,17 @@ PORTABLE_STREAM = {
 # The reviewed source selects the layout. Both layouts check every encoded
 # argument, the result load, the stack frame, and the resolved edge.
 PARTIAL_FLAGS_CALL_OFFSETS = {
-    "x86_64": {"rpc_partial": 677, "on_partial_peers": 893},
-    "arm64": {"rpc_partial": 488, "on_partial_peers": 688},
-    "riscv64": {"rpc_partial": 348, "on_partial_peers": 492},
+    "x86_64": {"rpc_partial": 723, "on_partial_peers": 1025},
+    "arm64": {"rpc_partial": 536, "on_partial_peers": 784},
+    "riscv64": {"rpc_partial": 382, "on_partial_peers": 550},
 }
 
 # WantsPartial changes the call setup earlier in these two callers.
 # Their Handle frames, arguments, results, and resolved targets are unchanged.
 WANTS_PARTIAL_CALL_OFFSETS = {
-    "x86_64": {"on_partial_peers": 979, "emit_gossip": 1312},
-    "arm64": {"on_partial_peers": 736, "emit_gossip": 988},
-    "riscv64": {"on_partial_peers": 516, "emit_gossip": 724},
+    "x86_64": {"on_partial_peers": 1025, "emit_gossip": 1358},
+    "arm64": {"on_partial_peers": 784, "emit_gossip": 1036},
+    "riscv64": {"on_partial_peers": 550, "emit_gossip": 758},
 }
 
 
@@ -176,7 +176,7 @@ PORTABLE_STREAM_MS = {
 
 # MsIs uses the same saved registers and Handle descriptor frame. Its
 # additional input/result setup moves this later Handle call.
-MS_IS_STREAM_MS = {"x86_64": 984, "arm64": 784, "riscv64": 666}
+MS_IS_STREAM_MS = {"x86_64": 1080, "arm64": 880, "riscv64": 734}
 
 PORTABLE_WRAPPERS = {
     "libp2p_conn_handle": PORTABLE_CONNECTION,
@@ -210,7 +210,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
                     "descriptor_slot": descriptor, "output": "forwarded"}
                 continue
         if isa == "x86_64" and owner == "libp2p_peer_bind":
-            for delta, encoding in ((0x388, "ba10000000"), (0x680, "48c1e80a")):
+            for delta, encoding in ((0x388, "ba10000000"), (0x6ae, "48c1e80a")):
                 instruction = positions.get(symbol + delta)
                 if instruction is None or listing[instruction][1] != encoding:
                     raise ValueError(f"{runner}: {owner} immediate operand differs at +{delta:#x}")

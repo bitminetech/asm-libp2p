@@ -278,7 +278,7 @@ LOCAL_FUNCTION libp2p_stream_kill
     b.eq    8f
     mov     x0, #LIBP2P_ACTION_STREAM_RESET
     mov     x1, #LIBP2P_ACT_STREAM_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 8f
     mov     x21, x0
     STREAM_HANDLE x19, x21, LIBP2P_ACT_STREAM, 96
@@ -300,17 +300,17 @@ END_FUNCTION libp2p_stream_kill
 
 /* libp2p_stream_failed(stream, reason): STREAM_FAILED with the tag of an outbound application stream. */
 LOCAL_FUNCTION libp2p_stream_failed
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     mov     x0, #LIBP2P_ACTION_STREAM_FAILED
     mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     ldr     x9, [x19, #S_TAG]
     str     x9, [x0, #LIBP2P_ACT_TAG]
     str     x20, [x0, #LIBP2P_ACT_REASON]
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_failed
 
 /*
@@ -583,6 +583,7 @@ END_FUNCTION libp2p_stream_find_proto
  * multistream messages while it negotiates, then the bytes of its kind:
  * STREAM_DATA for the application, RPCs for gossipsub.
  */
+.macro EMIT_STREAM_DATA
 LOCAL_FUNCTION libp2p_stream_data
     ENTER   160
     mov     x19, x0
@@ -616,7 +617,7 @@ LOCAL_FUNCTION libp2p_stream_data
     add     x1, x21, #(LIBP2P_ACT_SD_DATA + 7)
     and     x1, x1, #~7
     mov     x0, #LIBP2P_ACTION_STREAM_DATA
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     mov     x22, x0
     STREAM_HANDLE x19, x22, LIBP2P_ACT_STREAM, 96
@@ -638,6 +639,9 @@ LOCAL_FUNCTION libp2p_stream_data
     bl      libp2p_stream_abort
 9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
+.endm
+.p2align 4
+.space 192
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -656,7 +660,7 @@ LOCAL_FUNCTION libp2p_stream_abort
     b.eq    3f
     mov     x0, #LIBP2P_ACTION_STREAM_RESET
     mov     x1, #LIBP2P_ACT_STREAM_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 3f
     mov     x21, x0
     STREAM_HANDLE x19, x21, LIBP2P_ACT_STREAM, 96
@@ -746,7 +750,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     str     x20, [x19, #S_FLAGS]
     mov     x0, #LIBP2P_ACTION_STREAM_OPENED
     mov     x1, #LIBP2P_ACT_SO_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 99f
     mov     x21, x0
     STREAM_HANDLE x19, x21, LIBP2P_ACT_STREAM, 128
@@ -863,7 +867,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     str     x20, [x19, #S_FLAGS]
     mov     x0, #LIBP2P_ACTION_STREAM_INBOUND
     mov     x1, #LIBP2P_ACT_SI_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 99f
     mov     x22, x0
     STREAM_HANDLE x19, x22, LIBP2P_ACT_STREAM, 128
@@ -911,7 +915,7 @@ LOCAL_FUNCTION libp2p_stream_remote_fin
     b.eq    9f
     mov     x0, #LIBP2P_ACTION_STREAM_EOF
     mov     x1, #LIBP2P_ACT_STREAM_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     mov     x20, x0
     STREAM_HANDLE x19, x20, LIBP2P_ACT_STREAM, 96
@@ -967,7 +971,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     cbnz    x0, 9f
 8:  mov     x0, #LIBP2P_ACTION_STREAM_FAILED
     mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     ldr     x9, [x19, #LIBP2P_EV_OPEN_TAG]
     str     x9, [x0, #LIBP2P_ACT_TAG]

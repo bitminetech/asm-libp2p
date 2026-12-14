@@ -71,7 +71,7 @@ WANTS_READ = {
     "arm64": (44, "a94297e4 8b050063 f9400463 d3430c63 8a040063"),
     "riscv64": (42, "7302 00137313 0062f2b3"),
 }
-WANTS_PEERS_EDGE = {"x86_64": 1045, "arm64": 776, "riscv64": 548}
+WANTS_PEERS_EDGE = {"x86_64": 1091, "arm64": 824, "riscv64": 582}
 
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}

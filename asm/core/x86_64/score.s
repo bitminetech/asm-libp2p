@@ -306,12 +306,13 @@ END_FUNCTION libp2p_score_delivery
  * it while it was judged. rbx peer index, rbp topic index, r12 seen,
  * r13 deliverers left, X23 the next.
  */
+.macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
     ENTER   0
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    mov     $1, %edx
+    mov     $(1), %edx
     call    libp2p_score_delivery
     test    %r12, %r12
     jz      9f
@@ -322,7 +323,7 @@ LOCAL_FUNCTION libp2p_score_valid
     jz      9f
     mov     X23(%rsp), %rax
     movzwl  (%rax), %edi
-    add     $2, %rax
+    add     $(2), %rax
     mov     %rax, X23(%rsp)
     mov     %rbp, %rsi
     xor     %edx, %edx
@@ -331,6 +332,9 @@ LOCAL_FUNCTION libp2p_score_valid
     jmp     1b
 9:  LEAVE   0
 END_FUNCTION libp2p_score_valid
+.endm
+.p2align 4
+.space 16
 
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
 LOCAL_FUNCTION libp2p_score_rejected

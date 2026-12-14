@@ -732,7 +732,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     slli    a1, s8, 3
     add     a1, a1, s5
     li      a0, LIBP2P_ACTION_PARTIAL_GOSSIP
-    call    libp2p_action
+    APPEND_ACTION 112
     beqz    a0, 9f
     mv      s7, a0
     ld      a2, T_LEN(s2)

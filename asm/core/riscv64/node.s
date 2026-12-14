@@ -839,7 +839,7 @@ FUNCTION libp2p_step
     sd      zero, SC_RESERVE(s10)
     li      a0, LIBP2P_ACTION_WAKEUP
     li      a1, LIBP2P_ACT_WAKEUP_SIZE
-    call    libp2p_action
+    APPEND_ACTION 112
     ld      t0, SC_WAKE(s10)
     sd      t0, LIBP2P_ACT_TIME(a0)
     li      a0, LIBP2P_OK
@@ -954,6 +954,7 @@ LOCAL_FUNCTION libp2p_event
 END_FUNCTION libp2p_event
 
 /* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. s1 block, s2 next. */
+.macro EMIT_FREE_KEPT
 LOCAL_FUNCTION libp2p_free_kept
     addi    sp, sp, -32
     UNWIND_ALLOC 32
@@ -985,6 +986,9 @@ LOCAL_FUNCTION libp2p_free_kept
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_free_kept
+.endm
+.p2align 4
+.space 16
 
 /* Preserve the reviewed ms_is call displacements after trimming the save set. */
 .p2align 4

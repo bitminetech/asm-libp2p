@@ -423,6 +423,7 @@ END_FUNCTION libp2p_score_delivery
  * first delivery of its sender, and mesh deliveries of the peers that sent
  * it while it was judged.
  */
+.macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
     ENTER   0
     mv      s1, a0
@@ -443,6 +444,9 @@ LOCAL_FUNCTION libp2p_score_valid
     j       1b
 9:  LEAVE   0
 END_FUNCTION libp2p_score_valid
+.endm
+.p2align 4
+.space 48
 
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
 LOCAL_FUNCTION libp2p_score_rejected

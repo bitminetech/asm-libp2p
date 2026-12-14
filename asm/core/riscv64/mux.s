@@ -980,6 +980,7 @@ END_FUNCTION libp2p_mux_gather
  * Room that runs out asks for an immediate wakeup.
  * s1 connection, s2 connections left.
  */
+.macro EMIT_DRAIN
 LOCAL_FUNCTION libp2p_drain
     ENTER   16
     TABLE   s1, ST_CONN_OFF
@@ -1012,6 +1013,9 @@ LOCAL_FUNCTION libp2p_drain
 8:  WAKE_AT_FIELD s10, SC_NOW
 9:  LEAVE   16
 END_FUNCTION libp2p_drain
+.endm
+.p2align 4
+.space 144
 
 /*
  * libp2p_drain_conn(conn) -> 1 when it wrote one SEND action, 0 when the
@@ -1053,7 +1057,7 @@ LOCAL_FUNCTION libp2p_drain_conn
 1:  addi    a1, s5, (LIBP2P_ACT_SEND_DATA + 7)
     andi    a1, a1, -8
     li      a0, LIBP2P_ACTION_SEND
-    call    libp2p_action
+    APPEND_ACTION 112
     mv      s2, a0
     li      a0, 2
     beqz    s2, 99f
