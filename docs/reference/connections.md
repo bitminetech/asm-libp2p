@@ -1023,7 +1023,7 @@ Finds the first connected or retained peer with an exact ID match.
 ### Signature
 
 ```
-libp2p_peer_find(state, id, length) -> (status, offset)
+libp2p_peer_find(state, id, length, offset) -> status
 ```
 
 ### Arguments
@@ -1035,6 +1035,15 @@ libp2p_peer_find(state, id, length) -> (status, offset)
 | `length` | input | Little-endian u64 length of the ID prefix, at most 48 |
 | `offset` | output | Little-endian u64 state-relative peer offset, or zero |
 
+### Returns
+
+- Status zero for every valid invocation. The output word holds the first matching offset or zero.
+
+### Caller must
+
+- Provide the initialized state, a readable 48-byte query, its length word and a separate writable output word. Establish each accessible extent independently and satisfy the alignment and capacity limits below.
+- Keep the inputs stable and lend the stack and output exclusively until return. Treat the ID prefixes, lengths, occupancy, lookup result and buffer placement as public. Keep secrets out of the choice and timing of queries and the use of results.
+
 ### Function does
 
 - Reads the peer table offset and count at state bytes 1328 and 1336.
@@ -1045,18 +1054,31 @@ libp2p_peer_find(state, id, length) -> (status, offset)
 
 - Changes state or the query, reads the previous output value, or makes an OS call.
 
+### Effects
+
+- Writes one word to the output and uses private call frames. Releases all borrows on return and retains no pointers or pending operations.
+
 ### Limits
 
 - All four buffers start on an 8-byte boundary. The output's entire extent is disjoint from the inputs, code and the call stack. The query may borrow the connection's existing ID and length fields within State.
 - The aligned peer table begins at or after the 2008-byte State header, contains at most 65535 entries and fits within the caller's independently supplied readable State extent. Occupied records have ID lengths at most 48. All extent and address calculations fit without wrapping.
 - The searched fields and query are public and stable during the call. Finite peer steps may write disjoint memory outside the call's owned regions and code.
 - Stack of its own: 160 bytes on x86-64 including the return address, 160 bytes on ARM64, and 176 bytes on RISC-V.
+- Including both comparison calls, the stack bounds are 184 bytes on x86-64, 176 on ARM64 and 192 on RISC-V. For `n` slots the modeled instruction bounds are `497n + 27`, `395n + 25` and `490n + 40` respectively.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_peer_find`, local to its object.
 - Convention: core ABI in ARCHITECTURE.md section 6. Argument order: `state`, `id`, `length`, `offset`. The integer result register carries status.
+
+### Reference
+
+- [First qualifying slot](../../lean/Reference/PeerFind.lean) using [EthLib byte prefixes](../models/peer-find.md).
+
+### Proofs
+
+- `equal` establishes lookup and status, preserved inputs, ABI, bounded memory and execution, both comparison calls, permitted interleavings, public traces and absence of OS effects. The expected statements are [ARM64](../../lean/Requirements/PeerFindARM64Equal.lean), [x86-64](../../lean/Requirements/PeerFindX86_64Equal.lean) and [RISC-V](../../lean/Requirements/PeerFindRISCV64Equal.lean).
 
 ## Function `libp2p_id_less`
 
