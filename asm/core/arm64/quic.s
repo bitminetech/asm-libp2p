@@ -560,7 +560,7 @@ LOCAL_FUNCTION libp2p_q_send
     mov     x19, x0
     mov     x0, #LIBP2P_ACTION_SEND_DATAGRAM
     ldr     x1, [x19, #QUIC_ACT_SIZE]
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     add     x0, x0, #16
     add     x1, x19, #16

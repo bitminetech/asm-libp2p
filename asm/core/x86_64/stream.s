@@ -272,7 +272,7 @@ LOCAL_FUNCTION libp2p_stream_kill
     jz      8f
     mov     $LIBP2P_ACTION_STREAM_RESET, %edi
     mov     $LIBP2P_ACT_STREAM_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      8f
     mov     %rax, %r12
@@ -294,18 +294,18 @@ END_FUNCTION libp2p_stream_kill
 
 /* libp2p_stream_failed(stream, reason): STREAM_FAILED with the tag of an outbound application stream. */
 LOCAL_FUNCTION libp2p_stream_failed
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     $LIBP2P_ACTION_STREAM_FAILED, %edi
     mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     S_TAG(%rbx), %rcx
     mov     %rcx, LIBP2P_ACT_TAG(%rax)
     mov     %rbp, LIBP2P_ACT_REASON(%rax)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_failed
 
 /*
@@ -583,6 +583,7 @@ END_FUNCTION libp2p_stream_find_proto
  * STREAM_DATA for the application, RPCs for gossipsub.
  * rbx stream, rbp p, r12 n, r13 the action.
  */
+.macro EMIT_STREAM_DATA
 LOCAL_FUNCTION libp2p_stream_data
     ENTER   160
     mov     %rdi, %rbx
@@ -590,7 +591,7 @@ LOCAL_FUNCTION libp2p_stream_data
     mov     %rdx, %r12
 1:  test    %r12, %r12
     jz      9f
-    cmpl    $0, S_USED(%rbx)
+    cmpl    $(0), S_USED(%rbx)
     je      9f
     testq   $(SF_RST | SF_DEAD), S_FLAGS(%rbx)
     jnz     9f
@@ -604,7 +605,7 @@ LOCAL_FUNCTION libp2p_stream_data
     call    libp2p_ms_take
     add     %rax, %rbp
     sub     %rax, %r12
-    cmp     $2, %rdx
+    cmp     $(2), %rdx
     je      8f
     test    %rdx, %rdx
     jz      9f
@@ -616,7 +617,7 @@ LOCAL_FUNCTION libp2p_stream_data
     lea     (LIBP2P_ACT_SD_DATA + 7)(%r12), %rsi
     and     $-8, %rsi
     mov     $LIBP2P_ACTION_STREAM_DATA, %edi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %r13
@@ -639,6 +640,9 @@ LOCAL_FUNCTION libp2p_stream_data
     call    libp2p_stream_abort
 9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
+.endm
+.p2align 4
+.space 208
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -657,7 +661,7 @@ LOCAL_FUNCTION libp2p_stream_abort
     jz      3f
     mov     $LIBP2P_ACTION_STREAM_RESET, %edi
     mov     $LIBP2P_ACT_STREAM_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      3f
     mov     %rax, %r12
@@ -747,7 +751,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     %rbp, S_FLAGS(%rbx)
     mov     $LIBP2P_ACTION_STREAM_OPENED, %edi
     mov     $LIBP2P_ACT_SO_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      99f
     mov     %rax, %r13
@@ -860,7 +864,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     %rbp, S_FLAGS(%rbx)
     mov     $LIBP2P_ACTION_STREAM_INBOUND, %edi
     mov     $LIBP2P_ACT_SI_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      99f
     mov     %rax, %r13
@@ -908,7 +912,7 @@ LOCAL_FUNCTION libp2p_stream_remote_fin
     jz      9f
     mov     $LIBP2P_ACTION_STREAM_EOF, %edi
     mov     $LIBP2P_ACT_STREAM_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
@@ -965,7 +969,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     jnz     9f
 8:  mov     $LIBP2P_ACTION_STREAM_FAILED, %edi
     mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     LIBP2P_EV_OPEN_TAG(%rbx), %rcx

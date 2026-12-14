@@ -577,7 +577,7 @@ LOCAL_FUNCTION libp2p_q_send
     mv      s1, a0
     li      a0, LIBP2P_ACTION_SEND_DATAGRAM
     ld      a1, QUIC_ACT_SIZE(s1)
-    call    libp2p_action
+    APPEND_ACTION 112
     beqz    a0, 9f
     addi    a0, a0, 16
     addi    a1, s1, 16

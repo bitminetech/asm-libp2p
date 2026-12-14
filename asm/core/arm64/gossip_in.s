@@ -186,8 +186,6 @@ LOCAL_FUNCTION libp2p_gossip_in_ready
     ret
 END_FUNCTION libp2p_gossip_in_ready
 
-/* Preserve the established placement of later linked GossipSub code. */
-    .space 64
 
 /* ---------------------------------------------------------------- RPC reader */
 
@@ -340,6 +338,7 @@ END_FUNCTION libp2p_rpc_handle
  * libp2p_field_bytes(p, end, field) -> x0 the start and x1 the length of the
  * first type 2 field with the number, or x0 = 0.
  */
+.macro EMIT_FIELD_BYTES
 LOCAL_FUNCTION libp2p_field_bytes
     ENTER   0
     mov     x19, x0
@@ -362,6 +361,9 @@ LOCAL_FUNCTION libp2p_field_bytes
     mov     x1, #0
 9:  LEAVE   0
 END_FUNCTION libp2p_field_bytes
+.endm
+.p2align 4
+.space 48
 
 /* libp2p_peer_topic(peer index, topic, subscribed): PEER_TOPIC for the application. */
 LOCAL_FUNCTION libp2p_peer_topic
@@ -373,7 +375,7 @@ LOCAL_FUNCTION libp2p_peer_topic
     add     x1, x9, #(LIBP2P_ACT_PT_TOPIC + 7)
     and     x1, x1, #~7
     mov     x0, #LIBP2P_ACTION_PEER_TOPIC
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     mov     x22, x0
     mov     x0, x19
@@ -591,7 +593,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     add     x1, x9, #(LIBP2P_ACT_MSG_TOPIC + 7)
     and     x1, x1, #~7
     mov     x0, #LIBP2P_ACTION_MESSAGE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 8f
     mov     x25, x0
     HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, x24, 112
@@ -788,7 +790,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     add     x1, x23, #(LIBP2P_ACT_PM_TOPIC + 7)
     and     x1, x1, #~7
     mov     x0, #LIBP2P_ACTION_PARTIAL
-    bl      libp2p_action
+    APPEND_ACTION 144
     cbz     x0, 9f
     mov     x26, x0
     mov     x0, x19
@@ -1539,6 +1541,7 @@ END_FUNCTION libp2p_fanout_clear_topic
  * end: every mesh peer gets PRUNE with unsubscribe_backoff and leaves the
  * mesh; every gossipsub peer hears of it.
  */
+.macro EMIT_ON_UNSUBSCRIBE
 LOCAL_FUNCTION libp2p_on_unsubscribe
     ENTER   48
     add     x0, x0, #LIBP2P_EV_TOPIC
@@ -1580,6 +1583,11 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     bl      libp2p_topic_tidy
 9:  LEAVE   48
 END_FUNCTION libp2p_on_unsubscribe
+.endm
+EMIT_FIELD_BYTES
+.purgem EMIT_FIELD_BYTES
+.p2align 4
+.space 96
 
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
@@ -1677,7 +1685,7 @@ LOCAL_FUNCTION libp2p_on_publish
     b       7b
 8:  mov     x0, #LIBP2P_ACTION_PUBLISHED
     mov     x1, #LIBP2P_ACT_PUB_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     mov     x24, x0
     ldr     x2, [x19, #LIBP2P_EV_PUB_ID_LEN]
@@ -2155,7 +2163,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     and     x24, x9, #~7                    /* the list, in the action */
     add     x1, x24, x23, lsl #4
     mov     x0, #LIBP2P_ACTION_PARTIAL_PEERS
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     mov     x25, x0
     ldr     x2, [x19, #LIBP2P_EV_PP_TOPIC_LEN]

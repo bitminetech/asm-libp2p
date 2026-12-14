@@ -854,7 +854,7 @@ FUNCTION libp2p_step
     movq    $0, SC_RESERVE(%r14)
     mov     $LIBP2P_ACTION_WAKEUP, %edi
     mov     $LIBP2P_ACT_WAKEUP_SIZE, %esi
-    call    libp2p_action
+    APPEND_ACTION 32
     mov     SC_WAKE(%r14), %rcx
     mov     %rcx, LIBP2P_ACT_TIME(%rax)
     mov     $LIBP2P_OK, %eax
@@ -969,10 +969,11 @@ LOCAL_FUNCTION libp2p_event
 END_FUNCTION libp2p_event
 
 /* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. rbx block, rbp next. */
+.macro EMIT_FREE_KEPT
 LOCAL_FUNCTION libp2p_free_kept
     ENTER   0
     mov     ST_KEPT_RPC(%r15), %rbx
-    movq    $0, ST_KEPT_RPC(%r15)
+    movq    $(0), ST_KEPT_RPC(%r15)
 1:  test    %rbx, %rbx
     jz      9f
     mov     (HB_NEXT - HB_HEADER)(%r15,%rbx), %rbp
@@ -982,6 +983,9 @@ LOCAL_FUNCTION libp2p_free_kept
     jmp     1b
 9:  LEAVE   0
 END_FUNCTION libp2p_free_kept
+.endm
+.p2align 4
+.space 32
 
 /* ---------------------------------------------------------------- Timers */
 

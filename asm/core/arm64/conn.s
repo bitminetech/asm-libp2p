@@ -353,7 +353,7 @@ LOCAL_FUNCTION libp2p_conn_teardown
     str     x9, [x19, #C_FLAGS]
     mov     x0, #LIBP2P_ACTION_DIAL_FAILED
     mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 4f
     ldr     x9, [x19, #C_TAG]
     str     x9, [x0, #LIBP2P_ACT_TAG]
@@ -404,7 +404,7 @@ LOCAL_FUNCTION libp2p_conn_send_close
     b       9f
 0:  mov     x0, #LIBP2P_ACTION_CLOSE
     mov     x1, #LIBP2P_ACT_CLOSE_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     ldr     x9, [x19, #C_FLAGS]
     cbnz    x0, 1f
     orr     x9, x9, #CF_NEED_CLOSE
@@ -420,6 +420,7 @@ END_FUNCTION libp2p_conn_send_close
 /* ---------------------------------------------------------------- Shell events */
 
 /* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
+.macro EMIT_ON_ACCEPTED
 LOCAL_FUNCTION libp2p_on_accepted
     ENTER   160
     mov     x19, x0
@@ -428,7 +429,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     cbnz    x0, 1f
     mov     x0, #LIBP2P_ACTION_REFUSE
     mov     x1, #LIBP2P_ACT_REFUSE_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     ldr     x9, [x19, #LIBP2P_EV_TOKEN]
     str     x9, [x0, #LIBP2P_ACT_TOKEN]
@@ -442,7 +443,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     str     w9, [x20, #C_PHASE]
     mov     x0, #LIBP2P_ACTION_ADOPT
     mov     x1, #LIBP2P_ACT_ADOPT_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     mov     x21, x0
     cbz     x21, 8f
     ldr     x9, [x19, #LIBP2P_EV_TOKEN]
@@ -453,6 +454,9 @@ LOCAL_FUNCTION libp2p_on_accepted
     bl      libp2p_conn_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
+.endm
+.p2align 4
+.space 144
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -469,7 +473,7 @@ LOCAL_FUNCTION libp2p_on_dial
     cbnz    x0, 1f
     mov     x0, #LIBP2P_ACTION_DIAL_FAILED
     mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     ldr     x9, [x19, #LIBP2P_EV_TAG]
     str     x9, [x0, #LIBP2P_ACT_TAG]
@@ -499,7 +503,7 @@ LOCAL_FUNCTION libp2p_on_dial
     b       9f
 2:  mov     x0, #LIBP2P_ACTION_DIAL
     mov     x1, #LIBP2P_ACT_DIAL_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     mov     x21, x0
     cbz     x21, 8f
     CONN_HANDLE x20, x21, LIBP2P_ACT_CONN, 96
@@ -1319,7 +1323,7 @@ LOCAL_FUNCTION libp2p_peer_bind
     str     x9, [x19, #C_FLAGS]
     mov     x0, #LIBP2P_ACTION_PEER_CONNECTED
     mov     x1, #LIBP2P_ACT_PC_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 6f
     mov     x21, x0
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, x20, 96
@@ -1381,7 +1385,7 @@ END_FUNCTION libp2p_peer_bind
 
 /* Preserve the independently verified Mplex jump displacement. */
 .p2align 4
-.space 0x1f0
+.space 0x1c0
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
@@ -1443,7 +1447,7 @@ LOCAL_FUNCTION libp2p_peer_down
     bl      libp2p_gossip_peer_down
     mov     x0, #LIBP2P_ACTION_PEER_DISCONNECTED
     mov     x1, #LIBP2P_ACT_PD_SIZE
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 1f
     mov     x20, x0
     HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, x19, 96

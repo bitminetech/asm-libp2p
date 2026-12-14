@@ -876,13 +876,14 @@ END_FUNCTION libp2p_pend_free
 .space 48
 
 /* libp2p_pend_status(pending, status): MESSAGE_STATUS for the application. */
+.macro EMIT_PEND_STATUS
 LOCAL_FUNCTION libp2p_pend_status
     ENTER   32
     mv      s1, a0
     mv      s2, a1
     li      a0, LIBP2P_ACTION_MESSAGE_STATUS
     li      a1, LIBP2P_ACT_STATUS_SIZE
-    call    libp2p_action
+    APPEND_ACTION 112
     beqz    a0, 9f
     mv      s3, a0
     HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, s1, 112
@@ -890,6 +891,9 @@ LOCAL_FUNCTION libp2p_pend_status
     sd      s2, LIBP2P_ACT_STATUS(s3)
 9:  LEAVE   32
 END_FUNCTION libp2p_pend_status
+.endm
+.p2align 4
+.space 128
 
 /* ---------------------------------------------------------------- IWANT promises */
 

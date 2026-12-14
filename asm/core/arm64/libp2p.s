@@ -377,33 +377,41 @@ END_FUNCTION libp2p_reseed
 /* ---------------------------------------------------------------- Actions and time */
 
 /*
- * libp2p_action(kind, size) -> the new action, zeroed, with size and kind set;
- * 0 when the action list has no room. size is a multiple of 8.
+ * libp2p_action(actions, request) -> status. Reserve an aligned record of
+ * request.size bytes with request.kind and a zero body, or leave actions
+ * unchanged when there is insufficient room.
  */
 LOCAL_FUNCTION libp2p_action
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    ldr     x21, [x28, #SC_ACTIONS]
-    ldr     x9, [x21, #LIBP2P_BL_COUNT]
-    ldr     x10, [x21, #LIBP2P_BL_SIZE]
-    sub     x10, x10, #LIBP2P_BL_FIXED
-    sub     x10, x10, x9
-    mov     x0, #0
-    cmp     x10, x20
-    b.lo    9f
-    add     x22, x21, #LIBP2P_BL_FIXED
-    add     x22, x22, x9
-    add     x9, x9, x20
-    str     x9, [x21, #LIBP2P_BL_COUNT]
-    mov     x0, x22
-    mov     x1, x20
-    ZERO_FULL 96
-    str     x20, [x22, #LIBP2P_ACT_SIZE]
-    str     x19, [x22, #LIBP2P_ACT_KIND]
-    mov     x0, x22
-9:  LEAVE   32
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #LIBP2P_BL_SIZE]
+    ldr     x3, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    ldr     x5, [x1]
+    ldr     x6, [x1, #8]
+    add     x3, x3, x4
+    sub     x2, x2, x3
+    cmp     x2, x5
+    b.lo    8f
+    add     x3, x0, x3
+    add     x4, x4, x5
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    str     x5, [x3, #LIBP2P_ACT_SIZE]
+    str     x6, [x3, #LIBP2P_ACT_KIND]
+    mov     x2, #16
+1:  cmp     x2, x5
+    b.eq    2f
+    str     xzr, [x3, x2]
+    add     x2, x2, #8
+    b       1b
+2:  mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_action
+
+/* Keep the earlier lookup and list helper placements stable. */
+.p2align 4
+.space 64
 
 /* libp2p_room(actions, reserve, result) -> status. */
 LOCAL_FUNCTION libp2p_room
@@ -712,3 +720,19 @@ EMIT_PEER_BIND
 /* Place helpers after the verified relative calls in GossipSub and QUIC. */
 EMIT_PEND_FREE
 .purgem EMIT_PEND_FREE
+
+/* Keep established direct-call encodings stable across the action ABI change. */
+EMIT_FREE_KEPT
+.purgem EMIT_FREE_KEPT
+EMIT_ON_ACCEPTED
+.purgem EMIT_ON_ACCEPTED
+EMIT_STREAM_DATA
+.purgem EMIT_STREAM_DATA
+EMIT_PEND_STATUS
+.purgem EMIT_PEND_STATUS
+EMIT_ON_UNSUBSCRIBE
+.purgem EMIT_ON_UNSUBSCRIBE
+EMIT_SCORE_VALID
+.purgem EMIT_SCORE_VALID
+EMIT_DRAIN
+.purgem EMIT_DRAIN

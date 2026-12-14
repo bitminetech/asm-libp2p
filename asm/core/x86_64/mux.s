@@ -948,20 +948,21 @@ END_FUNCTION libp2p_mux_gather
  * Room that runs out asks for an immediate wakeup.
  * rbx connection, rbp connections left.
  */
+.macro EMIT_DRAIN
 LOCAL_FUNCTION libp2p_drain
     ENTER   16
     TABLE   %rbx, ST_CONN_OFF
     mov     ST_CONN_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
     jz      9f
-    cmpl    $0, C_PHASE(%rbx)
+    cmpl    $(0), C_PHASE(%rbx)
     je      3f
     testq   $CF_QUIC, C_FLAGS(%rbx)         /* asm-quic sends for QUIC connections */
     jnz     3f
     testq   $CF_NEED_CLOSE, C_FLAGS(%rbx)
     jz      2f
     ACTION_ROOM 32
-    cmp     $64, %rax
+    cmp     $(64), %rax
     jb      8f
     mov     %rbx, %rdi
     call    libp2p_conn_send_close
@@ -971,9 +972,9 @@ LOCAL_FUNCTION libp2p_drain
     jz      3f
 21: mov     %rbx, %rdi
     call    libp2p_drain_conn
-    cmp     $2, %rax
+    cmp     $(2), %rax
     je      8f                              /* the action list is full */
-    cmp     $1, %rax
+    cmp     $(1), %rax
     je      21b                             /* it sent: try again */
 3:  add     $C_SIZE, %rbx
     dec     %rbp
@@ -981,6 +982,9 @@ LOCAL_FUNCTION libp2p_drain
 8:  WAKE_AT_FIELD %r14, SC_NOW
 9:  LEAVE   16
 END_FUNCTION libp2p_drain
+.endm
+.p2align 4
+.space 160
 
 /*
  * libp2p_drain_conn(conn) -> 1 when it wrote one SEND action, 0 when the
@@ -1022,7 +1026,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     add     $(LIBP2P_ACT_SEND_DATA + 7), %rsi
     and     $-8, %rsi
     mov     $LIBP2P_ACTION_SEND, %edi
-    call    libp2p_action
+    APPEND_ACTION 32
     mov     %rax, %rbp
     test    %rbp, %rbp
     jz      97f

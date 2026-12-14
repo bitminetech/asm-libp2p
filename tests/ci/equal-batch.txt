@@ -91,3 +91,4 @@ ip-count IpCount verification/ip-count/check-linked.py vectors-runner verificati
 idx-add IdxAdd verification/idx-add/check-linked.py vectors-runner verification/idx-add/vectors.sh verification/idx-add/vectors.c
 shell-event ShellEvent verification/shell-event/check-linked.py loop - -
 shell-conn-event ShellConnEvent verification/shell-conn-event/check-linked.py loop - -
+action ActionReserve verification/action/check-linked.py vectors-runner verification/action/vectors.sh verification/action/vectors.c

@@ -698,7 +698,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     and     x23, x9, #~7
     add     x1, x23, x26, lsl #3
     mov     x0, #LIBP2P_ACTION_PARTIAL_GOSSIP
-    bl      libp2p_action
+    APPEND_ACTION 96
     cbz     x0, 9f
     mov     x25, x0
     ldr     x2, [x20, #T_LEN]

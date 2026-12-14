@@ -754,7 +754,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     X26(%rsp), %rsi
     lea     (%rax,%rsi,8), %rsi
     mov     $LIBP2P_ACTION_PARTIAL_GOSSIP, %edi
-    call    libp2p_action
+    APPEND_ACTION 32
     test    %rax, %rax
     jz      9f
     mov     %rax, X25(%rsp)
