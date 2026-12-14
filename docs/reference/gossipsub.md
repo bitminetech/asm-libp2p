@@ -1389,7 +1389,9 @@ libp2p_promise_drop_peer(state, peer) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_promise_drop_peer` follows the section 6 core ABI.
+- Role: L0.
+- Symbol: `libp2p_promise_drop_peer`, local to its object.
+- Convention: section 6 core ABI.
 - Pass the state pointer first and the peer input pointer second.
 
 ### Reference
