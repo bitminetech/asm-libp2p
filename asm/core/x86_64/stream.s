@@ -975,18 +975,32 @@ LOCAL_FUNCTION libp2p_on_open_stream
 9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
 
-/* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */
+/* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream
-    ENTER   16
-    LIVE_SLOT_LOOKUP libp2p_stream, 40
+    sub     $(56), %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    lea     48(%rsp), %rdx
+    call    libp2p_stream
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rdx
+    mov     48(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    cmpq    $SK_APP, S_KIND(%rax)
+    cmpq    $SK_APP, S_KIND(%rdi,%rax)
     jne     8f
-    testq   $SF_REPORTED, S_FLAGS(%rax)
+    testq   $SF_REPORTED, S_FLAGS(%rdi,%rax)
     jnz     9f
 8:  xor     %eax, %eax
-9:  LEAVE   16
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(56), %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_app_stream
 
 /*
@@ -995,12 +1009,16 @@ END_FUNCTION libp2p_app_stream
  * is reset (STREAM_RESET). rbx event, rbp stream, r12 count.
  */
 LOCAL_FUNCTION libp2p_on_stream_write
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
-    mov     LIBP2P_EV_STREAM(%rbx), %rdi
+    lea     LIBP2P_EV_STREAM(%rbx), %rsi
+    mov     %r15, %rdi
+    lea     32(%rsp), %rdx
     call    libp2p_app_stream
+    mov     32(%rsp), %rax
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     mov     %rax, %rbp
     testq   $(SF_FIN | SF_RST), S_FLAGS(%rbp)
     jnz     9f
@@ -1018,16 +1036,20 @@ LOCAL_FUNCTION libp2p_on_stream_write
 8:  mov     %rbp, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
     call    libp2p_stream_abort
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_write
 
 /* libp2p_on_stream_close(event): the application closes its side of a stream: FIN after the queue. */
 LOCAL_FUNCTION libp2p_on_stream_close
     FRAME
-    mov     LIBP2P_EV_STREAM(%rdi), %rdi
+    lea     LIBP2P_EV_STREAM(%rdi), %rsi
+    mov     %r15, %rdi
+    lea     (%rsp), %rdx
     call    libp2p_app_stream
+    mov     (%rsp), %rax
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     orq     $SF_FIN, S_FLAGS(%rax)
 9:  UNFRAME
 END_FUNCTION libp2p_on_stream_close
@@ -1035,10 +1057,14 @@ END_FUNCTION libp2p_on_stream_close
 /* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
 LOCAL_FUNCTION libp2p_on_stream_reset
     FRAME
-    mov     LIBP2P_EV_STREAM(%rdi), %rdi
+    lea     LIBP2P_EV_STREAM(%rdi), %rsi
+    mov     %r15, %rdi
+    lea     (%rsp), %rdx
     call    libp2p_app_stream
+    mov     (%rsp), %rax
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     mov     %rax, %rdi
     call    libp2p_stream_reset
 9:  UNFRAME

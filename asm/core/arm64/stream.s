@@ -977,19 +977,33 @@ LOCAL_FUNCTION libp2p_on_open_stream
 9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
 
-/* libp2p_app_stream(handle) -> the application stream of a handle that may still send, or 0. */
+/* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream
-    ENTER   16
-    LIVE_SLOT_LOOKUP libp2p_stream, 96
-    cbz     x0, 9f
-    ldr     x9, [x0, #S_KIND]
-    cmp     x9, #SK_APP
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x2, [sp, #16]
+    add     x2, sp, #32
+    bl      libp2p_stream
+    ldp     x3, x4, [sp, #16]
+    ldr     x5, [sp, #32]
+    cbz     x5, 9f
+    add     x3, x3, x5
+    ldr     x6, [x3, #S_KIND]
+    cmp     x6, #SK_APP
     b.ne    8f
-    ldr     x9, [x0, #S_FLAGS]
-    tst     x9, #SF_REPORTED
-    b.ne    9f
-8:  mov     x0, #0
-9:  LEAVE   16
+    ldr     x6, [x3, #S_FLAGS]
+    tbnz    x6, #7, 9f
+8:  mov     x5, #0
+9:  str     x5, [x4]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_app_stream
 
 /*
@@ -998,11 +1012,15 @@ END_FUNCTION libp2p_app_stream
  * is reset (STREAM_RESET).
  */
 LOCAL_FUNCTION libp2p_on_stream_write
-    ENTER   0
+    ENTER   16
     mov     x19, x0
-    ldr     x0, [x19, #LIBP2P_EV_STREAM]
+    add     x1, x19, #LIBP2P_EV_STREAM
+    mov     x0, x27
+    add     x2, sp, #96
     bl      libp2p_app_stream
+    ldr     x0, [sp, #96]
     cbz     x0, 9f
+    add     x0, x27, x0
     mov     x20, x0
     ldr     x9, [x20, #S_FLAGS]
     mov     x10, #(SF_FIN | SF_RST)
@@ -1022,29 +1040,37 @@ LOCAL_FUNCTION libp2p_on_stream_write
 8:  mov     x0, x20
     mov     x1, #LIBP2P_REASON_LIMIT
     bl      libp2p_stream_abort
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_write
 
 /* libp2p_on_stream_close(event): the application closes its side of a stream: FIN after the queue. */
 LOCAL_FUNCTION libp2p_on_stream_close
-    ENTER   0
-    ldr     x0, [x0, #LIBP2P_EV_STREAM]
+    ENTER   16
+    add     x1, x0, #LIBP2P_EV_STREAM
+    mov     x0, x27
+    add     x2, sp, #96
     bl      libp2p_app_stream
+    ldr     x0, [sp, #96]
     cbz     x0, 9f
+    add     x0, x27, x0
     ldr     x9, [x0, #S_FLAGS]
     orr     x9, x9, #SF_FIN
     str     x9, [x0, #S_FLAGS]
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_close
 
 /* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
 LOCAL_FUNCTION libp2p_on_stream_reset
-    ENTER   0
-    ldr     x0, [x0, #LIBP2P_EV_STREAM]
+    ENTER   16
+    add     x1, x0, #LIBP2P_EV_STREAM
+    mov     x0, x27
+    add     x2, sp, #96
     bl      libp2p_app_stream
+    ldr     x0, [sp, #96]
     cbz     x0, 9f
+    add     x0, x27, x0
     bl      libp2p_stream_reset
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_reset
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */

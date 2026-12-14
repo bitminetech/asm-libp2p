@@ -937,33 +937,69 @@ Finds an application stream that the application knows.
 ### Signature
 
 ```
-libp2p_app_stream(handle) -> stream
+libp2p_app_stream(state, handleIn, offsetOut) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: a handle ([`Handle`](node.md#type-handle)) |
+| `state` | input | Initialized [`State`](node.md#type-state) buffer |
+| `handleIn` | input | Eight-byte little-endian [`Handle`](node.md#type-handle) |
+| `offsetOut` | output | Eight-byte little-endian state offset |
+
+### Returns
+
+- Status `0` for both lookup outcomes.
+
+### Caller must
+
+- Supply eight-byte-aligned buffers and nonoverlapping output, inputs, code and stack.
+- Supply the full initialized State extent and exclusive access to the stream table for the call.
+- Keep the State geometry, handle and selected record header, kind and flags public.
+  Provide a private stack and ordinary memory with stable permissions and mappings.
+  Concurrent writes may use disjoint owned memory. See the [model](../models/app-stream.md).
 
 ### Function does
 
-- Gives the stream of the handle when it is an application stream the application knows, else 0.
+- Resolve the handle through [`libp2p_stream`](node.md#function-libp2p_stream). The index must be in range and the generation must match a live slot.
+- Write the slot offset when the slot kind is `SK_APP` and `SF_REPORTED` is set. Write zero otherwise.
+- Preserve both input buffers. Stream write checks the FIN and reset flags separately.
 
 ### Function never
 
-- Makes an OS call.
+- Never return a native pointer, expose an unreported stream, modify the State or consume the handle.
+
+### Effects
+
+- Write only the result word and private stack. No allocation, callbacks or OS operations.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The nested lookup uses at most 96 private stack bytes on ARM64, 128 on x86-64
+  and 64 on RISC-V. On x86-64 the caller also provides the eight-byte return address.
+- The modeled paths retire at most 51 ARM64, 48 x86-64 or 60 RISC-V instructions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_app_stream`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `handle`.
+- Convention: Core ABI, ARCHITECTURE.md section 6.
+- Argument order: `state`, `handleIn`, `offsetOut`.
+
+### Reference
+
+- [`Libp2p.AppStream.lookup`](../../lean/Reference/AppStream.lean) follows the [pinned application stream lookup requirement](https://github.com/bitminetech/asm-libp2p/blob/56cd861ab39b10cdc59d11b74e8d1f191367bdb4/docs/reference/streams.md#function-libp2p_app_stream) and [stream layout](https://github.com/bitminetech/asm-libp2p/blob/56cd861ab39b10cdc59d11b74e8d1f191367bdb4/include/state.inc#L182-L233).
+
+### Proofs
+
+The `equal` claim covers the application visibility rule and all baseline guarantees
+through the checked Stream and Slot calls. The `placement_equal` claim covers
+both linked call displacements for every permitted placement.
+
+- [Libp2p.AppStream.ARM64.equal and placement_equal](../../lean/Requirements/AppStreamARM64Equal.lean) cover Linux, macOS and Windows.
+- [Libp2p.AppStream.X86_64.equal and placement_equal](../../lean/Requirements/AppStreamX86_64Equal.lean) cover Linux, macOS and Windows.
+- [Libp2p.AppStream.RISCV64.equal and placement_equal](../../lean/Requirements/AppStreamRISCV64Equal.lean) cover Linux.
 
 ## Function `libp2p_on_stream_write`
 
@@ -993,7 +1029,7 @@ libp2p_on_stream_write(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -1028,7 +1064,7 @@ libp2p_on_stream_close(event)
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 16 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -1063,7 +1099,7 @@ libp2p_on_stream_reset(event)
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 16 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
