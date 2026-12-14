@@ -347,7 +347,7 @@ libp2p_stream_kill(stream, reason)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The frame occupies 128 bytes on x86-64 including the return address, 128 bytes on ARM64 and 144 bytes on RISC-V.
 
 ### ABI
 
@@ -358,39 +358,67 @@ libp2p_stream_kill(stream, reason)
 
 ## Function `libp2p_stream_failed`
 
-Gives STREAM_FAILED for an outbound application stream.
+Appends a STREAM_FAILED action for an outbound application stream.
 
 ### Signature
 
 ```
-libp2p_stream_failed(stream, reason)
+libp2p_stream_failed(actions, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
-| `reason` | input | u64: `LIBP2P_REASON_<NAME>` |
+| `actions` | state | [ByteList](node.md#type-bytelist) of actions |
+| `request` | input | Three little-endian u64 words giving STREAM_FAILED (12), the original stream tag and the failure reason |
+
+### Returns
+
+- `OK` if at least 32 bytes remain. Otherwise returns `BUFFER_TOO_SMALL` and leaves the entire list unchanged.
+
+### Caller must
+
+- Own the complete eight-byte-aligned list exclusively. Its size word must match the accessible extent. The offset is at least 24. Both offset and used count are multiples of eight whose sum fits in the list.
+- Supply a separate readable eight-byte-aligned 24-byte request, taking the tag from the stream before releasing it. The kind must be 12.
+- Keep both buffers live throughout the call and separate from the code, return path and callee stack. Concurrent writers may only access disjoint memory.
 
 ### Function does
 
-- Gives STREAM_FAILED with the tag of the stream and the reason.
+- Checks capacity and appends the size 32, kind 12, tag and reason in that order. Increases the used count by 32 on success.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies any preceding record, trailing space, request byte or list header field other than the count.
+- Reads old payload data, retains a pointer, makes a nested call or performs an OS operation.
+
+### Effects
+
+- The enclosing step owns the record until publication and handles delivery and rollback. The helper transfers no ownership. A full list leaves cleanup with the caller.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- At most 20 modeled instructions on x86-64 and ARM64 and 19 on RISC-V. The only stack access is the eight-byte return slot on x86-64.
+- Addresses and list dimensions are public. The trace does not depend on the tag or reason. The timing model assumes fixed latency for scalar operations at the same addresses. The caller controls invocation timing and publication.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_stream_failed`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`, `reason`.
+- The L0 symbol `libp2p_stream_failed` is local to the core object. Pass pointers to `actions` and `request` in that order and return a u64 status under the section 6 core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/StreamFailed.lean) implements the [pinned failure action](https://github.com/bitminetech/asm-libp2p/blob/66d2c0f8a4a99ef285f8041ad337fc41befea8c7/docs/reference/streams.md#function-libp2p_stream_failed). The [refinement proof](../../lean/Proofs/StreamFailedReference.lean) establishes the status and complete memory transformation for the common fixed-size record writer.
+
+### Proofs
+
+- [Libp2p.StreamFailed.X86_64.equal](../../lean/Requirements/StreamFailedX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.StreamFailed.ARM64.equal](../../lean/Requirements/StreamFailedARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.StreamFailed.RISCV64.equal](../../lean/Requirements/StreamFailedRISCV64Equal.lean) covers Linux.
+- The [linked checker](../../verification/stream-failed/check-linked.py) binds each production and vector image and checks the descriptor setup at both calls, including the tag load. Each caller remains responsible for valid inputs. The loader must preserve the checked instructions, ordinary RAM mapping and return path. The RISC-V profile permits instruction fetch up to two bytes past the final instruction.
+
+### Test vectors
+
+- The [Lean](../../verification/stream-failed/ReferenceVectors.lean) and [assembly](../../verification/stream-failed/vectors.c) vectors cover 1,320 combinations of tags, reasons, offsets, counts and capacities, including exact fits and one-byte shortages.
 
 ## Function `libp2p_stream_queue`
 
@@ -770,7 +798,7 @@ libp2p_stream_abort(stream, reason)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The frame occupies 128 bytes on x86-64 including the return address, 128 bytes on ARM64 and 144 bytes on RISC-V.
 
 ### ABI
 

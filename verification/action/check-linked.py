@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the reviewed leaf and the 26 incoming calls to the linked images."""
+"""Bind the reviewed leaf and the 25 incoming calls to the linked images."""
 
 import argparse
 import hashlib
@@ -66,10 +66,9 @@ CALLS = {
         ("libp2p_rpc_msg", 352, 96, 600, "a9aa7bfd"),
         ("libp2p_rpc_partial", 384, 144, 404, "a9a87bfd"),
         ("libp2p_step", 112, 96, 468, "a9b97bfd"),
-        ("libp2p_stream_abort", 112, 96, 80, "a9b97bfd"),
+        ("libp2p_stream_abort", 128, 96, 80, "a9b87bfd"),
         ("libp2p_stream_data", 256, 96, 164, "a9b07bfd"),
-        ("libp2p_stream_failed", 112, 96, 56, "a9b97bfd"),
-        ("libp2p_stream_kill", 112, 96, 92, "a9b97bfd"),
+        ("libp2p_stream_kill", 128, 96, 92, "a9b87bfd"),
         ("libp2p_stream_ms", 144, 96, 192, "a9b77bfd"),
         ("libp2p_stream_ms", 144, 96, 736, "a9b77bfd"),
         ("libp2p_stream_remote_fin", 112, 96, 104, "a9b97bfd"),
@@ -94,10 +93,9 @@ CALLS = {
         ("libp2p_rpc_msg", 296, 32, 750, "4881ec28010000"),
         ("libp2p_rpc_partial", 328, 80, 555, "4881ec48010000"),
         ("libp2p_step", 56, 32, 462, "4883ec38"),
-        ("libp2p_stream_abort", 56, 32, 75, "4883ec38"),
+        ("libp2p_stream_abort", 72, 32, 75, "4883ec48"),
         ("libp2p_stream_data", 200, 32, 170, "4881ecc8000000"),
-        ("libp2p_stream_failed", 56, 32, 49, "4883ec38"),
-        ("libp2p_stream_kill", 56, 32, 98, "4883ec38"),
+        ("libp2p_stream_kill", 72, 32, 98, "4883ec48"),
         ("libp2p_stream_ms", 88, 32, 244, "4883ec58"),
         ("libp2p_stream_ms", 88, 32, 929, "4883ec58"),
         ("libp2p_stream_remote_fin", 56, 32, 106, "4883ec38"),
@@ -122,10 +120,9 @@ CALLS = {
         ("libp2p_rpc_msg", 368, 112, 398, "7149"),
         ("libp2p_rpc_partial", 400, 160, 292, "7165"),
         ("libp2p_step", 128, 112, 348, "7119"),
-        ("libp2p_stream_abort", 128, 112, 68, "7119"),
+        ("libp2p_stream_abort", 144, 112, 68, "7175"),
         ("libp2p_stream_data", 272, 112, 132, "716d"),
-        ("libp2p_stream_failed", 128, 112, 48, "7119"),
-        ("libp2p_stream_kill", 128, 112, 80, "7119"),
+        ("libp2p_stream_kill", 144, 112, 80, "7175"),
         ("libp2p_stream_ms", 160, 112, 172, "7135"),
         ("libp2p_stream_ms", 160, 112, 624, "7135"),
         ("libp2p_stream_remote_fin", 128, 112, 94, "7119"),

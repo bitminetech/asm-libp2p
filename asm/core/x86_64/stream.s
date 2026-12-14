@@ -257,7 +257,7 @@ END_FUNCTION libp2p_stream_free
  * then the slot is free.
  */
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     S_FLAGS(%rbx), %rax
@@ -284,28 +284,43 @@ LOCAL_FUNCTION libp2p_stream_kill
     jne     8f
     test    $SF_LOCAL, %rax
     jz      8f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    movq    $LIBP2P_ACTION_STREAM_FAILED, 32(%rsp)
+    mov     S_TAG(%rbx), %rax
+    mov     %rax, 40(%rsp)
+    mov     %rbp, 48(%rsp)
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_failed
 8:  mov     %rbx, %rdi
     call    libp2p_stream_free
-    LEAVE   16
+    LEAVE   32
 END_FUNCTION libp2p_stream_kill
 
-/* libp2p_stream_failed(stream, reason): STREAM_FAILED with the tag of an outbound application stream. */
+/* libp2p_stream_failed(actions, request) -> status: STREAM_FAILED with the tag of an outbound application stream. */
 LOCAL_FUNCTION libp2p_stream_failed
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     $LIBP2P_ACTION_STREAM_FAILED, %edi
-    mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     S_TAG(%rbx), %rcx
-    mov     %rcx, LIBP2P_ACT_TAG(%rax)
-    mov     %rbp, LIBP2P_ACT_REASON(%rax)
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_BL_SIZE(%rdi), %rax
+    mov     LIBP2P_BL_OFFSET(%rdi), %r8
+    mov     LIBP2P_BL_COUNT(%rdi), %rdx
+    mov     $LIBP2P_ACT_FAILED_SIZE, %ecx
+    mov     (%rsi), %r9
+    add     %rdx, %r8
+    sub     %r8, %rax
+    cmp     %rcx, %rax
+    jb      8f
+    mov     8(%rsi), %rax
+    mov     16(%rsi), %rsi
+    add     %rdi, %r8
+    add     %rcx, %rdx
+    mov     %rdx, LIBP2P_BL_COUNT(%rdi)
+    mov     %rcx, LIBP2P_ACT_SIZE(%r8)
+    mov     %r9, LIBP2P_ACT_KIND(%r8)
+    mov     %rax, LIBP2P_ACT_TAG(%r8)
+    mov     %rsi, LIBP2P_ACT_REASON(%r8)
+    xor     %eax, %eax
+    ret
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION libp2p_stream_failed
 
 /*
@@ -650,7 +665,7 @@ END_FUNCTION libp2p_stream_data
  * slot is free.
  */
 LOCAL_FUNCTION libp2p_stream_abort
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     S_FLAGS(%rbx), %rax
@@ -673,12 +688,16 @@ LOCAL_FUNCTION libp2p_stream_abort
     jne     3f
     test    $SF_LOCAL, %rax
     jz      3f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    movq    $LIBP2P_ACTION_STREAM_FAILED, 32(%rsp)
+    mov     S_TAG(%rbx), %rax
+    mov     %rax, 40(%rsp)
+    mov     %rbp, 48(%rsp)
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_failed
 3:  mov     %rbx, %rdi
     call    libp2p_stream_reset
-    LEAVE   16
+    LEAVE   32
 END_FUNCTION libp2p_stream_abort
 
 /* libp2p_stream_reset(stream): RST goes out with the next drain, then the slot is free; the queue is dropped. */
