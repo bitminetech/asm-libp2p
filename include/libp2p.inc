@@ -25,6 +25,7 @@
 .set LIBP2P_BL_OFFSET, 8
 .set LIBP2P_BL_COUNT, 16
 .set LIBP2P_BL_FIXED, 24
+/* L0 libp2p_stream_failed: docs/reference/streams.md#function-libp2p_stream_failed */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */
 

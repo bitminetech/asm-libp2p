@@ -69,7 +69,8 @@ def check_callers(runner, target, isa, entry, listing, nm):
         index = locations[start]
         match = int(function == "stream_ms")
         frame_class = 2 if match else int(function == "stream_data")
-        frame = EMIT_FRAME[isa] if function == "quic_emit" else spec["frames"][frame_class]
+        frame = (EMIT_FRAME[isa] if function in ("quic_emit", "stream_abort", "stream_kill")
+                 else spec["frames"][frame_class])
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
