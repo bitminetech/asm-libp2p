@@ -1,0 +1,92 @@
+"""Exercise the CI evidence boundary with temporary binaries and transcripts."""
+import json
+import os
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+
+BATCH = runpy.run_path(str(Path(__file__).with_name("equal_batch.py")))
+CHECKS = {c.name: c for c in BATCH["CHECKS"]}
+COMMIT, REVISION = "1" * 40, "2" * 40
+TARGET = "linux-arm64"
+
+
+class Evidence(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(temp.name)
+        self.folder = Path("receipts/event-room")
+        self.folder.mkdir(parents=True)
+        self.item = CHECKS["event-room"]
+        self.runner = BATCH["exe"](TARGET, "runner")
+        self.runner.parent.mkdir(parents=True)
+        (self.runner.parent / "calls.txt").touch()
+        self.runner.write_bytes(b"binary")
+        self.vector = BATCH["exe"](TARGET, "event-room-test")
+        self.vector.write_bytes(b"vectors")
+        self.image = dict(target=TARGET, ordinary=dict(runner_sha256=BATCH["digest"](self.runner)),
+                          vectors=dict(runner_sha256=BATCH["digest"](self.vector)))
+        (self.folder / "shared.json").write_text("{}")
+        self.log = self.folder / "shared.log"
+        self.proof = self.item.theorems(TARGET)[0]
+        self.log.write_text(f"candidate {COMMIT}\nexpected {REVISION}\n"
+                            f"AXIOMS PASS {self.proof}: #[propext, Quot.sound, Classical.choice]\n"
+                            f"KERNEL PASS {self.proof}\n")
+
+    def receipt(self):
+        return BATCH["receipt"](self.item, TARGET, self.folder, COMMIT, REVISION, json.dumps(self.image))
+
+    def test_replay(self):
+        self.assertEqual(self.receipt()["function"], "libp2p_event_room")
+        correct = self.log.read_text()
+        for marker in (COMMIT, REVISION, "KERNEL PASS", "propext", self.proof):
+            self.log.write_text(correct.replace(marker, "invalid"))
+            with self.assertRaises(ValueError):
+                self.receipt()
+
+    def test_binary_binding(self):
+        self.image["target"] = "windows-arm64"
+        with self.assertRaises(ValueError):
+            self.receipt()
+        self.image["target"] = TARGET
+        for binary in self.runner, self.vector:
+            content = binary.read_bytes()
+            binary.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                self.receipt()
+            binary.write_bytes(content)
+
+    def test_callees_and_complete_isa(self):
+        data = self.receipt()
+        (self.folder / (TARGET + ".receipt")).write_text(json.dumps(data))
+        args = (Path("receipts"), COMMIT, REVISION, Path("writer"))
+        valid = BATCH["checked_targets"](*args)
+        self.assertEqual(valid, {("libp2p_event_room", "linux", "arm64")})
+        tables = BATCH["TABLES"]
+        graphs = {(o, i): {} for o in tables["OSES"] for i, _ in tables["ISAS"]}
+        table_args = ("libp2p_event_room", "L2", "results", graphs, {})
+        self.assertNotIn("✅", tables["table"](*table_args, valid))
+        valid.update(("libp2p_event_room", o, "arm64") for o in ("windows", "macos"))
+        self.assertEqual(tables["table"](*table_args, valid).count("✅"), 1)
+        (self.runner.parent / "calls.txt").write_text("libp2p_event_room libp2p_slot\n")
+        self.assertFalse(BATCH["checked_targets"](*args))
+
+    def test_registration(self):
+        batches = BATCH["BATCHES"]
+        names = [c.function for i in range(batches) for c in BATCH["CHECKS"][i::batches]]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(len(names), 72)
+        for item in CHECKS.values():
+            self.assertTrue((BATCH["ROOT"] / item.checker).is_file())
+        self.assertEqual(CHECKS["shell-address"].theorems("macos-x86_64"),
+                         ["Libp2p.ShellAddress.X86_64.MacOS.equal"])
+        self.assertEqual(CHECKS["shell-poll-set"].theorems("linux-riscv64"),
+                         ["Libp2p.ShellPollSet.RISCV64.equal"])
+        self.assertEqual(len(CHECKS["pb-varint"].theorems(TARGET)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
