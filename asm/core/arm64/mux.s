@@ -984,7 +984,7 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x0, #0
     cmp     x23, #4096
     b.lo    99f
-    MOV64   x9, 262144                      /* at most 256 KiB in one action */
+    mov     x9, #262144                      /* at most 256 KiB in one action */
     cmp     x23, x9
     csel    x23, x23, x9, lo
     ACTION_ROOM 256
@@ -1002,8 +1002,11 @@ LOCAL_FUNCTION libp2p_drain_conn
     cmp     w9, #PH_OPEN
     mov     x0, #0
     b.ne    99f
-    mov     x0, x19
+    mov     x0, x27
+    mov     x1, x19
+    add     x2, sp, #96
     bl      libp2p_conn_pending
+    ldr     x0, [sp, #96]
     cbz     x0, 99f
 1:  add     x1, x23, #(LIBP2P_ACT_SEND_DATA + 7)
     and     x1, x1, #~7
@@ -1133,46 +1136,50 @@ END_FUNCTION libp2p_out_drop
 .p2align 4
 .space 112
 
-/*
- * libp2p_conn_pending(conn) -> 1 when an open connection has frames to send:
- * pongs, resets, or a stream with flags to send, data within its window,
- * or a window update due. A leaf-like walk over its streams.
- */
+/* libp2p_conn_pending(state, conn, result) writes one when the open
+ * connection has a control frame, window update or sendable data. */
 LOCAL_FUNCTION libp2p_conn_pending
-    ENTER   32
-    mov     x19, x0
-    ldr     x9, [x19, #C_PING_COUNT]
-    ldr     x10, [x19, #C_RSTS]
-    orr     x9, x9, x10
-    mov     x0, #1
-    cbnz    x9, 9f
-    ldr     x20, [x19, #C_STREAM_HEAD]
-1:  cmn     x20, #1
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0, #ST_STREAM_OFF]
+    ldr     x4, [x1, #C_STREAM_HEAD]
+    mov     x7, #1
+    ldr     x10, [x1, #C_PING_COUNT]
+    cbnz    x10, 9f
+    ldr     x10, [x1, #C_RSTS]
+    cbnz    x10, 9f
+    mov     x5, #S_SIZE
+    mov     x6, #NONE
+    mov     x12, #(SF_SYN | SF_ACK | SF_RST | SF_DEAD)
+    mov     x13, #SF_FIN
+1:  cmp     x4, x6
     b.eq    8f
-    mov     x0, x20
-    STREAM_AT 96
-    ldr     x9, [x0, #S_FLAGS]
-    mov     x10, #(SF_SYN | SF_ACK | SF_RST | SF_DEAD)
-    tst     x9, x10
-    b.ne    7f
-    and     x10, x9, #(SF_FIN | SF_FIN_SENT)
-    cmp     x10, #SF_FIN
-    b.eq    7f
-    ldr     x10, [x0, #S_RECV_PEND]
-    cmp     x10, #65536
-    b.hs    7f
-    ldr     x10, [x0, #S_Q_HEAD]
-    cmn     x10, #1
+    madd    x8, x4, x5, x3
+    add     x9, x0, x8
+    ldr     x10, [x9, #S_FLAGS]
+    and     x11, x10, x12
+    cbnz    x11, 9f
+    and     x11, x10, #(SF_FIN | SF_FIN_SENT)
+    cmp     x11, x13
+    b.eq    9f
+    ldr     x10, [x9, #S_RECV_PEND]
+    and     x11, x10, #~65535
+    cbnz    x11, 9f
+    ldr     x10, [x9, #S_Q_HEAD]
+    cmp     x10, x6
     b.eq    2f
-    ldr     x11, [x19, #C_FLAGS]
-    tst     x11, #CF_YAMUX
-    b.eq    7f
-    ldr     x10, [x0, #S_SEND_WIN]
-    cbnz    x10, 7f
-2:  ldr     x20, [x0, #S_NEXT]
+    ldr     x10, [x1, #C_FLAGS]
+    and     x11, x10, #CF_YAMUX
+    cbz     x11, 9f
+    ldr     x10, [x9, #S_SEND_WIN]
+    cbnz    x10, 9f
+2:  ldr     x4, [x9, #S_NEXT]
     b       1b
-7:  mov     x0, #1
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   32
+8:  mov     x7, #0
+9:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_conn_pending
+
+/* Preserve the reviewed placement of the following gossip section. */
+.p2align 4
+.space 64

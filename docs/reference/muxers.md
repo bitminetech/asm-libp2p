@@ -966,38 +966,69 @@ libp2p_out_drop(count, output) -> status
 
 ## Function `libp2p_conn_pending`
 
-Tells whether an open connection has muxer frames to send.
+Reports whether an open connection has muxer work ready for the drain loop.
 
 ### Signature
 
 ```
-libp2p_conn_pending(conn) -> 1 or 0
+libp2p_conn_pending(state, conn, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | [`Connection`](connections.md#type-connection) slot |
+| `state` | input | Initialized node state with a stream table of 368-byte slots |
+| `conn` | input | [Connection](connections.md#type-connection) slot, readable through byte 1639 |
+| `result` | output | One little-endian u64 readiness bit |
+
+### Returns
+
+- Status 0, including when the connection has no pending work.
+
+### Caller must
+
+- Provide eight-byte aligned buffers with independently established nonwrapping extents. Keep both inputs stable. The connection may be a slot in the state.
+- Provide a valid [stream table](../../lean/Reference/Stream.lean) with its offset and count at bytes 1312 and 1320 of state. From `C_STREAM_HEAD`, every reachable index must be in range and occur once. The last `S_NEXT` is `NONE`. An empty chain starts with `NONE`.
+- Keep the eight result bytes exclusively writable and disjoint from both inputs, code and return storage.
 
 ### Function does
 
-- Gives 1 for pongs or resets to send, or a stream with SYN, ACK, RST or a FIN to send, a dead stream, a window update due, or queued bytes it may send now; else 0.
+- Writes 1 if a pong or reset is pending, or a stream has SYN, ACK or RST pending, needs a FIN, is dead or has at least 65,536 bytes of receive credit to return.
+- Also writes 1 for queued data if the connection uses mplex or the yamux send window is nonzero. Otherwise writes 0.
 
 ### Function never
 
-- Makes an OS call.
+- Changes either input, follows another link after finding work, calls another function or performs I/O.
+
+### Effects
+
+- Overwrites the full result word. The drain loop uses it to decide whether to continue.
+- Public inputs include buffer addresses, table offset, chain indices, pending control counts, muxer selection, the tested control and FIN bits, receive credit above the low 16 bits, queue heads and send windows. Unrelated fields and payload bytes do not affect the branch or address trace.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- For a chain of `n` entries, at most `23n + 17` instructions on ARM64, `25n + 15` on x86-64 and `21n + 15` on RISC-V.
+- Stack use is eight bytes for the return address on x86-64 and zero on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_conn_pending`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `conn`.
+- L0 local symbol `libp2p_conn_pending` uses the Section 6 core ABI. Argument order is `state`, `conn`, `result`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ConnPending.lean) follows the [pinned readiness rules](https://github.com/bitminetech/asm-libp2p/blob/74c59e837cdd949584616db2f6f4742cbd486778/docs/reference/muxers.md#function-libp2p_conn_pending) and [state layout](https://github.com/bitminetech/asm-libp2p/blob/74c59e837cdd949584616db2f6f4742cbd486778/include/state.inc).
+
+### Proofs
+
+- `equal` covers readiness, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/conn-pending.md).
+- The [reference cases](../../verification/conn-pending/ReferenceVectors.lean) and [direct vectors](../../verification/conn-pending/vectors.c) cover 16,416 combinations of chain length, candidate position, control bits, receive credit, queue, muxer, window and pending control counts.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ConnPending.ARM64.equal`](../../lean/Proofs/ConnPendingARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnPendingARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnPending.X86_64.equal`](../../lean/Proofs/ConnPendingX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnPendingX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnPending.RISCV64.equal`](../../lean/Proofs/ConnPendingRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnPendingRISCV64Equal.lean) | Linux |
 
 ## Type `Chunk`
 
