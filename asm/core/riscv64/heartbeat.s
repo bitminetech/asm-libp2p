@@ -341,9 +341,13 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     sub     a1, s4, s7
     call    libp2p_shuffle
     CFG     s7, LIBP2P_CFG_D                # kept: list[0..D)
+    CFG     t0, LIBP2P_CFG_D_OUT
+    sd      s7, FL(sp)
+    sd      s4, (FL + 8)(sp)
+    sd      t0, (FL + 16)(sp)
     mv      a0, s3
-    mv      a1, s7
-    mv      a2, s4
+    addi    a1, sp, FL
+    mv      a2, s9
     call    libp2p_keep_outbound
     mv      s5, s7
 5:  bgeu    s5, s4, 6f
@@ -443,8 +447,8 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 END_FUNCTION libp2p_mesh_maintain
 
 /*
- * libp2p_keep_outbound(list, kept, count): when list[0..kept) has fewer than
- * D_out outbound peers, outbound peers from list[kept..count) take the
+ * libp2p_keep_outbound(list, limits, state): limits holds kept, count and
+ * the quota as three u64 words. Outbound peers from list[kept..count) take the
  * places of the last inbound kept peers.
  * s1 list, s2 kept, s3 count, s4 outbound kept, s5 i, s6 j.
  */
@@ -453,7 +457,7 @@ END_FUNCTION libp2p_mesh_maintain
     sd      \index, FL(sp)
     mv      a0, s1
     addi    a1, sp, FL
-    mv      a2, s9
+    mv      a2, s8
     addi    a3, sp, (FL + 8)
     call    libp2p_list_outbound
     ld      a0, (FL + 8)(sp)
@@ -462,11 +466,13 @@ END_FUNCTION libp2p_mesh_maintain
 LOCAL_FUNCTION libp2p_keep_outbound
     ENTER   16
     mv      s1, a0
-    mv      s2, a1
-    bltu    a1, a2, 1f
-    mv      s2, a2
-1:  mv      s3, a2
-    li      s4, 0
+    mv      s8, a2
+    ld      s2, 0(a1)
+    ld      s3, 8(a1)
+    ld      s7, 16(a1)
+    bltu    s2, s3, 1f
+    mv      s2, s3
+1:  li      s4, 0
     li      s5, 0
 11: bgeu    s5, s2, 2f
     LIST_OUTBOUND s5
@@ -475,8 +481,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     j       11b
 2:  mv      s5, s2                          # outbound candidates beyond the kept part
     mv      s6, s2                          # the next kept place to give up, from the end
-3:  CFG     t0, LIBP2P_CFG_D_OUT
-    bgeu    s4, t0, 9f
+3:  bgeu    s4, s7, 9f
     bgeu    s5, s3, 9f
     LIST_OUTBOUND s5
     beqz    a0, 5f
@@ -495,7 +500,8 @@ LOCAL_FUNCTION libp2p_keep_outbound
     addi    s4, s4, 1
 5:  addi    s5, s5, 1
     j       3b
-9:  LEAVE   16
+9:  li      a0, 0
+    LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
 /*

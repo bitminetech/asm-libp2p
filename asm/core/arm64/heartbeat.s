@@ -331,9 +331,12 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     sub     x1, x22, x25
     bl      libp2p_shuffle
     CFG     x25, LIBP2P_CFG_D               /* kept: list[0..D) */
+    CFG     x9, LIBP2P_CFG_D_OUT
+    stp     x25, x22, [sp, #96]
+    str     x9, [sp, #112]
     mov     x0, x21
-    mov     x1, x25
-    mov     x2, x22
+    add     x1, sp, #96
+    mov     x2, x27
     bl      libp2p_keep_outbound
     mov     x23, x25
 5:  cmp     x23, x22
@@ -429,8 +432,8 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 END_FUNCTION libp2p_mesh_maintain
 
 /*
- * libp2p_keep_outbound(list, kept, count): when list[0..kept) has fewer than
- * D_out outbound peers, outbound peers from list[kept..count) take the
+ * libp2p_keep_outbound(list, limits, state): limits holds kept, count and
+ * the quota as three u64 words. Outbound peers from list[kept..count) take the
  * places of the last inbound kept peers.
  * x19 list, x20 kept, x21 count, x22 outbound kept, x23 i, x24 j.
  */
@@ -439,7 +442,7 @@ END_FUNCTION libp2p_mesh_maintain
     str     \index, [sp, #96]
     mov     x0, x19
     add     x1, sp, #96
-    mov     x2, x27
+    mov     x2, x26
     add     x3, sp, #104
     bl      libp2p_list_outbound
     ldr     x0, [sp, #104]
@@ -448,9 +451,11 @@ END_FUNCTION libp2p_mesh_maintain
 LOCAL_FUNCTION libp2p_keep_outbound
     ENTER   16
     mov     x19, x0
-    cmp     x1, x2
-    csel    x20, x1, x2, lo
-    mov     x21, x2
+    mov     x26, x2
+    ldp     x20, x21, [x1]
+    ldr     x25, [x1, #16]
+    cmp     x20, x21
+    csel    x20, x20, x21, lo
     mov     x22, #0
     mov     x23, #0
 1:  cmp     x23, x20
@@ -461,8 +466,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     b       1b
 2:  mov     x23, x20                        /* outbound candidates beyond the kept part */
     mov     x24, x20                        /* the next kept place to give up, from the end */
-3:  CFG     x9, LIBP2P_CFG_D_OUT
-    cmp     x22, x9
+3:  cmp     x22, x25
     b.hs    9f
     cmp     x23, x21
     b.hs    9f
@@ -479,7 +483,8 @@ LOCAL_FUNCTION libp2p_keep_outbound
     add     x22, x22, #1
 5:  add     x23, x23, #1
     b       3b
-9:  LEAVE   16
+9:  mov     x0, #0
+    LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
 /*
