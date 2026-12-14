@@ -24,19 +24,19 @@ CALLS = {
         (BEGIN, 0x278, 0x3B8, "aa1303e0 d2800441 f90033e1 910183e1 9101a3e2", "b50009e0 f94037f4 8b140274 91028294"),
         (MESSAGE, 0x180, 0x824, "91018ac1 aa1303e0 f90033e1 910183e1 9101a3e2", "b5003500 f94037f7 8b170277 910282f7"),
         (MESSAGE, 0x7A8, 0x824, "91010ac1 aa1303e0 f90033e1 910183e1 9101a3e2", "b50003c0 f94037f7 8b170277 910282f7"),
-        (CONN, 0x38, 0x58, "aa0203f5 910006a1 f90033e1 910183e1 9101a3e2", "b50000e0 f94037e0 8b000260 91028000"),
+        (CONN, 0x44, 0x74, "aa1303e0 9101c3e1 910183e2", "b5000160 f94033e0 8b000260 91028000"),
     ),
     "riscv64": (
         (BEGIN, 0x194, 0x256, "8526 02200593 f8ae 188c 18b0", "ed5d 7966 9926 0a090913"),
         (MESSAGE, 0xFC, 0x548, "062a0593 8526 f8ae 188c 18b0", "44051463 7ae6 9aa6 0a0a8a93"),
         (MESSAGE, 0x4E8, 0x548, "042a0593 8526 f8ae 188c 18b0", "ed31 7ae6 9aa6 0a0a8a93"),
-        (CONN, 0x2C, 0x42, "89b2 00198593 f8ae 188c 18b0", "e909 7566 9526 0a050513"),
+        (CONN, 0x36, 0x5a, "8526 010c 1890", "e105 7546 9526 0a050513"),
     ),
     "x86_64": (
         (BEGIN, 0x2C2, 0x41B, "4889df be22000000 4889742428 488d742428 488d542430", "4885c0 0f854b010000 488b442430 488dac03a0000000"),
         (MESSAGE, 0x1A1, 0x966, "498d7562 4889df 4889742428 488d742428 488d542430", "4885c0 0f85b7070000 488b442430 488d8403a0000000 48890424"),
         (MESSAGE, 0x8CD, 0x966, "498d7542 4889df 4889742428 488d742428 488d542430", "4885c0 0f858b000000 488b442430 488d8403a0000000 48890424"),
-        (CONN, 0x2B, 0x4D, "4989d4 498d742401 4889742428 488d742428 488d542430", "4885c0 7518 488b442430 488dbc03a0000000"),
+        (CONN, 0x44, 0x73, "4889df 488d742430 488d542420", "4885c0 7525 488b442420 488dbc03a0000000 488b542430"),
     ),
 }
 
@@ -46,24 +46,25 @@ FRAME = {
     "arm64": {
         BEGIN: (256, 96, 104, "a9b07bfd", 0x3B8, "a8d07bfd"),
         MESSAGE: (320, 96, 104, "a9ac7bfd", 0x830, "a8d47bfd"),
-        CONN: (112, 96, 104, "a9b97bfd", 0x58, "a8c77bfd"),
+        CONN: (256, 112, 96, "a9b07bfd", 0x74, "a8d07bfd"),
     },
     "riscv64": {
         BEGIN: (272, 112, 120, "716d", 0x256, "6151"),
         MESSAGE: (336, 112, 120, "714d", 0x54E, "6171"),
-        CONN: (128, 112, 120, "7119", 0x42, "6109"),
+        CONN: (272, 128, 112, "716d", 0x5a, "6151"),
     },
     "x86_64": {
         BEGIN: (200, 40, 48, "4881ecc8000000", 0x41B, "4881c4c8000000"),
         MESSAGE: (264, 40, 48, "4881ec08010000", 0x972, "4881c408010000"),
-        CONN: (56, 40, 48, "4883ec38", 0x4D, "4883c438"),
+        CONN: (200, 48, 32, "4881ecc8000000", 0x73, "4881c4c8000000"),
     },
 }
 
 
 def check_frame(isa, name, start, listing, at):
     frame, request, output, reserve, restore_offset, release = FRAME[isa][name]
-    if request % 8 or output % 8 or request + 8 > output or output + 8 > frame:
+    if (min(request, output) < 0 or request % 8 or output % 8 or abs(request - output) < 8
+            or max(request, output) + 8 > frame):
         raise ValueError(f"invalid registered argument frame for {name}")
     if isa == "x86_64":
         prefix = f"53 55 4154 4155 4156 4157 {reserve}"

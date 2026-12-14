@@ -80,41 +80,65 @@ Multistream select, upgrades and peers.
 
 ## Function `libp2p_ms_put`
 
-Writes one multistream message.
+Encodes a multistream payload with its unsigned varint length.
 
 ### Signature
 
 ```
-libp2p_ms_put(dst, str, n) -> dst after the message
+libp2p_ms_put(slice, source, encoded) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n + 1 or more bytes |
-| `str` | input | n bytes, the newline last |
-| `n` | input | u64 |
+| `slice` | input | two little-endian u64 words giving byte count `n` and byte offset `off` |
+| `source` | input | byte buffer covering at least `off + n` bytes |
+| `encoded` | output | 144-byte buffer holding a little-endian u64 length and up to 136 frame bytes |
+
+### Returns
+
+- Status 0 on completion.
+
+### Caller must
+
+- Supply eight-byte aligned pointers and nonwrapping extents with `off < 8` and `n ≤ 134`. The two callers align the source address down and pass its low three bits as the offset.
+- Keep code and inputs stable throughout the call. Give the function exclusive use of the output, disjoint from both inputs, executable code and return storage.
+- Include the newline in the slice when required by the protocol.
 
 ### Function does
 
-- Writes the varint `n`, then the bytes.
+- Prefixes the selected bytes with the EthLib varint encoding of `n`. The prefix occupies one byte through 127 and two bytes above it.
+- Writes the framed size to the first output word and the frame starting at byte 8.
 
 ### Function never
 
-- Writes more than the message.
-- Makes an OS call.
+- Reads payload data outside the slice, changes unused output bytes, calls a helper or performs I/O.
+
+### Effects
+
+- The caller owns all buffers and publishes only the indicated frame bytes. The count, offset and addresses are public. Payload values affect the result without changing control flow or the sequence of memory addresses.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Stack use is 8 bytes on x86-64 including its return address and zero on ARM64 and RISC-V.
+- At most `6n + 19` instructions on ARM64, `6n + 20` on x86-64 and `7n + 18` on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_ms_put`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the message, not a status.
-- Argument order: `dst`, `str`, `n`.
+- L0 local symbol `libp2p_ms_put` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+
+### Reference
+
+- [Framing and output layout](../../lean/Reference/MsPut.lean) use [EthLib Varint.encode](../models/varint-put.md) at `1db5572e8a2fe0b0404741f619511cb9f2a496ef` and the multistream wire format in [the connection requirements](https://github.com/bitminetech/asm-libp2p/blob/9f31434531b7693caca1e537d83e24447eb2aaf0/docs/reference/connections.md#function-libp2p_ms_put). The 136-byte frame capacity follows `S_MS_CAP`.
+
+### Proofs
+
+- [`Libp2p.MsPut.ARM64.equal`](../../lean/Proofs/MsPutARM64Equal.lean) establishes the [full ARM64 statement](../../lean/Requirements/MsPutARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.MsPut.X86_64.equal`](../../lean/Proofs/MsPutX86_64Equal.lean) establishes the [full X86_64 statement](../../lean/Requirements/MsPutX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.MsPut.RISCV64.equal`](../../lean/Proofs/MsPutRISCV64Equal.lean) establishes the [full RISCV64 statement](../../lean/Requirements/MsPutRISCV64Equal.lean) for Linux.
+- The [linked check](../../verification/ms-put/check-linked.py) binds both production callers, the direct vector entry and the leaf image. Caller preconditions remain obligations of the containing functions. The RISC-V proof assumes the documented Linux user-mode mapping and ordinary RAM grants, including the fetch window at the return.
+- [Reference cases](../../verification/ms-put/ReferenceVectors.lean) and [direct cases](../../verification/ms-put/vectors.c) cover all lengths and offsets with four payload patterns and check preservation of the unused tail.
 
 ## Function `libp2p_ms_put_proto`
 
@@ -378,11 +402,11 @@ libp2p_conn_out(conn, str, n)
 |---|---|---|
 | `conn` | state | [`Connection`](connections.md#type-connection) slot |
 | `str` | input | n bytes, the newline last |
-| `n` | input | u64 |
+| `n` | input | u64 up to 134 |
 
 ### Function does
 
-- Writes the message with `libp2p_ms_put` when the output buffer has room, else drops it.
+- Frames the slice in private storage with `libp2p_ms_put` and copies the frame into the space reserved by `libp2p_noise_out` on success. Drops it when there is insufficient room.
 
 ### Function never
 
@@ -390,7 +414,7 @@ libp2p_conn_out(conn, str, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
 
 ### ABI
 

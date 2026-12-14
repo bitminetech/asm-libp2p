@@ -45,18 +45,38 @@
     .ascii  "/meshsub/1.2.0\n"
     .p2align 2
 
-/* libp2p_ms_put(dst, str, n) -> dst after one multistream message: varint(n), then the n bytes (the newline included). */
+/* libp2p_ms_put(slice, source, encoded) -> status. Slice holds length and start.
+ * The fixed output holds a u64 wire length and 136 private byte slots. */
 LOCAL_FUNCTION libp2p_ms_put
-    ENTER   208
-    mov     x19, x1
-    mov     x20, x2
-    mov     x1, x20
-    VARINT_PUT 96
-    mov     x1, x19
-    mov     x2, x20
-    COPY_PACKED (96 + 48)
-    LEAVE   208
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0]
+    ldr     x4, [x0, #8]
+    add     x1, x1, x4
+    add     x4, x3, #0
+    strb    w4, [x2, #8]
+    add     x5, x2, #9
+    cmp     x4, #128
+    b.lo    1f
+    mov     x6, #1
+    strb    w6, [x5]
+    add     x5, x5, #1
+    add     x4, x4, #1
+1:  add     x4, x4, #1
+    str     x4, [x2]
+    mov     x2, #0
+2:  cmp     x2, x3
+    b.eq    3f
+    ldrb    w6, [x1, x2]
+    strb    w6, [x5, x2]
+    add     x2, x2, #1
+    b       2b
+3:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_ms_put
+
+/* Preserve the checked downstream offsets to the shared wire helpers. */
+.p2align 4
+.space 288
 
 /* libp2p_ms_put_proto(dst, bytes, n) -> dst after the message of a protocol ID: varint(n + 1), the bytes, a newline. */
 LOCAL_FUNCTION libp2p_ms_put_proto
@@ -265,23 +285,30 @@ END_FUNCTION libp2p_conn_free
 
 /* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   16
+    ENTER   160
     mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    add     x1, x21, #1
-    str     x1, [sp, #96]
-    add     x1, sp, #96
-    add     x2, sp, #(96 + 8)
+    and     x9, x1, #7
+    and     x1, x1, #-8
+    stp     x2, x9, [sp, #96]
+    add     x0, sp, #96
+    add     x2, sp, #112
+    bl      libp2p_ms_put
+    mov     x0, x19
+    add     x1, sp, #112
+    add     x2, sp, #96
     bl      libp2p_noise_out
     cbnz    x0, 9f
-    ldr     x0, [sp, #(96 + 8)]
+    ldr     x0, [sp, #96]
     add     x0, x19, x0
     add     x0, x0, #C_OUT
-    mov     x1, x20
-    mov     x2, x21
-    bl      libp2p_ms_put
-9:  LEAVE   16
+    ldr     x2, [sp, #112]
+    add     x1, sp, #120
+1:  ldrb    w3, [x1], #1
+    strb    w3, [x0], #1
+    subs    x2, x2, #1
+    b.ne    1b
+    mov     x0, #0
+9:  LEAVE   160
 END_FUNCTION libp2p_conn_out
 
 /*
@@ -456,7 +483,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 144
+.space 128
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
