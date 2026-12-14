@@ -451,6 +451,12 @@ REGISTRATIONS = (
          "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
     ),
     (
+        "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "141d60c7caf0a9779ab53d09b82d5ff00aaff3e6", None,
+        ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
+         "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
+         "verification/on-app-score/check-linked.py"), (),
+    ),
+    (
         "MuxRst", "de12cf27981c0a964cb04570f65c096194795e02", "1cd382f63ad2ee72374a675ea4d0fd5911bdd821", None,
         ("tests/runner/mux-rst-vectors.sh", "tests/runner/mux-rst.c",
          "verification/mux-rst/ExportImage.lean", "verification/mux-rst/check.py",
@@ -526,6 +532,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
     has_noise_out = (repo / "lean/Reference/NoiseOut.lean").is_file()
     has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
+    has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
+    app_score_tools = "141d60c7caf0a9779ab53d09b82d5ff00aaff3e6"
+    app_score_changes = {
+        "Peer": "verification/peer/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_mux_rst = (repo / "lean/Reference/MuxRst.lean").is_file()
     mux_rst_tools = "1cd382f63ad2ee72374a675ea4d0fd5911bdd821"
     mux_rst_changes = {
@@ -561,7 +574,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mux_rst and leaf in mux_rst_changes:
+        if has_app_score and leaf in app_score_changes:
+            relocated = app_score_changes[leaf]
+            unchanged(repo, app_score_tools, revision, [relocated])
+        elif has_mux_rst and leaf in mux_rst_changes:
             relocated = mux_rst_changes[leaf]
             unchanged(repo, mux_rst_tools, revision, [relocated])
         elif has_peer_find and leaf in peer_find_changes:
@@ -1149,7 +1165,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mux_rst:
+            if has_app_score:
+                guard_pin = app_score_tools
+            elif has_mux_rst:
                 guard_pin = mux_rst_tools
             elif has_peer_find:
                 guard_pin = peer_find_tools
