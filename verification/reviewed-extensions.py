@@ -451,6 +451,12 @@ REGISTRATIONS = (
          "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
     ),
     (
+        "MuxRst", "de12cf27981c0a964cb04570f65c096194795e02", "1cd382f63ad2ee72374a675ea4d0fd5911bdd821", None,
+        ("tests/runner/mux-rst-vectors.sh", "tests/runner/mux-rst.c",
+         "verification/mux-rst/ExportImage.lean", "verification/mux-rst/check.py",
+         "verification/mux-rst/check-linked.py"), (),
+    ),
+    (
         "PeerFind", "2016c230aabb0bd61bf60b302a787f6bad9b98fe", "04ea1ed17f448bd0bf2ea554de572ea249d4289a", None,
         ("tests/runner/peer-find-vectors.sh", "tests/runner/peer-find.c",
          "verification/peer-find/ExportImage.lean", "verification/peer-find/check.py",
@@ -520,6 +526,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
     has_noise_out = (repo / "lean/Reference/NoiseOut.lean").is_file()
     has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
+    has_mux_rst = (repo / "lean/Reference/MuxRst.lean").is_file()
+    mux_rst_tools = "1cd382f63ad2ee72374a675ea4d0fd5911bdd821"
+    mux_rst_changes = {
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "PeerFind": "verification/peer-find/check.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_peer_find = (repo / "lean/Reference/PeerFind.lean").is_file()
     peer_find_tools = "04ea1ed17f448bd0bf2ea554de572ea249d4289a"
     peer_find_changes = {
@@ -547,7 +561,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_peer_find and leaf in peer_find_changes:
+        if has_mux_rst and leaf in mux_rst_changes:
+            relocated = mux_rst_changes[leaf]
+            unchanged(repo, mux_rst_tools, revision, [relocated])
+        elif has_peer_find and leaf in peer_find_changes:
             relocated = peer_find_changes[leaf]
             unchanged(repo, peer_find_tools, revision, [relocated])
         elif has_wants_partial and leaf in ("Handle", "ByteComparison"):
@@ -1132,7 +1149,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_peer_find:
+            if has_mux_rst:
+                guard_pin = mux_rst_tools
+            elif has_peer_find:
                 guard_pin = peer_find_tools
             elif has_event_room:
                 guard_pin = "ab15d73542b57a637efeb27c1f3ab7414a3cc029"
