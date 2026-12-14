@@ -25,9 +25,9 @@ theorem branch_to_comparator {base : Address} {s : State}
     Run base [(site base 31, [])] s (compareEntry base s) := by
   have loaded := fetch image (⟨31, by decide⟩ : Fin words.length)
   have step : (program base).evalInst instructions[31]! s = compareEntry base s := by
-    change (program base).evalInst (.bl (-31020)) s = _
+    change (program base).evalInst (.bl (-31052)) s = _
     simp only [Program.evalInst, execInstWithSvc, compareEntry, pc]
-    change (s.writeReg64 .lr (site base 31 + 4#64)).setPC (site base 31 + (-31020#64)) = _
+    change (s.writeReg64 .lr (site base 31 + 4#64)).setPC (site base 31 + (-31052#64)) = _
     rw [call_target]
     have next : site base 31 + 4#64 = resume base := by
       change base + 124#64 + 4#64 = base + 128#64

@@ -20,7 +20,7 @@ def words : List (BitVec 32) :=
    0xb4000336, 0xb94006a9, 0x34000289,
    0x910062a0, 0xf9400aa1, 0xaa1303e2, 0xaa1403e3, 0xd2800605, 0xd2800604, 0xf90033e4,
    0xf90037ff, 0xa9077fe5, 0xa9080fe1, 0xf9004bff, 0xaa0003e1, 0x910183e0, 0x910243e3,
-   0x97ffe1b5, 0xf9404be0, 0xb4000060, 0xcb1802a0, 0x14000005,
+   0x97ffe1ad, 0xf9404be0, 0xb4000060, 0xcb1802a0, 0x14000005,
    0x9102e2b5, 0xd10006d6, 0x17ffffe8, 0xd2800000, 0xf90002e0, 0xd2800000,
    0xa94573fb, 0xa9446bf9, 0xa94363f7, 0xa9425bf5, 0xa94153f3, 0xa8ca7bfd, 0xd65f03c0]
 
@@ -54,7 +54,7 @@ def instructions : List Instr :=
    .logicalShift .W64 .ORR .x1 .xzr .x0 .LSL 0,
    .addSubImm .W64 .ADD .x0 .sp 96 false,
    .addSubImm .W64 .ADD output .sp 144 false,
-   .bl (-31020),
+   .bl (-31052),
    .ldr .W64 .X64 false .x0 (.Offset .sp 144),
    .cbz .W64 false .x0 12,
    .addSubShift .W64 .SUB .x0 cursor state .LSL 0,
@@ -78,7 +78,7 @@ theorem image_decode : words.map decode = instructions.map some := by decide +ke
 def site (base : Address) (index : Nat) : Address :=
   base + BitVec.ofNat 64 (4 * index)
 
-def compareAt (base : Address) : Address := base - 30896
+def compareAt (base : Address) : Address := base - 30928
 
 def resume (base : Address) : Address := site base 32
 
@@ -89,8 +89,8 @@ def HasImage (base : Address) (memory : Memory) : Prop :=
     (site base index).toNat % 4 = 0 ∧ memory.canExec (site base index) 4 = true ∧
     memory.read32 (site base index) = words[index.val]
 
-theorem call_target (base : Address) : site base 31 + (-31020#64) = compareAt base := by
-  change base + 124#64 + (-31020#64) = base - 30896#64
+theorem call_target (base : Address) : site base 31 + (-31052#64) = compareAt base := by
+  change base + 124#64 + (-31052#64) = base - 30928#64
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 

@@ -37,9 +37,9 @@ theorem branch_to_comparator {mapping : LinuxMapping} {base : Address} {s : Mach
     fetchedStep base callIndex s (compareEntry base s) := by
   have stagedPC : (prepare base callIndex s).regs.get? .PC = some (sitePC base callIndex) :=
     (read_put_other s .nextPC .PC _ (by decide)).trans code.pc
-  have destination : sitePC base callIndex + (-22164 : BitVec 21).signExtend 64 = compareAt base :=
+  have destination : sitePC base callIndex + (-22180 : BitVec 21).signExtend 64 = compareAt base :=
     call_target base
-  have aligned : Sail.BitVec.access (sitePC base callIndex + (-22164 : BitVec 21).signExtend 64) 0 = 0#1 := by
+  have aligned : Sail.BitVec.access (sitePC base callIndex + (-22180 : BitVec 21).signExtend 64) 0 = 0#1 := by
     rw [destination]
     exact even
   have link : sequential base callIndex = resume base := by
@@ -51,7 +51,7 @@ theorem branch_to_comparator {mapping : LinuxMapping} {base : Address} {s : Mach
     rw [link]
     exact read_put _ _ _
   have effect := executeCall (prepare base callIndex s) (sitePC base callIndex) (resume base)
-    (-22164) stagedPC nextLink aligned compressed
+    (-22180) stagedPC nextLink aligned compressed
   rw [destination] at effect
   have next : (put (put (prepare base callIndex s) .nextPC (compareAt base)) .x1
       (resume base)).regs.get? .nextPC = some (compareAt base) :=

@@ -16,7 +16,7 @@ CALLS = {'call', 'callq', 'bl', 'jal'}
 BRANCH = re.compile(r'^(callq?|jal|j[a-z.]*|bl|b[a-z.]*|cbn?z|tbn?z) (?:[^, ]+, )*(0x[0-9a-f]+)(?:\s|$)')
 LAYOUT = {
     'x86_64': {
-        'callee': (0x90, -31952),
+        'callee': (0x90, -31968),
         'frame': (10, '4881ece8000000'),
         'setup': '4c89ff 488db320060000 488d9318060000 488d4c2420',
         'callers': (
@@ -26,7 +26,7 @@ LAYOUT = {
         'absent': (3, 'je', 0x22e),
     },
     'arm64': {
-        'callee': (0x7c, -30896),
+        'callee': (0x7c, -30928),
         'frame': (0, 'a9ae7bfd'),
         'setup': 'aa1b03e0 91188261 91186262 910183e3',
         'callers': (
@@ -36,7 +36,7 @@ LAYOUT = {
         'absent': (2, 'cbz', 0x1b8),
     },
     'riscv64': {
-        'callee': (0x64, -22064),
+        'callee': (0x64, -22080),
         'frame': (0, '7169'),
         'setup': '8566 62048593 61848613 1894',
         'callers': (

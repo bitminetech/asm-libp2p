@@ -64,8 +64,8 @@ theorem call_links (base : Address) :
     (∀ i, resume base ≠ ByteEquality.ARM64.pcAt (ByteComparison.ARM64.callee (compareAt base)) i) ∧
     (∀ i, ByteComparison.ARM64.continuation (compareAt base) ≠
       ByteEquality.ARM64.pcAt (ByteComparison.ARM64.callee (compareAt base)) i) := by
-  have a : resume base = compareAt base + 31024#64 := by
-    change base + 128#64 = base - 30896#64 + 31024#64
+  have a : resume base = compareAt base + 31056#64 := by
+    change base + 128#64 = base - 30928#64 + 31056#64
     rw [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl
   have b : compareAt base = ByteComparison.ARM64.callee (compareAt base) + 144#64 :=
     (BitVec.sub_add_cancel _ _).symm
@@ -73,12 +73,12 @@ theorem call_links (base : Address) :
   · intro i
     rw [a]
     have h : i.val < 23 := i.isLt
-    exact unequal_offsets _ 31024 (4*i.val) (by omega) (by decide) (by omega)
+    exact unequal_offsets _ 31056 (4*i.val) (by omega) (by decide) (by omega)
   · intro i
     rw [a]
     conv => lhs; rw [b, BitVec.add_assoc]
     have h : i.val < 36 := i.isLt
-    exact unequal_offsets _ 31168 (4*i.val) (by omega) (by decide) (by omega)
+    exact unequal_offsets _ 31200 (4*i.val) (by omega) (by decide) (by omega)
   · intro i
     change compareAt base + 84#64 ≠ _
     conv => lhs; rw [b, BitVec.add_assoc]

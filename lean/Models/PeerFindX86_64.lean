@@ -4,7 +4,7 @@ import Models.PeerFind
 namespace Libp2p.PeerFind.X86_64
 open X86
 
-def compareAt (base : Val) : Val := base - 31952
+def compareAt (base : Val) : Val := base - 31968
 
 def resume (base : Val) : Val := base + 149
 
@@ -41,7 +41,7 @@ def sites : List (List UInt8 × Instr) :=
    ([0x48, 0x89, 0xfe], ⟨.mov .q (.reg .rsi) (.reg .rdi), 3⟩),
    ([0x48, 0x8d, 0x7c, 0x24, 0x20], ⟨.lea .q .rdi {base := some .rsp, disp := 32}, 5⟩),
    ([0x48, 0x8d, 0x4c, 0x24, 0x50], ⟨.lea .q .rcx {base := some .rsp, disp := 80}, 5⟩),
-   ([0xe8, 0x9b, 0x82, 0xff, 0xff], ⟨.call (.rel (-32101)), 5⟩),
+   ([0xe8, 0x8b, 0x82, 0xff, 0xff], ⟨.call (.rel (-32117)), 5⟩),
    ([0x48, 0x8b, 0x44, 0x24, 0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 80}), 5⟩),
    ([0x48, 0x85, 0xc0], ⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩),
    ([0x74, 0x08], ⟨.jcc .e 8, 2⟩),
@@ -103,7 +103,7 @@ theorem fetch_site (base : Val) (s : Cpu) (i : Fin 53)
   rw [byteOffset, if_pos member, loaded]
   simpa only [getElem!_pos, ii] using Option.some.inj decoded
 
-theorem call_target (base : Val) : resume base + (-32101#64) = compareAt base := by
+theorem call_target (base : Val) : resume base + (-32117#64) = compareAt base := by
   unfold resume compareAt
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl

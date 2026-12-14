@@ -13,7 +13,7 @@ open Handle.RISCV64 (Encoding Site Machine)
 private abbrev r : BitVec 5 → regidx := .Regidx
 private abbrev c : BitVec 3 → cregidx := .Cregidx
 
-def compareAt (base : Address) : Address := base - 22064
+def compareAt (base : Address) : Address := base - 22080
 
 def resume (base : Address) : Address := base + 104
 
@@ -58,7 +58,7 @@ def sites : List Site :=
    ⟨94, .compressed 0x85aa, .C_MV (r 11, r 10), .RTYPE (r 10, r 0, r 11, .ADD)⟩,
    ⟨96, .compressed 0x1888, .C_ADDI4SPN (c 2, 28), .ITYPE (112, r 2, r 10, .ADDI)⟩,
    ⟨98, .compressed 0x1114, .C_ADDI4SPN (c 5, 40), .ITYPE (160, r 2, r 13, .ADDI)⟩,
-   ⟨100, .base 0x96dfa0ef, .JAL (-22164, r 1), .JAL (-22164, r 1)⟩,
+   ⟨100, .base 0x95dfa0ef, .JAL (-22180, r 1), .JAL (-22180, r 1)⟩,
    ⟨104, .compressed 0x750a, .C_LDSP (20, r 10), .LOAD (160, r 2, r 10, false, 8)⟩,
    ⟨106, .compressed 0xc501, .C_BEQZ (4, c 2), .BTYPE (8, r 0, r 10, .BEQ)⟩,
    ⟨108, .base 0x41698533, .RTYPE (r 22, r 19, r 10, .SUB), .RTYPE (r 22, r 19, r 10, .SUB)⟩,
@@ -101,8 +101,8 @@ def sequential (base : Address) (i : Fin 66) : Address :=
   sitePC base i + BitVec.ofNat 64 (siteAt i).encoding.width
 
 set_option maxRecDepth 3000 in
-theorem call_target (base : Address) : sitePC base ⟨40, by decide⟩ + (-22164#64) = compareAt base := by
-  change base + 100#64 + (-22164#64) = base - 22064#64
+theorem call_target (base : Address) : sitePC base ⟨40, by decide⟩ + (-22180#64) = compareAt base := by
+  change base + 100#64 + (-22180#64) = base - 22080#64
   rw [BitVec.add_assoc, BitVec.sub_eq_add_neg]
   rfl
 

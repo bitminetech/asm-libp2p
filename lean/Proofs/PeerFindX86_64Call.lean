@@ -24,14 +24,14 @@ theorem branch_to_comparator {base : Val} {s : Cpu}
     Run base [⟨base + 144, 5, none, some (s.regs.rsp - 8, 8)⟩] s (compareEntry base s) := by
   let index : Fin offsets.length := ⟨32, by decide⟩
   have atIndex : s.rip = base + BitVec.ofNat 64 offsets[index.val]! := pc
-  have instruction : instructions[index.val]! = (⟨.call (.rel (-32101)), 5⟩ : Instr) := rfl
+  have instruction : instructions[index.val]! = (⟨.call (.rel (-32117)), 5⟩ : Instr) := rfl
   have next : s.rip + 5#64 = resume base := by
     rw [pc, BitVec.add_assoc]
     rfl
   have effect : step instructions[index.val]! s = compareEntry base s := by
     rw [instruction]
     simp [step, Cpu.stopped, live, Op.lockIllegal, compareEntry, next]
-    have target : resume base + 18446744073709519515#64 = compareAt base := call_target base
+    have target : resume base + 18446744073709519499#64 = compareAt base := call_target base
     rw [target, canonicalTarget]
     rfl
   have actual := Run.wrapper index atIndex live (fetch_site base s index image atIndex)
