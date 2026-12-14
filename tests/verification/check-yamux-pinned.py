@@ -197,6 +197,11 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         if name == "Decay":
             proof_paths.append("lean/Proofs/RISCV64FFlags.lean")
             semantic.append("lean/Models/RISCV64FFlags.lean")
+        if name == "ShellMove":
+            # The disjoint append has its own provider set and semantic pin.
+            proof_paths.append(":(exclude,glob)lean/Proofs/ShellMoveAny*.lean")
+            semantic.extend((":(exclude,glob)lean/Models/ShellMoveAny*.lean",
+                             ":(exclude,glob)lean/Requirements/ShellMoveAny*.lean"))
         if name == "SeenArgs":
             proof_paths.append(":(exclude,glob)lean/Proofs/SeenArgsKeep*.lean")
             semantic.extend((":(exclude,glob)lean/Models/SeenArgsKeep*.lean",
