@@ -913,6 +913,8 @@ LOCAL_FUNCTION libp2p_event
 10:
     cmp     x9, #11
     b.ne    11f
+    mov     x1, x0
+    mov     x0, x27
     bl      libp2p_on_stream_close
     b       99f
 11:

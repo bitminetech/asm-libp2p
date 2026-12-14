@@ -895,6 +895,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 10: li      t1, 11
     bne     a1, t1, 11f
+    mv      a1, a0
+    mv      a0, s9
     call    libp2p_on_stream_close
     j       99f
 11: li      t1, 12

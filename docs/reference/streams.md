@@ -1068,38 +1068,67 @@ libp2p_on_stream_write(event)
 
 ## Function `libp2p_on_stream_close`
 
-Closes the application side of a stream.
+Requests a graceful close of the application side of a reported stream.
 
 ### Signature
 
 ```
-libp2p_on_stream_close(event)
+libp2p_on_stream_close(state, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`StreamCloseEvent`](#type-streamcloseevent) |
+| `state` | input/output | Initialized node state with a stream table |
+| `event` | input | [StreamCloseEvent](#type-streamcloseevent) with a handle at byte 16 |
+
+### Returns
+
+- Status 0, including for an absent or stale handle.
+
+### Caller must
+
+- Provide separate, eight-byte aligned buffers with nonwrapping extents. Keep the first 24 event bytes readable and stable. Hold exclusive access to the state and separate both buffers from code and return storage.
+- Establish the [stream table invariant](../../lean/Reference/Stream.lean). The aligned offset at byte 1312 is at least 2008. The count at byte 1320 is between 1 and 1,048,576 inclusive. Each 368-byte slot fits in the state.
 
 ### Function does
 
-- Marks the stream to send FIN (yamux) or Close (mplex) after its queue.
+- Checks the index, generation, live flag, application kind and `SF_REPORTED` bit. If they match, sets `SF_FIN` in the stream flags. Repeating the request has the same effect.
+- Leaves the state unchanged on any failed check.
 
 ### Function never
 
-- Makes an OS call.
+- Discards queued data, calls another function or performs I/O.
+
+### Effects
+
+- Only the selected flags word at slot offset 24 may be written. The drain path sends FIN for yamux or Close for mplex after the queue empties.
+- Buffer addresses, table geometry, handle, slot header, kind and reported bit are public. The other flags and queued bytes do not affect the branch or address trace.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- At most 24 instructions on ARM64, 21 on x86-64 and 27 on RISC-V.
+- The return address uses eight stack bytes on x86-64. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_stream_close`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- L0 local symbol `libp2p_on_stream_close` uses the Section 6 core ABI. Argument order is `state`, `event`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/OnStreamClose.lean) uses [application visibility](../../lean/Reference/AppStream.lean), the [pinned close requirement](https://github.com/bitminetech/asm-libp2p/blob/51047ff35d69f79b3256f9a56871abcb94d7f781/docs/reference/streams.md#function-libp2p_on_stream_close) and the [state layout](https://github.com/bitminetech/asm-libp2p/blob/51047ff35d69f79b3256f9a56871abcb94d7f781/include/state.inc).
+
+### Proofs
+
+- `equal` covers the state update, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/on-stream-close.md).
+- The [reference cases](../../verification/on-stream-close/ReferenceVectors.lean) and [direct vectors](../../verification/on-stream-close/vectors.c) check 10,757 cases including stale, absent, hidden and already closing streams.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnStreamClose.ARM64.equal`](../../lean/Proofs/OnStreamCloseARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamCloseARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnStreamClose.X86_64.equal`](../../lean/Proofs/OnStreamCloseX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamCloseX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnStreamClose.RISCV64.equal`](../../lean/Proofs/OnStreamCloseRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamCloseRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_stream_reset`
 
