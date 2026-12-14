@@ -698,3 +698,9 @@ END_FUNCTION libp2p_pb_size
 
 EMIT_PEER_BIND
 .purgem EMIT_PEER_BIND
+
+/* Place helpers after the verified relative calls in GossipSub and QUIC. */
+EMIT_PEND_FREE
+.purgem EMIT_PEND_FREE
+EMIT_SCORE_ALL
+.purgem EMIT_SCORE_ALL

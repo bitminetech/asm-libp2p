@@ -861,6 +861,7 @@ LOCAL_FUNCTION libp2p_pend
 END_FUNCTION libp2p_pend
 
 /* libp2p_pend_free(pending): frees its data block (when it still owns one) and the slot. */
+.macro EMIT_PEND_FREE
 LOCAL_FUNCTION libp2p_pend_free
     ENTER   0
     mv      s1, a0
@@ -870,6 +871,9 @@ LOCAL_FUNCTION libp2p_pend_free
     sw      zero, PD_STATE(s1)
     LEAVE   0
 END_FUNCTION libp2p_pend_free
+.endm
+.p2align 4
+.space 48
 
 /* libp2p_pend_status(pending, status): MESSAGE_STATUS for the application. */
 LOCAL_FUNCTION libp2p_pend_status

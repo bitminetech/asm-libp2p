@@ -182,6 +182,10 @@ LOCAL_FUNCTION libp2p_ip_count
     ret
 END_FUNCTION libp2p_ip_count
 
+/* Retain the reviewed QEvDrop displacement to Copy. */
+.p2align 4
+.space 32
+
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. */
 LOCAL_FUNCTION libp2p_score_all
     ENTER   0
