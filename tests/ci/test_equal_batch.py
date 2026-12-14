@@ -74,6 +74,22 @@ class Evidence(unittest.TestCase):
         (self.runner.parent / "calls.txt").write_text("libp2p_event_room libp2p_slot\n")
         self.assertFalse(BATCH["checked_targets"](*args))
 
+    def test_noise_requirement_boundary(self):
+        checker = runpy.run_path(str(BATCH["ROOT"] / "verification/noise-out/check.py"))
+        compare = checker["requirement_bytes"]
+        marker = b"\n## Results\n\n<!-- CI generates the tick table for each function here. -->\n"
+        cells = "| ARM64 | ✅ | ✅ | ✅ | ✅ |".encode()
+        prefix = b"requirements\n" + cells + marker + b"### example\n"
+        original = compare(prefix + cells)
+        self.assertEqual(original, compare(prefix + b"| ARM64 |  |  |  |  |"))
+        self.assertNotEqual(original, compare(prefix.replace(cells, b"") + cells))
+        self.assertNotEqual(original, compare(prefix + cells.replace(b"ARM64", b"RISC-V")))
+        self.assertNotEqual(original, compare(prefix + cells + b" changed"))
+        self.assertNotEqual(original, compare(prefix.replace(b"example", b"other") + cells))
+        for document in (cells, prefix + marker + cells):
+            with self.assertRaises(SystemExit):
+                compare(document)
+
     def test_overlay_order(self):
         for i in range(BATCH["BATCHES"]):
             names = [item.name for item in BATCH["batch_checks"](i)]
