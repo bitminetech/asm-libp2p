@@ -512,6 +512,11 @@ REGISTRATIONS = (
          "verification/promise-drop-peer/check.py", "verification/promise-drop-peer/check-linked.py"), (),
     ),
     (
+        "ShellMove", "e188e6e7167699ac1bfa4427ce7c0f08f9595069", "76700b2e2993ba7720bc198cbd8c252cc0ee4f45", None,
+        ("verification/shell-move/ExportImage.lean", "verification/shell-move/ReferenceVectors.lean",
+         "verification/shell-move/check.py", "verification/shell-move/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -676,6 +681,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "TopicAt": "tests/verify/topic_at_linked_image.py",
         "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
     }
+    has_shell_move = (repo / "lean/Reference/ShellMove.lean").is_file()
+    shell_move_tools = "76700b2e2993ba7720bc198cbd8c252cc0ee4f45"
+    shell_move_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -718,7 +729,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_promise_drop_peer and leaf in promise_drop_peer_changes:
+        if has_shell_move and leaf in shell_move_changes:
+            relocated = shell_move_changes[leaf]
+            unchanged(repo, shell_move_tools, revision, [relocated])
+        elif has_promise_drop_peer and leaf in promise_drop_peer_changes:
             relocated = promise_drop_peer_changes[leaf]
             unchanged(repo, promise_drop_peer_tools, revision, [relocated])
         elif has_gossip_in_ready and leaf in gossip_in_ready_changes:
@@ -1356,7 +1370,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_promise_drop_peer:
+            if has_shell_move:
+                guard_pin = shell_move_tools
+            elif has_promise_drop_peer:
                 guard_pin = promise_drop_peer_tools
             elif has_gossip_in_ready:
                 guard_pin = gossip_in_ready_tools
