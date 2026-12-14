@@ -1499,6 +1499,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = "e7e0f73d40098611993ebee8543d95f3c0f8b6fb"
             if has_on_sent:
                 pin = "5eda446d54d69737a58b9534da4af7697397b12a"
+            if has_ms_put:
+                pin = "c54b814f95764dd1f38716258f5d67ae29ab8c61"
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
