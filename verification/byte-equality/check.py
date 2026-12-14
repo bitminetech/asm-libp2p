@@ -186,6 +186,7 @@ def validate(args):
         ("ShellEvent", "78dd824758c03814aaf23c3ec19a83290b867b21", "5d453b7537bccde0e6fe4c0290b019c4983092a6"),
         ("ShellConnEvent", "79d75d0b0dcd7d28fc3f3cd37ad99261679473ff", "fb60cfb169d672f809713dc29dc7d130d181a4bd"),
         ("ActionReserve", "d5f3c9774165099eb3d5f04ccc0061234174c166", "f90baf1aa787ca72d936d3cb58e5f2760c12f1ba"),
+        ("StreamFailed", "66d2c0f8a4a99ef285f8041ad337fc41befea8c7", "b4f990a69e530dee81506fab9ad754190329f03f"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
