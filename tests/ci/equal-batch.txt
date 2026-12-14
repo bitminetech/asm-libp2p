@@ -90,3 +90,4 @@ shell-layout ShellLayout verification/shell-layout/check-linked.py loop - -
 ip-count IpCount verification/ip-count/check-linked.py vectors-runner verification/ip-count/vectors.sh verification/ip-count/vectors.c
 idx-add IdxAdd verification/idx-add/check-linked.py vectors-runner verification/idx-add/vectors.sh verification/idx-add/vectors.c
 shell-event ShellEvent verification/shell-event/check-linked.py loop - -
+shell-conn-event ShellConnEvent verification/shell-conn-event/check-linked.py loop - -

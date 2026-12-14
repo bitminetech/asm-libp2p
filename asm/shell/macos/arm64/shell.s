@@ -621,24 +621,44 @@ LOCAL_FUNCTION libp2p_shell_room
     ret
 END_FUNCTION libp2p_shell_room
 
-/* libp2p_shell_conn_event(events, kind, handle, value): an event with a connection handle and a value (error or count). */
+/* libp2p_shell_conn_event(events, request) -> status. Request holds kind, connection handle and value. */
 LOCAL_FUNCTION libp2p_shell_conn_event
-    SENTER  16
-    mov     x19, x2
-    mov     x20, x3
-    ldr     x21, [x0, #LIBP2P_BL_OFFSET]
-    ldr     x9, [x0, #LIBP2P_BL_COUNT]
-    add     x21, x21, x9
-    add     x21, x0, x21
-    mov     x9, #LIBP2P_EV_CONN_SIZE
-    stp     x9, x1, [sp, #96]
-    add     x1, sp, #96
-    bl      libp2p_shell_event
-    cbnz    x0, 9f
-    str     x19, [x21, #LIBP2P_EV_CONN]
-    str     x20, [x21, #LIBP2P_EV_ERROR]
-9:  SLEAVE  16
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #LIBP2P_BL_SIZE]
+    ldr     x3, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    mov     x5, #LIBP2P_EV_CONN_SIZE
+    ldr     x6, [x1]
+    add     x3, x3, x4
+    sub     x2, x2, x3
+    cmp     x2, x5
+    b.lo    8f
+    ldr     x2, [x1, #8]
+    ldr     x1, [x1, #16]
+    add     x3, x0, x3
+    add     x4, x4, x5
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    str     x5, [x3, #LIBP2P_EV_SIZE]
+    str     x6, [x3, #LIBP2P_EV_KIND]
+    str     x2, [x3, #LIBP2P_EV_CONN]
+    str     x1, [x3, #LIBP2P_EV_ERROR]
+    mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_shell_conn_event
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_conn_event_probe
+    .set _libp2p_shell_conn_event_probe, libp2p_shell_conn_event
+.endif
+
+/* The callers reuse their private local area after its previous contents are dead. */
+.macro EMIT_CONN_EVENT
+    stp     x1, x2, [sp, #96]
+    str     x3, [sp, #112]
+    add     x1, sp, #96
+    bl      libp2p_shell_conn_event
+.endm
 
 /* ---------------------------------------------------------------- Sockets */
 
@@ -647,7 +667,7 @@ END_FUNCTION libp2p_shell_conn_event
  * connection and gives CLOSED with the error.
  */
 LOCAL_FUNCTION libp2p_shell_drop
-    SENTER  0
+    SENTER  32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -661,8 +681,8 @@ LOCAL_FUNCTION libp2p_shell_drop
     mov     x1, #LIBP2P_EVENT_CLOSED
     ldr     x2, [x19, #LIBP2P_SE_HANDLE]
     mov     x3, x21
-    bl      libp2p_shell_conn_event
-    SLEAVE  0
+    EMIT_CONN_EVENT
+    SLEAVE  32
 END_FUNCTION libp2p_shell_drop
 
 /*
@@ -702,7 +722,7 @@ LOCAL_FUNCTION libp2p_shell_flush
     mov     x1, #LIBP2P_EVENT_SENT
     ldr     x2, [x19, #LIBP2P_SE_HANDLE]
     mov     x3, x21
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     b       9f
 8:  neg     x2, x0
     cbz     x21, 81f
@@ -711,7 +731,7 @@ LOCAL_FUNCTION libp2p_shell_flush
     mov     x1, #LIBP2P_EVENT_SENT
     ldr     x2, [x19, #LIBP2P_SE_HANDLE]
     mov     x3, x21
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     mov     x2, x23
 81: mov     x0, x19
     mov     x1, x20
@@ -1013,7 +1033,7 @@ FUNCTION libp2p_shell_perform
     mov     x1, #LIBP2P_EVENT_CONNECTED
     ldr     x2, [x23, #LIBP2P_SE_HANDLE]
     mov     x3, #0
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     b       80f
 13: mov     x9, #1
     str     x9, [x23, #LIBP2P_SE_STATE]
@@ -1029,7 +1049,7 @@ FUNCTION libp2p_shell_perform
     mov     x0, x20
     mov     x1, #LIBP2P_EVENT_DIAL_FAILED
     ldr     x2, [x21, #LIBP2P_ACT_CONN]
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     b       80f
 
     /* ADOPT and REFUSE: the accepted socket of the token. */
@@ -1143,7 +1163,7 @@ FUNCTION libp2p_shell_perform
     mov     x1, #LIBP2P_EVENT_CLOSED
     ldr     x2, [x21, #LIBP2P_ACT_CONN]
     mov     x3, #0
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     b       80f
 
     /* SEND_DATAGRAM: sendto on the UDP socket of its ID; a datagram the OS does not take is lost, as UDP allows. */
@@ -1326,7 +1346,7 @@ FUNCTION libp2p_shell_wait
     mov     x1, #LIBP2P_EVENT_CONNECTED
     ldr     x2, [x24, #LIBP2P_SE_HANDLE]
     mov     x3, #0
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     b       89f
 80: mov     x27, x0
     ldr     x0, [x24, #LIBP2P_SE_SOCKET]
@@ -1338,7 +1358,7 @@ FUNCTION libp2p_shell_wait
     mov     x1, #LIBP2P_EVENT_DIAL_FAILED
     ldr     x2, [x24, #LIBP2P_SE_HANDLE]
     mov     x3, x27
-    bl      libp2p_shell_conn_event
+    EMIT_CONN_EVENT
     b       89f
 81: tst     x26, #OS_POLLOUT
     b.eq    82f

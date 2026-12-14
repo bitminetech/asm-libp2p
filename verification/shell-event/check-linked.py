@@ -12,20 +12,12 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 shared = runpy.run_path(str(root / "tests/runner/check_yamux_linked_images.py"))
 call_target = runpy.run_path(str(root / "verification/mplex-header/check-linked.py"))["call_target"]
-# Check both internal calls, their stack requests and the status consumer.
+# The fixed-size connection writer is now an independent leaf. The remaining
+# reservation caller is shell_accept. Check its request and status handling.
 SETUP = {
-    "arm64": (
-        ("d2800409 a90607e9 910183e1", "b5000060"),
-        ("d2800709 d280002a a90f2be9 9103c3e1", "b50000e0"),
-    ),
-    "riscv64": (
-        ("02000293 f896 fcae 188c", "e509"),
-        ("03800293 e216 4285 e616 020c", "e911"),
-    ),
-    "x86_64": (
-        ("48c744243020000000 4889742438 488d742430", "4885c0"),
-        ("48c78424d000000038000000 48c78424d800000001000000 488db424d0000000", "4885c0"),
-    ),
+    "arm64": (("d2800709 d280002a a90f2be9 9103c3e1", "b50000e0"),),
+    "riscv64": (("03800293 e216 4285 e616 020c", "e911"),),
+    "x86_64": (("48c78424d000000038000000 48c78424d800000001000000 488db424d0000000", "4885c0"),),
 }
 
 
