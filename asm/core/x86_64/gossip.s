@@ -888,15 +888,17 @@ LOCAL_FUNCTION libp2p_pend
 END_FUNCTION libp2p_pend
 
 /* libp2p_pend_free(pending): frees its data block (when it still owns one) and the slot. */
+.macro EMIT_PEND_FREE
 LOCAL_FUNCTION libp2p_pend_free
     ENTER   0
     mov     %rdi, %rbx
     mov     PD_DATA(%rbx), %rdi
     call    libp2p_heap_free
-    movq    $0, PD_DATA(%rbx)
-    movl    $0, PD_STATE(%rbx)
+    movq    $(0), PD_DATA(%rbx)
+    movl    $(0), PD_STATE(%rbx)
     LEAVE   0
 END_FUNCTION libp2p_pend_free
+.endm
 
 /* libp2p_pend_status(pending, status): MESSAGE_STATUS for the application. */
 LOCAL_FUNCTION libp2p_pend_status

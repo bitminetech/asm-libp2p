@@ -200,6 +200,7 @@ LOCAL_FUNCTION libp2p_ip_count
 END_FUNCTION libp2p_ip_count
 
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. rbx peer, rbp left. */
+.macro EMIT_SCORE_ALL
 LOCAL_FUNCTION libp2p_score_all
     ENTER   0
     TABLE   %rbx, ST_PEER_OFF
@@ -216,6 +217,9 @@ LOCAL_FUNCTION libp2p_score_all
     jmp     1b
 9:  LEAVE   0
 END_FUNCTION libp2p_score_all
+.endm
+.p2align 4
+.space 64
 
 /* The four scoring sites pass this aligned u64 input by address. */
 .p2align 3
