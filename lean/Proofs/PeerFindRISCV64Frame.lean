@@ -1,3 +1,4 @@
+import Models.PeerFindRISCV64Contract
 import Proofs.PeerFindRISCV64Control
 import Proofs.PeerFindRISCV64Load
 import Proofs.PeerFindRISCV64Store
@@ -12,22 +13,6 @@ open Copy.RISCV64 (Event DataAccess)
 open ByteComparison.RISCV64 (Backed)
 open Copy.RISCV64 (Peer applyPeers)
 open VarintLength.RISCV64 (patchWord patchByte)
-
-/-- Temporaries used by the lookup and the two linked callees. The saved
-registers are restored separately at the return boundary. -/
-def localRegister (r : Register) : Bool :=
-  ByteComparison.RISCV64.localRegister r ||
-    match r with
-    | .x8 | .x9 | .x13 | .x18 | .x19 | .x20 | .x21 | .x22 | .x23 | .x24 | .x25 | .x26 | .x27 => true
-    | _ => false
-
-structure Stable (p : Placement) (s t : Machine) : Prop where
-  registers : ∀ r, localRegister r = false → t.regs.get? r = s.regs.get? r
-  ram : RAMFrame p.ordinary s t
-  tags : t.tags = s.tags
-  effects : t.sailOutput = s.sailOutput
-  cycles : t.cycleCount = s.cycleCount
-  choices : t.choiceState = s.choiceState
 
 theorem Stable.refl (p : Placement) (s : Machine) : Stable p s s :=
   ⟨fun _ _ => rfl, RAMFrame.refl _ _, rfl, rfl, rfl, rfl⟩
@@ -57,10 +42,6 @@ theorem Stable.stage {p : Placement} {s t : Machine} (h : Stable p s t) (base : 
     Stable p s (prepare base i t) :=
   h.trans (Stable.putLocal _ _ .nextPC rfl _)
 
-structure Frame (p : Placement) (writes : List Region) (s t : Machine) : Prop where
-  stable : Stable p s t
-  outside : ∀ a, ¬Backed p writes a → t.mem[a.toNat]? = s.mem[a.toNat]?
-
 theorem Frame.trans {p : Placement} {writes : List Region} {s t u : Machine}
     (a : Frame p writes s t) (b : Frame p writes t u) : Frame p writes s u :=
   ⟨a.stable.trans b.stable, fun addr h => (b.outside addr h).trans (a.outside addr h)⟩
@@ -86,7 +67,6 @@ theorem Frame.view_outside {p : Placement} {writes : List Region} {s t : Machine
     exact apart r member b inside eq
   change (t.mem[(p.physical a).toNat]?).getD 0 = (s.mem[(p.physical a).toNat]?).getD 0
   rw [frame.outside _ outside]
-
 
 variable {p : Placement} {ws : List Region} {s t : Machine}
 

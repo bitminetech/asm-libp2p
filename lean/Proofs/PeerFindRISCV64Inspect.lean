@@ -13,17 +13,6 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
-
-structure Record (l : Layout) (initial : Machine) (sp cursor query : Address) (e : Entry) : Prop where
-  tag : Field l initial (cursor + 4) 4 e.occupancy
-  occupied : e.occupancy ≠ 0#32 →
-    Field l initial (cursor + 16) 8 (idLength e.id) ∧
-    Identifier l initial (cursor + 24) e.id ∧ CompareGrant l initial sp (cursor + 24) query
-
-def Records (l : Layout) (initial : Machine) (sp cursor query : Address) : List Entry → Prop
-  | [] => True
-  | e :: es => Record l initial sp cursor query e ∧ Records l initial sp (cursor + 184) query es
-
 structure Live (l : Layout) (initial : Machine) (sp node query out cursor count : Address)
     (id : PeerID) (s : Machine) : Prop where
   ptr : G.x2.get s = some sp

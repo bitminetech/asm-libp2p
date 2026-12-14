@@ -15,14 +15,6 @@ variable {l : Layout} {initial s : Machine} {i j : Index}
 
 open Copy.RISCV64 (UserRAM)
 
-structure ReadGrant (l : Layout) (initial : Machine) (a : Address) (n : Nat) : Prop where
-  within : ∃ r ∈ l.reads, Span r a n
-  load : ∀ t, Stable l.p initial t → ReadAt (l.p.view t) t a (l.p.physical a) n (.Load .Data)
-  mode : ∀ t, Stable l.p initial t → UserRAM t
-  unmasked : ∀ t, Stable l.p initial t → (transform_effective_address (.Virtaddr a) (.Load .Data)).run t =
-    .ok (.Virtaddr a) t
-  aligned : a.toNat % n = 0
-
 theorem ReadGrant.ready {a : Address} {n : Nat} (h : ReadGrant l initial a n)
     (st : Stable l.p initial s) (idx : Index) :
     Readable (l.p.view s) (prepare l.base idx s) a n := by

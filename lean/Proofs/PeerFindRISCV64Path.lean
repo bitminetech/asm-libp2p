@@ -10,31 +10,6 @@ open Copy.RISCV64 (Event DataAccess)
 
 open Copy.RISCV64 (Peer applyPeers applyPeers_regs applyPeers_append)
 
-inductive Observed (p : Placement) (base : Address) : List Event → Machine → Machine → Prop where
-  | done (s : Machine) : Observed p base [] s s
-  | step {i : Index} {tail : List Event} {s t u : Machine}
-      (one : fetchedStep base i s t) (rest : Observed p base tail t u) :
-      Observed p base (observation base i s :: tail) s u
-  | comparator {job left right out : Address} {events tail : List Event} {s t u : Machine}
-      (cmp : ByteComparison.RISCV64.Observed p (compareAt base) job left right out
-        (resume base) events s t) (rest : Observed p base tail t u) :
-      Observed p base (events ++ tail) s u
-
-inductive Scheduled (p : Placement) (base : Address) :
-    List (List Peer) → List Event → Machine → Machine → Prop where
-  | done (s : Machine) (group : List Peer) : Scheduled p base [group] [] s (applyPeers s group)
-  | step {i : Index} {is : List (List Peer)} {event : Event} {events : List Event}
-      {s t u : Machine} {group : List Peer}
-      (fetched : fetchedStep base i (applyPeers s group) t)
-      (observed : observation base i (applyPeers s group) = event)
-      (rest : Scheduled p base is events t u) :
-      Scheduled p base (group :: is) (event :: events) s u
-  | comparator {events tail : List Event} {s t u : Machine} {groups remain : List (List Peer)}
-      (cmp : ByteComparison.RISCV64.Scheduled p (compareAt base) (resume base)
-        (groups ++ [[]]) events s t)
-      (rest : Scheduled p base remain tail t u) :
-      Scheduled p base (groups ++ remain) (events ++ tail) s u
-
 def Covers (outer inner : List Region) : Prop :=
   ∀ r ∈ inner, ∀ a, r.Contains a → ∃ q ∈ outer, q.Contains a
 

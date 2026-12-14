@@ -15,35 +15,9 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine}
 
-def slot (sp : Address) (k : Nat) := sp + BitVec.ofNat 64 (8 * k)
-def wordAt (l : Layout) (s : Machine) (a : Address) : Address := mappedBytes (l.p.view s) a 8
-
-def savedReg : Nat → G
-  | 0 => .x1
-  | 1 => .x8
-  | 2 => .x9
-  | 3 => .x18
-  | 4 => .x19
-  | 5 => .x20
-  | 6 => .x21
-  | 7 => .x22
-  | 8 => .x23
-  | 9 => .x24
-  | 10 => .x25
-  | 11 => .x26
-  | 12 => .x27
-  | _ => .x1
-
 def saveIndex (k : Nat) : Index := Fin.ofNat 66 (1 + k)
 def restoreIndex (k : Nat) : Index := Fin.ofNat 66 (51 + k)
 def disp (k : Nat) := BitVec.ofNat 12 (8*k)
-
-/-- The stack frame contains thirteen spill slots and a separate comparator job. -/
-structure Stack (l : Layout) (initial : Machine) (sp : Address) : Prop where
-  read : ∀ k < 21, ReadGrant l initial (slot sp k) 8
-  write : ∀ k < 21, WriteGrant l initial (slot sp k)
-  separate : ∀ i < 21, ∀ j < 21, i ≠ j → ∀ x < 8, ∀ y < 8,
-    l.p.physical (slot sp i + BitVec.ofNat 64 x) ≠ l.p.physical (slot sp j + BitVec.ofNat 64 y)
 
 def Saved (l : Layout) (initial : Machine) (sp : Address) (t : Machine) (n : Nat) : Prop :=
   ∀ k < n, (savedReg k).get initial = some (wordAt l t (slot sp k))

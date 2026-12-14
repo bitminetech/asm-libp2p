@@ -10,15 +10,6 @@ open Copy.RISCV64 (Event DataAccess)
 open Copy.RISCV64 (Peer applyPeers applyPeers_regs)
 open VarintLength.RISCV64 (DecodeProfile patchByte patchWord)
 
-structure Boundary (p : Placement) (initial : Machine) (base : Address)
-    (writes : List Region) : Prop where
-  profile : ∀ t, Stable p initial t → DecodeProfile t
-  fetch : ∀ t, Stable p initial t → ∀ a n, (n = 2 ∨ n = 4) →
-    Span ⟨base, executableExtent⟩ a n →
-    ReadAt (p.view t) t a (p.physical a) n (.InstructionFetch ())
-  separateCode : ∀ r ∈ writes, ∀ a, r.Contains a → ∀ i, i < image.length →
-    p.physical a ≠ p.physical (base + BitVec.ofNat 64 i)
-
 theorem Frame.image_preserved {p : Placement} {s t : Machine} {base : Address}
     {writes : List Region} (boundary : Boundary p s base writes)
     (frame : Frame p writes s t) (loaded : ImageMapped (p.view s) base) :
@@ -32,15 +23,6 @@ theorem siteMember (i : Index) : siteAt i ∈ sites := List.getElem_mem i.isLt
 theorem sitePC_even {base : Address} (even : base.toNat % 2 = 0) (i : Index) :
     Sail.BitVec.access (sitePC base i) 0 = 0#1 :=
   Libp2p.VarintLength.RISCV64.aligned_offset base even _ (site_bounds (siteMember i)).2.1
-
-structure PeerSafe (p : Placement) (base : Address) (regions : List Region) (a : Address) : Prop where
-  ordinary : p.ordinary a
-  wrapperCode : ∀ x, (⟨base, executableExtent⟩ : Region).Contains x → p.physical x ≠ a
-  nested : ByteComparison.RISCV64.PeerSafe p (compareAt base) regions a
-  data : ∀ r ∈ regions, ∀ x, r.Contains x → p.physical x ≠ a
-
-def SafeBatch (p : Placement) (base : Address) (regions : List Region) (peers : List Peer) : Prop :=
-  ∀ peer ∈ peers, PeerSafe p base regions peer.1
 
 structure Context (p : Placement) (base : Address) (initial state : Machine) : Prop where
   stable : Stable p initial state
@@ -121,7 +103,6 @@ structure LocalAt (p : Placement) (base : Address) (regions : List Region) (i : 
   fetched : fetchedStep base i s t
   replay : ∀ peers, SafeBatch p base regions peers →
     fetchedStep base i (applyPeers s peers) (applyPeers t peers)
-
 
 theorem Context.localRegisters {p : Placement} {base : Address} {writes regions : List Region}
     {s t : Machine} {i : Index} (ctx : Context p base s t) (boundary : Boundary p s base writes)

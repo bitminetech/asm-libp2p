@@ -13,14 +13,6 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
-
-structure ABI (l : Layout) (initial t : Machine) (top ra : Address) : Prop where
-  pc : t.regs.get? .PC = some ra
-  link : G.x1.get t = some ra
-  stack : G.x2.get t = some top
-  restored : ∀ k < 13, (savedReg k).get t = (savedReg k).get initial
-  stable : Stable l.p initial t
-
 theorem finish {top ra : Address} (start : At l initial 64 s)
     (pointer : G.x2.get s = some (top - 176)) (link : G.x1.get initial = some ra)
     (even : Sail.BitVec.access ra 0 = 0#1) (status : G.x10.get s = some 0)

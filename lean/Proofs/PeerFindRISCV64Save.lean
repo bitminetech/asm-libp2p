@@ -13,10 +13,6 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
-
-def Initialized (s : Machine) : Prop :=
-  ∀ k < 13, ∃ v, (savedReg k).get s = some v
-
 def spillTrace (base sp : Address) : Nat → List Event
   | 0 => []
   | n+1 => spillTrace base sp n ++ [writing base (saveIndex n) (slot sp n)]

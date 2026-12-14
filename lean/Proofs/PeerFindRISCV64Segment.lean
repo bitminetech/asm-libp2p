@@ -11,25 +11,6 @@ open Copy.RISCV64 (Peer applyPeers applyPeers_regs)
 open ByteComparison.RISCV64 (Within)
 set_option maxRecDepth 6000
 
-structure Layout where
-  p : Placement
-  base : Address
-  reads : List Region
-  writes : List Region
-
-def Layout.protectedData (l : Layout) := l.reads ++ l.writes
-
-def Confined (l : Layout) (events : List Event) : Prop :=
-  ∀ e ∈ events, (Span ⟨l.base, executableExtent⟩ e.1 4 ∨
-    ByteComparison.RISCV64.CodeWithin (compareAt l.base) e.1) ∧
-    ∀ a ∈ e.2, Within l.reads l.writes a
-
-structure Code (l : Layout) (initial : Machine) : Prop where
-  boundary : Boundary l.p initial l.base l.writes
-  image : ImageMapped (l.p.view initial) l.base
-  valid : (⟨l.base, executableExtent⟩ : Region).Valid
-  even : l.base.toNat % 2 = 0
-
 structure At (l : Layout) (initial : Machine) (i : Index) (s : Machine) : Prop where
   code : Code l initial
   frame : Frame l.p l.writes initial s

@@ -13,24 +13,8 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
-
 open ByteEquality.RISCV64 (snapshot descriptorWord)
 open ByteComparison.RISCV64 (outcome outcomeOf readJob)
-
-def PrivateInput (l : Layout) (a : Address) (n : Nat) : Prop :=
-  ∀ i < n, ∀ r ∈ l.writes, ∀ b, r.Contains b → l.p.physical b ≠ l.p.physical (a + BitVec.ofNat 64 i)
-
-structure Field (l : Layout) (initial : Machine) (a : Address) (n : Nat)
-    (value : BitVec (8*n)) : Prop where
-  grant : ReadGrant l initial a n
-  apart : PrivateInput l a n
-  valueAt : mappedBytes (l.p.view initial) a n = value
-
-structure Identifier (l : Layout) (initial : Machine) (a : Address) (id : PeerID) : Prop where
-  aligned : a.toNat % 8 = 0
-  valid : a.toNat + 48 ≤ 2^64
-  apart : PrivateInput l a 48
-  valueAt : snapshot l.p initial a 48 = id.bytes
 
 theorem Field.kept {a : Address} {n : Nat} {value : BitVec (8*n)} (h : Field l initial a n value)
     (frame : Frame l.p l.writes initial s) : mappedBytes (l.p.view s) a n = value :=
@@ -44,8 +28,6 @@ theorem Identifier.kept {a : Address} {id : PeerID} (h : Identifier l initial a 
     funext i
     exact congrArg UInt8.ofBitVec (frame.view_outside _ (h.apart i.val i.isLt))
   exact congrArg (fun f : Fin 48 → UInt8 => ByteArray.mk (Array.ofFn f)) same
-
-def idLength (x : PeerID) := BitVec.ofNat 64 x.length
 
 theorem idLength_nat (x : PeerID) : (idLength x).toNat = x.length := by
   have fits := x.lengthFits

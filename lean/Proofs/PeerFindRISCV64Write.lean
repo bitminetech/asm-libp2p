@@ -15,12 +15,6 @@ variable {l : Layout} {initial s : Machine} {i j : Index}
 
 open VarintLength.RISCV64 (OrdinaryWordWrite patchWord)
 
-structure WriteGrant (l : Layout) (initial : Machine) (a : Address) : Prop where
-  within : ∃ r ∈ l.writes, Span r a 8 ∧ ∀ b, r.Contains b → l.p.ordinary (l.p.physical b)
-  store : ∀ t, Stable l.p initial t → OrdinaryWordWrite t a (l.p.physical a)
-  aligned : a.toNat % 8 = 0
-  contiguous : ∀ n < 8, l.p.physical (a + BitVec.ofNat 64 n) = l.p.physical a + BitVec.ofNat 64 n
-
 theorem At.write (h : At l initial i s) {a : Address} (grant : WriteGrant l initial a)
     (value : Address) (access : dataAt s i = [⟨a,8,true⟩])
     (next : sequential l.base i = sitePC l.base j)
