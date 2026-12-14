@@ -16,7 +16,7 @@ structure Boundary (base : Address) (s : State) (extent table : Nat) (id : PeerI
   stack : StackGrant (frame s) s.mem
   code : CodeGrant base (frame s) s.mem
   imageFit : base.toNat + 196 ≤ 2^64
-  calleesFit : 31040 ≤ base.toNat
+  calleesFit : 30928 + 144 ≤ base.toNat
   returnFit : Region.Valid ⟨s.readReg64 .lr,4⟩
   returnExec : s.mem.canExec (s.readReg64 .lr) 4 = true
   returnAlign : (s.readReg64 .lr).toNat % 4 = 0
