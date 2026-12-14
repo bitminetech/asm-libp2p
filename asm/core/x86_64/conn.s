@@ -78,21 +78,40 @@ END_FUNCTION libp2p_ms_put
 .p2align 4
 .space 336
 
-/* libp2p_ms_put_proto(dst, bytes, n) -> dst after the message of a protocol ID: varint(n + 1), the bytes, a newline. */
+/* libp2p_ms_put_proto(slice, source, encoded) -> status. Slice excludes the final LF.
+ * The fixed output holds a u64 wire length and 136 private byte slots. */
 LOCAL_FUNCTION libp2p_ms_put_proto
-    ENTER   208
-    mov     %rsi, %rbx
-    mov     %rdx, %rbp
-    lea     1(%rbp), %rsi
-    VARINT_PUT 32
-    mov     %rax, %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    COPY_PACKED (40 + 48)
-    movb    $10, (%rax)
-    inc     %rax
-    LEAVE   208
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rcx
+    mov     8(%rdi), %r8
+    add     %r8, %rsi
+    lea     1(%rcx), %r8
+    mov     %r8b, 8(%rdx)
+    mov     %rdx, %r9
+    add     $9, %r9
+    cmp     $128, %r8
+    jb      1f
+    mov     $1, %eax
+    mov     %al, (%r9)
+    add     $1, %r9
+    add     $1, %r8
+1:  add     $1, %r8
+    mov     %r8, (%rdx)
+    mov     $0, %eax
+2:  cmp     %rcx, %rax
+    je      3f
+    movzbq  (%rsi,%rax), %r8
+    mov     %r8b, (%r9,%rax)
+    add     $1, %rax
+    jmp     2b
+3:  movb    $10, (%r9,%rax)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_ms_put_proto
+
+/* Retain the downstream checked call displacements. */
+.p2align 4
+.space 352
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> rax the bytes taken from src, rdx the

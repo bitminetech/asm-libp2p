@@ -97,3 +97,4 @@ pend-status PendStatus verification/pend-status/check-linked.py vectors-runner v
 q-send QSend verification/q-send/check-linked.py vectors-runner verification/q-send/vectors.sh verification/q-send/vectors.c
 on-datagram OnDatagram verification/on-datagram/check-linked.py vectors-runner verification/on-datagram/vectors.sh verification/on-datagram/vectors.c
 ms-put MsPut verification/ms-put/check-linked.py vectors-runner verification/ms-put/vectors.sh verification/ms-put/vectors.c
+ms-put-proto MsProtoPut verification/ms-put-proto/check-linked.py vectors-runner verification/ms-put-proto/vectors.sh verification/ms-put-proto/vectors.c

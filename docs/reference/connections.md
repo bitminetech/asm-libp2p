@@ -142,23 +142,67 @@ libp2p_ms_put(slice, source, encoded) -> status
 
 ## Function `libp2p_ms_put_proto`
 
-Writes the multistream message of a protocol ID.
+Encodes a protocol ID with its multistream length and terminating newline.
 
 ### Signature
 
 ```
-libp2p_ms_put_proto(dst, bytes, n) -> dst after the message
+libp2p_ms_put_proto(slice, source, encoded) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n + 2 or more bytes |
-| `bytes` | input | n bytes, no newline |
-| `n` | input | u64 |
+| `slice` | input | two little-endian u64 words giving byte count `n` and byte offset `off` |
+| `source` | input | byte buffer covering at least `off + n` bytes |
+| `encoded` | output | 144-byte buffer holding a little-endian u64 length and up to 136 frame bytes |
+
+### Returns
+
+- Status 0 on completion.
+
+### Caller must
+
+- Supply eight-byte aligned pointers and nonwrapping extents with `off < 8` and `n ≤ 128`. The caller aligns the source address down and pass its low three bits as the offset.
+- Keep code and inputs stable throughout the call. Give the function exclusive use of the output, disjoint from both inputs, executable code and return storage.
+- Supply the protocol ID without a trailing newline. The maximum length follows `LIBP2P_MAX_PROTOCOL`.
 
 ### Function does
+
+- Prefixes the selected bytes with the EthLib varint encoding of `n + 1` and appends one byte of value 10. Protocol IDs of 127 or 128 bytes need two prefix bytes.
+- Writes the framed size to the first output word and the frame starting at byte 8.
+
+### Function never
+
+- Reads payload data outside the slice, changes unused output bytes, calls a helper or performs I/O.
+
+### Effects
+
+- The caller owns all buffers and publishes only the indicated frame bytes. The count, offset and addresses are public. Payload values affect the result without changing control flow or the sequence of memory addresses.
+
+### Limits
+
+- Stack use is 8 bytes on x86-64 including its return address and zero on ARM64 and RISC-V.
+- At most `6n + 21` instructions on ARM64, `6n + 21` on x86-64 and `7n + 21` on RISC-V.
+
+### ABI
+
+- L0 local symbol `libp2p_ms_put_proto` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+
+### Reference
+
+- [Framing and output layout](../../lean/Reference/MsProtoPut.lean) use [EthLib Varint.encode](../models/varint-put.md) at `1db5572e8a2fe0b0404741f619511cb9f2a496ef` and the multistream wire format in [the connection requirements](https://github.com/bitminetech/asm-libp2p/blob/c87d17468f4b80690521bf3945671a6e83089928/docs/reference/connections.md#function-libp2p_ms_put_proto). The 136-byte frame capacity follows `S_MS_CAP`.
+
+### Proofs
+
+- [`Libp2p.MsProtoPut.ARM64.equal`](../../lean/Proofs/MsProtoPutARM64Equal.lean) establishes the [full ARM64 statement](../../lean/Requirements/MsProtoPutARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.MsProtoPut.X86_64.equal`](../../lean/Proofs/MsProtoPutX86_64Equal.lean) establishes the [full X86_64 statement](../../lean/Requirements/MsProtoPutX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.MsProtoPut.RISCV64.equal`](../../lean/Proofs/MsProtoPutRISCV64Equal.lean) establishes the [full RISCV64 statement](../../lean/Requirements/MsProtoPutRISCV64Equal.lean) for Linux.
+- The [linked check](../../verification/ms-put-proto/check-linked.py) binds the production stream caller, the direct vector entry and the leaf image. Caller preconditions remain obligations of the containing functions. The RISC-V proof assumes the documented Linux user-mode mapping and ordinary RAM grants, including the fetch window at the return.
+- [Reference cases](../../verification/ms-put-proto/ReferenceVectors.lean) and [direct cases](../../verification/ms-put-proto/vectors.c) cover all lengths and offsets with four payload patterns and check preservation of the unused tail.
+
+## Function does
 
 - Writes the varint n + 1, the bytes, then a newline.
 
