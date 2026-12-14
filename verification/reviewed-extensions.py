@@ -768,6 +768,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "GossipInReady": "tests/verify/gossip_in_ready_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Handle": "tests/verify/handle_linked_image.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
         "PeerConns": "tests/verify/peer_conns_linked_image.py",
