@@ -475,6 +475,28 @@ static void check_shell_poll_set(void) {
     puts("FUNCTION libp2p_shell_poll_set PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_move_probe(const uint64_t *job, const void *empty, void *state);
+
+static void check_shell_move(void) {
+    for (size_t used = 0; used <= 64; ++used) {
+        for (size_t sent = 0; sent <= used; ++sent) {
+            uint64_t storage[10], expected[10];
+            unsigned char *bytes = (unsigned char *)storage;
+            uint64_t job[] = {1, 0, used, sent, 0, used - sent};
+            uint64_t saved[6];
+            memcpy(saved, job, sizeof job);
+            for (size_t i = 0; i < sizeof storage; ++i)
+                bytes[i] = (unsigned char)(i * 29 + used * 17 + sent);
+            memcpy(expected, storage, sizeof storage);
+            memcpy(expected + 1, bytes + 8 + sent, used - sent);
+            if (libp2p_shell_move_probe(job, job, storage + 1) != 0 ||
+                memcmp(storage, expected, sizeof storage) || memcmp(saved, job, sizeof job))
+                fail("shell move suffix or frame");
+        }
+    }
+    puts("FUNCTION libp2p_shell_move PASS");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_room_probe(const uint64_t *events, uint64_t *room);
 
 static void check_shell_room(void) {
@@ -643,6 +665,10 @@ int main(int argc, char **argv) {
         check_shell_sockaddr();
         return 0;
     }
+    if (argc == 2 && strcmp(argv[1], "--move-only") == 0) {
+        check_shell_move();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--room-only") == 0) {
         check_shell_room();
         return 0;
@@ -661,10 +687,11 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--room-only|--sockaddr-only|--address-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--room-only|--sockaddr-only|--address-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
+    check_shell_move();
     check_shell_room();
     check_shell_sockaddr();
     check_shell_address();
