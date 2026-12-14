@@ -154,6 +154,9 @@ def linked(item, target, model):
             command.extend(["--sends-vectors-runner", exe(target, "sends-partial-test")])
     if item.name == "byte-comparison":
         command.extend(["--callee-model", model.with_name("callee.json")])
+    if item.name == "ms-is":
+        command.extend(["--compare-model", model.with_name("compare.json"),
+                        "--leaf-model", model.with_name("leaf.json")])
     if item.name == "on-app-score":
         command.extend(["--peer-model", model.with_name("peer.json")])
     return subprocess.check_output([*command, "--model", model], text=True).strip()
@@ -181,6 +184,8 @@ def replay(item, folder, commit, revision):
             flags += ["--export", model]
             if item.name == "byte-comparison":
                 flags += ["--callee-export", folder / "callee.json"]
+            if item.name == "ms-is":
+                flags += ["--compare-export", folder / "compare.json", "--leaf-export", folder / "leaf.json"]
             if item.name == "on-app-score":
                 flags += ["--peer-export", folder / "peer.json"]
         log = folder / (key + ".log")
@@ -255,7 +260,7 @@ def checked_targets(reports, commit, revision, writer):
         # The muxer calls the writer through a local alias.
         graph.setdefault("libp2p_varint_put", set()).add("libp2p_mplex_header")
         # Require both linked callees even when local symbol aliases hide an edge.
-        graph.setdefault("libp2p_compare", set()).add("libp2p_peer_find")
+        graph.setdefault("libp2p_compare", set()).update(("libp2p_peer_find", "libp2p_ms_is"))
         graph.setdefault("libp2p_equal", set()).add("libp2p_compare")
         graph.setdefault("libp2p_peer", set()).add("libp2p_on_app_score")
         graph.setdefault("libp2p_slot", set()).add("libp2p_peer")

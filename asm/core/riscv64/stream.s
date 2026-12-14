@@ -509,8 +509,12 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     call    libp2p_gs_proposal
     addi    a1, sp, FL
     addi    a0, s1, S_MS_STATE
-    li      a2, 15
+    li      t0, 15
+    sd      t0, 128(sp)
+    addi    a2, sp, 128
+    addi    a3, sp, 136
     call    libp2p_ms_is
+    ld      a0, 136(sp)
     j       9f
 1:  ld      t1, S_PROP_INDEX(s1)            # the message is the bytes and a newline
     li      t2, LIBP2P_PROTO_SIZE
@@ -709,8 +713,12 @@ LOCAL_FUNCTION libp2p_stream_ms
     bnez    t0, 2f
     addi    a0, s1, S_MS_STATE
     lla     a1, 430b
-    li      a2, MS_HEADER_LEN
+    li      t0, MS_HEADER_LEN
+    sd      t0, 112(sp)
+    addi    a2, sp, 112
+    addi    a3, sp, 120
     call    libp2p_ms_is
+    ld      a0, 120(sp)
     beqz    a0, 80f
     ori     s2, s2, SF_GOT_HEADER
     sd      s2, S_FLAGS(s1)
@@ -751,8 +759,12 @@ LOCAL_FUNCTION libp2p_stream_ms
     j       99f
 30: addi    a0, s1, S_MS_STATE              # na: the next proposal
     lla     a1, 431b
-    li      a2, 3
+    li      t0, 3
+    sd      t0, 112(sp)
+    addi    a2, sp, 112
+    addi    a3, sp, 120
     call    libp2p_ms_is
+    ld      a0, 120(sp)
     beqz    a0, 80f
     ld      t0, S_PROP_INDEX(s1)
     addi    t0, t0, 1
@@ -769,25 +781,37 @@ LOCAL_FUNCTION libp2p_stream_ms
     j       99f
 40: addi    a0, s1, S_MS_STATE              # a remote stream: a proposal
     lla     a1, 435b
-    li      a2, 15
+    li      t0, 15
+    sd      t0, 112(sp)
+    addi    a2, sp, 112
+    addi    a3, sp, 120
     call    libp2p_ms_is
+    ld      a0, 120(sp)
     lla     s3, 435b
     bnez    a0, 41f
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V12
     beqz    t0, 50f
     addi    a0, s1, S_MS_STATE
-    lla     a1, 437b
-    li      a2, 15
+    lla     a1, .Lgs_proposal_literals+16
+    li      t0, 15
+    sd      t0, 112(sp)
+    addi    a2, sp, 112
+    addi    a3, sp, 120
     call    libp2p_ms_is
-    lla     s3, 437b
+    ld      a0, 120(sp)
+    lla     s3, .Lgs_proposal_literals+16
     bnez    a0, 41f
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V13
     beqz    t0, 50f
     addi    a0, s1, S_MS_STATE
-    lla     a1, .Llibp2p_ms_meshsub_v13
-    li      a2, 15
+    lla     a1, .Lgs_proposal_literals+32
+    li      t0, 15
+    sd      t0, 112(sp)
+    addi    a2, sp, 112
+    addi    a3, sp, 120
     call    libp2p_ms_is
-    lla     s3, .Llibp2p_ms_meshsub_v13
+    ld      a0, 120(sp)
+    lla     s3, .Lgs_proposal_literals+32
     beqz    a0, 50f
 41: mv      a0, s1                          # gossipsub: echo the version
     mv      a1, s3
@@ -801,8 +825,12 @@ LOCAL_FUNCTION libp2p_stream_ms
     j       99f
 50: addi    a0, s1, S_MS_STATE              # identify
     lla     a1, 436b
-    li      a2, 15
+    li      t0, 15
+    sd      t0, 112(sp)
+    addi    a2, sp, 112
+    addi    a3, sp, 120
     call    libp2p_ms_is
+    ld      a0, 120(sp)
     beqz    a0, 51f
     mv      a0, s1
     lla     a1, 436b

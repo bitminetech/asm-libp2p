@@ -195,40 +195,48 @@ libp2p_ms_take(ms, cap, src, n) -> taken, result
 
 ## Function `libp2p_ms_is`
 
-Tells whether the message held is a given string.
+Compares the payload held in a negotiation record with a byte string.
 
 ### Signature
 
 ```
-libp2p_ms_is(ms, str, n) -> 1 or 0
+libp2p_ms_is(ms, bytes, length, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `ms` | input | negotiation record: state, bytes held, varint length, then `cap` bytes |
-| `str` | input | n bytes, the newline last |
-| `n` | input | u64 |
+| `ms` | input | negotiation record with three little-endian u64 header words followed by at least 136 accessible bytes |
+| `bytes` | input | byte string with the extent given by `length` when that value is at most 128 |
+| `length` | input | pointer to an eight-byte little-endian u64 |
+| `result` | output | pointer to an eight-byte little-endian u64 Boolean |
+
+### Caller must
+
+- Pass eight-byte aligned pointers.
+- Keep the result disjoint from the input buffers and provide private stack space for the call.
 
 ### Function does
 
-- Gives 1 when the message, its newline included, is the n bytes, else 0.
+- Reads the held byte count and the length of the leading wire header at record offsets 8 and 16.
+- Writes 1 if the header ends within the held extent, the held extent is at most 136, and the remaining bytes exactly equal the given string. The comparison includes any newline. Writes 0 otherwise.
+- Returns status 0 after writing the result. A requested length above 128 takes the false path before either payload is accessed.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies an input or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack including callees is at most 88 bytes on x86-64, including the entry return address, and at most 80 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ms_is`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 1 or 0, not a status.
-- Argument order: `ms`, `str`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `ms`, `bytes`, `length`, `result`.
 
 ## Function `libp2p_conn_new`
 

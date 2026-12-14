@@ -506,8 +506,11 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     call    libp2p_gs_proposal
     lea     40(%rsp), %rsi
     lea     S_MS_STATE(%rbx), %rdi
-    mov     $15, %edx
+    movq    $15, 56(%rsp)
+    lea     56(%rsp), %rdx
+    lea     64(%rsp), %rcx
     call    libp2p_ms_is
+    mov     64(%rsp), %rax
     jmp     9f
 1:  imul    $LIBP2P_PROTO_SIZE, S_PROP_INDEX(%rbx), %rcx    /* the message is the bytes and a newline */
     add     %rcx, %rax
@@ -711,8 +714,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     jnz     2f
     lea     S_MS_STATE(%rbx), %rdi
     lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
+    movq    $MS_HEADER_LEN, 48(%rsp)
+    lea     48(%rsp), %rdx
+    lea     56(%rsp), %rcx
     call    libp2p_ms_is
+    mov     56(%rsp), %rax
     test    %rax, %rax
     jz      80f
     or      $SF_GOT_HEADER, %rbp
@@ -756,8 +762,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     jmp     99f
 30: lea     S_MS_STATE(%rbx), %rdi          /* na: the next proposal */
     lea     431b(%rip), %rsi
-    mov     $3, %edx
+    movq    $3, 48(%rsp)
+    lea     48(%rsp), %rdx
+    lea     56(%rsp), %rcx
     call    libp2p_ms_is
+    mov     56(%rsp), %rax
     test    %rax, %rax
     jz      80f
     mov     S_PROP_INDEX(%rbx), %rax
@@ -775,27 +784,36 @@ LOCAL_FUNCTION libp2p_stream_ms
     jmp     99f
 40: lea     S_MS_STATE(%rbx), %rdi          /* a remote stream: a proposal */
     lea     435b(%rip), %rsi
-    mov     $15, %edx
+    movq    $15, 48(%rsp)
+    lea     48(%rsp), %rdx
+    lea     56(%rsp), %rcx
     call    libp2p_ms_is
+    mov     56(%rsp), %rax
     lea     435b(%rip), %r12
     test    %rax, %rax
     jnz     41f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
     je      50f
     lea     S_MS_STATE(%rbx), %rdi
-    lea     .Llibp2p_ms_meshsub_v12(%rip), %rsi
-    mov     $15, %edx
+    lea     .Lgs_proposal_literals+16(%rip), %rsi
+    movq    $15, 48(%rsp)
+    lea     48(%rsp), %rdx
+    lea     56(%rsp), %rcx
     call    libp2p_ms_is
-    lea     .Llibp2p_ms_meshsub_v12(%rip), %r12
+    mov     56(%rsp), %rax
+    lea     .Lgs_proposal_literals+16(%rip), %r12
     test    %rax, %rax
     jnz     41f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      50f
     lea     S_MS_STATE(%rbx), %rdi
-    lea     .Llibp2p_ms_meshsub_v13(%rip), %rsi
-    mov     $15, %edx
+    lea     .Lgs_proposal_literals+32(%rip), %rsi
+    movq    $15, 48(%rsp)
+    lea     48(%rsp), %rdx
+    lea     56(%rsp), %rcx
     call    libp2p_ms_is
-    lea     .Llibp2p_ms_meshsub_v13(%rip), %r12
+    mov     56(%rsp), %rax
+    lea     .Lgs_proposal_literals+32(%rip), %r12
     test    %rax, %rax
     jz      50f
 41: mov     %rbx, %rdi                      /* gossipsub: echo the version */
@@ -809,8 +827,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     jmp     99f
 50: lea     S_MS_STATE(%rbx), %rdi          /* identify */
     lea     436b(%rip), %rsi
-    mov     $15, %edx
+    movq    $15, 48(%rsp)
+    lea     48(%rsp), %rdx
+    lea     56(%rsp), %rcx
     call    libp2p_ms_is
+    mov     56(%rsp), %rax
     test    %rax, %rax
     jz      51f
     mov     %rbx, %rdi

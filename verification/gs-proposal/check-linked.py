@@ -38,16 +38,17 @@ EPILOGUES = {
 SITES = {
     "x86_64": (48, (56, 88), 40,
                ("4889fb", "488b8320010000", "4885c0"),
-               ("752c", "7530"), "498dbf08020000 488db330010000 488d542428",
-               ("488d742428 4889df ba0f000000", "488d742428 488dbb80000000 ba0f000000")),
+               ("752c", "7543"), "498dbf08020000 488db330010000 488d542428",
+               ("488d742428 4889df ba0f000000", "488d742428 488dbb80000000 48c74424380f000000 488d542438 488d4c2440")),
     "arm64": (52, (112, 144), 96,
-              ("aa0003f3", "f9409269"), ("b5000149", "b5000149"),
+              ("aa0003f3", "f9409269"), ("b5000149", "b50001c9"),
               "91082360 9104c261 910183e2",
-              ("910183e1 aa1303e0 d28001e2", "910183e1 91020260 d28001e2")),
+              ("910183e1 aa1303e0 d28001e2", "910183e1 91020260 d28001e9 f9003be9 9101c3e2 9101e3e3")),
     "riscv64": (48, (128, 160), 112,
-                ("84aa", "1204b283"), ("00029f63", "02029063"),
-                "208c8513 13048593 1890", ("188c 8526 463d", "188c 08048513 463d")),
+                ("84aa", "1204b283"), ("00029f63", "02029463"),
+                "208c8513 13048593 1890", ("188c 8526 463d", "188c 08048513 42bd e116 0110 0134")),
 }
+MS_IS_RESULT = {"x86_64": "488b442440", "arm64": "f9403fe0", "riscv64": "652a"}
 EDGE = re.compile(r"^(?:callq?|bl|jal|jmpq?|b|j) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)")
 
 
@@ -110,6 +111,8 @@ def check_image(args, runner, isa, image, table, vector=False):
         if [row[1] for row in listing[edge + 1:consume_end]] != consumes[j].split():
             raise ValueError(f"{runner}: caller {CALLERS[j]} uses a different output slot or extent")
         check_call(listing[consume_end], isa, linked_address(args, runner, CONSUMERS[j], vector=vector))
+        if j == 1 and listing[consume_end + 1][1] != MS_IS_RESULT[isa]:
+            raise ValueError(f"{runner}: caller did not load the aligned comparison result")
         restore = EPILOGUES[isa][j].split()
         ret = next(i for i in range(consume_end, len(listing)) if listing[i][2] in {"ret", "retq"})
         if [row[1] for row in listing[ret + 1 - len(restore):ret + 1]] != restore:
