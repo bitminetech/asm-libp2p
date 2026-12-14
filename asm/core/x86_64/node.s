@@ -868,23 +868,24 @@ LOCAL_FUNCTION libp2p_event
     cmp     $1, %rax
     jne     1f
     call    libp2p_on_accepted
-    jmp     99f
+    jmp     90f
 1:  cmp     $2, %rax
     jne     2f
     call    libp2p_on_connected
-    jmp     99f
+    jmp     90f
 2:  cmp     $3, %rax
     jne     3f
     call    libp2p_on_dial_failed
-    jmp     99f
+    jmp     90f
 3:  cmp     $4, %rax
     jne     4f
     call    libp2p_on_received
-    jmp     99f
+    jmp     90f
 4:  cmp     $5, %rax
     jne     5f
     call    libp2p_on_sent
-    jmp     99f
+    /* Share a nearby exit so the first four arms use short jumps. */
+90: jmp     99f
 5:  cmp     $6, %rax
     jne     6f
     call    libp2p_on_closed

@@ -24,7 +24,7 @@ DISPATCH = {
 PROLOGUE = {
     "arm64": "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400409",
     "x86_64": "4883ec08 488b4708",
-    "riscv64": "7159 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 00853283",
+    "riscv64": "7159 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 650c",
 }
 EPILOGUE = {
     "arm64": "a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c67bfd d65f03c0",
@@ -69,6 +69,8 @@ def checked_dispatch(args, isa, listing, entry):
     if (arm[0][1] != cmp or [row[1] for row in arm[2:4]] != setup.split() or
             arm[6][1] != {"arm64": "f1004d3f", "x86_64": "4883f813", "riscv64": "434d"}[isa]):
         raise ValueError(f"{args.target}: dispatch kind or argument setup differs")
+    if isa == "riscv64" and arm[1][1] != "00659863":
+        raise ValueError(f"{args.target}: APP_SCORE must compare the loaded kind in a1 with t1")
     condition = {"arm64": "b.ne", "x86_64": "jne", "riscv64": "bne"}[isa]
     targets = re.findall(r"0x[0-9a-f]+", arm[1][2])
     if not arm[1][2].startswith(condition + " ") or not targets or int(targets[0], 16) != arm[6][0]:
