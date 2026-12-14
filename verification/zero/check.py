@@ -151,6 +151,7 @@ LATER_REVIEWED = (
     ("PendStatus", "a78448ce634fb904f15402c51f9d0ab781eab94d", "a045b414ce558f65e2d377a2cdd61be0701f7422"),
     ("QSend", "3d594b7e8957d9eb3dcb4d333a4c6f74e7c3df2a", "e645d9ab5943c3b5a3778fb3e0f39e459046e0be"),
     ("OnDatagram", "b27e7fde2d828b0efc9ad8b7786fcc2727a57310", "8bdbff0647a498ec393c8622b74ee45016ec0dc9"),
+    ("MsPut", "9f31434531b7693caca1e537d83e24447eb2aaf0", "2132ee3dcb34b513dc36bf49c79afdd67f78ab25"),
     ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
     ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
     ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
@@ -291,7 +292,7 @@ def later_extensions(repo, revision, submission):
             audit = {"PeerOther": "peer_other_provider_exclusions",
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
-        elif name in ("OnDatagram", "QSend", "PendStatus", "StreamFailed", "ActionReserve", "ShellConnEvent", "ShellEvent", "IdxAdd", "IpCount", "ShellLayout", "ShellMoveAny", "ShellMove", "PromiseDropPeer", "GossipInReady", "FanoutClearTopic", "QEvDrop", "OutDrop", "OnSent", "AppStream", "KeepOutbound", "QAcked", "MsIs", "OnAppScore", "MuxRst", "PeerFind", "EventRoom", "NoiseOut", "GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
+        elif name in ("MsPut", "OnDatagram", "QSend", "PendStatus", "StreamFailed", "ActionReserve", "ShellConnEvent", "ShellEvent", "IdxAdd", "IpCount", "ShellLayout", "ShellMoveAny", "ShellMove", "PromiseDropPeer", "GossipInReady", "FanoutClearTopic", "QEvDrop", "OutDrop", "OnSent", "AppStream", "KeepOutbound", "QAcked", "MsIs", "OnAppScore", "MuxRst", "PeerFind", "EventRoom", "NoiseOut", "GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
                       "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial", "BehaviourPenalty", "Decay", "StreamAppend"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"
