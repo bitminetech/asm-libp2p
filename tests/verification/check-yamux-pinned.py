@@ -105,6 +105,7 @@ def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
         ("EventRoom", "30fea87ddde8ab4a42421340a0616db4b95d07c9", "7afe87ce7178f5be5143e50f5da02c3e3d8c4248"),
         ("NoiseOut", "6d2c59f9afe5c008ac02fa74c25ac9c7d509067c", "f4aa78e4e2a1cc97d8359b89420a6536caa08de1"),
