@@ -238,6 +238,14 @@ libp2p_ms_is(ms, bytes, length, result) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `ms`, `bytes`, `length`, `result`.
 
+### Reference
+
+- [Negotiation comparison](../../lean/Reference/MsIs.lean) uses the [pinned EthLib byte reader](../models/ms-is.md).
+
+### Proofs
+
+- The [ARM64](../../lean/Requirements/MsIsARM64Equal.lean), [x86-64](../../lean/Requirements/MsIsX86_64Equal.lean) and [RISC-V](../../lean/Requirements/MsIsRISCV64Equal.lean) statements cover the result, ABI, memory, termination, interleavings, public traces, disclosure, timing and effects through both comparator calls.
+
 ## Function `libp2p_conn_new`
 
 Takes a connection slot with its receive buffer.
@@ -1735,6 +1743,8 @@ A dial the application asked for failed.
 
 
 ## Test vectors
+
+- The [negotiation vectors](https://github.com/bitminetech/asm-libp2p/blob/376b8c8542f7d50c0e70d426f38744ed1b751ae5/verification/ms-is/vectors.c) derive expected results from the record bounds and a bytewise comparison. The [Lean suite](https://github.com/bitminetech/asm-libp2p/blob/376b8c8542f7d50c0e70d426f38744ed1b751ae5/verification/ms-is/ReferenceVectors.lean) checks the reference on the same 10,582 cases, including malformed extents, every accepted length and each possible mismatch position.
 
 - Scenarios of [tests/runner/runner.c](../../tests/runner/runner.c): yamux, mplex, fallback, mplex_first, no_muxer, peer_id, timeout, garbage, errors, simultaneous, limits, secondary.
 - transport-interop of libp2p/test-plans ([tests/interop/](../../tests/interop/)): both directions with 16 implementations.
