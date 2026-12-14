@@ -595,6 +595,45 @@ static void check_shell_event(void) {
     puts("FUNCTION libp2p_shell_event PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_conn_event_probe(uint64_t *events, const uint64_t *request);
+
+static void check_shell_conn_event(void) {
+    static const uint64_t kinds[] = {2, 3, 5, 6};
+    static const uint64_t rooms[] = {0, 1, 7, 8, 15, 16, 24, 31, 32, 33, 127};
+    uint64_t storage[48], expected[48];
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) {
+        for (uint64_t offset = 24; offset <= 64; offset += 8) {
+            for (uint64_t count = 0; count <= 128; count += 32) {
+                for (size_t j = 0; j < sizeof rooms / sizeof rooms[0]; ++j) {
+                    uint64_t handle = UINT64_MAX - (offset * 3 + count + j);
+                    uint64_t value = j % 2 ? 0 : UINT64_MAX - count;
+                    uint64_t request[] = {kinds[i], handle, value};
+                    for (size_t k = 0; k < 48; ++k)
+                        storage[k] = UINT64_C(0x99cedabe01234567) ^ (k * 31 + i);
+                    storage[1] = offset + count + rooms[j];
+                    storage[2] = offset;
+                    storage[3] = count;
+                    memcpy(expected, storage, sizeof expected);
+                    int fits = rooms[j] >= 32;
+                    if (fits) {
+                        uint64_t *record = expected + 1 + (offset + count) / 8;
+                        record[0] = 32;
+                        record[1] = kinds[i];
+                        record[2] = handle;
+                        record[3] = value;
+                        expected[3] += 32;
+                    }
+                    uint64_t status = libp2p_shell_conn_event_probe(storage + 1, request);
+                    if (status != (fits ? 0 : 1) || request[0] != kinds[i] || request[1] != handle ||
+                        request[2] != value || memcmp(storage, expected, sizeof storage))
+                        fail("shell connection event encoding or rollback");
+                }
+            }
+        }
+    }
+    puts("FUNCTION libp2p_shell_conn_event PASS");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_room_probe(const uint64_t *events, uint64_t *room);
 
 static void check_shell_room(void) {
@@ -775,6 +814,10 @@ int main(int argc, char **argv) {
         check_shell_layout();
         return 0;
     }
+    if (argc == 2 && strcmp(argv[1], "--conn-event-only") == 0) {
+        check_shell_conn_event();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--event-only") == 0) {
         check_shell_event();
         return 0;
@@ -797,7 +840,7 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--layout-only|--event-only|--room-only|--sockaddr-only|--address-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--layout-only|--event-only|--conn-event-only|--room-only|--sockaddr-only|--address-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
@@ -805,6 +848,7 @@ int main(int argc, char **argv) {
     check_shell_move_any();
     check_shell_layout();
     check_shell_event();
+    check_shell_conn_event();
     check_shell_room();
     check_shell_sockaddr();
     check_shell_address();

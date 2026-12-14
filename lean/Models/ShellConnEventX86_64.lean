@@ -1,0 +1,74 @@
+import X86.Semantics
+import Reference.ShellConnEvent
+
+namespace Libp2p.ShellConnEvent.X86_64
+
+open X86
+
+
+def sites : List (List UInt8 × Instr) :=
+  [([0x48,0x8b,0x07], ⟨.mov .q (.reg .rax) (.mem {base := some .rdi}), 3⟩),
+   ([0x4c,0x8b,0x47,0x08], ⟨.mov .q (.reg .r8) (.mem {base := some .rdi, disp := 8}), 4⟩),
+   ([0x48,0x8b,0x57,0x10], ⟨.mov .q (.reg .rdx) (.mem {base := some .rdi, disp := 16}), 4⟩),
+   ([0xb9,0x20,0x00,0x00,0x00], ⟨.mov .d (.reg .rcx) (.imm 32), 5⟩),
+   ([0x4c,0x8b,0x0e], ⟨.mov .q (.reg .r9) (.mem {base := some .rsi}), 3⟩),
+   ([0x49,0x01,0xd0], ⟨.bin .add .q (.reg .r8) (.reg .rdx), 3⟩),
+   ([0x4c,0x29,0xc0], ⟨.bin .sub .q (.reg .rax) (.reg .r8), 3⟩),
+   ([0x48,0x39,0xc8], ⟨.bin .cmp .q (.reg .rax) (.reg .rcx), 3⟩),
+   ([0x72,0x24], ⟨.jcc .b 36, 2⟩),
+   ([0x48,0x8b,0x46,0x08], ⟨.mov .q (.reg .rax) (.mem {base := some .rsi, disp := 8}), 4⟩),
+   ([0x48,0x8b,0x76,0x10], ⟨.mov .q (.reg .rsi) (.mem {base := some .rsi, disp := 16}), 4⟩),
+   ([0x49,0x01,0xf8], ⟨.bin .add .q (.reg .r8) (.reg .rdi), 3⟩),
+   ([0x48,0x01,0xca], ⟨.bin .add .q (.reg .rdx) (.reg .rcx), 3⟩),
+   ([0x48,0x89,0x57,0x10], ⟨.mov .q (.mem {base := some .rdi, disp := 16}) (.reg .rdx), 4⟩),
+   ([0x49,0x89,0x08], ⟨.mov .q (.mem {base := some .r8}) (.reg .rcx), 3⟩),
+   ([0x4d,0x89,0x48,0x08], ⟨.mov .q (.mem {base := some .r8, disp := 8}) (.reg .r9), 4⟩),
+   ([0x49,0x89,0x40,0x10], ⟨.mov .q (.mem {base := some .r8, disp := 16}) (.reg .rax), 4⟩),
+   ([0x49,0x89,0x70,0x18], ⟨.mov .q (.mem {base := some .r8, disp := 24}) (.reg .rsi), 4⟩),
+   ([0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
+   ([0xc3], ⟨.ret, 1⟩),
+   ([0xb8,0x01,0x00,0x00,0x00], ⟨.mov .d (.reg .rax) (.imm 1), 5⟩),
+   ([0xc3], ⟨.ret, 1⟩)]
+
+def image : List UInt8 := sites.flatMap Prod.fst
+
+def offsets : List Nat := [0, 3, 7, 11, 16, 19, 22, 25, 28, 30, 34, 38, 41, 44, 48, 51, 55, 59, 63, 65, 66, 71]
+def instructions : List Instr := (sites).map Prod.snd
+
+/-- Match only complete encodings in this program's scoped decode table. -/
+def decode (bytes : List UInt8) : Option Instr :=
+  ((sites).find? fun site => bytes.take site.1.length == site.1).map Prod.snd
+
+theorem image_decode :
+    (offsets).map (fun offset => decode ((image).drop offset)) = (instructions).map some := by
+  decide +kernel
+
+def memoryImage (base : Val) (mem : Mem) : List UInt8 :=
+  (List.range (image).length).map fun i => UInt8.ofBitVec (mem.read (base + BitVec.ofNat 64 i))
+
+def ImageLoaded (base : Val) (mem : Mem) : Prop := memoryImage base mem = image
+
+def fetch (base : Val) (s : Cpu) : Option Instr :=
+  let offset := (s.rip - base).toNat
+  if offset ∈ offsets then decode ((memoryImage base s.mem).drop offset) else none
+
+theorem encoded_extents :
+    ((offsets).zip (instructions)).map (fun site => site.1 + site.2.len) =
+      (offsets).drop 1 ++ [(image).length] := by decide +kernel
+
+theorem fetch_site (base : Val) (s : Cpu) (i : Nat) (endImage : i < (offsets).length)
+    (loaded : ImageLoaded base s.mem) (pc : s.rip = base + BitVec.ofNat 64 (offsets)[i]) :
+    fetch base s = some (instructions)[i]! := by
+  have inside : ∀ offset ∈ offsets, offset < 2^64 := by decide +kernel
+  have member : (offsets)[i] ∈ offsets := List.getElem_mem endImage
+  have byteOffset : (s.rip - base).toNat = (offsets)[i] := by
+    rw [pc, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (inside _ member)]
+  have decoded := congrArg (fun is : List (Option Instr) => is[i]?) (image_decode)
+  have fit : i < (instructions).length := endImage
+  simp only [List.getElem?_map, List.getElem?_eq_getElem endImage, List.getElem?_eq_getElem fit,
+    Option.map_some] at decoded
+  unfold fetch
+  rw [byteOffset, if_pos member, loaded]
+  simpa [getElem!_pos, fit] using Option.some.inj decoded
+
+end Libp2p.ShellConnEvent.X86_64

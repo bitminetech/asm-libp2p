@@ -771,37 +771,68 @@ At most thirteen modeled instructions. The leaf uses zero private stack bytes. O
 
 ## Function `libp2p_shell_conn_event`
 
-Adds an event with a connection handle and a value.
+Appends one connection event to a byte list.
 
 ### Signature
 
 ```
-libp2p_shell_conn_event(events, kind, handle, value)
+libp2p_shell_conn_event(events, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `events` | state | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
-| `kind` | input | u64 |
-| `handle` | input | u64: a handle ([`Handle`](node.md#type-handle)) |
-| `value` | input | u64: an error or a count |
+| `events` | state | [ByteList](node.md#type-bytelist) of [Event](node.md#type-event) values |
+| `request` | input | Three little-endian u64 words containing kind, [connection handle](node.md#type-handle) and value |
+
+### Returns
+
+- `OK` when at least 32 bytes remain.
+- `BUFFER_TOO_SMALL` otherwise. All bytes of the list stay unchanged.
+
+### Caller must
+
+- Provide an exclusively owned, eight-byte-aligned list with its actual accessible extent in the size header. Its data offset is at least 24. The offset and used count are multiples of eight and their sum fits in the extent.
+- Supply a separate, readable, eight-byte-aligned 24-byte request. The caller selects CONNECTED, DIAL_FAILED, SENT or CLOSED and supplies the appropriate handle and value. The value is zero, an error or a byte count.
+- Keep the regions live and separate from code and the return path. Reserve space before an irreversible operation that requires delivery. Other workers may write only independently owned memory.
 
 ### Function does
 
-- Adds a CONNECTED, DIAL_FAILED, SENT or CLOSED event; drops it when the list has no room.
+- Checks capacity before the first store. On success, increases the count by 32 and writes the size, kind, handle and value at the old end of the list.
+
+### Function never
+
+- Changes any earlier record, the request or the remaining unused bytes. Reads no payload from the list and retains no pointer.
+
+### Effects
+
+- The caller owns the resulting list and is responsible for delivery. The helper performs no OS operations and acquires no resources.
 
 ### Limits
 
-- Stack of its own: 128 bytes on Linux x86-64, 112 bytes on Linux ARM64, 128 bytes on Linux RISC-V, 128 bytes on macOS x86-64, 112 bytes on macOS ARM64, 128 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included).
+- Uses eight stack bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
+- Executes at most 20 instructions on x86-64 and ARM64 and 19 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_shell_conn_event`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `events`, `kind`, `handle`, `value`.
+- The local L0 symbol `libp2p_shell_conn_event` uses the section 6 core ABI. The pointers are passed in the order `events`, `request`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ShellConnEvent.lean) follows the [pinned connection event requirements](https://github.com/bitminetech/asm-libp2p/blob/79d75d0b0dcd7d28fc3f3cd37ad99261679473ff/docs/reference/shell.md#function-libp2p_shell_conn_event) with a status return and one input record. The [bounds proof](../../lean/Proofs/ShellConnEventReference.lean) covers all five destinations.
+
+### Proofs
+
+- [Libp2p.ShellConnEvent.X86_64.equal](../../lean/Requirements/ShellConnEventX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellConnEvent.ARM64.equal](../../lean/Requirements/ShellConnEventARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellConnEvent.RISCV64.equal](../../lean/Requirements/ShellConnEventRISCV64Equal.lean) covers Linux.
+- The caller establishes the memory and ABI conditions. The loader supplies the checked image and return target. RISC-V requires ordinary user-mode RAM and fetch access to two bytes past the last instruction.
+- The trace depends on public addresses and list dimensions. It is independent of the request contents and prior payload under the scalar fixed-latency timing model.
+
+### Test vectors
+
+- The [Lean vectors](../../verification/shell-conn-event/ReferenceVectors.lean) and [shell probes](../../tests/shell/loop.c) check 1,320 combinations of four event kinds, six offsets, five counts and eleven remaining capacities, with full-width handle and value fields.
 
 ## Function `libp2p_shell_drop`
 
@@ -827,7 +858,7 @@ libp2p_shell_drop(entry, events, error)
 
 ### Limits
 
-- Stack of its own: 112 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 128 bytes on Linux x86-64, 128 bytes on Linux ARM64, 144 bytes on Linux RISC-V, 128 bytes on macOS x86-64, 128 bytes on macOS ARM64, 128 bytes on Windows x86-64, 128 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
