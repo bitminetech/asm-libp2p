@@ -629,7 +629,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_app_stream and leaf in app_stream_changes:
+        if has_ms_is and leaf == "StreamHandle":
+            relocated = "verification/stream-handle/check-linked.py"
+            unchanged(repo, "108b3d531a046d342144ce326017b6451d4fa819", revision, [relocated])
+        elif has_app_stream and leaf in app_stream_changes:
             relocated = app_stream_changes[leaf]
             unchanged(repo, app_stream_tools, revision, [relocated])
         elif has_keep_outbound and leaf in keep_outbound_changes:
