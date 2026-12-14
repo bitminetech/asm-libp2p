@@ -863,36 +863,69 @@ libp2p_shell_move(job, empty, state) -> status
 
 ## Function `libp2p_shell_move_any`
 
-Copies n bytes between regions that do not overlap.
+Appends the bytes of a SEND action to a separate socket send buffer.
 
 ### Signature
 
 ```
-libp2p_shell_move_any(dst, src, n)
+libp2p_shell_move_any(job, source, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n bytes |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `job` | input | Six little-endian u64 words holding 0, count, capacity, 0, occupied length and count |
+| `source` | input | The count bytes of the SEND payload |
+| `state` | state | Send buffer of the declared capacity |
+
+### Returns
+
+- Status zero for a well-formed append job.
+
+### Caller must
+
+- Establish each accessible extent independently and ensure the sum of the occupied length and count fits in the capacity.
+- Supply eight-byte-aligned buffers. Keep the source separate from state even when the count is zero. Separate state from the job, stack and code.
+- Keep the source and job stable. Protect state from concurrent access and restrict other writes to independent storage.
+- Treat addresses, counts and descriptor fields as public. Protect payloads, temporary registers and the resulting buffer. Control invocation timing and any publication of data.
 
 ### Function does
 
-- Copies 8 bytes at a time (on RISC-V only when both are 8-byte aligned), then the rest; `rep movsb` on x86-64.
+- Writes the count source bytes in order starting at the occupied length.
+- Preserves the prefix, remaining room, source and job. The caller updates the recorded buffer length after return.
+
+### Function never
+
+- Retains a buffer, sends bytes on the socket or takes ownership of the action.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+- Uses eight stack bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
+- For a count of n bytes, executes at most 38 + 8n modeled instructions on x86-64, 34 + 6n on ARM64 and 31 + 7n on RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_shell_move_any`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `src`, `n`.
+- Symbol: `libp2p_shell_move_any`, local to the shell object.
+- Convention: section 6 core ABI.
+- Argument order: `job`, `source`, `state`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ShellMoveAny.lean) implements the [pinned shell copy requirement](https://github.com/bitminetech/asm-libp2p/blob/0dc8d24051a241ad2762ac60dcbd0119a397c87c/docs/reference/shell.md#function-libp2p_shell_move_any).
+- The [descriptor proof](../../lean/Proofs/ShellMoveAnyReference.lean) relates the disjoint append to the shared [copy reference](../../lean/Reference/Copy.lean).
+
+### Proofs
+
+- Each `equal` theorem covers the local copy instructions and establishes the exact append, zero status, frame, termination, scheduling and public trace.
+- [Libp2p.ShellMoveAny.X86_64.equal](../../lean/Requirements/ShellMoveAnyX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellMoveAny.ARM64.equal](../../lean/Requirements/ShellMoveAnyARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellMoveAny.RISCV64.equal](../../lean/Requirements/ShellMoveAnyRISCV64Equal.lean) covers Linux.
+
+### Test vectors
+
+- [Lean vectors](../../verification/shell-move-any/ReferenceVectors.lean) and [assembly probes](../../tests/shell/loop.c) check all 2,145 valid pairs of occupied length and payload length in a 64-byte buffer, including unaligned append offsets and exact fits.
 
 ## Function `libp2p_shell_accept`
 

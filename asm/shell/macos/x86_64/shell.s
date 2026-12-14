@@ -734,13 +734,15 @@ END_FUNCTION libp2p_shell_move
     .set _libp2p_shell_move_probe, libp2p_shell_move
 .endif
 
-/* libp2p_shell_move_any(dst, src, n): copies n bytes of regions that do not overlap. A leaf. */
+/* libp2p_shell_move_any(job, source, state) -> status. Append a disjoint SEND payload. */
 LOCAL_FUNCTION libp2p_shell_move_any
     UNWIND_END_PROLOGUE
-    mov     %rdx, %rcx
-    rep movsb
-    ret
+    COPY_BODY
 END_FUNCTION libp2p_shell_move_any
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_move_any_probe
+    .set _libp2p_shell_move_any_probe, libp2p_shell_move_any
+.endif
 
 /*
  * libp2p_shell_listen(context, addr, result) -> status: a listening TCP
@@ -1100,10 +1102,17 @@ FUNCTION libp2p_shell_perform
     mov     $OS_EINVAL, %edx
     call    libp2p_shell_drop
     jmp     80f
-31: lea     LIBP2P_SE_DATA(%r14), %rdi
-    add     LIBP2P_SE_LEN(%r14), %rdi
+31: lea     LOC(%rsp), %rdi                 /* append job for a SEND action */
+    movq    $0, (%rdi)
+    mov     %r15, 8(%rdi)
+    mov     LIBP2P_SH_BUFFER(%rbx), %rax
+    mov     %rax, 16(%rdi)
+    movq    $0, 24(%rdi)
+    mov     LIBP2P_SE_LEN(%r14), %rax
+    mov     %rax, 32(%rdi)
+    mov     %r15, 40(%rdi)
     lea     LIBP2P_ACT_SEND_DATA(%r12), %rsi
-    mov     %r15, %rdx
+    lea     LIBP2P_SE_DATA(%r14), %rdx
     call    libp2p_shell_move_any
     add     %r15, LIBP2P_SE_LEN(%r14)
     mov     %r14, %rdi

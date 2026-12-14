@@ -497,6 +497,33 @@ static void check_shell_move(void) {
     puts("FUNCTION libp2p_shell_move PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_move_any_probe(const uint64_t *job, const void *source, void *state);
+
+static void check_shell_move_any(void) {
+    for (size_t used = 0; used <= 64; ++used) {
+        for (size_t n = 0; n <= 64 - used; ++n) {
+            uint64_t storage[10], expected[10], source[10], saved[10];
+            unsigned char *bytes = (unsigned char *)storage;
+            unsigned char *input = (unsigned char *)source;
+            uint64_t job[] = {0, n, 64, 0, used, n};
+            uint64_t original[6];
+            memcpy(original, job, sizeof job);
+            for (size_t i = 0; i < sizeof storage; ++i) {
+                bytes[i] = (unsigned char)(i * 29 + used * 17 + n);
+                input[i] = (unsigned char)(i * 11 + n * 13 + 3);
+            }
+            memcpy(saved, source, sizeof source);
+            memcpy(expected, storage, sizeof storage);
+            memcpy((unsigned char *)expected + 8 + used, input + 8, n);
+            if (libp2p_shell_move_any_probe(job, source + 1, storage + 1) != 0 ||
+                memcmp(storage, expected, sizeof storage) || memcmp(saved, source, sizeof source) ||
+                memcmp(original, job, sizeof job))
+                fail("shell append or frame");
+        }
+    }
+    puts("FUNCTION libp2p_shell_move_any PASS");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_room_probe(const uint64_t *events, uint64_t *room);
 
 static void check_shell_room(void) {
@@ -669,6 +696,10 @@ int main(int argc, char **argv) {
         check_shell_move();
         return 0;
     }
+    if (argc == 2 && strcmp(argv[1], "--move-any-only") == 0) {
+        check_shell_move_any();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--room-only") == 0) {
         check_shell_room();
         return 0;
@@ -687,11 +718,12 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--room-only|--sockaddr-only|--address-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--room-only|--sockaddr-only|--address-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
     check_shell_move();
+    check_shell_move_any();
     check_shell_room();
     check_shell_sockaddr();
     check_shell_address();
