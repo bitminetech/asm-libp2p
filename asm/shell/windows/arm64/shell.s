@@ -536,26 +536,25 @@ END_FUNCTION libp2p_shell_address
     madd    x7, x2, x4, x6                  /* total */
 .endm
 
-/*
- * libp2p_shell_layout(params, context or 0) -> x0 status, x1 the context
- * size. With a context, writes its fixed fields.
- */
+/* libp2p_shell_layout(params, layout) -> status. Produce the six layout words before borrowing context. */
 LOCAL_FUNCTION libp2p_shell_layout
     UNWIND_END_PROLOGUE
     SHELL_LAYOUT_VALUES
-    cbz     x1, 1f
-    str     x2, [x1, #LIBP2P_SH_CAPACITY]
-    str     x3, [x1, #LIBP2P_SH_BUFFER]
-    str     x4, [x1, #LIBP2P_SH_STRIDE]
-    str     x5, [x1, #LIBP2P_SH_POLL]
-    str     x6, [x1, #LIBP2P_SH_ENTRIES]
-1:  mov     x0, #LIBP2P_OK
-    mov     x1, x7
+    str     x7, [x1]
+    str     x2, [x1, #8]
+    str     x3, [x1, #16]
+    str     x4, [x1, #24]
+    str     x5, [x1, #32]
+    str     x6, [x1, #40]
+    mov     x0, #LIBP2P_OK
     ret
 8:  mov     x0, #LIBP2P_INVALID_CONFIG
-    mov     x1, #0
     ret
 END_FUNCTION libp2p_shell_layout
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_layout_probe
+    .set libp2p_shell_layout_probe, libp2p_shell_layout
+.endif
 
 /* libp2p_shell_size(params, size) -> status: the bytes of a ShellContext for the params. */
 FUNCTION libp2p_shell_size
@@ -573,19 +572,22 @@ END_FUNCTION libp2p_shell_size
  * The size field of the context gives its bytes.
  */
 FUNCTION libp2p_shell_init
-    SENTER  0
-    mov     x19, x0
+    SENTER  48
     mov     x20, x1
-    mov     x1, #0
+    add     x1, sp, #96
     bl      libp2p_shell_layout
     cbnz    x0, 9f
     mov     x0, #LIBP2P_BUFFER_TOO_SMALL
     ldr     x9, [x20, #LIBP2P_SH_SIZE]
-    cmp     x9, x1
+    ldr     x10, [sp, #96]
+    cmp     x9, x10
     b.lo    9f
-    mov     x0, x19
-    mov     x1, x20
-    bl      libp2p_shell_layout
+    ldp     x9, x10, [sp, #104]
+    stp     x9, x10, [x20, #LIBP2P_SH_CAPACITY]
+    ldr     x9, [sp, #120]
+    str     x9, [x20, #LIBP2P_SH_STRIDE]
+    ldp     x9, x10, [sp, #128]
+    stp     x9, x10, [x20, #LIBP2P_SH_POLL]
     mov     x9, #NONE_SOCKET
     str     xzr, [x20, #LIBP2P_SH_LISTENERS]
     add     x10, x20, #LIBP2P_SH_LISTEN
@@ -615,7 +617,7 @@ FUNCTION libp2p_shell_init
     subs    x11, x11, #1
     b.ne    3b
     OS_STARTUP x20                  /* x0 = status */
-9:  SLEAVE  0
+9:  SLEAVE  48
 END_FUNCTION libp2p_shell_init
 
 /* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */

@@ -524,6 +524,39 @@ static void check_shell_move_any(void) {
     puts("FUNCTION libp2p_shell_move_any PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_layout_probe(const libp2p_shell_params *params, uint64_t *output);
+
+static void check_shell_layout(void) {
+    static const uint64_t capacities[] = {0, 1, 2, 65535, 65536, 65537, UINT64_MAX};
+    static const uint64_t buffers[] = {
+        0, 4095, 4096, 4097, 4098, 4099, 4100, 4101, 4102, 4103, 4104,
+        1073741823, 1073741824, 1073741825, UINT64_MAX
+    };
+    for (size_t i = 0; i < sizeof capacities / sizeof capacities[0]; ++i) {
+        for (size_t j = 0; j < sizeof buffers / sizeof buffers[0]; ++j) {
+            uint64_t cap = capacities[i], buffer = buffers[j];
+            libp2p_shell_params params = {cap, buffer};
+            uint64_t data[8], expected[8];
+            for (size_t k = 0; k < 8; ++k)
+                data[k] = expected[k] = UINT64_C(0xa55a5aa55aa5a55a) ^ (k * 271 + j);
+            int valid = cap >= 1 && cap <= 65536 && buffer >= 4096 && buffer <= 1073741824;
+            if (valid) {
+                expected[2] = cap;
+                expected[3] = 8 * ((buffer + 7) / 8);
+                expected[4] = 32 + expected[3];
+                expected[5] = 264;
+                expected[6] = 264 + 16 * (24 + cap);
+                expected[1] = expected[6] + cap * expected[4];
+            }
+            uint64_t status = libp2p_shell_layout_probe(&params, data + 1);
+            if (status != (valid ? LIBP2P_OK : LIBP2P_INVALID_CONFIG) ||
+                params.capacity != cap || params.buffer != buffer || memcmp(data, expected, sizeof data))
+                fail("shell layout output or frame");
+        }
+    }
+    puts("FUNCTION libp2p_shell_layout PASS");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_room_probe(const uint64_t *events, uint64_t *room);
 
 static void check_shell_room(void) {
@@ -700,6 +733,10 @@ int main(int argc, char **argv) {
         check_shell_move_any();
         return 0;
     }
+    if (argc == 2 && strcmp(argv[1], "--layout-only") == 0) {
+        check_shell_layout();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--room-only") == 0) {
         check_shell_room();
         return 0;
@@ -718,12 +755,13 @@ int main(int argc, char **argv) {
     }
     check_shell_size();
     if (argc == 2 && strcmp(argv[1], "--size-only") == 0) return 0;
-    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--room-only|--sockaddr-only|--address-only]");
+    if (argc != 1) fail("usage: loop [--size-only|--entry-only|--poll-events-only|--poll-set-only|--move-only|--move-any-only|--layout-only|--room-only|--sockaddr-only|--address-only]");
     check_shell_entry();
     check_shell_poll_events();
     check_shell_poll_set();
     check_shell_move();
     check_shell_move_any();
+    check_shell_layout();
     check_shell_room();
     check_shell_sockaddr();
     check_shell_address();

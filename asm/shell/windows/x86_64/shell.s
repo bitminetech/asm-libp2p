@@ -573,27 +573,25 @@ END_FUNCTION libp2p_shell_address
     add     %r11, %rax                      /* total */
 .endm
 
-/*
- * libp2p_shell_layout(params, context or 0) -> rax status, rdx the context
- * size. With a context, writes its fixed fields. A leaf.
- */
+/* libp2p_shell_layout(params, layout) -> status. Produce the six layout words before borrowing context. */
 LOCAL_FUNCTION libp2p_shell_layout
     UNWIND_END_PROLOGUE
     SHELL_LAYOUT_VALUES
-    test    %rsi, %rsi
-    jz      1f
-    mov     %rcx, LIBP2P_SH_CAPACITY(%rsi)
-    mov     %r8, LIBP2P_SH_BUFFER(%rsi)
-    mov     %r9, LIBP2P_SH_STRIDE(%rsi)
-    mov     %r10, LIBP2P_SH_POLL(%rsi)
-    mov     %r11, LIBP2P_SH_ENTRIES(%rsi)
-1:  mov     %rax, %rdx
-    mov     $LIBP2P_OK, %eax
+    mov     %rax, (%rsi)
+    mov     %rcx, 8(%rsi)
+    mov     %r8, 16(%rsi)
+    mov     %r9, 24(%rsi)
+    mov     %r10, 32(%rsi)
+    mov     %r11, 40(%rsi)
+    xor     %eax, %eax
     ret
 8:  mov     $LIBP2P_INVALID_CONFIG, %eax
-    xor     %edx, %edx
     ret
 END_FUNCTION libp2p_shell_layout
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_layout_probe
+    .set libp2p_shell_layout_probe, libp2p_shell_layout
+.endif
 
 /* libp2p_shell_size(params, size) -> status: the bytes of a ShellContext for the params. */
 FUNCTION libp2p_shell_size
@@ -611,19 +609,26 @@ END_FUNCTION libp2p_shell_size
  * The size field of the context gives its bytes.
  */
 FUNCTION libp2p_shell_init
-    SENTER  FRAME_SMALL
-    mov     %rdi, %rbx
+    SENTER  (FRAME_SMALL + 48)
     mov     %rsi, %rbp
-    xor     %esi, %esi
+    lea     LOC(%rsp), %rsi
     call    libp2p_shell_layout
     test    %rax, %rax
     jnz     9f
     mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    mov     LOC(%rsp), %rdx
     cmp     %rdx, LIBP2P_SH_SIZE(%rbp)
     jb      9f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    libp2p_shell_layout
+    mov     (LOC + 8)(%rsp), %rdx
+    mov     %rdx, LIBP2P_SH_CAPACITY(%rbp)
+    mov     (LOC + 16)(%rsp), %rdx
+    mov     %rdx, LIBP2P_SH_BUFFER(%rbp)
+    mov     (LOC + 24)(%rsp), %rdx
+    mov     %rdx, LIBP2P_SH_STRIDE(%rbp)
+    mov     (LOC + 32)(%rsp), %rdx
+    mov     %rdx, LIBP2P_SH_POLL(%rbp)
+    mov     (LOC + 40)(%rsp), %rdx
+    mov     %rdx, LIBP2P_SH_ENTRIES(%rbp)
     movq    $0, LIBP2P_SH_LISTENERS(%rbp)
     lea     LIBP2P_SH_LISTEN(%rbp), %rax
     mov     $LIBP2P_SH_MAX_LISTEN, %ecx
@@ -655,7 +660,7 @@ FUNCTION libp2p_shell_init
     dec     %rcx
     jnz     3b
     OS_STARTUP %rbp                         /* rax = status */
-9:  SLEAVE  FRAME_SMALL
+9:  SLEAVE  (FRAME_SMALL + 48)
 END_FUNCTION libp2p_shell_init
 
 /* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */
