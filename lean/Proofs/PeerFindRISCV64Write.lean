@@ -27,10 +27,10 @@ theorem At.write (h : At l initial i s) {a : Address} (grant : WriteGrant l init
     (step : ∀ u, u.regs = s.regs → FetchContext (l.p.view u) u l.base i →
       OrdinaryWordWrite (prepare l.base i u) a (l.p.physical a) →
       fetchedStep l.base i u (storeStep l.base i (l.p.physical a) value u)) :
-    Segment l s (storeStep l.base i (l.p.physical a) value s) 1 ∧
+    Segment l s (storeStep l.base i (l.p.physical a) value s) 1 [writing l.base i a] ∧
       At l initial j (storeStep l.base i (l.p.physical a) value s) := by
   obtain ⟨r,hr,span,ordinary⟩ := grant.within
-  refine ⟨h.single ?_ ?_,h.code,h.frame.store _ _ _ hr span grant.contiguous ordinary,
+  refine ⟨h.single ?_ access ?_,h.code,h.frame.store _ _ _ hr span grant.contiguous ordinary,
     (storeStep_pc _ _).trans (congrArg some next)⟩
   · refine ⟨step s rfl h.fetch (grant.store _ (h.frame.stable.stage _ _)),?_⟩
     intro ps safe
@@ -45,8 +45,7 @@ theorem At.write (h : At l initial i s) {a : Address} (grant : WriteGrant l init
       exact ((safe w hw).data _ protectedRegion _ (span n hn)).symm
     rw [storeStep_peers _ _ _ apart] at executed
     exact executed
-  · rw [access]
-    intro x mem
+  · intro x mem
     obtain rfl := List.mem_singleton.mp mem
     exact ⟨r,hr,span⟩
 
@@ -57,7 +56,7 @@ theorem At.sd (h : At l initial i s) (src : regidx) (off : BitVec 12)
     (shape : (siteAt i).scalar = .STORE (off,src,G.x2.idx,8))
     (sum : sp + off.signExtend 64 = a) (grant : WriteGrant l initial a)
     (next : sequential l.base i = sitePC l.base j) :
-    Segment l s (storeStep l.base i (l.p.physical a) value s) 1 ∧
+    Segment l s (storeStep l.base i (l.p.physical a) value s) 1 [writing l.base i a] ∧
       At l initial j (storeStep l.base i (l.p.physical a) value s) := by
   refine h.write grant value ?_ next fun u same code wr =>
     code.sd src off ((G.x2.same same).trans stack) (known u same) shape sum wr grant.aligned
@@ -68,7 +67,7 @@ theorem At.sd (h : At l initial i s) (src : regidx) (off : BitVec 12)
 theorem At.output (h : At l initial 49 s) {a value : Address}
     (pointer : G.x21.get s = some a) (known : G.x10.get s = some value)
     (grant : WriteGrant l initial a) (next : sequential l.base 49 = sitePC l.base 50) :
-    Segment l s (storeStep l.base 49 (l.p.physical a) value s) 1 ∧
+    Segment l s (storeStep l.base 49 (l.p.physical a) value s) 1 [writing l.base 49 a] ∧
       At l initial 50 (storeStep l.base 49 (l.p.physical a) value s) := by
   refine h.write grant value ?_ next fun _ same code wr =>
     code.output ((G.x21.same same).trans pointer) ((G.x10.same same).trans known) wr grant.aligned

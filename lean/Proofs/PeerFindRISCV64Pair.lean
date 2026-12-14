@@ -48,17 +48,20 @@ theorem At.writeSlot {i j : Index} (h : At l initial i s) (stack : Stack l initi
     (shape : (siteAt i).scalar = .STORE (disp k,src,G.x2.idx,8))
     (offset : (disp k).signExtend 64 = BitVec.ofNat 64 (8*k))
     (next : sequential l.base i = sitePC l.base j) :
-    ∃ t, Segment l s t 1 ∧ At l initial j t ∧ Change l sp s t k value := by
+    ∃ t, Segment l s t 1 [writing l.base i (slot sp k)] ∧ At l initial j t ∧ Change l sp s t k value := by
   obtain ⟨one,after⟩ := h.sd src (disp k) pointer known shape (congrArg (sp + ·) offset)
     (stack.write k hk) next
   exact ⟨_,one,after,fun r => storeStep_get r _ _,(stack.write k hk).readback value i s,
     fun _ hj neq => stack.other hk hj neq i value⟩
 
+def pairTrace (base cursor : Address) : List Event :=
+  [plain base 24, reading base 25 (cursor + 16), plain base 26, plain base 27, plain base 28]
+
 theorem loadPair {cursor query : Address} {x y : PeerID}
     (start : At l initial 24 s) (ptr : G.x19.get s = some cursor)
     (q : G.x9.get s = some query) (ql : G.x18.get s = some (idLength y))
     (leftLen : Field l initial (cursor + 16) 8 (idLength x)) :
-    ∃ t, Segment l s t 5 ∧ At l initial 29 t ∧ Preserved l sp s t ∧
+    ∃ t, Segment l s t 5 (pairTrace l.base cursor) ∧ At l initial 29 t ∧ Preserved l sp s t ∧
       G.x10.get t = some (cursor + 24) ∧ G.x11.get t = some (idLength x) ∧
       G.x12.get t = some query ∧ G.x13.get t = some (idLength y) ∧ G.x5.get t = some 48 := by
   obtain ⟨a,h25⟩ := start.addi .x10 .x19 24 ptr rfl (sequential_eq _ 24 25 rfl)

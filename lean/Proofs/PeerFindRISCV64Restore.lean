@@ -14,10 +14,14 @@ set_option maxRecDepth 6000
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
 
+def restoreTrace (base sp : Address) : Nat → List Event
+  | 0 => []
+  | n+1 => restoreTrace base sp n ++ [reading base (restoreIndex n) (slot sp n)]
+
 theorem restore (stack : Stack l initial sp) (start : At l initial (restoreIndex 0) s)
     (pointer : G.x2.get s = some sp) (saved : Saved l initial sp s 13)
     (n : Nat) (bound : n ≤ 13) :
-    ∃ t, Segment l s t n ∧ At l initial (restoreIndex n) t ∧ l.p.view t = l.p.view s ∧
+    ∃ t, Segment l s t n (restoreTrace l.base sp n) ∧ At l initial (restoreIndex n) t ∧ l.p.view t = l.p.view s ∧
       G.x2.get t = some sp ∧ G.x10.get t = G.x10.get s ∧
       ∀ k < n, (savedReg k).get t = (savedReg k).get initial := by
   induction n with

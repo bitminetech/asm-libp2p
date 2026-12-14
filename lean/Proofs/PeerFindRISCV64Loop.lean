@@ -16,20 +16,36 @@ variable {l : Layout} {initial s : Machine} {sp : Address}
 
 variable {node query out cursor count : Address} {id : PeerID}
 
+def visitTrace (base sp cursor query : Address) (id : PeerID) (e : Entry) : List Event :=
+  let check := [plain base 21, reading base 22 (cursor + 4) 4]
+  if e.occupancy = 0#32 then check ++ [plain base 23]
+  else (check ++ inspectTrace base sp cursor query e.id id) ++ [plain base 42]
+
+def loopTrace (base sp node query : Address) (id : PeerID) (offset : Nat) :
+    List Entry → List Event
+  | [] => [plain base 21, plain base 48]
+  | entry :: rest =>
+    let events := visitTrace base sp (node + BitVec.ofNat 64 offset) query id entry
+    if qualifies id entry then events ++ [plain base 43, plain base 44]
+    else (events ++ [plain base 45, plain base 46, plain base 47]) ++
+      loopTrace base sp node query id (offset + stride) rest
+
 theorem visit {e : Entry} (start : At l initial 21 s)
     (h : Live l initial sp node query out cursor count id s)
     (stack : Stack l initial sp) (input : Identifier l initial query id)
     (nonzero : count ≠ 0) (row : Record l initial sp cursor query e) :
-    ∃ u, Segment l s u 487 ∧ Live l initial sp node query out cursor count id u ∧
+    ∃ u, Segment l s u 487 (visitTrace l.base sp cursor query id e) ∧ Live l initial sp node query out cursor count id u ∧
       At l initial (if qualifies id e then 43 else 45) u := by
   obtain ⟨t,read,p23,live,tag⟩ := inspectTag start h nonzero row
   by_cases free : e.occupancy = 0#32
-  · rw [free] at tag
+  · rw [visitTrace, if_pos free]
+    rw [free] at tag
     obtain ⟨step,endPC⟩ := p23.take .x5 58 tag rfl (target_eq _ 23 45 58#13 rfl)
     have next := live.same (t := go l.base 23 (sitePC l.base 45) t) rfl (fun r _ => go_get r _)
     refine ⟨_,(read.append step).weaken (by decide),next,?_⟩
     simpa [qualifies,free] using endPC
-  · obtain ⟨u,call,p42,after,flag⟩ := inspectID p23 live stack input row tag free
+  · rw [visitTrace, if_neg free]
+    obtain ⟨u,call,p42,after,flag⟩ := inspectID p23 live stack input row tag free
     have used : (e.occupancy != 0#32) = true := by simpa using free
     cases eq : equalID e.id id with
     | false =>
@@ -69,7 +85,7 @@ theorem loop (stack : Stack l initial sp) (input : Identifier l initial query id
       (BitVec.ofNat 64 entries.length) id s)
     (rows : Records l initial sp (node + BitVec.ofNat 64 offset) query entries)
     (limit : entries.length ≤ maxPeerSlots) :
-    ∃ u, Segment l s u (490 * entries.length + 2) ∧
+    ∃ u, Segment l s u (490 * entries.length + 2) (loopTrace l.base sp node query id offset entries) ∧
       Answer l initial sp out (BitVec.ofNat 64 (search id offset entries).1) u := by
   induction entries generalizing offset s with
   | nil =>
@@ -92,7 +108,7 @@ theorem loop (stack : Stack l initial sp) (input : Identifier l initial query id
       have diff : node + BitVec.ofNat 64 offset - node = BitVec.ofNat 64 offset := by
         rw [BitVec.add_comm,BitVec.add_sub_cancel]
       rw [diff] at result
-      simp only [search,hit,ite_true]
+      simp only [loopTrace,search,hit,ite_true]
       exact ⟨u,(inspection.append done).weaken (by rw [List.length_cons]; omega),
         now.answer ret result mem regs⟩
     | false =>
@@ -108,7 +124,7 @@ theorem loop (stack : Stack l initial sp) (input : Identifier l initial query id
       rw [cursorNext,countNext] at carry
       rw [cursorNext] at rest
       obtain ⟨v,path,done⟩ := ih (offset + stride) next carry rest (by simp only [List.length_cons] at limit; omega)
-      simp only [search,hit,Bool.false_eq_true,ite_false]
+      simp only [loopTrace,search,hit,Bool.false_eq_true,ite_false]
       exact ⟨v,((inspection.append step).append path).weaken (by rw [List.length_cons]; omega),done⟩
 
 #print axioms loop

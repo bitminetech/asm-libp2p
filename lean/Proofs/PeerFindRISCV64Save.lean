@@ -17,11 +17,15 @@ variable {l : Layout} {initial s : Machine} {sp : Address}
 def Initialized (s : Machine) : Prop :=
   ∀ k < 13, ∃ v, (savedReg k).get s = some v
 
+def spillTrace (base sp : Address) : Nat → List Event
+  | 0 => []
+  | n+1 => spillTrace base sp n ++ [writing base (saveIndex n) (slot sp n)]
+
 theorem spill (stack : Stack l initial sp) (allocated : At l initial (saveIndex 0) s)
     (pointer : G.x2.get s = some sp) (present : Initialized initial)
     (kept : ∀ k < 13, (savedReg k).get s = (savedReg k).get initial)
     (n : Nat) (bound : n ≤ 13) :
-    ∃ t, Segment l s t n ∧ At l initial (saveIndex n) t ∧ Saved l initial sp t n ∧
+    ∃ t, Segment l s t n (spillTrace l.base sp n) ∧ At l initial (saveIndex n) t ∧ Saved l initial sp t n ∧
       ∀ r : G, r.get t = r.get s := by
   induction n with
   | zero => exact ⟨s,.refl _ _,allocated,by simp [Saved],fun _ => rfl⟩
@@ -46,7 +50,7 @@ theorem spill (stack : Stack l initial sp) (allocated : At l initial (saveIndex 
 theorem allocate {top : Address} (entry : At l initial 0 initial)
     (pointer : G.x2.get initial = some top) (present : Initialized initial)
     (stack : Stack l initial (top - 176)) :
-    ∃ t, Segment l initial t 14 ∧ At l initial 14 t ∧
+    ∃ t, Segment l initial t 14 (plain l.base 0 :: spillTrace l.base (top - 176) 13) ∧ At l initial 14 t ∧
       Saved l initial (top - 176) t 13 ∧ G.x2.get t = some (top - 176) ∧
       ∀ r : G, r ≠ .x2 → r.get t = r.get initial := by
   obtain ⟨one,allocated⟩ := entry.addi .x2 .x2 (-176) pointer rfl (sequential_eq _ 0 1 rfl)

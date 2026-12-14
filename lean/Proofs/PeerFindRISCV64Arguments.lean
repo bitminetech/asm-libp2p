@@ -23,7 +23,7 @@ theorem compareEntry_get (base : Address) (r : G) (h : r ≠ .x1) :
 
 theorem enterCall (h : At l initial callIndex s)
     (even : Sail.BitVec.access (compareAt l.base) 0 = 0#1) :
-    Segment l s (compareEntry l.base s) 1 := by
+    Segment l s (compareEntry l.base s) 1 [plain l.base callIndex] := by
   refine h.scalar rfl (compareEntry l.base) ?_ ?_
   · intro t ps
     simp only [compareEntry,prepare,Copy.RISCV64.put_peers]
@@ -40,11 +40,14 @@ structure Prepared (l : Layout) (sp left right : Address) (x y : PeerID) (t : Ma
   out : G.x13.get t = some (slot sp 20)
   data : JobReady l t sp x y
 
+def argumentTrace (base : Address) : List Event :=
+  [plain base 37, plain base 38, plain base 39, plain base callIndex]
+
 theorem passArguments {left right : Address} {x y : PeerID}
     (start : At l initial 37 s) (ptr : G.x2.get s = some sp)
     (a : G.x10.get s = some left) (b : G.x12.get s = some right)
     (h : JobReady l s sp x y) (even : Sail.BitVec.access (compareAt l.base) 0 = 0#1) :
-    ∃ t, Segment l s t 4 ∧ Frame l.p l.writes initial t ∧ Prepared l sp left right x y t ∧
+    ∃ t, Segment l s t 4 (argumentTrace l.base) ∧ Frame l.p l.writes initial t ∧ Prepared l sp left right x y t ∧
       (∀ r : G, r ≠ .x1 → Working r = false → r.get t = r.get s) ∧
       l.p.view t = l.p.view s := by
   obtain ⟨p37,h38⟩ := start.move .x11 .x10 a rfl (sequential_eq _ 37 38 rfl)
@@ -87,7 +90,7 @@ theorem prepareComparison {cursor query : Address} {x y : PeerID}
     (q : G.x9.get s = some query) (ql : G.x18.get s = some (idLength y))
     (leftLen : Field l initial (cursor + 16) 8 (idLength x))
     (even : Sail.BitVec.access (compareAt l.base) 0 = 0#1) :
-    ∃ t, Segment l s t 17 ∧ Frame l.p l.writes initial t ∧
+    ∃ t, Segment l s t 17 ((pairTrace l.base cursor ++ jobTrace l.base sp) ++ argumentTrace l.base) ∧ Frame l.p l.writes initial t ∧
       Prepared l sp (cursor + 24) query x y t ∧ LoopKept l sp s t := by
   obtain ⟨u,pair,at29,keep,a,ll,b,rr,cap⟩ := loadPair (sp := sp) start record q ql leftLen
   obtain ⟨v,job,at37,keep',a',b',data⟩ :=

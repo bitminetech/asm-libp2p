@@ -82,10 +82,13 @@ theorem comparatorWord {t : Machine} (stack : Stack l initial sp)
   rw [view]
   exact ByteComparison.RISCV64.mapped_saved_word _ scratch _ _ (stack.write 20 (by decide)).contiguous
 
+def callTrace (base sp left right : Address) (x y : PeerID) : List Event :=
+  publicTrace (compareAt base) (slot sp 14) left right (slot sp 20) sp (descriptor x y)
+
 theorem compareRun (g : CompareGrant l initial sp left right) (stack : Stack l initial sp)
     (code : Code l initial) (a : Identifier l initial left x) (b : Identifier l initial right y)
     (frame : Frame l.p l.writes initial s) (ready : Prepared l sp left right x y s) :
-    ∃ t, Segment l s t 465 ∧ At l initial 41 t ∧ LoopKept l sp s t ∧
+    ∃ t, Segment l s t 465 (callTrace l.base sp left right x y) ∧ At l initial 41 t ∧ LoopKept l sp s t ∧
       wordAt l t (slot sp 20) = resultWord x y := by
   obtain ⟨t,run,abi,cmp,result,_,safe⟩ :=
     ByteComparison.RISCV64.certifiedInvocation (g.entry stack code a b frame ready)
@@ -96,7 +99,9 @@ theorem compareRun (g : CompareGrant l initial sp left right) (stack : Stack l i
     exact ⟨q,hq,v,inside,eq⟩
   refine ⟨t,?_,⟨code,frame.trans widened,abi.1⟩,g.keep cmp ready.stack abi.2.2.1,
     comparatorWord stack a b frame ready result⟩
-  refine ⟨_,?_,g.confined safe,?_⟩
+  unfold callTrace
+  rw [← ready.data.decoded]
+  refine ⟨?_,g.confined safe,?_⟩
   · simpa only [List.append_nil] using Path.comparator g.protect run (.done t)
   · have bound := ByteComparison.RISCV64.traceLength (compareAt l.base) (slot sp 14) left right
       (slot sp 20) sp (readJob l.p s (slot sp 14))

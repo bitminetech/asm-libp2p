@@ -13,13 +13,18 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
+def jobTrace (base sp : Address) : List Event :=
+  [writing base 29 (slot sp 16), plain base 30, writing base 31 (slot sp 14),
+   writing base 32 (slot sp 15), writing base 33 (slot sp 17), writing base 34 (slot sp 18),
+   writing base 35 (slot sp 19), writing base 36 (slot sp 20)]
+
 set_option maxHeartbeats 1200000 in
 theorem writeJob {left query : Address} {x y : PeerID}
     (start : At l initial 29 s) (stack : Stack l initial sp)
     (ptr : G.x2.get s = some sp) (a : G.x10.get s = some left)
     (ll : G.x11.get s = some (idLength x)) (b : G.x12.get s = some query)
     (rr : G.x13.get s = some (idLength y)) (cap : G.x5.get s = some 48) :
-    ∃ t, Segment l s t 8 ∧ At l initial 37 t ∧ Preserved l sp s t ∧
+    ∃ t, Segment l s t 8 (jobTrace l.base sp) ∧ At l initial 37 t ∧ Preserved l sp s t ∧
       G.x10.get t = some left ∧ G.x12.get t = some query ∧ JobReady l t sp x y := by
   obtain ⟨s30,p29,h30,c29⟩ := start.writeSlot stack
     ptr 16 (by decide) G.x5.idx (48)

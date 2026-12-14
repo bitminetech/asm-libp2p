@@ -25,7 +25,7 @@ theorem finish {top ra : Address} (start : At l initial 64 s)
     (pointer : G.x2.get s = some (top - 176)) (link : G.x1.get initial = some ra)
     (even : Sail.BitVec.access ra 0 = 0#1) (status : G.x10.get s = some 0)
     (kept : ∀ k < 13, (savedReg k).get s = (savedReg k).get initial) :
-    ∃ t, Segment l s t 2 ∧ Frame l.p l.writes initial t ∧ ABI l initial t top ra ∧
+    ∃ t, Segment l s t 2 [plain l.base 64, plain l.base 65] ∧ Frame l.p l.writes initial t ∧ ABI l initial t top ra ∧
       G.x10.get t = some 0 ∧ l.p.view t = l.p.view s := by
   obtain ⟨a,at65⟩ := start.addi .x2 .x2 176 pointer rfl (sequential_eq _ 64 65 rfl)
   have cancel : top - 176 + (176 : BitVec 12).signExtend 64 = top := BitVec.sub_add_cancel _ _
@@ -35,7 +35,7 @@ theorem finish {top ra : Address} (start : At l initial 64 s)
     unfold u
     rw [regStep_get,if_neg (savedReg_ne_sp hk),kept k hk]
   have lr : G.x1.get u = some ra := (saved 0 (by decide)).trans link
-  have b : Segment l u (go l.base 65 ra u) 1 := by
+  have b : Segment l u (go l.base 65 ra u) 1 [plain l.base 65] := by
     refine at65.scalar rfl (go l.base 65 ra) (fun _ _ => go_peers _ _) ?_
     intro v same stable code
     exact code.ret (start.code.boundary.profile _ (stable.stage _ _)) ((G.x1.same same).trans lr) even
@@ -60,6 +60,10 @@ theorem WriteGrant.unchanged {a b : Address} (grant : WriteGrant l initial a)
   rw [← grant.contiguous x hx]
   exact apart x hx y hy
 
+def exitTrace (base sp out : Address) : List Event :=
+  ([writing base 49 out, plain base 50] ++ restoreTrace base sp 13) ++
+    [plain base 64, plain base 65]
+
 theorem publish {top ra out value : Address}
     (start : At l initial 49 s) (stack : Stack l initial (top - 176))
     (pointer : G.x2.get s = some (top - 176)) (link : G.x1.get initial = some ra)
@@ -68,7 +72,7 @@ theorem publish {top ra out value : Address}
     (write : WriteGrant l initial out)
     (apart : ∀ k < 13, ∀ x < 8, ∀ y < 8, l.p.physical (out + BitVec.ofNat 64 x) ≠
       l.p.physical (slot (top - 176) k + BitVec.ofNat 64 y)) :
-    ∃ t, Segment l s t 17 ∧ Frame l.p l.writes initial t ∧ ABI l initial t top ra ∧
+    ∃ t, Segment l s t 17 (exitTrace l.base (top - 176) out) ∧ Frame l.p l.writes initial t ∧ ABI l initial t top ra ∧
       G.x10.get t = some 0 ∧ wordAt l t out = value := by
   obtain ⟨a,at50⟩ := start.output arg result write (sequential_eq _ 49 50 rfl)
   obtain ⟨b,at51⟩ := at50.constant .x10 0 rfl (sequential_eq _ 50 51 rfl)

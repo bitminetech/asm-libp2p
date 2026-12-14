@@ -15,6 +15,10 @@ set_option maxRecDepth 6000
 
 variable {l : Layout} {initial s : Machine} {sp : Address}
 
+def headerTrace (base node size : Address) : List Event :=
+  [plain base 14, plain base 15, reading base 16 size, plain base 17,
+   reading base 18 (node + 1328), plain base 19, reading base 20 (node + 1336)]
+
 theorem header {node query size out offset count : Address} {id : PeerID}
     (start : At l initial 14 s)
     (ptr : G.x2.get s = some sp) (spill : Saved l initial sp s 13)
@@ -23,7 +27,7 @@ theorem header {node query size out offset count : Address} {id : PeerID}
     (length : Field l initial size 8 (idLength id))
     (base : Field l initial (node + 1328) 8 offset)
     (capacity : Field l initial (node + 1336) 8 count) :
-    ∃ t, Segment l s t 7 ∧ At l initial 21 t ∧
+    ∃ t, Segment l s t 7 (headerTrace l.base node size) ∧ At l initial 21 t ∧
       Live l initial sp node query out (node + offset) count id t := by
   obtain ⟨a,h15⟩ := start.move .x22 .x10 root rfl (sequential_eq _ 14 15 rfl)
   obtain ⟨b,h16⟩ := h15.move .x9 .x11 (x := query)

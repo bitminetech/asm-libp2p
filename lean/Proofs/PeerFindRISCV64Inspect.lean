@@ -56,7 +56,7 @@ theorem Live.same (h : Live l initial sp node query out cursor count id s)
 
 theorem Live.next (h : Live l initial sp node query out cursor count id s)
     (pc : At l initial 45 s) :
-    ∃ u, Segment l s u 3 ∧ At l initial 21 u ∧
+    ∃ u, Segment l s u 3 [plain l.base 45, plain l.base 46, plain l.base 47] ∧ At l initial 21 u ∧
       Live l initial sp node query out (cursor + 184) (count - 1) id u := by
   obtain ⟨u,seg,next,ptr,rem,mem,keep⟩ := advance pc h.record h.remaining
   refine ⟨u,seg,next,(keep .x2 (by decide) (by decide)).trans h.ptr,
@@ -70,7 +70,7 @@ theorem Live.next (h : Live l initial sp node query out cursor count id s)
 theorem inspectTag {e : Entry} (start : At l initial 21 s)
     (h : Live l initial sp node query out cursor count id s)
     (nonzero : count ≠ 0) (row : Record l initial sp cursor query e) :
-    ∃ u, Segment l s u 2 ∧ At l initial 23 u ∧ Live l initial sp node query out cursor count id u ∧
+    ∃ u, Segment l s u 2 [plain l.base 21, reading l.base 22 (cursor + 4) 4] ∧ At l initial 23 u ∧ Live l initial sp node query out cursor count id u ∧
       G.x5.get u = some (e.occupancy.setWidth 64) := by
   obtain ⟨a,p22⟩ := start.skip .x20 74 48 h.remaining nonzero rfl
     (target_eq _ 21 48 74#13 rfl) (sequential_eq _ 21 22 rfl)
@@ -81,11 +81,15 @@ theorem inspectTag {e : Entry} (start : At l initial 21 s)
     rw [regStep_get,if_neg (by intro eq; subst r; contradiction),fall_get]
   · rw [regStep_get,if_pos rfl]
 
+def inspectTrace (base sp cursor query : Address) (x y : PeerID) : List Event :=
+  (([plain base 23] ++ ((pairTrace base cursor ++ jobTrace base sp) ++ argumentTrace base)) ++
+    callTrace base sp (cursor + 24) query x y) ++ [reading base 41 (slot sp 20)]
+
 theorem inspectID {e : Entry} (start : At l initial 23 s)
     (h : Live l initial sp node query out cursor count id s) (stack : Stack l initial sp)
     (input : Identifier l initial query id) (row : Record l initial sp cursor query e)
     (tag : G.x5.get s = some (e.occupancy.setWidth 64)) (occupied : e.occupancy ≠ 0#32) :
-    ∃ u, Segment l s u 484 ∧ At l initial 42 u ∧ Live l initial sp node query out cursor count id u ∧
+    ∃ u, Segment l s u 484 (inspectTrace l.base sp cursor query e.id id) ∧ At l initial 42 u ∧ Live l initial sp node query out cursor count id u ∧
       G.x10.get u = some (resultWord e.id id) := by
   have nonzero : e.occupancy.setWidth 64 ≠ 0 := by
     intro eq

@@ -38,8 +38,8 @@ theorem At.read (h : At l initial i s) (d : G)
     (step : ∀ u, u.regs = s.regs → FetchContext (l.p.view u) u l.base i →
       Readable (l.p.view u) (prepare l.base i u) a n →
       fetchedStep l.base i u (regStep l.base i d (extract (mappedBytes (l.p.view u) a n)) u)) :
-    Segment l s (regStep l.base i d value s) 1 ∧ At l initial j (regStep l.base i d value s) := by
-  refine ⟨h.single ?_ ?_,h.code,h.frame.reg _ _ _ _,(regStep_pc _ _ _ _ _).trans (congrArg some next)⟩
+    Segment l s (regStep l.base i d value s) 1 [reading l.base i a n] ∧ At l initial j (regStep l.base i d value s) := by
+  refine ⟨h.single ?_ access ?_,h.code,h.frame.reg _ _ _ _,(regStep_pc _ _ _ _ _).trans (congrArg some next)⟩
   · have run := step s rfl h.fetch (grant.ready h.frame.stable i)
     rw [contents] at run
     refine ⟨run,?_⟩
@@ -52,8 +52,7 @@ theorem At.read (h : At l initial i s) (d : G)
     have protectedRegion : r ∈ l.protectedData := List.mem_append_left _ hr
     rw [safe.load protectedRegion span,contents,regStep_peers] at executed
     exact executed
-  · rw [access]
-    intro x mem
+  · intro x mem
     obtain rfl := List.mem_singleton.mp mem
     exact grant.within
 
@@ -63,7 +62,7 @@ theorem At.ld (h : At l initial i s) (d r : G) (off : BitVec 12)
     (grant : ReadGrant l initial a 8)
     (contents : mappedBytes (l.p.view s) a 8 = value)
     (next : sequential l.base i = sitePC l.base j) :
-    Segment l s (regStep l.base i d value s) 1 ∧ At l initial j (regStep l.base i d value s) := by
+    Segment l s (regStep l.base i d value s) 1 [reading l.base i a] ∧ At l initial j (regStep l.base i d value s) := by
   refine h.read d grant (fun w => w) contents ?_ next fun _ same code ready =>
     code.ld r d off ((r.same same).trans known) sum shape ready
   have effective : v + sign_extend (m := 64) off = a := sum
@@ -74,7 +73,7 @@ theorem At.lwu (h : At l initial 22 s)
     {v a : Address} {tag : BitVec 32} (known : G.x19.get s = some v) (sum : v + 4 = a)
     (grant : ReadGrant l initial a 4) (contents : mappedBytes (l.p.view s) a 4 = tag)
     (next : sequential l.base 22 = sitePC l.base 23) :
-    Segment l s (regStep l.base 22 .x5 (tag.setWidth 64) s) 1 ∧
+    Segment l s (regStep l.base 22 .x5 (tag.setWidth 64) s) 1 [reading l.base 22 a 4] ∧
       At l initial 23 (regStep l.base 22 .x5 (tag.setWidth 64) s) := by
   refine h.read .x5 grant (fun w => w.setWidth 64) (congrArg (BitVec.setWidth 64) contents)
     ?_ next fun _ same code ready => code.lwu ((G.x19.same same).trans known) sum ready
