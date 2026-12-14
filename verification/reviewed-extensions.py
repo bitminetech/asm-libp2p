@@ -494,6 +494,12 @@ REGISTRATIONS = (
          "verification/qev-drop/check.py", "verification/qev-drop/check-linked.py"), (),
     ),
     (
+        "FanoutClearTopic", "99440cf01cbf01faef687b55b775ffbf4efdfe8d", "503bd724cd1fbbed974d6735718a7457c280e509", None,
+        ("tests/runner/fanout-clear-topic-vectors.sh", "verification/fanout-clear-topic/vectors.c",
+         "verification/fanout-clear-topic/ExportImage.lean", "verification/fanout-clear-topic/ReferenceVectors.lean",
+         "verification/fanout-clear-topic/check.py", "tests/verify/fanout_clear_topic_linked_image.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -627,6 +633,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "WakeAt": "tests/verify/wake_at_linked_image.py",
     }
+    has_fanout_clear_topic = (repo / "lean/Reference/FanoutClearTopic.lean").is_file()
+    fanout_clear_topic_tools = "503bd724cd1fbbed974d6735718a7457c280e509"
+    fanout_clear_topic_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "GsReady": "tests/verify/gs_ready_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -669,7 +685,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_qev_drop and leaf in qev_drop_changes:
+        if has_fanout_clear_topic and leaf in fanout_clear_topic_changes:
+            relocated = fanout_clear_topic_changes[leaf]
+            unchanged(repo, fanout_clear_topic_tools, revision, [relocated])
+        elif has_qev_drop and leaf in qev_drop_changes:
             relocated = qev_drop_changes[leaf]
             unchanged(repo, qev_drop_tools, revision, [relocated])
         elif has_out_drop and leaf in out_drop_changes:
@@ -1298,7 +1317,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_qev_drop:
+            if has_fanout_clear_topic:
+                guard_pin = fanout_clear_topic_tools
+            elif has_qev_drop:
                 guard_pin = qev_drop_tools
             elif has_out_drop:
                 guard_pin = out_drop_tools
