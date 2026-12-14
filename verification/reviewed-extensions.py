@@ -522,6 +522,11 @@ REGISTRATIONS = (
          "verification/shell-move-any/check.py", "verification/shell-move-any/check-linked.py"), (),
     ),
     (
+        "ShellLayout", "2f457399f4656ff0953daf6564448d0d4f9f6b03", "e42654596ebdd074e3c4e1332e10c2e8cea2b2c1", None,
+        ("verification/shell-layout/ExportImage.lean", "verification/shell-layout/ReferenceVectors.lean",
+         "verification/shell-layout/check.py", "verification/shell-layout/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -698,6 +703,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_shell_layout = (repo / "lean/Reference/ShellLayout.lean").is_file()
+    shell_layout_tools = "e42654596ebdd074e3c4e1332e10c2e8cea2b2c1"
+    shell_layout_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -740,7 +751,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_move_any and leaf in shell_move_any_changes:
+        if has_shell_layout and leaf in shell_layout_changes:
+            relocated = shell_layout_changes[leaf]
+            unchanged(repo, shell_layout_tools, revision, [relocated])
+        elif has_shell_move_any and leaf in shell_move_any_changes:
             relocated = shell_move_any_changes[leaf]
             unchanged(repo, shell_move_any_tools, revision, [relocated])
         elif has_shell_move and leaf in shell_move_changes:
@@ -1384,7 +1398,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_move_any:
+            if has_shell_layout:
+                guard_pin = shell_layout_tools
+            elif has_shell_move_any:
                 guard_pin = shell_move_any_tools
             elif has_shell_move:
                 guard_pin = shell_move_tools
