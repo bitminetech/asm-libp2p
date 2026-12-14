@@ -121,6 +121,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("IpCount", "a5b7da9409365ad334baed5e17a0c2d80ea4a80f", "8ba54708cef8e80679926ac9d2f1f493d2528c3b"),
         ("IdxAdd", "b9a11a3534c51a0ca28a37079c0bcfd17630141a", "6eb5e40072dea53e98855047e620819dcdff8e27"),
         ("ShellEvent", "17ecd844eec718348b3479f482333aeceeab05ca", "5d453b7537bccde0e6fe4c0290b019c4983092a6"),
+        ("ShellConnEvent", "45795fef3f7d784f4f18f149d0d6e80937096c72", "fb60cfb169d672f809713dc29dc7d130d181a4bd"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
