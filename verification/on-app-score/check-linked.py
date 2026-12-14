@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +85,47 @@ def checked_dispatch(args, isa, listing, entry):
     return {"caller": name, "call_offset": pc - start, "resume": resume_pc, "setup": setup.split()}
 
 
+def vector_address(runner, system, nm, symbol):
+    if system == "macos":
+        linkmap = runner.with_suffix(".map").read_text()
+        objects = dict(re.findall(r"^\[\s*(\d+)\]\s+(.+)$", linkmap, re.M))
+        found = re.findall(r"^0x([0-9a-fA-F]+)\s+0x[0-9a-fA-F]+\s+\[\s*(\d+)\]\s+"
+                           + re.escape(symbol) + r"$", linkmap, re.M)
+        if len(found) != 1 or Path(objects.get(found[0][1], "")).name != "on-app-score-test.o":
+            raise ValueError(f"{runner}: expected one map definition of {symbol} in the vector object")
+        return int(found[0][0], 16)
+    symbols = subprocess.check_output([nm, "--defined-only", str(runner)], text=True)
+    found = re.findall(r"^([0-9a-fA-F]+)\s+[tT]\s+" + re.escape(symbol) + r"$",
+                       symbols, re.M)
+    if len(found) != 1:
+        raise ValueError(f"{runner}: expected one definition of {symbol}")
+    return int(found[0], 16)
+
+
+def check_vectors(args, isa, entry, model, peer):
+    runner = args.vectors_runner
+    system = args.target.split("-")[0]
+    direct = ("_" if system == "macos" else "") + "test_libp2p_on_app_score"
+    adapter, start, lookup, slot = [
+        vector_address(runner, system, args.nm, symbol)
+        for symbol in (direct, ENTRY, "libp2p_peer", "libp2p_slot")]
+    listing = HANDLE["disassembly"](runner, args.objdump, isa)
+    branches = [BRANCH.match(op) for pc, _, op in listing if pc == adapter]
+    if (len(branches) != 1 or not branches[0] or branches[0][1] not in {"b", "j", "jmp", "jmpq"} or
+            int(branches[0][2], 16) != start):
+        raise ValueError(f"{runner}: test adapter must jump directly to the handler")
+    if lookup - start != peer["address"] - entry or slot - lookup != peer["callee_delta"]:
+        raise ValueError(f"{runner}: nested call placements differ from the checked runner")
+    inner = json.loads(args.peer_model.read_text())[isa]
+    for pc, size, expected in (
+            (start, len(model["wrapper"]), HANDLE["text_bytes"](args.runner, entry, len(model["wrapper"]), args.objdump)),
+            (lookup, len(inner["wrapper"]), HANDLE["text_bytes"](args.runner, peer["address"], len(inner["wrapper"]), args.objdump)),
+            (slot, len(inner["callee"]), bytes(inner["callee"]))):
+        if HANDLE["text_bytes"](runner, pc, size, args.objdump) != expected:
+            raise ValueError(f"{runner}: handler or callee bytes differ from checked images")
+    return hashlib.sha256(runner.read_bytes()).hexdigest()
+
+
 def verify(args):
     isa = args.target.split("-", 1)[1]
     peer_args = SimpleNamespace(**vars(args))
@@ -110,6 +152,7 @@ def verify(args):
         if decoded != X86:
             raise ValueError(f"{args.target}: scoped x86 decode differs from LLVM: {decoded}")
     return {"target": args.target, "entry": ENTRY, "address": start, "peer": peer,
+            "vectors_sha256": check_vectors(args, isa, start, model, peer),
             "dispatch": checked_dispatch(args, isa, listing, start),
             "image_sha256": hashlib.sha256(actual).hexdigest(),
             "runner_sha256": hashlib.sha256(args.runner.read_bytes()).hexdigest()}
@@ -120,6 +163,7 @@ if __name__ == "__main__":
     parser.add_argument("target", choices=TARGETS)
     parser.add_argument("--runner", type=Path, required=True)
     parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument("--vectors-runner", type=Path, required=True)
     parser.add_argument("--peer-model", type=Path, required=True)
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--nm", default="llvm-nm")

@@ -47,6 +47,7 @@ case "$os:${5:-}" in
     macos:link)
         clang -arch "$isa" -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
             -Wl,-map,"$out/on-app-score-test.map" \
+            -Wl,-map,"$out/on-app-score-test.map" \
             "$vectors" "$out/on-app-score-test.o" "$out"/crypto-*.o "$out/quic.o" -o "$out/on-app-score-test"
         ;;
     *) exit 2 ;;
