@@ -161,40 +161,70 @@ libp2p_mux_end_frame(conn)
 
 ## Function `libp2p_mux_find`
 
-Finds a stream of a connection by muxer ID and side.
+Finds the first stream with the requested muxer ID and opening side.
 
 ### Signature
 
 ```
-libp2p_mux_find(conn, id, local) -> stream
+libp2p_mux_find(state, query, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | [`Connection`](connections.md#type-connection) slot |
-| `id` | input | u64: the muxer stream ID |
-| `local` | input | u64: `SF_LOCAL` for our streams, 0 for the peer's |
+| `state` | input | Initialized node state with a stream table of 368-byte slots |
+| `query` | input | Three little-endian u64 words giving the head index, stream ID and opening side |
+| `result` | output | One little-endian u64 offset from the state base |
+
+### Returns
+
+- Status 0, including when no stream matches.
+
+### Caller must
+
+- Supply eight-byte aligned buffers with nonwrapping extents. Keep the inputs stable and the result exclusively writable and disjoint from them, the code and return storage.
+- Provide a valid [stream table](../../lean/Reference/Stream.lean) with its offset and count at bytes 1312 and 1320 of state.
+- Copy the connection's `C_STREAM_HEAD` into the first query word. Each reachable index must be in range and occur once. The final `S_NEXT` must be `NONE`. The empty chain starts with `NONE`.
+- Supply side 1 for a locally opened stream or 0 for a remotely opened stream.
 
 ### Function does
 
-- Gives the stream with the ID that the side opened, or 0.
+- Follows the chain in order. Tests `S_ID` and the `SF_LOCAL` bit in `S_FLAGS`.
+- Writes the first matching slot's byte offset or zero if the chain has no match.
 
 ### Function never
 
-- Makes an OS call.
+- Follows a link after a match, changes the input buffers, calls another function or performs I/O.
+
+### Effects
+
+- Writes all eight result bytes. The caller converts a nonzero offset to a slot address.
+- The addresses, table offset, chain indices, IDs and opening sides are public. Other flag bits do not affect the control path or memory addresses.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- For a chain of `n` entries, at most `13n + 12` instructions on ARM64, `13n + 10` on x86-64 and `11n + 11` on RISC-V.
+- Stack use is eight bytes for the return address on x86-64 and zero on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mux_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `conn`, `id`, `local`.
+- L0 local symbol `libp2p_mux_find` uses the Section 6 core ABI. Argument order is `state`, `query`, `result`.
+
+### Reference
+
+- The [Lean lookup](../../lean/Reference/MuxFind.lean) follows the [pinned muxer requirements](https://github.com/bitminetech/asm-libp2p/blob/b0a0f794c152e5a679c59577ba90e61c026260e7/docs/reference/muxers.md#function-libp2p_mux_find) and [state layout](https://github.com/bitminetech/asm-libp2p/blob/b0a0f794c152e5a679c59577ba90e61c026260e7/include/state.inc).
+
+### Proofs
+
+- `equal` covers the lookup, result, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/mux-find.md).
+- The [reference cases](../../verification/mux-find/ReferenceVectors.lean) and [direct vectors](../../verification/mux-find/vectors.c) cover 11,856 combinations of chain lengths, slot permutations, IDs, sides and first matches.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MuxFind.ARM64.equal`](../../lean/Proofs/MuxFindARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxFindARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MuxFind.X86_64.equal`](../../lean/Proofs/MuxFindX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxFindX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MuxFind.RISCV64.equal`](../../lean/Proofs/MuxFindRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxFindRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mux_rst`
 
@@ -407,7 +437,7 @@ libp2p_yamux_stream(conn, id, flags) -> stream
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -485,7 +515,7 @@ libp2p_mplex_frame(conn, header, length)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
