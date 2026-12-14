@@ -33,6 +33,17 @@ SITES = {
     ),
 }
 
+# AppStream receives explicit aligned state, handle and offset buffers.
+# These rows pin its complete prologue and the exact call handoff.
+APP_STREAM_ABI = {
+    "x86_64": (0x13, "4883ec38", "48897c2420 4889542428 488d542430",
+               "488b7c2420 488b542428 488b442430 4885c0 7415"),
+    "arm64": (0x10, "a9bd7bfd 910003fd", "a9010be0 910083e2",
+              "a94113e3 f94013e5 b4000105"),
+    "riscv64": (0xa, "1101 ec06", "e02a e432 0810",
+                "6282 6322 63c2 00038f63"),
+}
+
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rcx, rdx"), (7, "mov rdx, rsi"),
     (10, "mov rax, qword ptr [rdi + 0x520]"), (17, "mov qword ptr [rsp + 0x20], rax"),
@@ -45,11 +56,18 @@ def check_callers(runner, target, isa, entry, listing, nm):
     locations = {row[0]: i for i, row in enumerate(listing)}
     calls = []
     for owner, offset, slot, frame, before, after in SITES[isa]:
-        prefix, suffix = before.split(), after.split()
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
-        saved = HANDLE["SAVED"][isa].split()
-        prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
+        new_offset, new_frame, new_before, new_after = APP_STREAM_ABI[isa]
+        new_prologue = new_frame.split()
+        if owner == "libp2p_app_stream" and [row[1] for row in
+                listing[index:index + len(new_prologue + new_before.split())]] == new_prologue + new_before.split():
+            offset, slot, before, after = new_offset, None, new_before, new_after
+            prologue = new_prologue
+        else:
+            saved = HANDLE["SAVED"][isa].split()
+            prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
+        prefix, suffix = before.split(), after.split()
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
             raise ValueError(f"{target}: {owner} caller frame differs")
         call_address = start + offset

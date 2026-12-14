@@ -77,3 +77,4 @@ on-app-score OnAppScore verification/on-app-score/check-linked.py vectors-runner
 ms-is MsIs verification/ms-is/check-linked.py vectors tests/runner/ms-is-vectors.sh verification/ms-is/vectors.c
 q-acked QAcked verification/q-acked/check-linked.py vectors tests/runner/q-acked-vectors.sh tests/runner/q-acked.c
 keep-outbound KeepOutbound tests/verify/keep_outbound_linked_image.py vectors tests/runner/keep-outbound-vectors.sh tests/runner/keep-outbound.c
+app-stream AppStream verification/app-stream/check-linked.py vectors-runner tests/runner/app-stream-vectors.sh verification/app-stream/vectors.c

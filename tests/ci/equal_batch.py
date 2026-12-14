@@ -52,7 +52,7 @@ class Check(NamedTuple):
         elif self.name in ("shell-poll-events", "shell-poll-set") and isa != "riscv64":
             prefix += ".Windows" if system == "windows" else ".POSIX"
         names = [prefix + ".equal"]
-        if self.name in ("mplex", "pb-varint", "q-acked"):
+        if self.name in ("mplex", "pb-varint", "q-acked", "app-stream"):
             names.append(prefix + ".placement_equal")
         return names
 
@@ -266,6 +266,8 @@ def checked_targets(reports, commit, revision, writer):
         # Require both linked callees even when local symbol aliases hide an edge.
         graph.setdefault("libp2p_compare", set()).update(("libp2p_peer_find", "libp2p_ms_is"))
         graph.setdefault("libp2p_equal", set()).add("libp2p_compare")
+        graph.setdefault("libp2p_stream", set()).add("libp2p_app_stream")
+        graph.setdefault("libp2p_slot", set()).add("libp2p_stream")
         graph.setdefault("libp2p_list_outbound", set()).add("libp2p_keep_outbound")
         graph.setdefault("libp2p_qstream_of", set()).add("libp2p_q_acked")
         graph.setdefault("libp2p_peer", set()).add("libp2p_on_app_score")
