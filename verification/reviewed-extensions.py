@@ -457,6 +457,12 @@ REGISTRATIONS = (
          "verification/ms-is/check.py", "verification/ms-is/check-linked.py"), (),
     ),
     (
+        "QAcked", "b1d4a6cc7ffd8974ffae1fa338d6a1e4594ab4f6", "402c061ec71ec65c70bf55373b2cc81d5a8f1344", None,
+        ("tests/runner/q-acked-vectors.sh", "tests/runner/q-acked.c",
+         "verification/q-acked/ExportImage.lean", "verification/q-acked/ReferenceVectors.lean",
+         "verification/q-acked/check.py", "verification/q-acked/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -547,6 +553,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_q_acked = (repo / "lean/Reference/QAcked.lean").is_file()
+    q_acked_tools = "402c061ec71ec65c70bf55373b2cc81d5a8f1344"
+    q_acked_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -589,7 +601,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ms_is and leaf in ms_is_changes:
+        if has_q_acked and leaf in q_acked_changes:
+            relocated = q_acked_changes[leaf]
+            unchanged(repo, q_acked_tools, revision, [relocated])
+        elif has_ms_is and leaf in ms_is_changes:
             relocated = ms_is_changes[leaf]
             unchanged(repo, ms_is_tools, revision, [relocated])
         elif has_app_score and leaf in app_score_changes:
@@ -1124,6 +1139,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
             link_check = "verification/qstream-of/check-linked.py"
             pin = qreset_link_pin if has_reset else "6823c43ff58b705e31c9c308c0cdaa1133936bc7"
+            if has_q_acked:
+                pin = q_acked_tools
             unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QConnOf":
@@ -1185,7 +1202,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ms_is:
+            if has_q_acked:
+                guard_pin = q_acked_tools
+            elif has_ms_is:
                 guard_pin = ms_is_tools
             elif has_app_score:
                 guard_pin = app_score_tools
