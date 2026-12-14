@@ -46,6 +46,7 @@ case "$os:${5:-}" in
     macos:) ;;
     macos:link)
         clang -arch "$isa" -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
+            -Wl,-map,"$out/peer-find-test.map" \
             "$vectors" "$out/peer-find-test.o" "$out"/crypto-*.o "$out/quic.o" -o "$out/peer-find-test"
         ;;
     *) exit 2 ;;

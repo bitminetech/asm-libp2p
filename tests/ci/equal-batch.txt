@@ -71,3 +71,4 @@ topic-tidy TopicTidy tests/verify/topic_tidy_linked_image.py runner tests/runner
 wake-at WakeAt tests/verify/wake_at_linked_image.py runner tests/runner/wake-at-linux.sh tests/runner/wake-at.c
 wants-partial WantsPartial verification/wants-partial/check-linked.py vectors-runner verification/wants-partial/vectors.sh verification/wants-partial/vectors.c
 zero Zero verification/zero/check-linked.py build verification/zero/vectors-linux.sh verification/zero/vectors.c
+peer-find PeerFind verification/peer-find/check-linked.py vectors-runner tests/runner/peer-find-vectors.sh tests/runner/peer-find.c

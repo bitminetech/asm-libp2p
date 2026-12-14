@@ -102,7 +102,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 72)
+        self.assertEqual(len(names), 73)
+        self.assertEqual(CHECKS["peer-find"].theorems("linux-riscv64"),
+                         ["Libp2p.PeerFind.RISCV64.equal"])
         for item in CHECKS.values():
             self.assertTrue((BATCH["ROOT"] / item.checker).is_file())
         self.assertEqual(CHECKS["shell-address"].theorems("macos-x86_64"),

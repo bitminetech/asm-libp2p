@@ -250,6 +250,9 @@ def checked_targets(reports, commit, revision, writer):
         graph = TABLES["callers"]("build", system, isa)
         # The muxer calls the writer through a local alias.
         graph.setdefault("libp2p_varint_put", set()).add("libp2p_mplex_header")
+        # Require both linked callees even when local symbol aliases hide an edge.
+        graph.setdefault("libp2p_compare", set()).add("libp2p_peer_find")
+        graph.setdefault("libp2p_equal", set()).add("libp2p_compare")
         remaining = {fn for fn, os_name, arch in valid if (os_name, arch) == (system, isa)}
         while remaining:
             ready = {fn for fn in remaining if all(
