@@ -344,13 +344,25 @@ LOCAL_FUNCTION libp2p_idx_find
 9:  LEAVE   96
 END_FUNCTION libp2p_idx_find
 
-/* libp2p_idx_add(index, slots, entry, hash): puts entry + 1 in the first empty slot from hash mod slots. A leaf. */
+/* libp2p_idx_add(index, request) -> status. The three u64 request words
+ * are the slot count, full ID hash and zero-based entry number. */
 LOCAL_FUNCTION libp2p_idx_add
     UNWIND_END_PROLOGUE
-    mov     %rdx, %r8
-    mov     %rcx, %rax
+    mov     16(%rsi), %r8
+    mov     8(%rsi), %rax
+    mov     (%rsi), %rsi
+    /* Reduce the hash one bit per round, avoiding variable-latency division. */
     xor     %edx, %edx
-    div     %rsi
+    mov     $64, %ecx
+3:  mov     %rax, %r9
+    shr     $63, %r9
+    add     %rax, %rax
+    lea     (%r9,%rdx,2), %rdx
+    mov     %rdx, %r9
+    sub     %rsi, %r9
+    cmovae  %r9, %rdx
+    dec     %rcx
+    jne     3b
     inc     %r8d
 1:  cmpl    $0, (%rdi,%rdx,4)
     je      2f
@@ -360,6 +372,7 @@ LOCAL_FUNCTION libp2p_idx_add
     xor     %edx, %edx
     jmp     1b
 2:  movl    %r8d, (%rdi,%rdx,4)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_idx_add
 
@@ -583,9 +596,9 @@ LOCAL_FUNCTION libp2p_seen_add
     call    libp2p_seen_args_keep
     mov     40(%rsp), %rdi
     add     %r15, %rdi
-    mov     48(%rsp), %rsi
     mov     X23(%rsp), %rdx
-    mov     56(%rsp), %rcx
+    mov     %rdx, 64(%rsp)
+    lea     48(%rsp), %rsi
     call    libp2p_idx_add
     mov     ST_SEEN_HEAD(%r15), %rax
     inc     %rax
@@ -796,7 +809,11 @@ LOCAL_FUNCTION libp2p_mc_put
     add     %r15, %rdi
     mov     ST_MC_COUNT(%r15), %rsi
     shl     $1, %rsi
+    mov     %rsi, 40(%rsp)
+    mov     %rcx, 48(%rsp)
     mov     X24(%rsp), %rdx
+    mov     %rdx, 56(%rsp)
+    lea     40(%rsp), %rsi
     call    libp2p_idx_add
     mov     ST_MC_HEAD(%r15), %rax
     inc     %rax

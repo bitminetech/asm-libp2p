@@ -344,11 +344,27 @@ LOCAL_FUNCTION libp2p_idx_find
 9:  LEAVE   96
 END_FUNCTION libp2p_idx_find
 
-/* libp2p_idx_add(index, slots, entry, hash): puts entry + 1 in the first empty slot from hash mod slots. A leaf. */
+/* libp2p_idx_add(index, request) -> status. The three u64 request words
+ * are the slot count, full ID hash and zero-based entry number. */
 LOCAL_FUNCTION libp2p_idx_add
     UNWIND_END_PROLOGUE
-    remu    a4, a3, a1
-    addiw   a2, a2, 1
+    ld      a3, 8(a1)
+    ld      a2, 16(a1)
+    ld      a1, 0(a1)
+    /* Reduce the hash one bit per round, avoiding variable-latency division. */
+    li      a4, 0
+    li      a5, 64
+3:  srli    a6, a3, 63
+    add     a3, a3, a3
+    add     a4, a4, a4
+    add     a4, a4, a6
+    sltu    a6, a4, a1
+    addi    a6, a6, -1
+    and     a6, a6, a1
+    sub     a4, a4, a6
+    addi    a5, a5, -1
+    bnez    a5, 3b
+    addi    a2, a2, 1
 1:  slli    a6, a4, 2
     add     a6, a0, a6
     lwu     a5, 0(a6)
@@ -358,6 +374,7 @@ LOCAL_FUNCTION libp2p_idx_add
     li      a4, 0
     j       1b
 2:  sw      a2, 0(a6)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_idx_add
 
@@ -560,9 +577,8 @@ LOCAL_FUNCTION libp2p_seen_add
     call    libp2p_seen_args_keep
     ld      a0, FL(sp)
     add     a0, s9, a0
-    ld      a1, (FL + 8)(sp)
-    mv      a2, s5
-    ld      a3, (FL + 16)(sp)
+    sd      s5, (FL + 24)(sp)
+    addi    a1, sp, (FL + 8)
     call    libp2p_idx_add
     ld      t0, ST_SEEN_HEAD(s9)
     addi    t0, t0, 1
@@ -767,7 +783,10 @@ LOCAL_FUNCTION libp2p_mc_put
     add     a0, s9, a0
     ld      a1, ST_MC_COUNT(s9)
     slli    a1, a1, 1
-    mv      a2, s6
+    sd      a1, FL(sp)
+    sd      a3, (FL + 8)(sp)
+    sd      s6, (FL + 16)(sp)
+    addi    a1, sp, FL
     call    libp2p_idx_add
     ld      t0, ST_MC_HEAD(s9)
     addi    t0, t0, 1

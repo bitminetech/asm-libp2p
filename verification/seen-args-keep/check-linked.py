@@ -24,14 +24,14 @@ FRAMES = {
 ENTRY = "libp2p_seen_args_keep"
 CALLER = "libp2p_seen_add"
 # The caller loads the hash result before the spill and argument setup. It then
-# reconstitutes the index pointer and passes the four live values.
+# reconstitutes the index pointer and packs the index insertion request.
 CALLS = {
     "arm64": (0x1a8, 256, 96, "f9403be0 f9003be0 91158360 910183e1",
-              "f94033e0 8b000360 f94037e1 aa1703e2 f9403be3"),
+              "f94033e0 8b000360 f9003ff7 9101a3e1"),
     "x86_64": (0x1d0, 200, 40, "488b442438 4889442438 498dbf60050000 488d742428",
-               "488b7c2428 4c01ff 488b742430 488b1424 488b4c2438"),
+               "488b7c2428 4c01ff 488b1424 4889542440 488d742430"),
     "riscv64": (0x112, 272, 112, "650a e12a 560c8513 188c",
-                "7546 9566 75e6 8656 668a"),
+                "7546 9566 e556 18ac"),
 }
 X86 = (
     "mov rax, qword ptr [rdi + 0x8]", "mov r8, qword ptr [rdi]",
@@ -47,7 +47,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
     sites = {address: index for index, (address, _, _) in enumerate(listing)}
     start = sites[caller]
     prologue = FRAMES[isa]
-    if tuple(row[1] for row in listing[start:start + len(prologue)]) != prologue or slot % 8 or slot + 24 > frame:
+    if tuple(row[1] for row in listing[start:start + len(prologue)]) != prologue or slot % 8 or slot + 32 > frame:
         raise ValueError(f"{runner}: {CALLER} does not reserve the registered result and hash spill")
     hash_entry = linked_address(runner, target, 1, nm, "libp2p_hash")
     insert_entry = linked_address(runner, target, 1, nm, "libp2p_idx_add")

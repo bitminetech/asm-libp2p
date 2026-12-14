@@ -527,45 +527,69 @@ libp2p_idx_find(index, slots, entries, stride, id, n) -> entry
 
 ## Function `libp2p_idx_add`
 
-Adds an entry to a hash index.
+Inserts the seen-cache or message-cache entry number in the first vacant index cell.
 
 ### Signature
 
 ```
-libp2p_idx_add(index, slots, entry, hash)
+libp2p_idx_add(index, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `index` | state | `slots` u32 |
-| `slots` | input | u64 |
-| `entry` | input | u64: the entry index |
-| `hash` | input | u64: the hash of its ID |
+| `index` | state | Four-byte-aligned array of `slots` little-endian u32 cells |
+| `request` | input | Eight-byte-aligned 24-byte record of three little-endian u64 words |
+
+The request holds the slot count at offset 0, the full ID hash at offset 8 and the zero-based entry number at offset 16. Zero marks a vacant cell. A nonzero cell holds an entry number plus one.
+
+### Returns
+
+Returns status zero for every permitted call.
 
 ### Caller must
 
-- Keep at least one slot empty: indexes have twice the slots of their entries.
+- Establish a readable request and an independently sized, readable and writable index of at least `4 * slots` bytes. Keep the index disjoint from the request, code and return storage.
+- Supply 1 to 33,554,432 slots and an entry number below 16,777,216. Keep at least one cell vacant. The caches reserve two slots per configured entry.
+- Hold exclusive access to the index through return. Keep the request stable. Concurrent calls may use disjoint storage.
+- Treat the request, slot occupancy, index contents, addresses and resulting probe path as public. The caller controls invocation timing, input preparation and publication of the updated cache.
 
 ### Function does
 
-- Writes entry + 1 to the first empty slot from the hash modulo `slots`.
+- Reduces the hash modulo the slot count in 64 shift and conditional subtraction rounds.
+- Scans forward from that remainder, wrapping at the end, and writes the entry number plus one to the first vacant cell.
 
 ### Function never
 
-- Makes an OS call.
+- Changes any other cell, the request or memory outside the index.
+- Calls another function, invokes the OS or retains a pointer after return.
+
+### Effects
+
+One four-byte state update. The status and the updated index are public. There is no pending work.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+| ISA | Modeled instruction bound | Stack bytes including return address |
+|---|---|---|
+| x86-64 | `585 + 7 * slots` | 8 |
+| ARM64 | `457 + 6 * slots` | 0 |
+| RISC-V | `649 + 8 * slots` | 0 |
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_idx_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `index`, `slots`, `entry`, `hash`.
+Local L0 core leaf. The index and request pointers occupy the first and second core argument registers. The normal core status register returns zero.
+
+### Reference
+
+[Internal index insertion and cyclic probe order](../../lean/Reference/IdxAdd.lean) follow the cache index layout and bounds in this section and the [node configuration](node.md). The caller or embedding environment establishes the borrowing, loading, mapping, stack and ISA assumptions. The linked checks cover both call sites in `libp2p_seen_add` and `libp2p_mc_put`. The leaf proof does not establish their preconditions.
+
+### Proofs
+
+- [Libp2p.IdxAdd.X86_64.equal](../../lean/Requirements/IdxAddX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.IdxAdd.ARM64.equal](../../lean/Requirements/IdxAddARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.IdxAdd.RISCV64.equal](../../lean/Requirements/IdxAddRISCV64Equal.lean) covers Linux.
 
 ## Function `libp2p_idx_del`
 
