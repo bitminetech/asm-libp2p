@@ -168,6 +168,20 @@ def validate(args):
                         ":(exclude)lean/Requirements/ByteEquality*.lean", ":(exclude)lean/Proofs/ByteEquality*.lean"]
     later = []
     later_revisions = (
+        ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
+        ("EventRoom", "0c1b52d9cd068f3238f0283ff9ab75a8b8a0caa6", "7afe87ce7178f5be5143e50f5da02c3e3d8c4248"),
+        ("NoiseOut", "06ce09408395357237795854d354a4c6ce6b7b46", "f4aa78e4e2a1cc97d8359b89420a6536caa08de1"),
+        ("StreamAppend", "b87402288ebcf808e6df3568079d453a60935f40", "86442ac8e5deef84bb1f2703db2c5333d8b632e3"),
+        ("GsProposal", "b87402288ebcf808e6df3568079d453a60935f40", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
+        ("PBSize", "be4f77d13fcbe4174ba6a550a56a0a18608174e9", "c3808103d056cef0f0f36a6e758f420f431c9d2c"),
+        ("QuicNeed", "26284d148d69437b5b86acf909a5eb684b92a6c1", "217f17e8f30d46760ffb938a76169469e33504d2"),
+        ("Decay", "53865755955fc6211a840da3275c13b588e2a721", "1ef7f713bc8833ddf25ff82d274680d2537728fb"),
+        ("BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
+        ("WantsPartial", "45ea263e3e3138801e6c75a275e3a27f0bd469eb", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
+        ("SendsPartial", "39daed59f0c7f337dc508288b3a80e8302bdb5fb", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
+        ("QReset", "7911bc69312067caeb73a1385f1ef1ef472802ca", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
+        ("QClose", "0e41b6307b2929f0a4291220150924105ef41840", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
+        ("Hash", "b0df753886d09d9a9fef9e921e89b82d82e46ac3", "0e41b6307b2929f0a4291220150924105ef41840"),
         ("McSent", "5d39465b761a11d1c9393bf708ac7bedc9971793",
          "575f513a780e128fe7ddc8e1e75e67cba04097ca"),
         ("QEvent", "d6735bbf5c9154761ac7cb7faf39d980f414b015",
@@ -233,16 +247,25 @@ def validate(args):
         ("ConnLive", "9fb326b3075055e5044584d7dbda5db12bde5c41",
          "666eb4fdf6278e078f8e132cb34aaaa4b1dbabe9"),
     )
+    has_wants = (args.trusted / "lean/Reference/WantsPartial.lean").is_file()
+    has_p7 = (args.trusted / "lean/Reference/BehaviourPenalty.lean").is_file()
     for leaf, earlier, pin in later_revisions:
-        if not (args.trusted / f"lean/Reference/{leaf}.lean").is_file():
+        area = "Requirements" if leaf in ("EventRoom", "QuicNeed") else "Reference"
+        if not (args.trusted / f"lean/{area}/{leaf}.lean").is_file():
             continue
         paths = SHARED["git"](args.candidate, "diff", "--name-only", "--diff-filter=A",
                               earlier, pin, "--", "lean").splitlines()
         if not paths or any(not re.fullmatch(
                 rf"lean/(Reference|Models|Proofs|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                and not (leaf in ("BehaviourPenalty", "Decay") and path == "lean/Models/RISCV64FFlags.lean")
+                and not (leaf == "Decay" and path == "lean/Proofs/RISCV64FFlags.lean")
                 for path in paths):
             raise SystemExit(f"unexpected {leaf} dependency extension")
-        SHARED["unchanged"](args.candidate, pin, args.commit, paths)
+        reviewed_pin = ("dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
+                        if leaf == "SendsPartial" and has_wants else pin)
+        if leaf in ("SendsPartial", "WantsPartial") and has_wants and has_p7:
+            reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
+        SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)

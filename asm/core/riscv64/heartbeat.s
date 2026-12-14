@@ -111,7 +111,8 @@ LOCAL_FUNCTION libp2p_heartbeat
     sd      t1, PR_PEER(s1)
     mv      a0, t0
     PEER_AT FL
-    li      a1, 1
+    addi    a0, a0, P_BEHAVIOUR
+    lla     a1, .Llibp2p_penalty_one
     call    libp2p_behaviour_penalty
 31: addi    s1, s1, PR_SIZE
     addi    s2, s2, -1
@@ -694,7 +695,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     add     t0, s6, t0
     lwu     a0, 0(t0)
     mv      a1, s1
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, (FL + 32)
     beqz    a0, 61f
     slli    t0, s5, 2                       # partial gossip: to the front of the list
     add     t0, s6, t0

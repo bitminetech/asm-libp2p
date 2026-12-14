@@ -244,17 +244,23 @@ END_FUNCTION libp2p_conn_free
 
 /* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
     addi    a1, s3, 1
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    libp2p_noise_out
-    beqz    a0, 9f
+    bnez    a0, 9f
+    ld      a0, (FL + 8)(sp)
+    add     a0, s1, a0
+    addi    a0, a0, C_OUT
     mv      a1, s2
     mv      a2, s3
     call    libp2p_ms_put
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_conn_out
 
 /*
@@ -1005,13 +1011,16 @@ LOCAL_FUNCTION libp2p_conn_opened
     LEAVE   0
 END_FUNCTION libp2p_conn_opened
 
-/* libp2p_peer_find(id, n) -> the peer slot (connected or retained) with the peer ID, or 0. */
+/* Find the first occupied peer slot with the ID and write its state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_find
     ENTER   64
-    mv      s1, a0
-    mv      s2, a1
-    TABLE   s3, ST_PEER_OFF
-    ld      s4, ST_PEER_COUNT(s9)
+    mv      s6, a0
+    mv      s1, a1
+    ld      s2, 0(a2)
+    mv      s5, a3
+    ld      s3, ST_PEER_OFF(s6)
+    add     s3, s6, s3
+    ld      s4, ST_PEER_COUNT(s6)
 1:  beqz    s4, 8f
     lwu     t0, P_STATE(s3)
     beqz    t0, 2f
@@ -1021,13 +1030,15 @@ LOCAL_FUNCTION libp2p_peer_find
     mv      a3, s2
     COMPARE_BYTES 112, 48, 48, 0, 0
     beqz    a0, 2f
-    mv      a0, s3
+    sub     a0, s3, s6
     j       9f
 2:  addi    s3, s3, P_SIZE
     addi    s4, s4, -1
     j       1b
 8:  li      a0, 0
-9:  LEAVE   64
+9:  sd      a0, 0(s5)
+    li      a0, 0
+    LEAVE   64
 END_FUNCTION libp2p_peer_find
 
 /* libp2p_id_less(a, alen, b, blen, result) -> status. Lengths and result are u64 buffers. */
@@ -1133,11 +1144,14 @@ LOCAL_FUNCTION libp2p_peer_bind
     ld      a3, C_RID_LEN(s1)
     COMPARE_BYTES 112, 48, 48, 0, 0
     bnez    a0, 81f
-    addi    a0, s1, C_RID
-    ld      a1, C_RID_LEN(s1)
+    mv      a0, s9
+    addi    a1, s1, C_RID
+    addi    a2, s1, C_RID_LEN
+    addi    a3, sp, 112
     call    libp2p_peer_find
-    mv      s2, a0
+    ld      s2, 112(sp)
     beqz    s2, 4f
+    add     s2, s9, s2
     lwu     t0, P_STATE(s2)
     li      t1, PS_CONNECTED
     bne     t0, t1, 3f
@@ -1174,11 +1188,14 @@ LOCAL_FUNCTION libp2p_peer_bind
 86: mv      a0, s3
     li      a1, LIBP2P_REASON_DUPLICATE
     call    libp2p_conn_close
-    addi    a0, s1, C_RID
-    ld      a1, C_RID_LEN(s1)
+    mv      a0, s9
+    addi    a1, s1, C_RID
+    addi    a2, s1, C_RID_LEN
+    addi    a3, sp, 112
     call    libp2p_peer_find
-    mv      s2, a0
+    ld      s2, 112(sp)
     beqz    s2, 4f
+    add     s2, s9, s2
 3:  lwu     t0, P_GEN(s2)                   # a retained peer comes back
     addiw   t0, t0, 1
     sw      t0, P_GEN(s2)

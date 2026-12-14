@@ -118,7 +118,8 @@ LOCAL_FUNCTION libp2p_heartbeat
     str     x10, [x19, #PR_PEER]
     mov     x0, x9
     PEER_AT 96
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
 31: add     x19, x19, #PR_SIZE
     sub     x20, x20, #1
@@ -670,7 +671,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     b.hs    7f
     ldr     w0, [x24, x23, lsl #2]
     mov     x1, x19
-    bl      libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 128
     cbz     x0, 61f
     ldr     w9, [x24, x23, lsl #2]          /* partial gossip: to the front of the list */
     str     w9, [x24, x26, lsl #2]

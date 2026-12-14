@@ -21,11 +21,11 @@ ENTRY = "libp2p_qroom"
 CALLER = "libp2p_quic_emit"
 # Call offset, frame size and result slot, then argument and result instructions.
 CALLS = {
-    "arm64": (0x118, 128, 96,
+    "arm64": (0x124, 128, 96,
               "f942f360 8b000360 910183e1", "f94033e0 f100a01f"),
-    "x86_64": (0x14d, 72, 32,
+    "x86_64": (0x157, 72, 32,
                "498bbfe0050000 4c01ff 488d742420", "488b442420 4883f828"),
-    "riscv64": (0xe0, 144, 112,
+    "riscv64": (0xe8, 144, 112,
                 "5e0cb503 9566 188c", "7546 02800293"),
 }
 X86 = (

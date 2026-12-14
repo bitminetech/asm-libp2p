@@ -117,7 +117,8 @@ LOCAL_FUNCTION libp2p_heartbeat
     movq    $NONE, PR_PEER(%rbx)
     PEER_AT 32
     mov     %rax, %rdi
-    mov     $1, %esi
+    add     $P_BEHAVIOUR, %rdi
+    lea     .Llibp2p_penalty_one(%rip), %rsi
     call    libp2p_behaviour_penalty
 31: add     $PR_SIZE, %rbx
     dec     %rbp
@@ -710,7 +711,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     X24(%rsp), %rcx
     movl    (%rcx,%rax,4), %edi
     mov     %rbx, %rsi
-    call    libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 64
     test    %rax, %rax
     jz      61f
     mov     X23(%rsp), %rax                 /* partial gossip: to the front of the list */

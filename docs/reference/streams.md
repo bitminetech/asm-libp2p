@@ -553,24 +553,30 @@ libp2p_stream_open(conn, target, tag, proposals, count) -> stream
 
 ## Function `libp2p_gs_proposal`
 
-Gives the gossipsub protocol an outbound stream proposes now.
+Selects the protocol ID for an outbound Gossipsub proposal.
 
 ### Signature
 
 ```
-libp2p_gs_proposal(stream) -> message
+libp2p_gs_proposal(config: *Config, index: *u64, proposal: *[16]u8) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `config` | input | Borrowed validated node configuration, aligned to 8 bytes |
+| `index` | input | Proposal index, unsigned 64-bit little-endian word aligned to 8 bytes |
+| `proposal` | output | Writable 16-byte buffer aligned to 8 bytes, disjoint from the inputs |
 
 ### Function does
 
-- Gives the proposals in this order: "/meshsub/1.3.0" when `gossipsub_v13` is on, "/meshsub/1.2.0" when `gossipsub_v12` is on, then "/meshsub/1.1.0".
-- Each message is 15 bytes, the newline included.
+- Selects `/meshsub/1.3.0` when enabled, then `/meshsub/1.2.0` when enabled, then `/meshsub/1.1.0`, starting at index zero. Indexes past the enabled list also select `/meshsub/1.1.0`.
+- Requires the validated flag pairs (0,0), (1,0), or (1,1) for v1.2 and v1.3. The flag words are at byte offsets 640 and 688. Every unsigned 64-bit index is accepted.
+- Writes the 14 UTF-8 protocol-ID bytes, a newline, and one zero padding byte. The proposal queue and comparison use the first 15 bytes. The caller supplies the multistream-select length prefix.
+- Both `libp2p_stream_propose` and `libp2p_stream_is_proposal` pass the node configuration and stream index with a private stack output buffer.
+
+The checked reference uses the pinned leanp2p v1.1 ID and the pinned libp2p v1.2 and v1.3 IDs. The consensus protocol negotiation requirement provides exact matching and supports preferring newer versions. The pinned local configuration and stream contracts define the flag dependency, proposal ordering, and v1.1 fallback. [leanp2p v1.1 ID](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Constants.lean#L29-L30) · [GossipSub v1.2 ID](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.2.md#protocol-id) · [GossipSub v1.3 ID](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.3.md#protocol-id) · [Multistream-select framing](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/connections/README.md#multistream-select) · [Consensus protocol negotiation](https://github.com/ethereum/consensus-specs/blob/313cbfe561517a81eb11607fea7c6985e562eaa9/specs/phase0/p2p-interface.md#protocol-negotiation) · [Local proposal contract](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/docs/reference/streams.md#function-libp2p_gs_proposal) · [Local flag layout](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/docs/reference/node.md#L1459-L1470)
 
 ### Function never
 
@@ -579,13 +585,14 @@ libp2p_gs_proposal(stream) -> message
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Buffer addresses, configuration flags, and the index are public. The literal reads select a row using those inputs.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gs_proposal`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address of the message, not a status.
-- Argument order: `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with status zero on success.
+- Argument order: `config`, `index`, `proposal`.
 
 ## Function `libp2p_stream_propose`
 
@@ -614,7 +621,7 @@ libp2p_stream_propose(stream) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -649,7 +656,7 @@ libp2p_stream_is_proposal(stream) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1067,39 +1074,62 @@ libp2p_on_stream_reset(event)
 
 ## Function `libp2p_stream_append`
 
-Puts a filled send chunk at the end of the queue of a stream.
+Appends a prepared send chunk to a live stream's queue.
 
 ### Signature
 
 ```
-libp2p_stream_append(stream, chunk)
+libp2p_stream_append(state, input) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `chunk` | input | u64: heap offset of a [`Chunk`](muxers.md#type-chunk) with its length set |
+| `state` | state | Aligned portable library state containing the stream slot and its heap blocks |
+| `input` | input | Two aligned little-endian u64 offsets from the state start, the stream slot at byte 0 and the incoming chunk payload at byte 8 |
+
+### Returns
+
+- `0` after the queue owns the chunk.
+
+### Caller must
+
+- Provide the complete, nonwrapping state and a readable 16-byte input buffer. Both start at addresses divisible by 8 and occupy disjoint regions.
+- Supply a live 368-byte stream slot and a distinct, occupied heap block for the incoming chunk, with its full header and payload inside the state.
+- Supply a detached chunk with `next = NONE`, `done = 0`, and length within its block capacity.
+- Own the stream, queue and incoming chunk exclusively for the call. The existing queue is a finite ordered chain of distinct occupied heap blocks. Each member's `done` is at most its length.
+- Set head and tail to `NONE` for an empty queue. Otherwise they identify the first and last members, and the last member's next offset is `NONE`.
+- Set the byte count to the sum of the members' unsent bytes. The sum after appending fits in u64.
 
 ### Function does
 
-- Links the chunk last and counts its bytes.
+- Set the head to the incoming offset for an empty queue. Otherwise set the previous tail's next field to the incoming offset.
+- Set the tail to the incoming offset and add the incoming length to the queued byte count.
+- Preserve existing membership order and transfer the incoming chunk to the same stream as the last member.
 
 ### Function never
 
-- Makes an OS call.
+- Allocates, frees, copies payload data, or calls the OS.
+- Modifies the input, the incoming chunk, or state bytes outside the selected link, tail and byte-count words.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The assembly handles either empty or nonempty queues in a fixed number of steps with no queue traversal.
+- Its stack footprint is the 8-byte return word on x86-64 and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_append`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`, `chunk`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `input`.
+
+### Requirements source
+
+- [Pinned state, stream and heap field layout](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/include/state.inc)
+- [Pinned preparation and owner transfer in the Identify caller](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/asm/core/arm64/stream.s)
+- [Pinned definition of the unsent byte count](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/asm/core/arm64/mux.s)
 
 ## Type `Stream`
 
@@ -1334,33 +1364,33 @@ A stream ended abnormally.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_stream_at`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_stream_conn`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_stream_handle`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_stream_new`
 
@@ -1430,9 +1460,9 @@ A stream ended abnormally.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_stream_propose`
 
@@ -1542,6 +1572,6 @@ A stream ended abnormally.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |

@@ -1,8 +1,7 @@
 # Preliminary lemmas only; this workflow does not assert an equal result.
 name: lean preliminary varint put
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

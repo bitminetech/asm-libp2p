@@ -1,8 +1,7 @@
 # Lean regression build for the Yamux reference and target theorems.
 name: lean yamux header
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

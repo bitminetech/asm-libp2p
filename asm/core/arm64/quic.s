@@ -169,30 +169,63 @@ END_FUNCTION libp2p_qevent
 6192:
 .endm
 
-/* libp2p_qclose(conn) -> the event, or 0: an asm-quic CLOSE of a connection handle, code 0. */
+/* Append an asm-quic CLOSE with code zero to the supplied ByteList.
+ * The connection handle is an aligned u64 input. Status 1 means no room.
+ */
 LOCAL_FUNCTION libp2p_qclose
-    ENTER   32
-    mov     x19, x0
-    mov     x0, #QUIC_EVENT_CLOSE
-    mov     x1, #QUIC_EV_CLOSE_SIZE
-    QEVENT  96
-    cbz     x0, 9f
-    str     x19, [x0, #QUIC_EV_CONN]
-    str     xzr, [x0, #QUIC_EV_CODE]
-9:  LEAVE   32
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    stp     x0, x3, [sp, #40]
+    mov     x3, #QUIC_EVENT_CLOSE
+    mov     x4, #QUIC_EV_CLOSE_SIZE
+    stp     x3, x4, [sp, #16]
+    add     x1, sp, #16
+    add     x2, sp, #32
+    bl      libp2p_qevent
+    cbnz    x0, 9f
+    ldr     x2, [sp, #32]
+    ldp     x3, x4, [sp, #40]
+    add     x3, x3, x2
+    str     x4, [x3, #QUIC_EV_CONN]
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_qclose
 
-/* libp2p_qreset(stream) -> the event, or 0: an asm-quic STREAM_RESET of a stream handle, code 0. */
+/* libp2p_qreset(events, streamIn) -> status.
+ * Append an asm-quic STREAM_RESET with application code zero, or return 1.
+ * QEvent initializes the final word (QUIC_EV_CODE) of this 32-byte record.
+ */
 LOCAL_FUNCTION libp2p_qreset
-    ENTER   32
-    mov     x19, x0
-    mov     x0, #QUIC_EVENT_STREAM_RESET
-    mov     x1, #QUIC_EV_RESET_SIZE
-    QEVENT  96
-    cbz     x0, 9f
-    str     x19, [x0, #QUIC_EV_STREAM]
-    str     xzr, [x0, #QUIC_EV_CODE]
-9:  LEAVE   32
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    stp     x0, x3, [sp, #40]
+    mov     x3, #QUIC_EVENT_STREAM_RESET
+    mov     x4, #QUIC_EV_RESET_SIZE
+    stp     x3, x4, [sp, #16]
+    add     x1, sp, #16
+    add     x2, sp, #32
+    bl      libp2p_qevent
+    cbnz    x0, 9f
+    ldr     x2, [sp, #32]
+    ldp     x3, x4, [sp, #40]
+    add     x3, x3, x2
+    str     x4, [x3, #QUIC_EV_STREAM]
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_qreset
 
 /*
@@ -379,36 +412,38 @@ END_FUNCTION libp2p_qreason
 /* ---------------------------------------------------------------- Actions of asm-quic */
 
 /*
- * libp2p_quic_need(action) -> the action bytes handling an asm-quic action
+ * libp2p_quic_need(action, room_out) -> status 0. Writes the room an action
  * may need: its size for SEND, 64 + 16 for each byte of STREAM_DATA, 16384
  * for CONNECTED, DIAL_FAILED and CLOSED, 0 for WAKEUP, else 1024. A leaf.
  */
 LOCAL_FUNCTION libp2p_quic_need
     UNWIND_END_PROLOGUE
-    ldr     x1, [x0, #QUIC_ACT_KIND]
-    cmp     x1, #QUIC_ACTION_SEND
+    ldr     x9, [x0, #QUIC_ACT_KIND]
+    cmp     x9, #QUIC_ACTION_SEND
     b.ne    1f
     ldr     x0, [x0, #QUIC_ACT_SIZE]
-    ret
-1:  cmp     x1, #QUIC_ACTION_STREAM_DATA
+    b       5f
+1:  cmp     x9, #QUIC_ACTION_STREAM_DATA
     b.ne    2f
     ldr     x2, [x0, #QUIC_ACT_S_COUNT]
     lsl     x2, x2, #4
     add     x0, x2, #64
-    ret
-2:  cmp     x1, #QUIC_ACTION_WAKEUP
+    b       5f
+2:  cmp     x9, #QUIC_ACTION_WAKEUP
     b.ne    3f
     mov     x0, #0
-    ret
-3:  cmp     x1, #QUIC_ACTION_CONNECTED
+    b       5f
+3:  cmp     x9, #QUIC_ACTION_CONNECTED
     b.eq    4f
-    cmp     x1, #QUIC_ACTION_DIAL_FAILED
+    cmp     x9, #QUIC_ACTION_DIAL_FAILED
     b.eq    4f
-    cmp     x1, #QUIC_ACTION_CLOSED
+    cmp     x9, #QUIC_ACTION_CLOSED
     b.eq    4f
     mov     x0, #1024
-    ret
+    b       5f
 4:  mov     x0, #16384
+5:  str     x0, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_quic_need
 
@@ -430,8 +465,9 @@ LOCAL_FUNCTION libp2p_quic_actions
     add     x21, x19, x9
     add     x21, x21, x20
     mov     x0, x21
+    add     x1, sp, #96
     bl      libp2p_quic_need
-    mov     x22, x0
+    ldr     x22, [sp, #96]
     ACTION_ROOM 96
     cmp     x0, x22
     b.lo    8f
@@ -560,6 +596,9 @@ LOCAL_FUNCTION libp2p_q_connected
     bl      libp2p_conn_opened
     b       9f
 8:  ldr     x0, [x19, #QUIC_ACT_CONN]
+    str     x0, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qclose
 9:  LEAVE   160
 END_FUNCTION libp2p_q_connected
@@ -675,7 +714,9 @@ LOCAL_FUNCTION libp2p_q_opened
     bl      libp2p_stream_abort
     b       9f
 7:  cbz     x21, 9f
-    mov     x0, x21
+    str     x21, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qreset
 9:  LEAVE   32
 END_FUNCTION libp2p_q_opened
@@ -728,7 +769,8 @@ LOCAL_FUNCTION libp2p_q_reset
     cbz     x0, 9f
     add     x0, x27, x0
     mov     x20, x0
-    mov     x0, x19
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qreset
     mov     x0, x20
     mov     x1, #LIBP2P_REASON_CLOSED
@@ -778,9 +820,11 @@ LOCAL_FUNCTION libp2p_quic_emit
     tst     x23, #SF_RST
     b.eq    1f
     cbz     x24, 11f                        /* asm-quic never had it */
-    mov     x0, x24
+    str     x24, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qreset
-    cbz     x0, 80f
+    cbnz    x0, 80f
 11: orr     x23, x23, #SF_DEAD
     b       90f
 1:  tst     x23, #SF_SYN
@@ -908,8 +952,11 @@ LOCAL_FUNCTION libp2p_quic_gather
     b.eq    3f
     ldr     x0, [x19, #C_QUIC]
     cbz     x0, 3f
+    str     x0, [sp, #96]
+    TABLE   x0, ST_QEV_OFF
+    add     x1, sp, #96
     bl      libp2p_qclose
-    cbz     x0, 7f
+    cbnz    x0, 7f
     ldr     x9, [x19, #C_FLAGS]
     and     x9, x9, #~CF_NEED_CLOSE
     str     x9, [x19, #C_FLAGS]

@@ -301,25 +301,29 @@ END_FUNCTION libp2p_ns_dh
 /* ---------------------------------------------------------------- Handshake */
 
 /*
- * libp2p_noise_out(conn, n) -> the place for n more bytes in the output buffer
- * of the connection, with C_OUT_LEN already moved past them; 0 when they
- * do not fit. A leaf.
+ * libp2p_noise_out(conn, requested, offset): reserve bytes in C_OUT.
+ * requested and offset are aligned u64 buffers. Returns status; the
+ * successful offset is relative to C_OUT. Shortage leaves state and
+ * output unchanged. The connection's used length is at most C_OUT_CAP.
  */
 LOCAL_FUNCTION libp2p_noise_out
     UNWIND_END_PROLOGUE
-    ldr     x2, [x0, #C_OUT_LEN]
-    add     x3, x2, x1
-    cmp     x3, #C_OUT_CAP
+    ldr     x3, [x0, #C_OUT_LEN]
+    ldr     x4, [x1]
+    mov     x5, #C_OUT_CAP
+    sub     x5, x5, x3
+    cmp     x4, x5
     b.hi    8f
-    str     x3, [x0, #C_OUT_LEN]
-    ldr     x4, [x0, #C_FLAGS]
-    tst     x4, #CF_TRANSPORT
+    add     x4, x3, x4
+    str     x4, [x0, #C_OUT_LEN]
+    ldr     x5, [x0, #C_FLAGS]
+    tst     x5, #CF_TRANSPORT
     b.ne    1f
-    str     x3, [x0, #C_OUT_RAW]            /* before the transport keys, bytes go out as they are */
-1:  add     x0, x0, #C_OUT
-    add     x0, x0, x2
+    str     x4, [x0, #C_OUT_RAW]
+1:  str     x3, [x2]
+    mov     x0, #0
     ret
-8:  mov     x0, #0
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
     ret
 END_FUNCTION libp2p_noise_out
 
@@ -358,8 +362,14 @@ LOCAL_FUNCTION libp2p_noise_begin
     b.eq    9f
     mov     x0, x19                         /* -> e */
     mov     x1, #34
+    str     x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #(96 + 8)
     bl      libp2p_noise_out
-    mov     x20, x0
+    cbnz    x0, 9f
+    ldr     x20, [sp, #(96 + 8)]
+    add     x20, x19, x20
+    add     x20, x20, #C_OUT
     mov     w9, #32
     strb    wzr, [x20]
     strb    w9, [x20, #1]
@@ -537,9 +547,14 @@ LOCAL_FUNCTION libp2p_noise_message
     ldr     x22, [x27, #ST_PAYLOAD_LEN]
     add     x1, x22, #(2 + 32 + 48 + 16)
     mov     x0, x19
+    str     x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #(96 + 8)
     bl      libp2p_noise_out
-    cbz     x0, 80f
-    mov     x23, x0
+    cbnz    x0, 80f
+    ldr     x23, [sp, #(96 + 8)]
+    add     x23, x19, x23
+    add     x23, x23, #C_OUT
     add     x9, x22, #(32 + 48 + 16)
     lsr     x10, x9, #8
     strb    w10, [x23]
@@ -665,9 +680,14 @@ LOCAL_FUNCTION libp2p_noise_message
     ldr     x22, [x27, #ST_PAYLOAD_LEN]
     add     x1, x22, #(2 + 48 + 16)
     mov     x0, x19
+    str     x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #(96 + 8)
     bl      libp2p_noise_out
-    cbz     x0, 80f
-    mov     x23, x0
+    cbnz    x0, 80f
+    ldr     x23, [sp, #(96 + 8)]
+    add     x23, x19, x23
+    add     x23, x23, #C_OUT
     add     x9, x22, #(48 + 16)
     lsr     x10, x9, #8
     strb    w10, [x23]

@@ -58,12 +58,20 @@ CALLS = {
 }
 
 
+WANTS_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
+WANTS_PARTIAL_VALIDATION_SITE = {"x86_64": 0x219, "arm64": 0x1c4, "riscv64": 0x158}
+
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     for symbol, (frame, slot, offset, prologue, setup, continuation) in CALLS[isa].items():
         caller = linked_address(runner, target, 1, nm, symbol)
         entry = indices[caller] + (6 if isa == "x86_64" else 0)
+        if symbol == VALIDATION:
+            wants = linked_address(runner, target, 1, nm, "libp2p_wants_partial")
+            if listing[indices[wants]][1] == WANTS_PARTIAL_ALLOCATIONS[isa]:
+                offset = WANTS_PARTIAL_VALIDATION_SITE[isa]
         needed = 48 if symbol == VALIDATION else 24
         if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:
             raise ValueError(f"{runner}: changed local frame of {symbol}")

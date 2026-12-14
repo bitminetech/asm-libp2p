@@ -1,0 +1,7 @@
+# QUIC STREAM_RESET queue model
+
+`libp2p_qreset` appends one STREAM_RESET record to the initialized QUIC event ByteList. The queue base and the pointer to the 64-bit stream handle are separate, aligned input arguments. The result is status 0 when the append succeeds or 1 when the queue lacks 32 bytes of room.
+
+The independent requirement follows [the internal QUIC event buffer contract](../reference/quic.md) and [the pinned asm-quic event layout](https://github.com/bitminetech/asm-quic/blob/d12ea4b467050a694ac9125ed1c2a88d9d97b041/include/quic.inc). The ByteList uses a 24-byte header with its occupied-byte count at offset 16. A successful append starts at 24 plus that count. The four consecutive words are size 32, kind 6, the full-width stream handle, and code 0. The count advances by 32. Exact-fit appends are valid. A failed append preserves the queue, including any unpublished bytes. The stream argument is read-only in both cases.
+
+QReset invokes the independently checked QEvent allocator. The machine proof derives its entry conditions from the wrapper's actual frame, follows the linked call to QEvent, then follows the return to QReset. The linked verifier checks the caller frames in `q_opened`, `q_reset`, and `quic_emit`, and checks the QEvent call in both the ordinary runner and the direct vector binary. The public trace depends on the queue layout and the relative branch result. The stream handle affects only the returned record data.

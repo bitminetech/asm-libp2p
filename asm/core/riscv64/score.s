@@ -208,13 +208,152 @@ LOCAL_FUNCTION libp2p_score_all
 9:  LEAVE   0
 END_FUNCTION libp2p_score_all
 
-/* libp2p_behaviour_penalty(peer, count): P7 counter += count. A leaf. */
+/* The four scoring sites pass this aligned u64 input by address. */
+.p2align 3
+.Llibp2p_penalty_one:
+    .quad   1
+
+/* Convert the unsigned count and add it to the binary64 counter, each with
+ * nearest-even rounding. The low three bits of an extended significand
+ * hold the guard, round and sticky bits. a2 accumulates IEEE exceptions.
+ * No floating-point register is modified. */
 LOCAL_FUNCTION libp2p_behaviour_penalty
     UNWIND_END_PROLOGUE
-    fcvt.d.lu fa1, a1
-    fld     fa0, P_BEHAVIOUR(a0)
-    fadd.d  fa0, fa0, fa1
-    fsd     fa0, P_BEHAVIOUR(a0)
+    ld      a1, 0(a1)
+    ld      a3, 0(a0)
+    li      a2, 0
+    slli    a4, a3, 1                   # magnitude (without sign)
+    srli    a4, a4, 1
+    srli    a5, a4, 52                  # counter exponent
+    li      t0, 2047
+    beq     a5, t0, .Lpenalty_special
+    bnez    a1, .Lpenalty_convert
+    bnez    a4, .Lpenalty_keep          # x + +0 preserves x, except -0
+    li      a3, 0
+    j       .Lpenalty_keep
+
+.Lpenalty_special:
+    slli    t0, a4, 12
+    beqz    t0, .Lpenalty_infinite      # signed infinity + finite
+    srli    t0, t0, 63
+    bnez    t0, .Lpenalty_nan
+    ori     a2, a2, 16                 # NV for signaling NaN
+.Lpenalty_nan:
+    li      a3, 0x7ff8000000000000
+.Lpenalty_infinite:
+    # Conversion must still record loss of precision independently.
+    beqz    a1, .Lpenalty_keep
+    li      t6, 1
+    j       .Lpenalty_count
+
+.Lpenalty_convert:
+    li      t6, 0
+.Lpenalty_count:
+    # Normalize to bit 63. a6 holds the biased exponent.
+    li      a6, 1086
+.Lpenalty_count_normalize:
+    bltz    a1, .Lpenalty_count_round
+    slli    a1, a1, 1
+    addi    a6, a6, -1
+    j       .Lpenalty_count_normalize
+.Lpenalty_count_round:
+    srli    a7, a1, 11
+    andi    t0, a1, 2047
+    snez    t1, t0
+    or      a2, a2, t1                 # NX for nonzero discarded bits
+    andi    t1, a7, 1                  # add half minus one, plus retained parity
+    addi    t0, t0, 1023
+    add     t0, t0, t1
+    srli    t0, t0, 11
+    add     a7, a7, t0
+    srli    t0, a7, 53
+    beqz    t0, .Lpenalty_count_ready
+    srli    a7, a7, 1
+    addi    a6, a6, 1
+.Lpenalty_count_ready:
+    bnez    t6, .Lpenalty_keep
+    # a5/a6 are the counter/count exponents, t1/a7 their significands.
+    srli    t2, a3, 63
+    slli    t1, a4, 12
+    srli    t1, t1, 12
+    beqz    a5, .Lpenalty_subnormal
+    li      t0, 1
+    slli    t0, t0, 52
+    or      t1, t1, t0
+    j       .Lpenalty_order
+.Lpenalty_subnormal:
+    li      a5, 1
+.Lpenalty_order:
+    # Sort by absolute value, retaining the larger operand's sign.
+    mv      t3, t2
+    bgtu    a5, a6, .Lpenalty_align
+    bltu    a5, a6, .Lpenalty_swap
+    bgeu    t1, a7, .Lpenalty_align
+.Lpenalty_swap:
+    mv      t0, a5
+    mv      a5, a6
+    mv      a6, t0
+    mv      t0, t1
+    mv      t1, a7
+    mv      a7, t0
+    li      t3, 0
+.Lpenalty_align:
+    slli    t1, t1, 3
+    slli    a7, a7, 3
+    sub     t0, a5, a6
+    beqz    t0, .Lpenalty_add_sub
+    li      t4, 64
+    bgeu    t0, t4, .Lpenalty_far
+    sub     t4, t4, t0
+    sll     t4, a7, t4
+    snez    t4, t4
+    srl     a7, a7, t0
+    or      a7, a7, t4
+    j       .Lpenalty_add_sub
+.Lpenalty_far:
+    snez    a7, a7
+.Lpenalty_add_sub:
+    bnez    t2, .Lpenalty_subtract
+    add     t1, t1, a7
+    srli    t0, t1, 56
+    beqz    t0, .Lpenalty_round
+    andi    t0, t1, 1
+    srli    t1, t1, 1
+    or      t1, t1, t0
+    addi    a5, a5, 1
+    j       .Lpenalty_round
+.Lpenalty_subtract:
+    sub     t1, t1, a7
+    beqz    t1, .Lpenalty_positive_zero
+.Lpenalty_sum_normalize:
+    srli    t0, t1, 55
+    bnez    t0, .Lpenalty_round
+    slli    t1, t1, 1
+    addi    a5, a5, -1
+    j       .Lpenalty_sum_normalize
+.Lpenalty_positive_zero:
+    li      a3, 0
+    j       .Lpenalty_keep
+
+.Lpenalty_round:
+    andi    t0, t1, 7
+    snez    t0, t0
+    or      a2, a2, t0
+    srli    t0, t1, 3
+    andi    t0, t0, 1
+    addi    t1, t1, 3
+    add     t1, t1, t0
+    srli    t1, t1, 3
+    # Adding the leading bit advances the exponent, including a rounding carry.
+    addi    a5, a5, -1
+    slli    a5, a5, 52
+    add     a3, a5, t1
+    slli    t3, t3, 63
+    or      a3, a3, t3
+.Lpenalty_keep:
+    csrs    fflags, a2
+    sd      a3, 0(a0)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_behaviour_penalty
 
@@ -407,17 +546,205 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
 9:  LEAVE   32
 END_FUNCTION libp2p_score_mesh_leave
 
-/* libp2p_decay(address, factor in fa0): the f64 at address times the factor, 0 below decay_to_zero. A leaf. */
+/* libp2p_decay(counter, factor, threshold): update one binary64 counter. A leaf. */
 LOCAL_FUNCTION libp2p_decay
     UNWIND_END_PROLOGUE
-    fld     fa1, 0(a0)
-    fmul.d  fa1, fa1, fa0
-    fld     fa2, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(s9)
-    fabs.d  fa3, fa1
-    flt.d   a1, fa3, fa2
-    beqz    a1, 1f
-    fmv.d.x fa1, zero
-1:  fsd     fa1, 0(a0)
+    ld      t0, 0(a0)
+    ld      t1, 0(a1)
+    ld      a2, 0(a2)
+    xor     a3, t0, t1
+    srli    a3, a3, 63
+    /* result sign */
+    slli    a3, a3, 63
+    slli    a4, t0, 1
+    /* first biased exponent */
+    srli    a4, a4, 53
+    slli    a5, t1, 1
+    /* second biased exponent */
+    srli    a5, a5, 53
+    slli    t0, t0, 12
+    /* first fraction */
+    srli    t0, t0, 12
+    slli    t1, t1, 12
+    /* second fraction */
+    srli    t1, t1, 12
+    li      a6, 2047
+    /* accrued RISC-V exception bits */
+    li      a7, 0
+    beq     a4, a6, .Ldecay_special
+    beq     a5, a6, .Ldecay_special
+    li      a6, 1
+    slli    t2, a6, 52
+    bnez    a4, .Ldecay_normal_a
+    mv      a4, a6
+    j       .Ldecay_second
+.Ldecay_normal_a:
+    or      t0, t0, t2
+.Ldecay_second:
+    bnez    a5, .Ldecay_normal_b
+    mv      a5, a6
+    j       .Ldecay_multiply
+.Ldecay_normal_b:
+    or      t1, t1, t2
+.Ldecay_multiply:
+    beqz    t0, .Ldecay_signed_zero
+    beqz    t1, .Ldecay_signed_zero
+    add     t2, a4, a5
+    addi    t2, t2, -1075
+    /* power of the exact product */
+    addi    t2, t2, -1075
+    mulhu   t3, t0, t1
+    /* The exact coefficient spans t3 and t0. */
+    mul     t0, t0, t1
+    mv      t4, t3
+    li      t5, 64
+    bnez    t3, .Ldecay_log2
+    mv      t4, t0
+    li      t5, 0
+.Ldecay_log2:
+    /* Binary search for the highest set bit in the nonzero half. */
+    .irp    bit,32,16,8,4,2,1
+    srli    t6, t4, \bit
+    beqz    t6, 1f
+    mv      t4, t6
+    addi    t5, t5, \bit
+1:
+    .endr
+    add     t5, t5, t2
+    addi    t5, t5, -52
+    li      t4, -1074
+    bge     t5, t4, .Ldecay_quantum
+    mv      t5, t4
+.Ldecay_quantum:
+    /* prospective biased exponent */
+    addi    a4, t5, 1075
+    /* right shift of exact coefficient */
+    sub     t5, t5, t2
+    beqz    t5, .Ldecay_encode
+    li      t4, 64
+    blt     t5, t4, .Ldecay_round_low
+    beq     t5, t4, .Ldecay_round_64
+    li      t6, 128
+    bge     t5, t6, .Ldecay_tiny
+    sub     t5, t5, t4
+    sub     t6, t4, t5
+    /* guard and sticky prefix in high half */
+    sll     t1, t3, t6
+    srli    t4, t1, 63
+    slli    t1, t1, 1
+    srli    t2, t1, 63
+    li      t6, 1
+    bne     t5, t6, 2f
+    srli    t2, t0, 63
+2:  or      t1, t1, t0
+    srl     t0, t3, t5
+    j       .Ldecay_round
+.Ldecay_round_64:
+    srli    t4, t0, 63
+    slli    t1, t0, 1
+    srli    t2, t1, 63
+    mv      t0, t3
+    j       .Ldecay_round
+.Ldecay_round_low:
+    sub     t6, t4, t5
+    sll     t1, t0, t6
+    srli    t4, t1, 63
+    slli    t1, t1, 1
+    srli    t2, t1, 63
+    srl     t0, t0, t5
+    sll     t3, t3, t6
+    or      t0, t0, t3
+.Ldecay_round:
+    /* sticky below the guard bit */
+    snez    t1, t1
+    /* inexact */
+    or      a7, t1, t4
+    andi    t6, t0, 1
+    or      t1, t1, t6
+    /* ties to even */
+    and     t1, t1, t4
+    add     t0, t0, t1
+    /* Tininess uses rounding to precision with an unbounded exponent.
+     * A subnormal tie can carry to the minimum normal yet still be tiny.
+     */
+    li      t6, 1
+    bne     a4, t6, .Ldecay_encode
+    beqz    t1, .Ldecay_encode
+    bnez    t2, .Ldecay_encode
+    slli    t6, t6, 52
+    bne     t0, t6, .Ldecay_encode
+    ori     a7, a7, 2
+    j       .Ldecay_encode
+.Ldecay_tiny:
+    /* a nonzero exact product rounded to zero */
+    li      a7, 1
+    li      t0, 0
+.Ldecay_encode:
+    srli    t1, t0, 52
+    beqz    t1, .Ldecay_subnormal
+    srli    t1, t1, 1
+    add     a4, a4, t1
+    srl     t0, t0, t1
+    li      t1, 2047
+    bge     a4, t1, .Ldecay_overflow
+    slli    t0, t0, 12
+    srli    t0, t0, 12
+    slli    a4, a4, 52
+    or      t0, t0, a4
+    j       .Ldecay_sign
+.Ldecay_subnormal:
+    slli    t1, a7, 1
+    /* underflow implies inexact here */
+    or      a7, a7, t1
+    j       .Ldecay_sign
+.Ldecay_overflow:
+    li      a7, 5
+.Ldecay_infinity:
+    li      t0, 2047
+    slli    t0, t0, 52
+    j       .Ldecay_sign
+.Ldecay_signed_zero:
+    li      t0, 0
+.Ldecay_sign:
+    or      t0, t0, a3
+    j       .Ldecay_threshold
+.Ldecay_special:
+    beq     a4, a6, .Ldecay_special_a
+    bnez    t1, .Ldecay_nan
+    or      t0, t0, a4
+    bnez    t0, .Ldecay_infinity
+    j       .Ldecay_nan
+.Ldecay_special_a:
+    bnez    t0, .Ldecay_nan
+    beq     a5, a6, .Ldecay_two_special
+    or      t1, t1, a5
+    bnez    t1, .Ldecay_infinity
+    j       .Ldecay_nan
+.Ldecay_two_special:
+    beqz    t1, .Ldecay_infinity
+.Ldecay_nan:
+    /* FLT.D is signaling for every NaN, including a quiet product. */
+    li      t0, 0x7ff8000000000000
+    li      a7, 16
+    j       .Ldecay_store
+.Ldecay_threshold:
+    slli    t1, a2, 1
+    srli    t1, t1, 1
+    li      t2, 0x7ff0000000000000
+    bgtu    t1, t2, .Ldecay_unordered
+    bltz    a2, .Ldecay_store
+    slli    t2, t0, 1
+    srli    t2, t2, 1
+    /* equality retains the signed product */
+    bgeu    t2, t1, .Ldecay_store
+    li      t0, 0
+    j       .Ldecay_store
+.Ldecay_unordered:
+    ori     a7, a7, 16
+.Ldecay_store:
+    csrs    fflags, a7
+    sd      t0, 0(a0)
+    li      a0, 0
     ret
 END_FUNCTION libp2p_decay
 
@@ -447,22 +774,27 @@ LOCAL_FUNCTION libp2p_score_decay
     mv      a1, s3
     PEER_TOPIC_AT 144
     mv      s5, a0
-    fld     fa0, LIBP2P_TP_FIRST_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_FIRST_DECAY
     addi    a0, s5, PT_FIRST
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
-    fld     fa0, LIBP2P_TP_MESH_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_MESH_DECAY
     addi    a0, s5, PT_MESH_DEL
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
-    fld     fa0, LIBP2P_TP_FAIL_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_FAIL_DECAY
     addi    a0, s5, PT_MESH_FAIL
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
-    fld     fa0, LIBP2P_TP_INVALID_DECAY(s4)
+    addi    a1, s4, LIBP2P_TP_INVALID_DECAY
     addi    a0, s5, PT_INVALID
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
 21: addi    s3, s3, 1
     j       2b
-3:  fld     fa0, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)(s9)
+3:  addi    a1, s9, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)
     addi    a0, s1, P_BEHAVIOUR
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
     call    libp2p_decay
 4:  addi    s2, s2, 1
     j       1b

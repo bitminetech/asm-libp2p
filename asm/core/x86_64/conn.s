@@ -243,19 +243,23 @@ END_FUNCTION libp2p_conn_free
 
 /* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     lea     1(%r12), %rsi
+    mov     %rsi, 40(%rsp)
+    lea     40(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    libp2p_noise_out
     test    %rax, %rax
-    jz      9f
-    mov     %rax, %rdi
+    jnz     9f
+    mov     48(%rsp), %rax
+    lea     C_OUT(%rbx,%rax), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
     call    libp2p_ms_put
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_conn_out
 
 /*
@@ -1012,11 +1016,13 @@ LOCAL_FUNCTION libp2p_conn_opened
     LEAVE   0
 END_FUNCTION libp2p_conn_opened
 
-/* libp2p_peer_find(id, n) -> the peer slot (connected or retained) with the peer ID, or 0. */
+/* Find the first occupied peer slot with the ID and write its state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_find
     ENTER   64
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rdi, %r15
+    mov     %rsi, %rbx
+    mov     (%rdx), %rbp
+    mov     %rcx, %r14
     TABLE   %r12, ST_PEER_OFF
     mov     ST_PEER_COUNT(%r15), %r13
 1:  test    %r13, %r13
@@ -1031,12 +1037,15 @@ LOCAL_FUNCTION libp2p_peer_find
     test    %rax, %rax
     jz      2f
     mov     %r12, %rax
+    sub     %r15, %rax
     jmp     9f
 2:  add     $P_SIZE, %r12
     dec     %r13
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   64
+9:  mov     %rax, (%r14)
+    xor     %eax, %eax
+    LEAVE   64
 END_FUNCTION libp2p_peer_find
 
 /* libp2p_id_less(a, alen, b, blen, result) -> status. Lengths and result are u64 buffers. */
@@ -1147,12 +1156,15 @@ LOCAL_FUNCTION libp2p_peer_bind
     COMPARE_BYTES 32, 48, 48, 0, 0
     test    %rax, %rax
     jnz     81f
-    lea     C_RID(%rbx), %rdi
-    mov     C_RID_LEN(%rbx), %rsi
+    mov     %r15, %rdi
+    lea     C_RID(%rbx), %rsi
+    lea     C_RID_LEN(%rbx), %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_peer_find
-    mov     %rax, %rbp
+    mov     32(%rsp), %rbp
     test    %rbp, %rbp
     jz      4f
+    add     %r15, %rbp
     cmpl    $PS_CONNECTED, P_STATE(%rbp)
     jne     3f
     imul    $C_SIZE, P_CONN(%rbp), %r12     /* a second connection to the peer */
@@ -1191,12 +1203,15 @@ LOCAL_FUNCTION libp2p_peer_bind
 86: mov     %r12, %rdi
     mov     $LIBP2P_REASON_DUPLICATE, %esi
     call    libp2p_conn_close
-    lea     C_RID(%rbx), %rdi
-    mov     C_RID_LEN(%rbx), %rsi
+    mov     %r15, %rdi
+    lea     C_RID(%rbx), %rsi
+    lea     C_RID_LEN(%rbx), %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_peer_find
-    mov     %rax, %rbp
+    mov     32(%rsp), %rbp
     test    %rbp, %rbp
     jz      4f
+    add     %r15, %rbp
 3:  incl    P_GEN(%rbp)                     /* a retained peer comes back */
     movl    $PS_CONNECTED, P_STATE(%rbp)
     jmp     5f

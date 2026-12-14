@@ -65,7 +65,7 @@ CALLS = {
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("emit_gossip", 1284, 296, "4881ec28010000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("peer_bind", 1191, 232, "4881ece8000000", 32,
+        ("peer_bind", 1217, 232, "4881ece8000000", 32,
          "4889ea 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
     ),
     "arm64": (
@@ -91,7 +91,7 @@ CALLS = {
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("emit_gossip", 964, 352, "a9aa7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("peer_bind", 920, 288, "a9ae7bfd", 96,
+        ("peer_bind", 944, 288, "a9ae7bfd", 96,
          "cb1b0283 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
     ),
     "riscv64": (
@@ -117,7 +117,7 @@ CALLS = {
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
         ("emit_gossip", 712, 368, "7149", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
-        ("peer_bind", 684, 304, "7169", 112,
+        ("peer_bind", 696, 304, "7169", 112,
          "419902b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
     ),
 }
@@ -159,6 +159,15 @@ PARTIAL_FLAGS_CALL_OFFSETS = {
     "riscv64": {"rpc_partial": 348, "on_partial_peers": 492},
 }
 
+# WantsPartial changes the call setup earlier in these two callers.
+# Their Handle frames, arguments, results, and resolved targets are unchanged.
+WANTS_PARTIAL_CALL_OFFSETS = {
+    "x86_64": {"on_partial_peers": 979, "emit_gossip": 1312},
+    "arm64": {"on_partial_peers": 736, "emit_gossip": 988},
+    "riscv64": {"on_partial_peers": 516, "emit_gossip": 724},
+}
+
+
 PORTABLE_STREAM_MS = {
     "x86_64": (875, 88, "4883ec58"),
     "arm64": (696, 144, "a9b77bfd"),
@@ -175,7 +184,9 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {entry[0]: i for i, entry in enumerate(listing)}
     expected = {}
     partial_flags = (ROOT / "lean/Reference/PartialFlags.lean").is_file()
-    adjusted = PARTIAL_FLAGS_CALL_OFFSETS[isa] if partial_flags else {}
+    adjusted = PARTIAL_FLAGS_CALL_OFFSETS[isa].copy() if partial_flags else {}
+    if (ROOT / "lean/Reference/WantsPartial.lean").is_file():
+        adjusted.update(WANTS_PARTIAL_CALL_OFFSETS[isa])
     for owner, offset, frame, allocation, slot, setup, result in CALLS[isa]:
         offset = adjusted.get(owner, offset)
         owner = "libp2p_" + owner
@@ -195,7 +206,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
                     "descriptor_slot": descriptor, "output": "forwarded"}
                 continue
         if isa == "x86_64" and owner == "libp2p_peer_bind":
-            for delta, encoding in ((0x36e, "ba10000000"), (0x666, "48c1e80a")):
+            for delta, encoding in ((0x388, "ba10000000"), (0x680, "48c1e80a")):
                 instruction = positions.get(symbol + delta)
                 if instruction is None or listing[instruction][1] != encoding:
                     raise ValueError(f"{runner}: {owner} immediate operand differs at +{delta:#x}")

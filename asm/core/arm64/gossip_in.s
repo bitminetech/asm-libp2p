@@ -652,7 +652,8 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     tst     x9, #(PF_EXT_SEEN | PF_EXT_GOT)
     b.eq    1f
     mov     x0, x22                         /* not the first: a protocol violation */
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
     b       9f
 1:  orr     x9, x9, #PF_EXT_GOT
@@ -895,7 +896,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mov     x0, x19                         /* within the backoff */
     PEER_AT 96
     mov     x24, x0
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
     ldr     x9, [x22, #PT_BACKOFF]
     CFG     x10, LIBP2P_CFG_PRUNE_BACKOFF_MS
@@ -905,7 +907,8 @@ LOCAL_FUNCTION libp2p_ctl_graft
     cmp     x23, x9
     b.hs    8f
     mov     x0, x24
-    mov     x1, #1
+    add     x0, x0, #P_BEHAVIOUR
+    adr     x1, .Llibp2p_penalty_one
     bl      libp2p_behaviour_penalty
     b       8f
 2:  mov     x0, x19
@@ -1602,7 +1605,7 @@ LOCAL_FUNCTION libp2p_on_publish
     b.hs    8f
     ldr     w0, [x24, x26, lsl #2]
     mov     x1, x21
-    bl      libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 96
     cbnz    x0, 71f
     ldr     w0, [x24, x26, lsl #2]
     add     x1, x19, #LIBP2P_EV_PUB_ID
@@ -1813,7 +1816,7 @@ LOCAL_FUNCTION libp2p_on_validation
     cmp     x0, x9
     b.eq    31f
     ldr     x1, [x20, #PD_TOPIC]
-    bl      libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 96
     cbnz    x0, 31f
     ldr     w9, [x25, x24, lsl #2]
     str     x9, [sp, #96]
@@ -1948,37 +1951,73 @@ LOCAL_FUNCTION libp2p_partial_flags
 END_FUNCTION libp2p_partial_flags
 
 /*
- * libp2p_wants_partial(peer index, topic index) -> 1 when we send partial
- * messages on the topic and the peer wants them, else 0.
+ * libp2p_wants_partial(state, query, output) stores 1 when the peer
+ * requests partial messages and the topic supports sending them, else 0.
+ * The query holds aligned u64 peer and topic indices. Status is zero.
  */
 LOCAL_FUNCTION libp2p_wants_partial
-    ENTER   32
-    mov     x19, x1
-    PARTIAL_FLAGS 96
-    mov     x20, x0
-    mov     x0, x19
-    TOPIC_AT 96
-    ldr     x9, [x0, #T_FLAGS]
-    ubfx    x9, x9, #3, #1                  /* TF_SUPPORTS_PARTIAL */
-    and     x0, x20, x9                     /* and LIBP2P_PARTIAL_REQUESTS of the peer */
-    LEAVE   32
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    add     x2, sp, #40
+    bl      libp2p_partial_flags
+    ldp     x0, x1, [sp, #16]
+    add     x1, x1, #8
+    add     x2, sp, #48
+    bl      libp2p_topic_at
+    ldr     x3, [sp, #16]
+    ldp     x4, x5, [sp, #40]
+    add     x3, x3, x5
+    ldr     x3, [x3, #T_FLAGS]
+    ubfx    x3, x3, #3, #1                  /* TF_SUPPORTS_PARTIAL */
+    and     x3, x3, x4                      /* LIBP2P_PARTIAL_REQUESTS */
+    ldr     x2, [sp, #32]
+    str     x3, [x2]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_wants_partial
 
 /*
- * libp2p_sends_partial(peer index, topic index) -> 1 when we want partial
- * messages on the topic and the peer sends them, else 0.
+ * libp2p_sends_partial(state, query, output) stores 1 when the topic
+ * requests partial messages and the peer supports them, else 0.
+ * The query holds aligned u64 peer and topic indices. Status is zero.
  */
 LOCAL_FUNCTION libp2p_sends_partial
-    ENTER   32
-    mov     x19, x1
-    PARTIAL_FLAGS 96
-    lsr     x20, x0, #1                     /* LIBP2P_PARTIAL_SUPPORTS of the peer */
-    mov     x0, x19
-    TOPIC_AT 96
-    ldr     x9, [x0, #T_FLAGS]
-    ubfx    x9, x9, #2, #1                  /* TF_REQUESTS_PARTIAL */
-    and     x0, x20, x9
-    LEAVE   32
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    add     x2, sp, #40
+    bl      libp2p_partial_flags
+    ldp     x0, x1, [sp, #16]
+    add     x1, x1, #8
+    add     x2, sp, #48
+    bl      libp2p_topic_at
+    ldr     x3, [sp, #16]
+    ldp     x4, x5, [sp, #40]
+    add     x3, x3, x5
+    ldr     x3, [x3, #T_FLAGS]
+    ubfx    x3, x3, #2, #1                  /* TF_REQUESTS_PARTIAL */
+    and     x3, x3, x4, lsr #1              /* LIBP2P_PARTIAL_SUPPORTS */
+    ldr     x2, [sp, #32]
+    str     x3, [x2]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_sends_partial
 
 /*
@@ -2030,11 +2069,11 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     b       32f
 31: ldr     w0, [x22, x24, lsl #2]
     mov     x1, x21
-    bl      libp2p_wants_partial
+    PARTIAL_PREDICATE libp2p_wants_partial, 272
     mov     x26, x0
     ldr     w0, [x22, x24, lsl #2]
     mov     x1, x21
-    bl      libp2p_sends_partial
+    SENDS_PARTIAL 272
     orr     x0, x0, x26
 32: cbz     x0, 4f
     ldr     w9, [x22, x24, lsl #2]

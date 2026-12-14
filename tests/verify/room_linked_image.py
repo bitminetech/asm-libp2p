@@ -47,18 +47,18 @@ FRAMES = {'arm64': {'libp2p_drain': ['f9400780 91008381 910183e2', 'f94033e0 f10
 CALLERS = {'arm64': {'libp2p_drain': [112, 96, 'a9b97bfd', [84]],
            'libp2p_drain_conn': [272, 256, 'a9af7bfd', [92]],
            'libp2p_gossip_timers': [128, 112, 'a9b87bfd', [88]],
-           'libp2p_quic_actions': [112, 96, 'a9b97bfd', [88]],
-           'libp2p_step': [112, 96, 'a9b97bfd', [360]]},
+           'libp2p_quic_actions': [112, 96, 'a9b97bfd', [92]],
+           'libp2p_step': [112, 96, 'a9b97bfd', [368]]},
  'riscv64': {'libp2p_drain': [128, 112, '7119', [80]],
              'libp2p_drain_conn': [288, 272, '712d', [70]],
              'libp2p_gossip_timers': [144, 128, '7175', [76]],
-             'libp2p_quic_actions': [128, 112, '7119', [74]],
-             'libp2p_step': [128, 112, '7119', [264]]},
+             'libp2p_quic_actions': [128, 112, '7119', [76]],
+             'libp2p_step': [128, 112, '7119', [268]]},
  'x86_64': {'libp2p_drain': [56, 32, '4883ec38', [79]],
             'libp2p_drain_conn': [216, 192, '4881ecd8000000', [78]],
             'libp2p_gossip_timers': [72, 48, '4883ec48', [79]],
-            'libp2p_quic_actions': [56, 32, '4883ec38', [71]],
-            'libp2p_step': [56, 32, '4883ec38', [328]]}}
+            'libp2p_quic_actions': [56, 32, '4883ec38', [78]],
+            'libp2p_step': [56, 32, '4883ec38', [334]]}}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):

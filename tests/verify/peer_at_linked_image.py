@@ -60,7 +60,7 @@ CALLERS = {
         "libp2p_ctl_extensions": (72, 32, "4883ec48", ((52, 0),)),
         "libp2p_rpc_partial": (328, 112, "4881ec48010000", ((132, 3), (592, 3))),
         "libp2p_prune_to": (104, 32, "4883ec68", ((157, 0),)),
-        "libp2p_ctl_graft": (120, 32, "4883ec78", ((241, 0), (363, 0))),
+        "libp2p_ctl_graft": (120, 32, "4883ec78", ((245, 0), (385, 0))),
         "libp2p_ctl_ihave": (88, 48, "4883ec58", ((52, 4),)),
         "libp2p_ctl_iwant": (72, 32, "4883ec48", ((52, 0),)),
         "libp2p_ctl_idontwant": (232, 32, "4881ece8000000", ((76, 0),)),
@@ -85,7 +85,7 @@ CALLERS = {
         "libp2p_ctl_extensions": (128, 96, "a9b87bfd", ((64, 0),)),
         "libp2p_rpc_partial": (384, 176, "a9a87bfd", ((92, 3), (428, 3))),
         "libp2p_prune_to": (160, 96, "a9b67bfd", ((152, 0),)),
-        "libp2p_ctl_graft": (176, 96, "a9b57bfd", ((228, 0), (324, 0))),
+        "libp2p_ctl_graft": (176, 96, "a9b57bfd", ((228, 0), (332, 0))),
         "libp2p_ctl_ihave": (144, 112, "a9b77bfd", ((64, 4),)),
         "libp2p_ctl_iwant": (128, 96, "a9b87bfd", ((64, 0),)),
         "libp2p_ctl_idontwant": (288, 96, "a9ae7bfd", ((72, 0),)),
@@ -110,7 +110,7 @@ CALLERS = {
         "libp2p_ctl_extensions": (144, 112, "7175", ((48, 0),)),
         "libp2p_rpc_partial": (400, 192, "7165", ((70, 3), (304, 3))),
         "libp2p_prune_to": (176, 112, "7171", ((102, 0),)),
-        "libp2p_ctl_graft": (192, 112, "7131", ((152, 0), (214, 0))),
+        "libp2p_ctl_graft": (192, 112, "7131", ((152, 0), (234, 0))),
         "libp2p_ctl_ihave": (160, 128, "7135", ((48, 4),)),
         "libp2p_ctl_iwant": (144, 112, "7175", ((48, 0),)),
         "libp2p_ctl_idontwant": (304, 112, "7169", ((56, 0),)),
@@ -128,15 +128,43 @@ CALLERS = {
 }
 
 
+SEND_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
+SEND_PARTIAL_RELOCATION = {
+    "x86_64": {"libp2p_gs_idontwant": 32, "libp2p_on_partial_peers": 43},
+    "arm64": {"libp2p_gs_idontwant": 24, "libp2p_on_partial_peers": 24},
+    "riscv64": {"libp2p_gs_idontwant": 12, "libp2p_on_partial_peers": 12},
+}
+
+
+WANTS_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
+WANTS_PARTIAL_RELOCATION = {
+    "x86_64": (28, 28, 43, 28, 28),
+    "arm64": (24, 24, 24, 24, 24),
+    "riscv64": (12, 12, 12, 12, 12),
+}
+WANTS_PARTIAL_CALLS = (
+    ("libp2p_on_publish", 0), ("libp2p_on_validation", 0), ("libp2p_on_partial_peers", 0),
+    ("libp2p_emit_gossip", 0), ("libp2p_emit_gossip", 1),
+)
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
+    sends = linked_address(runner, target, 1, nm, "libp2p_sends_partial")
+    relocated = listing[positions[sends]][1] == SEND_PARTIAL_ALLOCATIONS[isa]
+    wants = linked_address(runner, target, 1, nm, "libp2p_wants_partial")
+    wants_moved = listing[positions[wants]][1] == WANTS_PARTIAL_ALLOCATIONS[isa]
+    moves = dict(zip(WANTS_PARTIAL_CALLS, WANTS_PARTIAL_RELOCATION[isa], strict=True))
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
-        for offset, frame in edges:
+        for index, (offset, frame) in enumerate(edges):
+            if relocated:
+                offset += SEND_PARTIAL_RELOCATION[isa].get(owner, 0)
+            if wants_moved:
+                offset += moves.get((owner, index), 0)
             expected[base + offset] = (owner, offset, frame, extent, slot)
     calls = []
     for index, (address, _, operation) in enumerate(listing):
