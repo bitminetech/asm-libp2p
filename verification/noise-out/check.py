@@ -80,6 +80,16 @@ def run(command, **kwargs):
     subprocess.run(command, check=True, **kwargs)
 
 
+def requirement_bytes(document):
+    """Compare the entire document except the four CI-owned cells in each result row."""
+    marker = b"\n## Results\n\n<!-- CI generates the tick table for each function here. -->\n"
+    if document.count(marker) != 1:
+        raise SystemExit("missing or ambiguous generated results boundary")
+    requirements, results = document.split(marker)
+    row = rb"^(\| (?:x86-64|ARM64|RISC-V) \|)(?: (?:\xe2\x9c\x85)? \|){4}$"
+    return requirements, re.sub(row, rb"\1", results, flags=re.MULTILINE)
+
+
 def validate(args):
     for repo, revision in ((args.candidate, args.commit), (args.trusted, args.revision)):
         SHARED["check_revision"](repo, revision)
@@ -112,7 +122,15 @@ def validate(args):
         if not git(args.trusted, "ls-tree", args.revision, path):
             raise SystemExit(f"missing internal requirement source: {path}")
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", prior_candidate,
-         args.commit, "--", "include/state.inc", "docs/reference/connections.md", "docs/reference/noise.md", "verification/noise-nonce"])
+         args.commit, "--", "include/state.inc", "verification/noise-nonce"])
+    # The full files, including generated results, must still match the
+    # independent expected revision in the tree comparison below.
+    for path in source[:2]:
+        def reviewed(revision):
+            data = subprocess.check_output(["git", "-C", str(args.candidate), "show", f"{revision}:{path}"])
+            return requirement_bytes(data)
+        if reviewed(prior_candidate) != reviewed(args.commit):
+            raise SystemExit(f"internal requirement changed: {path}")
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
     excluded.extend(SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit))
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,
