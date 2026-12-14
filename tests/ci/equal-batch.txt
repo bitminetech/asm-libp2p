@@ -87,3 +87,4 @@ promise-drop-peer PromiseDropPeer verification/promise-drop-peer/check-linked.py
 shell-move ShellMove verification/shell-move/check-linked.py loop - -
 shell-move-any ShellMoveAny verification/shell-move-any/check-linked.py loop - -
 shell-layout ShellLayout verification/shell-layout/check-linked.py loop - -
+ip-count IpCount verification/ip-count/check-linked.py vectors-runner verification/ip-count/vectors.sh verification/ip-count/vectors.c

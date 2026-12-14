@@ -138,8 +138,11 @@ LOCAL_FUNCTION libp2p_score
     fmul.d  fa7, fa0, fa1
     fadd.d  ft0, ft0, fa7
     fsd     ft0, FL(sp)
-    mv      a0, s1                          # P6: peers on the same IP above the threshold, squared
+    mv      a0, s9                          # P6: connected peers with the same IP
+    addi    a1, s1, P_IP
+    addi    a2, sp, (FL + 8)
     call    libp2p_ip_count
+    ld      a0, (FL + 8)(sp)
     fld     ft0, FL(sp)
     CFG     t0, LIBP2P_CFG_IP_THRESHOLD
     bgeu    t0, a0, 7f
@@ -162,32 +165,33 @@ LOCAL_FUNCTION libp2p_score
     LEAVE   64
 END_FUNCTION libp2p_score
 
-/* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. */
+/* libp2p_ip_count(state, address, count) -> status. Compare both address words and the family. */
 LOCAL_FUNCTION libp2p_ip_count
-    ENTER   0
-    mv      s1, a0
-    TABLE   s2, ST_PEER_OFF
-    ld      s3, ST_PEER_COUNT(s9)
-    li      s4, 0
-1:  beqz    s3, 9f
-    lwu     t0, P_STATE(s2)
-    li      t1, PS_CONNECTED
-    bne     t0, t1, 2f
-    ld      t0, P_IP_FAMILY(s2)
-    ld      t1, P_IP_FAMILY(s1)
-    bne     t0, t1, 2f
-    ld      t0, P_IP(s2)
-    ld      t1, P_IP(s1)
-    bne     t0, t1, 2f
-    ld      t0, (P_IP + 8)(s2)
-    ld      t1, (P_IP + 8)(s1)
-    bne     t0, t1, 2f
-    addi    s4, s4, 1
-2:  addi    s2, s2, P_SIZE
-    addi    s3, s3, -1
+    UNWIND_END_PROLOGUE
+    ld      a3, ST_PEER_OFF(a0)
+    ld      a4, ST_PEER_COUNT(a0)
+    ld      a5, 0(a1)
+    ld      t2, 8(a1)
+    ld      t3, 16(a1)
+    li      a6, 0
+    li      a7, PS_CONNECTED
+1:  beqz    a4, 9f
+    add     t0, a0, a3
+    lwu     t1, P_STATE(t0)
+    bne     t1, a7, 2f
+    ld      t1, P_IP(t0)
+    bne     t1, a5, 2f
+    ld      t1, (P_IP + 8)(t0)
+    bne     t1, t2, 2f
+    ld      t1, P_IP_FAMILY(t0)
+    bne     t1, t3, 2f
+    addi    a6, a6, 1
+2:  addi    a3, a3, P_SIZE
+    addi    a4, a4, -1
     j       1b
-9:  mv      a0, s4
-    LEAVE   0
+9:  sd      a6, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_ip_count
 
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. */

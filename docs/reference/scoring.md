@@ -115,38 +115,41 @@ libp2p_score(peer) -> score
 
 ## Function `libp2p_ip_count`
 
-Counts the connected peers on the IP address of a peer.
+Counts connected peers sharing a complete address and family for the [GossipSub P6 colocation factor](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function). The [leanp2p scoring reference](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean) supplies the scoring context. The [local reference](../../lean/Reference/IpCount.lean) specifies the count over the repository's fixed peer slots.
 
 ### Signature
 
 ```
-libp2p_ip_count(peer) -> count
+libp2p_ip_count(state, address, count) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
+| `state` | input | Initialized State with a complete peer table |
+| `address` | input | 16 address bytes followed by a little-endian u64 family |
+| `count` | output | One writable little-endian u64 |
 
 ### Function does
 
-- Counts the connected peers with the same family and address, the peer included.
+- Requires eight-byte-aligned buffers and a complete, aligned table of at most 65,535 slots of 184 bytes beyond the 2,008-byte header. All extents must fit without address wraparound.
+- Reads the address once. The caller may borrow the address at byte 96 of a [Peer](connections.md#type-peer) slot. The count includes that slot if connected.
+- Visits every slot. Reads the 32-bit phase at byte 4, then compares both address words and the family in order for connected slots. The trace can reveal the public table geometry and which comparison first failed.
+- Writes the count and returns zero. The output must be separate from State, the query, code and return storage. Concurrent writes require independent permissions and disjoint access.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the input buffers or calls the OS.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses eight bytes for the return address on x86-64 and no stack on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_ip_count`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the count, not a status.
-- Argument order: `peer`.
+- L0 local symbol `libp2p_ip_count` follows the core ABI in section 6 of ARCHITECTURE.md.
+- The argument order is `state`, `address`, `count`. The caller `libp2p_score` supplies a private result word beside the saved floating-point total.
 
 ## Function `libp2p_score_all`
 
