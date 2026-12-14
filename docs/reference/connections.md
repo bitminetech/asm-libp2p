@@ -1018,39 +1018,45 @@ libp2p_conn_opened(conn)
 
 ## Function `libp2p_peer_find`
 
-Finds the peer slot of a peer ID.
+Finds the first connected or retained peer with an exact ID match.
 
 ### Signature
 
 ```
-libp2p_peer_find(id, n) -> peer
+libp2p_peer_find(state, id, length) -> (status, offset)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | n bytes |
-| `n` | input | u64 |
+| `state` | input | Well-formed initialized [State](node.md#type-state) |
+| `id` | input | 48-byte peer ID buffer |
+| `length` | input | Little-endian u64 length of the ID prefix, at most 48 |
+| `offset` | output | Little-endian u64 state-relative peer offset, or zero |
 
 ### Function does
 
-- Gives the connected or retained peer with the ID, or 0.
+- Reads the peer table offset and count at state bytes 1328 and 1336.
+- Visits 184-byte slots in increasing index order and skips free slots. For an occupied slot, compares the ID at byte 24 and its length at byte 16 with the query. Both lengths and every byte of the declared prefix must match.
+- Writes the first matching slot's offset and returns status zero. Writes zero and returns status zero if no slot matches.
 
 ### Function never
 
-- Makes an OS call.
+- Changes state or the query, reads the previous output value, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- All four buffers start on an 8-byte boundary. The output's entire extent is disjoint from the inputs, code and the call stack. The query may borrow the connection's existing ID and length fields within State.
+- The aligned peer table begins at or after the 2008-byte State header, contains at most 65535 entries and fits within the caller's independently supplied readable State extent. Occupied records have ID lengths at most 48. All extent and address calculations fit without wrapping.
+- The searched fields and query are public and stable during the call. Finite peer steps may write disjoint memory outside the call's owned regions and code.
+- Stack of its own: 160 bytes on x86-64 including the return address, 160 bytes on ARM64, and 176 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_peer_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `id`, `n`.
+- Convention: core ABI in ARCHITECTURE.md section 6. Argument order: `state`, `id`, `length`, `offset`. The integer result register carries status.
 
 ## Function `libp2p_id_less`
 
