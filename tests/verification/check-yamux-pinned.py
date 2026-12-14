@@ -114,6 +114,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("QEvDrop", "4b6f63ada882132c8cf9aeb42683e932f354aac2", "984c7ea21a258b27a741e64e40d7c7f8286a3cc3"),
         ("FanoutClearTopic", "31d05683c4aa0da3a18f8fdb319f879778e0ea89", "f3e1e248355688fb358a72e1b0a6b41f2b8280dd"),
         ("GossipInReady", "208a2e19570ab978d7afbdf7a666ebc0001ca0dd", "495cf5d182ea3f0a5a00a7d23f00609f3da4229d"),
+        ("PromiseDropPeer", "6ed6f44c4adbd4b1fbfeb771cee78551e7a87ac5", "370c5aa5b2635affd3956b6700fe38815eac2a5c"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
