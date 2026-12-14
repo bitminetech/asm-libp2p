@@ -110,4 +110,6 @@ def requirements : Discv5.Baseline.Requirements where
   timing := TimingClaim
   effects := EffectsClaim
 
+def PlacementClaim : Prop := ∀ a : Placement, ∀ b : Peer.X86_64.Placement, Discv5.Baseline.Equal (@requirements a b)
+
 end Libp2p.OnAppScore.X86_64
