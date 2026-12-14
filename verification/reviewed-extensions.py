@@ -457,7 +457,7 @@ REGISTRATIONS = (
          "verification/ms-is/check.py", "verification/ms-is/check-linked.py"), (),
     ),
     (
-        "QAcked", "b1d4a6cc7ffd8974ffae1fa338d6a1e4594ab4f6", "402c061ec71ec65c70bf55373b2cc81d5a8f1344", None,
+        "QAcked", "b1d4a6cc7ffd8974ffae1fa338d6a1e4594ab4f6", "f30e1ce8c21a99e4ae44b8aa73db4de1f680f737", None,
         ("tests/runner/q-acked-vectors.sh", "tests/runner/q-acked.c",
          "verification/q-acked/ExportImage.lean", "verification/q-acked/ReferenceVectors.lean",
          "verification/q-acked/check.py", "verification/q-acked/check-linked.py"), (),
