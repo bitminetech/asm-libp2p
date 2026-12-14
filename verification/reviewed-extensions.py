@@ -555,6 +555,12 @@ REGISTRATIONS = (
          "verification/action/vectors.sh", "verification/action/vectors.c"), (),
     ),
     (
+        "StreamFailed", "ffad87079ac6cf39e91fab6beed0df4bdf10e965", "315a5fd85ff94c54879e078cb226bc308f1ee67a", None,
+        ("verification/stream-failed/ExportImage.lean", "verification/stream-failed/ReferenceVectors.lean",
+         "verification/stream-failed/check.py", "verification/stream-failed/check-linked.py",
+         "verification/stream-failed/vectors.sh", "verification/stream-failed/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -781,6 +787,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PartialFlags": "verification/partial-flags/check-linked.py",
         "StreamHandle": "verification/stream-handle/check-linked.py",
     }
+    has_stream_failed = (repo / "lean/Reference/StreamFailed.lean").is_file()
+    stream_failed_tools = "315a5fd85ff94c54879e078cb226bc308f1ee67a"
+    stream_failed_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -823,7 +838,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_action and leaf in action_changes:
+        if has_stream_failed and leaf in stream_failed_changes:
+            relocated = stream_failed_changes[leaf]
+            unchanged(repo, stream_failed_tools, revision, [relocated])
+        elif has_action and leaf in action_changes:
             relocated = action_changes[leaf]
             unchanged(repo, action_tools, revision, [relocated])
         elif has_shell_conn_event and leaf in shell_conn_event_changes:
@@ -1485,7 +1503,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_action:
+            if has_stream_failed:
+                guard_pin = stream_failed_tools
+            elif has_action:
                 guard_pin = action_tools
             elif has_shell_conn_event:
                 guard_pin = shell_conn_event_tools
