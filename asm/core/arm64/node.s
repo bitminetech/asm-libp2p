@@ -979,7 +979,6 @@ LOCAL_FUNCTION libp2p_event
     cmp     x9, #24
     b.ne    24f
     bl      libp2p_on_datagram
-    b       99f
 24:
 99: LEAVE   0
 END_FUNCTION libp2p_event

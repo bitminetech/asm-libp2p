@@ -849,103 +849,104 @@ END_FUNCTION libp2p_step
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
 LOCAL_FUNCTION libp2p_event
     ENTER   0
-    ld      t0, LIBP2P_EV_KIND(a0)
+    /* Use a compressed load. The APP_SCORE arm reuses a1 after its last comparison. */
+    ld      a1, LIBP2P_EV_KIND(a0)
     li      t1, 1
-    bne     t0, t1, 1f
+    bne     a1, t1, 1f
     call    libp2p_on_accepted
     j       99f
 1:  li      t1, 2
-    bne     t0, t1, 2f
+    bne     a1, t1, 2f
     call    libp2p_on_connected
     j       99f
 2:  li      t1, 3
-    bne     t0, t1, 3f
+    bne     a1, t1, 3f
     call    libp2p_on_dial_failed
     j       99f
 3:  li      t1, 4
-    bne     t0, t1, 4f
+    bne     a1, t1, 4f
     call    libp2p_on_received
     j       99f
 4:  li      t1, 5
-    bne     t0, t1, 5f
+    bne     a1, t1, 5f
     call    libp2p_on_sent
     j       99f
 5:  li      t1, 6
-    bne     t0, t1, 6f
+    bne     a1, t1, 6f
     call    libp2p_on_closed
     j       99f
 6:  li      t1, 7
-    bne     t0, t1, 7f
+    bne     a1, t1, 7f
     call    libp2p_on_dial
     j       99f
 7:  li      t1, 8
-    bne     t0, t1, 8f
+    bne     a1, t1, 8f
     call    libp2p_on_disconnect
     j       99f
 8:  li      t1, 9
-    bne     t0, t1, 9f
+    bne     a1, t1, 9f
     call    libp2p_on_open_stream
     j       99f
 9:  li      t1, 10
-    bne     t0, t1, 10f
+    bne     a1, t1, 10f
     call    libp2p_on_stream_write
     j       99f
 10: li      t1, 11
-    bne     t0, t1, 11f
+    bne     a1, t1, 11f
     call    libp2p_on_stream_close
     j       99f
 11: li      t1, 12
-    bne     t0, t1, 12f
+    bne     a1, t1, 12f
     call    libp2p_on_stream_reset
     j       99f
 12: li      t1, 13
-    bne     t0, t1, 13f
+    bne     a1, t1, 13f
     call    libp2p_on_subscribe
     j       99f
 13: li      t1, 14
-    bne     t0, t1, 14f
+    bne     a1, t1, 14f
     call    libp2p_on_unsubscribe
     j       99f
 14: li      t1, 15
-    bne     t0, t1, 15f
+    bne     a1, t1, 15f
     call    libp2p_on_publish
     j       99f
 15: li      t1, 16
-    bne     t0, t1, 16f
+    bne     a1, t1, 16f
     call    libp2p_on_message_id
     j       99f
 16: li      t1, 17
-    bne     t0, t1, 17f
+    bne     a1, t1, 17f
     call    libp2p_on_validation
     j       99f
 17: li      t1, 18
-    bne     t0, t1, 18f
+    bne     a1, t1, 18f
     addi    a1, a0, LIBP2P_EV_PEER
     mv      a0, s9
     call    libp2p_on_app_score
     j       99f
 18: li      t1, 19
-    bne     t0, t1, 19f
+    bne     a1, t1, 19f
     call    libp2p_on_topic_params
     j       99f
 19: li      t1, 20
-    bne     t0, t1, 20f
+    bne     a1, t1, 20f
     call    libp2p_on_partial_subscribe
     j       99f
 20: li      t1, 21
-    bne     t0, t1, 21f
+    bne     a1, t1, 21f
     call    libp2p_on_partial_peers
     j       99f
 21: li      t1, 22
-    bne     t0, t1, 22f
+    bne     a1, t1, 22f
     call    libp2p_on_partial_send
     j       99f
 22: li      t1, 23
-    bne     t0, t1, 23f
+    bne     a1, t1, 23f
     call    libp2p_on_partial_score
     j       99f
 23: li      t1, 24
-    bne     t0, t1, 99f
+    bne     a1, t1, 99f
     call    libp2p_on_datagram
 99: LEAVE   0
 END_FUNCTION libp2p_event

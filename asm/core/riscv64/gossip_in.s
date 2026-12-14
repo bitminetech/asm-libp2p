@@ -1916,6 +1916,10 @@ LOCAL_FUNCTION libp2p_on_app_score
     ret
 END_FUNCTION libp2p_on_app_score
 
+/* Keep the checked TopicAt call displacements in SendsPartial and WantsPartial. */
+.p2align 4
+.space 48
+
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
 LOCAL_FUNCTION libp2p_on_topic_params
     ENTER   160
