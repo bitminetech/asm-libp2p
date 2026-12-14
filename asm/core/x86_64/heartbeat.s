@@ -338,9 +338,13 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     call    libp2p_shuffle
     mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rax          /* kept: list[0..D) */
     mov     %rax, X25(%rsp)
+    mov     %rax, 32(%rsp)
+    mov     %r13, 40(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_D_OUT)(%r15), %rcx
+    mov     %rcx, 48(%rsp)
     mov     %r12, %rdi
-    mov     %rax, %rsi
-    mov     %r13, %rdx
+    lea     32(%rsp), %rsi
+    mov     %r15, %rdx
     call    libp2p_keep_outbound
     mov     X25(%rsp), %rax
     mov     %rax, X23(%rsp)
@@ -445,8 +449,8 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 END_FUNCTION libp2p_mesh_maintain
 
 /*
- * libp2p_keep_outbound(list, kept, count): when list[0..kept) has fewer than
- * D_out outbound peers, outbound peers from list[kept..count) take the
+ * libp2p_keep_outbound(list, limits, state): limits holds kept, count and
+ * the quota as three u64 words. Outbound peers from list[kept..count) take the
  * places of the last inbound kept peers.
  * rbx list, rbp kept, r12 count, r13 outbound kept, X23 i, X24 j.
  */
@@ -455,7 +459,7 @@ END_FUNCTION libp2p_mesh_maintain
     mov     %rsi, 32(%rsp)
     mov     %rbx, %rdi
     lea     32(%rsp), %rsi
-    mov     %r15, %rdx
+    mov     X26(%rsp), %rdx
     lea     40(%rsp), %rcx
     call    libp2p_list_outbound
     mov     40(%rsp), %rax
@@ -464,10 +468,13 @@ END_FUNCTION libp2p_mesh_maintain
 LOCAL_FUNCTION libp2p_keep_outbound
     ENTER   16
     mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    cmp     %rdx, %rbp
-    cmovae  %rdx, %rbp
-    mov     %rdx, %r12
+    mov     %rdx, X26(%rsp)
+    mov     (%rsi), %rbp
+    mov     8(%rsi), %r12
+    mov     16(%rsi), %rax
+    mov     %rax, X25(%rsp)
+    cmp     %r12, %rbp
+    cmovae  %r12, %rbp
     xor     %r13d, %r13d
     movq    $0, X23(%rsp)
 1:  mov     X23(%rsp), %rsi
@@ -479,7 +486,7 @@ LOCAL_FUNCTION libp2p_keep_outbound
     jmp     1b
 2:  mov     %rbp, X23(%rsp)                 /* outbound candidates beyond the kept part */
     mov     %rbp, X24(%rsp)                 /* the next kept place to give up, from the end */
-3:  cmp     (ST_CONFIG + LIBP2P_CFG_D_OUT)(%r15), %r13
+3:  cmp     X25(%rsp), %r13
     jae     9f
     mov     X23(%rsp), %rsi
     cmp     %r12, %rsi
@@ -504,7 +511,8 @@ LOCAL_FUNCTION libp2p_keep_outbound
     inc     %r13
 5:  incq    X23(%rsp)
     jmp     3b
-9:  LEAVE   16
+9:  xor     %eax, %eax
+    LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
 /*

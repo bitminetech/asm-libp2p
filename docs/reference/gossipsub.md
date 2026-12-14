@@ -3513,40 +3513,92 @@ libp2p_mesh_maintain(topic)
 
 ## Function `libp2p_keep_outbound`
 
-Moves outbound peers into the kept part of a list.
+Adjusts the order of the mesh candidates before pruning.
 
 ### Signature
 
 ```
-libp2p_keep_outbound(list, kept, count)
+libp2p_keep_outbound(list, limits, node) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `list` | state | u32 peer slot indexes |
-| `kept` | input | u64 |
-| `count` | input | u64 |
+| `list` | state | Scratch peer-slot array containing 65,536 little-endian u32 slots |
+| `limits` | input | 24 bytes containing u64 fields `kept`, `count`, and `quota` at offsets 0, 8, and 16 |
+| `node` | input | Borrowed portable node state with a well-formed peer table |
+
+### Caller must
+
+- Supply 8-byte aligned buffers. Keep the entire list array disjoint from the
+  other argument buffers, code, and the frames used by this function and its
+  lookups.
+- Establish the accessible node-state extent independently of its embedded
+  table offsets. The peer table supports at most 65,535 slots. Supply
+  `count` at most the peer table count and make each of the first `count`
+  array entries name a valid slot.
+- Hold the buffers for the duration of the call with exclusive mutation
+  access to the list and shared read access to the descriptor and node
+  state. Concurrent stores may use disjoint owned memory.
+- Treat list order, peer identifiers, their direction bits, table geometry,
+  limits and addresses as public. Keep unrelated private node fields out
+  of the inputs used for selection. The caller controls when to invoke the
+  helper and how to disclose the resulting order.
+- On Linux RISC-V, supply disjoint virtual and physical mappings for both
+  code ranges, the return site, the three buffers and the private stack.
+  Use ordinary RAM and keep translations and permissions stable.
 
 ### Function does
 
-- While the first `kept` peers have fewer than `d_out` outbound peers, swaps an outbound peer after them with the last inbound peer among them.
+- The kept prefix ends at `min kept count`.
+- While the outbound count in the prefix is below `quota`, pairs the
+  first remaining outbound entry in the suffix with the last remaining
+  inbound entry in the prefix, then exchanges those entries. Stops when either
+  side runs out of eligible entries or the quota is reached.
+- Returns status 0. Writes only the exchanged list slots and private stack.
+  Leaves the unused slots, limits, and node state intact.
 
 ### Function never
 
-- Makes an OS call.
+- Never allocates, retains a pointer, performs I/O or changes node metadata.
+- Never changes the candidate multiset or exposes unused list capacity.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Reads at most `count + min kept count` list entries for outbound
+  classification. Each exchange writes exactly two entries.
+- Uses 112 bytes below the entry stack pointer on x86-64, including the
+  nested call link. The caller's return address occupies eight more bytes.
+  The ARM64 frame uses 112 bytes and the RISC-V frame uses 128 bytes.
+  Each frame includes private aligned lookup input and result words.
+- With `m = count + min kept count`, the instruction bounds including
+  lookups are `64*m + 55` on ARM64, `64*m + 58` on x86-64 and
+  `64*m + 71` on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_keep_outbound`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `list`, `kept`, `count`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `list`, `limits`, `node`.
+- Returns status zero and updates the initialized part of the list in place.
+
+### Reference
+
+The [selection plan](../../lean/Reference/KeepOutbound.lean) and
+[model](../models/keep-outbound.md) define the exchange order, reference
+sources, public inputs and machine assumptions.
+
+### Proofs
+
+The registered `equal` statements cover list contents, return status, ABI,
+memory, termination, disjoint writes, public trace, disclosure, timing and
+effects. Each includes the linked outbound lookup.
+
+- [Libp2p.KeepOutbound.ARM64.equal](../../lean/Requirements/KeepOutboundARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.KeepOutbound.X86_64.equal](../../lean/Requirements/KeepOutboundX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.KeepOutbound.RISCV64.equal](../../lean/Requirements/KeepOutboundRISCV64Equal.lean) covers Linux.
 
 ## Function `libp2p_fanout_maintain`
 
