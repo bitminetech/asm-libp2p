@@ -1110,6 +1110,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "NoiseOut" and has_event_room:
             checker = "verification/noise-out/check.py"
             pin = peer_find_tools if has_peer_find else "8db2a1daaeae4aa1a6966db591fb10d66c29829b"
+            if has_ms_is:
+                pin = "e7e0f73d40098611993ebee8543d95f3c0f8b6fb"
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
