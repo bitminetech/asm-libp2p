@@ -451,6 +451,12 @@ REGISTRATIONS = (
          "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
     ),
     (
+        "MsIs", "ef39cd889bcca6db2ad7ce02652be4decb26a202", "b8f6d7c8ea8b4cbf6b1f448b1b9ea2b578ee81ba", None,
+        ("tests/runner/ms-is-vectors.sh", "verification/ms-is/vectors.c",
+         "verification/ms-is/ExportImage.lean", "verification/ms-is/ReferenceVectors.lean",
+         "verification/ms-is/check.py", "verification/ms-is/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -532,6 +538,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
     has_noise_out = (repo / "lean/Reference/NoiseOut.lean").is_file()
     has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
+    has_ms_is = (repo / "lean/Reference/MsIs.lean").is_file()
+    ms_is_tools = "b8f6d7c8ea8b4cbf6b1f448b1b9ea2b578ee81ba"
+    ms_is_changes = {
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "GsProposal": "verification/gs-proposal/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -574,7 +589,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_app_score and leaf in app_score_changes:
+        if has_ms_is and leaf in ms_is_changes:
+            relocated = ms_is_changes[leaf]
+            unchanged(repo, ms_is_tools, revision, [relocated])
+        elif has_app_score and leaf in app_score_changes:
             relocated = app_score_changes[leaf]
             unchanged(repo, app_score_tools, revision, [relocated])
         elif has_mux_rst and leaf in mux_rst_changes:
@@ -1165,7 +1183,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_app_score:
+            if has_ms_is:
+                guard_pin = ms_is_tools
+            elif has_app_score:
                 guard_pin = app_score_tools
             elif has_mux_rst:
                 guard_pin = mux_rst_tools
