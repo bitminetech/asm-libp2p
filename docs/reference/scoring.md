@@ -513,38 +513,39 @@ libp2p_score_decay()
 
 ## Function `libp2p_on_app_score`
 
-Sets the application score of a peer.
+Sets the application-specific peer score P5.
 
 ### Signature
 
 ```
-libp2p_on_app_score(event)
+libp2p_on_app_score(state, scoreIn) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`AppScoreEvent`](#type-appscoreevent) |
+| `state` | state | Aligned initialized State, with a well-formed peer table |
+| `scoreIn` | input | Eight-byte-aligned 16-byte payload of an [`AppScoreEvent`](#type-appscoreevent), starting at its peer handle |
 
 ### Function does
 
-- Writes P5 of a connected peer; a stale handle does nothing.
-
-### Function never
-
-- Makes an OS call.
+- Resolves the handle through [`libp2p_peer`](node.md#function-libp2p_peer), which requires a matching generation and a connected peer.
+- On a hit, copies the eight raw score bytes into the selected peer's `app_score` at offset 120. On a miss, leaves every State byte intact.
+- Returns status zero on a hit or miss. The dispatcher supplies the checked event payload directly.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own, including the x86-64 return address, is 64 bytes on x86-64, 48 bytes on ARM64 and 32 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_on_app_score`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- The writable State extent is disjoint from the input payload, code and the complete call stack.
+
+P5 is assigned by the application for the individual peer. The local ABI stores its binary64 representation as raw bits. [Pinned GossipSub score function](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function) · [Pinned leanp2p P5 term](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean#L355-L361)
 
 ## Function `libp2p_on_topic_params`
 

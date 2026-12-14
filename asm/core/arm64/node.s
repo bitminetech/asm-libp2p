@@ -946,6 +946,8 @@ LOCAL_FUNCTION libp2p_event
 17:
     cmp     x9, #18
     b.ne    18f
+    add     x1, x0, #LIBP2P_EV_PEER
+    mov     x0, x27
     bl      libp2p_on_app_score
     b       99f
 18:
