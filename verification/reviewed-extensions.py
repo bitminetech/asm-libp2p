@@ -591,6 +591,12 @@ REGISTRATIONS = (
          "verification/ms-put-proto/vectors.sh", "verification/ms-put-proto/vectors.c"), (),
     ),
     (
+        "MuxFind", "05180975e8b3decf56e015d94434bb667db6e34c", "b8aa8bc7da7565297404530c8128f9288235c132", None,
+        ("verification/mux-find/ExportImage.lean", "verification/mux-find/ReferenceVectors.lean",
+         "verification/mux-find/check.py", "verification/mux-find/check-linked.py",
+         "verification/mux-find/vectors.sh", "verification/mux-find/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -867,6 +873,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "MsIs": "verification/ms-is/check-linked.py",
     }
+    has_mux_find = (repo / "lean/Reference/MuxFind.lean").is_file()
+    mux_find_tools = "b8aa8bc7da7565297404530c8128f9288235c132"
+    mux_find_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamAt": "tests/verify/stream_at_linked_image.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "MuxRst": "verification/mux-rst/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -909,7 +924,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ms_put_proto and leaf in ms_put_proto_changes:
+        if has_mux_find and leaf in mux_find_changes:
+            relocated = mux_find_changes[leaf]
+            unchanged(repo, mux_find_tools, revision, [relocated])
+        elif has_ms_put_proto and leaf in ms_put_proto_changes:
             relocated = ms_put_proto_changes[leaf]
             unchanged(repo, ms_put_proto_tools, revision, [relocated])
         elif has_ms_put and leaf in ms_put_changes:
@@ -1594,7 +1612,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ms_put_proto:
+            if has_mux_find:
+                guard_pin = mux_find_tools
+            elif has_ms_put_proto:
                 guard_pin = ms_put_proto_tools
             elif has_ms_put:
                 guard_pin = ms_put_tools
