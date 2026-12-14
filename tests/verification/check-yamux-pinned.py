@@ -124,6 +124,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("ShellConnEvent", "45795fef3f7d784f4f18f149d0d6e80937096c72", "fb60cfb169d672f809713dc29dc7d130d181a4bd"),
         ("ActionReserve", "9a8e7f4dfc949e19c2cfb95534db8b00ac2aa303", "f90baf1aa787ca72d936d3cb58e5f2760c12f1ba"),
         ("StreamFailed", "37117d11dd51413897297fed3663d7c3ca840d39", "b4f990a69e530dee81506fab9ad754190329f03f"),
+        ("PendStatus", "d92921a896bde153d1612167f034d753b2472518", "a045b414ce558f65e2d377a2cdd61be0701f7422"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
