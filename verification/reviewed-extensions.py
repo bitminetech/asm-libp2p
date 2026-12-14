@@ -567,6 +567,12 @@ REGISTRATIONS = (
          "verification/pend-status/vectors.sh", "verification/pend-status/vectors.c"), (),
     ),
     (
+        "QSend", "2b0e2f6632359febc68c932d42632bcba345cf97", "32220c8ca647306766d486522d332f609c277e0c", None,
+        ("verification/q-send/ExportImage.lean", "verification/q-send/ReferenceVectors.lean",
+         "verification/q-send/check.py", "verification/q-send/check-linked.py",
+         "verification/q-send/vectors.sh", "verification/q-send/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -813,6 +819,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Handle": "tests/verify/handle_linked_image.py",
         "ByteComparison": "tests/verify/handle_linked_image.py",
     }
+    has_q_send = (repo / "lean/Reference/QSend.lean").is_file()
+    q_send_tools = "32220c8ca647306766d486522d332f609c277e0c"
+    q_send_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "QAcked": "verification/q-acked/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -855,7 +869,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_pend_status and leaf in pend_status_changes:
+        if has_q_send and leaf in q_send_changes:
+            relocated = q_send_changes[leaf]
+            unchanged(repo, q_send_tools, revision, [relocated])
+        elif has_pend_status and leaf in pend_status_changes:
             relocated = pend_status_changes[leaf]
             unchanged(repo, pend_status_tools, revision, [relocated])
         elif has_stream_failed and leaf in stream_failed_changes:
@@ -1523,7 +1540,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_pend_status:
+            if has_q_send:
+                guard_pin = q_send_tools
+            elif has_pend_status:
                 guard_pin = pend_status_tools
             elif has_stream_failed:
                 guard_pin = stream_failed_tools
