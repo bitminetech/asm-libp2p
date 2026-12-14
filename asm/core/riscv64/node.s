@@ -686,49 +686,51 @@ LOCAL_FUNCTION libp2p_check_addr
 END_FUNCTION libp2p_check_addr
 
 /*
- * libp2p_event_room(event) -> the action bytes handling the event may need:
- * 64 + 16 for each received byte, 16384 for an event that can end a
- * connection, LIBP2P_ACT_PL_TOPIC + LIBP2P_MAX_TOPIC + 16 for each peer
- * slot for PARTIAL_PEERS, 0 for DATAGRAM (all ones when the event list for
- * asm-quic has no room for it), else 1024. A leaf.
+ * libp2p_event_room(state, event, result) -> status.
+ * Write the maximum action bytes handling the event may need. DATAGRAM
+ * writes 0 when the QUIC event list fits the record, or all ones to defer.
+ * The fixed one-word output always fits under the call contract.
  */
 LOCAL_FUNCTION libp2p_event_room
     UNWIND_END_PROLOGUE
-    ld      a1, LIBP2P_EV_KIND(a0)
-    li      a3, LIBP2P_EVENT_DATAGRAM
-    bne     a1, a3, 7f
-    ld      a2, LIBP2P_EV_SIZE(a0)
-    ld      a3, ST_QEV_OFF(s9)
-    add     a3, s9, a3
-    ld      a4, LIBP2P_BL_SIZE(a3)
-    addi    a4, a4, -LIBP2P_BL_FIXED
-    ld      a5, LIBP2P_BL_COUNT(a3)
-    sub     a4, a4, a5
+    ld      a3, LIBP2P_EV_KIND(a1)
+    li      a4, LIBP2P_EVENT_DATAGRAM
+    bne     a3, a4, 7f
+    ld      a4, LIBP2P_EV_SIZE(a1)
+    ld      a5, ST_QEV_OFF(a0)
+    add     a5, a0, a5
+    ld      a6, LIBP2P_BL_SIZE(a5)
+    addi    a6, a6, -LIBP2P_BL_FIXED
+    ld      a7, LIBP2P_BL_COUNT(a5)
+    sub     a6, a6, a7
+    bgeu    a6, a4, 71f
+    li      a6, -1
+    j       3f
+71: li      a6, 0
+    j       3f
+7:  li      a4, LIBP2P_EVENT_RECEIVED
+    bne     a3, a4, 1f
+    ld      a6, LIBP2P_EV_COUNT(a1)
+    slli    a6, a6, 4
+    addi    a6, a6, 64
+    j       3f
+1:  li      a4, LIBP2P_EVENT_PARTIAL_PEERS
+    bne     a3, a4, 11f
+    ld      a6, ST_PEER_COUNT(a0)
+    slli    a6, a6, 4
+    addi    a6, a6, (LIBP2P_ACT_PL_TOPIC + LIBP2P_MAX_TOPIC)
+    j       3f
+11: li      a4, LIBP2P_EVENT_CLOSED
+    beq     a3, a4, 2f
+    li      a4, LIBP2P_EVENT_DIAL_FAILED
+    beq     a3, a4, 2f
+    li      a4, LIBP2P_EVENT_DISCONNECT
+    beq     a3, a4, 2f
+    li      a6, 1024
+    j       3f
+2:  li      a6, 16384
+3:  sd      a6, 0(a2)
     li      a0, 0
-    bgeu    a4, a2, 71f
-    li      a0, -1
-71: ret
-7:  li      a3, LIBP2P_EVENT_RECEIVED
-    bne     a1, a3, 1f
-    ld      a2, LIBP2P_EV_COUNT(a0)
-    slli    a2, a2, 4
-    addi    a0, a2, 64
-    ret
-1:  li      a3, LIBP2P_EVENT_PARTIAL_PEERS
-    bne     a1, a3, 11f
-    ld      a2, ST_PEER_COUNT(s9)
-    slli    a2, a2, 4
-    addi    a0, a2, (LIBP2P_ACT_PL_TOPIC + LIBP2P_MAX_TOPIC)
-    ret
-11: li      a3, LIBP2P_EVENT_CLOSED
-    beq     a1, a3, 2f
-    li      a3, LIBP2P_EVENT_DIAL_FAILED
-    beq     a1, a3, 2f
-    li      a3, LIBP2P_EVENT_DISCONNECT
-    beq     a1, a3, 2f
-    li      a0, 1024
-    ret
-2:  li      a0, 16384
     ret
 END_FUNCTION libp2p_event_room
 
@@ -812,9 +814,11 @@ FUNCTION libp2p_step
     add     s5, s2, t0
     li      s7, 0
 3:  bgeu    s5, s6, 5f
-    mv      a0, s5
+    mv      a0, s9
+    mv      a1, s5
+    addi    a2, sp, 112
     call    libp2p_event_room
-    mv      s8, a0
+    ld      s8, 112(sp)
     ACTION_ROOM 112
     bltu    a0, s8, 4f
     mv      a0, s5

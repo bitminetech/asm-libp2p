@@ -4,10 +4,6 @@ libp2p over TCP and QUIC for an Ethereum consensus client, in assembly.
 
 Standard: [asm-standard@0db3e07](https://github.com/bitminetech/asm-standard/blob/0db3e07f58a9ba89c5b6a46925b179de265ee7e8/ARCHITECTURE.md)
 
-## Formal verification
-
-The Noise nonce has a [model and trust inventory](docs/models/noise-nonce.md) and Lean proofs for [ARM64](lean/Proofs/NoiseNonceARM64Equal.lean), [x86-64](lean/Proofs/NoiseNonceX86_64Equal.lean), and [RISC-V](lean/Proofs/NoiseNonceRISCV64Equal.lean).
-
 <!-- CI generates the supported platforms panel here. -->
 <table><tr><td>
 
@@ -15,6 +11,12 @@ The Noise nonce has a [model and trust inventory](docs/models/noise-nonce.md) an
 
 </td></tr></table>
 <!-- End of the supported platforms panel. -->
+
+## Formal verification
+
+**79 of 316 functions (25%)** have passed `equal` on every supported target across the [checked revisions](docs/verification-history.md). Together they cover **553 of 2,168** applicable function and target combinations.
+
+The heatmap below shows a single build. CI fills it from that build’s proof checks and leaves cells blank when matching evidence is missing.
 
 <!-- CI generates the verification heatmap here. -->
 <table><tr><td>
