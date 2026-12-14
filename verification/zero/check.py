@@ -135,6 +135,7 @@ LATER_REVIEWED = (
     ("AppStream", "47d7be4b12c44f09367369b07b28aa1a9802e0ea", "5bbe7c8b80ea72b59fa5e7f4bc6b42395a6b4d52"),
     ("OnSent", "028dc388ec602a3f3a121c60f0e7771e6d7d2334", "58364389828b51230c971af03e91a9b69c035f7b"),
     ("OutDrop", "6ffb36e5c6a7ee347e33fcad8ff7a42ec9ef7a3f", "4c61d07ec300836a79fc4a1dfe74750a4f7cfd7d"),
+    ("QEvDrop", "454d147fcbcf33ecfdd05e2dd0c37cc8b2fc6d87", "984c7ea21a258b27a741e64e40d7c7f8286a3cc3"),
     ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
     ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
     ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
@@ -275,7 +276,7 @@ def later_extensions(repo, revision, submission):
             audit = {"PeerOther": "peer_other_provider_exclusions",
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
-        elif name in ("OutDrop", "OnSent", "AppStream", "KeepOutbound", "QAcked", "MsIs", "OnAppScore", "MuxRst", "PeerFind", "EventRoom", "NoiseOut", "GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
+        elif name in ("QEvDrop", "OutDrop", "OnSent", "AppStream", "KeepOutbound", "QAcked", "MsIs", "OnAppScore", "MuxRst", "PeerFind", "EventRoom", "NoiseOut", "GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
                       "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial", "BehaviourPenalty", "Decay", "StreamAppend"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"
