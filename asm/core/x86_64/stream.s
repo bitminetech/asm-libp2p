@@ -667,7 +667,35 @@ LOCAL_FUNCTION libp2p_stream_data
 END_FUNCTION libp2p_stream_data
 .endm
 .p2align 4
-.space 176
+
+/* libp2p_on_stream_close(state, event) sets FIN on a live, reported
+ * application stream. Ignore stale handles and unreported streams. */
+LOCAL_FUNCTION libp2p_on_stream_close
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_EV_STREAM(%rsi), %r8
+    mov     %r8d, %r9d
+    cmp     ST_STREAM_COUNT(%rdi), %r9
+    jae     9f
+    imul    $S_SIZE, %r9, %r9
+    add     ST_STREAM_OFF(%rdi), %r9
+    mov     (%rdi,%r9), %r10
+    shr     $32, %r8
+    cmp     %r8d, %r10d
+    jne     9f
+    shr     $32, %r10
+    jz      9f
+    cmpq    $SK_APP, S_KIND(%rdi,%r9)
+    jne     9f
+    mov     S_FLAGS(%rdi,%r9), %rcx
+    test    $SF_REPORTED, %rcx
+    jz      9f
+    or      $SF_FIN, %rcx
+    mov     %rcx, S_FLAGS(%rdi,%r9)
+9:  xor     %eax, %eax
+    ret
+END_FUNCTION libp2p_on_stream_close
+.p2align 4
+.space 80
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -1071,20 +1099,9 @@ LOCAL_FUNCTION libp2p_on_stream_write
 9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_write
 
-/* libp2p_on_stream_close(event): the application closes its side of a stream: FIN after the queue. */
-LOCAL_FUNCTION libp2p_on_stream_close
-    FRAME
-    lea     LIBP2P_EV_STREAM(%rdi), %rsi
-    mov     %r15, %rdi
-    lea     (%rsp), %rdx
-    call    libp2p_app_stream
-    mov     (%rsp), %rax
-    test    %rax, %rax
-    jz      9f
-    add     %r15, %rax
-    orq     $SF_FIN, S_FLAGS(%rax)
-9:  UNFRAME
-END_FUNCTION libp2p_on_stream_close
+/* Keep the following event handlers at their reviewed addresses. */
+.p2align 4
+.space 48
 
 /* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
 LOCAL_FUNCTION libp2p_on_stream_reset

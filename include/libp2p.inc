@@ -32,6 +32,7 @@
 /* L0 libp2p_ms_put_proto: docs/reference/connections.md#function-libp2p_ms_put_proto */
 /* L0 libp2p_mux_find: docs/reference/muxers.md#function-libp2p_mux_find */
 /* L0 libp2p_conn_pending: docs/reference/muxers.md#function-libp2p_conn_pending */
+/* L0 libp2p_on_stream_close: docs/reference/streams.md#function-libp2p_on_stream_close */
 /* L0 libp2p_pend_status: docs/reference/gossipsub.md#function-libp2p_pend_status */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */

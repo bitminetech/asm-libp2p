@@ -1084,20 +1084,37 @@ LOCAL_FUNCTION libp2p_on_stream_write
 9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_write
 
-/* libp2p_on_stream_close(event): the application closes its side of a stream: FIN after the queue. */
+/* libp2p_on_stream_close(state, event) sets FIN on a live, reported
+ * application stream. Ignore stale handles and unreported streams. */
 LOCAL_FUNCTION libp2p_on_stream_close
-    ENTER   16
-    addi    a1, a0, LIBP2P_EV_STREAM
-    mv      a0, s9
-    addi    a2, sp, FL
-    call    libp2p_app_stream
-    ld      a0, FL(sp)
-    beqz    a0, 9f
-    add     a0, s9, a0
-    ld      t0, S_FLAGS(a0)
-    ori     t0, t0, SF_FIN
-    sd      t0, S_FLAGS(a0)
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    ld      a4, LIBP2P_EV_STREAM(a1)
+    slli    a5, a4, 32
+    srli    a5, a5, 32
+    ld      a6, ST_STREAM_COUNT(a0)
+    bgeu    a5, a6, 9f
+    li      a6, S_SIZE
+    mul     a5, a5, a6
+    ld      a6, ST_STREAM_OFF(a0)
+    add     a5, a5, a6
+    add     t2, a0, a5
+    ld      t3, 0(t2)
+    slli    t0, t3, 32
+    srli    t0, t0, 32
+    srli    a4, a4, 32
+    bne     t0, a4, 9f
+    srli    t3, t3, 32
+    beqz    t3, 9f
+    ld      t3, S_KIND(t2)
+    li      t4, SK_APP
+    bne     t3, t4, 9f
+    ld      t3, S_FLAGS(t2)
+    andi    t4, t3, SF_REPORTED
+    beqz    t4, 9f
+    ori     t3, t3, SF_FIN
+    sd      t3, S_FLAGS(t2)
+9:  li      a0, 0
+    ret
 END_FUNCTION libp2p_on_stream_close
 
 /* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */

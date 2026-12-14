@@ -910,6 +910,8 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 10: cmp     $11, %rax
     jne     11f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
     call    libp2p_on_stream_close
     jmp     99f
 11: cmp     $12, %rax
@@ -987,7 +989,6 @@ LOCAL_FUNCTION libp2p_free_kept
 END_FUNCTION libp2p_free_kept
 .endm
 .p2align 4
-.space 16
 
 /* ---------------------------------------------------------------- Timers */
 

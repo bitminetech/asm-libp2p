@@ -102,7 +102,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 101)
+        self.assertEqual(len(names), 102)
+        self.assertEqual(CHECKS["on-stream-close"].theorems("linux-arm64"),
+                         ["Libp2p.OnStreamClose.ARM64.equal"])
         self.assertEqual(CHECKS["conn-pending"].theorems("linux-arm64"),
                          ["Libp2p.ConnPending.ARM64.equal"])
         self.assertEqual(CHECKS["mux-find"].theorems("linux-arm64"),

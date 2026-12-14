@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check AppStream, its nested calls, and all three application event entry edges."""
+"""Check AppStream, its nested calls, and both application event entry edges."""
 
 import argparse
 from hashlib import sha256
@@ -16,7 +16,7 @@ TARGETS = shared["TARGETS"]
 APP = "libp2p_app_stream"
 STREAM = "libp2p_stream"
 SLOT = "libp2p_slot"
-CALLERS = {f"libp2p_on_stream_{name}" for name in ("write", "close", "reset")}
+CALLERS = {f"libp2p_on_stream_{name}" for name in ("write", "reset")}
 CALL_WIDTH = {"arm64": 4, "riscv64": 4, "x86_64": 5}
 
 
