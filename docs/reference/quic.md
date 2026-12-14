@@ -1248,6 +1248,8 @@ The shell sends a UDP datagram.
 
 ## Test vectors
 
+- The [STREAM_ACKED suite](https://github.com/bitminetech/asm-libp2p/blob/82a5b70be37beba95f859d452c63b37fa37c1bc1/tests/runner/q-acked.c) exercises the direct and dispatch entries. The 18 cases cover misses, live records, stale handles, underflow and unsigned boundaries. Expected counter values follow the saturating subtraction in the function requirements. The [reference suite](https://github.com/bitminetech/asm-libp2p/blob/82a5b70be37beba95f859d452c63b37fa37c1bc1/verification/q-acked/ReferenceVectors.lean) checks the same inputs and offsets in Lean.
+
 - Runner scenarios ([tests/runner/](../../tests/runner/)): quic, quic_streams, quic_loss, quic_dial_fails, quic_gossip and quic_mixed carry datagrams between nodes in memory.
 - Shell loop test ([tests/shell/](../../tests/shell/)): round 3 runs two nodes over 127.0.0.1 UDP.
 - transport-interop of libp2p/test-plans over quic-v1 ([tests/interop/](../../tests/interop/)): 12 implementations, both directions.
