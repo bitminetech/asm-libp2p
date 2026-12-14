@@ -392,6 +392,8 @@ status, memory and register effects, the trace and the return to the caller.
 
 ### Test vectors
 
+- The [SEND vectors](../../verification/q-send/vectors.c) and [Lean cases](../../verification/q-send/ReferenceVectors.lean) cover 5,280 combinations of record lengths from 16 to 65,600 bytes, offsets, existing records and available room. The direct test checks the entire list, source and guard words, including exact capacity and one-byte shortfalls.
+
 The [assembly vectors](../../verification/qev-drop/vectors.c) and
 [reference vectors](../../verification/qev-drop/ReferenceVectors.lean)
 cover empty and full lists, mixed event widths and counts beyond the end.
@@ -811,39 +813,63 @@ libp2p_quic_action(action)
 
 ## Function `libp2p_q_send`
 
-Turns an asm-quic SEND action into a SEND_DATAGRAM action.
+Appends a SEND_DATAGRAM action from an asm-quic SEND record.
 
 ### Signature
 
 ```
-libp2p_q_send(action)
+libp2p_q_send(actions, action) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic SEND action |
+| `actions` | state | Action byte list with size, offset and used byte count |
+| `action` | input | One complete asm-quic SEND record |
+
+### Returns
+
+- Returns 0 after appending the entire record.
+- Returns `LIBP2P_BUFFER_TOO_SMALL` (1) exactly when the unused room is smaller than the record size.
+
+### Caller must
+
+- Supply ordinary, independently bounded, nonoverlapping buffers aligned to 8 bytes and separated from the return path and code. The list has its true extent in the first word, aligned offset at least 24 and aligned used count within its part.
+- Validate the record kind, size and fields before dispatch. Its size covers the 64-byte fixed fields, payload and initialized padding through the next 8-byte boundary. The copy proof also covers arbitrary word contents and shorter records down to the 16-byte header.
+- Keep both buffers live, serialize list access and keep pending OS accesses and concurrent writes disjoint. Only publish the provisional action after the enclosing step succeeds. The caller owns the queue and must reserve space before consuming the source action.
+- Treat addresses, sizes and list positions as public. Protect the copied bytes, padding, volatile registers and returned list under the caller’s disclosure policy. Prepare inputs and schedule calls independently of secrets.
 
 ### Function does
 
-- Starts a [`SendDatagramAction`](#type-senddatagramaction) of the same size, and copies the socket, address, count and bytes.
-- Writes nothing when `libp2p_action` gives no room.
+- Tests the remaining capacity before writing. On success, increments the used count by the input size and writes that size, kind 23 and every following input word, including the socket, address, count, datagram and padding.
+- Preserves all other bytes and leaves the entire list unchanged on failure.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the input, calls another function, dispatches the datagram or transfers ownership.
+
+### Effects
+
+- No OS effects or external commit. The shell handles delivery of a published [SendDatagramAction](#type-senddatagramaction).
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- For size `16 + 8*n`, that many free bytes suffice. The instruction bound is `19 + 6*n` on x86-64 and ARM64 and `17 + 7*n` on RISC-V. No scratch or local frame is used. The x86-64 return slot takes 8 bytes.
+- Under the pinned instruction timing models, the trace depends on public layout and capacity. These models exclude cache and other physical timing channels.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_q_send`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- L0 local symbol `libp2p_q_send` uses the core ABI in section 6 on all supported OSes. Pointers arrive in RDI and RSI, X0 and X1, or a0 and a1. The unsigned status returns in RAX, X0 or a0 respectively.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QSend.lean) models the packed record append from the [pinned SEND requirements](https://github.com/bitminetech/asm-libp2p/blob/3d594b7e8957d9eb3dcb4d333a4c6f74e7c3df2a/docs/reference/quic.md#function-libp2p_q_send). This internal translation preserves the payload representation supplied by [asm-quic](https://github.com/bitminetech/asm-quic/blob/d12ea4b467050a694ac9125ed1c2a88d9d97b041/include/quic.inc).
+
+### Proofs
+
+- The `equal` statements for [ARM64](../../lean/Requirements/QSendARM64Equal.lean) and [x86-64](../../lean/Requirements/QSendX86_64Equal.lean) cover Linux, Windows and macOS. The [RISC-V statement](../../lean/Requirements/QSendRISCV64Equal.lean) covers Linux. They specify the exact memory update, status, frame, access bounds, return, interleavings, disclosure, timing and effects.
+- The [linked checker](../../verification/q-send/check-linked.py) uses LLVM symbol, section and instruction extraction and the macOS link map to check the leaf, dispatcher guard, arguments, encoded call, continuation and direct vector entry. The loader must preserve these bytes, targets and return mappings. The RISC-V ordinary RAM profile requires unmasked accesses, compressed instructions, no landing-pad enforcement and a four-byte fetch window through the last instruction, including two bytes after the image. The caller and environment establish the entry conditions.
 
 ## Function `libp2p_q_connected`
 
