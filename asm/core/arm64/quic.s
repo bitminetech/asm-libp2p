@@ -508,6 +508,8 @@ LOCAL_FUNCTION libp2p_quic_action
     ldr     x9, [x0, #QUIC_ACT_KIND]
     cmp     x9, #QUIC_ACTION_SEND
     b.ne    1f
+    mov     x1, x0
+    ldr     x0, [x28, #SC_ACTIONS]
     bl      libp2p_q_send
     b       9f
 1:  cmp     x9, #QUIC_ACTION_WAKEUP
@@ -554,20 +556,34 @@ LOCAL_FUNCTION libp2p_quic_action
 9:  LEAVE   QACK_SIZE
 END_FUNCTION libp2p_quic_action
 
-/* libp2p_q_send(action): an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
+/* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
-    ENTER   160
-    mov     x19, x0
-    mov     x0, #LIBP2P_ACTION_SEND_DATAGRAM
-    ldr     x1, [x19, #QUIC_ACT_SIZE]
-    APPEND_ACTION 96
-    cbz     x0, 9f
-    add     x0, x0, #16
-    add     x1, x19, #16
-    ldr     x2, [x19, #QUIC_ACT_SIZE]
-    sub     x2, x2, #16
-    COPY_PACKED 96
-9:  LEAVE   160
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #LIBP2P_BL_SIZE]
+    ldr     x3, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    ldr     x5, [x1]
+    mov     x6, #LIBP2P_ACTION_SEND_DATAGRAM
+    add     x3, x3, x4
+    sub     x2, x2, x3
+    cmp     x2, x5
+    b.lo    8f
+    add     x3, x0, x3
+    add     x4, x4, x5
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    str     x5, [x3, #LIBP2P_ACT_SIZE]
+    str     x6, [x3, #LIBP2P_ACT_KIND]
+    mov     x2, #16
+1:  cmp     x2, x5
+    b.eq    2f
+    ldr     x6, [x1, x2]
+    str     x6, [x3, x2]
+    add     x2, x2, #8
+    b       1b
+2:  mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_q_send
 
 /*

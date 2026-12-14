@@ -475,6 +475,8 @@ LOCAL_FUNCTION libp2p_quic_action
     mov     QUIC_ACT_KIND(%rdi), %rax
     cmp     $QUIC_ACTION_SEND, %rax
     jne     1f
+    mov     %rdi, %rsi
+    mov     SC_ACTIONS(%r14), %rdi
     call    libp2p_q_send
     jmp     9f
 1:  cmp     $QUIC_ACTION_WAKEUP, %rax
@@ -522,21 +524,34 @@ LOCAL_FUNCTION libp2p_quic_action
 9:  LEAVE   QACK_SIZE
 END_FUNCTION libp2p_quic_action
 
-/* libp2p_q_send(action): an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
+/* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     $LIBP2P_ACTION_SEND_DATAGRAM, %edi
-    mov     QUIC_ACT_SIZE(%rbx), %rsi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    lea     16(%rax), %rdi
-    lea     16(%rbx), %rsi
-    mov     QUIC_ACT_SIZE(%rbx), %rdx
-    sub     $16, %rdx
-    COPY_PACKED 40
-9:  LEAVE   160
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_BL_SIZE(%rdi), %rax
+    mov     LIBP2P_BL_OFFSET(%rdi), %r8
+    mov     LIBP2P_BL_COUNT(%rdi), %rdx
+    mov     (%rsi), %rcx
+    mov     $LIBP2P_ACTION_SEND_DATAGRAM, %r9d
+    add     %rdx, %r8
+    sub     %r8, %rax
+    cmp     %rcx, %rax
+    jb      8f
+    add     %rdi, %r8
+    add     %rcx, %rdx
+    mov     %rdx, LIBP2P_BL_COUNT(%rdi)
+    mov     %rcx, LIBP2P_ACT_SIZE(%r8)
+    mov     %r9, LIBP2P_ACT_KIND(%r8)
+    mov     $16, %eax
+1:  cmp     %rcx, %rax
+    je      2f
+    mov     (%rsi,%rax), %r9
+    mov     %r9, (%r8,%rax)
+    add     $8, %rax
+    jmp     1b
+2:  xor     %eax, %eax
+    ret
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION libp2p_q_send
 
 /*
