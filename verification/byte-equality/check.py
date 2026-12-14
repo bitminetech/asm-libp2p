@@ -178,6 +178,7 @@ def validate(args):
         ("FanoutClearTopic", "539bd6c9d142c734a08b7b1bbbb5e65e181a4b2d", "f3e1e248355688fb358a72e1b0a6b41f2b8280dd"),
         ("GossipInReady", "f546ef28e79da0443d3647f8728b3a100f02f44d", "495cf5d182ea3f0a5a00a7d23f00609f3da4229d"),
         ("PromiseDropPeer", "0223bb5f4e1fb4a492ae4ee29f954cbbbfef648c", "370c5aa5b2635affd3956b6700fe38815eac2a5c"),
+        ("ShellMove", "5203fe11a584b842084b6e927522770229a19427", "0eda446dd58e54682af583868a20bdcdf328c6d5"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
