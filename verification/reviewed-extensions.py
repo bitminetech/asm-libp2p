@@ -500,6 +500,12 @@ REGISTRATIONS = (
          "verification/fanout-clear-topic/check.py", "tests/verify/fanout_clear_topic_linked_image.py"), (),
     ),
     (
+        "GossipInReady", "77ad83cdb47eb6cad61361812cac43f971f76ee2", "1a25fa90d9b5cb37c8a4215a878b763bc93dea0a", None,
+        ("tests/runner/gossip-in-ready-vectors.sh", "verification/gossip-in-ready/vectors.c",
+         "verification/gossip-in-ready/ExportImage.lean", "verification/gossip-in-ready/ReferenceVectors.lean",
+         "verification/gossip-in-ready/check.py", "tests/verify/gossip_in_ready_linked_image.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -643,6 +649,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "GsReady": "tests/verify/gs_ready_linked_image.py",
         "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
     }
+    has_gossip_in_ready = (repo / "lean/Reference/GossipInReady.lean").is_file()
+    gossip_in_ready_tools = "1a25fa90d9b5cb37c8a4215a878b763bc93dea0a"
+    gossip_in_ready_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -685,7 +702,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_fanout_clear_topic and leaf in fanout_clear_topic_changes:
+        if has_gossip_in_ready and leaf in gossip_in_ready_changes:
+            relocated = gossip_in_ready_changes[leaf]
+            unchanged(repo, gossip_in_ready_tools, revision, [relocated])
+        elif has_fanout_clear_topic and leaf in fanout_clear_topic_changes:
             relocated = fanout_clear_topic_changes[leaf]
             unchanged(repo, fanout_clear_topic_tools, revision, [relocated])
         elif has_qev_drop and leaf in qev_drop_changes:
@@ -1317,7 +1337,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_fanout_clear_topic:
+            if has_gossip_in_ready:
+                guard_pin = gossip_in_ready_tools
+            elif has_fanout_clear_topic:
                 guard_pin = fanout_clear_topic_tools
             elif has_qev_drop:
                 guard_pin = qev_drop_tools
