@@ -956,21 +956,26 @@ LOCAL_FUNCTION libp2p_promise_keep
 9:  LEAVE   96
 END_FUNCTION libp2p_promise_keep
 
-/* libp2p_promise_drop_peer(peer index): the promises of a peer that left are forgotten. A leaf. */
+/** Clear the departed peer's promise records.
+ * Arguments: writable aligned state; aligned read-only u64 peer index.
+ * Return: status zero. Only matching PR_PEER fields are written.
+ */
 LOCAL_FUNCTION libp2p_promise_drop_peer
     UNWIND_END_PROLOGUE
-    mov     ST_PROMISE_OFF(%r15), %rax
-    add     %r15, %rax
+    mov     (%rsi), %rsi
+    mov     ST_PROMISE_OFF(%rdi), %rax
+    add     %rdi, %rax
     mov     $LIBP2P_PROMISES, %ecx
 1:  test    %rcx, %rcx
     jz      9f
-    cmp     PR_PEER(%rax), %rdi
+    cmp     PR_PEER(%rax), %rsi
     jne     2f
     movq    $NONE, PR_PEER(%rax)
 2:  add     $PR_SIZE, %rax
     dec     %rcx
     jmp     1b
-9:  ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_promise_drop_peer
 
 /* ---------------------------------------------------------------- IDONTWANT */
