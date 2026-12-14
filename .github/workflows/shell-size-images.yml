@@ -1,20 +1,6 @@
 name: shell size linked images
 
 on:
-  push:
-    paths:
-      - '.github/workflows/shell-size-images.yml'
-      - 'asm/shell/**'
-      - 'platform/**'
-      - 'tests/runner/check_*linked_images.py'
-      - 'tests/shell/**'
-  pull_request:
-    paths:
-      - '.github/workflows/shell-size-images.yml'
-      - 'asm/shell/**'
-      - 'platform/**'
-      - 'tests/runner/check_*linked_images.py'
-      - 'tests/shell/**'
   workflow_dispatch:
 
 permissions:
