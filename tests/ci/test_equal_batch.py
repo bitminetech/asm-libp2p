@@ -74,9 +74,17 @@ class Evidence(unittest.TestCase):
         (self.runner.parent / "calls.txt").write_text("libp2p_event_room libp2p_slot\n")
         self.assertFalse(BATCH["checked_targets"](*args))
 
+    def test_overlay_order(self):
+        for i in range(BATCH["BATCHES"]):
+            names = [item.name for item in BATCH["batch_checks"](i)]
+            for provider, dependency in (("copy", "byte-comparison"), ("wake-at", "handle"),
+                                         ("room", "qreason"), ("slot", "peer")):
+                if provider in names and dependency in names:
+                    self.assertLess(names.index(provider), names.index(dependency))
+
     def test_registration(self):
         batches = BATCH["BATCHES"]
-        names = [c.function for i in range(batches) for c in BATCH["CHECKS"][i::batches]]
+        names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(len(names), 72)
         for item in CHECKS.values():
