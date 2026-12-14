@@ -519,12 +519,14 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     sub     t0, t0, t1
     CFG     t1, LIBP2P_CFG_FANOUT_TTL_MS
     bgeu    t1, t0, 1f
-    mv      t0, s1                          # libp2p_fanout_clear_topic takes s1 topic, s2 index
-    mv      s1, s2
-    mv      s2, t0
+    sub     t0, s2, s9
+    sd      s1, FL(sp)
+    sd      t0, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_fanout_clear_topic
-    mv      a0, s1
-    call    libp2p_topic_tidy
+    mv      a0, s2
+    call      libp2p_topic_tidy
     j       9f
 1:  li      s3, 0
 2:  ld      t0, ST_PEER_COUNT(s9)

@@ -101,16 +101,35 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (168,)),
              'libp2p_fanout_maintain': (176, 144, '7171', (116, 304))}}
 
 
+FANOUT_CLEAR = {
+    "arm64": (80, 48, 0, "a9bb7bfd", 60,
+              "a9035bf5 aa1303e0 9100c3e1 910103e2", "f94023e9 8b090260"),
+    "x86_64": (56, 0, 4, "4883ec18", 55,
+               "4c892424 4c896c2408 4889df 4889e6 488d542410", "488b442410 4801d8"),
+    "riscv64": (64, 40, 0, "7139", 44,
+                "f44e f852 8526 102c 1830", "72e2 00548533"),
+}
+FANOUT_MAINTAIN_OFFSETS = {"arm64": (176, 444), "x86_64": (172, 480), "riscv64": (122, 310)}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
+    fanout = linked_address(runner, target, 1, nm, "libp2p_fanout_clear_topic")
+    frame, local_slot, allocation_index, opcode, edge, setup, result = FANOUT_CLEAR[isa]
+    migrated = listing[positions[fanout] + allocation_index][1] == opcode
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
+        if migrated and owner == "libp2p_fanout_clear_topic":
+            expected[base + edge] = (owner, edge, frame, local_slot, (setup, result))
+            continue
+        if migrated and owner == "libp2p_fanout_maintain":
+            edges = FANOUT_MAINTAIN_OFFSETS[isa]
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for offset in edges:
-            expected[base + offset] = (owner, offset, extent, slot)
+            expected[base + offset] = (owner, offset, extent, slot, FRAMES[isa][slot])
     calls = []
     for index, (address, _, operation) in enumerate(listing):
         branch = re.match(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)", operation)
@@ -118,8 +137,8 @@ def check_callers(runner, target, isa, leaf, nm, listing):
             continue
         if address not in expected:
             raise ValueError(f"{runner}: unexpected peer-by-topic call at {address:#x}")
-        owner, offset, extent, slot = expected.pop(address)
-        prefix, suffix = (part.split() for part in FRAMES[isa][slot])
+        owner, offset, extent, slot, pins = expected.pop(address)
+        prefix, suffix = (part.split() for part in pins)
         before = [row[1] for row in listing[index - len(prefix):index]]
         after = [row[1] for row in listing[index + 1:index + 1 + len(suffix)]]
         if before != prefix or after != suffix:

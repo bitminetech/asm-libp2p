@@ -503,12 +503,12 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     CFG     x10, LIBP2P_CFG_FANOUT_TTL_MS
     cmp     x9, x10
     b.ls    1f
-    mov     x21, x19                        /* libp2p_fanout_clear_topic takes x19 topic, x20 index */
-    mov     x9, x20
-    mov     x20, x21
-    mov     x19, x9
+    sub     x9, x20, x27
+    stp     x19, x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_fanout_clear_topic
-    mov     x0, x19
+    mov     x0, x20
     bl      libp2p_topic_tidy
     b       9f
 1:  mov     x21, #0

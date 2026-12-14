@@ -40,10 +40,23 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': ('a9b67bfd', 268, 'aa1703e0', '9
             'libp2p_fanout_maintain': ('4883ec68', 107, '4889df', 'e993010000 4531e4 4d3ba738050000')}}
 
 
+FANOUT_CLEAR_ALLOCATIONS = {
+    "x86_64": (4, "4883ec18"), "arm64": (0, "a9bb7bfd"), "riscv64": (0, "7139"),
+}
+FANOUT_MAINTAIN = {
+    "arm64": (120, "aa1403e0"), "x86_64": (112, "4889ef"), "riscv64": (90, "854a"),
+}
+
+
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
+    fanout = linked_address(runner, target, 1, nm, "libp2p_fanout_clear_topic")
+    alloc_index, opcode = FANOUT_CLEAR_ALLOCATIONS[isa]
+    migrated = listing[positions[fanout] + alloc_index][1] == opcode
     for owner, (allocation, offset, prefix, suffix) in CALLERS[isa].items():
+        if migrated and owner == "libp2p_fanout_maintain":
+            offset, prefix = FANOUT_MAINTAIN[isa]
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation:

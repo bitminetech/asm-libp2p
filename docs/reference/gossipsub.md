@@ -3001,31 +3001,83 @@ libp2p_subscribe(name, n, flags)
 
 ## Function `libp2p_fanout_clear_topic`
 
-Takes every peer out of the fanout of a topic.
+Removes every member from one topic's fanout.
 
 ### Signature
 
 ```
-libp2p_fanout_clear_topic()
+libp2p_fanout_clear_topic(state, topic) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+| --- | --- | --- |
+| `state` | State | The complete portable libp2p state buffer |
+| `topic` | Input | Two little-endian u64 words, the topic index at byte 0 and its state-relative record offset at byte 8 |
+
+### Returns
+
+- `0` when the fanout is cleared, including an empty fanout.
+
+### Caller must
+
+- Pass disjoint eight-byte-aligned buffers and a valid topic index and matching record offset.
+- Provide a state with bounded, disjoint topic and peer-topic tables.
+- Set the selected topic's fanout count to the number of its peer-topic entries with `PTF_FANOUT` set.
+- Hold exclusive access to the state and input for the duration of the call.
 
 ### Function does
 
-- Unmarks and uncounts each fanout peer of the topic.
+- Visit every peer index in increasing order and resolve its selected peer-topic entry with `libp2p_pt`.
+- Clear exactly the fanout membership bit in each member's flags and decrement the selected topic count once per member.
+- Finish with zero fanout members and a count of zero.
+- Preserve all other record fields and the input bytes.
 
 ### Function never
 
-- Makes an OS call.
+- Changes another topic, clears other flag bits, or writes the input buffer.
+- Retains a pointer or makes an OS call.
+
+### Effects
+
+The addresses, table geometry, selected topic and membership bits are
+public. Callers must choose the operation and its timing from public data.
+Other flags and record payloads do not control the instruction or data
+access trace. Only the selected membership bits and count may change in
+the caller's state. The caller owns the state on return.
+
+### Proof claims
+
+The `equal` claim covers the complete peer loop, each nested lookup,
+the final zero count and preservation of all other state and input bytes.
+
+- [Libp2p.FanoutClearTopic.X86_64.equal](../../lean/Requirements/FanoutClearTopicX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.FanoutClearTopic.ARM64.equal](../../lean/Requirements/FanoutClearTopicARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.FanoutClearTopic.RISCV64.equal](../../lean/Requirements/FanoutClearTopicRISCV64Equal.lean) covers Linux.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Visit at most 65,535 peers and invoke one peer-topic lookup per peer.
+- Stack of its own is 64 bytes on x86-64 including the incoming return address, 80 bytes on ARM64, and 64 bytes on RISC-V.
+- Nested lookup adds an eight-byte return word on x86-64.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_fanout_clear_topic`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It takes the topic in x19, rbx or s1 and its index in x20, rbp or s2, from its caller.
+- Symbol: `libp2p_fanout_clear_topic`.
+- Convention: common core ABI.
+- Argument order: state, topic.
+
+### Reference
+
+- [Fanout clearing and count invariant](../../lean/Reference/FanoutClearTopic.lean)
+
+### Test vectors
+
+- [Lean reference vectors](../../verification/fanout-clear-topic/ReferenceVectors.lean) check the ordered flag and count writes on all 3,602 layouts and membership patterns.
+- [Direct fanout vectors](../../verification/fanout-clear-topic/vectors.c) use the pinned internal table fields and compare the complete state against independent membership removal.
+- The [GossipSub specification](https://github.com/libp2p/specs/tree/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub) defines the fanout lifecycle. The [repository revision](https://github.com/bitminetech/asm-libp2p/blob/1ef7f713bc8833ddf25ff82d274680d2537728fb/include/state.inc) defines the table layout.
 
 ## Function `libp2p_on_unsubscribe`
 
