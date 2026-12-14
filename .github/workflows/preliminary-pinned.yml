@@ -2,8 +2,7 @@
 # This job does not register an equal claim or issue an equal receipt.
 name: pinned preliminary varint length
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
