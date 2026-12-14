@@ -30,13 +30,13 @@ theorem advance (start : At l initial 45 s) {cursor count : Address}
     (ptr : G.x19.get s = some cursor) (remaining : G.x20.get s = some count) :
     ∃ t, Segment l s t 3 ∧ At l initial 21 t ∧
       G.x19.get t = some (cursor + 184) ∧ G.x20.get t = some (count - 1) ∧
-      ∀ r : G, r ≠ .x19 → r ≠ .x20 → r.get t = r.get s := by
+      l.p.view t = l.p.view s ∧ ∀ r : G, r ≠ .x19 → r ≠ .x20 → r.get t = r.get s := by
   obtain ⟨a,at46⟩ := start.addi .x19 .x19 184 ptr rfl (sequential_eq _ 45 46 rfl)
   have rem := (regStep_get l.base 45 .x19 .x20 (cursor + (184#12).signExtend 64) s).trans
     ((if_neg (by decide : G.x20 ≠ G.x19)).trans remaining)
   obtain ⟨b,at47⟩ := at46.addi .x20 .x20 (-1) rem rfl (sequential_eq _ 46 47 rfl)
   obtain ⟨c,at21⟩ := at47.jump (-72) rfl (target_eq _ 47 21 (-72#21) rfl)
-  refine ⟨_,(a.append b).append c,at21,?_,?_,?_⟩
+  refine ⟨_,(a.append b).append c,at21,?_,?_,rfl,?_⟩
   · rw [go_get,regStep_get,if_neg (by decide : G.x19 ≠ G.x20),regStep_get,if_pos rfl]
     rfl
   · rw [go_get,regStep_get,if_pos rfl,BitVec.sub_eq_add_neg]
@@ -47,20 +47,20 @@ theorem advance (start : At l initial 45 s) {cursor count : Address}
 theorem found (start : At l initial 43 s) {cursor node : Address}
     (ptr : G.x19.get s = some cursor) (root : G.x22.get s = some node) :
     ∃ t, Segment l s t 2 ∧ At l initial 49 t ∧ G.x10.get t = some (cursor - node) ∧
-      ∀ r : G, r ≠ .x10 → r.get t = r.get s := by
+      l.p.view t = l.p.view s ∧ ∀ r : G, r ≠ .x10 → r.get t = r.get s := by
   obtain ⟨a,at44⟩ := start.sub .x10 .x19 .x22 ptr root rfl (sequential_eq _ 43 44 rfl)
   obtain ⟨b,at49⟩ := at44.jump 12 rfl (target_eq _ 44 49 12#21 rfl)
-  refine ⟨_,a.append b,at49,?_,?_⟩
+  refine ⟨_,a.append b,at49,?_,rfl,?_⟩
   · rw [go_get,regStep_get,if_pos rfl]
   · intro r other
     rw [go_get,regStep_get,if_neg other]
 
 theorem exhausted (start : At l initial 21 s) (empty : G.x20.get s = some 0) :
     ∃ t, Segment l s t 2 ∧ At l initial 49 t ∧ G.x10.get t = some 0 ∧
-      ∀ r : G, r ≠ .x10 → r.get t = r.get s := by
+      l.p.view t = l.p.view s ∧ ∀ r : G, r ≠ .x10 → r.get t = r.get s := by
   obtain ⟨a,at48⟩ := start.take .x20 74 empty rfl (target_eq _ 21 48 74#13 rfl)
   obtain ⟨b,at49⟩ := at48.constant .x10 0 rfl (sequential_eq _ 48 49 rfl)
-  refine ⟨_,a.append b,at49,?_,?_⟩
+  refine ⟨_,a.append b,at49,?_,rfl,?_⟩
   · rw [regStep_get,if_pos rfl]
     rfl
   · intro r other
