@@ -463,6 +463,12 @@ REGISTRATIONS = (
          "verification/q-acked/check.py", "verification/q-acked/check-linked.py"), (),
     ),
     (
+        "KeepOutbound", "7c308236346d315967b1e2e8000a615c76f78dba", "c1d2f33e53de5043a7e065bb706c805163b7a893", None,
+        ("tests/runner/keep-outbound-vectors.sh", "tests/runner/keep-outbound.c",
+         "verification/keep-outbound/ExportImage.lean", "verification/keep-outbound/ReferenceVectors.lean",
+         "verification/keep-outbound/check.py", "tests/verify/keep_outbound_linked_image.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -559,6 +565,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_keep_outbound = (repo / "lean/Reference/KeepOutbound.lean").is_file()
+    keep_outbound_tools = "c1d2f33e53de5043a7e065bb706c805163b7a893"
+    keep_outbound_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ListOutbound": "tests/verify/list_outbound_linked_image.py",
+        "ListScore": "tests/verify/list_score_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -601,7 +615,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_q_acked and leaf in q_acked_changes:
+        if has_keep_outbound and leaf in keep_outbound_changes:
+            relocated = keep_outbound_changes[leaf]
+            unchanged(repo, keep_outbound_tools, revision, [relocated])
+        elif has_q_acked and leaf in q_acked_changes:
             relocated = q_acked_changes[leaf]
             unchanged(repo, q_acked_tools, revision, [relocated])
         elif has_ms_is and leaf in ms_is_changes:
@@ -1064,6 +1081,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if has_keep_outbound and leaf == "ListScore":
+            guard = "verification/list-score/check.py"
+            unchanged(repo, score_guard_pin, revision, [guard])
+            tools_at_checkpoint.remove(guard)
         if leaf == "GsProposal":
             vectors = "verification/gs-proposal/vectors.c"
             unchanged(repo, "03d6c8d98c863a1e49dd354798ac98d14c2db48f", revision, [vectors])
@@ -1202,7 +1223,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_q_acked:
+            if has_keep_outbound:
+                guard_pin = keep_outbound_tools
+            elif has_q_acked:
                 guard_pin = q_acked_tools
             elif has_ms_is:
                 guard_pin = ms_is_tools
