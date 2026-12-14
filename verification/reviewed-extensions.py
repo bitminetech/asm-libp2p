@@ -451,6 +451,12 @@ REGISTRATIONS = (
          "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
     ),
     (
+        "PeerFind", "2016c230aabb0bd61bf60b302a787f6bad9b98fe", "04ea1ed17f448bd0bf2ea554de572ea249d4289a", None,
+        ("tests/runner/peer-find-vectors.sh", "tests/runner/peer-find.c",
+         "verification/peer-find/ExportImage.lean", "verification/peer-find/check.py",
+         "verification/peer-find/check-linked.py"), (),
+    ),
+    (
         "EventRoom", "4ab5bd279b1f1ab28273581ec68618d5c57aa1a8", "30fea87ddde8ab4a42421340a0616db4b95d07c9", None,
         (".github/workflows/event-room-equal.yml", "verification/event-room/ExportImage.lean",
          "verification/event-room/check.py", "verification/event-room/check-linked.py",
@@ -514,6 +520,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
     has_noise_out = (repo / "lean/Reference/NoiseOut.lean").is_file()
     has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
+    has_peer_find = (repo / "lean/Reference/PeerFind.lean").is_file()
+    peer_find_tools = "04ea1ed17f448bd0bf2ea554de572ea249d4289a"
+    peer_find_changes = {
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "PeerOther": "tests/verify/peer_other_linked_image.py",
+        "PeerConns": "tests/verify/peer_conns_linked_image.py",
+        "IdLess": "verification/id-less/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_event_room = (repo / "lean/Requirements/EventRoom.lean").is_file()
     has_quic_need = (repo / "lean/Requirements/QuicNeed.lean").is_file()
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
@@ -530,7 +547,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_wants_partial and leaf in ("Handle", "ByteComparison"):
+        if has_peer_find and leaf in peer_find_changes:
+            relocated = peer_find_changes[leaf]
+            unchanged(repo, peer_find_tools, revision, [relocated])
+        elif has_wants_partial and leaf in ("Handle", "ByteComparison"):
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "564890d32a25e3d567786a4f441eea1555027e8a", revision, [relocated])
         elif has_p7 and leaf in ("PeerAt", "TopicAt"):
@@ -1038,7 +1058,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseOut" and has_event_room:
             checker = "verification/noise-out/check.py"
-            unchanged(repo, "8db2a1daaeae4aa1a6966db591fb10d66c29829b", revision, [checker])
+            pin = peer_find_tools if has_peer_find else "8db2a1daaeae4aa1a6966db591fb10d66c29829b"
+            unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
             cold_check = "verification/id-less/check.py"
@@ -1111,7 +1132,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_event_room:
+            if has_peer_find:
+                guard_pin = peer_find_tools
+            elif has_event_room:
                 guard_pin = "ab15d73542b57a637efeb27c1f3ab7414a3cc029"
             elif has_noise_out:
                 guard_pin = "e82121995a9f42475a5cdf889dd9f4bfeb8caf05"
