@@ -78,3 +78,4 @@ ms-is MsIs verification/ms-is/check-linked.py vectors tests/runner/ms-is-vectors
 q-acked QAcked verification/q-acked/check-linked.py vectors tests/runner/q-acked-vectors.sh tests/runner/q-acked.c
 keep-outbound KeepOutbound tests/verify/keep_outbound_linked_image.py vectors tests/runner/keep-outbound-vectors.sh tests/runner/keep-outbound.c
 app-stream AppStream verification/app-stream/check-linked.py vectors-runner tests/runner/app-stream-vectors.sh verification/app-stream/vectors.c
+on-sent OnSent verification/on-sent/check-linked.py vectors-runner tests/runner/on-sent-vectors.sh verification/on-sent/vectors.c

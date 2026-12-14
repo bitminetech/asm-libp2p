@@ -702,38 +702,66 @@ libp2p_on_closed(event)
 
 ## Function `libp2p_on_sent`
 
-Counts bytes the shell wrote.
+Accounts for the bytes that the shell sent.
 
 ### Signature
 
 ```
-libp2p_on_sent(event)
+libp2p_on_sent(state, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`SentEvent`](#type-sentevent) |
+| `state` | state | Initialized [State](node.md#type-state) with its connection part |
+| `event` | input | Initialized 32-byte [SentEvent](#type-sentevent) |
+
+### Returns
+
+- Return 0 when the handle identifies a live connection.
+- Return 2 when the handle is invalid, stale or inactive.
+
+### Caller must
+
+- Supply the aligned state and its valid connection table within an independently known extent.
+- Supply the aligned event prefix and keep it readable for the call.
+- Keep the two buffers separate from each other, the code and the private stack.
+- Give the call exclusive access to the state and keep the event stable.
 
 ### Function does
 
-- Takes the count, at most the bytes in flight, off the bytes the connection has with the shell.
+- Resolve the handle using [connection lookup](node.md#function-libp2p_conn).
+- Subtract the reported count from the live connection's in-flight count, saturating at zero.
 
 ### Function never
 
-- Makes an OS call.
+- Change state on a miss.
+- Change the event or any other state field.
+- Call the OS or queue an action.
+
+### Effects
+
+- The only state write on a hit is the eight-byte word at connection offset 144.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Allow 128 bytes below the entry stack pointer and the eight-byte return address on x86-64.
+- Allow 96 stack bytes on ARM64 and 64 on RISC-V, including nested lookup.
+- The [model](../models/on-sent.md) gives the instruction count for each path.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_sent`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The function has role L0 and object-local symbol `libp2p_on_sent`.
+- The core ABI takes `state` followed by `event` and returns a word status.
+
+### Reference
+
+- The [accounting reference](../../lean/Reference/OnSent.lean) uses the [pinned SENT rule](https://github.com/bitminetech/asm-libp2p/blob/2889967fd3132a0fbeec5a90cee0eff7d41771ca/docs/reference/connections.md#function-libp2p_on_sent).
+
+### Proofs
+
+- `equal` covers the reference transition and shared baseline for [x86-64](../../lean/Requirements/OnSentX86_64Equal.lean), [ARM64](../../lean/Requirements/OnSentARM64Equal.lean) and [RISC-V](../../lean/Requirements/OnSentRISCV64Equal.lean).
 
 ## Function `libp2p_on_disconnect`
 

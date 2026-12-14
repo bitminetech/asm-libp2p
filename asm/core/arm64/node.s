@@ -881,6 +881,8 @@ LOCAL_FUNCTION libp2p_event
 4:
     cmp     x9, #5
     b.ne    5f
+    mov     x1, x0
+    mov     x0, x27
     bl      libp2p_on_sent
     b       99f
 5:
@@ -985,7 +987,13 @@ END_FUNCTION libp2p_event
 
 /* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. */
 LOCAL_FUNCTION libp2p_free_kept
-    ENTER   0
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 32
+    UNWIND_END_PROLOGUE
     ldr     x19, [x27, #ST_KEPT_RPC]
     str     xzr, [x27, #ST_KEPT_RPC]
 1:  cbz     x19, 9f
@@ -996,8 +1004,18 @@ LOCAL_FUNCTION libp2p_free_kept
     bl      libp2p_heap_free
     mov     x19, x20
     b       1b
-9:  LEAVE   0
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_free_kept
+
+/* Preserve the reviewed ms_is call displacements after trimming the save set. */
+.p2align 4
+.space 16
 
 /* ---------------------------------------------------------------- Timers */
 
