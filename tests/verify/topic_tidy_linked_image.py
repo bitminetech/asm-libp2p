@@ -26,15 +26,15 @@ X86 = (
 )
 
 # Original frame allocation, call offset, topic argument, and continuation.
-CALLERS = {'arm64': {'libp2p_gossip_peer_down': ('a9b67bfd', 268, 'aa1703e0', '910006b5 17ffffce a94573fb'),
+CALLERS = {'arm64': {'libp2p_gossip_peer_down': ('a9b67bfd', 280, 'aa1703e0', '910006b5 17ffffce a94573fb'),
            'libp2p_rpc_sub': ('a9b77bfd', 568, 'aa1903e0', 'a94573fb a9446bf9 a94363f7'),
            'libp2p_on_unsubscribe': ('a9b77bfd', 236, 'aa1303e0', 'a94573fb a9446bf9 a94363f7'),
            'libp2p_fanout_maintain': ('a9b67bfd', 120, 'aa1303e0', '1400005d d2800015 f9429f69')},
- 'riscv64': {'libp2p_gossip_peer_down': ('7171', 192, '8556', '0985 bf9d 6082'),
+ 'riscv64': {'libp2p_gossip_peer_down': ('7171', 198, '8556', '0985 bf9d 6082'),
              'libp2p_rpc_sub': ('7135', 394, '855e', '6082 6422 64c2'),
              'libp2p_on_unsubscribe': ('7135', 164, '8526', '6082 6422 64c2'),
              'libp2p_fanout_maintain': ('7171', 84, '8526', 'a8fd 4981 538cb283')},
- 'x86_64': {'libp2p_gossip_peer_down': ('4883ec68', 292, '4889d7', '49ffc4 e914ffffff 4883c468'),
+ 'x86_64': {'libp2p_gossip_peer_down': ('4883ec68', 289, '4889d7', '49ffc4 e91cffffff 4883c468'),
             'libp2p_rpc_sub': ('4883ec58', 627, '488b7c2410', '4883c458 415f 415e'),
             'libp2p_on_unsubscribe': ('4883ec58', 233, '4889df', '4883c458 415f 415e'),
             'libp2p_fanout_maintain': ('4883ec68', 107, '4889df', 'e993010000 4531e4 4d3ba738050000')}}

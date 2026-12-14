@@ -65,7 +65,8 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     mov     %rdi, %rbx
     PEER_IDX 32
     mov     %rax, %rbp
-    mov     %rax, %rdi
+    mov     %r15, %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_promise_drop_peer
     xor     %r12d, %r12d
     mov     ST_TOPIC_COUNT(%r15), %r13
@@ -88,10 +89,10 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
 2:  mov     X24(%rsp), %rax
     mov     PT_FLAGS(%rax), %rcx
     mov     X23(%rsp), %rdx
-    test    $PTF_SUBSCRIBED, %rcx
+    test    $PTF_SUBSCRIBED, %cl
     jz      21f
     decq    T_PEERS(%rdx)
-21: test    $PTF_FANOUT, %rcx
+21: test    $PTF_FANOUT, %cl
     jz      22f
     decq    T_FANOUT(%rdx)
 22: movq    $0, PT_FLAGS(%rax)

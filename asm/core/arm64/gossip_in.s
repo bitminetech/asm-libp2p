@@ -62,6 +62,9 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     mov     x19, x0
     PEER_IDX 96
     mov     x20, x0
+    str     x20, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_promise_drop_peer
     mov     x21, #0
     ldr     x22, [x27, #ST_TOPIC_COUNT]

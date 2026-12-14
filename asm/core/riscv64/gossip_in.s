@@ -64,6 +64,9 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     mv      s1, a0
     PEER_IDX FL
     mv      s2, a0
+    sd      s2, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_promise_drop_peer
     li      s3, 0
     ld      s4, ST_TOPIC_COUNT(s9)

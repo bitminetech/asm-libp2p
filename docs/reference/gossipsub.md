@@ -1353,33 +1353,60 @@ Forgets the promises of a peer that left.
 ### Signature
 
 ```
-libp2p_promise_drop_peer(peer)
+libp2p_promise_drop_peer(state, peer) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
+| `state` | state | Initialized [State](node.md#type-state) aligned to eight bytes |
+| `peer` | input | Eight-byte aligned little-endian u64 peer slot index |
+
+### Returns
+
+- Status zero, including when the table has no matches.
+
+### Caller must
+
+- Supply a valid state with a 1,024-entry promise table of 56-byte records. The aligned table offset at byte 1,440 must place the entire table after the 2,008-byte fixed header within state.
+- Keep the input stable and separate from writable state. Supply exclusive access to state and a private stack. Concurrent writes may touch only disjoint storage.
+- Treat code, stack and buffer addresses, the table offset and the match bit for each row as public. Protect other record contents, temporary registers and the updated state. Control invocation timing and use of the result.
 
 ### Function does
 
-- Frees each promise of the peer.
+- Scans the table in order and replaces the first word of each matching record with the all-ones vacant marker.
+- Preserves the peer input and every other state byte.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, queues work or retains either buffer.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Uses eight bytes for the return address on x86-64 and zero stack bytes on ARM64 and RISC-V.
+- Executes at most 8,200 modeled instructions on x86-64 and ARM64 and 7,174 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_promise_drop_peer`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`.
+- Local L0 symbol `libp2p_promise_drop_peer` follows the section 6 core ABI.
+- Pass the state pointer first and the peer input pointer second.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PromiseDropPeer.lean) uses the [promise layout](https://github.com/bitminetech/asm-libp2p/blob/0223bb5f4e1fb4a492ae4ee29f954cbbbfef648c/include/state.inc) and [capacity](https://github.com/bitminetech/asm-libp2p/blob/0223bb5f4e1fb4a492ae4ee29f954cbbbfef648c/include/libp2p.inc) for [GossipSub](https://github.com/libp2p/specs/tree/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub).
+
+### Proofs
+
+- The `equal` claim covers the scan, exact memory changes, public trace, termination, ABI and disjoint concurrent writes.
+- [Libp2p.PromiseDropPeer.X86_64.equal](../../lean/Requirements/PromiseDropPeerX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.PromiseDropPeer.ARM64.equal](../../lean/Requirements/PromiseDropPeerARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.PromiseDropPeer.RISCV64.equal](../../lean/Requirements/PromiseDropPeerRISCV64Equal.lean) covers Linux.
+
+### Test vectors
+
+- [Lean reference vectors](../../verification/promise-drop-peer/ReferenceVectors.lean) exercise three peer values with no matches, all matches, scattered matches and either endpoint alone.
+- [Assembly vectors](../../verification/promise-drop-peer/vectors.c) also check the status, untouched table bytes, input and surrounding guards at five table offsets.
 
 ## Function `libp2p_dw_ring`
 
