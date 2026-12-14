@@ -231,30 +231,44 @@ LOCAL_FUNCTION libp2p_qreset
 END_FUNCTION libp2p_qreset
 
 /*
- * libp2p_qev_drop(n): the first n events of the list for asm-quic go; the
- * rest moves to the front.
- * x19 list, x20 first event, x21 bytes dropped, x22 bytes in the list.
+ * libp2p_qev_drop(events, accepted): remove the accepted prefix and move
+ * the remaining encoded events to the front of the existing byte part.
  */
 LOCAL_FUNCTION libp2p_qev_drop
-    ENTER   160
-    ldr     x19, [x27, #ST_QEV_OFF]
-    add     x19, x27, x19
-    add     x20, x19, #LIBP2P_BL_FIXED
-    mov     x21, #0
-    ldr     x22, [x19, #LIBP2P_BL_COUNT]
-1:  cbz     x0, 2f
-    cmp     x21, x22
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    add     x5, x0, #LIBP2P_BL_FIXED
+    mov     x3, #0
+1:  cbz     x1, 2f
+    cmp     x3, x4
     b.hs    2f
-    ldr     x9, [x20, x21]
-    add     x21, x21, x9
-    sub     x0, x0, #1
+    ldr     x6, [x5, x3]
+    add     x3, x3, x6
+    sub     x1, x1, #1
     b       1b
-2:  sub     x2, x22, x21
-    str     x2, [x19, #LIBP2P_BL_COUNT]
-    mov     x0, x20
-    add     x1, x20, x21
-    COPY_WITHIN 96, LIBP2P_QUIC_EVENTS
-    LEAVE   160
+2:  sub     x4, x4, x3
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    add     x3, x3, #LIBP2P_BL_FIXED
+    mov     x2, x0
+    mov     x6, #1
+    stp     x6, xzr, [sp, #16]
+    MOV64   x6, (LIBP2P_BL_FIXED + LIBP2P_QUIC_EVENTS)
+    stp     x6, x3, [sp, #32]
+    mov     x6, #LIBP2P_BL_FIXED
+    stp     x6, x4, [sp, #48]
+    add     x0, sp, #16
+    add     x1, sp, #64
+    bl      libp2p_copy
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_qev_drop
 
 /*
@@ -1039,8 +1053,8 @@ LOCAL_FUNCTION libp2p_quic_pump
     str     xzr, [x5]
     CALL_GLOBAL quic_step
     str     xzr, [x27, #ST_QACT_DONE]
-    SCR     x9, SC_QRESULT
-    ldr     x0, [x9]
+    mov     x0, x20
+    SCR     x1, SC_QRESULT
     bl      libp2p_qev_drop
     b       1b
 6:  WAKE_AT_FIELD x28, SC_NOW              /* rounds used up */
