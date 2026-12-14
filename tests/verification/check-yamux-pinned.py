@@ -116,6 +116,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("GossipInReady", "208a2e19570ab978d7afbdf7a666ebc0001ca0dd", "495cf5d182ea3f0a5a00a7d23f00609f3da4229d"),
         ("PromiseDropPeer", "6ed6f44c4adbd4b1fbfeb771cee78551e7a87ac5", "370c5aa5b2635affd3956b6700fe38815eac2a5c"),
         ("ShellMove", "0b74c84fb5a828fc4857bfa3e9bdb4f1fb7eedf9", "0eda446dd58e54682af583868a20bdcdf328c6d5"),
+        ("ShellMoveAny", "4721e8dd06989e26d38fb16229275a4bc7c2759f", "7326e51185ff63b68baf52da969364e162fcb379"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
