@@ -1260,33 +1260,33 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qevent`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qclose`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qreset`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qev_drop`
 
@@ -1308,49 +1308,49 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QConnOfX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QConnOfARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QConnOfRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qconn_bind`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [Lean](../../lean/Proofs/QConnBindX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [Lean](../../lean/Proofs/QConnBindARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [Lean](../../lean/Proofs/QConnBindRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qstream_of`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamOfX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamOfARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QStreamOfRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qstream_bind`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamBindX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamBindARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QStreamBindRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qreason`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QReasonX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QReasonARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QReasonRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_quic_need`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_quic_actions`
 
