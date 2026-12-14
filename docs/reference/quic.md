@@ -392,6 +392,8 @@ status, memory and register effects, the trace and the return to the caller.
 
 ### Test vectors
 
+- The [DATAGRAM vectors](../../verification/on-datagram/vectors.c) and [Lean cases](../../verification/on-datagram/ReferenceVectors.lean) cover 5,280 combinations of record lengths from 16 to 65,600 bytes, offsets, existing records and available room. The direct test checks the entire list, source and guard words, including exact capacity and one-byte shortfalls.
+
 - The [SEND vectors](../../verification/q-send/vectors.c) and [Lean cases](../../verification/q-send/ReferenceVectors.lean) cover 5,280 combinations of record lengths from 16 to 65,600 bytes, offsets, existing records and available room. The direct test checks the entire list, source and guard words, including exact capacity and one-byte shortfalls.
 
 The [assembly vectors](../../verification/qev-drop/vectors.c) and
@@ -407,39 +409,63 @@ cover empty and full lists, mixed event widths and counts beyond the end.
 
 ## Function `libp2p_on_datagram`
 
-Hands one DATAGRAM event to asm-quic.
+Appends an incoming UDP datagram to the asm-quic event list.
 
 ### Signature
 
 ```
-libp2p_on_datagram(event)
+libp2p_on_datagram(events, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`DatagramEvent`](#type-datagramevent) |
+| `events` | state | QUIC event byte list with size, offset and used byte count |
+| `event` | input | One validated [DatagramEvent](#type-datagramevent) |
+
+### Returns
+
+- Returns 0 after appending the entire record.
+- Returns `LIBP2P_BUFFER_TOO_SMALL` (1) exactly when the unused room is smaller than the record size.
+
+### Caller must
+
+- Supply ordinary, independently bounded, nonoverlapping buffers aligned to 8 bytes and separated from the return path and code. The list has its true extent in the first word, aligned offset at least 24 and aligned used count within its part.
+- Validate the record kind, size and fields before dispatch. Its size covers the 64-byte fixed fields, payload and initialized padding through the next 8-byte boundary. The copy proof also covers arbitrary word contents and shorter records down to the 16-byte header.
+- Keep both buffers live, serialize list access and keep pending OS accesses and concurrent writes disjoint. The caller owns the event queue. Check room before accepting the event and retain it for retry if capacity is insufficient.
+- Treat addresses, sizes and list positions as public. Protect the copied bytes, padding, volatile registers and returned list under the caller’s disclosure policy. Prepare inputs and schedule calls independently of secrets.
 
 ### Function does
 
-- Adds an asm-quic DATAGRAM event of the same size, and copies the socket, address, count and bytes.
-- `libp2p_event_room` keeps the event out of the step when the list has no room for it.
+- Tests the remaining capacity before writing. On success, increments the used count by the input size and writes that size, kind 1 and every following input word, including the socket, address, count, datagram and padding.
+- Preserves all other bytes and leaves the entire list unchanged on failure.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the input, calls another function, dispatches the datagram or transfers ownership.
+
+### Effects
+
+- No OS effects or external commit. The surrounding step controls when asm-quic receives the pending event and when the input is acknowledged.
 
 ### Limits
 
-- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
+- For size `16 + 8*n`, that many free bytes suffice. The instruction bound is `19 + 6*n` on x86-64 and ARM64 and `17 + 7*n` on RISC-V. No scratch or local frame is used. The x86-64 return slot takes 8 bytes.
+- Under the pinned instruction timing models, the trace depends on public layout and capacity. These models exclude cache and other physical timing channels.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_datagram`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- L0 local symbol `libp2p_on_datagram` uses the core ABI in section 6 on all supported OSes. Pointers arrive in RDI and RSI, X0 and X1, or a0 and a1. The unsigned status returns in RAX, X0 or a0 respectively.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/OnDatagram.lean) models the packed record append from the [pinned DATAGRAM requirements](https://github.com/bitminetech/asm-libp2p/blob/b27e7fde2d828b0efc9ad8b7786fcc2727a57310/docs/reference/quic.md#function-libp2p_on_datagram). This internal translation preserves the payload representation used by [asm-quic](https://github.com/bitminetech/asm-quic/blob/d12ea4b467050a694ac9125ed1c2a88d9d97b041/include/quic.inc).
+
+### Proofs
+
+- The `equal` statements for [ARM64](../../lean/Requirements/OnDatagramARM64Equal.lean) and [x86-64](../../lean/Requirements/OnDatagramX86_64Equal.lean) cover Linux, Windows and macOS. The [RISC-V statement](../../lean/Requirements/OnDatagramRISCV64Equal.lean) covers Linux. They specify the exact memory update, status, frame, access bounds, return, interleavings, disclosure, timing and effects.
+- The [linked checker](../../verification/on-datagram/check-linked.py) uses LLVM symbol, section and instruction extraction and the macOS link map to check the leaf, event-kind guard, arguments, encoded call, continuation and direct vector entry. The loader must preserve these bytes, targets and return mappings. The RISC-V ordinary RAM profile requires unmasked accesses, compressed instructions, no landing-pad enforcement and a four-byte fetch window through the last instruction, including two bytes after the image. The caller and environment establish the entry conditions.
 
 ## Function `libp2p_qconn_of`
 

@@ -95,3 +95,4 @@ action ActionReserve verification/action/check-linked.py vectors-runner verifica
 stream-failed StreamFailed verification/stream-failed/check-linked.py vectors-runner verification/stream-failed/vectors.sh verification/stream-failed/vectors.c
 pend-status PendStatus verification/pend-status/check-linked.py vectors-runner verification/pend-status/vectors.sh verification/pend-status/vectors.c
 q-send QSend verification/q-send/check-linked.py vectors-runner verification/q-send/vectors.sh verification/q-send/vectors.c
+on-datagram OnDatagram verification/on-datagram/check-linked.py vectors-runner verification/on-datagram/vectors.sh verification/on-datagram/vectors.c

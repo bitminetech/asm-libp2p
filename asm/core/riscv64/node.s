@@ -949,6 +949,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 23: li      t1, 24
     bne     a1, t1, 99f
+    mv      a1, a0
+    TABLE   a0, ST_QEV_OFF
     call    libp2p_on_datagram
 99: LEAVE   0
 END_FUNCTION libp2p_event
