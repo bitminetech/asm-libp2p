@@ -881,39 +881,58 @@ libp2p_drain_conn(conn) -> 0, 1 or 2
 
 ## Function `libp2p_out_drop`
 
-Drops the first n bytes of the output buffer of a connection.
+Removes a prefix from a connection's bounded output buffer.
 
 ### Signature
 
 ```
-libp2p_out_drop(conn, n)
+libp2p_out_drop(count, output) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `n` | input | u64: at most the bytes in the buffer |
+| `count` | input | Aligned little-endian u64 prefix length |
+| `output` | state | Aligned little-endian u64 length followed by 768 bytes of capacity at `C_OUT_LEN` in the [connection](connections.md#type-connection) |
+
+### Caller must
+
+- Pass pointers to separate, aligned buffers. Keep the eight-byte count stable and give the function exclusive access to the 776-byte output.
+- Keep both buffers disjoint from code and the active stack. Supply the stack space and ordinary RAM described in the [model](../models/out-drop.md).
 
 ### Function does
 
-- Moves the rest of the bytes to the front.
+- Return 0 when the output length is at most 768 and the count fits that length.
+- Move the retained suffix forward with `libp2p_copy`, then publish its length.
+- Return 1 for an invalid length or excessive count and preserve the entire output.
 
 ### Function never
 
-- Makes an OS call.
+- Modify the count or clear bytes beyond the new length.
+- Make an OS call.
+
+### Effects
+
+- On success the only output writes are the length word and the retained prefix of the payload. Dropping the entire output writes a zero length.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Allow 96 stack bytes on ARM64 and 80 on RISC-V.
+- Allow 80 bytes below the entry stack pointer and the eight-byte caller return address on x86-64, including the nested call.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_out_drop`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `n`.
+- The function has role L0 and object-local symbol `libp2p_out_drop`.
+- The core ABI takes `count` followed by `output` and returns a word status.
+
+### Reference
+
+- The [output reference](../../lean/Reference/OutDrop.lean) implements the [pinned output rule](https://github.com/bitminetech/asm-libp2p/blob/2889967fd3132a0fbeec5a90cee0eff7d41771ca/docs/reference/muxers.md#function-libp2p_out_drop). The status covers out-of-range arguments.
+
+### Proofs
+
+- `equal` covers the reference transition and shared baseline for [x86-64](../../lean/Requirements/OutDropX86_64Equal.lean), [ARM64](../../lean/Requirements/OutDropARM64Equal.lean) and [RISC-V](../../lean/Requirements/OutDropRISCV64Equal.lean).
 
 ## Function `libp2p_conn_pending`
 

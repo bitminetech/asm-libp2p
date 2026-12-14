@@ -1004,8 +1004,9 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     x2, x24
     COPY_PACKED 96
     mov     x22, x24
-    mov     x0, x19
-    mov     x1, x24
+    str     x24, [sp, #96]
+    add     x0, sp, #96
+    add     x1, x19, #C_OUT_LEN
     bl      libp2p_out_drop
     str     xzr, [x19, #C_OUT_RAW]
 2:  ldr     x9, [x19, #C_FLAGS]
@@ -1028,8 +1029,9 @@ LOCAL_FUNCTION libp2p_drain_conn
     add     x1, x19, #C_OUT
     mov     x2, x24
     COPY_PACKED 96
-    mov     x0, x19
-    mov     x1, x24
+    str     x24, [sp, #96]
+    add     x0, sp, #96
+    add     x1, x19, #C_OUT_LEN
     bl      libp2p_out_drop
 4:  ldr     w9, [x19, #C_PHASE]
     cmp     w9, #PH_OPEN
@@ -1074,18 +1076,45 @@ LOCAL_FUNCTION libp2p_drain_conn
 99: LEAVE   176
 END_FUNCTION libp2p_drain_conn
 
-/* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
+/* libp2p_out_drop(count, output): remove a prefix from the output bytes. */
 LOCAL_FUNCTION libp2p_out_drop
-    ENTER   160
-    mov     x19, x0
-    ldr     x9, [x19, #C_OUT_LEN]
-    sub     x2, x9, x1
-    str     x2, [x19, #C_OUT_LEN]
-    add     x0, x19, #C_OUT
-    add     x1, x0, x1
-    COPY_WITHIN 96, C_OUT_CAP
-    LEAVE   160
+    stp     x29, x30, [sp, #-96]!
+    UNWIND_SAVE_FPLR_X 96
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x0]
+    ldr     x10, [x1]
+    cmp     x10, #C_OUT_CAP
+    b.hi    1f
+    cmp     x9, x10
+    b.hi    1f
+    sub     x10, x10, x9
+    stp     x1, x10, [sp, #72]
+    mov     x11, #1
+    stp     x11, xzr, [sp, #16]
+    mov     x11, #C_OUT_CAP
+    stp     x11, x9, [sp, #32]
+    stp     xzr, x10, [sp, #48]
+    add     x2, x1, #8
+    add     x1, sp, #64
+    add     x0, sp, #16
+    bl      libp2p_copy
+    cbnz    x0, 2f
+    ldp     x9, x10, [sp, #72]
+    str     x10, [x9]
+    b       2f
+1:  mov     x0, #1
+2:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #96
+    UNWIND_RESTORE_FPLR_X 96
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_out_drop
+
+/* Keep checked calls beyond the smaller output-drop wrapper at their reviewed offsets. */
+.p2align 4
+.space 112
 
 /*
  * libp2p_conn_pending(conn) -> 1 when an open connection has frames to send:
