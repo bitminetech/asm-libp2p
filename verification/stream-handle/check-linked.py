@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact linked StreamHandle wrapper, callee, and five incoming calls."""
+"""Check the exact linked StreamHandle wrapper, callee, and seven incoming calls."""
 
 import argparse
 import hashlib
@@ -24,7 +24,7 @@ SITES = {
         "loads": ("488b442430", "488b442450"),
         "destinations": ("4989442410", "49894510", "4989442410", "49894510",
                          "49894510", "48894510", "4989442418"),
-        "offsets": (0x68, 0xc0, 0x59, 0xf3, 0x318, 0x74, 0xe4),
+        "offsets": (0x68, 0xc0, 0x59, 0x106, 0x38e, 0x74, 0xe4),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
@@ -34,7 +34,7 @@ SITES = {
         "loads": ("f94037e3", "f94047e3"),
         "destinations": ("f9000aa3", "f9000ac3", "f9000aa3", "f9000aa3",
                          "f9000ac3", "f9000a83", "f9000ea3"),
-        "offsets": (0x70, 0xb8, 0x64, 0xc4, 0x26c, 0x7c, 0xc0),
+        "offsets": (0x70, 0xb8, 0x64, 0xd4, 0x2cc, 0x7c, 0xc0),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
@@ -44,7 +44,7 @@ SITES = {
         "loads": ("72e6", "62ea"),
         "destinations": ("0059b823", "005a3823", "0059b823", "0059b823",
                          "005a3823", "00593823", "0059bc23"),
-        "offsets": (0x5a, 0x8c, 0x4e, 0xb0, 0x220, 0x68, 0x96),
+        "offsets": (0x5a, 0x8c, 0x4e, 0xb8, 0x250, 0x68, 0x96),
     },
 }
 
