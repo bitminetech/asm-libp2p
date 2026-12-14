@@ -403,6 +403,77 @@ REGISTRATIONS = (
          "verification/qreset/check.py", "verification/qreset/CheckEqual.lean",
          "verification/qreset/vectors.c"), (),
     ),
+    (
+        "SendsPartial", "050b77ca6e20ff6d112c8f040cadaa20a5e9e896", "32d69442a9bc00fee394c09d7accd99fcd3ef945", "QReset",
+        ("verification/sends-partial/ExportImage.lean", "verification/sends-partial/check-linked.py",
+         "verification/sends-partial/check.py", "verification/sends-partial/vectors.c",
+         "verification/sends-partial/vectors.sh"), (),
+    ),
+    (
+        "WantsPartial", "8f5a4c806fad1ea01cb0e293141ca0dbf7ff3cb6", "9234349697df8d315cbd5f86a0aead47cfc3834b", "SendsPartial",
+        ("verification/wants-partial/ExportImage.lean", "verification/wants-partial/check-linked.py",
+         "verification/wants-partial/check.py", "verification/wants-partial/vectors.c",
+         "verification/wants-partial/vectors.sh"), (),
+    ),
+    (
+        "Decay", "fed7c4352e537a7d1a6bf340490e3b517804fc52", "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1", None,
+        ("tests/runner/decay-vectors.sh", "tests/runner/decay.c", "verification/decay/ExportImage.lean",
+         "verification/decay/check.py", "verification/decay/check-linked.py",
+         "verification/riscv64-fflags/CheckBinding.lean"), (),
+    ),
+    (
+        "BehaviourPenalty", "56cd861ab39b10cdc59d11b74e8d1f191367bdb4",
+        "c8785bf8d2546a9b93043026c984429953282238", "QReset",
+        ("tests/runner/behaviour-penalty-vectors.sh", "verification/behaviour-penalty/ExportImage.lean",
+         "verification/behaviour-penalty/check.py", "verification/behaviour-penalty/check-linked.py",
+         "verification/behaviour-penalty/vectors.c", "verification/riscv64-fflags/CheckBinding.lean",
+         *(f"verification/behaviour-penalty/prerequisites/{name}.lean" for name in (
+             "Reference/Decay", "Proofs/DecayRounding", "Proofs/DecayARM64Rounding",
+             "Proofs/DecayX86_64Rounding", "Proofs/DecayX86_64Encoding", "Proofs/RISCV64FFlags",
+         ))), (),
+    ),
+    (
+        "QuicNeed", "fdee6d97dab5a36660faa0dacb37072a1adeed87", "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", None,
+        (".github/workflows/quic-need-equal.yml", "tests/runner/quic-need-vectors.sh",
+         "tests/runner/quic-need.c", "verification/quic-need/ExportImage.lean",
+         "verification/quic-need/check.py", "verification/quic-need/check-linked.py"), (),
+    ),
+    (
+        "GsProposal", "b6931ef463aa5de68fd62517cd8d357e95434e1e", "d001e8c6d4e54f365e8eec565eed5ad7ad89907c", "GsReady",
+        (".github/workflows/gs-proposal-equal.yml", "tests/runner/gs-proposal-vectors.sh",
+         "verification/gs-proposal/ExportImage.lean", "verification/gs-proposal/check.py",
+         "verification/gs-proposal/check-linked.py", "verification/gs-proposal/vectors.c"), (),
+    ),
+    (
+        "StreamAppend", "d0706c7ec10cad6a91b927cdbd9e9d6e471a262f", "3c543ec0559cfa2b829674fe4d3e213355cae41c", "StreamAt",
+        (".github/workflows/stream-append-equal.yml", "verification/stream-append/ExportImage.lean",
+         "verification/stream-append/check.py", "verification/stream-append/check-linked.py",
+         "verification/stream-append/vectors.c", "verification/stream-append/vectors.sh"), (),
+    ),
+    (
+        "MuxRst", "de12cf27981c0a964cb04570f65c096194795e02", "1cd382f63ad2ee72374a675ea4d0fd5911bdd821", None,
+        ("tests/runner/mux-rst-vectors.sh", "tests/runner/mux-rst.c",
+         "verification/mux-rst/ExportImage.lean", "verification/mux-rst/check.py",
+         "verification/mux-rst/check-linked.py"), (),
+    ),
+    (
+        "PeerFind", "2016c230aabb0bd61bf60b302a787f6bad9b98fe", "04ea1ed17f448bd0bf2ea554de572ea249d4289a", None,
+        ("tests/runner/peer-find-vectors.sh", "tests/runner/peer-find.c",
+         "verification/peer-find/ExportImage.lean", "verification/peer-find/check.py",
+         "verification/peer-find/check-linked.py"), (),
+    ),
+    (
+        "EventRoom", "4ab5bd279b1f1ab28273581ec68618d5c57aa1a8", "30fea87ddde8ab4a42421340a0616db4b95d07c9", None,
+        (".github/workflows/event-room-equal.yml", "verification/event-room/ExportImage.lean",
+         "verification/event-room/check.py", "verification/event-room/check-linked.py",
+         "verification/event-room/vectors.c", "verification/event-room/vectors.sh"), (),
+    ),
+    (
+        "NoiseOut", "ccd6d95cdb4e9e0e7cd234582302072b40c91a7c", "4ce6ad5fd44293347912d85c68706e2f85b6cc02", None,
+        (".github/workflows/noise-out-equal.yml", "tests/runner/noise-out-vectors.sh",
+         "tests/runner/noise-out.c", "tests/verify/noise_out_linked_image.py",
+         "verification/noise-out/ExportImage.lean", "verification/noise-out/check.py"), (),
+    ),
 )
 
 
@@ -416,6 +487,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     qreset_guard_pin = "9e2010ddee31ab512fb907d3161bb34599a3efc9"
     qreset_link_pin = "678c0ffad91fc4ae0c6b396d9bd74ec302047cd3"
     qreset_opened_pin = "b34d26e842c401b57249fb1b96b2338cfb998118"
+    sends_partial_link_pin = "32d69442a9bc00fee394c09d7accd99fcd3ef945"
+    sends_partial_guard_pin = "9eff0b5075548eb6fea928a1f34742a70765830e"
+    sends_partial_legacy_pin = "22f8841a8fcfd504efcfe4c6fa9cf866eaac5e2f"
+    wants_partial_link_pin = "9234349697df8d315cbd5f86a0aead47cfc3834b"
+    wants_partial_guard_pin = "6daad7b08860c2a66b58e98ac38caa9875fe012b"
+    has_wants_partial = (repo / "lean/Reference/WantsPartial.lean").is_file()
+    has_sends_partial = (repo / "lean/Reference/SendsPartial.lean").is_file()
     has_reset = (repo / "lean/Reference/QReset.lean").is_file()
     has_close = (repo / "lean/Reference/QClose.lean").is_file()
     qevent_link_pin = "3dfab6070c363f2e1ff356767ab94eb5e1be635b"
@@ -443,19 +521,109 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     action_shrink_guard_pin = "87dc9ee0ac3425c0cda9943dc827dd6948360d5d"
     mc_args_guard_pin = "57997cc0919a7ded38b049e6324785fc9c7dbf7a"
     mc_args_link_pin = "953856b19d93d77375cdfd5bba1d57108a9bc9ec"
+    has_decay = (repo / "lean/Reference/Decay.lean").is_file()
+    has_p7 = (repo / "lean/Reference/BehaviourPenalty.lean").is_file()
+    p7_relocation = SHARED["P7_PARTIAL_RELOCATION"]
+    has_noise_out = (repo / "lean/Reference/NoiseOut.lean").is_file()
+    has_stream_append = (repo / "lean/Reference/StreamAppend.lean").is_file()
+    has_mux_rst = (repo / "lean/Reference/MuxRst.lean").is_file()
+    mux_rst_tools = "1cd382f63ad2ee72374a675ea4d0fd5911bdd821"
+    mux_rst_changes = {
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "PeerFind": "verification/peer-find/check.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
+    has_peer_find = (repo / "lean/Reference/PeerFind.lean").is_file()
+    peer_find_tools = "04ea1ed17f448bd0bf2ea554de572ea249d4289a"
+    peer_find_changes = {
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "PeerOther": "tests/verify/peer_other_linked_image.py",
+        "PeerConns": "tests/verify/peer_conns_linked_image.py",
+        "IdLess": "verification/id-less/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
+    has_event_room = (repo / "lean/Requirements/EventRoom.lean").is_file()
+    has_quic_need = (repo / "lean/Requirements/QuicNeed.lean").is_file()
     for leaf, base, checkpoint, predecessor, tools, build_scripts in REGISTRATIONS:
-        if not (repo / f"lean/Reference/{leaf}.lean").is_file():
+        area = "Requirements" if leaf in ("EventRoom", "QuicNeed") else "Reference"
+        if not (repo / f"lean/{area}/{leaf}.lean").is_file():
             continue
         modules = git(repo, "diff", "--name-only", "--diff-filter=A", base, checkpoint, "--", "lean").splitlines()
         if not modules or any(not re.fullmatch(
                 rf"lean/(Models|Proofs|Reference|Requirements)/{leaf}[A-Za-z0-9_]*\.lean", path)
+                and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
         if leaf == "NoiseNonce":
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
+        if has_mux_rst and leaf in mux_rst_changes:
+            relocated = mux_rst_changes[leaf]
+            unchanged(repo, mux_rst_tools, revision, [relocated])
+        elif has_peer_find and leaf in peer_find_changes:
+            relocated = peer_find_changes[leaf]
+            unchanged(repo, peer_find_tools, revision, [relocated])
+        elif has_wants_partial and leaf in ("Handle", "ByteComparison"):
+            relocated = "tests/verify/handle_linked_image.py"
+            unchanged(repo, "564890d32a25e3d567786a4f441eea1555027e8a", revision, [relocated])
+        elif has_p7 and leaf in ("PeerAt", "TopicAt"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+            }[leaf]
+            unchanged(repo, "48c35b76740b8768178e171ac11862a033755f0b", revision, [relocated])
+        elif has_event_room and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "ab15d73542b57a637efeb27c1f3ab7414a3cc029", revision, [relocated])
+        elif has_event_room and leaf in ("Room", "WakeAt", "CheckAddr"):
+            relocated = {
+                "Room": "tests/verify/room_linked_image.py",
+                "WakeAt": "tests/verify/wake_at_linked_image.py",
+                "CheckAddr": "verification/check-addr/check-linked.py",
+            }[leaf]
+            unchanged(repo, "30fea87ddde8ab4a42421340a0616db4b95d07c9", revision, [relocated])
+        elif has_noise_out and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "e82121995a9f42475a5cdf889dd9f4bfeb8caf05", revision, [relocated])
+        elif has_stream_append and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "be98d1941461e90b29859e9ffe635a5ccb4dacaf", revision, [relocated])
+        elif has_p7 and leaf in ("Zero", "ByteEquality"):
+            relocated = ("verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py")
+            unchanged(repo, "3827b2e765574938260dff8838d1ac644f860bfb" if (repo / "lean/Reference/GsProposal.lean").is_file()
+                      else "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [relocated])
+        elif has_p7 and leaf in ("SendsPartial", "WantsPartial"):
+            relocated = ("verification/sends-partial/check-linked.py" if leaf == "SendsPartial"
+                         else "verification/wants-partial/check-linked.py")
+            unchanged(repo, p7_relocation, revision, [relocated])
+        elif has_wants_partial and leaf in (
+                "PeerAt", "TopicAt", "PartialFlags", "SeenDelivered", "SendsPartial", "Zero", "ByteEquality"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "PartialFlags": "verification/partial-flags/check-linked.py",
+                "SeenDelivered": "verification/seen-delivered/check-linked.py",
+                "SendsPartial": "verification/sends-partial/check-linked.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = wants_partial_guard_pin if leaf in ("Zero", "ByteEquality") else wants_partial_link_pin
+            unchanged(repo, pin, revision, [relocated])
+        elif has_sends_partial and leaf in ("PeerAt", "TopicAt", "PartialFlags", "Zero", "ByteEquality"):
+            relocated = {
+                "PeerAt": "tests/verify/peer_at_linked_image.py",
+                "TopicAt": "tests/verify/topic_at_linked_image.py",
+                "PartialFlags": "verification/partial-flags/check-linked.py",
+                "Zero": "verification/zero/check.py",
+                "ByteEquality": "verification/byte-equality/check.py",
+            }[leaf]
+            pin = sends_partial_legacy_pin if leaf in ("Zero", "ByteEquality") else sends_partial_link_pin
+            unchanged(repo, pin, revision, [relocated])
+        elif has_close and leaf in ("StreamAt", "Zero", "ByteEquality"):
             relocated = {
                 "StreamAt": "tests/verify/stream_at_linked_image.py",
                 "Zero": "verification/zero/check.py",
@@ -547,6 +715,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         elif (repo / "lean/Reference/QReason.lean").is_file() and leaf in ("Zero", "ByteEquality"):
             relocated = "verification/zero/check.py" if leaf == "Zero" else "verification/byte-equality/check.py"
             unchanged(repo, qreason_guard_pin, revision, [relocated])
+        elif leaf == "Params" and has_decay:
+            relocated = "tests/verify/params_linked_image.py"
+            unchanged(repo, "7b9c75c8bcb6287bb1e29329c4232b400a7dbe61", revision, [relocated])
         elif (repo / "lean/Reference/SeenDelivered.lean").is_file() and leaf in (
                 "PeerAt", "Params", "Zero", "ByteEquality"
         ):
@@ -711,6 +882,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         elif leaf == "ByteEquality" and (repo / "lean/Reference/Peer.lean").is_file():
             relocated = "verification/byte-equality/check.py"
             unchanged(repo, "84424cae004187130cd5bfc5cea9cdec02a676b8", revision, [relocated])
+        elif has_quic_need and leaf in ("Room", "WakeAt"):
+            # The sizing output uses an existing caller-local word before the two prior edges.
+            name = {"Room": "room", "WakeAt": "wake_at"}[leaf]
+            relocated = f"tests/verify/{name}_linked_image.py"
+            unchanged(repo, "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", revision, [relocated])
         elif leaf in ("WakeAt", "Room", "ByteEquality", "Zero") and (
                 repo / "lean/Reference/ConnLive.lean").is_file():
             # ConnLive moves only the drain edges and adds a disjoint proof closure.
@@ -839,6 +1015,27 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if leaf == "GsProposal":
+            vectors = "verification/gs-proposal/vectors.c"
+            unchanged(repo, "03d6c8d98c863a1e49dd354798ac98d14c2db48f", revision, [vectors])
+            tools_at_checkpoint.remove(vectors)
+            if has_stream_append:
+                cold_check = "verification/gs-proposal/check.py"
+                unchanged(repo, "be98d1941461e90b29859e9ffe635a5ccb4dacaf", revision, [cold_check])
+                tools_at_checkpoint.remove(cold_check)
+        if leaf == "QuicNeed" and (repo / "lean/Reference/PBSize.lean").is_file():
+            cold_check = "verification/quic-need/check.py"
+            unchanged(repo, "52c269277a6eeff51bba0991ad5c420da1f25629", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
+        if leaf == "BehaviourPenalty":
+            cold_check = "verification/behaviour-penalty/check.py"
+            unchanged(repo, "52c269277a6eeff51bba0991ad5c420da1f25629" if (repo / "lean/Reference/PBSize.lean").is_file()
+                      else "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
+        if leaf == "Decay" and has_p7:
+            cold_check = "verification/decay/check.py"
+            unchanged(repo, "28d4a603404a31d29968eb2bd5b0396b8b05225c", revision, [cold_check])
+            tools_at_checkpoint.remove(cold_check)
         if leaf == "PeerConns" and (repo / "lean/Reference/IdLess.lean").is_file():
             cold_check = "verification/peer-conns/check.py"
             unchanged(repo, mc_tail_guard_pin, revision, [cold_check])
@@ -876,6 +1073,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             link_check = "verification/qevent/check-linked.py"
             unchanged(repo, "4af4467ca51c4cbc4a03c115f1ced39e88da0204", revision, [link_check])
             tools_at_checkpoint.remove(link_check)
+        if leaf == "NoiseOut" and has_event_room:
+            checker = "verification/noise-out/check.py"
+            pin = peer_find_tools if has_peer_find else "8db2a1daaeae4aa1a6966db591fb10d66c29829b"
+            unchanged(repo, pin, revision, [checker])
+            tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
             cold_check = "verification/id-less/check.py"
             unchanged(repo, "21087fc7c8d1dcf944fbad21e5c07ce72fad43fd", revision, [cold_check])
@@ -903,13 +1105,35 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
             receipt_source = (repo / tick_generator).read_text(encoding="utf-8")
-            if "def varint_length_receipts(" in receipt_source:
+            if "def pb_head_receipts(" in receipt_source:
+                unchanged(repo, "6f2b9cbe53f64b93dc6c8099d4a87424c502e6d9", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def pb_size_receipts(" in receipt_source:
+                unchanged(repo, "9009b5fb9d4396159bc12177b775071e7df8e0f7", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def varint_get_receipts(" in receipt_source:
+                unchanged(repo, "5f1bbd0f57266213dddd1b6954e9b12505ce3998", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def varint_put_receipts(" in receipt_source:
+                unchanged(repo, "cec34d637cbd11e14dd9e361be9cc557a391300b", revision, [tick_generator])
+                tools_at_checkpoint.remove(tick_generator)
+            elif "def varint_length_receipts(" in receipt_source:
                 unchanged(repo, "b0df753886d09d9a9fef9e921e89b82d82e46ac3", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
             elif "def yamux_receipt(" in receipt_source:
                 # This reporting-only update retains the Nonce checks and adds Yamux receipts.
                 unchanged(repo, "c6903f7519b715e2a63d9e546da813e81cdbdf29", revision, [tick_generator])
                 tools_at_checkpoint.remove(tick_generator)
+        if has_p7 and leaf in ("SendsPartial", "WantsPartial"):
+            relocated_models = [path for path in modules if path.startswith("lean/Models/")]
+            unchanged(repo, p7_relocation, revision, relocated_models)
+            modules = [path for path in modules if path not in relocated_models]
+            paths.extend(relocated_models)
+        elif has_wants_partial and leaf == "SendsPartial":
+            relocated_models = [path for path in modules if path.startswith("lean/Models/")]
+            unchanged(repo, wants_partial_link_pin, revision, relocated_models)
+            modules = [path for path in modules if path not in relocated_models]
+            paths.extend(relocated_models)
         unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
@@ -925,7 +1149,29 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_reset:
+            if has_mux_rst:
+                guard_pin = mux_rst_tools
+            elif has_peer_find:
+                guard_pin = peer_find_tools
+            elif has_event_room:
+                guard_pin = "ab15d73542b57a637efeb27c1f3ab7414a3cc029"
+            elif has_noise_out:
+                guard_pin = "e82121995a9f42475a5cdf889dd9f4bfeb8caf05"
+            elif has_stream_append:
+                guard_pin = "be98d1941461e90b29859e9ffe635a5ccb4dacaf"
+            elif (repo / "lean/Reference/GsProposal.lean").is_file():
+                guard_pin = "5b2ea8c9a99a8159ac59655755cab5f48248b067"
+            elif has_quic_need:
+                guard_pin = "f41a2930c96660fb0ca368173f59bad570d84d05"
+            elif has_p7:
+                guard_pin = "11d3d2b1caf10d908f765cc22437b48c735a007b"
+            elif has_decay:
+                guard_pin = "c1cbdb66c6234a2a5cb2101fc5a24be9ff457ba1"
+            elif has_wants_partial:
+                guard_pin = wants_partial_guard_pin
+            elif has_sends_partial:
+                guard_pin = sends_partial_guard_pin
+            elif has_reset:
                 guard_pin = qreset_guard_pin
             elif has_close:
                 guard_pin = qclose_guard_pin
@@ -978,6 +1224,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if registered_lake.count(before) != 1:
             raise SystemExit(f"cannot locate Lake registration predecessor for {leaf}")
         registered_lake = registered_lake.replace(before, f'{before} "Reference.{leaf}",', 1)
+    if (repo / "lean/Reference/PBSize.lean").is_file() and not (
+            repo / "lean/Proofs/PBSize.lean").is_file():
+        pb_expected = "518c7dc50bbc712506884d9d3f04301bd35726e9"
+        pb_verified = "06ce09408395357237795854d354a4c6ce6b7b46"
+        providers = git(repo, "diff", "--name-only", "--diff-filter=A", pb_expected, pb_verified,
+                        "--", ":(glob)lean/Proofs/PBSize*.lean").splitlines()
+        if len(providers) != 16 or git(repo, "ls-tree", revision, *providers):
+            raise SystemExit("unexpected provider tree for the reviewed PbSize closure")
+        reporting = ["tests/runner/test_pb_size_receipts.py", "verification/pb-size/check.py"]
+        unchanged(repo, pb_expected, revision, reporting)
+        paths.extend((*providers, *reporting))
+    if (repo / "tests/runner/test_pb_head_receipts.py").is_file():
+        test = "tests/runner/test_pb_head_receipts.py"
+        unchanged(repo, "6f2b9cbe53f64b93dc6c8099d4a87424c502e6d9", revision, [test])
+        paths.append(test)
     for path, checkpoint in reviewed_builds.items():
         unchanged(repo, checkpoint, revision, [path])
     if git(repo, "show", f"{revision}:lakefile.toml") != registered_lake:

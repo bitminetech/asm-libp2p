@@ -84,9 +84,39 @@ def list_outbound_provider_exclusions(repo: Path, trusted: str, commit: str) -> 
     return [f":(exclude){path}" for path in providers]
 
 
+P7_PARTIAL_RELOCATION = "3e2de42e9a89ef9eeccdc8eaada7d9d1b9ee80bf"
+
+
+def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
+    """Check the exact retained wrapper proof files with a relocated TopicAt call."""
+    prerequisites = ("lean/Reference/BehaviourPenalty.lean", "lean/Reference/WantsPartial.lean")
+    if not all(git(repo, "ls-tree", trusted, path) for path in prerequisites):
+        return []
+    relocated = git(repo, "diff", "--name-only", "c7339cc7f09b3ae0484017e4580a76fba079c1d0", P7_PARTIAL_RELOCATION,
+                    "--", ":(glob)lean/Proofs/SendsPartial*.lean",
+                    ":(glob)lean/Proofs/WantsPartial*.lean").splitlines()
+    if len(relocated) != 16:
+        raise SystemExit("unexpected retained P7 TopicAt relocation provider set")
+    subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                    P7_PARTIAL_RELOCATION, commit, "--", *relocated], check=True)
+    return relocated
+
+
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
+        ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
+        ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
+        ("EventRoom", "30fea87ddde8ab4a42421340a0616db4b95d07c9", "7afe87ce7178f5be5143e50f5da02c3e3d8c4248"),
+        ("NoiseOut", "6d2c59f9afe5c008ac02fa74c25ac9c7d509067c", "f4aa78e4e2a1cc97d8359b89420a6536caa08de1"),
+        ("StreamAppend", "43319729bee8676ff56e1a8725cd5c107101cfe7", "86442ac8e5deef84bb1f2703db2c5333d8b632e3"),
+        ("PBSize", "518c7dc50bbc712506884d9d3f04301bd35726e9", "06ce09408395357237795854d354a4c6ce6b7b46"),
+        ("GsProposal", "d001e8c6d4e54f365e8eec565eed5ad7ad89907c", "1dd6d609eb39d1fe30d6bf641d62f5bd84418446"),
+        ("QuicNeed", "4bd11f41953dcb4af010b26ff30cc7a2abf9a3ed", "217f17e8f30d46760ffb938a76169469e33504d2"),
+        ("BehaviourPenalty", "c8785bf8d2546a9b93043026c984429953282238", "7d2d9ba75cf221396c9370422e2a62223c9a95a9"),
+        ("Decay", "54752db9c340a5c568bfd1603392da3aca12fb66", "01c54341411abdaff018044a370b0c414ec9ac08"),
+        ("WantsPartial", "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"),
+        ("SendsPartial", "32d69442a9bc00fee394c09d7accd99fcd3ef945", "7e7246e1abf157130f69e54b1681c65ed6fa4f2f"),
         ("QReset", "67fc9e2a4eb4c3c43ba9c8d06b293417c00a81d5", "b88b3556521a81c40391e8b844db7a2785eb11e8"),
         ("QClose", "21cb06477dd67833722a73892188046c8c1e1071", "2bdc88ea2543d630749171e32c8b750e9fb99fc5"),
         ("Hash", "346017db775a76df45a7ed0f7fcffd3279325c04", "0e41b6307b2929f0a4291220150924105ef41840"),
@@ -134,12 +164,26 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
          "db574f7ff93e60a878dac42182f7522f43386a63"),
     )
     excluded = []
+    has_wants = bool(git(repo, "ls-tree", trusted, "lean/Reference/WantsPartial.lean"))
+    p7_layout = has_wants and bool(git(repo, "ls-tree", trusted, "lean/Reference/BehaviourPenalty.lean"))
     for name, reviewed, verified in checkpoints:
-        ref = f"lean/Reference/{name}.lean"
+        if name == "SendsPartial" and has_wants:
+            reviewed, verified = "9234349697df8d315cbd5f86a0aead47cfc3834b", "dddb801fa71d9729991bb15cdeb5ebe708b2f52c"
+        if p7_layout and name in ("SendsPartial", "WantsPartial"):
+            semantic_pin = verified = P7_PARTIAL_RELOCATION
+        else:
+            semantic_pin = reviewed
+        area = "Requirements" if name in ("EventRoom", "QuicNeed") else "Reference"
+        ref = f"lean/{area}/{name}.lean"
         if not git(repo, "ls-tree", trusted, ref):
             continue
         proof_paths = [f":(glob)lean/Proofs/{name}*.lean"]
         semantic = [ref, f":(glob)lean/Models/{name}*.lean", f":(glob)lean/Requirements/{name}*.lean"]
+        if name == "BehaviourPenalty":
+            semantic.append("lean/Models/RISCV64FFlags.lean")
+        if name == "Decay":
+            proof_paths.append("lean/Proofs/RISCV64FFlags.lean")
+            semantic.append("lean/Models/RISCV64FFlags.lean")
         if name == "SeenArgs":
             proof_paths.append(":(exclude,glob)lean/Proofs/SeenArgsKeep*.lean")
             semantic.extend((":(exclude,glob)lean/Models/SeenArgsKeep*.lean",
@@ -152,7 +196,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
                          "--", *proof_paths).splitlines()
         if providers != registered:
             raise SystemExit(f"{name} providers differ from the independently checked submission")
-        for first, second, checked in ((reviewed, trusted, semantic), (verified, commit, providers)):
+        for first, second, checked in ((semantic_pin, trusted, semantic), (verified, commit, providers)):
             subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
                             first, second, "--", *checked], check=True)
         excluded.extend(f":(exclude){path}" for path in providers)

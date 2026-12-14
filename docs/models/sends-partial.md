@@ -1,0 +1,9 @@
+# Eligibility to send us partial messages
+
+Checks whether the local topic requests partial messages and the peer supports sending them for that topic.
+
+The [pinned GossipSub Partial Messages specification](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/partial-messages.md#changes-to-subopts-and-interaction-with-the-existing-gossipsub-mesh) defines the two subscription flags. The [pinned leanp2p GossipSub package](https://github.com/etheorem/leanp2p/tree/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub) supplies the surrounding protocol context. EthLib does not define these repository-specific state fields.
+
+The [pinned assembly](https://github.com/bitminetech/asm-libp2p/blob/39daed59f0c7f337dc508288b3a80e8302bdb5fb/asm/core/arm64/gossip_in.s#L1967-L1982) combines the support bit returned by the subscription helper with the local topic request bit. The [pinned state layout](https://github.com/bitminetech/asm-libp2p/blob/39daed59f0c7f337dc508288b3a80e8302bdb5fb/include/state.inc) defines the stored fields. The [Lean reference](../../lean/Reference/SendsPartial.lean) yields 1 precisely when the extension is enabled, the peer negotiated it, its subscription advertises support, and the local topic requests partial messages. Otherwise it yields 0.
+
+The query is a read-only pair of eight-byte peer and topic indices. The topic index is always in bounds because the function resolves the local topic in all outcomes. When the extension is enabled, the peer index is in bounds. The function receives the State as a read-only input and writes one eight-byte Boolean value to a disjoint output. The call returns status zero. The [PartialFlags model](partial-flags.md) describes the peer query and the [TopicAt model](topic-at.md) describes the topic offset and record bounds.

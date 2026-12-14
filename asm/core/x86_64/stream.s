@@ -435,37 +435,46 @@ LOCAL_FUNCTION libp2p_stream_open
 END_FUNCTION libp2p_stream_open
 
 /*
- * libp2p_gs_proposal(stream) -> the multistream message of the gossipsub
- * proposal at S_PROP_INDEX: /meshsub/1.3.0 first when gossipsub_v13 is on,
- * /meshsub/1.2.0 next when gossipsub_v12 is on, then /meshsub/1.1.0. Each
- * is 15 bytes. A leaf.
+ * libp2p_gs_proposal(config, index, output) -> status.
+ * The validated flags count newer proposals. Saturated subtraction chooses
+ * the literal index, and the output contains 15 message bytes plus zero padding.
  */
 LOCAL_FUNCTION libp2p_gs_proposal
     UNWIND_END_PROLOGUE
-    mov     S_PROP_INDEX(%rdi), %rcx
-    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %rdx
-    add     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15), %rdx /* the index of /meshsub/1.1.0 */
-    lea     435b(%rip), %rax
-    cmp     %rdx, %rcx
-    jae     1f
-    lea     .Llibp2p_ms_meshsub_v12(%rip), %rax
-    test    %rcx, %rcx
-    jnz     1f
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
-    je      1f
-    lea     .Llibp2p_ms_meshsub_v13(%rip), %rax
-1:  ret
+    mov     LIBP2P_CFG_GOSSIPSUB_V12(%rdi), %rax
+    add     LIBP2P_CFG_GOSSIPSUB_V13(%rdi), %rax
+    xor     %ecx, %ecx
+    sub     (%rsi), %rax
+    cmovb   %rcx, %rax
+    shl     $(4), %rax
+    lea     .Lgs_proposal_literals(%rip), %rcx
+    mov     (%rcx,%rax), %r8
+    mov     8(%rcx,%rax), %r9
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_gs_proposal
+
+    .p2align 3
+.Lgs_proposal_literals:
+    .ascii  "/meshsub/1.1.0\n\0"
+    .ascii  "/meshsub/1.2.0\n\0"
+    .ascii  "/meshsub/1.3.0\n\0"
+
 
 /* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     S_PROPOSALS(%rbx), %rax
     test    %rax, %rax
     jnz     1f
-    call    libp2p_gs_proposal              /* gossipsub */
-    mov     %rax, %rsi
+    lea     ST_CONFIG(%r15), %rdi
+    lea     S_PROP_INDEX(%rbx), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_gs_proposal
+    lea     40(%rsp), %rsi
     mov     %rbx, %rdi
     mov     $15, %edx
     call    libp2p_stream_ms_out
@@ -477,7 +486,7 @@ LOCAL_FUNCTION libp2p_stream_propose
     mov     LIBP2P_PROTO_LEN(%rax), %rdx
     mov     %rbx, %rdi
     call    libp2p_stream_ms_proto
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
 /*
@@ -491,8 +500,11 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     mov     S_PROPOSALS(%rbx), %rax
     test    %rax, %rax
     jnz     1f
+    lea     ST_CONFIG(%r15), %rdi
+    lea     S_PROP_INDEX(%rbx), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_gs_proposal
-    mov     %rax, %rsi
+    lea     40(%rsp), %rsi
     lea     S_MS_STATE(%rbx), %rdi
     mov     $15, %edx
     call    libp2p_ms_is
@@ -1013,19 +1025,24 @@ END_FUNCTION libp2p_on_stream_reset
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 
-/* libp2p_stream_append(stream, chunk): a send chunk (a state offset, its length set) goes on the queue of the stream. A leaf. */
+/* libp2p_stream_append(state, input): append a prepared state-relative chunk. */
 LOCAL_FUNCTION libp2p_stream_append
     UNWIND_END_PROLOGUE
-    lea     -HB_HEADER(%r15,%rsi), %rdx
-    mov     S_Q_TAIL(%rdi), %rcx
+    mov     (%rsi), %rdx
+    mov     8(%rsi), %rsi
+    add     %rdi, %rdx
+    mov     S_Q_TAIL(%rdx), %rcx
+    mov     S_Q_BYTES(%rdx), %r8
+    mov     (CH_LEN - HB_HEADER)(%rdi,%rsi), %rax
     cmp     $NONE, %rcx
     jne     1f
-    mov     %rsi, S_Q_HEAD(%rdi)
+    mov     %rsi, S_Q_HEAD(%rdx)
     jmp     2f
-1:  mov     %rsi, (CH_NEXT - HB_HEADER)(%r15,%rcx)
-2:  mov     %rsi, S_Q_TAIL(%rdi)
-    mov     CH_LEN(%rdx), %rax
-    add     %rax, S_Q_BYTES(%rdi)
+1:  mov     %rsi, (%rdi,%rcx)
+2:  mov     %rsi, S_Q_TAIL(%rdx)
+    add     %rax, %r8
+    mov     %r8, S_Q_BYTES(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_stream_append
 
@@ -1236,8 +1253,13 @@ LOCAL_FUNCTION libp2p_identify
     mov     $6, %esi
     lea     (ST_CONFIG + LIBP2P_CFG_AGENT)(%r15), %rdx
     call    libp2p_pb_bytes
-8:  mov     %rbx, %rdi
-    mov     X24(%rsp), %rsi
+8:  mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     X24(%rsp), %rcx
+    mov     %rax, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_append
 9:  orq     $SF_FIN, S_FLAGS(%rbx)          /* then FIN */
     LEAVE   96, 80

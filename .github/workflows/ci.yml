@@ -8,18 +8,26 @@ name: ci
 
 on:
   push:
-    branches-ignore:
-      - fv/libp2p-yamux-results
-      - fv/libp2p-yamux-results-expected
-      - fv/libp2p-varint-len-results
-      - fv/libp2p-varint-len-results-expected
-      - fv/libp2p-hash
-      - fv/libp2p-hash-expected
-      - fv/libp2p-hash-expected-clean
-      - fv/hash-receipt/**
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
+      pb_head_results_only:
+        description: Check generated proof results for PbHead only
+        type: boolean
+        required: false
+      pb_head_expected_commit:
+        description: Independently reviewed protobuf length-header revision
+        type: string
+        required: false
+      pb_size_results_only:
+        description: Check generated proof results for PbSize only
+        type: boolean
+        required: false
+      pb_size_expected_commit:
+        description: Independently reviewed protobuf record-size revision
+        type: string
+        required: false
       yamux_results_only:
         description: Check generated proof results without transport interoperability
         type: boolean
@@ -32,6 +40,14 @@ on:
         description: Independently reviewed varint length revision
         type: string
         required: false
+      varint_put_expected_commit:
+        description: Independently reviewed varint writer revision
+        type: string
+        required: false
+      varint_get_expected_commit:
+        description: Independently reviewed varint reader revision
+        type: string
+        required: false
       nonce_expected_commit:
         description: Independently reviewed Noise nonce revision
         type: string
@@ -41,11 +57,16 @@ on:
         type: string
         required: false
 
+concurrency:
+  group: libp2p-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   build:
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -78,6 +99,24 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/runner/check_yamux_header_domain.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build python3 -I tests/verification/check-object-images.py
           docker run --rm -v "$PWD:/src" -w /src asm-libp2p-build sh -c 'for t in linux-x86_64 linux-arm64 linux-riscv64 windows-x86_64 windows-arm64; do python3 -I tests/verification/check-linked-images.py "$t" || exit $?; done'
+      - name: Build direct test entries and run the Linux-only vectors
+        run: |
+          python3 -I verification/pb-varint/check-coff-unwind.py
+          docker run --rm --network none -v "$PWD:/src" -w /src asm-libp2p-build \
+            python3 -I tests/ci/equal_batch.py vectors
+      - name: Execute the VarintGet direct vectors on all three ISAs
+        if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+        run: |
+          set -o pipefail
+          docker run --rm --network none -v "$PWD:/src" -w /src asm-libp2p-build \
+            verification/varint-get/vectors-linux.sh | tee "$RUNNER_TEMP/vectors.txt"
+          [[ $(grep -c '^varint_get: 805 vectors passed$' "$RUNNER_TEMP/vectors.txt") -eq 3 ]]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+        with:
+          name: varint-get-vectors
+          path: ${{ runner.temp }}/vectors.txt
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: build
@@ -96,6 +135,10 @@ jobs:
           - { isa: riscv64, runs-on: ubuntu-24.04-arm, qemu: qemu-riscv64 }
     runs-on: ${{ matrix.runs-on }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
       - if: matrix.qemu != ''
@@ -106,6 +149,7 @@ jobs:
           chmod +x build/linux-${{ matrix.isa }}/runner build/linux-${{ matrix.isa }}/loop
           ${{ matrix.qemu }} build/linux-${{ matrix.isa }}/runner | tee results-linux-${{ matrix.isa }}.txt
           ${{ matrix.qemu }} build/linux-${{ matrix.isa }}/loop | tee -a results-linux-${{ matrix.isa }}.txt
+          python3 -I tests/ci/equal_batch.py execute linux-${{ matrix.isa }} | tee -a results-linux-${{ matrix.isa }}.txt
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -122,6 +166,10 @@ jobs:
           - { isa: arm64,  runs-on: windows-11-arm }
     runs-on: ${{ matrix.runs-on }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
       - name: Run the scenarios and the shell loop test
@@ -130,6 +178,8 @@ jobs:
           & "build/windows-${{ matrix.isa }}/runner.exe" | Tee-Object results-windows-${{ matrix.isa }}.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "build/windows-${{ matrix.isa }}/loop.exe" | Tee-Object -Append results-windows-${{ matrix.isa }}.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -I tests/ci/equal_batch.py execute windows-${{ matrix.isa }} | Tee-Object -Append results-windows-${{ matrix.isa }}.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -166,12 +216,16 @@ jobs:
           tests/runner/macos.sh | tee results-macos-${{ matrix.isa }}.txt
           python3 -I tests/verification/check-linked-images.py macos-${{ matrix.isa }} --objdump "$(xcrun --find llvm-objdump)" | tee -a results-macos-${{ matrix.isa }}.txt
           python3 -I tests/runner/check_yamux_linked_images.py macos-${{ matrix.isa }} --objdump "$(xcrun --find llvm-objdump)" | tee -a results-macos-${{ matrix.isa }}.txt
+          python3 -I tests/ci/equal_batch.py execute macos-${{ matrix.isa }} | tee -a results-macos-${{ matrix.isa }}.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-linked-${{ matrix.isa }}
           path: |
             build/macos-${{ matrix.isa }}/runner
             build/macos-${{ matrix.isa }}/runner.map
+            build/macos-${{ matrix.isa }}/loop
+            build/macos-${{ matrix.isa }}/*-test
+            build/macos-${{ matrix.isa }}/*-test.map
       - name: Check the linked varint writer
         run: |
           set -o pipefail
@@ -186,7 +240,7 @@ jobs:
             varint-put-linked-macos-${{ matrix.isa }}.json
 
   equal-varint-length-arm64:
-    if: ${{ !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -237,7 +291,7 @@ jobs:
           path: ${{ runner.temp }}/varint-arm64-receipt.txt
 
   equal-varint-length-riscv64:
-    if: ${{ !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux]
     runs-on: ubuntu-24.04
     env:
@@ -286,7 +340,7 @@ jobs:
           path: ${{ runner.temp }}/varint-riscv64-receipt.txt
 
   equal-varint-length-x86_64:
-    if: ${{ !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -337,7 +391,7 @@ jobs:
           path: ${{ runner.temp }}/varint-x86_64-receipt.txt
 
   equal-noise-nonce:
-    if: (inputs.nonce_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && (inputs.nonce_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -382,7 +436,7 @@ jobs:
           path: ${{ runner.temp }}/noise-nonce-receipt.txt
 
   equal-yamux-header:
-    if: (inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != ''
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && (inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
     needs: [build, linux, windows, macos]
     runs-on: ubuntu-24.04
     env:
@@ -443,82 +497,227 @@ jobs:
           name: equal-yamux-header
           path: ${{ runner.temp }}/yamux
 
-  # transport-interop of libp2p/test-plans over TCP: the node of each Linux ISA
-  # against each of the 16 implementations that offer TCP with Noise, with
-  # each muxer they offer, both directions, one job per ISA and implementation.
-  # The RISC-V node runs under QEMU user mode on ARM64.
-  interop-tcp:
-    if: ${{ !inputs.yamux_results_only && !inputs.varint_length_results_only }}
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        isa: [x86_64, arm64, riscv64]
-        impl: [go-v0.46, go-v0.47, go-v0.48, dotnet-v1.0, node-js-v1.x, node-js-v2.x, node-js-v3.x,
-               nim-v1.14, nim-v2.4, python-v0.x, jvm-libp2p-v1.3, c-v0.0.1,
-               rust-v0.53, rust-v0.54, rust-v0.55, rust-v0.56]
-    runs-on: ${{ matrix.isa == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 120
+  equal-varint-put:
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_put_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    needs: [build, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    env:
+      LIBP2P_EXPECTED_COMMIT: ${{ inputs.varint_put_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+          ref: ${{ env.LIBP2P_CANDIDATE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out independently pinned expectations
+        run: |
+          [[ "$LIBP2P_EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/libp2p-expected"
+          git -C "$RUNNER_TEMP/libp2p-expected" checkout --quiet --detach "$LIBP2P_EXPECTED_COMMIT"
+          git -C "$RUNNER_TEMP/libp2p-expected" submodule update --init --depth 1
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: build, path: build }
-      - name: Build the images
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: macos-linked-arm64, path: build/macos-arm64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: macos-linked-x86_64, path: build/macos-x86_64 }
+      - name: Replay the independently pinned writer and match the actual runners
         run: |
-          chmod +x build/linux-${{ matrix.isa }}/node
-          tests/interop/build-images.sh ${{ matrix.isa }} "$RUNNER_TEMP" ${{ matrix.impl }}
-      - name: Run the pairs
-        run: |
-          set -o pipefail
-          TRANSPORT=tcp tests/interop/run.sh ${{ matrix.isa }} ${{ matrix.impl }} | tee interop-tcp-${{ matrix.isa }}-${{ matrix.impl }}.txt
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+          set -euo pipefail
+          expected="$RUNNER_TEMP/libp2p-expected"
+          reports="$RUNNER_TEMP/varint-put"
+          mkdir -p "$reports"
+          revision_lines() {
+            printf 'candidate %s\nexpected %s\n' "$LIBP2P_CANDIDATE_COMMIT" "$LIBP2P_EXPECTED_COMMIT"
+          }
+          for isa in arm64 x86_64 riscv64; do
+            proof="$reports/$isa-varint-put-proof.txt"
+            python3 -I "$expected/tests/verify/varint_put_arm64_pinned.py" \
+              --architecture "$isa" --candidate "$GITHUB_WORKSPACE" --commit "$LIBP2P_CANDIDATE_COMMIT" \
+              --trusted "$expected" --revision "$LIBP2P_EXPECTED_COMMIT" | tee "$proof"
+            python3 -I -c 'import hashlib, runpy, sys
+          model = runpy.run_path(sys.argv[1])["expected_image"](sys.argv[2])
+          print("model sha256", hashlib.sha256(model).hexdigest())' \
+              "$expected/tests/verify/varint_put_linked_image.py" "$isa" >> "$proof"
+            revision_lines >> "$proof"
+          done
+          docker build -q -t libp2p-varint-put-artifacts "$expected/platform/linux"
+          for target in linux-arm64 linux-riscv64 linux-x86_64 windows-arm64 windows-x86_64 macos-arm64 macos-x86_64; do
+            report="$reports/$target-varint-put-image.txt"
+            docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$GITHUB_WORKSPACE/build:/build:ro" -v "$expected:/expected:ro" \
+              libp2p-varint-put-artifacts \
+              python3 -I /expected/tests/verify/varint_put_linked_image.py "$target" --build /build | tee "$report"
+            revision_lines >> "$report"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: interop-tcp-${{ matrix.isa }}-${{ matrix.impl }}
-          path: interop-tcp-${{ matrix.isa }}-${{ matrix.impl }}.txt
+          name: equal-varint-put
+          path: ${{ runner.temp }}/varint-put
+          if-no-files-found: error
 
-  # transport-interop of libp2p/test-plans over quic-v1: the node of each Linux
-  # ISA against each of the 12 implementations, both directions, one job per
-  # ISA and implementation. The RISC-V node runs under QEMU user mode on ARM64.
-  interop-quic:
-    if: ${{ !inputs.yamux_results_only && !inputs.varint_length_results_only }}
+  # Replay the remaining registrations in six disjoint batches. Each batch
+  # reuses the trusted Lake dependencies and the same seven tested binaries.
+  equal-reviewed:
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only && vars.LIBP2P_EXPECTED_COMMIT != '' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        batch: [0, 1, 2, 3, 4, 5]
+    timeout-minutes: 360
+    needs: [build, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    env:
+      LIBP2P_EXPECTED_COMMIT: ${{ vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.LIBP2P_CANDIDATE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out independently pinned expectations
+        run: |
+          [[ "$LIBP2P_EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/libp2p-expected"
+          git -C "$RUNNER_TEMP/libp2p-expected" checkout --quiet --detach "$LIBP2P_EXPECTED_COMMIT"
+          git -C "$RUNNER_TEMP/libp2p-expected" submodule update --init --depth 1
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: build, path: build }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: macos-linked-arm64, path: build/macos-arm64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: macos-linked-x86_64, path: build/macos-x86_64 }
+      - name: Replay the checked statements and compare the linked images
+        run: |
+          python3 -I "$RUNNER_TEMP/libp2p-expected/tests/ci/equal_batch.py" batch \
+            "$RUNNER_TEMP/reviewed" "$LIBP2P_CANDIDATE_COMMIT" "$LIBP2P_EXPECTED_COMMIT" ${{ matrix.batch }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reviewed-${{ matrix.batch }}
+          path: ${{ runner.temp }}/reviewed
+          if-no-files-found: error
+
+  equal-varint-get:
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    needs: [build, linux, windows, macos]
+    runs-on: ubuntu-24.04
+    env:
+      LIBP2P_EXPECTED_COMMIT: ${{ inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+      LIBP2P_CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.LIBP2P_CANDIDATE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out independently pinned expectations
+        run: |
+          [[ "$LIBP2P_EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git clone --quiet --no-checkout --shared "$GITHUB_WORKSPACE" "$RUNNER_TEMP/libp2p-expected"
+          git -C "$RUNNER_TEMP/libp2p-expected" checkout --quiet --detach "$LIBP2P_EXPECTED_COMMIT"
+          git -C "$RUNNER_TEMP/libp2p-expected" submodule update --init --depth 1
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/lean.tar.zst" \
+            https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lean"
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP/lean" --strip-components=1
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: build, path: build }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: macos-linked-arm64, path: build/macos-arm64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: macos-linked-x86_64, path: build/macos-x86_64 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: varint-get-vectors, path: "${{ runner.temp }}/varint-get" }
+      - name: Replay the independently pinned reader and match the actual runners
+        run: |
+          set -euo pipefail
+          expected="$RUNNER_TEMP/libp2p-expected"
+          reports="$RUNNER_TEMP/varint-get"
+          test "$(grep -c '^varint_get: 805 vectors passed$' "$reports/vectors.txt")" -eq 3
+          python3 -I "$expected/verification/varint-get/check.py" \
+            --candidate "$GITHUB_WORKSPACE" --commit "$LIBP2P_CANDIDATE_COMMIT" \
+            --trusted "$expected" --revision "$LIBP2P_EXPECTED_COMMIT" \
+            --export "$reports/model.json" | tee "$reports/proof.txt"
+          python3 -I -c 'import hashlib, json, sys
+          with open(sys.argv[1], encoding="utf-8") as file:
+              for isa, image in json.load(file).items():
+                  print(f"model {isa} sha256 {hashlib.sha256(bytes(image)).hexdigest()}")' \
+            "$reports/model.json" >> "$reports/proof.txt"
+          docker build -q -t libp2p-varint-get-artifacts "$expected/platform/linux"
+          for target in linux-arm64 linux-riscv64 linux-x86_64 windows-arm64 windows-x86_64 macos-arm64 macos-x86_64; do
+            report="$reports/$target.txt"
+            docker run --rm --network none --read-only --tmpfs /tmp:mode=1777 \
+              --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+              -v "$GITHUB_WORKSPACE/build:/build:ro" -v "$expected:/expected:ro" \
+              -v "$reports/model.json:/model.json:ro" libp2p-varint-get-artifacts \
+              python3 -I /expected/verification/varint-get/check-linked.py "$target" --build /build --model /model.json | tee "$report"
+            printf 'candidate %s\nexpected %s\n' "$LIBP2P_CANDIDATE_COMMIT" "$LIBP2P_EXPECTED_COMMIT" >> "$report"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: equal-varint-get
+          path: ${{ runner.temp }}/varint-get
+          if-no-files-found: error
+
+  # Build each implementation once per ISA and reuse it for both transports.
+  # RISC-V runs under QEMU on ARM64. Limit simultaneous image builds.
+  interop:
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         isa: [x86_64, arm64, riscv64]
-        impl: [go-v0.46, go-v0.47, go-v0.48, rust-v0.53, rust-v0.54, rust-v0.55, rust-v0.56,
-               nim-v2.4, jvm-libp2p-v1.3, python-v0.x, c-v0.0.1, eth-p2p-z-v0.0.1]
+        batch: [go, rust-early, rust-late, javascript, nim, other]
     runs-on: ${{ matrix.isa == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: { name: build, path: build }
-      - name: Build the images
-        run: |
-          chmod +x build/linux-${{ matrix.isa }}/node
-          tests/interop/build-images.sh ${{ matrix.isa }} "$RUNNER_TEMP" ${{ matrix.impl }}
-      - name: Run the pairs
-        run: |
-          set -o pipefail
-          TRANSPORT=quic-v1 tests/interop/run.sh ${{ matrix.isa }} ${{ matrix.impl }} | tee interop-quic-${{ matrix.isa }}-${{ matrix.impl }}.txt
+      - name: Run both transports in both directions
+        run: tests/interop/ci.sh ${{ matrix.isa }} ${{ matrix.batch }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: interop-quic-${{ matrix.isa }}-${{ matrix.impl }}
-          path: interop-quic-${{ matrix.isa }}-${{ matrix.impl }}.txt
+          name: interop-${{ matrix.isa }}-${{ matrix.batch }}
+          path: interop-*-${{ matrix.isa }}-*.txt
+          if-no-files-found: error
 
   # Count the transport-interop pairs of each transport and ISA. TCP: 16
   # implementations, each muxer they offer, both directions, so 56 must pass
   # on each ISA. quic-v1: 12 implementations, both directions, so 24.
   interop-results:
-    needs: [interop-tcp, interop-quic]
-    if: always() && !inputs.yamux_results_only && !inputs.varint_length_results_only
+    needs: interop
+    if: always() && !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -537,7 +736,7 @@ jobs:
                 p=$(printf '%s\n' "$lines" | grep -c '^PASS ' || true)
                 f=$(printf '%s\n' "$lines" | grep -c '^FAIL ' || true)
                 echo "| $tr | $isa | $p | $f | $need |"
-                [ "$p" = "$need" ] || status=1
+                [ "$p" = "$need" ] && [ "$f" = 0 ] || status=1
               done
             done
             echo
@@ -554,7 +753,7 @@ jobs:
   # of asm-libp2p with each of go-libp2p, rust-libp2p, jvm-libp2p and
   # nim-libp2p, and of all five.
   gossipsub:
-    if: ${{ !inputs.yamux_results_only && !inputs.varint_length_results_only }}
+    if: ${{ !inputs.pb_head_results_only && !inputs.pb_size_results_only && !inputs.yamux_results_only && !inputs.varint_length_results_only }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 240
@@ -628,18 +827,31 @@ jobs:
             ${{ runner.temp }}/gs/test-plans/gossipsub-interop/shadow-outputs/*/hosts/*/*.stdout
             ${{ runner.temp }}/gs/test-plans/gossipsub-interop/shadow-outputs/*/hosts/*/*.stderr
 
+  equal-pb-size:
+    if: ${{ !inputs.pb_head_results_only && !inputs.yamux_results_only && (inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    uses: ./.github/workflows/pb-size-equal.yml
+    with:
+      expected_commit: ${{ inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+
+  equal-pb-head:
+    if: ${{ !inputs.pb_size_results_only && !inputs.yamux_results_only && (inputs.pb_head_expected_commit || vars.LIBP2P_EXPECTED_COMMIT) != '' }}
+    uses: ./.github/workflows/pb-head-equal.yml
+    with:
+      expected_commit: ${{ inputs.pb_head_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+
   # Publish generated tables and panels for this build.
   results:
-    needs: [build, linux, windows, macos, interop-tcp, interop-quic, interop-results, gossipsub, equal-noise-nonce, equal-yamux-header, equal-varint-length-arm64, equal-varint-length-x86_64, equal-varint-length-riscv64]
+    needs: [build, linux, windows, macos, interop, interop-results, gossipsub, equal-noise-nonce, equal-yamux-header, equal-varint-length-arm64, equal-varint-length-x86_64, equal-varint-length-riscv64, equal-varint-put, equal-varint-get, equal-reviewed, equal-pb-size, equal-pb-head]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
       actions: read
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == 'bitmine-mihir' }}
       - name: Clear pre-existing bytecode and reject source symlinks
         run: |
           find tests platform -type l -name '__pycache__' -delete
@@ -663,11 +875,9 @@ jobs:
         continue-on-error: true
         with: { name: equal-yamux-header, path: proof-receipts/yamux }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.equal-noise-nonce.result == 'success' || needs.equal-yamux-header.result == 'success' || needs.equal-varint-length-arm64.result == 'success'
         continue-on-error: true
         with: { name: macos-linked-arm64, path: build/macos-arm64 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.equal-noise-nonce.result == 'success' || needs.equal-yamux-header.result == 'success' || needs.equal-varint-length-x86_64.result == 'success'
         continue-on-error: true
         with: { name: macos-linked-x86_64, path: build/macos-x86_64 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -682,29 +892,96 @@ jobs:
         if: needs.equal-varint-length-riscv64.result == 'success'
         continue-on-error: true
         with: { name: equal-varint-length-riscv64, path: proof-receipts/varint-length }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-varint-put.result == 'success'
+        continue-on-error: true
+        with:
+          name: equal-varint-put
+          path: ${{ runner.temp }}/received-varint-put
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-varint-get.result == 'success'
+        continue-on-error: true
+        with:
+          name: equal-varint-get
+          path: ${{ runner.temp }}/received-varint-get
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-pb-size.result == 'success'
+        continue-on-error: true
+        with:
+          name: pb-size-review-evidence
+          path: ${{ runner.temp }}/received-pb-size
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-pb-size.result == 'success'
+        continue-on-error: true
+        with:
+          pattern: pb-size-results-*
+          path: ${{ runner.temp }}/received-pb-size
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-pb-head.result == 'success'
+        with:
+          name: pb-head-review-evidence
+          path: ${{ runner.temp }}/received-pb-head
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-pb-head.result == 'success'
+        with:
+          pattern: pb-head-results-*
+          path: ${{ runner.temp }}/received-pb-head
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.equal-reviewed.result != 'skipped'
+        continue-on-error: true
+        with:
+          pattern: reviewed-*
+          path: ${{ runner.temp }}/received-reviewed
+          merge-multiple: true
+      - name: Test the receipt adapters
+        run: |
+          python3 -I tests/runner/test_pb_size_receipts.py
+          python3 -I tests/runner/test_pb_head_receipts.py
+          python3 -I tests/ci/test_equal_batch.py
       - name: Write the tick tables
         env:
           CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
           EXPECTED: ${{ inputs.nonce_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           YAMUX_EXPECTED: ${{ inputs.yamux_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
           VARINT_LENGTH_EXPECTED: ${{ inputs.varint_length_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+          VARINT_PUT_EXPECTED: ${{ inputs.varint_put_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+          PB_HEAD_REQUIRED: ${{ inputs.pb_head_results_only }}
+          PB_HEAD_EXPECTED: ${{ inputs.pb_head_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+          PB_SIZE_EXPECTED: ${{ inputs.pb_size_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
+          VARINT_GET_EXPECTED: ${{ inputs.varint_get_expected_commit || vars.LIBP2P_EXPECTED_COMMIT }}
         run: |
+          required=()
+          if [[ "$PB_HEAD_REQUIRED" == true ]]; then
+            required+=(--require-pb-head)
+          fi
           python3 -I tests/runner/tick_tables.py results build \
             --receipt proof-receipts/noise-nonce-receipt.txt --receipt proof-receipts/yamux \
             --varint-length-receipts proof-receipts/varint-length \
             --candidate "$CANDIDATE" --expected "$EXPECTED" --yamux-expected "$YAMUX_EXPECTED" \
-            --varint-length-expected "$VARINT_LENGTH_EXPECTED"
+            --varint-length-expected "$VARINT_LENGTH_EXPECTED" \
+            --varint-put-receipts "$RUNNER_TEMP/received-varint-put" --varint-put-expected "$VARINT_PUT_EXPECTED" \
+            --varint-get-receipts "$RUNNER_TEMP/received-varint-get" --varint-get-expected "$VARINT_GET_EXPECTED" \
+            --pb-size-receipts "$RUNNER_TEMP/received-pb-size" --pb-size-expected "$PB_SIZE_EXPECTED" \
+            --pb-head-receipts "$RUNNER_TEMP/received-pb-head" --pb-head-expected "$PB_HEAD_EXPECTED" "${required[@]}"
+      - name: Check batch receipts against this build
+        id: receipts
+        if: needs.equal-reviewed.result != 'skipped'
+        continue-on-error: true
+        env:
+          CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED: ${{ vars.LIBP2P_EXPECTED_COMMIT }}
+        run: |
+          python3 -I tests/ci/equal_batch.py report "$RUNNER_TEMP/received-reviewed" \
+            "$CANDIDATE" "$EXPECTED" "$RUNNER_TEMP/received-varint-put"
       - name: Write the verification heatmap
         run: python3 -I tests/runner/heatmap.py
       - name: Write the README panels
-        # Keep exact receipt tables available if the optional README generation fails.
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # GitHub answers pages of 100 jobs of a large run with HTTP 502, so take 50 at a
-          # time and try 3 times. Without the jobs, the CI panel stays as it was and the
-          # tick tables are still published.
+          # Retry transient errors. Never publish a stale CI panel.
           got=""
           for try in 1 2 3; do
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/run.json" &&
@@ -718,8 +995,8 @@ jobs:
           if [ -n "$got" ]; then
             python3 -I tests/runner/panels.py "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.jsonl"
           else
-            echo "GitHub did not give the jobs of this run, so the CI panel stays as it was."
-            python3 -I tests/runner/panels.py
+            echo "Failed to fetch the job list for the CI panel." >&2
+            exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -729,3 +1006,21 @@ jobs:
             docs/reference/
             docs/heatmap/
             docs/readme/
+      - name: Publish generated status for the current main revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor == 'bitmine-mihir'
+        run: |
+          set -euo pipefail
+          git add -- README.md docs/reference docs/heatmap docs/readme
+          if git diff --cached --quiet; then exit 0; fi
+          if [[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then
+            echo "A newer build owns the status update."
+            exit 0
+          fi
+          git config user.name bitmine-mihir
+          git config user.email mihir@bitminetech.io
+          git commit -m "Refresh CI panels and verification tables for $GITHUB_SHA"
+          test "$(git log -1 --format='%an/%cn')" = bitmine-mihir/bitmine-mihir
+          git push origin HEAD:refs/heads/main
+      - name: Reject incomplete batch evidence after publishing valid cells
+        if: steps.receipts.outcome == 'failure'
+        run: exit 1

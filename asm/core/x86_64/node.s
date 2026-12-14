@@ -697,48 +697,49 @@ LOCAL_FUNCTION libp2p_check_addr
 END_FUNCTION libp2p_check_addr
 
 /*
- * libp2p_event_room(event) -> the action bytes handling the event may need:
- * 64 + 16 for each received byte, 16384 for an event that can end a
- * connection, LIBP2P_ACT_PL_TOPIC + LIBP2P_MAX_TOPIC + 16 for each peer
- * slot for PARTIAL_PEERS, 0 for DATAGRAM (all ones when the event list for
- * asm-quic has no room for it), else 1024. A leaf.
+ * libp2p_event_room(state, event, result) -> status.
+ * Write the maximum action bytes handling the event may need. DATAGRAM
+ * writes 0 when the QUIC event list fits the record, or all ones to defer.
+ * The fixed one-word output always fits under the call contract.
  */
 LOCAL_FUNCTION libp2p_event_room
     UNWIND_END_PROLOGUE
-    mov     LIBP2P_EV_KIND(%rdi), %rcx
+    mov     LIBP2P_EV_KIND(%rsi), %rcx
     cmp     $LIBP2P_EVENT_DATAGRAM, %rcx
     jne     7f
-    mov     ST_QEV_OFF(%r15), %rdx
-    add     %r15, %rdx
-    mov     LIBP2P_BL_SIZE(%rdx), %rsi
-    sub     $LIBP2P_BL_FIXED, %rsi
-    sub     LIBP2P_BL_COUNT(%rdx), %rsi
-    xor     %eax, %eax
+    mov     ST_QEV_OFF(%rdi), %r9
+    add     %rdi, %r9
+    mov     LIBP2P_BL_SIZE(%r9), %r10
+    sub     $LIBP2P_BL_FIXED, %r10
+    sub     LIBP2P_BL_COUNT(%r9), %r10
+    xor     %r8d, %r8d
     mov     $-1, %rcx
-    cmp     LIBP2P_EV_SIZE(%rdi), %rsi
-    cmovb   %rcx, %rax
-    ret
+    cmp     LIBP2P_EV_SIZE(%rsi), %r10
+    cmovb   %rcx, %r8
+    jmp     3f
 7:  cmp     $LIBP2P_EVENT_RECEIVED, %rcx
     jne     1f
-    mov     LIBP2P_EV_COUNT(%rdi), %rax
-    shl     $4, %rax
-    add     $64, %rax
-    ret
+    mov     LIBP2P_EV_COUNT(%rsi), %r8
+    shl     $4, %r8
+    add     $64, %r8
+    jmp     3f
 1:  cmp     $LIBP2P_EVENT_PARTIAL_PEERS, %rcx
     jne     11f
-    mov     ST_PEER_COUNT(%r15), %rax
-    shl     $4, %rax
-    add     $(LIBP2P_ACT_PL_TOPIC + LIBP2P_MAX_TOPIC), %rax
-    ret
+    mov     ST_PEER_COUNT(%rdi), %r8
+    shl     $4, %r8
+    add     $(LIBP2P_ACT_PL_TOPIC + LIBP2P_MAX_TOPIC), %r8
+    jmp     3f
 11: cmp     $LIBP2P_EVENT_CLOSED, %rcx
     je      2f
     cmp     $LIBP2P_EVENT_DIAL_FAILED, %rcx
     je      2f
     cmp     $LIBP2P_EVENT_DISCONNECT, %rcx
     je      2f
-    mov     $1024, %eax
-    ret
-2:  mov     $16384, %eax
+    mov     $1024, %r8d
+    jmp     3f
+2:  mov     $16384, %r8d
+3:  mov     %r8, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_event_room
 
@@ -826,8 +827,10 @@ FUNCTION libp2p_step
 3:  mov     X23(%rsp), %rdi
     cmp     X24(%rsp), %rdi
     jae     5f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    lea     X26(%rsp), %rdx
     call    libp2p_event_room
-    mov     %rax, X26(%rsp)
     ACTION_ROOM 32
     cmp     X26(%rsp), %rax
     jb      4f

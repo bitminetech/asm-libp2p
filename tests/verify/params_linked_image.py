@@ -31,14 +31,14 @@ X86 = ((0, 7, 'imul rax, qword ptr [rsi], 0x1c8'),
 
 # Exact argument producers and guarded result consumers for the original call sites.
 FRAMES = {'arm64': {'libp2p_score': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94047e0 b40007a0 8b000360'),
-           'libp2p_score_decay': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94047e0 b40003a0 8b000360'),
+           'libp2p_score_decay': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94047e0 b4000420 8b000360'),
            'libp2p_score_delivery': ('f90033e0 aa1b03e0 910183e1 9101a3e2', 'f94037e0 b40003e0 8b000360'),
            'libp2p_score_duplicate': ('f90033e0 aa1b03e0 910183e1 9101a3e2', 'f94037e0 b4000240 8b000360'),
            'libp2p_score_invalid': ('f90033e0 aa1b03e0 910183e1 9101a3e2', 'f94037e0 b4000260 8b000360'),
            'libp2p_score_mesh_leave': ('f90033e0 aa1b03e0 910183e1 9101a3e2',
                                        'f94037e0 b4000440 8b000360')},
  'riscv64': {'libp2p_score': ('e92a 8566 090c 0930', '656a c565 9566'),
-             'libp2p_score_decay': ('e92a 8566 090c 0930', '656a c931 9566'),
+             'libp2p_score_decay': ('e92a 8566 090c 0930', '656a c135 9566'),
              'libp2p_score_delivery': ('f8aa 8566 188c 18b0', '7566 c941 9566'),
              'libp2p_score_duplicate': ('f8aa 8566 188c 18b0', '7566 c90d 9566'),
              'libp2p_score_invalid': ('f8aa 8566 188c 18b0', '7566 c90d 9566'),
@@ -46,7 +46,7 @@ FRAMES = {'arm64': {'libp2p_score': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94
  'x86_64': {'libp2p_score': ('48897c2440 4889742450 4889542458 4c89ff 488d742440 488d542448',
                              '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f8421010000 4c01f8'),
             'libp2p_score_decay': ('48897c2440 4889742450 4889542458 4c89ff 488d742440 488d542448',
-                                   '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f8493000000 '
+                                   '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f84a7000000 '
                                    '4c01f8'),
             'libp2p_score_delivery': ('48897c2420 4889742430 4889542438 4c89ff 488d742420 488d542428',
                                       '488b442428 488b7c2420 488b742430 488b542438 4885c0 0f84b9000000 '

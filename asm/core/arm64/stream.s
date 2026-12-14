@@ -445,35 +445,46 @@ LOCAL_FUNCTION libp2p_stream_open
 END_FUNCTION libp2p_stream_open
 
 /*
- * libp2p_gs_proposal(stream) -> the multistream message of the gossipsub
- * proposal at S_PROP_INDEX: /meshsub/1.3.0 first when gossipsub_v13 is on,
- * /meshsub/1.2.0 next when gossipsub_v12 is on, then /meshsub/1.1.0. Each
- * is 15 bytes. A leaf.
+ * libp2p_gs_proposal(config, index, output) -> status.
+ * The validated flags count newer proposals. Saturated subtraction chooses
+ * the literal index, and the output contains 15 message bytes plus zero padding.
  */
 LOCAL_FUNCTION libp2p_gs_proposal
     UNWIND_END_PROLOGUE
-    ldr     x9, [x0, #S_PROP_INDEX]
-    CFG     x10, LIBP2P_CFG_GOSSIPSUB_V12
-    CFG     x11, LIBP2P_CFG_GOSSIPSUB_V13
-    add     x12, x10, x11                   /* the index of /meshsub/1.1.0 */
-    adr     x0, 435b
-    cmp     x9, x12
-    b.hs    1f
-    adr     x0, 437b
-    cbnz    x9, 1f
-    cbz     x11, 1f
-    adr     x0, .Llibp2p_ms_meshsub_v13
-1:  ret
+    ldr     x9, [x0, #LIBP2P_CFG_GOSSIPSUB_V12]
+    ldr     x10, [x0, #LIBP2P_CFG_GOSSIPSUB_V13]
+    ldr     x11, [x1]
+    add     x9, x9, x10
+    subs    x9, x9, x11
+    csel    x9, x9, xzr, hs
+    adr     x10, .Lgs_proposal_literals
+    add     x10, x10, x9, lsl #4
+    ldr     x11, [x10]
+    ldr     x12, [x10, #8]
+    str     x11, [x2]
+    str     x12, [x2, #8]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_gs_proposal
+
+    .p2align 3
+.Lgs_proposal_literals:
+    .ascii  "/meshsub/1.1.0\n\0"
+    .ascii  "/meshsub/1.2.0\n\0"
+    .ascii  "/meshsub/1.3.0\n\0"
+
 
 /* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     ldr     x9, [x19, #S_PROPOSALS]
     cbnz    x9, 1f
-    bl      libp2p_gs_proposal              /* gossipsub */
-    mov     x1, x0
+    add     x0, x27, #ST_CONFIG
+    add     x1, x19, #S_PROP_INDEX
+    add     x2, sp, #96
+    bl      libp2p_gs_proposal
+    add     x1, sp, #96
     mov     x0, x19
     mov     x2, #15
     bl      libp2p_stream_ms_out
@@ -485,7 +496,7 @@ LOCAL_FUNCTION libp2p_stream_propose
     add     x1, x9, #LIBP2P_PROTO_BYTES
     ldr     x2, [x9, #LIBP2P_PROTO_LEN]
     bl      libp2p_stream_ms_proto
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
 /* libp2p_stream_is_proposal(stream) -> 1 when the multistream message of the stream is its current proposal. */
@@ -494,8 +505,11 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
     mov     x19, x0
     ldr     x9, [x19, #S_PROPOSALS]
     cbnz    x9, 1f
+    add     x0, x27, #ST_CONFIG
+    add     x1, x19, #S_PROP_INDEX
+    add     x2, sp, #96
     bl      libp2p_gs_proposal
-    mov     x1, x0
+    add     x1, sp, #96
     add     x0, x19, #S_MS_STATE
     mov     x2, #15
     bl      libp2p_ms_is
@@ -1007,24 +1021,26 @@ END_FUNCTION libp2p_on_stream_reset
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 
-/* libp2p_stream_append(stream, chunk): a send chunk (a state offset, its length set) goes on the queue of the stream. */
+/* libp2p_stream_append(state, input): append a prepared state-relative chunk. */
 LOCAL_FUNCTION libp2p_stream_append
     UNWIND_END_PROLOGUE
-    sub     x2, x1, #HB_HEADER
-    add     x2, x27, x2
-    ldr     x3, [x0, #S_Q_TAIL]
+    ldr     x2, [x1]
+    ldr     x1, [x1, #8]
+    add     x2, x0, x2
+    add     x5, x0, x1
+    ldr     x3, [x2, #S_Q_TAIL]
+    ldr     x6, [x2, #S_Q_BYTES]
+    ldr     x4, [x5, #(CH_LEN - HB_HEADER)]
     cmn     x3, #1
     b.ne    1f
-    str     x1, [x0, #S_Q_HEAD]
+    str     x1, [x2, #S_Q_HEAD]
     b       2f
-1:  sub     x3, x3, #HB_HEADER
-    add     x3, x27, x3
-    str     x1, [x3, #CH_NEXT]
-2:  str     x1, [x0, #S_Q_TAIL]
-    ldr     x3, [x0, #S_Q_BYTES]
-    ldr     x4, [x2, #CH_LEN]
-    add     x3, x3, x4
-    str     x3, [x0, #S_Q_BYTES]
+1:  add     x3, x0, x3
+    str     x1, [x3]
+2:  str     x1, [x2, #S_Q_TAIL]
+    add     x6, x6, x4
+    str     x6, [x2, #S_Q_BYTES]
+    mov     x0, #0
     ret
 END_FUNCTION libp2p_stream_append
 
@@ -1200,8 +1216,10 @@ LOCAL_FUNCTION libp2p_identify
     mov     x1, #6
     add     x2, x27, #(ST_CONFIG + LIBP2P_CFG_AGENT)
     bl      libp2p_pb_bytes
-8:  mov     x0, x19
-    mov     x1, x24
+8:  sub     x9, x19, x27
+    stp     x9, x24, [sp]
+    mov     x0, x27
+    mov     x1, sp
     bl      libp2p_stream_append
 9:  ldr     x9, [x19, #S_FLAGS]             /* then FIN */
     orr     x9, x9, #SF_FIN

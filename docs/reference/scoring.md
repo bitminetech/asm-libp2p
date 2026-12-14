@@ -183,19 +183,20 @@ Adds to the behaviour penalty counter of a peer.
 ### Signature
 
 ```
-libp2p_behaviour_penalty(peer, count)
+libp2p_behaviour_penalty(counter, count)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | state | [`Peer`](connections.md#type-peer) slot |
-| `count` | input | u64 |
+| `counter` | state | Pointer to the 8-byte aligned binary64 P7 field in a [`Peer`](connections.md#type-peer) slot |
+| `count` | input | Pointer to an 8-byte aligned u64 count |
 
 ### Function does
 
-- Adds `count` to P7.
+- Converts the unsigned count to binary64, adds it to P7, writes the rounded sum back to the field, and returns status 0.
+- Both operations use round-to-nearest, ties-to-even and gradual underflow under the default masked floating-point environment. Accrued exception flags remain set.
 
 ### Function never
 
@@ -210,7 +211,7 @@ libp2p_behaviour_penalty(peer, count)
 - Role: L0.
 - Symbol: `libp2p_behaviour_penalty`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `peer`, `count`.
+- Argument order: `counter`, `count`.
 
 ## Function `libp2p_score_invalid`
 
@@ -436,24 +437,35 @@ libp2p_score_mesh_leave(peer, topic)
 
 ## Function `libp2p_decay`
 
-Multiplies one counter by its decay factor.
+Multiplies one counter by its decay factor and snaps a sufficiently small result to zero.
 
 ### Signature
 
 ```
-libp2p_decay(address, factor)
+libp2p_decay(counter, factor, threshold) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `address` | state | f64 |
-| `factor` | input | f64 in d0, xmm0 or fa0 |
+| `counter` | state | 8-byte aligned binary64 |
+| `factor` | input | 8-byte aligned binary64 |
+| `threshold` | input | 8-byte aligned binary64 |
+
+The counter is disjoint from both read-only inputs. The five calls borrow four counters from the peer-topic record and the behavior penalty from the peer record, with factors in the topic parameters and fixed configuration. Each borrows the fixed configuration's decay threshold.
 
 ### Function does
 
-- Writes the counter times the factor, or 0 when its absolute value is below `decay_to_zero`.
+- Rounds the binary64 product to nearest with ties to even and gradual underflow, as required by the [shell floating-point environment](shell.md#os-calls).
+- Writes positive zero if the absolute rounded product is strictly below the threshold. Equality and unordered comparisons keep the product, including the sign of zero.
+- Preserves each ISA's exceptional result behavior and accrued floating-point flags. The RISC-V implementation uses integer operations and explicitly accrues the RV64D flags under the specified rounding environment.
+
+The floating-point environment uses round-to-nearest-even, gradual underflow, and masked traps. Incoming exception flags may be set. The leaf accrues exceptions without changing the control mode. All three binary64 operands may hold arbitrary bit patterns. The NaN payload rules follow the original instructions on each ISA.
+
+The counter, factor, threshold, and their addresses are public to the invoking scorer for this leaf's observation model. The instruction path can expose distinctions among those operands. The call grants one write to the counter and leaves the factor and threshold read-only. The architectural trace counts retired instructions and records their data addresses. Its instruction count does not bound processor cycles.
+
+The pinned scoring references specify multiplication and a strict cutoff. The local binary64 format supplies the rounding and absolute-value rules. [Pinned GossipSub decay](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#parameter-decay) · [Pinned leanp2p decay counter](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean#L363-L367)
 
 ### Function never
 
@@ -467,8 +479,9 @@ libp2p_decay(address, factor)
 
 - Role: L0.
 - Symbol: `libp2p_decay`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `address`, `factor`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `counter`, `factor`, `threshold`.
+- Status: 0 after updating the counter.
 
 ## Function `libp2p_score_decay`
 
@@ -650,9 +663,9 @@ The application sets the score parameters of a topic.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_score`
 
@@ -682,9 +695,9 @@ The application sets the score parameters of a topic.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_score_invalid`
 
@@ -738,9 +751,9 @@ The application sets the score parameters of a topic.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_score_decay`
 

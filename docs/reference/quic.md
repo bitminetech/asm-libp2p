@@ -656,14 +656,15 @@ Gives the action bytes that handling one asm-quic action may need.
 ### Signature
 
 ```
-libp2p_quic_need(action) -> bytes
+libp2p_quic_need(action, room_out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic action |
+| `action` | input | an aligned, well-formed asm-quic action in the caller’s used action list |
+| `room_out` | output | an aligned eight-byte unsigned little-endian word disjoint from the action list, code and return state |
 
 ### Function does
 
@@ -671,7 +672,8 @@ libp2p_quic_need(action) -> bytes
 - STREAM_DATA: 64 + 16 for each byte.
 - CONNECTED, DIAL_FAILED and CLOSED: 16384, as for an event that can end a connection.
 - WAKEUP: 0.
-- Any other: 1024.
+- STREAM_OPENED, STREAM_FIN, STREAM_RESET and STREAM_ACKED: 1024.
+- Writes the room to `room_out` and returns status 0.
 
 ### Function never
 
@@ -685,8 +687,9 @@ libp2p_quic_need(action) -> bytes
 
 - Role: L0.
 - Symbol: `libp2p_quic_need`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the byte count, not a status.
-- Argument order: `action`.
+- Convention: the pointer ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `action`, `room_out`.
+- The caller derives the remaining readable extent from the used ByteList bytes minus `ST_QACT_DONE`. The asm-quic producer bounds used bytes by the capacity of the separately allocated list. The producer supplies eight-byte-aligned records, each wholly inside the used extent. The pinned action layout supplies the field offsets and the fixed or rounded payload lengths. [asm-quic action layout](https://github.com/bitminetech/asm-quic/blob/d12ea4b467050a694ac9125ed1c2a88d9d97b041/include/quic.inc#L97-L137).
 
 ## Function `libp2p_quic_actions`
 
@@ -701,7 +704,7 @@ libp2p_quic_actions() -> done
 ### Function does
 
 - Starts after the actions already handled, at `ST_QACT_DONE`.
-- For each action: stops when `libp2p_room` is below `libp2p_quic_need`; else `libp2p_quic_action`.
+- For each action, reads the room estimate from the aligned output word supplied to `libp2p_quic_need`. Stops when `libp2p_room` is below the estimate, otherwise calls `libp2p_quic_action`.
 - All handled: empties the action list and gives 1.
 - Room ran out: asks for a wakeup now and gives 0; the next step starts with the rest.
 
@@ -1257,33 +1260,33 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qevent`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qclose`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qreset`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qev_drop`
 
@@ -1305,49 +1308,49 @@ The shell sends a UDP datagram.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QConnOfX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QConnOfARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QConnOfRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qconn_bind`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [Lean](../../lean/Proofs/QConnBindX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [Lean](../../lean/Proofs/QConnBindARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [Lean](../../lean/Proofs/QConnBindRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qstream_of`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamOfX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamOfARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QStreamOfRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qstream_bind`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamBindX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QStreamBindARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QStreamBindRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_qreason`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QReasonX86_64Equal.lean) |
-| ARM64 | ✅ | ✅ | ✅ | [`equal`](../../lean/Proofs/QReasonARM64Equal.lean) |
-| RISC-V | ✅ |  |  | [`equal`](../../lean/Proofs/QReasonRISCV64Equal.lean) |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_quic_need`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `libp2p_quic_actions`
 

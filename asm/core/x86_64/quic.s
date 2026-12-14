@@ -390,7 +390,7 @@ END_FUNCTION libp2p_qreason
 /* ---------------------------------------------------------------- Actions of asm-quic */
 
 /*
- * libp2p_quic_need(action) -> the action bytes handling an asm-quic action
+ * libp2p_quic_need(action, room_out) -> status 0. Writes the room an action
  * may need: its size for SEND, 64 + 16 for each byte of STREAM_DATA, 16384
  * for CONNECTED, DIAL_FAILED and CLOSED, 0 for WAKEUP, else 1024. A leaf.
  */
@@ -400,17 +400,17 @@ LOCAL_FUNCTION libp2p_quic_need
     cmp     $QUIC_ACTION_SEND, %rcx
     jne     1f
     mov     QUIC_ACT_SIZE(%rdi), %rax
-    ret
+    jmp     5f
 1:  cmp     $QUIC_ACTION_STREAM_DATA, %rcx
     jne     2f
     mov     QUIC_ACT_S_COUNT(%rdi), %rax
     shl     $4, %rax
     add     $64, %rax
-    ret
+    jmp     5f
 2:  cmp     $QUIC_ACTION_WAKEUP, %rcx
     jne     3f
     xor     %eax, %eax
-    ret
+    jmp     5f
 3:  cmp     $QUIC_ACTION_CONNECTED, %rcx
     je      4f
     cmp     $QUIC_ACTION_DIAL_FAILED, %rcx
@@ -418,8 +418,10 @@ LOCAL_FUNCTION libp2p_quic_need
     cmp     $QUIC_ACTION_CLOSED, %rcx
     je      4f
     mov     $1024, %eax
-    ret
+    jmp     5f
 4:  mov     $16384, %eax
+5:  mov     %rax, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION libp2p_quic_need
 
@@ -440,8 +442,9 @@ LOCAL_FUNCTION libp2p_quic_actions
     add     %rbx, %r12
     add     %rbp, %r12
     mov     %r12, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_quic_need
-    mov     %rax, %r13
+    mov     32(%rsp), %r13
     ACTION_ROOM 32
     cmp     %r13, %rax
     jb      8f

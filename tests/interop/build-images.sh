@@ -63,6 +63,15 @@ for d in go/v0.46 go/v0.47 go/v0.48 dotnet/v1.0 js/v1.x js/v2.x js/v3.x nim/v1.1
         sed -i.orig -e "s|^FROM lukemathwalker/cargo-chef:0.1.68-rust-bullseye as chef|FROM $chef as chef|" \
             -e 's|^FROM debian:bullseye$|FROM debian:bookworm|' "$src/interop-tests/Dockerfile.native"
         docker build -q -t "$name" -f "$src/interop-tests/Dockerfile.native" "$src" >/dev/null
+    elif [ "$d" = nim/v2.4 ]; then
+        # Nimble 0.24.1 fails to resolve the transport dependencies with
+        # Nim 2.2.10. Pin the resolver while retaining the node and compiler.
+        nimble=9d01187fd7f350e91e108b5e4ad9373dfe3c8f6e  # 0.28.1
+        sha=$(sed -n 's/^commitSha := //p' "$impl/$d/Makefile")
+        src=$impl/$d/nim-libp2p-$sha
+        (cd "$impl/$d" && make "nim-libp2p-$sha" >/dev/null)
+        docker build -q -t "$name" -f "$src/interop/transport/Dockerfile" \
+            --build-arg NIMBLE_COMMIT="$nimble" "$src" >/dev/null
     elif [ "$d" = eth-p2p-z/v0.0.1 ]; then
         sha=$(sed -n 's/^commitSha := //p' "$impl/$d/Makefile")
         src=$impl/$d/eth-p2p-z-$sha
