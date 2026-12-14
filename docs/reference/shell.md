@@ -178,6 +178,7 @@ libp2p_shell_init(params, context) -> status
 
 ### Function does
 
+- Computes the six layout words in a private stack buffer, then checks the supplied context size before writing any context field.
 - Writes the fixed fields and marks every socket unused: listening, UDP, accepted and connection sockets.
 - Windows: starts Winsock 2.2, and records that it did.
 
@@ -187,7 +188,7 @@ libp2p_shell_init(params, context) -> status
 
 ### Limits
 
-- Stack of its own: 112 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 160 bytes on Linux x86-64, 144 bytes on Linux ARM64, 160 bytes on Linux RISC-V, 160 bytes on macOS x86-64, 144 bytes on macOS ARM64, 160 bytes on Windows x86-64, 144 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -547,35 +548,75 @@ The leaf allocates zero private stack bytes. An x86-64 return consumes the exist
 
 ## Function `libp2p_shell_layout`
 
-Checks the shell parameters and gives the context size.
+Computes the allocation size and offsets used by [shell initialization](#function-libp2p_shell_init).
 
 ### Signature
 
 ```
-libp2p_shell_layout(params, context) -> status, size
+libp2p_shell_layout(params, layout) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `params` | input | [`ShellParams`](#type-shellparams) |
-| `context` | output | [`ShellContext`](#type-shellcontext), or 0 |
+| `params` | input | Readable 16-byte [`ShellParams`](#type-shellparams) |
+| `layout` | output | Writable 48-byte buffer of six little-endian u64 words |
+
+### Returns
+
+- `LIBP2P_OK` (0) means all six words were written.
+- `LIBP2P_INVALID_CONFIG` (2) leaves the entire output unchanged. This occurs when capacity falls outside 1 through 65,536 or the buffer size falls outside 4,096 through 2^30 bytes.
+
+### Caller must
+
+- Supply 8-byte-aligned, disjoint buffers in ordinary memory. Keep the input stable and grant exclusive access to the output through return. Keep the output separate from code and saved return state.
+- Treat the arguments, parameter words and result as public. Concurrent calls may share the read-only input if their outputs and stacks are separate.
 
 ### Function does
 
-- Checks `capacity` and `buffer`, and with a context writes its fixed fields.
+- Computes the allocation using the [shell size formula](#function-libp2p_shell_size).
+- Writes the following words on success. All offsets and sizes are in bytes.
+
+| Offset | Value |
+|---|---|
+| 0 | Total allocation, equal to the entry array offset plus capacity times entry stride |
+| 8 | Connection capacity |
+| 16 | Buffer size rounded up to a multiple of eight |
+| 24 | Entry stride, equal to 32 plus the rounded buffer size |
+| 32 | Poll array offset, fixed at 264 |
+| 40 | Entry array offset, equal to 264 + 16 × (24 + capacity) |
+
+### Function never
+
+- Reads the old output, writes outside the output, retains either pointer, acquires a resource or calls the OS.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+- Uses eight stack bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
+- Executes at most 28 instructions on x86-64 and ARM64 and 27 on RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_shell_layout`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the status in x0, rax or a0 and the size in x1, rdx or a1.
-- Argument order: `params`, `context`.
+- Symbol: `libp2p_shell_layout`, local to the shell object.
+- Convention: section 6 core ABI.
+- Argument order: `params`, `layout`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ShellLayout.lean) uses the [pinned shell requirements](https://github.com/bitminetech/asm-libp2p/blob/98668fccf42b7c3fa3ec924bd3aafa38f1dd6f3c/docs/reference/shell.md#function-libp2p_shell_size). The [arithmetic proof](../../lean/Proofs/ShellLayoutReference.lean) relates the output words to those allocation and alignment rules.
+
+### Proofs
+
+- [Libp2p.ShellLayout.X86_64.equal](../../lean/Requirements/ShellLayoutX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellLayout.ARM64.equal](../../lean/Requirements/ShellLayoutARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellLayout.RISCV64.equal](../../lean/Requirements/ShellLayoutRISCV64Equal.lean) covers Linux.
+- The loader supplies a stable executable image and return target. RISC-V also requires the two bytes following the image to be fetchable. The timing claims assume fixed-latency scalar arithmetic, including multiplication. The public trace includes fetch and data addresses.
+
+### Test vectors
+
+- [Lean vectors](../../verification/shell-layout/ReferenceVectors.lean) and [shell probes](../../tests/shell/loop.c) cover 105 parameter pairs, including each rounding residue, both ends of each permitted range, invalid parameters and full-width unsigned inputs.
 
 ## Function `libp2p_shell_entry`
 

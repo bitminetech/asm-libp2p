@@ -426,7 +426,10 @@
 
 /* ---------------------------------------------------------------- Shell */
 
-/* ShellParams (input of libp2p_shell_size and libp2p_shell_init). */
+/* L0 libp2p_shell_layout: docs/reference/shell.md#function-libp2p_shell_layout.
+ * Its private 48-byte output holds size, capacity, rounded buffer, stride,
+ * poll offset and entry offset, in that order. */
+/* ShellParams (input of libp2p_shell_size, libp2p_shell_layout and libp2p_shell_init). */
 .set LIBP2P_SP_CAPACITY, 0              /* connection slots: max_connections of the config */
 .set LIBP2P_SP_BUFFER, 8                /* send buffer bytes of a connection: at least send_window */
 .set LIBP2P_SP_SIZE, 16
