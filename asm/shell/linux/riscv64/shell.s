@@ -520,37 +520,37 @@ END_FUNCTION libp2p_shell_entry
 
 /* ---------------------------------------------------------------- Event list */
 
-/*
- * libp2p_shell_event(events, kind, size) -> the new event, zeroed, with
- * size and kind set; 0 when the list has no room.
- */
+/* libp2p_shell_event(events, request) -> status. Request holds size and kind. */
 LOCAL_FUNCTION libp2p_shell_event
-    SENTER  0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    ld      t0, LIBP2P_BL_SIZE(s1)
-    ld      t1, LIBP2P_BL_OFFSET(s1)
-    ld      t2, LIBP2P_BL_COUNT(s1)
-    sub     t0, t0, t1
-    sub     t0, t0, t2
-    li      a0, 0
-    bltu    t0, s3, 9f
-    add     s4, s1, t1
-    add     s4, s4, t2
-    add     t2, t2, s3
-    sd      t2, LIBP2P_BL_COUNT(s1)
-    li      t0, 0
-1:  bgeu    t0, s3, 2f
-    add     t1, s4, t0
-    sd      zero, 0(t1)
-    addi    t0, t0, 8
+    UNWIND_END_PROLOGUE
+    ld      a2, LIBP2P_BL_SIZE(a0)
+    ld      a3, LIBP2P_BL_OFFSET(a0)
+    ld      a4, LIBP2P_BL_COUNT(a0)
+    ld      a5, 0(a1)
+    ld      a6, 8(a1)
+    add     a3, a3, a4
+    sub     a2, a2, a3
+    bltu    a2, a5, 8f
+    add     a3, a3, a0
+    add     a4, a4, a5
+    sd      a4, LIBP2P_BL_COUNT(a0)
+    sd      a5, LIBP2P_EV_SIZE(a3)
+    sd      a6, LIBP2P_EV_KIND(a3)
+    li      a2, 16
+1:  beq     a2, a5, 2f
+    add     a6, a3, a2
+    sd      zero, 0(a6)
+    addi    a2, a2, 8
     j       1b
-2:  sd      s3, LIBP2P_EV_SIZE(s4)
-    sd      s2, LIBP2P_EV_KIND(s4)
-    mv      a0, s4
-9:  SLEAVE  0
+2:  li      a0, LIBP2P_OK
+    ret
+8:  li      a0, LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_shell_event
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_event_probe
+    .set libp2p_shell_event_probe, libp2p_shell_event
+.endif
 
 /* libp2p_shell_room(events, &room): saturating room from the three header words. */
 LOCAL_FUNCTION libp2p_shell_room
@@ -572,15 +572,22 @@ END_FUNCTION libp2p_shell_room
 
 /* libp2p_shell_conn_event(events, kind, handle, value): an event with a connection handle and a value (error or count). */
 LOCAL_FUNCTION libp2p_shell_conn_event
-    SENTER  0
+    SENTER  16
     mv      s1, a2
     mv      s2, a3
-    li      a2, LIBP2P_EV_CONN_SIZE
+    ld      s3, LIBP2P_BL_OFFSET(a0)
+    ld      t0, LIBP2P_BL_COUNT(a0)
+    add     s3, s3, t0
+    add     s3, s3, a0
+    li      t0, LIBP2P_EV_CONN_SIZE
+    sd      t0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    addi    a1, sp, FL
     call    libp2p_shell_event
-    beqz    a0, 9f
-    sd      s1, LIBP2P_EV_CONN(a0)
-    sd      s2, LIBP2P_EV_ERROR(a0)
-9:  SLEAVE  0
+    bnez    a0, 9f
+    sd      s1, LIBP2P_EV_CONN(s3)
+    sd      s2, LIBP2P_EV_ERROR(s3)
+9:  SLEAVE  16
 END_FUNCTION libp2p_shell_conn_event
 
 /* ---------------------------------------------------------------- Sockets */
@@ -1420,11 +1427,19 @@ LOCAL_FUNCTION libp2p_shell_accept
     li      a2, OS_TCP_NODELAY
     OS_SETSOCKOPT_ONE
     mv      a0, s2
-    li      a1, LIBP2P_EVENT_ACCEPTED
-    li      a2, LIBP2P_EV_ACCEPTED_SIZE
+    ld      s7, LIBP2P_BL_OFFSET(s2)
+    ld      t0, LIBP2P_BL_COUNT(s2)
+    add     s7, s7, t0
+    add     s7, s7, s2
+    li      t0, LIBP2P_EV_ACCEPTED_SIZE
+    sd      t0, (FL + 144)(sp)
+    li      t0, LIBP2P_EVENT_ACCEPTED
+    sd      t0, (FL + 152)(sp)
+    addi    a1, sp, (FL + 144)
     call    libp2p_shell_event
-    sd      s6, LIBP2P_EV_TOKEN(a0)
-    addi    a1, a0, LIBP2P_EV_ACCEPTED_ADDR
+    bnez    a0, 9f
+    sd      s6, LIBP2P_EV_TOKEN(s7)
+    addi    a1, s7, LIBP2P_EV_ACCEPTED_ADDR
     addi    a0, sp, FL
     mv      a2, a1
     addi    a1, sp, (FL + 128)
