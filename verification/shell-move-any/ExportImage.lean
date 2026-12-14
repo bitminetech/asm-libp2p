@@ -1,0 +1,16 @@
+import Requirements.ShellMoveAnyARM64Equal
+import Requirements.ShellMoveAnyX86_64Equal
+import Requirements.ShellMoveAnyRISCV64Equal
+import Lean.Data.Json
+
+open Lean Libp2p.ShellMoveAny
+
+def artifact (code : List UInt8) (offsets : List Nat) : Json :=
+  Json.mkObj [("bytes",toJson (code.map UInt8.toNat)),("offsets",toJson offsets)]
+
+def main : IO Unit :=
+  IO.println (Json.mkObj [
+    ("arm64",artifact ARM64.requirements.image ((List.range Libp2p.Copy.ARM64.words.length).map (4 * ·))),
+    ("x86_64",artifact X86_64.requirements.image Libp2p.Copy.X86_64.offsets),
+    ("riscv64",artifact RISCV64.requirements.image (Libp2p.Copy.RISCV64.sites.map (·.offset)))
+  ]).compress

@@ -85,3 +85,4 @@ fanout-clear-topic FanoutClearTopic tests/verify/fanout_clear_topic_linked_image
 gossip-in-ready GossipInReady tests/verify/gossip_in_ready_linked_image.py vectors-runner tests/runner/gossip-in-ready-vectors.sh verification/gossip-in-ready/vectors.c
 promise-drop-peer PromiseDropPeer verification/promise-drop-peer/check-linked.py vectors-runner verification/promise-drop-peer/vectors.sh verification/promise-drop-peer/vectors.c
 shell-move ShellMove verification/shell-move/check-linked.py loop - -
+shell-move-any ShellMoveAny verification/shell-move-any/check-linked.py loop - -

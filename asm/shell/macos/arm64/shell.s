@@ -1094,10 +1094,13 @@ FUNCTION libp2p_shell_perform
     mov     x2, #OS_EINVAL
     bl      libp2p_shell_drop
     b       80f
-31: add     x0, x23, #LIBP2P_SE_DATA
-    add     x0, x0, x9
+31: add     x0, sp, #96                     /* append job for a SEND action */
+    ldr     x10, [x19, #LIBP2P_SH_BUFFER]
+    stp     xzr, x24, [x0]
+    stp     x10, xzr, [x0, #16]
+    stp     x9, x24, [x0, #32]
     add     x1, x21, #LIBP2P_ACT_SEND_DATA
-    mov     x2, x24
+    add     x2, x23, #LIBP2P_SE_DATA
     bl      libp2p_shell_move_any
     ldr     x9, [x23, #LIBP2P_SE_LEN]
     add     x9, x9, x24
@@ -1161,22 +1164,15 @@ FUNCTION libp2p_shell_perform
     SLEAVE  160
 END_FUNCTION libp2p_shell_perform
 
-/* libp2p_shell_move_any(dst, src, n): copies n bytes of regions that do not overlap, 8 at a time. A leaf. */
+/* libp2p_shell_move_any(job, source, state) -> status. Append a disjoint SEND payload. */
 LOCAL_FUNCTION libp2p_shell_move_any
     UNWIND_END_PROLOGUE
-1:  cmp     x2, #8
-    b.lo    2f
-    ldr     x3, [x1], #8
-    str     x3, [x0], #8
-    sub     x2, x2, #8
-    b       1b
-2:  cbz     x2, 3f
-    ldrb    w3, [x1], #1
-    strb    w3, [x0], #1
-    sub     x2, x2, #1
-    b       2b
-3:  ret
+    COPY_BODY
 END_FUNCTION libp2p_shell_move_any
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_move_any_probe
+    .set _libp2p_shell_move_any_probe, libp2p_shell_move_any
+.endif
 
 /*
  * libp2p_shell_wait(context, timeout, events) -> status: waits up to
