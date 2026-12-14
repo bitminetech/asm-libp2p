@@ -786,7 +786,7 @@ libp2p_shell_flush(entry, events)
 
 ### Limits
 
-- Stack of its own: 112 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 160 bytes on Linux x86-64, 144 bytes on Linux ARM64, 160 bytes on Linux RISC-V, 160 bytes on macOS x86-64, 144 bytes on macOS ARM64, 160 bytes on Windows x86-64, 144 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -797,36 +797,69 @@ libp2p_shell_flush(entry, events)
 
 ## Function `libp2p_shell_move`
 
-Copies n bytes forward; the destination is below the source.
+Moves the unsent suffix to the start of a socket send buffer.
 
 ### Signature
 
 ```
-libp2p_shell_move(dst, src, n)
+libp2p_shell_move(job, empty, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n bytes |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `job` | input | Six little-endian u64 words holding 1, 0, used bytes, sent bytes, 0 and remaining bytes |
+| `empty` | input | Zero-byte source, which may use the job address |
+| `state` | state | Send buffer of at least the declared used length |
+
+### Returns
+
+- Status zero for a well-formed compaction job.
+
+### Caller must
+
+- Supply the sent prefix length at most equal to the occupied length and set the count to their difference.
+- Establish each accessible extent independently. Align all three pointers to eight bytes. Separate state from the arguments, stack and code.
+- Hold exclusive access to the send buffer and keep the job stable until return. Concurrent writes may touch only independent storage.
+- Treat addresses, lengths and descriptor words as public. Protect the payload, temporary registers and post-call buffer contents. Control invocation timing and publication of the result.
 
 ### Function does
 
-- Copies one byte at a time from the first, or with `rep movsb` on x86-64.
+- Copies the remaining bytes from the pre-call buffer to the front in order. The ranges may overlap.
+- Preserves every byte outside the destination range, including the unused tail.
+
+### Function never
+
+- Accesses a socket, makes an OS call, or retains any buffer.
 
 ### Limits
 
-- Stack of its own: 8 bytes on Linux x86-64, 0 bytes on Linux ARM64, 0 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 0 bytes on macOS ARM64, 8 bytes on Windows x86-64, 0 bytes on Windows ARM64 (x86-64 return address included).
+- Uses eight stack bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
+- For a count of n bytes, executes at most 38 + 8n modeled instructions on x86-64, 34 + 6n on ARM64 and 31 + 7n on RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_shell_move`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `src`, `n`.
+- Symbol: `libp2p_shell_move`, local to the shell object.
+- Convention: section 6 core ABI.
+- Argument order: `job`, `empty`, `state`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ShellMove.lean) implements the [pinned flush requirement](https://github.com/bitminetech/asm-libp2p/blob/5203fe11a584b842084b6e927522770229a19427/docs/reference/shell.md#function-libp2p_shell_flush).
+- The [descriptor proof](../../lean/Proofs/ShellMoveReference.lean) relates the pre-call suffix to the shared [copy reference](../../lean/Reference/Copy.lean).
+
+### Proofs
+
+- Each `equal` theorem covers the local instance of the copy instructions and establishes exact compaction, status, frame, termination, scheduling and public trace.
+- [Libp2p.ShellMove.X86_64.equal](../../lean/Requirements/ShellMoveX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellMove.ARM64.equal](../../lean/Requirements/ShellMoveARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ShellMove.RISCV64.equal](../../lean/Requirements/ShellMoveRISCV64Equal.lean) covers Linux.
+
+### Test vectors
+
+- [Lean vectors](../../verification/shell-move/ReferenceVectors.lean) and [shell probes](../../tests/shell/loop.c) check all 2,145 pairs of occupied and sent byte counts through 64, including empty ranges and overlap.
 
 ## Function `libp2p_shell_move_any`
 

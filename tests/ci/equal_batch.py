@@ -35,7 +35,7 @@ class Check(NamedTuple):
 
     def variant(self, target):
         system, isa = target.split("-")
-        if self.mode != "loop" and self.name != "observed":
+        if self.name == "shell-move" or (self.mode != "loop" and self.name != "observed"):
             return "shared", []
         flags = ["--architecture", isa]
         if self.name in ("shell-address", "shell-sockaddr"):

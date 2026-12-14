@@ -9,6 +9,7 @@
 .set ISA_ARM64, 1
 .include "libp2p.inc"
 .include "platform.inc"
+.include "../asm/core/arm64/copy.inc"
 
 /* Linux numbers: asm-generic/unistd.h and the uapi headers. */
 .set SYS_CLOSE, 57
@@ -560,7 +561,7 @@ END_FUNCTION libp2p_shell_drop
  * closes the connection (CLOSED).
  */
 LOCAL_FUNCTION libp2p_shell_flush
-    SENTER  0
+    SENTER  48
     mov     x19, x0
     mov     x20, x1
     mov     x21, #0                         /* written */
@@ -577,11 +578,16 @@ LOCAL_FUNCTION libp2p_shell_flush
     add     x21, x21, x0
     b       1b
 3:  cbz     x21, 9f
-    add     x0, x19, #LIBP2P_SE_DATA        /* keep the rest at the front */
-    add     x1, x0, x21
-    sub     x2, x22, x21
-    str     x2, [x19, #LIBP2P_SE_LEN]
+    add     x0, sp, #96                     /* in-buffer compaction job */
+    mov     x9, #1
+    stp     x9, xzr, [x0]
+    stp     x22, x21, [x0, #16]
+    sub     x22, x22, x21
+    stp     xzr, x22, [x0, #32]
+    mov     x1, x0
+    add     x2, x19, #LIBP2P_SE_DATA
     bl      libp2p_shell_move
+    str     x22, [x19, #LIBP2P_SE_LEN]
     mov     x0, x20
     mov     x1, #LIBP2P_EVENT_SENT
     ldr     x2, [x19, #LIBP2P_SE_HANDLE]
@@ -600,19 +606,18 @@ LOCAL_FUNCTION libp2p_shell_flush
 81: mov     x0, x19
     mov     x1, x20
     bl      libp2p_shell_drop
-9:  SLEAVE  0
+9:  SLEAVE  48
 END_FUNCTION libp2p_shell_flush
 
-/* libp2p_shell_move(dst, src, n): copies n bytes forward; dst is below src. A leaf. */
+/* libp2p_shell_move(job, empty, state) -> status. Move the unsent suffix to byte zero. */
 LOCAL_FUNCTION libp2p_shell_move
     UNWIND_END_PROLOGUE
-1:  cbz     x2, 2f
-    ldrb    w3, [x1], #1
-    strb    w3, [x0], #1
-    sub     x2, x2, #1
-    b       1b
-2:  ret
+    COPY_BODY
 END_FUNCTION libp2p_shell_move
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_move_probe
+    .set libp2p_shell_move_probe, libp2p_shell_move
+.endif
 
 /*
  * libp2p_shell_listen(context, addr, result) -> status: a listening TCP

@@ -13,6 +13,7 @@
 .set ISA_X86_64, 1
 .include "libp2p.inc"
 .include "platform.inc"
+.include "../asm/core/x86_64/copy.inc"
 
 /* libSystem numbers: the macOS SDK headers. */
 .set OS_AF_INET, 2                  /* sys/socket.h */
@@ -671,7 +672,7 @@ END_FUNCTION libp2p_shell_drop
  * rbx entry, rbp events, r12 written, r13 bytes buffered, then the error.
  */
 LOCAL_FUNCTION libp2p_shell_flush
-    SENTER  FRAME_SMALL
+    SENTER  (FRAME_SMALL + 48)
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     xor     %r12d, %r12d
@@ -689,12 +690,18 @@ LOCAL_FUNCTION libp2p_shell_flush
     jmp     1b
 3:  test    %r12, %r12
     jz      9f
-    lea     LIBP2P_SE_DATA(%rbx), %rdi      /* keep the rest at the front */
-    lea     (%rdi,%r12), %rsi
-    mov     %r13, %rdx
-    sub     %r12, %rdx
-    mov     %rdx, LIBP2P_SE_LEN(%rbx)
+    lea     LOC(%rsp), %rdi                 /* in-buffer compaction job */
+    movq    $1, (%rdi)
+    movq    $0, 8(%rdi)
+    mov     %r13, 16(%rdi)
+    mov     %r12, 24(%rdi)
+    movq    $0, 32(%rdi)
+    sub     %r12, %r13
+    mov     %r13, 40(%rdi)
+    mov     %rdi, %rsi
+    lea     LIBP2P_SE_DATA(%rbx), %rdx
     call    libp2p_shell_move
+    mov     %r13, LIBP2P_SE_LEN(%rbx)
     mov     %rbp, %rdi
     mov     $LIBP2P_EVENT_SENT, %esi
     mov     LIBP2P_SE_HANDLE(%rbx), %rdx
@@ -714,16 +721,18 @@ LOCAL_FUNCTION libp2p_shell_flush
     mov     %rbp, %rsi
     mov     %r13, %rdx
     call    libp2p_shell_drop
-9:  SLEAVE  FRAME_SMALL
+9:  SLEAVE  (FRAME_SMALL + 48)
 END_FUNCTION libp2p_shell_flush
 
-/* libp2p_shell_move(dst, src, n): copies n bytes forward; dst is below src. A leaf. */
+/* libp2p_shell_move(job, empty, state) -> status. Move the unsent suffix to byte zero. */
 LOCAL_FUNCTION libp2p_shell_move
     UNWIND_END_PROLOGUE
-    mov     %rdx, %rcx
-    rep movsb
-    ret
+    COPY_BODY
 END_FUNCTION libp2p_shell_move
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_move_probe
+    .set _libp2p_shell_move_probe, libp2p_shell_move
+.endif
 
 /* libp2p_shell_move_any(dst, src, n): copies n bytes of regions that do not overlap. A leaf. */
 LOCAL_FUNCTION libp2p_shell_move_any

@@ -11,6 +11,7 @@
 .set ISA_RISCV64, 1
 .include "libp2p.inc"
 .include "platform.inc"
+.include "../asm/core/riscv64/copy.inc"
 
 /* Linux numbers: asm-generic/unistd.h and the uapi headers. */
 .set SYS_CLOSE, 57
@@ -608,7 +609,7 @@ END_FUNCTION libp2p_shell_drop
  * s1 entry, s2 events, s3 written, s4 bytes in the buffer, s5 the error.
  */
 LOCAL_FUNCTION libp2p_shell_flush
-    SENTER  0
+    SENTER  48
     mv      s1, a0
     mv      s2, a1
     li      s3, 0                           # written
@@ -624,11 +625,19 @@ LOCAL_FUNCTION libp2p_shell_flush
     add     s3, s3, a0
     j       1b
 3:  beqz    s3, 9f
-    addi    a0, s1, LIBP2P_SE_DATA          # keep the rest at the front
-    add     a1, a0, s3
-    sub     a2, s4, s3
-    sd      a2, LIBP2P_SE_LEN(s1)
+    addi    a0, sp, FL                      # in-buffer compaction job
+    li      t0, 1
+    sd      t0, 0(a0)
+    sd      zero, 8(a0)
+    sd      s4, 16(a0)
+    sd      s3, 24(a0)
+    sd      zero, 32(a0)
+    sub     s4, s4, s3
+    sd      s4, 40(a0)
+    mv      a1, a0
+    addi    a2, s1, LIBP2P_SE_DATA
     call    libp2p_shell_move
+    sd      s4, LIBP2P_SE_LEN(s1)
     mv      a0, s2
     li      a1, LIBP2P_EVENT_SENT
     ld      a2, LIBP2P_SE_HANDLE(s1)
@@ -646,21 +655,18 @@ LOCAL_FUNCTION libp2p_shell_flush
     mv      a1, s2
     mv      a2, s5
     call    libp2p_shell_drop
-9:  SLEAVE  0
+9:  SLEAVE  48
 END_FUNCTION libp2p_shell_flush
 
-/* libp2p_shell_move(dst, src, n): copies n bytes forward; dst is below src. A leaf. */
+/* libp2p_shell_move(job, empty, state) -> status. Move the unsent suffix to byte zero. */
 LOCAL_FUNCTION libp2p_shell_move
     UNWIND_END_PROLOGUE
-1:  beqz    a2, 2f
-    lbu     a3, 0(a1)
-    sb      a3, 0(a0)
-    addi    a0, a0, 1
-    addi    a1, a1, 1
-    addi    a2, a2, -1
-    j       1b
-2:  ret
+    COPY_BODY
 END_FUNCTION libp2p_shell_move
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_move_probe
+    .set libp2p_shell_move_probe, libp2p_shell_move
+.endif
 
 /*
  * libp2p_shell_listen(context, addr, result) -> status: a listening TCP
