@@ -1058,16 +1058,19 @@ LOCAL_FUNCTION libp2p_drain_conn
     blt     t0, t1, 99f
     bltu    s5, t0, 11f
     mv      s5, t0
-11: ld      t0, C_OUT_RAW(s1)               # anything to send?
-    ld      t1, C_OUT_LEN(s1)
-    or      t0, t0, t1
-    bnez    t0, 1f
-    lwu     t0, C_PHASE(s1)
+11: ld      a1, C_OUT_RAW(s1)               # anything to send?
+    ld      a2, C_OUT_LEN(s1)
+    or      a1, a1, a2
+    bnez    a1, 1f
+    lwu     a1, C_PHASE(s1)
     li      t1, PH_OPEN
     li      a0, 0
-    bne     t0, t1, 99f
-    mv      a0, s1
+    bne     a1, t1, 99f
+    mv      a0, s9
+    mv      a1, s1
+    addi    a2, sp, FL
     call    libp2p_conn_pending
+    ld      a0, FL(sp)
     beqz    a0, 99f
 1:  addi    a1, s5, (LIBP2P_ACT_SEND_DATA + 7)
     andi    a1, a1, -8
@@ -1196,45 +1199,47 @@ END_FUNCTION libp2p_out_drop
 .p2align 4
 .space 64
 
-/*
- * libp2p_conn_pending(conn) -> 1 when an open connection has frames to send:
- * pongs, resets, or a stream with flags to send, data within its window,
- * or a window update due. A leaf-like walk over its streams.
- */
+/* libp2p_conn_pending(state, conn, result) writes one when the open
+ * connection has a control frame, window update or sendable data. */
 LOCAL_FUNCTION libp2p_conn_pending
-    ENTER   32
-    mv      s1, a0
-    ld      t0, C_PING_COUNT(s1)
-    ld      t1, C_RSTS(s1)
-    or      t0, t0, t1
-    li      a0, 1
-    bnez    t0, 9f
-    ld      s2, C_STREAM_HEAD(s1)
-1:  li      t0, NONE
-    beq     s2, t0, 8f
-    mv      a0, s2
-    STREAM_AT FL
-    ld      t0, S_FLAGS(a0)
-    andi    t1, t0, (SF_SYN | SF_ACK | SF_RST | SF_DEAD)
-    bnez    t1, 7f
-    andi    t1, t0, (SF_FIN | SF_FIN_SENT)
-    li      t2, SF_FIN
-    beq     t1, t2, 7f
-    ld      t1, S_RECV_PEND(a0)
-    li      t2, 65536
-    bgeu    t1, t2, 7f
-    ld      t1, S_Q_HEAD(a0)
-    li      t2, NONE
-    beq     t1, t2, 2f
-    ld      t2, C_FLAGS(s1)
-    andi    t2, t2, CF_YAMUX
-    beqz    t2, 7f
-    ld      t1, S_SEND_WIN(a0)
-    bnez    t1, 7f
-2:  ld      s2, S_NEXT(a0)
+    UNWIND_END_PROLOGUE
+    ld      a3, ST_STREAM_OFF(a0)
+    ld      a4, C_STREAM_HEAD(a1)
+    li      a5, 1
+    ld      t3, C_PING_COUNT(a1)
+    bne     t3, zero, 9f
+    ld      t3, C_RSTS(a1)
+    bne     t3, zero, 9f
+    li      a7, S_SIZE
+    li      t0, NONE
+    li      a6, SF_FIN
+1:  beq     a4, t0, 8f
+    mul     t1, a4, a7
+    add     t1, t1, a3
+    add     t2, a0, t1
+    ld      t3, S_FLAGS(t2)
+    andi    t4, t3, (SF_SYN | SF_ACK | SF_RST | SF_DEAD)
+    bne     t4, zero, 9f
+    andi    t4, t3, (SF_FIN | SF_FIN_SENT)
+    beq     t4, a6, 9f
+    ld      t3, S_RECV_PEND(t2)
+    srli    t4, t3, 16
+    bne     t4, zero, 9f
+    ld      t3, S_Q_HEAD(t2)
+    beq     t3, t0, 2f
+    ld      t3, C_FLAGS(a1)
+    andi    t4, t3, CF_YAMUX
+    beq     t4, zero, 9f
+    ld      t3, S_SEND_WIN(t2)
+    bne     t3, zero, 9f
+2:  ld      a4, S_NEXT(t2)
     j       1b
-7:  li      a0, 1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   32
+8:  li      a5, 0
+9:  sd      a5, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_conn_pending
+
+/* Preserve the reviewed placement of the following gossip section. */
+.p2align 4
+.space 64

@@ -1017,23 +1017,24 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     $262144, %ecx                   /* at most 256 KiB in one action */
     cmp     %rcx, %rax
     cmovae  %rcx, %rax
-    mov     %rax, X23(%rsp)
-    ACTION_ROOM 192
+    mov     %rax, %rbp
+    ACTION_ROOM 32
     sub     $(LIBP2P_ACT_SEND_DATA + 64), %rax
     cmp     $4096, %rax
     jl      97f
-    mov     X23(%rsp), %rcx
-    cmp     %rax, %rcx
-    cmova   %rax, %rcx
-    mov     %rcx, X23(%rsp)
+    cmp     %rax, %rbp
+    cmova   %rax, %rbp
+    mov     %rbp, X23(%rsp)
     mov     C_OUT_RAW(%rbx), %rax           /* anything to send? */
     or      C_OUT_LEN(%rbx), %rax
     jnz     1f
     cmpl    $PH_OPEN, C_PHASE(%rbx)
     jne     98f
-    mov     %rbx, %rdi
+    mov     %r15, %rdi
+    mov     %rbx, %rsi
+    lea     32(%rsp), %rdx
     call    libp2p_conn_pending
-    test    %rax, %rax
+    cmpq    $0, 32(%rsp)
     jz      98f
 1:  mov     X23(%rsp), %rsi
     add     $(LIBP2P_ACT_SEND_DATA + 7), %rsi
@@ -1169,41 +1170,50 @@ END_FUNCTION libp2p_out_drop
 .p2align 4
 .space 112
 
-/*
- * libp2p_conn_pending(conn) -> 1 when an open connection has frames to send:
- * pongs, resets, or a stream with flags to send, data within its window,
- * or a window update due. rbx conn, rbp stream index.
- */
+/* libp2p_conn_pending(state, conn, result) writes one when the open
+ * connection has a control frame, window update or sendable data. */
 LOCAL_FUNCTION libp2p_conn_pending
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     C_PING_COUNT(%rbx), %rax
-    or      C_RSTS(%rbx), %rax
-    jnz     7f
-    mov     C_STREAM_HEAD(%rbx), %rbp
-1:  cmp     $NONE, %rbp
+    UNWIND_END_PROLOGUE
+    mov     ST_STREAM_OFF(%rdi), %r8
+    mov     C_STREAM_HEAD(%rsi), %rcx
+    mov     $1, %r9d
+    mov     C_PING_COUNT(%rsi), %r10
+    cmp     $0, %r10
+    jne     9f
+    mov     C_RSTS(%rsi), %r10
+    cmp     $0, %r10
+    jne     9f
+1:  cmp     $NONE, %rcx
     je      8f
-    mov     %rbp, %rdi
-    STREAM_AT 32
-    mov     S_FLAGS(%rax), %rcx
-    test    $(SF_SYN | SF_ACK | SF_RST | SF_DEAD), %rcx
-    jnz     7f
-    mov     %rcx, %rdx
-    and     $(SF_FIN | SF_FIN_SENT), %rdx
-    cmp     $SF_FIN, %rdx
-    je      7f
-    cmpq    $65536, S_RECV_PEND(%rax)
-    jae     7f
-    cmpq    $NONE, S_Q_HEAD(%rax)
+    imul    $S_SIZE, %rcx, %rax
+    add     %r8, %rax
+    mov     S_FLAGS(%rdi,%rax), %r10
+    mov     %r10, %r11
+    and     $(SF_SYN | SF_ACK | SF_RST | SF_DEAD), %r11
+    jne     9f
+    and     $(SF_FIN | SF_FIN_SENT), %r10
+    cmp     $SF_FIN, %r10
+    je      9f
+    mov     S_RECV_PEND(%rdi,%rax), %r10
+    and     $-65536, %r10
+    jne     9f
+    mov     S_Q_HEAD(%rdi,%rax), %r10
+    cmp     $NONE, %r10
     je      2f
-    testq   $CF_YAMUX, C_FLAGS(%rbx)
-    jz      7f
-    cmpq    $0, S_SEND_WIN(%rax)
-    jne     7f
-2:  mov     S_NEXT(%rax), %rbp
+    mov     C_FLAGS(%rsi), %r10
+    and     $CF_YAMUX, %r10
+    je      9f
+    mov     S_SEND_WIN(%rdi,%rax), %r10
+    cmp     $0, %r10
+    jne     9f
+2:  mov     S_NEXT(%rdi,%rax), %rcx
     jmp     1b
-7:  mov     $1, %eax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   32
+8:  mov     $0, %r9d
+9:  mov     %r9, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_conn_pending
+
+/* Preserve the reviewed placement of the following gossip section. */
+.p2align 4
+.space 48

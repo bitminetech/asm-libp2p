@@ -38,14 +38,14 @@ FRAMES = {'arm64': {'libp2p_drain': ['f9400780 91008381 910183e2', 'f94033e0 f10
              'libp2p_quic_actions': ['008d3503 020d0593 1890', '7546 03456163'],
              'libp2p_step': ['008d3503 020d0593 1890', '7546 01856a63']},
  'x86_64': {'libp2p_drain': ['498b7e08 498d7620 488d542420', '488b442420 4883f840'],
-            'libp2p_drain_conn': ['498b7e08 498d7620 488d9424c0000000', '488b8424c0000000 4883e860'],
+            'libp2p_drain_conn': ['498b7e08 498d7620 488d542420', '488b442420 4883e860'],
             'libp2p_gossip_timers': ['498b7e08 498d7620 488d542430', '488b442430 4883f840'],
             'libp2p_quic_actions': ['498b7e08 498d7620 488d542420', '488b442420 4c39e8'],
             'libp2p_step': ['498b7e08 498d7620 488d542420', '488b442420 483b442418']}}
 
 # Stack allocation, owned result slot, allocation instruction and resolved call offsets.
 CALLERS = {'arm64': {'libp2p_drain': [112, 96, 'a9b97bfd', [84]],
-           'libp2p_drain_conn': [272, 256, 'a9af7bfd', [92]],
+           'libp2p_drain_conn': [272, 256, 'a9af7bfd', [80]],
            'libp2p_gossip_timers': [128, 112, 'a9b87bfd', [88]],
            'libp2p_quic_actions': [112, 96, 'a9b97bfd', [92]],
            'libp2p_step': [112, 96, 'a9b97bfd', [368]]},
@@ -55,7 +55,7 @@ CALLERS = {'arm64': {'libp2p_drain': [112, 96, 'a9b97bfd', [84]],
              'libp2p_quic_actions': [128, 112, '7119', [76]],
              'libp2p_step': [128, 112, '7119', [268]]},
  'x86_64': {'libp2p_drain': [56, 32, '4883ec38', [79]],
-            'libp2p_drain_conn': [216, 192, '4881ecd8000000', [78]],
+            'libp2p_drain_conn': [216, 32, '4881ecd8000000', [74]],
             'libp2p_gossip_timers': [72, 48, '4883ec48', [87]],
             'libp2p_quic_actions': [56, 32, '4883ec38', [78]],
             'libp2p_step': [56, 32, '4883ec38', [334]]}}
