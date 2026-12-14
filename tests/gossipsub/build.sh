@@ -44,7 +44,19 @@ for impl in ${*:-go rust jvm nim}; do
       # The Makefile builds with -linkshared; a cgo build links libc dynamically, as Shadow needs.
       go)   (cd "$gs/go-libp2p" && CGO_ENABLED=1 go build -o gossipsub-bin) ;;
       rust) (cd "$gs/rust-libp2p" && cargo build --locked) ;;
-      jvm)  (cd "$gs/jvm-libp2p" && ./gradlew --no-daemon -q installDist) ;;
+      jvm)  (
+                cd "$gs/jvm-libp2p"
+                log=$(mktemp)
+                trap 'rm -f "$log"' EXIT
+                if ./gradlew --no-daemon -q installDist >"$log" 2>&1; then
+                    cat "$log"
+                else
+                    cat "$log" >&2
+                    grep -Eq 'https://repo\.maven\.apache\.org/.*status code 429' "$log" || exit 1
+                    echo "Maven Central rate limited this runner. Retrying the JVM build once via its mirror." >&2
+                    ./gradlew --no-daemon -q --init-script "$root/tests/gossipsub/central-mirror.gradle" installDist
+                fi
+            ) ;;
       nim)  make -C "$gs" nim-libp2p/gossipsub-bin ;;
       *) echo "unknown implementation: $impl" >&2; exit 2 ;;
     esac
