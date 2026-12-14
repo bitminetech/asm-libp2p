@@ -245,7 +245,6 @@
 .set P_FLAGS, 72
 .set P_GS_OUT, 80                       /* our gossipsub stream to the peer */
 .set P_GS_IN, 88
-/* libp2p_ip_count borrows these adjacent address and family fields as 24 bytes. */
 .set P_IP, 96                           /* 16 bytes */
 .set P_IP_FAMILY, 112
 .set P_APP_SCORE, 120                   /* f64 */

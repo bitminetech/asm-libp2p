@@ -528,7 +528,8 @@ REGISTRATIONS = (
     ),
     (
         "IpCount", "3def30371d46235f552eeda2d99d75b322e7a7bd", "a38b4f949943c81b53dbdcda9549b2d3d66f0eb5", None,
-        ("verification/ip-count/ExportImage.lean", "verification/ip-count/ReferenceVectors.lean",
+        ("verification/ip-count/vectors.sh", "verification/ip-count/vectors.c",
+         "verification/ip-count/ExportImage.lean", "verification/ip-count/ReferenceVectors.lean",
          "verification/ip-count/check.py", "verification/ip-count/check-linked.py"), (),
     ),
     (
