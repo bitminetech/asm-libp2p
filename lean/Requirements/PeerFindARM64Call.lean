@@ -36,6 +36,8 @@ inductive Run (base : Address) : List Event → State → State → Prop
       (rest : Run base tail ((program base).evalInst instructions[index.val]! s) t) :
       Run base ((s.pc, accessAt s instructions[index.val]!) :: tail) s t
   | comparator {s t final : State} {events tail : List Event}
+      (entry : ByteComparison.ARM64.Entry (compareAt base) s)
+      (link : s.readReg64 .lr = resume base)
       (inner : ByteComparison.ARM64.Run (compareAt base) events s t)
       (rest : Run base tail t final) :
       Run base (events ++ tail) s final

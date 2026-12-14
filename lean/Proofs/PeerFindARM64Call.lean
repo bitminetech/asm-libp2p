@@ -12,9 +12,9 @@ theorem Run.append {base : Address} {s t final : State} {first tail : List Event
   induction initial with
   | done => exact suffix
   | wrapper i pc live fetched grant _ ih => exact .wrapper i pc live fetched grant (ih suffix)
-  | comparator compare _ ih =>
+  | comparator entry link compare _ ih =>
     rw [List.append_assoc]
-    exact .comparator compare (ih suffix)
+    exact .comparator entry link compare (ih suffix)
 
 def compareEntry (base : Address) (s : State) : State :=
   (s.writeReg64 .lr (resume base)).setPC (compareAt base)
@@ -56,7 +56,7 @@ theorem run_comparator {base : Address} {ready : State}
   obtain ⟨returnPC, live, stack, fp, _, stable⟩ := abi
   rw [value] at memory status
   have ret : Run base (ByteComparison.ARM64.invocationEvents (compareAt base) ready) ready returned := by
-    have joined := Run.comparator run (Run.done returned)
+    have joined := Run.comparator entry link run (Run.done returned)
     simpa using joined
   refine ⟨returned, ret, returnPC.trans link, live, stack, fp, stable, ?_, memory, ?_⟩
   · simpa [ByteComparison.ARM64.statusWord] using status
