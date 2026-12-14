@@ -592,21 +592,44 @@ LOCAL_FUNCTION libp2p_on_closed
 9:  LEAVE   16
 END_FUNCTION libp2p_on_closed
 
-/* libp2p_on_sent(event): the shell wrote count bytes of the connection. */
+/* libp2p_on_sent(state, event) -> status. */
 LOCAL_FUNCTION libp2p_on_sent
-    ENTER   16
-    mv      s1, a0
-    ld      a0, LIBP2P_EV_CONN(s1)
-    CONN_LOOKUP 112
-    beqz    a0, 9f
-    ld      t0, C_INFLIGHT(a0)
-    ld      t1, LIBP2P_EV_COUNT(s1)
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    sd      a0, 0(sp)
+    sd      a1, 8(sp)
+    addi    a1, a1, LIBP2P_EV_CONN
+    addi    a2, sp, 16
+    call    libp2p_conn
+    ld      t2, 16(sp)
+    beqz    t2, 8f
+    ld      a0, 0(sp)
+    ld      a1, 8(sp)
+    add     t2, a0, t2
+    ld      t0, C_INFLIGHT(t2)
+    ld      t1, LIBP2P_EV_COUNT(a1)
     bltu    t1, t0, 1f
     mv      t1, t0
 1:  sub     t0, t0, t1
-    sd      t0, C_INFLIGHT(a0)
-9:  LEAVE   16
+    sd      t0, C_INFLIGHT(t2)
+    li      a0, 0
+    j       9f
+8:  li      a0, 2
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_sent
+
+/* Keep the checked conn_ms and peer_find call displacements after the smaller SENT frame. */
+.p2align 4
+.space 48
 
 /*
  * libp2p_on_disconnect(event): the application ends the connections of a peer:

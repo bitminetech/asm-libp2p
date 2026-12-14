@@ -883,6 +883,8 @@ LOCAL_FUNCTION libp2p_event
     jmp     90f
 4:  cmp     $5, %rax
     jne     5f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
     call    libp2p_on_sent
     /* Share a nearby exit so the first four arms use short jumps. */
 90: jmp     99f

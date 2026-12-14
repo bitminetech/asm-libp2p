@@ -27,6 +27,18 @@ SITES = {
                 ("7119", "716d"), (0x26, 0x26, 0x26, 0x28, 0x30, 0x2a, 0x28)),
 }
 
+
+# OnSent now borrows the connection word directly from event+16. Its private
+# result slot and the hit/miss check are distinct from the other six callers.
+ON_SENT = {
+    "x86_64": (23, 16, 48, "4883ec38 48897c2420 4889742428 488d7610 488d542430",
+               "488b442430 4885c0 742a"),
+    "arm64": (20, 16, 32, "a9bd7bfd 910003fd a90107e0 91004021 910083e2",
+              "f94013e8 b4000168"),
+    "riscv64": (12, 16, 16, "1101 ec06 e02a e42e 05c1 0810",
+                "63c2 02038263"),
+}
+
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rcx, rdx"), (7, "mov rdx, rsi"),
     (10, "mov rax, qword ptr [rdi + 0x510]"), (17, "mov qword ptr [rsp + 0x20], rax"),
@@ -46,6 +58,18 @@ def check_callers(runner, target, isa, entry, listing, nm):
         owner = "libp2p_" + function
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
+        if function == "on_sent":
+            call_offset, input_offset, output_slot, setup, result = ON_SENT[isa]
+            setup_words, result_words = setup.split(), result.split()
+            call_address = start + call_offset
+            at_call = locations.get(call_address)
+            if (at_call != index + len(setup_words)
+                    or [row[1] for row in listing[index:at_call]] != setup_words
+                    or [row[1] for row in listing[at_call + 1:at_call + 1 + len(result_words)]] != result_words):
+                raise ValueError(f"{target}: {owner} SENT buffer setup or result check differs")
+            calls.append({"caller": owner, "address": call_address,
+                          "input_offset": input_offset, "output_slot": output_slot})
+            continue
         frame = frames[function in LARGE_FRAMES]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
