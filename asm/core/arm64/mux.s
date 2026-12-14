@@ -128,17 +128,19 @@ LOCAL_FUNCTION libp2p_mux_find
 9:  LEAVE   32
 END_FUNCTION libp2p_mux_find
 
-/* libp2p_mux_rst(conn, id): a reset for a stream that has no slot, sent by the next drain. */
+/* libp2p_mux_rst(queue, input): append the u32 reset word if the queue has room. */
 LOCAL_FUNCTION libp2p_mux_rst
     UNWIND_END_PROLOGUE
-    ldr     x2, [x0, #C_RSTS]
+    ldr     x2, [x0]
     cmp     x2, #6
     b.hs    9f
-    add     x3, x0, #C_RST_IDS
+    ldr     w1, [x1]
+    add     x3, x0, #(C_RST_IDS - C_RSTS)
     str     w1, [x3, x2, lsl #2]
     add     x2, x2, #1
-    str     x2, [x0, #C_RSTS]
-9:  ret
+    str     x2, [x0]
+9:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_mux_rst
 
 /* libp2p_mux_error(conn) -> 0: the peer broke the muxer protocol; the connection ends. */
@@ -266,7 +268,7 @@ END_FUNCTION libp2p_yamux_frame
  * no slot for it, or with 256 not acknowledged, it is reset.
  */
 LOCAL_FUNCTION libp2p_yamux_stream
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -306,13 +308,14 @@ LOCAL_FUNCTION libp2p_yamux_stream
     add     x9, x9, #1
     str     x9, [x19, #C_BACKLOG]
     b       9f
-7:  mov     x0, x19
-    mov     x1, x20
+7:  str     x20, [sp, #96]
+    add     x0, x19, #C_RSTS
+    add     x1, sp, #96
     bl      libp2p_mux_rst
     mov     x0, #0
     b       9f
 8:  mov     x0, #NONE
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_yamux_stream
 
 /* ---------------------------------------------------------------- mplex input */
@@ -402,9 +405,11 @@ LOCAL_FUNCTION libp2p_mplex_frame
     mov     x2, #0
     bl      libp2p_stream_new
     cbnz    x0, 9f
-    mov     x0, x19
     lsl     x1, x20, #3
     add     x1, x1, #MP_RESET_RECEIVER
+    str     x1, [sp, #96]
+    add     x0, x19, #C_RSTS
+    add     x1, sp, #96
     bl      libp2p_mux_rst
     b       9f
 1:  and     x9, x21, #1                     /* odd flags: from the receiver, so the stream is ours */

@@ -203,19 +203,23 @@ Queues a reset for a stream that has no slot.
 ### Signature
 
 ```
-libp2p_mux_rst(conn, id)
+libp2p_mux_rst(queue, reset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `id` | input | u64: a yamux stream ID, or an mplex reset header |
+| `queue` | state | 32 bytes at offset 1632 of an exclusively borrowed [connection slot](connections.md#type-connection), aligned to 8 bytes. A little-endian u64 count precedes six little-endian u32 reset words. |
+| `reset` | input | An initialized 8-byte, 8-aligned buffer disjoint from the queue. Its first four bytes are a little-endian yamux stream ID or mplex reset header. The remaining four bytes are padding. |
 
 ### Function does
 
-- Keeps up to 6 resets; the next drain sends them; more are dropped.
+- Appends the reset word at the current count and increments the count when the unsigned count is below six.
+- Leaves the queue unchanged when the unsigned count is six or more. Neighboring state and other entries are preserved in both cases.
+- Returns status 0 in both cases. The next drain sends queued resets.
+- Uses the public count and buffer addresses to select its execution path and memory addresses. The reset word does not affect execution timing.
+- The yamux and mplex callers initialize the input in their aligned stack frames. Yamux provides the original stream ID and mplex provides the encoded reset header.
 
 ### Function never
 
@@ -223,14 +227,14 @@ libp2p_mux_rst(conn, id)
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 for the return address and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_mux_rst`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `id`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `queue`, `reset`.
 
 ## Function `libp2p_mux_error`
 
