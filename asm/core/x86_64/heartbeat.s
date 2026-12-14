@@ -530,10 +530,12 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     sub     T_FANOUT_LAST(%rbp), %rax
     cmp     (ST_CONFIG + LIBP2P_CFG_FANOUT_TTL_MS)(%r15), %rax
     jbe     1f
-    xchg    %rbx, %rbp                      /* libp2p_fanout_clear_topic takes rbx topic, rbp index */
+    /* TOPIC_AT left the topic index and its offset in adjoining words. */
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_fanout_clear_topic
-    mov     %rbx, %rdi
-    call    libp2p_topic_tidy
+    mov     %rbp, %rdi
+    call      libp2p_topic_tidy
     jmp     9f
 1:  xor     %r12d, %r12d
 2:  cmp     ST_PEER_COUNT(%r15), %r12

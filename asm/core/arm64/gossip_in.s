@@ -1427,7 +1427,11 @@ LOCAL_FUNCTION libp2p_subscribe
     add     x21, x21, #1
 2:  add     x24, x24, #1
     b       1b
-3:  bl      libp2p_fanout_clear_topic
+3:  sub     x9, x19, x27
+    stp     x20, x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    bl      libp2p_fanout_clear_topic
     CFG     x9, LIBP2P_CFG_D
     cmp     x21, x9
     b.hs    5f
@@ -1458,27 +1462,51 @@ LOCAL_FUNCTION libp2p_subscribe
 9:  LEAVE   48
 END_FUNCTION libp2p_subscribe
 
-/* libp2p_fanout_clear_topic(): (x19 topic, x20 index) no peer stays in its fanout. */
+/* Clear each selected fanout flag and decrement the topic's count. */
 LOCAL_FUNCTION libp2p_fanout_clear_topic
-    ENTER   32
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 80
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 80
+    UNWIND_END_PROLOGUE
+    mov     x19, x0
+    ldp     x22, x20, [x1]
+    add     x20, x19, x20
     mov     x21, #0
-1:  ldr     x9, [x27, #ST_PEER_COUNT]
+1:  ldr     x9, [x19, #ST_PEER_COUNT]
     cmp     x21, x9
     b.hs    9f
-    mov     x0, x21
-    mov     x1, x20
-    PEER_TOPIC_AT 96
+    stp     x21, x22, [sp, #48]
+    mov     x0, x19
+    add     x1, sp, #48
+    add     x2, sp, #64
+    bl      libp2p_pt
+    ldr     x9, [sp, #64]
+    add     x0, x19, x9
     ldr     x9, [x0, #PT_FLAGS]
     tst     x9, #PTF_FANOUT
     b.eq    2f
     and     x9, x9, #~PTF_FANOUT
     str     x9, [x0, #PT_FLAGS]
-    ldr     x9, [x19, #T_FANOUT]
+    ldr     x9, [x20, #T_FANOUT]
     sub     x9, x9, #1
-    str     x9, [x19, #T_FANOUT]
+    str     x9, [x20, #T_FANOUT]
 2:  add     x21, x21, #1
     b       1b
-9:  LEAVE   32
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_fanout_clear_topic
 
 /*
@@ -1910,7 +1938,7 @@ END_FUNCTION libp2p_on_app_score
 
 /* Keep the checked TopicAt call displacements in SendsPartial and WantsPartial. */
 .p2align 4
-.space 48
+.space 64
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
 LOCAL_FUNCTION libp2p_on_topic_params

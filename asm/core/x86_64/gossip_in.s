@@ -1502,7 +1502,13 @@ LOCAL_FUNCTION libp2p_subscribe
     inc     %r12
 2:  incq    X24(%rsp)
     jmp     1b
-3:  call    libp2p_fanout_clear_topic
+3:  mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rbp, 48(%rsp)
+    mov     %rax, 56(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
+    call    libp2p_fanout_clear_topic
     cmp     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %r12
     jae     5f
     xorpd   %xmm0, %xmm0
@@ -1532,24 +1538,58 @@ LOCAL_FUNCTION libp2p_subscribe
 9:  LEAVE   48
 END_FUNCTION libp2p_subscribe
 
-/* libp2p_fanout_clear_topic(): (the caller's rbx topic, rbp index) no peer stays in its fanout. r12 peer index. */
+/* Clear each selected fanout flag and decrement the topic's count. */
 LOCAL_FUNCTION libp2p_fanout_clear_topic
-    ENTER   32
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    push    %r13
+    UNWIND_PUSH %r13
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     (%rsi), %r13
+    mov     8(%rsi), %rbp
+    add     %rbx, %rbp
     xor     %r12d, %r12d
-1:  cmp     ST_PEER_COUNT(%r15), %r12
+1:  cmp     ST_PEER_COUNT(%rbx), %r12
     jae     9f
-    mov     %r12, %rdi
-    mov     %rbp, %rsi
-    PEER_TOPIC_AT 32
+    mov     %r12, (%rsp)
+    mov     %r13, 8(%rsp)
+    mov     %rbx, %rdi
+    mov     %rsp, %rsi
+    lea     16(%rsp), %rdx
+    call    libp2p_pt
+    mov     16(%rsp), %rax
+    add     %rbx, %rax
     mov     PT_FLAGS(%rax), %rcx
     test    $PTF_FANOUT, %rcx
     jz      2f
     and     $~PTF_FANOUT, %rcx
     mov     %rcx, PT_FLAGS(%rax)
-    decq    T_FANOUT(%rbx)
+    mov     T_FANOUT(%rbp), %rcx
+    sub     $1, %rcx
+    mov     %rcx, T_FANOUT(%rbp)
 2:  inc     %r12
     jmp     1b
-9:  LEAVE   32
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    pop     %r13
+    UNWIND_POP %r13
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_fanout_clear_topic
 
 /*
