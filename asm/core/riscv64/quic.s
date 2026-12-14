@@ -246,30 +246,42 @@ LOCAL_FUNCTION libp2p_qreset
 END_FUNCTION libp2p_qreset
 
 /*
- * libp2p_qev_drop(n): the first n events of the list for asm-quic go; the
- * rest moves to the front.
- * s1 list, s2 first event, s3 bytes dropped, s4 bytes in the list.
+ * libp2p_qev_drop(events, accepted): remove the accepted prefix and move
+ * the remaining encoded events to the front of the existing byte part.
  */
 LOCAL_FUNCTION libp2p_qev_drop
-    ENTER   160
-    ld      s1, ST_QEV_OFF(s9)
-    add     s1, s9, s1
-    addi    s2, s1, LIBP2P_BL_FIXED
-    li      s3, 0
-    ld      s4, LIBP2P_BL_COUNT(s1)
-1:  beqz    a0, 2f
-    bgeu    s3, s4, 2f
-    add     t0, s2, s3
+    addi    sp, sp, -80
+    sd      ra, 72(sp)
+    ld      a1, 0(a1)
+    ld      a4, LIBP2P_BL_COUNT(a0)
+    addi    a5, a0, LIBP2P_BL_FIXED
+    li      a3, 0
+1:  beqz    a1, 2f
+    bgeu    a3, a4, 2f
+    add     t0, a5, a3
     ld      t0, 0(t0)
-    add     s3, s3, t0
-    addi    a0, a0, -1
+    add     a3, a3, t0
+    addi    a1, a1, -1
     j       1b
-2:  sub     a2, s4, s3
-    sd      a2, LIBP2P_BL_COUNT(s1)
-    mv      a0, s2
-    add     a1, s2, s3
-    COPY_WITHIN FL, LIBP2P_QUIC_EVENTS
-    LEAVE   160
+2:  sub     a4, a4, a3
+    sd      a4, LIBP2P_BL_COUNT(a0)
+    addi    a3, a3, LIBP2P_BL_FIXED
+    mv      a2, a0
+    li      t0, 1
+    sd      t0, 0(sp)
+    sd      zero, 8(sp)
+    li      t0, (LIBP2P_BL_FIXED + LIBP2P_QUIC_EVENTS)
+    sd      t0, 16(sp)
+    sd      a3, 24(sp)
+    li      t0, LIBP2P_BL_FIXED
+    sd      t0, 32(sp)
+    sd      a4, 40(sp)
+    mv      a0, sp
+    addi    a1, sp, 48
+    call    libp2p_copy
+    ld      ra, 72(sp)
+    addi    sp, sp, 80
+    ret
 END_FUNCTION libp2p_qev_drop
 
 /*
@@ -1061,7 +1073,8 @@ LOCAL_FUNCTION libp2p_quic_pump
     sd      zero, 0(a5)
     CALL_GLOBAL quic_step
     sd      zero, ST_QACT_DONE(s9)
-    LDSC    a0, SC_QRESULT
+    mv      a0, s2
+    SCR     a1, SC_QRESULT
     call    libp2p_qev_drop
     j       1b
 6:  WAKE_AT_FIELD s10, SC_NOW                 # rounds used up

@@ -319,39 +319,74 @@ libp2p_qreset(events, stream) -> status
 
 ## Function `libp2p_qev_drop`
 
-Removes the first events of the event list for asm-quic.
+Removes a prefix of the events queued for asm-quic.
 
 ### Signature
 
 ```
-libp2p_qev_drop(n)
+libp2p_qev_drop(events, accepted) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `n` | input | u64: the events `quic_step` accepted |
+| `events` | state | Aligned ByteList with a 24-byte header and 262,144 bytes of event capacity |
+| `accepted` | input | Aligned little-endian u64 containing the number of events accepted by `quic_step` |
+
+### Returns
+
+Status `0` after removing the requested prefix, clamped to the event count.
+
+### Caller must
+
+- Provide two disjoint buffers, both aligned to eight bytes. The list's full
+  allocation must be readable and writable, with a representable one-past-end
+  address.
+- Provide a well-formed event list with the fixed part offset of 24 bytes. Each
+  record has an aligned size of at least 16 bytes and fits inside the used part.
+- Hold exclusive access to the list throughout the call.
 
 ### Function does
 
-- Skips `n` events, or all when the list holds fewer.
-- Moves the rest to the front of the list.
+- Traverses the first `accepted` events, stopping when the byte count is exhausted.
+- Sets the used byte count to the size of the retained events.
+- Moves the retained record bytes to the front in order, using the forward-safe
+  within-buffer `libp2p_copy` mode.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the size or part offset, the accepted count, or bytes outside the
+  retained destination range and used byte count field.
+- Transfers ownership, retains pointers, or makes OS calls.
+
+### Effects
+
+The accepted count, record sizes, list addresses, and used count are public.
+Record payload bytes may be private. The function only discloses these bytes
+by retaining them in the caller-owned event list.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most 16,384 event headers are read.
+- Own stack footprint, including the incoming return address on x86-64, is
+  80 bytes on all three ISAs. The nested call adds an eight-byte return
+  address on x86-64.
+
+### Verification scope
+
+The internal event list format and the prefix removal rule above define the
+reference in `lean/Reference/QEvDrop.lean`. The proof follows the assembly
+through `libp2p_copy` and back to the caller. The linked-image check also
+checks the argument setup in `libp2p_quic_pump`. The caller remains responsible
+for list validity and the count supplied by `quic_step`.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_qev_drop`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `n`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `events`, `accepted`.
 
 ## Function `libp2p_on_datagram`
 

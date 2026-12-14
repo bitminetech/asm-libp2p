@@ -223,31 +223,36 @@ LOCAL_FUNCTION libp2p_qreset
 END_FUNCTION libp2p_qreset
 
 /*
- * libp2p_qev_drop(n): the first n events of the list for asm-quic go; the
- * rest moves to the front.
- * rbx list, rbp first event, r12 bytes dropped, r13 bytes in the list.
+ * libp2p_qev_drop(events, accepted): remove the accepted prefix and move
+ * the remaining encoded events to the front of the existing byte part.
  */
 LOCAL_FUNCTION libp2p_qev_drop
-    ENTER   160
-    mov     ST_QEV_OFF(%r15), %rbx
-    add     %r15, %rbx
-    lea     LIBP2P_BL_FIXED(%rbx), %rbp
-    xor     %r12d, %r12d
-    mov     LIBP2P_BL_COUNT(%rbx), %r13
-1:  test    %rdi, %rdi
+    sub     $72, %rsp
+    mov     (%rsi), %rsi
+    mov     LIBP2P_BL_COUNT(%rdi), %rdx
+    xor     %ecx, %ecx
+1:  test    %rsi, %rsi
     jz      2f
-    cmp     %r13, %r12
+    cmp     %rdx, %rcx
     jae     2f
-    add     (%rbp,%r12), %r12
-    dec     %rdi
+    add     LIBP2P_BL_FIXED(%rdi,%rcx), %rcx
+    dec     %rsi
     jmp     1b
-2:  mov     %r13, %rdx
-    sub     %r12, %rdx
-    mov     %rdx, LIBP2P_BL_COUNT(%rbx)
-    mov     %rbp, %rdi
-    lea     (%rbp,%r12), %rsi
-    COPY_WITHIN 40, LIBP2P_QUIC_EVENTS
-    LEAVE   160
+2:  sub     %rcx, %rdx
+    mov     %rdx, LIBP2P_BL_COUNT(%rdi)
+    add     $LIBP2P_BL_FIXED, %rcx
+    movq    $1, 0(%rsp)
+    movq    $0, 8(%rsp)
+    movq    $(LIBP2P_BL_FIXED + LIBP2P_QUIC_EVENTS), 16(%rsp)
+    mov     %rcx, 24(%rsp)
+    movq    $LIBP2P_BL_FIXED, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    mov     %rdi, %rdx
+    mov     %rsp, %rdi
+    lea     48(%rsp), %rsi
+    call    libp2p_copy
+    add     $72, %rsp
+    ret
 END_FUNCTION libp2p_qev_drop
 
 /*
@@ -1039,7 +1044,8 @@ LOCAL_FUNCTION libp2p_quic_pump
     movq    $0, (%r9)
     CALL_GLOBAL quic_step
     movq    $0, ST_QACT_DONE(%r15)
-    mov     SC_QRESULT(%r14), %rdi
+    mov     %rbp, %rdi
+    SCR     %rsi, SC_QRESULT
     call    libp2p_qev_drop
     jmp     1b
 6:  WAKE_AT_FIELD %r14, SC_NOW              /* rounds used up */
