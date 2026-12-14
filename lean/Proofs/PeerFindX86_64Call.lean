@@ -46,7 +46,9 @@ theorem run_comparator {base : Val} {ready : Cpu}
     {same : Bool} (value : ByteComparison.X86_64.outcome ready = some same) :
     ∃ returned, Run base (ByteComparison.X86_64.trace (compareAt base) ready) ready returned ∧
       returned.rip = resume base ∧ returned.ms = none ∧ returned.regs.rsp = ready.regs.rsp + 8#64 ∧
-      ByteEquality.X86_64.Saves ready returned ∧ returned.regs.rax = 0#64 ∧
+      ByteEquality.X86_64.Saves ready returned ∧
+      VarintLength.X86_64.ambient returned = VarintLength.X86_64.ambient ready ∧
+      returned.regs.rax = 0#64 ∧
       returned.mem = ByteComparison.X86_64.resultMemory (compareAt base) ready (some same)
         (ByteComparison.X86_64.callsLeaf ready) ∧
       returned.mem.readSize .q ready.regs.rcx = ByteEquality.X86_64.resultValue same := by
@@ -56,7 +58,7 @@ theorem run_comparator {base : Val} {ready : Cpu}
   have ret : Run base (ByteComparison.X86_64.trace (compareAt base) ready) ready returned := by
     have joined := Run.comparator run (Run.done returned)
     simpa using joined
-  refine ⟨returned, ret, returnPC.trans link, live, stack, saved, ?_, memory, ?_⟩
+  refine ⟨returned, ret, returnPC.trans link, live, stack, saved, run.ambient, ?_, memory, ?_⟩
   · simpa [ByteComparison.X86_64.statusWord] using status
   · rw [memory]
     let initialMemory := if ByteComparison.X86_64.callsLeaf ready then

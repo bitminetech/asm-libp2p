@@ -9,14 +9,6 @@ set_option maxRecDepth 6000
 open MplexHeader (Disjoint)
 set_option maxHeartbeats 2400000
 
-def spillEvents (base top : Val) : List Observation :=
-  [writeEvent base 1 (top - 8),
-   writeEvent (base + 1) 1 (top - 16),
-   writeEvent (base + 2) 2 (top - 24),
-   writeEvent (base + 4) 2 (top - 32),
-   writeEvent (base + 6) 2 (top - 40),
-   writeEvent (base + 8) 2 (top - 48)]
-
 def spillMemory (r : Regs) (m : Mem) : Mem :=
   let m1 := m.writeSize .q (r.rsp - 8) r.rbx
   let m2 := m1.writeSize .q (r.rsp - 16) r.rbp
@@ -32,12 +24,12 @@ theorem spill (base : Val) (r : Regs) (m : Mem) (code : HasImage base m)
       {r with rsp := r.rsp - 48} (spillMemory r m) ∧
     Changes (r.rsp - 48) 48 m (spillMemory r m) := by
   have h0 := Changes.refl (r.rsp - 48) 48 m
-  have h1 := h0.write 40 (by decide) (a := r.rsp - 8) (by bv_decide) r.rbx
-  have h2 := h1.write 32 (by decide) (a := r.rsp - 16) (by bv_decide) r.rbp
-  have h3 := h2.write 24 (by decide) (a := r.rsp - 24) (by bv_decide) r.r12
-  have h4 := h3.write 16 (by decide) (a := r.rsp - 32) (by bv_decide) r.r13
-  have h5 := h4.write 8 (by decide) (a := r.rsp - 40) (by bv_decide) r.r14
-  have h6 := h5.write 0 (by decide) (a := r.rsp - 48) (by bv_decide) r.r15
+  have h1 := h0.write 40 (by decide) (a := r.rsp - 8) (by simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl) r.rbx
+  have h2 := h1.write 32 (by decide) (a := r.rsp - 16) (by simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl) r.rbp
+  have h3 := h2.write 24 (by decide) (a := r.rsp - 24) (by simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl) r.r12
+  have h4 := h3.write 16 (by decide) (a := r.rsp - 32) (by simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl) r.r13
+  have h5 := h4.write 8 (by decide) (a := r.rsp - 40) (by simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl) r.r14
+  have h6 := h5.write 0 (by decide) (a := r.rsp - 48) (by simp only [BitVec.sub_eq_add_neg, BitVec.add_assoc]; rfl) r.r15
   refine ⟨?_, h6⟩
   have b0 := site0 base r m
   have b1 := b0.thenBlock (site1 _ _ _) (h1.image apart code)

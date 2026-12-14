@@ -1,3 +1,4 @@
+import Models.PeerFindX86_64Trace
 import Proofs.PeerFindX86_64Call
 
 namespace Libp2p.PeerFind.X86_64
@@ -36,11 +37,5 @@ theorem single {s : Cpu} {base : Val} (i : Fin offsets.length) (op : Instr)
   exact .wrapper i pc live (fetch_site base s i loaded pc) (.done _)
 
 theorem maskWord (v : Val) : v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
-
-def pcEvent (pc : Val) (n : Nat) : Observation := ⟨pc, n, none, none⟩
-def readEvent (pc : Val) (n : Nat) (a : Val) (k : Nat := 8) : Observation :=
-  ⟨pc, n, some (a,k), none⟩
-def writeEvent (pc : Val) (n : Nat) (a : Val) : Observation :=
-  ⟨pc, n, none, some (a,8)⟩
 
 end Libp2p.PeerFind.X86_64
