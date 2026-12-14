@@ -517,7 +517,7 @@ REGISTRATIONS = (
          "verification/shell-move/check.py", "verification/shell-move/check-linked.py"), (),
     ),
     (
-        "ShellMoveAny", "44925c980d5a554d1e4e8d1bae498dfe5419de3c", "dc8cce0c777484ba754803ade34ae13a8747a50a", None,
+        "ShellMoveAny", "44925c980d5a554d1e4e8d1bae498dfe5419de3c", "d7ac328f0a5c17365f8b4d0603e0d68a4bf5dadc", None,
         ("verification/shell-move-any/ExportImage.lean", "verification/shell-move-any/ReferenceVectors.lean",
          "verification/shell-move-any/check.py", "verification/shell-move-any/check-linked.py"), (),
     ),
@@ -693,7 +693,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
     }
     has_shell_move_any = (repo / "lean/Reference/ShellMoveAny.lean").is_file()
-    shell_move_any_tools = "dc8cce0c777484ba754803ade34ae13a8747a50a"
+    shell_move_any_tools = "d7ac328f0a5c17365f8b4d0603e0d68a4bf5dadc"
     shell_move_any_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
