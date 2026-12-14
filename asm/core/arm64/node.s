@@ -980,6 +980,8 @@ LOCAL_FUNCTION libp2p_event
 23:
     cmp     x9, #24
     b.ne    24f
+    mov     x1, x0
+    TABLE   x0, ST_QEV_OFF
     bl      libp2p_on_datagram
 24:
 99: LEAVE   0
@@ -1014,8 +1016,6 @@ LOCAL_FUNCTION libp2p_free_kept
     ret
 END_FUNCTION libp2p_free_kept
 .endm
-.p2align 4
-.space 16
 
 /* Preserve the reviewed ms_is call displacements after trimming the save set. */
 .p2align 4

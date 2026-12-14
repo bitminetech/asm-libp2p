@@ -272,22 +272,36 @@ LOCAL_FUNCTION libp2p_qev_drop
 END_FUNCTION libp2p_qev_drop
 
 /*
- * libp2p_on_datagram(event): a UDP datagram: it joins the event list for
+ * libp2p_on_datagram(events, event) -> status: a UDP datagram: it joins the event list for
  * asm-quic as a DATAGRAM event of the same fields.
  */
 LOCAL_FUNCTION libp2p_on_datagram
-    ENTER   160
-    mov     x19, x0
-    mov     x0, #QUIC_EVENT_DATAGRAM
-    ldr     x1, [x19, #LIBP2P_EV_SIZE]
-    QEVENT  96
-    cbz     x0, 9f
-    add     x0, x0, #16
-    add     x1, x19, #16
-    ldr     x2, [x19, #LIBP2P_EV_SIZE]
-    sub     x2, x2, #16
-    COPY_PACKED 96
-9:  LEAVE   160
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #LIBP2P_BL_SIZE]
+    ldr     x3, [x0, #LIBP2P_BL_OFFSET]
+    ldr     x4, [x0, #LIBP2P_BL_COUNT]
+    ldr     x5, [x1]
+    mov     x6, #QUIC_EVENT_DATAGRAM
+    add     x3, x3, x4
+    sub     x2, x2, x3
+    cmp     x2, x5
+    b.lo    8f
+    add     x3, x0, x3
+    add     x4, x4, x5
+    str     x4, [x0, #LIBP2P_BL_COUNT]
+    str     x5, [x3, #QUIC_EV_SIZE]
+    str     x6, [x3, #QUIC_EV_KIND]
+    mov     x2, #16
+1:  cmp     x2, x5
+    b.eq    2f
+    ldr     x6, [x1, x2]
+    str     x6, [x3, x2]
+    add     x2, x2, #8
+    b       1b
+2:  mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_on_datagram
 
 /* ---------------------------------------------------------------- Handles of asm-quic */

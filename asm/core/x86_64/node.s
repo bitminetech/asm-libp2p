@@ -964,6 +964,8 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 23: cmp     $24, %rax
     jne     99f
+    mov     %rdi, %rsi
+    TABLE   %rdi, ST_QEV_OFF
     call    libp2p_on_datagram
 99: UNFRAME
 END_FUNCTION libp2p_event
@@ -985,7 +987,7 @@ LOCAL_FUNCTION libp2p_free_kept
 END_FUNCTION libp2p_free_kept
 .endm
 .p2align 4
-.space 32
+.space 16
 
 /* ---------------------------------------------------------------- Timers */
 
