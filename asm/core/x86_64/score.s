@@ -144,8 +144,11 @@ LOCAL_FUNCTION libp2p_score
     mulsd   (ST_CONFIG + LIBP2P_CFG_APP_WEIGHT)(%r15), %xmm1
     addsd   %xmm1, %xmm0
     movsd   %xmm0, 32(%rsp)
-    mov     %rbx, %rdi                      /* P6: peers on the same IP above the threshold, squared */
+    mov     %r15, %rdi                      /* P6: connected peers with the same IP */
+    lea     P_IP(%rbx), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_ip_count
+    mov     40(%rsp), %rax
     movsd   32(%rsp), %xmm0
     mov     (ST_CONFIG + LIBP2P_CFG_IP_THRESHOLD)(%r15), %rcx
     cmp     %rcx, %rax
@@ -168,31 +171,32 @@ LOCAL_FUNCTION libp2p_score
 91: LEAVE   64
 END_FUNCTION libp2p_score
 
-/* libp2p_ip_count(peer) -> the connected peers with the same IP family and address, itself included. A leaf. */
+/* libp2p_ip_count(state, address, count) -> status. Compare both address words and the family. */
 LOCAL_FUNCTION libp2p_ip_count
     UNWIND_END_PROLOGUE
-    mov     ST_PEER_OFF(%r15), %rcx
-    add     %r15, %rcx
-    mov     ST_PEER_COUNT(%r15), %rdx
-    xor     %eax, %eax
-1:  test    %rdx, %rdx
+    mov     ST_PEER_OFF(%rdi), %rax
+    mov     ST_PEER_COUNT(%rdi), %rcx
+    mov     (%rsi), %r8
+    mov     8(%rsi), %r10
+    mov     16(%rsi), %r11
+    xor     %r9d, %r9d
+1:  test    %rcx, %rcx
     jz      9f
-    cmpl    $PS_CONNECTED, P_STATE(%rcx)
+    cmpl    $PS_CONNECTED, P_STATE(%rdi,%rax)
     jne     2f
-    mov     P_IP_FAMILY(%rcx), %r8
-    cmp     P_IP_FAMILY(%rdi), %r8
+    cmp     P_IP(%rdi,%rax), %r8
     jne     2f
-    mov     P_IP(%rcx), %r8
-    cmp     P_IP(%rdi), %r8
+    cmp     (P_IP + 8)(%rdi,%rax), %r10
     jne     2f
-    mov     (P_IP + 8)(%rcx), %r8
-    cmp     (P_IP + 8)(%rdi), %r8
+    cmp     P_IP_FAMILY(%rdi,%rax), %r11
     jne     2f
-    inc     %rax
-2:  add     $P_SIZE, %rcx
-    dec     %rdx
+    inc     %r9
+2:  add     $P_SIZE, %rax
+    dec     %rcx
     jmp     1b
-9:  ret
+9:  mov     %r9, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_ip_count
 
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. rbx peer, rbp left. */
