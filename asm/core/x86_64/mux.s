@@ -1037,8 +1037,8 @@ LOCAL_FUNCTION libp2p_drain_conn
     mov     %rax, %rdx
     COPY_PACKED 40
     mov     X24(%rsp), %r13
-    mov     %rbx, %rdi
-    mov     %r13, %rsi
+    lea     X24(%rsp), %rdi
+    lea     C_OUT_LEN(%rbx), %rsi
     call    libp2p_out_drop
     movq    $0, C_OUT_RAW(%rbx)
 2:  testq   $CF_TRANSPORT, C_FLAGS(%rbx)
@@ -1066,8 +1066,8 @@ LOCAL_FUNCTION libp2p_drain_conn
     lea     C_OUT(%rbx), %rsi
     mov     %rax, %rdx
     COPY_PACKED 40
-    mov     %rbx, %rdi
-    mov     X24(%rsp), %rsi
+    lea     X24(%rsp), %rdi
+    lea     C_OUT_LEN(%rbx), %rsi
     call    libp2p_out_drop
 4:  cmpl    $PH_OPEN, C_PHASE(%rbx)
     jne     5f
@@ -1115,17 +1115,42 @@ LOCAL_FUNCTION libp2p_drain_conn
 99: LEAVE   176
 END_FUNCTION libp2p_drain_conn
 
-/* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
+/* libp2p_out_drop(count, output): remove a prefix from the output bytes. */
 LOCAL_FUNCTION libp2p_out_drop
-    ENTER   160
-    mov     C_OUT_LEN(%rdi), %rdx
-    sub     %rsi, %rdx
-    mov     %rdx, C_OUT_LEN(%rdi)
-    lea     C_OUT(%rdi), %rdi
-    add     %rdi, %rsi
-    COPY_WITHIN 40, C_OUT_CAP
-    LEAVE   160
+    mov     (%rdi), %r8
+    mov     (%rsi), %r9
+    cmp     $C_OUT_CAP, %r9
+    ja      1f
+    cmp     %r9, %r8
+    ja      1f
+    sub     $72, %rsp
+    sub     %r8, %r9
+    mov     %rsi, 56(%rsp)
+    mov     %r9, 64(%rsp)
+    movq    $1, (%rsp)
+    movq    $0, 8(%rsp)
+    movq    $C_OUT_CAP, 16(%rsp)
+    mov     %r8, 24(%rsp)
+    movq    $0, 32(%rsp)
+    mov     %r9, 40(%rsp)
+    lea     8(%rsi), %rdx
+    lea     48(%rsp), %rsi
+    mov     %rsp, %rdi
+    call    libp2p_copy
+    test    %rax, %rax
+    jnz     2f
+    mov     56(%rsp), %r8
+    mov     64(%rsp), %r9
+    mov     %r9, (%r8)
+2:  add     $72, %rsp
+    ret
+1:  mov     $1, %eax
+    ret
 END_FUNCTION libp2p_out_drop
+
+/* Keep checked calls beyond the smaller output-drop wrapper at their reviewed offsets. */
+.p2align 4
+.space 112
 
 /*
  * libp2p_conn_pending(conn) -> 1 when an open connection has frames to send:

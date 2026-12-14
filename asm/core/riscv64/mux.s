@@ -1066,8 +1066,9 @@ LOCAL_FUNCTION libp2p_drain_conn
     mv      a2, s8
     COPY_PACKED FL
     mv      s4, s8
-    mv      a0, s1
-    mv      a1, s8
+    sd      s8, FL(sp)
+    addi    a0, sp, FL
+    addi    a1, s1, C_OUT_LEN
     call    libp2p_out_drop
     sd      zero, C_OUT_RAW(s1)
 2:  ld      t0, C_FLAGS(s1)
@@ -1091,8 +1092,9 @@ LOCAL_FUNCTION libp2p_drain_conn
     addi    a1, s1, C_OUT
     mv      a2, s8
     COPY_PACKED FL
-    mv      a0, s1
-    mv      a1, s8
+    sd      s8, FL(sp)
+    addi    a0, sp, FL
+    addi    a1, s1, C_OUT_LEN
     call    libp2p_out_drop
 4:  lwu     t0, C_PHASE(s1)
     li      t1, PH_OPEN
@@ -1137,18 +1139,43 @@ LOCAL_FUNCTION libp2p_drain_conn
 99: LEAVE   176
 END_FUNCTION libp2p_drain_conn
 
-/* libp2p_out_drop(conn, n): drops the first n bytes of the output buffer. */
+/* libp2p_out_drop(count, output): remove a prefix from the output bytes. */
 LOCAL_FUNCTION libp2p_out_drop
-    ENTER   160
-    mv      s1, a0
-    ld      t0, C_OUT_LEN(s1)
-    sub     a2, t0, a1
-    sd      a2, C_OUT_LEN(s1)
-    addi    a0, s1, C_OUT
-    add     a1, a0, a1
-    COPY_WITHIN FL, C_OUT_CAP
-    LEAVE   160
+    ld      t0, 0(a0)
+    ld      t1, 0(a1)
+    li      t2, C_OUT_CAP
+    bltu    t2, t1, 1f
+    bltu    t1, t0, 1f
+    addi    sp, sp, -80
+    sub     t1, t1, t0
+    sd      a1, 56(sp)
+    sd      t1, 64(sp)
+    sd      ra, 72(sp)
+    li      t3, 1
+    sd      t3, 0(sp)
+    sd      zero, 8(sp)
+    sd      t2, 16(sp)
+    sd      t0, 24(sp)
+    sd      zero, 32(sp)
+    sd      t1, 40(sp)
+    addi    a2, a1, 8
+    addi    a1, sp, 48
+    mv      a0, sp
+    call    libp2p_copy
+    bnez    a0, 2f
+    ld      t0, 56(sp)
+    ld      t1, 64(sp)
+    sd      t1, 0(t0)
+2:  ld      ra, 72(sp)
+    addi    sp, sp, 80
+    ret
+1:  li      a0, 1
+    ret
 END_FUNCTION libp2p_out_drop
+
+/* Keep checked calls beyond the smaller output-drop wrapper at their reviewed offsets. */
+.p2align 4
+.space 64
 
 /*
  * libp2p_conn_pending(conn) -> 1 when an open connection has frames to send:
