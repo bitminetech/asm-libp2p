@@ -28,6 +28,7 @@
 /* L0 libp2p_stream_failed: docs/reference/streams.md#function-libp2p_stream_failed */
 /* L0 libp2p_q_send: docs/reference/quic.md#function-libp2p_q_send */
 /* L0 libp2p_on_datagram: docs/reference/quic.md#function-libp2p_on_datagram */
+/* L0 libp2p_ms_put: docs/reference/connections.md#function-libp2p_ms_put */
 /* L0 libp2p_pend_status: docs/reference/gossipsub.md#function-libp2p_pend_status */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */

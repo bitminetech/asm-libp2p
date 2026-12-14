@@ -474,11 +474,11 @@ libp2p_stream_ms_out(stream, str, n) -> 1 or 0
 |---|---|---|
 | `stream` | state | [`Stream`](streams.md#type-stream) slot |
 | `str` | input | n bytes, the newline last |
-| `n` | input | u64: at most 158 |
+| `n` | input | u64: at most 134 |
 
 ### Function does
 
-- Queues the varint `n`, then the bytes.
+- Frames the slice in private storage with `libp2p_ms_put` and passes the resulting bytes and length to `libp2p_stream_queue`. A matching application protocol contributes at most 128 bytes and a newline.
 - Gives 1 when it is queued, else 0.
 
 ### Function never

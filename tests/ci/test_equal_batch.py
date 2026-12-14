@@ -102,7 +102,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 97)
+        self.assertEqual(len(names), 98)
+        self.assertEqual(CHECKS["ms-put"].theorems("linux-arm64"),
+                         ["Libp2p.MsPut.ARM64.equal"])
         self.assertEqual(CHECKS["on-datagram"].theorems("linux-arm64"),
                          ["Libp2p.OnDatagram.ARM64.equal"])
         self.assertEqual(CHECKS["q-send"].theorems("linux-arm64"),
