@@ -516,7 +516,7 @@ libp2p_stream_ms_proto(stream, bytes, n) -> 1 or 0
 
 ### Function does
 
-- Queues the varint n + 1, the bytes and a newline.
+- Encodes the protocol ID with `libp2p_ms_put_proto` and passes the resulting frame and length to `libp2p_stream_queue`.
 - Gives 1 when it is queued, else 0.
 
 ### Function never

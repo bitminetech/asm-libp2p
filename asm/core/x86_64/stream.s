@@ -382,16 +382,21 @@ END_FUNCTION libp2p_stream_ms_out
 
 /* libp2p_stream_ms_proto(stream, bytes, n) -> 1 when the message of a protocol ID (n bytes, no newline) is queued. */
 LOCAL_FUNCTION libp2p_stream_ms_proto
-    ENTER   0, 160
+    ENTER   160
     mov     %rdi, %rbx
+    mov     %rsi, %rax
+    and     $7, %eax
+    and     $-8, %rsi
+    mov     %rdx, 32(%rsp)
+    mov     %rax, 40(%rsp)
     lea     32(%rsp), %rdi
+    lea     48(%rsp), %rdx
     call    libp2p_ms_put_proto
-    lea     32(%rsp), %rsi
-    mov     %rax, %rdx
-    sub     %rsi, %rdx
     mov     %rbx, %rdi
+    lea     56(%rsp), %rsi
+    mov     48(%rsp), %rdx
     call    libp2p_stream_queue
-    LEAVE   0, 160
+    LEAVE   160
 END_FUNCTION libp2p_stream_ms_proto
 
 /*
@@ -662,7 +667,7 @@ LOCAL_FUNCTION libp2p_stream_data
 END_FUNCTION libp2p_stream_data
 .endm
 .p2align 4
-.space 192
+.space 176
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
