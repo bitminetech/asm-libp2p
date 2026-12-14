@@ -170,6 +170,7 @@ def validate(args):
     later_revisions = (
         ("MsIs", "2889967fd3132a0fbeec5a90cee0eff7d41771ca", "376b8c8542f7d50c0e70d426f38744ed1b751ae5"),
         ("QAcked", "a9203ccb6a9bd55e361b6e895f473ff359253e52", "82a5b70be37beba95f859d452c63b37fa37c1bc1"),
+        ("KeepOutbound", "64e7839bd4cef3163aa9673008711a3d546a0741", "5ad639d166387b8b66b2d2631ae432de1069a8dd"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
