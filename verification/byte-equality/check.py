@@ -175,6 +175,7 @@ def validate(args):
         ("OnSent", "028dc388ec602a3f3a121c60f0e7771e6d7d2334", "58364389828b51230c971af03e91a9b69c035f7b"),
         ("OutDrop", "6ffb36e5c6a7ee347e33fcad8ff7a42ec9ef7a3f", "4c61d07ec300836a79fc4a1dfe74750a4f7cfd7d"),
         ("QEvDrop", "454d147fcbcf33ecfdd05e2dd0c37cc8b2fc6d87", "984c7ea21a258b27a741e64e40d7c7f8286a3cc3"),
+        ("FanoutClearTopic", "539bd6c9d142c734a08b7b1bbbb5e65e181a4b2d", "f3e1e248355688fb358a72e1b0a6b41f2b8280dd"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
