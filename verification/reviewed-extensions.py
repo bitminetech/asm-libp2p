@@ -544,6 +544,11 @@ REGISTRATIONS = (
          "verification/shell-event/check.py", "verification/shell-event/check-linked.py"), (),
     ),
     (
+        "ShellConnEvent", "d41fb56c3edf09f3e10d7758f0d3b79ed3db6263", "dece86c6beb88052da5650731ee5dc24ed1ee851", None,
+        ("verification/shell-conn-event/ExportImage.lean", "verification/shell-conn-event/ReferenceVectors.lean",
+         "verification/shell-conn-event/check.py", "verification/shell-conn-event/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -744,6 +749,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_shell_conn_event = (repo / "lean/Reference/ShellConnEvent.lean").is_file()
+    shell_conn_event_tools = "dece86c6beb88052da5650731ee5dc24ed1ee851"
+    shell_conn_event_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ShellEvent": "verification/shell-event/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -786,7 +798,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_event and leaf in shell_event_changes:
+        if has_shell_conn_event and leaf in shell_conn_event_changes:
+            relocated = shell_conn_event_changes[leaf]
+            unchanged(repo, shell_conn_event_tools, revision, [relocated])
+        elif has_shell_event and leaf in shell_event_changes:
             relocated = shell_event_changes[leaf]
             unchanged(repo, shell_event_tools, revision, [relocated])
         elif has_idx_add and leaf in idx_add_changes:
@@ -1442,7 +1457,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_event:
+            if has_shell_conn_event:
+                guard_pin = shell_conn_event_tools
+            elif has_shell_event:
                 guard_pin = shell_event_tools
             elif has_idx_add:
                 guard_pin = idx_add_tools
