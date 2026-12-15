@@ -45,10 +45,6 @@ CALLERS = {
             "9101a3e2 ?4 f94037e0 b40000a0 8b000360 91008261 f9400e62 ?4 a94573fb a9446bf9 a94363f7 a9425bf5 "
             "a94153f3 a8c77bfd d65f03c0",
              ((52, 'bl', 'libp2p_qstream_of'), (76, 'bl', 'libp2p_stream_data')), ((60, 'cbz', 80),), 80),
-        "libp2p_q_fin": (
-            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400800 f90033e0 aa1b03e0 910183e1 9101a3e2 ?4 f94037e0 b4000160 8b000373 f90033e0 aa1b03e0 910183e1 9101a3e2 ?4 aa1303e0 f9400781 9101a3e2 ?4 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c77bfd d65f03c0",
-            ((48, 'bl', 'libp2p_qstream_of'), (80, 'bl', 'libp2p_stream_handle'), (96, 'bl', 'libp2p_stream_remote_fin')),
-            ((56, 'cbz', 100),), 100),
         "libp2p_q_reset": (
             "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400813 f90033f3 aa1b03e0 910183e1 "
             "9101a3e2 ?4 f94037e0 b4000140 8b000360 aa0003f4 f942f360 8b000360 910183e1 ?4 aa1403e0 d28000e1 ?4 "
@@ -66,10 +62,6 @@ CALLERS = {
             "488d542428 ?5 488b442428 4885c0 7413 4c01f8 4889c7 488d7320 488b5318 ?5 4883c438 415f "
             "415e 415d 415c 5d 5b c3",
              ((39, 'call', 'libp2p_qstream_of'), (68, 'call', 'libp2p_stream_data')), ((52, 'je', 73),), 73),
-        "libp2p_q_fin": (
-            "53 55 4154 4155 4156 4157 4883ec38 488b7f10 48897c2420 4c89ff 488d742420 488d542428 ?5 488b442428 4885c0 742c 498d1c07 4889442420 4c89ff 488d742420 488d542428 ?5 4889df 498b7608 488d542428 ?5 4883c438 415f 415e 415d 415c 5d 5b c3",
-            ((36, 'call', 'libp2p_qstream_of'), (73, 'call', 'libp2p_stream_handle'), (90, 'call', 'libp2p_stream_remote_fin')),
-            ((49, 'je', 95),), 95),
         "libp2p_q_reset": (
             "53 55 4154 4155 4156 4157 4883ec38 488b5f10 48895c2420 4c89ff 488d742420 488d542428 ?5 488b442428 4885c0 "
             "7427 4c01f8 4889c5 498bbfe0050000 4c01ff 488d742420 ?5 4889ef be07000000 ?5 4883c438 415f 415e 415d 415c "
@@ -88,10 +80,6 @@ CALLERS = {
             "02048593 6c90 ?4 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 "
             "6c26 6cc6 6d66 7d86 6109 8082",
              ((40, 'jal', 'libp2p_qstream_of'), (56, 'jal', 'libp2p_stream_data')), ((46, 'beqz', 60),), 60),
-        "libp2p_q_fin": (
-            "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 6908 f8aa 8566 188c 18b0 ?4 7566 cd19 00ac84b3 f8aa 8566 188c 18b0 ?4 8526 008d3583 18b0 ?4 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6109 8082",
-            ((38, 'jal', 'libp2p_qstream_of'), (58, 'jal', 'libp2p_stream_handle'), (70, 'jal', 'libp2p_stream_remote_fin')),
-            ((44, 'beqz', 74),), 74),
         "libp2p_q_reset": (
             "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 6904 f8a6 8566 188c 18b0 ?4 7566 "
             "cd09 9566 892a 5e0cb503 9566 188c ?4 854a 459d ?4 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 "
