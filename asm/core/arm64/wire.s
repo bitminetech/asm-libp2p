@@ -576,6 +576,7 @@ LOCAL_FUNCTION libp2p_verify_static
     cbz     x0, 8f
     add     x0, sp, #VS_SIG + 32
     bl      libp2p_low_s
+    cbnz    x0, 8f
     add     x0, sp, #VS_MSG
     add     x1, sp, #VS_HASH
     CALL_GLOBAL crypto_sha256
@@ -593,13 +594,9 @@ END_FUNCTION libp2p_verify_static
 
 /* Preserve previously checked calls across the wire section. */
 .p2align 4
-.space 96
+.space 32
 
-/*
- * libp2p_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,
- * replaces it with n - s. A leaf. x2 to x5 s as big-endian limbs, most
- * significant first.
- */
+/* libp2p_low_s(s) -> status. Reject invalid scalars before storing. */
 LOCAL_FUNCTION libp2p_low_s
     UNWIND_END_PROLOGUE
     ldp     x2, x3, [x0]
@@ -608,37 +605,48 @@ LOCAL_FUNCTION libp2p_low_s
     rev     x3, x3
     rev     x4, x4
     rev     x5, x5
-    adr     x6, 410f                        /* n / 2 */
-    ldp     x7, x8, [x6]
-    ldp     x9, x10, [x6, #16]
-    cmp     x2, x7                          /* s > n / 2, most significant limb first */
+    orr     x6, x2, x3
+    orr     x6, x6, x4
+    orr     x6, x6, x5
+    cbz     x6, 8f
+    /* n / 2 = 7FFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF 5D576E73 57A4501D DFE92F46 681B20A0 */
+    MOV64   x6, 0x7FFFFFFFFFFFFFFF
+    mov     x7, #-1
+    MOV64   x8, 0x5D576E7357A4501D
+    MOV64   x9, 0xDFE92F46681B20A0
+    cmp     x2, x6
     b.hi    1f
     b.lo    9f
-    cmp     x3, x8
+    cmp     x3, x7
     b.hi    1f
     b.lo    9f
-    cmp     x4, x9
+    cmp     x4, x8
     b.hi    1f
     b.lo    9f
-    cmp     x5, x10
+    cmp     x5, x9
     b.ls    9f
-1:  ldp     x7, x8, [x6, #32]               /* n */
-    ldp     x9, x10, [x6, #48]
-    subs    x10, x10, x5
-    sbcs    x9, x9, x4
-    sbcs    x8, x8, x3
-    sbc     x7, x7, x2
-    rev     x7, x7
-    rev     x8, x8
-    rev     x9, x9
-    rev     x10, x10
-    stp     x7, x8, [x0]
-    stp     x9, x10, [x0, #16]
-9:  ret
+1:  /* s = n - s, with n = FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFE BAAEDCE6 AF48A03B BFD25E8C D0364141 */
+    MOV64   x9, 0xBFD25E8CD0364141
+    MOV64   x8, 0xBAAEDCE6AF48A03B
+    mov     x7, #-2
+    mov     x6, #-1
+    subs    x5, x9, x5
+    sbcs    x4, x8, x4
+    sbcs    x3, x7, x3
+    sbcs    x2, x6, x2
+    b.lo    8f
+    orr     x6, x2, x3
+    orr     x6, x6, x4
+    orr     x6, x6, x5
+    cbz     x6, 8f
+    rev     x2, x2
+    rev     x3, x3
+    rev     x4, x4
+    rev     x5, x5
+    stp     x2, x3, [x0]
+    stp     x4, x5, [x0, #16]
+9:  mov     x0, #LIBP2P_OK
+    ret
+8:  mov     x0, #LIBP2P_INVALID_SCALAR
+    ret
 END_FUNCTION libp2p_low_s
-
-    .p2align 3
-/* n / 2, then n, of secp256k1: big-endian limbs, most significant first. */
-410:
-    .quad   0x7FFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x5D576E7357A4501D, 0xDFE92F46681B20A0
-    .quad   0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFE, 0xBAAEDCE6AF48A03B, 0xBFD25E8CD0364141

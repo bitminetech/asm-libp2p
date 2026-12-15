@@ -563,6 +563,8 @@ LOCAL_FUNCTION libp2p_verify_static
     je      8f
     lea     (32 + VS_SIG + 32)(%rsp), %rdi
     call    libp2p_low_s
+    test    %rax, %rax
+    jnz     8f
     lea     (32 + VS_MSG)(%rsp), %rdi
     lea     (32 + VS_HASH)(%rsp), %rsi
     CALL_GLOBAL crypto_sha256
@@ -581,56 +583,63 @@ END_FUNCTION libp2p_verify_static
 
 /* Preserve previously checked calls across the wire section. */
 .p2align 4
-.space 48
+.space 32
 
-/*
- * libp2p_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,
- * replaces it with n - s. A leaf. rax, rcx, rdx, rsi: s as big-endian limbs,
- * most significant first.
- */
+/* libp2p_low_s(s) -> status. Reject invalid scalars before storing. */
 LOCAL_FUNCTION libp2p_low_s
     UNWIND_END_PROLOGUE
     mov     (%rdi), %rax
-    bswap   %rax
     mov     8(%rdi), %rcx
-    bswap   %rcx
     mov     16(%rdi), %rdx
-    bswap   %rdx
     mov     24(%rdi), %rsi
+    bswap   %rax
+    bswap   %rcx
+    bswap   %rdx
     bswap   %rsi
-    lea     410f(%rip), %r8                 /* n / 2 */
-    cmp     (%r8), %rax                     /* s > n / 2, most significant limb first */
+    mov     %rax, %r8
+    or      %rcx, %r8
+    or      %rdx, %r8
+    or      %rsi, %r8
+    jz      8f
+    /* n / 2 = 7FFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF 5D576E73 57A4501D DFE92F46 681B20A0 */
+    movabs  $0x7FFFFFFFFFFFFFFF, %r8
+    cmp     %r8, %rax
     ja      1f
     jb      9f
-    cmp     8(%r8), %rcx
+    cmp     $-1, %rcx
+    jb      9f
+    movabs  $0x5D576E7357A4501D, %r8
+    cmp     %r8, %rdx
     ja      1f
     jb      9f
-    cmp     16(%r8), %rdx
-    ja      1f
-    jb      9f
-    cmp     24(%r8), %rsi
+    movabs  $0xDFE92F46681B20A0, %r8
+    cmp     %r8, %rsi
     jbe     9f
-1:  mov     56(%r8), %r11                   /* n - s */
-    sub     %rsi, %r11
-    mov     48(%r8), %r10
-    sbb     %rdx, %r10
-    mov     40(%r8), %r9
-    sbb     %rcx, %r9
-    mov     32(%r8), %r8
-    sbb     %rax, %r8
-    bswap   %r8
-    bswap   %r9
-    bswap   %r10
+1:  /* s = n - s, with n = FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFE BAAEDCE6 AF48A03B BFD25E8C D0364141 */
+    movabs  $0xBFD25E8CD0364141, %r8
+    movabs  $0xBAAEDCE6AF48A03B, %r9
+    mov     $-2, %r10
+    mov     $-1, %r11
+    sub     %rsi, %r8
+    sbb     %rdx, %r9
+    sbb     %rcx, %r10
+    sbb     %rax, %r11
+    jb      8f
+    mov     %r11, %rax
+    or      %r10, %rax
+    or      %r9, %rax
+    or      %r8, %rax
+    jz      8f
     bswap   %r11
-    mov     %r8, (%rdi)
-    mov     %r9, 8(%rdi)
-    mov     %r10, 16(%rdi)
-    mov     %r11, 24(%rdi)
-9:  ret
+    bswap   %r10
+    bswap   %r9
+    bswap   %r8
+    mov     %r11, (%rdi)
+    mov     %r10, 8(%rdi)
+    mov     %r9, 16(%rdi)
+    mov     %r8, 24(%rdi)
+9:  xor     %eax, %eax
+    ret
+8:  mov     $LIBP2P_INVALID_SCALAR, %eax
+    ret
 END_FUNCTION libp2p_low_s
-
-    .p2align 3
-/* n / 2, then n, of secp256k1: big-endian limbs, most significant first. */
-410:
-    .quad   0x7FFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x5D576E7357A4501D, 0xDFE92F46681B20A0
-    .quad   0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFE, 0xBAAEDCE6AF48A03B, 0xBFD25E8CD0364141

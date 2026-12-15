@@ -17,6 +17,7 @@
 .set LIBP2P_INVALID_EVENT, 3            /* libp2p_step: an event breaks the rules of its kind */
 .set LIBP2P_INVALID_KEY, 4              /* libp2p_init: the private key is not valid for its type */
 .set LIBP2P_PB_SIZE_OVERFLOW, 5         /* protobuf field byte count exceeds a u64 */
+.set LIBP2P_INVALID_SCALAR, 6           /* libp2p_low_s: s is zero or outside the group order */
 .set LIBP2P_OS_ERROR, 8                 /* shell: an OS call failed */
 
 /* ---------------------------------------------------------------- Byte lists */
@@ -46,6 +47,7 @@
 /* L0 libp2p_der_encode: docs/reference/peer-ids.md#function-libp2p_der_encode */
 /* L0 libp2p_der_get: docs/reference/peer-ids.md#function-libp2p_der_get */
 /* L0 libp2p_der_decode: docs/reference/peer-ids.md#function-libp2p_der_decode */
+/* L0 libp2p_low_s: docs/reference/noise.md#function-libp2p_low_s */
 /* L0 libp2p_pend_status: docs/reference/gossipsub.md#function-libp2p_pend_status */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */
