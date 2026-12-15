@@ -403,7 +403,7 @@ libp2p_conn_free(conn)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 32 bytes on x86-64 (return address included), 32 bytes on ARM64, 112 bytes on RISC-V.
 
 ### ABI
 
@@ -504,7 +504,7 @@ libp2p_conn_teardown(conn, reason)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 

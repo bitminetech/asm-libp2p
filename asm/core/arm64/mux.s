@@ -574,6 +574,9 @@ LOCAL_FUNCTION libp2p_chunk_take
     b.ne    1f
     str     x9, [x19, #S_Q_TAIL]
 1:  mov     x0, x21
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
 9:  mov     x0, x23
     LEAVE   160
@@ -967,7 +970,7 @@ LOCAL_FUNCTION libp2p_drain
 END_FUNCTION libp2p_drain
 .endm
 .p2align 4
-.space 96
+.space 80
 
 /*
  * libp2p_drain_conn(conn) -> 1 when it wrote one SEND action, 0 when the

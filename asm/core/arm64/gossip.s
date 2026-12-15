@@ -702,7 +702,7 @@ END_FUNCTION libp2p_mc_find
 
 /* Keep the checked distances to later cache helpers. */
 .p2align 4
-.space 160
+.space 144
 
 /* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
 LOCAL_FUNCTION libp2p_mc_tail
@@ -738,6 +738,9 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     cbz     x19, 9f
     add     x19, x27, x19
     ldr     x0, [x19, #MC_DATA]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     str     xzr, [x19, #MC_USED]
     mov     x0, x27
@@ -884,13 +887,16 @@ END_FUNCTION libp2p_pend
 /* libp2p_pend_free(pending): frees its data block (when it still owns one) and the slot. */
 .macro EMIT_PEND_FREE
 LOCAL_FUNCTION libp2p_pend_free
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     ldr     x0, [x19, #PD_DATA]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     str     xzr, [x19, #PD_DATA]
     str     wzr, [x19, #PD_STATE]
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_pend_free
 .endm
 .p2align 4
@@ -1054,7 +1060,7 @@ END_FUNCTION libp2p_promise_keep
 
 /* Preserve reviewed call targets from GossipInReady. */
 .p2align 4
-.space 144
+.space 128
 
 /** Clear the departed peer's promise records.
  * Arguments: writable aligned state; aligned read-only u64 peer index.
@@ -1208,6 +1214,9 @@ LOCAL_FUNCTION libp2p_gs_push
     mov     x0, #1
     b       9f
 8:  mov     x0, x20
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     mov     x0, #0
 9:  LEAVE   32

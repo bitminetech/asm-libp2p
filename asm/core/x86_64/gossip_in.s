@@ -275,6 +275,9 @@ LOCAL_FUNCTION libp2p_gossip_rx
     mov     %rax, ST_KEPT_RPC(%r15)
     jmp     1b
 5:  mov     X25(%rsp), %rdi
+    mov     %rdi, 192(%rsp)
+    mov     %r15, %rdi
+    lea     192(%rsp), %rsi
     call    libp2p_heap_free
     jmp     1b
 8:  mov     %rbx, %rdi
@@ -527,7 +530,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
 END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
-.space 80
+.space 48
 
 /*
  * libp2p_rpc_msg(peer index, p, n): one published Message. Only data (2) and

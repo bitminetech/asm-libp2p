@@ -302,6 +302,9 @@ LOCAL_FUNCTION libp2p_conn_free
     ENTER   0
     mv      s1, a0
     ld      a0, C_RX(s1)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     sd      zero, C_RX(s1)
     sw      zero, C_PHASE(s1)
@@ -436,6 +439,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     sd      t0, LIBP2P_ACT_TAG(a0)
     sd      s2, LIBP2P_ACT_REASON(a0)
 4:  ld      a0, C_RX(s1)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     sd      zero, C_RX(s1)
     sd      zero, C_RX_LEN(s1)

@@ -630,6 +630,9 @@ LOCAL_FUNCTION libp2p_chunk_take
     bne     t0, t1, 2f
     sd      t0, S_Q_TAIL(s1)
 2:  mv      a0, s3
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
 9:  mv      a0, s5
     LEAVE   160

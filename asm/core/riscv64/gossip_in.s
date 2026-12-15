@@ -268,6 +268,9 @@ LOCAL_FUNCTION libp2p_gossip_rx
     sd      s7, ST_KEPT_RPC(s9)
     j       1b
 5:  mv      a0, s7
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     j       1b
 8:  mv      a0, s1

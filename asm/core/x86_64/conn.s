@@ -291,14 +291,24 @@ END_FUNCTION libp2p_conn_handle
 
 /* libp2p_conn_free(conn): the slot becomes free. */
 LOCAL_FUNCTION libp2p_conn_free
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     C_RX(%rbx), %rdi
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 8(%rsp)
+    mov     C_RX(%rdi), %rax
+    mov     %rax, (%rsp)
+    mov     %r15, %rdi
+    mov     %rsp, %rsi
     call    libp2p_heap_free
-    movq    $0, C_RX(%rbx)
-    movl    $0, C_PHASE(%rbx)
+    mov     8(%rsp), %rdi
+    movq    $0, C_RX(%rdi)
+    movl    $0, C_PHASE(%rdi)
     decq    ST_CONN_LIVE(%r15)
-    LEAVE   0
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_free
 
 /* libp2p_conn_out(conn, source, slice) -> status.
@@ -340,7 +350,7 @@ END_FUNCTION libp2p_conn_out
 
 /* Keep existing checked downstream call displacements. */
 .p2align 4
-.space 32
+.space 16
 
 /*
  * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
@@ -423,6 +433,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     mov     %rcx, LIBP2P_ACT_TAG(%rax)
     mov     %rbp, LIBP2P_ACT_REASON(%rax)
 4:  mov     C_RX(%rbx), %rdi
+    mov     %rdi, 48(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_heap_free
     movq    $0, C_RX(%rbx)
     movq    $0, C_RX_LEN(%rbx)

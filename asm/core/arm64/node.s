@@ -991,12 +991,12 @@ END_FUNCTION libp2p_event
 /* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. */
 .macro EMIT_FREE_KEPT
 LOCAL_FUNCTION libp2p_free_kept
-    stp     x29, x30, [sp, #-32]!
-    UNWIND_SAVE_FPLR_X 32
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
     mov     x29, sp
     UNWIND_SET_FP
     stp     x19, x20, [sp, #16]
-    UNWIND_SAVE_REGP x19, x20, 16, 32
+    UNWIND_SAVE_REGP x19, x20, 16, 48
     UNWIND_END_PROLOGUE
     ldr     x19, [x27, #ST_KEPT_RPC]
     str     xzr, [x27, #ST_KEPT_RPC]
@@ -1005,14 +1005,17 @@ LOCAL_FUNCTION libp2p_free_kept
     add     x9, x27, x9
     ldr     x20, [x9, #HB_NEXT]
     mov     x0, x19
+    str     x0, [sp, #32]
+    mov     x0, x27
+    add     x1, sp, #32
     bl      libp2p_heap_free
     mov     x19, x20
     b       1b
 9:  UNWIND_BEGIN_EPILOGUE
     ldp     x19, x20, [sp, #16]
     UNWIND_RESTORE_REGP x19, x20, 16
-    ldp     x29, x30, [sp], #32
-    UNWIND_RESTORE_FPLR_X 32
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_free_kept

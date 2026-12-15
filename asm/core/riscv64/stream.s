@@ -222,12 +222,21 @@ LOCAL_FUNCTION libp2p_stream_free
     beq     a0, t0, 6f
     add     t0, s9, a0
     ld      s4, (CH_NEXT - HB_HEADER)(t0)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     sd      s4, S_Q_HEAD(s1)
     j       5b
 6:  ld      a0, S_RPC_BUF(s1)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     ld      a0, S_PROPOSALS(s1)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     ld      t0, S_KIND(s1)                  # a gossipsub stream leaves its peer
     li      t1, SK_GOSSIP_IN
@@ -456,6 +465,9 @@ LOCAL_FUNCTION libp2p_stream_open
     li      a0, 0
     j       9f
 8:  mv      a0, s4
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     li      a0, 0
 9:  LEAVE   0
@@ -586,7 +598,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 96
+.space 80
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -706,6 +718,9 @@ LOCAL_FUNCTION libp2p_stream_reset
     addi    t0, a0, -HB_HEADER
     add     t0, s9, t0
     ld      s2, CH_NEXT(t0)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     sd      s2, S_Q_HEAD(s1)
     j       1b

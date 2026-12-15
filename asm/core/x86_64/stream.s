@@ -218,12 +218,21 @@ LOCAL_FUNCTION libp2p_stream_free
     cmp     $NONE, %rdi
     je      6f
     mov     (CH_NEXT - HB_HEADER)(%r15,%rdi), %r13
+    mov     %rdi, 64(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_heap_free
     mov     %r13, S_Q_HEAD(%rbx)
     jmp     5b
 6:  mov     S_RPC_BUF(%rbx), %rdi
+    mov     %rdi, 64(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_heap_free
     mov     S_PROPOSALS(%rbx), %rdi
+    mov     %rdi, 64(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_heap_free
     mov     S_KIND(%rbx), %rax              /* a gossipsub stream leaves its peer */
     cmp     $SK_GOSSIP_IN, %rax
@@ -451,6 +460,9 @@ LOCAL_FUNCTION libp2p_stream_open
     xor     %eax, %eax
     jmp     9f
 8:  mov     %r13, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_heap_free
     xor     %eax, %eax
 9:  LEAVE   0
@@ -576,7 +588,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 144
+.space 80
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -673,7 +685,7 @@ LOCAL_FUNCTION libp2p_on_stream_close
     ret
 END_FUNCTION libp2p_on_stream_close
 .p2align 4
-.space 80
+.space 64
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -724,6 +736,9 @@ LOCAL_FUNCTION libp2p_stream_reset
     cmp     $NONE, %rdi
     je      2f
     mov     (CH_NEXT - HB_HEADER)(%r15,%rdi), %rbp
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_heap_free
     mov     %rbp, S_Q_HEAD(%rbx)
     jmp     1b

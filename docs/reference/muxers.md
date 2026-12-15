@@ -701,7 +701,7 @@ libp2p_chunk_take(stream, dst, max) -> bytes
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
 
 ### ABI
 

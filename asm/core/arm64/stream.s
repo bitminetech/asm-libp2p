@@ -219,12 +219,21 @@ LOCAL_FUNCTION libp2p_stream_free
     b.eq    6f
     add     x9, x27, x0
     ldr     x22, [x9, #(CH_NEXT - HB_HEADER)]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     str     x22, [x19, #S_Q_HEAD]
     b       5b
 6:  ldr     x0, [x19, #S_RPC_BUF]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     ldr     x0, [x19, #S_PROPOSALS]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     ldr     x9, [x19, #S_KIND]              /* a gossipsub stream leaves its peer */
     cmp     x9, #SK_GOSSIP_IN
@@ -410,7 +419,7 @@ END_FUNCTION libp2p_stream_ms_proto
  * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
  */
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -453,9 +462,12 @@ LOCAL_FUNCTION libp2p_stream_open
     mov     x0, #0
     b       9f
 8:  mov     x0, x22
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_open
 
 /*
@@ -586,7 +598,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 96
+.space 48
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -653,7 +665,7 @@ LOCAL_FUNCTION libp2p_stream_data
 END_FUNCTION libp2p_stream_data
 .endm
 .p2align 4
-.space 208
+.space 192
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -698,7 +710,7 @@ END_FUNCTION libp2p_stream_abort
 
 /* libp2p_stream_reset(stream): RST goes out with the next drain, then the slot is free; the queue is dropped. */
 LOCAL_FUNCTION libp2p_stream_reset
-    ENTER   0
+    ENTER   16
     mov     x19, x0
 1:  ldr     x0, [x19, #S_Q_HEAD]
     cmn     x0, #1
@@ -706,6 +718,9 @@ LOCAL_FUNCTION libp2p_stream_reset
     sub     x9, x0, #HB_HEADER
     add     x9, x27, x9
     ldr     x20, [x9, #CH_NEXT]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     str     x20, [x19, #S_Q_HEAD]
     b       1b
@@ -716,7 +731,7 @@ LOCAL_FUNCTION libp2p_stream_reset
     orr     x9, x9, #SF_RST
     and     x9, x9, #~SF_REPORTED
     str     x9, [x19, #S_FLAGS]
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_stream_reset
 
 /*

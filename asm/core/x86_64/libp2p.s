@@ -223,66 +223,63 @@ LOCAL_FUNCTION libp2p_heap_alloc
 9:  ret
 END_FUNCTION libp2p_heap_alloc
 
-/*
- * libp2p_heap_free(offset): returns a block from libp2p_heap_alloc, joining it with
- * its free buddies. Offset 0 does nothing. A leaf.
- * r8 heap base, r9 order, r10 top order, rdx block, rsi lists, rax buddy,
- * r11 the buddy's address.
- */
+/* libp2p_heap_free(state, offset) -> status.
+ * The input word gives the state-relative payload offset. Zero is a no-op.
+ * A free tag packs the order in the low word and 1 in the high word.
+ * Unlink equal-size free buddies before inserting the joined block. */
 LOCAL_FUNCTION libp2p_heap_free
     UNWIND_END_PROLOGUE
-    test    %rdi, %rdi
+    mov     (%rsi), %rdx
+    test    %rdx, %rdx
     jz      9f
-    mov     ST_HEAP_OFF(%r15), %r8
-    mov     %rdi, %rdx
-    sub     %r8, %rdx
+    mov     ST_HEAP_OFF(%rdi), %rsi
+    sub     %rsi, %rdx
     sub     $HB_HEADER, %rdx
-    add     %r15, %r8
-    bsf     ST_HEAP_SIZE(%r15), %r10
-    lea     ST_HEAP_FREE(%r15), %rsi
-    movl    HB_ORDER(%r8,%rdx), %r9d
-    mov     %r9, %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    sub     %rax, ST_HEAP_USED(%r15)
-1:  cmp     %r10, %r9
-    jae     3f
-    mov     %r9, %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    xor     %rdx, %rax                      /* the buddy */
-    lea     (%r8,%rax), %r11
-    cmpl    $0, HB_FREE(%r11)
+    add     %rdi, %rsi
+    mov     HB_ORDER(%rsi,%rdx), %rcx
+    mov     $1, %r10d
+    shl     %cl, %r10
+    sub     %r10, ST_HEAP_USED(%rdi)
+    lea     ST_HEAP_FREE(%rdi,%rcx,8), %r8
+    movabs  $0x100000000, %r9
+    add     %rcx, %r9
+    mov     ST_HEAP_SIZE(%rdi), %rdi
+1:  cmp     %rdi, %r10
     je      3f
-    movl    HB_ORDER(%r11), %ecx
-    cmp     %r9, %rcx
+    mov     %rdx, %r11
+    xor     %r10, %r11
+    mov     HB_ORDER(%rsi,%r11), %rax
+    cmp     %r9, %rax
     jne     3f
-    mov     HB_NEXT(%r11), %rcx             /* take the buddy off its list */
-    mov     HB_PREV(%r11), %rdi
-    cmp     $NONE, %rdi
-    je      11f
-    mov     %rcx, HB_NEXT(%r8,%rdi)
-    jmp     12f
-11: mov     %rcx, (%rsi,%r9,8)
-12: cmp     $NONE, %rcx
-    je      13f
-    mov     %rdi, HB_PREV(%r8,%rcx)
-13: movl    $0, HB_FREE(%r11)
-    cmp     %rdx, %rax
-    cmovb   %rax, %rdx
-    inc     %r9
-    jmp     1b
-3:  lea     (%r8,%rdx), %rdi                /* push the joined block */
-    movl    %r9d, HB_ORDER(%rdi)
-    movl    $1, HB_FREE(%rdi)
-    mov     (%rsi,%r9,8), %rcx
-    mov     %rcx, HB_NEXT(%rdi)
-    movq    $NONE, HB_PREV(%rdi)
+    mov     %r9d, %eax
+    mov     %rax, HB_ORDER(%rsi,%r11)
+    mov     HB_NEXT(%rsi,%r11), %rax
+    mov     HB_PREV(%rsi,%r11), %rcx
     cmp     $NONE, %rcx
+    je      11f
+    mov     %rax, HB_NEXT(%rsi,%rcx)
+    jmp     12f
+11: mov     %rax, (%r8)
+12: cmp     $NONE, %rax
+    je      13f
+    mov     %rcx, HB_PREV(%rsi,%rax)
+13: cmp     %rdx, %r11
+    cmovb   %r11, %rdx
+    add     %r10, %r10
+    add     $1, %r9
+    add     $8, %r8
+    jmp     1b
+3:  mov     (%r8), %rax
+    mov     %r9, HB_ORDER(%rsi,%rdx)
+    mov     %rax, HB_NEXT(%rsi,%rdx)
+    mov     $NONE, %rcx
+    mov     %rcx, HB_PREV(%rsi,%rdx)
+    cmp     %rcx, %rax
     je      4f
-    mov     %rdx, HB_PREV(%r8,%rcx)
-4:  mov     %rdx, (%rsi,%r9,8)
-9:  ret
+    mov     %rdx, HB_PREV(%rsi,%rax)
+4:  mov     %rdx, (%r8)
+9:  mov     $0, %eax
+    ret
 END_FUNCTION libp2p_heap_free
 
 /* ---------------------------------------------------------------- Random bytes */
