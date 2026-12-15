@@ -797,10 +797,10 @@ FUNCTION libp2p_step
     mov     x9, #ACTIONS_RESERVE
     str     x9, [x28, #SC_RESERVE]
     mov     x9, #LIBP2P_BL_FIXED
-    str     x9, [x21, #LIBP2P_BL_OFFSET]
-    str     xzr, [x21, #LIBP2P_BL_COUNT]
+    stp     x9, xzr, [x21, #LIBP2P_BL_OFFSET]
     add     x0, x19, #LIBP2P_TICK_ENTROPY
     bl      libp2p_reseed
+    mov     x0, x27
     bl      libp2p_free_kept
     ldr     x9, [x27, #ST_QUIC_OFF]         /* QUIC: the tick of asm-quic, then the actions it gave */
     cbz     x9, 21f
@@ -988,34 +988,30 @@ LOCAL_FUNCTION libp2p_event
 99: LEAVE   0
 END_FUNCTION libp2p_event
 
-/* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. */
+/* libp2p_free_kept(state) -> status. Detach the head before releasing
+ * its storage. Each next offset lives in the allocation header. */
 .macro EMIT_FREE_KEPT
 LOCAL_FUNCTION libp2p_free_kept
-    stp     x29, x30, [sp, #-48]!
-    UNWIND_SAVE_FPLR_X 48
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
     mov     x29, sp
     UNWIND_SET_FP
-    stp     x19, x20, [sp, #16]
-    UNWIND_SAVE_REGP x19, x20, 16, 48
     UNWIND_END_PROLOGUE
-    ldr     x19, [x27, #ST_KEPT_RPC]
-    str     xzr, [x27, #ST_KEPT_RPC]
-1:  cbz     x19, 9f
-    sub     x9, x19, #HB_HEADER
-    add     x9, x27, x9
-    ldr     x20, [x9, #HB_NEXT]
-    mov     x0, x19
-    str     x0, [sp, #32]
-    mov     x0, x27
-    add     x1, sp, #32
+    str     x0, [sp, #16]
+1:  ldr     x9, [x0, #ST_KEPT_RPC]
+    cbz     x9, 9f
+    add     x10, x0, x9
+    ldur    x11, [x10, #(HB_NEXT - HB_HEADER)]
+    str     x11, [x0, #ST_KEPT_RPC]
+    str     x9, [sp, #24]
+    add     x1, sp, #24
     bl      libp2p_heap_free
-    mov     x19, x20
+    ldr     x0, [sp, #16]
     b       1b
-9:  UNWIND_BEGIN_EPILOGUE
-    ldp     x19, x20, [sp, #16]
-    UNWIND_RESTORE_REGP x19, x20, 16
-    ldp     x29, x30, [sp], #48
-    UNWIND_RESTORE_FPLR_X 48
+9:  mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_free_kept

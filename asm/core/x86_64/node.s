@@ -801,10 +801,13 @@ FUNCTION libp2p_step
     mov     %rax, SC_WAKE(%r14)
     mov     %r12, SC_ACTIONS(%r14)
     movq    $ACTIONS_RESERVE, SC_RESERVE(%r14)
-    movq    $LIBP2P_BL_FIXED, LIBP2P_BL_OFFSET(%r12)
-    movq    $0, LIBP2P_BL_COUNT(%r12)
+    xor     %rax, %rax
+    mov     %rax, LIBP2P_BL_COUNT(%r12)
+    mov     $LIBP2P_BL_FIXED, %al
+    mov     %rax, LIBP2P_BL_OFFSET(%r12)
     lea     LIBP2P_TICK_ENTROPY(%rbx), %rdi
     call    libp2p_reseed
+    mov     %r15, %rdi
     call    libp2p_free_kept
     cmpq    $0, ST_QUIC_OFF(%r15)           /* QUIC: the tick of asm-quic, then the actions it gave */
     je      21f
@@ -972,23 +975,31 @@ LOCAL_FUNCTION libp2p_event
 99: UNFRAME
 END_FUNCTION libp2p_event
 
-/* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. rbx block, rbp next. */
+/* libp2p_free_kept(state) -> status. Detach the head before releasing
+ * its storage. Each next offset lives in the allocation header. */
+.set FREE_KEPT_FRAME, 24
 .macro EMIT_FREE_KEPT
 LOCAL_FUNCTION libp2p_free_kept
-    ENTER   0
-    mov     ST_KEPT_RPC(%r15), %rbx
-    movq    $(0), ST_KEPT_RPC(%r15)
-1:  test    %rbx, %rbx
+    sub     $FREE_KEPT_FRAME, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 8(%rsp)
+1:  mov     ST_KEPT_RPC(%rdi), %rdx
+    test    %rdx, %rdx
     jz      9f
-    mov     (HB_NEXT - HB_HEADER)(%r15,%rbx), %rbp
-    mov     %rbx, %rdi
-    mov     %rdi, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    mov     (HB_NEXT - HB_HEADER)(%rdi,%rdx), %rax
+    mov     %rax, ST_KEPT_RPC(%rdi)
+    mov     %rdx, (%rsp)
+    mov     %rsp, %rsi
     call    libp2p_heap_free
-    mov     %rbp, %rbx
+    mov     8(%rsp), %rdi
     jmp     1b
-9:  LEAVE   0
+9:  mov     $LIBP2P_OK, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $FREE_KEPT_FRAME, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_free_kept
 .endm
 .p2align 4

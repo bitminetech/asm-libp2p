@@ -490,26 +490,58 @@ Frees the RPC blocks that the PARTIAL actions of the last step referred to.
 ### Signature
 
 ```
-libp2p_free_kept()
+libp2p_free_kept(state) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | [State](#type-state) including the allocator and retained RPC list |
+
+### Returns
+
+- Returns zero when the retained list is empty.
+
+### Caller must
+
+- Pass the exclusively owned, eight-byte-aligned state with a valid heap and independent accessible extent. Keep it apart from code and stack. Finish all uses of the previous step's PARTIAL buffers before this call.
+- Supply a finite list of distinct live allocations. The u64 at byte 1984 holds the first state-relative payload offset. Each header's `HB_NEXT` word eight bytes before the payload holds the next offset. Zero ends the list.
+- Maintain the [heap release](#function-libp2p_heap_free) invariants at each position of this list in release order. The heap begins at or after byte 1992. Each retained block occupies at least 64 bytes.
 
 ### Function does
 
-- Frees each heap block on the kept list (linked by `HB_NEXT`), and empties the list.
+- Reads the next link and installs it as the head before returning that allocation to the heap. Repeats until the head is zero. An empty list leaves state unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Releases the same allocation twice, reads a link after releasing its block, accesses an RPC payload as message data, calls the OS or retains a pointer into the caller's stack.
+
+### Effects
+
+- Ends ownership of the retained blocks. The allocator can reuse their storage. Stale payload bytes can remain in private state.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 48 bytes on ARM64, 32 bytes on RISC-V.
+- For N retained blocks, the instruction bound including all allocator calls is 8 + 940N on x86-64 and ARM64 and 9 + 940N on RISC-V. At most 2^34 blocks fit. Stack use is at most 40 bytes on x86-64 including both return addresses and 32 bytes on ARM64 and RISC-V.
+- Buffer and stack addresses, links and allocator metadata are public. The [model](../models/free-kept.md) records the timing and memory assumptions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_free_kept`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
+- Pass the state pointer as the sole argument and return a u64 status under the section 6 core ABI.
+
+### Reference
+
+- The [list release reference](../../lean/Reference/FreeKept.lean) implements the [pinned requirement](https://github.com/bitminetech/asm-libp2p/blob/854d4d2e4e821db52e7841940aaa0965dd4ecbb4/docs/reference/node.md#function-libp2p_free_kept) using the [heap allocator reference](../../lean/Reference/HeapFree.lean).
+
+### Proofs
+
+- [Libp2p.FreeKept.X86_64.equal](../../lean/Requirements/FreeKeptX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.FreeKept.ARM64.equal](../../lean/Requirements/FreeKeptARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.FreeKept.RISCV64.equal](../../lean/Requirements/FreeKeptRISCV64Equal.lean) covers Linux.
+- The [linked checker](../../verification/free-kept/check-linked.py) checks the call from step and the complete list release and heap release images.
 
 ## Function `libp2p_timers`
 
