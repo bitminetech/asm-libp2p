@@ -511,45 +511,69 @@ The caller derives the readable extent independently of the field values. The re
 
 ## Function `libp2p_idx_find`
 
-Finds a message ID in a hash index of the seen cache or message cache.
+Finds a message ID in the seen-cache or message-cache hash index.
 
 ### Signature
 
 ```
-libp2p_idx_find(index, slots, entries, stride, id, n) -> entry
+libp2p_idx_find(state, request, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `index` | input | `slots` u32 |
-| `slots` | input | u64 |
-| `entries` | input | the entry table |
-| `stride` | input | u64: bytes of an entry |
-| `id` | input | n bytes |
-| `n` | input | u64 |
+| `state` | input | State buffer containing the entry table and index |
+| `request` | input | 80 bytes with six little-endian u64 words and a 32-byte ID buffer |
+| `result` | output | One little-endian u64 |
+
+The request words give the index offset, slot count, entry table offset, entry stride, home slot and ID length, in that order. Offsets are relative to the start of state.
+
+### Returns
+
+- Returns status 0 and writes the matching zero-based entry number or the all-ones u64 on a miss.
+
+### Caller must
+
+- Supply stable readable inputs and an exclusive writable result separate from both inputs, code and return storage. Align all buffers, offsets and the stride to eight bytes. Provide mapped ranges without address wraparound.
+- Supply 1 through 33,554,432 slots, an in-bounds array of little-endian u32 cells and an in-bounds table with capacity equal to half the slot count rounded down. Use a stride of at least 40 bytes. Each occupied cell holds a valid entry number plus one. Zero marks a vacant cell. Provide at least one vacancy.
+- Supply lengths from 0 through 32. An entry holds the little-endian u64 ID length at offset 0 and 32 bytes of ID storage at offset 8. Set the home slot to the [FNV-1a hash](../../lean/Reference/Hash.lean) of the indicated request bytes modulo the slot count.
+- Treat the layout, probed indices, ID lengths and compared bytes as public. Control disclosure of the result and invocation time.
 
 ### Function does
 
-- Probes from the hash of the ID modulo `slots`, one slot at a time, until an empty slot.
-- A slot holds an entry index + 1, or 0; an entry holds the ID length at 0 and the ID at 8.
-- Gives the entry index, or `NONE`.
+- Starts at the home slot and probes consecutive cells, wrapping to slot zero. Stops at the first vacancy or the first entry whose length and ID bytes match the request exactly.
 
 ### Function never
 
-- Makes an OS call.
+- Changes state or the request, reads past the ID length, calls another function or makes an OS call.
+
+### Effects
+
+- Writes only the eight-byte result. The caller converts the index to an entry pointer or the sentinel to a null pointer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 342 instructions per occupied cell plus 20 instructions. Uses eight bytes of stack for the return address on x86-64 and no stack on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_idx_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the index or NONE, not a status.
-- Argument order: `index`, `slots`, `entries`, `stride`, `id`, `n`.
+- Local L0 symbol `libp2p_idx_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/IdxFind.lean) uses EthLib byte slices, the internal hash reference and the [pinned index lookup requirements](https://github.com/bitminetech/asm-libp2p/blob/754470340dd0b8909363665e27a853f3e879b6d8/docs/reference/gossipsub.md#function-libp2p_idx_find). The caller stages the ID and computes its home slot before calling the leaf.
+
+### Proofs
+
+- `equal` covers first-match and miss results, ABI, memory safety, termination, concurrency, trace, disclosure, timing and effects under the [model assumptions](../models/idx-find.md).
+- The [reference vectors](../../verification/idx-find/ReferenceVectors.lean) and [direct vectors](../../verification/idx-find/vectors.c) cover 8,448 cases including empty tables, collisions, wraparound, duplicate matches and every ID length.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.IdxFind.ARM64.equal`](../../lean/Proofs/IdxFindARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/IdxFindARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.IdxFind.X86_64.equal`](../../lean/Proofs/IdxFindX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/IdxFindX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.IdxFind.RISCV64.equal`](../../lean/Proofs/IdxFindRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/IdxFindRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_idx_add`
 
@@ -722,6 +746,7 @@ libp2p_seen_find(id, n) -> seen
 
 ### Function does
 
+- Stages up to 32 ID bytes, computes the home slot and passes the metadata, home and ID to [index lookup](#function-libp2p_idx_find). Returns zero for a longer ID.
 - Gives the [`SeenEntry`](#type-seenentry), or 0.
 
 ### Function never
@@ -730,7 +755,7 @@ libp2p_seen_find(id, n) -> seen
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 
@@ -987,6 +1012,7 @@ libp2p_mc_find(id, n) -> entry
 
 ### Function does
 
+- Stages up to 32 ID bytes, computes the home slot and passes the metadata, home and ID to [index lookup](#function-libp2p_idx_find). Returns zero for a longer ID.
 - Gives the [`CacheEntry`](#type-cacheentry), or 0.
 
 ### Function never
@@ -995,7 +1021,7 @@ libp2p_mc_find(id, n) -> entry
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 

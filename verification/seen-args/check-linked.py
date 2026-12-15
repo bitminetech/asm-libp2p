@@ -30,8 +30,7 @@ X86 = (
 FIND = "libp2p_seen_find"
 DROP = "libp2p_seen_drop_tail"
 
-# Both callers allocate four disjoint word slots. The linked ranges include
-# rebasing the two returned offsets and restoring the original index arguments.
+# Tail deletion rebases the two offsets. Lookup consumes them from its request.
 FRAMES = {
     "x86_64": {
         "prologue": "53 55 4154 4155 4156 4157 4883ec48",
@@ -39,8 +38,7 @@ FRAMES = {
         "slots": (32, 40, 48, 56),
         "setup": "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
         "loads": "488b7c2420 488b742428 488b542430 488b4c2438 4c01ff 4c01fa",
-        "sites": {FIND: (43, "4989d8 4989e9 4989d4", "libp2p_idx_find"),
-                  DROP: (77, "4989e8", "libp2p_idx_del")},
+        "sites": {DROP: (77, "4989e8", "libp2p_idx_del")},
     },
     "arm64": {
         "prologue": "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
@@ -48,8 +46,7 @@ FRAMES = {
         "slots": (96, 104, 112, 120),
         "setup": "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
         "loads": "a94607e0 a9470fe2 8b000360 8b020362",
-        "sites": {FIND: (56, "aa1303e4 aa1403e5 aa0203f5", "libp2p_idx_find"),
-                  DROP: (80, "aa1403e4", "libp2p_idx_del")},
+        "sites": {DROP: (80, "aa1403e4", "libp2p_idx_del")},
     },
     "riscv64": {
         "prologue": "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
@@ -57,8 +54,7 @@ FRAMES = {
         "slots": (112, 120, 128, 136),
         "setup": "8566 188c 18b0 0114 0138",
         "loads": "7546 75e6 660a 66aa 9566 9666",
-        "sites": {FIND: (42, "8726 87ca 89b2", "libp2p_idx_find"),
-                  DROP: (62, "874a", "libp2p_idx_del")},
+        "sites": {DROP: (62, "874a", "libp2p_idx_del")},
     },
 }
 
@@ -84,9 +80,18 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         address = linked_address(runner, target, 4, nm, following)
         expected[base + offset] = (caller, offset, (layout["loads"] + " " + extra).split(), following, address)
     setup = layout["setup"].split()
+    lookup = runpy.run_path(str(ROOT / "verification/idx-find/check-linked.py"))["lookup_calls"]
+    metadata, _, _ = lookup(runner, target, isa, nm, listing, positions, "libp2p_seen_find")
+    found = linked_address(runner, target, 1, nm, metadata["caller"]) + metadata["offset"]
     calls = []
     for i, (address, _, operation) in enumerate(listing):
         if call_target(operation) != leaf:
+            continue
+        if address == found:
+            if metadata["target"] != LEAF or call_target(operation) != leaf:
+                raise ValueError(f"{runner}: invalid lookup metadata edge")
+            calls.append(dict(metadata, consumer="libp2p_idx_find"))
+            found = None
             continue
         site = expected.pop(address, None)
         if site is None:
@@ -100,7 +105,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
             raise ValueError(f"{runner}: {caller} does not forward the metadata to {consumer}")
         calls.append({"caller": caller, "offset": offset, "frame": frame, "slots": slots,
                       "setup": before, "result": after, "consumer": consumer})
-    if expected:
+    if expected or found is not None:
         raise ValueError(f"{runner}: missing metadata call edges {sorted(expected)}")
     return calls
 
