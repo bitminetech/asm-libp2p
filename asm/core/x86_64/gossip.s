@@ -831,39 +831,65 @@ LOCAL_FUNCTION libp2p_mc_tail
     ret
 END_FUNCTION libp2p_mc_tail
 
-/* libp2p_mc_drop_tail(): the oldest message cache entry leaves, with its data. rbx entry, rbp index. */
+/* libp2p_mc_drop_tail(state, request) -> status. The request holds the
+ * payload offset, deletion triple (slots, victim, stride), and row offset. */
 LOCAL_FUNCTION libp2p_mc_drop_tail
-    ENTER   32
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_mc_tail
-    mov     32(%rsp), %rbx
-    test    %rbx, %rbx
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     ST_MC_USED(%rdi), %rax
+    test    %rax, %rax
     jz      9f
-    add     %r15, %rbx
-    mov     40(%rsp), %rbp
-    mov     MC_DATA(%rbx), %rdi
-    mov     %rdi, 64(%rsp)
-    mov     %r15, %rdi
-    lea     64(%rsp), %rsi
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
     call    libp2p_heap_free
-    movq    $0, MC_USED(%rbx)
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+    mov     32(%rsi), %rdx
+    movq    $0, MC_USED(%rdi,%rdx)
+    mov     ST_MC_USED(%rdi), %rax
+    dec     %rax
+    mov     %rax, ST_MC_USED(%rdi)
+    mov     ST_MC_OFF(%rdi), %rdx
+    add     %rdi, %rdx
+    add     ST_MC_INDEX_OFF(%rdi), %rdi
+    add     $8, %rsi
+    call    libp2p_idx_del
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_mc_drop_tail
+
+/* The tail pair occupies words one and two until the caller packs the
+ * deletion triple. Preserve its row offset in the last request word. */
+.macro PACK_MC_DROP
+    mov     MC_DATA(%rax), %rcx
+    mov     %rcx, 32(%rsp)
+    mov     40(%rsp), %rcx
+    mov     %rcx, 64(%rsp)
+    mov     ST_MC_COUNT(%r15), %rcx
+    add     %rcx, %rcx
+    mov     %rcx, 40(%rsp)
+    mov     ST_MC_STRIDE(%r15), %rcx
+    mov     %rcx, 56(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    lea     56(%rsp), %r8
-    call    libp2p_mc_args
-    mov     32(%rsp), %rdi
+    call    libp2p_mc_drop_tail
+.endm
+
+.macro DROP_MC_TAIL
+    mov     %r15, %rdi
     lea     40(%rsp), %rsi
-    mov     48(%rsp), %rdx
-    mov     %rbp, 48(%rsp)
-    add     %r15, %rdi
-    add     %r15, %rdx
-    call    libp2p_idx_del
-    decq    ST_MC_USED(%r15)
-9:  LEAVE   32
-END_FUNCTION libp2p_mc_drop_tail
+    call    libp2p_mc_tail
+    mov     40(%rsp), %rax
+    test    %rax, %rax
+    jz      91f
+    add     %r15, %rax
+    PACK_MC_DROP
+91:
+.endm
 
 /*
  * libp2p_mc_put(id, n, topic, data, length): a message in the current window of
@@ -881,7 +907,7 @@ LOCAL_FUNCTION libp2p_mc_put
     mov     ST_MC_USED(%r15), %rax
     cmp     ST_MC_COUNT(%r15), %rax
     jb      1f
-    call    libp2p_mc_drop_tail
+    DROP_MC_TAIL
 1:  mov     ST_MC_HEAD(%r15), %rax
     mov     %rax, X24(%rsp)
     mov     %r15, %rdi
@@ -913,13 +939,13 @@ LOCAL_FUNCTION libp2p_mc_put
     mov     %rcx, MC_DATA_LEN(%rax)
     mov     ST_HEARTBEATS(%r15), %rcx
     mov     %rcx, MC_WINDOW(%rax)
-    movq    $1, MC_USED(%rax)
+    movq    $(1), MC_USED(%rax)
     HASH_ENTRY %rax, MC_ID_LEN, MC_ID, 40
     mov     %rax, %rcx
     mov     ST_MC_INDEX_OFF(%r15), %rdi
     add     %r15, %rdi
     mov     ST_MC_COUNT(%r15), %rsi
-    shl     $1, %rsi
+    shl     $(1), %rsi
     mov     %rsi, 40(%rsp)
     mov     %rcx, 48(%rsp)
     mov     X24(%rsp), %rdx
@@ -936,15 +962,20 @@ LOCAL_FUNCTION libp2p_mc_put
     LEAVE   192
 END_FUNCTION libp2p_mc_put
 
+/* Preserve previously checked relative branches across the cache group. */
+.p2align 4
+.space 64
+
+.macro EMIT_MC_SHIFT
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. rbx heartbeats, rbp mcache_len. */
 LOCAL_FUNCTION libp2p_mc_shift
-    ENTER   16
+    ENTER   48
     mov     ST_HEARTBEATS(%r15), %rbx
     CFG     %rbp, LIBP2P_CFG_MCACHE_LEN
 1:  mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rsi
     call    libp2p_mc_tail
-    mov     32(%rsp), %rax
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      9f
     add     %r15, %rax
@@ -952,10 +983,11 @@ LOCAL_FUNCTION libp2p_mc_shift
     add     %rbp, %rcx
     cmp     %rbx, %rcx
     ja      9f
-    call    libp2p_mc_drop_tail
+    PACK_MC_DROP
     jmp     1b
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION libp2p_mc_shift
+.endm
 
 /*
  * libp2p_mc_sent(entry, query, allowed) -> status.

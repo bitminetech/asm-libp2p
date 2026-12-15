@@ -138,3 +138,4 @@ topic-get TopicGet verification/topic-get/check-linked.py vectors-runner verific
 on-topic-params OnTopicParams verification/on-topic-params/check-linked.py vectors-runner verification/on-topic-params/vectors.sh verification/on-topic-params/vectors.c
 idx-del IdxDel verification/idx-del/check-linked.py vectors-runner verification/idx-del/vectors.sh verification/idx-del/vectors.c
 seen-drop-tail SeenDropTail verification/seen-drop-tail/check-linked.py vectors-runner verification/seen-drop-tail/vectors.sh verification/seen-drop-tail/vectors.c
+mc-drop-tail McDropTail verification/mc-drop-tail/check-linked.py vectors-runner verification/mc-drop-tail/vectors.sh verification/mc-drop-tail/vectors.c

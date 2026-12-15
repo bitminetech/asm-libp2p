@@ -41,39 +41,39 @@ X86 = (
 # prologue, pointer setup, immediate result use, and the next consumer.
 CALLERS = {
     "x86_64": {
-        "libp2p_mc_drop_tail": (72, 32, 22,
-            "53 55 4154 4155 4156 4157 4883ec48",
-            "4c89ff 488d742420",
-            "488b5c2420 4885db 7468 4c01fb 488b6c2428 488b7b30 48897c2440 4c89ff 488d742440",
-            "libp2p_heap_free"),
-        "libp2p_mc_shift": (56, 32, 36,
-            "53 55 4154 4155 4156 4157 4883ec38 498b9f20060000 498baf28030000",
-            "4c89ff 488d742420",
-            "488b442420 4885c0 7416 4c01f8 488b4840 4801e9 4839d9 7707",
+        "libp2p_mc_put": (232, 40, 57,
+            "53 55 4154 4155 4156 4157 4881ece8000000 4889fb 4889f5 4989d4 4989cd 4c890424 498b8710060000 493b8778050000 7255",
+            "4c89ff 488d742428",
+            "488b442428 4885c0 743e 4c01f8 488b4830 48894c2420 488b4c2428 48894c2440 498b8f78050000 4801c9 48894c2428 498b8f88050000 48894c2438 4c89ff 488d742420",
+            "libp2p_mc_drop_tail"),
+        "libp2p_mc_shift": (88, 40, 36,
+            "53 55 4154 4155 4156 4157 4883ec58 498b9f20060000 498baf28030000",
+            "4c89ff 488d742428",
+            "488b442428 4885c0 744c 4c01f8 488b4840 4801e9 4839d9 773d 488b4830 48894c2420 488b4c2428 48894c2440 498b8f78050000 4801c9 48894c2428 498b8f88050000 48894c2438 4c89ff 488d742420",
             "libp2p_mc_drop_tail"),
     },
     "arm64": {
-        "libp2p_mc_drop_tail": (128, 96, 36,
-            "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "aa1b03e0 910183e1",
-            "a94653f3 b4000313 8b130373 f9401a60 f90033e0 aa1b03e0 910183e1",
-            "libp2p_heap_free"),
-        "libp2p_mc_shift": (112, 96, 44,
-            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9431373 f9419774",
-            "aa1b03e0 910183e1",
-            "f94033e0 b4000100 8b000360 f9402009 8b140129 eb13013f 54000068",
+        "libp2p_mc_put": (288, 104, 72,
+            "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 aa0103f4 aa0203f5 aa0303f6 aa0403f7 f9430b69 f942bf6a eb0a013f 54000263",
+            "aa1b03e0 9101a3e1",
+            "f94037e0 b40001c0 8b000360 f9401809 f90033e9 f94037e9 f90043e9 f942bf69 d37ff929 f90037e9 f942c769 f9003fe9 aa1b03e0 910183e1",
+            "libp2p_mc_drop_tail"),
+        "libp2p_mc_shift": (144, 104, 44,
+            "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9431373 f9419774",
+            "aa1b03e0 9101a3e1",
+            "f94037e0 b4000260 8b000360 f9402009 8b140129 eb13013f 540001c8 f9401809 f90033e9 f94037e9 f90043e9 f942bf69 d37ff929 f90037e9 f942c769 f9003fe9 aa1b03e0 910183e1",
             "libp2p_mc_drop_tail"),
     },
     "riscv64": {
-        "libp2p_mc_drop_tail": (144, 112, 32,
-            "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "8566 188c",
-            "74c6 cc9d 94e6 7966 7888 f4aa 8566 10ac",
-            "libp2p_heap_free"),
-        "libp2p_mc_shift": (128, 112, 40,
-            "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 620cb483 328cb903",
-            "8566 188c",
-            "7546 c911 9566 04053283 92ca 0054e563",
+        "libp2p_mc_put": (304, 120, 54,
+            "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 892e 89b2 8a36 8aba 610cb283 578cb303 0262e963",
+            "8566 18ac",
+            "7566 c115 9566 03053283 f896 72e6 e916 578cb283 0286 fc96 588cb283 e516 8566 188c",
+            "libp2p_mc_drop_tail"),
+        "libp2p_mc_shift": (160, 120, 40,
+            "7135 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 620cb483 328cb903",
+            "8566 18ac",
+            "7566 c905 9566 04053283 92ca 0254e363 03053283 f896 72e6 e916 578cb283 0286 fc96 588cb283 e516 8566 188c",
             "libp2p_mc_drop_tail"),
     },
 }
@@ -159,6 +159,8 @@ def verify_vector_callers(runner, system, isa, nm, objdump):
             caller = "_" + caller
         entry = vector_address(runner, system, nm, caller)
         names = ["libp2p_mc_" + suffix]
+        if suffix == "drop_tail":
+            names = ["libp2p_mc_tail", "libp2p_mc_drop_tail"]
         if suffix == "find":
             # FIND_CACHE prepares an aligned request, hashes its staged key and
             # converts the offset returned by the lookup into a test pointer.

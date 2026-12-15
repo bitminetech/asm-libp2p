@@ -37,10 +37,10 @@ FUNCTION test_mc_find
     LEAVE   96
 END_FUNCTION test_mc_find
 FUNCTION test_mc_drop_tail
-    ENTER   0
+    ENTER   48
     mov     x27, x0
-    bl      libp2p_mc_drop_tail
-    LEAVE   0
+    DROP_MC_TAIL
+    LEAVE   48
 END_FUNCTION test_mc_drop_tail
 FUNCTION test_mc_put
     ENTER   0
@@ -74,10 +74,10 @@ FUNCTION test_mc_find
     LEAVE   96
 END_FUNCTION test_mc_find
 FUNCTION test_mc_drop_tail
-    ENTER   0
+    ENTER   48
     mov     %rdi, %r15
-    call    libp2p_mc_drop_tail
-    LEAVE   0
+    DROP_MC_TAIL
+    LEAVE   48
 END_FUNCTION test_mc_drop_tail
 FUNCTION test_mc_put
     ENTER   0
@@ -111,10 +111,10 @@ FUNCTION test_mc_find
     LEAVE   96
 END_FUNCTION test_mc_find
 FUNCTION test_mc_drop_tail
-    ENTER   0
+    ENTER   48
     mv      s9, a0
-    call    libp2p_mc_drop_tail
-    LEAVE   0
+    DROP_MC_TAIL
+    LEAVE   48
 END_FUNCTION test_mc_drop_tail
 FUNCTION test_mc_put
     ENTER   0

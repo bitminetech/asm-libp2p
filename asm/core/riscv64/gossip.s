@@ -866,40 +866,74 @@ LOCAL_FUNCTION libp2p_mc_tail
     ret
 END_FUNCTION libp2p_mc_tail
 
-/* libp2p_mc_drop_tail(): the oldest message cache entry leaves, with its data. */
+/* libp2p_mc_drop_tail(state, request) -> status. The request holds the
+ * payload offset, deletion triple (slots, victim, stride), and row offset. */
 LOCAL_FUNCTION libp2p_mc_drop_tail
-    ENTER   32
-    mv      a0, s9
-    addi    a1, sp, 112
-    call    libp2p_mc_tail
-    ld      s1, 112(sp)
-    beqz    s1, 9f
-    add     s1, s9, s1
-    ld      s2, 120(sp)
-    ld      a0, MC_DATA(s1)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    ld      t0, ST_MC_USED(a0)
+    bnez    t0, 1f
+    li      a0, 0
+    j       9f
+1:  sd      a0, 0(sp)
+    sd      a1, 8(sp)
     call    libp2p_heap_free
-    sd      zero, MC_USED(s1)
+    ld      a0, 0(sp)
+    ld      a1, 8(sp)
+    ld      t0, 32(a1)
+    add     t0, a0, t0
+    sd      zero, MC_USED(t0)
+    ld      t0, ST_MC_USED(a0)
+    addi    t0, t0, -1
+    sd      t0, ST_MC_USED(a0)
+    ld      a2, ST_MC_OFF(a0)
+    add     a2, a0, a2
+    ld      t0, ST_MC_INDEX_OFF(a0)
+    add     a0, a0, t0
+    addi    a1, a1, 8
+    call    libp2p_idx_del
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
+END_FUNCTION libp2p_mc_drop_tail
+
+/* The tail pair occupies words one and two until the caller packs the
+ * deletion triple. Preserve its row offset in the last request word. */
+.macro PACK_MC_DROP
+    ld      t0, MC_DATA(a0)
+    sd      t0, 112(sp)
+    ld      t0, 120(sp)
+    sd      t0, 144(sp)
+    ld      t0, ST_MC_COUNT(s9)
+    slli    t0, t0, 1
+    sd      t0, 120(sp)
+    ld      t0, ST_MC_STRIDE(s9)
+    sd      t0, 136(sp)
     mv      a0, s9
     addi    a1, sp, 112
-    addi    a2, sp, 120
-    addi    a3, sp, 128
-    addi    a4, sp, 136
-    call    libp2p_mc_args
-    ld      a0, 112(sp)
+    call    libp2p_mc_drop_tail
+.endm
+
+.macro DROP_MC_TAIL
+    mv      a0, s9
     addi    a1, sp, 120
-    ld      a2, 128(sp)
-    sd      s2, 128(sp)
+    call    libp2p_mc_tail
+    ld      a0, 120(sp)
+    beqz    a0, 91f
     add     a0, s9, a0
-    add     a2, s9, a2
-    call    libp2p_idx_del
-    ld      t0, ST_MC_USED(s9)
-    addi    t0, t0, -1
-    sd      t0, ST_MC_USED(s9)
-9:  LEAVE   32
-END_FUNCTION libp2p_mc_drop_tail
+    PACK_MC_DROP
+91:
+.endm
 
 /*
  * libp2p_mc_put(id, n, topic, data, length): a message in the current window of
@@ -916,7 +950,7 @@ LOCAL_FUNCTION libp2p_mc_put
     ld      t0, ST_MC_USED(s9)
     ld      t1, ST_MC_COUNT(s9)
     bltu    t0, t1, 1f
-    call    libp2p_mc_drop_tail
+    DROP_MC_TAIL
 1:  ld      s6, ST_MC_HEAD(s9)
     mv      a0, s9
     addi    a1, sp, 272
@@ -967,24 +1001,30 @@ LOCAL_FUNCTION libp2p_mc_put
     LEAVE   192
 END_FUNCTION libp2p_mc_put
 
+/* Preserve previously checked relative branches across the cache group. */
+.p2align 4
+.space 96
+
+.macro EMIT_MC_SHIFT
 /* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. */
 LOCAL_FUNCTION libp2p_mc_shift
-    ENTER   16
+    ENTER   48
     ld      s1, ST_HEARTBEATS(s9)
     CFG     s2, LIBP2P_CFG_MCACHE_LEN
 1:  mv      a0, s9
-    addi    a1, sp, 112
+    addi    a1, sp, 120
     call    libp2p_mc_tail
-    ld      a0, 112(sp)
+    ld      a0, 120(sp)
     beqz    a0, 9f
     add     a0, s9, a0
     ld      t0, MC_WINDOW(a0)
     add     t0, t0, s2
     bltu    s1, t0, 9f
-    call    libp2p_mc_drop_tail
+    PACK_MC_DROP
     j       1b
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION libp2p_mc_shift
+.endm
 
 /*
  * libp2p_mc_sent(entry, query, allowed) -> status.
