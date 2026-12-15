@@ -98,6 +98,10 @@ def run(args):
     found = set()
     inputs = set()
     for index, (pc, raw, op) in enumerate(listing):
+        # LUI embeds a 20-bit constant. It can numerically overlap the leaf
+        # after linking, so confirm the non-branch opcode before skipping it.
+        if isa == "riscv64" and op.startswith("lui ") and len(raw) == 8 and int(raw, 16) & 0x7F == 0x37:
+            continue
         edge = qevent["LOCAL"].match(op)
         if edge is None or not leaf <= int(edge[2], 16) < leaf + len(image) or leaf <= pc < leaf + len(image):
             continue
