@@ -652,6 +652,12 @@ REGISTRATIONS = (
          "verification/promise-keep/vectors.sh", "verification/promise-keep/vectors.c"), (),
     ),
     (
+        "AllocSlot", "34fc8fe78973d6d700c22df0390c0bf83faae6db", "6b3750db6234022418a27da2e121edd357635ae4", None,
+        ("verification/alloc-slot/ExportImage.lean", "verification/alloc-slot/ReferenceVectors.lean",
+         "verification/alloc-slot/check.py", "verification/alloc-slot/check-linked.py",
+         "verification/alloc-slot/vectors.sh", "verification/alloc-slot/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1009,6 +1015,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "PendStatus": "verification/pend-status/check-linked.py",
     }
+    has_alloc_slot = (repo / "lean/Reference/AllocSlot.lean").is_file()
+    alloc_slot_tools = "6b3750db6234022418a27da2e121edd357635ae4"
+    alloc_slot_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerConns": "tests/verify/peer_conns_linked_image.py",
+        "StreamAt": "tests/verify/stream_at_linked_image.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "IdLess": "verification/id-less/check-linked.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1051,7 +1072,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_promise_keep and leaf in promise_keep_changes:
+        if has_alloc_slot and leaf in alloc_slot_changes:
+            relocated = alloc_slot_changes[leaf]
+            unchanged(repo, alloc_slot_tools, revision, [relocated])
+        elif has_promise_keep and leaf in promise_keep_changes:
             relocated = promise_keep_changes[leaf]
             unchanged(repo, promise_keep_tools, revision, [relocated])
         elif has_promise_add and leaf in promise_add_changes:
@@ -1697,6 +1721,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = ms_put_proto_tools
             if has_peer_release:
                 pin = peer_release_tools
+            if has_alloc_slot:
+                pin = alloc_slot_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -1772,7 +1798,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_promise_keep:
+            if has_alloc_slot:
+                guard_pin = alloc_slot_tools
+            elif has_promise_keep:
                 guard_pin = promise_keep_tools
             elif has_promise_add:
                 guard_pin = promise_add_tools
