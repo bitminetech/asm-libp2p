@@ -6,7 +6,7 @@ The [pinned allocation rule](https://github.com/bitminetech/asm-libp2p/blob/2889
 
 ## Assumptions
 
-The [contract](../reference/gossipsub.md#function-libp2p_topic_get) assigns buffer ownership, extents, alignment, format, use of the public result and timing of invocation to the enclosing caller. The caller supplies a zero-padded template so the leaf can initialize a slot with 55 aligned word copies. A full table returns a successful lookup with a missing index. The five caller adapters reject excessive lengths before packing and translate the missing index to null.
+The [contract](../reference/gossipsub.md#function-libp2p_topic_get) assigns buffer ownership, extents, alignment, format, use of the public result and timing of invocation to the enclosing caller. The caller supplies a zero-padded template so the leaf can initialize a slot with 55 aligned word copies. A full table returns a successful lookup with a missing index. The four caller adapters reject excessive lengths before packing and translate the missing index to null.
 
 The core proofs assume the loaded bytes, ABI register and return state, baseline ISA features, ordinary memory and stated read, write and execution permissions. RISC-V also requires the registered translation and physical separation conditions. The caller excludes interference for the call. The trace model treats branch choices and access addresses as public and assumes fixed instruction costs under the stated profile. It makes no cache or speculation guarantee.
 

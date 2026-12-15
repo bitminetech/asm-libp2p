@@ -850,6 +850,7 @@ FUNCTION libp2p_step
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
+.macro EMIT_TOPIC_EVENT
 LOCAL_FUNCTION libp2p_event
     ENTER   0
     /* Use a compressed load. The APP_SCORE arm reuses a1 after its last comparison. */
@@ -862,7 +863,7 @@ LOCAL_FUNCTION libp2p_event
     bne     a1, t1, 2f
     mv      a2, a0
     mv      a0, s9
-    lla     a1, 445f
+    lla     a1, 445b
     call    libp2p_on_connected
     j       99f
 2:  li      t1, 3
@@ -939,7 +940,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 18: li      t1, 19
     bne     a1, t1, 19f
-    call    libp2p_on_topic_params
+    nop
+    j       991f
     j       99f
 19: li      t1, 20
     bne     a1, t1, 20f
@@ -963,7 +965,50 @@ LOCAL_FUNCTION libp2p_event
     TABLE   a0, ST_QEV_OFF
     call    libp2p_on_datagram
 99: LEAVE   0
+/* Pack a parameter template in the private work area of this step. */
+991:
+    ld      a1, LIBP2P_EV_TP_TOPIC_LEN(a0)
+    li      t0, LIBP2P_MAX_TOPIC
+    bltu    t0, a1, 99b
+    addi    a5, s10, SC_WORK
+    sd      a1, 0(a5)
+    addi    t0, a5, 16
+    addi    t1, a5, 304
+992:
+    sd      zero, 0(t0)
+    addi    t0, t0, 8
+    bne     t0, t1, 992b
+    addi    t0, a0, LIBP2P_EV_TP_PARAMS
+    addi    t2, a0, LIBP2P_EV_TP_TOPIC
+993:
+    ld      t3, 0(t0)
+    sd      t3, 0(t1)
+    addi    t0, t0, 8
+    addi    t1, t1, 8
+    bne     t0, t2, 993b
+    addi    a0, a5, 16
+    li      t0, 0
+994:
+    bgeu    t0, a1, 995f
+    add     t1, t2, t0
+    lbu     t3, 0(t1)
+    add     t1, a0, t0
+    sb      t3, 0(t1)
+    addi    t0, t0, 1
+    j       994b
+995:
+    mv      a1, a5
+    addi    a2, a5, 8
+    call    libp2p_hash
+    mv      a0, s9
+    addi    a1, s10, SC_WORK
+    addi    a2, a1, 440
+    call    libp2p_on_topic_params
+    j       99b
 END_FUNCTION libp2p_event
+.endm
+.p2align 4
+.space 384
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */

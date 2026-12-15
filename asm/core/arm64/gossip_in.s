@@ -2073,24 +2073,76 @@ END_FUNCTION libp2p_on_app_score
 .p2align 4
 .space 64
 
-/* libp2p_on_topic_params(event): the score parameters of a topic. */
+/* Install a complete template for a new topic. For a hit, replace only
+ * the parameters and set their presence bit. */
 .macro EMIT_ON_TOPIC_PARAMS
 LOCAL_FUNCTION libp2p_on_topic_params
-    ENTER   0, 608
-    mov     x19, x0
-    add     x0, x19, #LIBP2P_EV_TP_TOPIC
-    ldr     x1, [x19, #LIBP2P_EV_TP_TOPIC_LEN]
-    GET_TOPIC 144
-    cbz     x0, 9f
-    mov     x20, x0
-    add     x0, x20, #T_PARAMS
-    add     x1, x19, #LIBP2P_EV_TP_PARAMS
-    mov     x2, #LIBP2P_TP_SIZE
-    COPY_PACKED 96
-    ldr     x9, [x20, #T_FLAGS]
-    orr     x9, x9, #TF_PARAMS
-    str     x9, [x20, #T_FLAGS]
-9:  LEAVE   0, 608
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0, #ST_TOPIC_OFF]
+    add     x3, x0, x3
+    ldr     x4, [x0, #ST_TOPIC_COUNT]
+    ldr     x5, [x1]
+    add     x5, x5, #8
+    add     x6, x1, #8
+    mov     x7, #0
+1:  cmp     x7, x4
+    b.eq    8f
+    ldr     x8, [x3, #T_LEN]
+    ldr     x9, [x3, #T_USED]
+    add     x8, x8, #8
+    mul     x8, x8, x9
+    cmp     x8, x5
+    b.ne    3f
+    mov     x9, #0
+2:  cmp     x9, x5
+    b.eq    9f
+    add     x10, x6, x9
+    add     x11, x3, x9
+    ldrb    w10, [x10]
+    ldrb    w11, [x11, #T_HASH]
+    cmp     x10, x11
+    b.ne    3f
+    add     x9, x9, #1
+    b       2b
+3:  add     x3, x3, #T_SIZE
+    add     x7, x7, #1
+    b       1b
+8:  mov     x7, #NONE
+9:  cmn     x7, #1
+    b.ne    10f
+    mov     x8, #T_SIZE
+    mul     x8, x4, x8
+    sub     x3, x3, x8
+    mov     x7, #0
+4:  cmp     x7, x4
+    b.eq    8f
+    ldr     x8, [x3]
+    cbz     x8, 5f
+    add     x3, x3, #T_SIZE
+    add     x7, x7, #1
+    b       4b
+8:  mov     x7, #NONE
+    b       7f
+5:  mov     x8, #1
+    str     x8, [x3]
+    mov     x8, #TF_PARAMS
+    str     x8, [x3, #8]
+    add     x3, x3, #16
+    mov     x8, #0
+6:  ldr     x9, [x1, x8]
+    str     x9, [x3, x8]
+    add     x8, x8, #8
+    cmp     x8, #440
+    b.ne    6b
+7:  str     x7, [x2]
+    mov     x0, #0
+    ret
+10: ldr     x8, [x3, #T_FLAGS]
+    orr     x8, x8, #TF_PARAMS
+    str     x8, [x3, #T_FLAGS]
+    add     x3, x3, #16
+    mov     x8, #(T_PARAMS - 16)
+    b       6b
 END_FUNCTION libp2p_on_topic_params
 .endm
 .p2align 4

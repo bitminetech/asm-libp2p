@@ -614,33 +614,61 @@ Sets the score parameters of a topic.
 ### Signature
 
 ```
-libp2p_on_topic_params(event)
+libp2p_on_topic_params(state, request, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`TopicParamsEvent`](#type-topicparamsevent) |
+| `state` | state | Node state with a [topic table](gossipsub.md#type-topic) |
+| `request` | input | 440-byte initialization template derived from a [TopicParamsEvent](#type-topicparamsevent) |
+| `index` | output | One little-endian u64 slot index or `NONE` |
+
+### Returns
+
+- Zero, including when the table has no free slot. The output identifies the affected record or reports `NONE`.
+
+### Caller must
+
+- Apply the alignment, extents, ownership, public data and table layout rules of [topic allocation](gossipsub.md#function-libp2p_topic_get). Supply separate eight-byte aligned buffers.
+- Supply the length, digest and up to 256 bytes of topic name as for topic allocation. Zero the remaining space through offset 303. Place all seventeen [parameter words](#type-topicparams) at offsets 304 through 439.
+- Keep the request stable and hold the state and result exclusively. The dispatcher validates event extents and prepares the template from the event before entry.
 
 ### Function does
 
-- Takes or finds the topic slot and copies the parameters; does nothing when the table is full.
+- Find the first occupied matching name, comparing the tag and every name byte. Set the parameters flag and replace all seventeen parameter words. Keep the counters, other flag bits and other fields unchanged.
+- On a miss, initialize the first unused slot, including the parameters flag and values. Leave the state unchanged when full.
 
 ### Function never
 
-- Makes an OS call.
+- Call another function or the OS, retain a borrowed argument, or update another record.
+
+### Effects
+
+- Writes only the selected record and index. The enclosing operation owns commit and rollback.
 
 ### Limits
 
-- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
+- Own stack use is eight bytes on x86-64 including the return address and zero on ARM64 and RISC-V.
+- With *k* slots and *n* name bytes, the instruction bound is `(10*(n+8)+21)*k+400`.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_topic_params`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The local L0 symbol `libp2p_on_topic_params` follows the core ABI. It takes pointers to the state, request and index in that order.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/OnTopicParams.lean) and [model assumptions](../models/on-topic-params.md).
+- [Direct vectors](../../verification/on-topic-params/vectors.c) and [Lean cases](../../verification/on-topic-params/ReferenceVectors.lean) check the entire state, including untouched fields and replacement of previous parameters.
+
+### Proofs
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnTopicParams.ARM64.equal`](../../lean/Proofs/OnTopicParamsARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnTopicParamsARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnTopicParams.X86_64.equal`](../../lean/Proofs/OnTopicParamsX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnTopicParamsX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnTopicParams.RISCV64.equal`](../../lean/Proofs/OnTopicParamsRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnTopicParamsRISCV64Equal.lean) | Linux |
 
 ## Type `TopicParams`
 

@@ -2110,24 +2110,78 @@ END_FUNCTION libp2p_on_app_score
 .p2align 4
 .space 48
 
-/* libp2p_on_topic_params(event): the score parameters of a topic. */
+/* Install a complete template for a new topic. For a hit, replace only
+ * the parameters and set their presence bit. */
 .macro EMIT_ON_TOPIC_PARAMS
 LOCAL_FUNCTION libp2p_on_topic_params
-    ENTER   544
-    mv      s1, a0
-    addi    a0, s1, LIBP2P_EV_TP_TOPIC
-    ld      a1, LIBP2P_EV_TP_TOPIC_LEN(s1)
-    GET_TOPIC 160
-    beqz    a0, 9f
-    mv      s2, a0
-    addi    a0, s2, T_PARAMS
-    addi    a1, s1, LIBP2P_EV_TP_PARAMS
-    li      a2, LIBP2P_TP_SIZE
-    COPY_PACKED FL
-    ld      t0, T_FLAGS(s2)
+    UNWIND_END_PROLOGUE
+    ld      a3, ST_TOPIC_OFF(a0)
+    add     a3, a0, a3
+    ld      a4, ST_TOPIC_COUNT(a0)
+    ld      a5, 0(a1)
+    addi    a5, a5, 8
+    addi    a6, a1, 8
+    li      a7, 0
+1:  beq     a7, a4, 8f
+    ld      t0, T_LEN(a3)
+    ld      t1, T_USED(a3)
+    addi    t0, t0, 8
+    mul     t0, t0, t1
+    bne     t0, a5, 3f
+    li      t1, 0
+2:  beq     t1, a5, 9f
+    add     t2, a6, t1
+    add     t3, a3, t1
+    lbu     t2, 0(t2)
+    lbu     t3, T_HASH(t3)
+    bne     t2, t3, 3f
+    addi    t1, t1, 1
+    j       2b
+3:  addi    a3, a3, T_SIZE
+    addi    a7, a7, 1
+    j       1b
+8:  li      a7, NONE
+    .option push
+    .option norvc
+9:  li      t0, NONE
+    bne     a7, t0, 10f
+    li      t0, T_SIZE
+    mul     t0, a4, t0
+    sub     a3, a3, t0
+    li      a7, 0
+4:  beq     a7, a4, 8f
+    ld      t0, 0(a3)
+    beqz    t0, 5f
+    addi    a3, a3, T_SIZE
+    addi    a7, a7, 1
+    j       4b
+5:  li      t0, 1
+    sd      t0, 0(a3)
+    li      t0, TF_PARAMS
+    sd      t0, T_FLAGS(a3)
+    addi    a3, a3, 16
+    addi    a6, a6, -8
+    li      t0, 0
+11: li      t1, 440
+6:  add     t2, a6, t0
+    ld      t2, 0(t2)
+    add     t3, a3, t0
+    sd      t2, 0(t3)
+    addi    t0, t0, 8
+    bne     t0, t1, 6b
+    j       7f
+10: ld      t0, T_FLAGS(a3)
     ori     t0, t0, TF_PARAMS
-    sd      t0, T_FLAGS(s2)
-9:  LEAVE   544
+    sd      t0, T_FLAGS(a3)
+    addi    a3, a3, 16
+    addi    a6, a6, -8
+    li      t0, T_PARAMS - 16
+    j       11b
+8:  li      a7, NONE
+7:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_on_topic_params
 .endm
 .p2align 4
