@@ -132,6 +132,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("MuxFind", "6cddcb6010972e39b4d6b0cff274faa957808295", "5d9a3a715c20700054ae29ba98eac956d667c9cc"),
         ("ConnPending", "fc98cd2baa67e81c26ceec1cf2f23f764cbb7cbd", "96dab19cfade9ab8901312191e33c81c7f54ce9d"),
         ("OnStreamClose", "e26241f80ccc432dc86c153d5304b5f73f09d6f0", "4d13ea31d713fb0df9bcfb6bb6fc6c728c89d4dc"),
+        ("StreamFindProto", "0d62951989f6d1e60eb291a9830b5ab9168cc7de", "2595fb27f37a238a3f56f5c8303cb248edbcb5fe"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
