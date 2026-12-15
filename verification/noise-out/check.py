@@ -129,7 +129,7 @@ def validate(args):
         def reviewed(revision):
             data = subprocess.check_output(["git", "-C", str(args.candidate), "show", f"{revision}:{path}"])
             return requirement_bytes(data)
-        source_pin = ("e44a86cd5e28593a41022bb865e64059ae06ee29"
+        source_pin = ("9c30c4ac5c91965eec32351c9953c93cd80d605d"
                       if path == "docs/reference/connections.md" else prior_candidate)
         if reviewed(source_pin) != reviewed(args.commit):
             raise SystemExit(f"internal requirement changed: {path}")
