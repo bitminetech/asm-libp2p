@@ -160,6 +160,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("StreamRemoteFin", "43d285f3fd0b02ad08aecbf0261ee00d14f886fd", "ebf2670359fe2421c2f84b8e30487411a59e899a"),
         ("ConnSendClose", "dad64251aca324786fa4d9d9f28ed9e4cc686bea", "fe81687abf9d62cc1a43290ff216b6a2e9d45109"),
         ("QuicConfig", "bbba7c9f918c8145f0a20d90175412c1cee6598c", "3f7cf784292f590deda48b3cc200b292afb49939"),
+        ("ConnProposeMuxer", "323f8e9b32eab065d1e9cc140e5a796aea0c5137", "85063c1fd23836dfdb085d416d73ab091d1b6886"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
