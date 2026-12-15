@@ -383,12 +383,12 @@ FUNCTION libp2p_init
     mv      a2, s4
     COPY_PACKED (FL + IN_FRAME)
     sd      s4, ST_PUBLIC_LEN(s2)
-    addi    a0, s2, ST_PEER_ID
-    ld      a1, ST_KEY_TYPE(s2)
-    addi    a2, s2, ST_PUBLIC_KEY
-    mv      a3, s4
+    addi    a0, sp, FL                       # copied table scratch now holds the slice
+    sd      s4, 0(a0)
+    sd      zero, 8(a0)
+    addi    a1, s2, ST_PUBLIC_KEY
+    addi    a2, s2, ST_PEER_ID_LEN
     call    libp2p_peer_id
-    sd      a0, ST_PEER_ID_LEN(s2)
     addi    a0, s2, ST_NOISE_PRIV           # the static Noise key
     li      a1, 32
     call    libp2p_random

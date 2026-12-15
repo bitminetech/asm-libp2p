@@ -461,12 +461,12 @@ LOCAL_FUNCTION libp2p_noise_payload
     cbz     x0, 8f
     ldr     x1, [sp, #96]
     str     x1, [x19, #C_KEY_TYPE]
-    add     x0, x19, #C_RID
-    mov     x2, x23
-    mov     x3, x24
+    and     x9, x23, #7
+    stp     x24, x9, [sp, #96]
+    add     x0, sp, #96
+    and     x1, x23, #-8
+    add     x2, x19, #C_RID_LEN
     bl      libp2p_peer_id
-    str     x0, [x19, #C_RID_LEN]
-    mov     x0, #0
     b       9f
 8:  mov     x0, #1
 9:  LEAVE   16

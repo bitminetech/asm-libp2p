@@ -103,3 +103,4 @@ conn-pending ConnPending verification/conn-pending/check-linked.py vectors-runne
 on-stream-close OnStreamClose verification/on-stream-close/check-linked.py vectors-runner verification/on-stream-close/vectors.sh verification/on-stream-close/vectors.c
 stream-find-proto StreamFindProto verification/stream-find-proto/check-linked.py vectors-runner verification/stream-find-proto/vectors.sh verification/stream-find-proto/vectors.c
 stream-is-proposal StreamIsProposal verification/stream-is-proposal/check-linked.py vectors-runner verification/stream-is-proposal/vectors.sh verification/stream-is-proposal/vectors.c
+peer-id PeerId verification/peer-id/check-linked.py vectors-runner verification/peer-id/vectors.sh verification/peer-id/vectors.c

@@ -421,43 +421,68 @@ libp2p_key_proto(dst, type, key, n) -> dst after the message
 
 ## Function `libp2p_peer_id`
 
-Writes the peer ID of a public key.
+Writes the identity multihash of a validated public key.
 
 ### Signature
 
 ```
-libp2p_peer_id(dst, type, key, n) -> length
+libp2p_peer_id(slice, source, encoded) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | up to `LIBP2P_MAX_PEER_ID` bytes |
-| `type` | input | u64: `LIBP2P_KEY_ED25519` or `LIBP2P_KEY_SECP256K1` |
-| `key` | input | n bytes |
-| `n` | input | u64: 32 or 33 |
+| `slice` | input | Two little-endian u64 words giving the key byte count and start displacement |
+| `source` | input | Aligned backing storage for the key |
+| `encoded` | output | A u64 length followed by 48 byte slots |
+
+### Returns
+
+- Status 0 after writing the length and peer ID.
+
+### Caller must
+
+- Supply a verified Ed25519 key of 32 bytes or a compressed secp256k1 key of 33 bytes. The count identifies the algorithm for these two encodings. Initialization derives the public key with the selected algorithm and supplies its fixed length. The Noise caller verifies the type and size together before dispatch.
+- Use a displacement from 0 to 7. Provide at least displacement plus count readable bytes of source and 16 readable bytes of slice. Align each buffer to eight bytes and ensure that each extent fits without address wrap.
+- Keep the inputs stable and own the 56-byte output exclusively, disjoint from both inputs, code and return storage.
 
 ### Function does
 
-- Writes the identity multihash of the PublicKey protobuf: 0x00, the protobuf length, the protobuf.
-- Gives at most 44 bytes for these key types: the protobuf of either is at most 42 bytes.
+- Encodes the PublicKey Type and Data fields in that order. The Type is 1 for Ed25519 and 2 for secp256k1.
+- Writes the identity code 0, the single-byte protobuf length, and the protobuf. Reports 38 or 39 peer ID bytes in the first word.
 
 ### Function never
 
-- Writes more than the peer ID.
-- Makes an OS call.
+- Changes inputs, writes beyond the reported bytes and length word, calls another routine or performs I/O.
+
+### Effects
+
+- Replaces the destination peer ID length and used ID bytes. The remaining slots retain their original bytes and the caller must exclude them from disclosure.
+- Key bytes, type, count, displacement and addresses are public. The caller controls invocation timing and uses only the reported bytes.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most 300 modeled instructions. The return address takes eight stack bytes on x86-64. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_peer_id`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the length, not a status.
-- Argument order: `dst`, `type`, `key`, `n`.
+- Local L0 symbol `libp2p_peer_id` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PeerId.lean) uses the [pinned EthLib protobuf encoder](../../verification/pb-varint/lean/Imports/PROTOBUF-PIN.md) and [Varint](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean) for the [identity multihash](https://github.com/bitminetech/asm-libp2p/blob/0510704dd455c967aac33365220bab005601f2d3/docs/reference/peer-ids.md#function-libp2p_peer_id).
+
+### Proofs
+
+- `equal` covers the exact length and encoded bytes, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/peer-id.md).
+- The [reference](../../verification/peer-id/ReferenceVectors.lean) and [direct vectors](../../verification/peer-id/vectors.c) cover 4,096 cases across both supported lengths, all eight displacements and 256 byte patterns.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerId.ARM64.equal`](../../lean/Proofs/PeerIdARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerIdARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerId.X86_64.equal`](../../lean/Proofs/PeerIdX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerIdX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerId.RISCV64.equal`](../../lean/Proofs/PeerIdRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerIdRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_der_int`
 
