@@ -850,6 +850,12 @@ REGISTRATIONS = (
          "verification/on-topic-params/vectors.sh", "verification/on-topic-params/vectors.c"), (),
     ),
     (
+        "IdxDel", "6c8e715b4224c490b216007f76514eb35e45ad92", "9a1335a14a7aa3bebe0b5c286ef372b449e4f980", None,
+        ("verification/idx-del/ExportImage.lean", "verification/idx-del/ReferenceVectors.lean",
+         "verification/idx-del/check.py", "verification/idx-del/check-linked.py",
+         "verification/idx-del/vectors.sh", "verification/idx-del/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1505,6 +1511,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Hash": "verification/hash/check-linked.py",
         "OnConnected": "verification/on-connected/check-linked.py",
     }
+    has_idx_del = (repo / "lean/Reference/IdxDel.lean").is_file()
+    idx_del_tools = "9a1335a14a7aa3bebe0b5c286ef372b449e4f980"
+    idx_del_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Hash": "verification/hash/check-linked.py",
+        "McArgs": "verification/mc-args/check-linked.py",
+        "McTail": "verification/mc-tail/check-linked.py",
+        "SeenArgs": "verification/seen-args/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1547,7 +1563,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_topic_params and leaf in on_topic_params_changes:
+        if has_idx_del and leaf in idx_del_changes:
+            relocated = idx_del_changes[leaf]
+            unchanged(repo, idx_del_tools, revision, [relocated])
+        elif has_on_topic_params and leaf in on_topic_params_changes:
             relocated = on_topic_params_changes[leaf]
             unchanged(repo, on_topic_params_tools, revision, [relocated])
         elif has_topic_get and leaf in topic_get_changes:
@@ -2439,7 +2458,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_topic_params:
+            if has_idx_del:
+                guard_pin = idx_del_tools
+            elif has_on_topic_params:
                 guard_pin = on_topic_params_tools
             elif has_topic_get:
                 guard_pin = topic_get_tools
