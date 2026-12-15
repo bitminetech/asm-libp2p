@@ -1383,8 +1383,14 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_varint_len
     ld      a0, 200(sp)
     add     a0, a0, s2
+    sd      a0, 200(sp)
+    mv      a0, s9
+    addi    a1, sp, 192
     call    libp2p_gs_alloc
-    beqz    a0, 9f
+    ld      a1, 192(sp)
+    beqz    a1, 9f
+    add     a0, s9, a1
+    addi    a0, a0, (CH_DATA - HB_HEADER)
     mv      s6, a1
     mv      a1, s2
     VARINT_PUT 208

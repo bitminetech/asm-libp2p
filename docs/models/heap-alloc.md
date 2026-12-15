@@ -12,6 +12,6 @@ The environment supplies ordinary memory and baseline ISA features. RISC-V uses 
 
 ## Execution and binding
 
-The [linked-image check](../../verification/heap-alloc/check-linked.py) compares the complete leaf against the production runner and direct vector executable. It checks the frame, size spill, pointer setup, branch target and offset reload in all seven callers. The adapters use two private stack words. The check trusts the pinned ISA models, Lean kernel, object tools and loader and assumes callers establish valid runtime buffers.
+The [linked-image check](../../verification/heap-alloc/check-linked.py) compares the complete leaf against the production runner and direct vector executable. It checks the frame, size spill, pointer setup, branch target and offset reload in all six callers. The adapters use two private stack words. The check trusts the pinned ISA models, Lean kernel, object tools and loader and assumes callers establish valid runtime buffers.
 
 The [reference cases](../../verification/heap-alloc/ReferenceVectors.lean) cover capacity orders 16 through 40 at selected sizes. The [direct vectors](../../verification/heap-alloc/vectors.c) check all state bytes, the input, output and surrounding words on failure, exact fits, link repairs, repeated splits and near-overflow requests.
