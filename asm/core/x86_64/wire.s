@@ -71,23 +71,71 @@ END_FUNCTION libp2p_varint_len
 
 /* ---------------------------------------------------------------- Protobuf */
 
-/* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
+/* Encode one unsigned word at the wire cursor. */
+.macro PUT_WIRE_WORD
+1:  cmp     $(128), %rax
+    jb      2f
+    mov     %rax, %r9
+    or      $(128), %r9
+    mov     %r9b, (%r8)
+    inc     %r8
+    shr     $(7), %rax
+    jmp     1b
+2:  mov     %al, (%r8)
+    inc     %r8
+.endm
+
+/* libp2p_pb_bytes(request, source, destination, written) -> status.
+ * Four request words describe the field, byte count and two slice offsets. */
 LOCAL_FUNCTION libp2p_pb_bytes
-    ENTER   208
-    mov     %rdx, %rbx
-    mov     %rcx, %rbp
-    shl     $3, %rsi
-    or      $2, %rsi
-    VARINT_PUT 32
-    mov     %rax, %rdi
-    mov     %rbp, %rsi
-    VARINT_PUT 32
-    mov     %rax, %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    COPY_PACKED (40 + 48)
-    LEAVE   208
+    UNWIND_END_PROLOGUE
+    add     16(%rdi), %rsi
+    add     24(%rdi), %rdx
+    mov     %rdx, %r8
+    mov     (%rdi), %rax
+    shl     $3, %rax
+    add     $2, %rax
+    PUT_WIRE_WORD
+    mov     8(%rdi), %rax
+    PUT_WIRE_WORD
+    mov     8(%rdi), %rax
+1:  test    %rax, %rax
+    jz      2f
+    movzbl  (%rsi), %r9d
+    mov     %r9b, (%r8)
+    inc     %rsi
+    inc     %r8
+    dec     %rax
+    jmp     1b
+2:  sub     %rdx, %r8
+    mov     %r8, (%rcx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_pb_bytes
+.purgem PUT_WIRE_WORD
+.p2align 4
+.space 176
+
+/* The caller owns the cursor. Keep it outside the four portable words
+ * and append only the returned count to the existing wire position. */
+.macro PB_BYTES_CALL off
+    mov     %rdi, (\off + 40)(%rsp)
+    mov     %rsi, (\off)(%rsp)
+    mov     %rcx, (\off + 8)(%rsp)
+    mov     %rdx, %rsi
+    and     $(7), %rdx
+    mov     %rdx, (\off + 16)(%rsp)
+    mov     %rdi, %rdx
+    and     $(7), %rdi
+    mov     %rdi, (\off + 24)(%rsp)
+    and     $(-8), %rsi
+    and     $(-8), %rdx
+    lea     (\off)(%rsp), %rdi
+    lea     (\off + 32)(%rsp), %rcx
+    call    libp2p_pb_bytes
+    mov     (\off + 40)(%rsp), %rax
+    add     (\off + 32)(%rsp), %rax
+.endm
 
 /* Declare this sibling before the owning function so COFF names the
  * typed Mplex owner when unwinding the shared entry. */
@@ -468,12 +516,12 @@ LOCAL_FUNCTION libp2p_sign_static
     mov     $1, %esi
     lea     8(%rbx), %rdx
     mov     (%rbx), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 224
     mov     %rax, %rdi
     mov     $2, %esi
     lea     ST_NOISE_SIG(%r15), %rdx
     mov     ST_NOISE_SIG_LEN(%r15), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 224
     sub     %rbp, %rax
     mov     %rax, ST_PAYLOAD_LEN(%r15)
     LEAVE   160, 192

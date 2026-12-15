@@ -1418,7 +1418,7 @@ END_FUNCTION libp2p_gs_rpc
  * rbx peer, rbp topic, r12 subscribe, r13 flags, X23 chunk.
  */
 LOCAL_FUNCTION libp2p_gs_send_sub
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -1450,7 +1450,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     mov     $2, %esi
     lea     T_NAME(%rbp), %rdx
     mov     T_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     test    $1, %r13
     jz      2f
     movw    $0x0118, (%rax)                 /* requestsPartial: true */
@@ -1461,7 +1461,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
 3:  mov     %rbx, %rdi
     mov     X23(%rsp), %rsi
     call    libp2p_gs_push
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_sub
 
 /*
@@ -1495,85 +1495,89 @@ END_FUNCTION libp2p_gs_send_ext
  * rbx peer, rbp event, r12 with message, r13 inner size, X23 chunk,
  * X24 topic, X25 group, X26 metadata.
  */
+.macro EMIT_GS_SEND_PARTIAL
 LOCAL_FUNCTION libp2p_gs_send_partial
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    cmpq    $0, LIBP2P_EV_PSEND_MSG_LEN(%rbp)
+    cmpq    $(0), LIBP2P_EV_PSEND_MSG_LEN(%rbp)
     jne     1f
     xor     %r12d, %r12d
 1:  lea     LIBP2P_EV_PSEND_BYTES(%rbp), %rax /* each part at a multiple of 8 */
     mov     %rax, X24(%rsp)
     mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rcx
-    add     $7, %rcx
+    add     $(7), %rcx
     and     $~7, %rcx
     add     %rcx, %rax
     mov     %rax, X25(%rsp)
     mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rcx
-    add     $7, %rcx
+    add     $(7), %rcx
     and     $~7, %rcx
     add     %rcx, %rax
     mov     %rax, X26(%rsp)
-    mov     $1, %edi                        /* the inner size */
+    mov     $(1), %edi                        /* the inner size */
     mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rsi
     PB_SIZE_CALL 32, 48, 1
     mov     %rax, %r13
-    mov     $2, %edi
+    mov     $(2), %edi
     mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rsi
     PB_SIZE_CALL 32, 48, 1
     add     %rax, %r13
     mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rsi
     test    %rsi, %rsi
     jz      2f
-    mov     $4, %edi
+    mov     $(4), %edi
     PB_SIZE_CALL 32, 48, 1
     add     %rax, %r13
 2:  test    %r12, %r12
     jz      3f
-    mov     $3, %edi
+    mov     $(3), %edi
     mov     LIBP2P_EV_PSEND_MSG_LEN(%rbp), %rsi
     PB_SIZE_CALL 32, 48, 1
     add     %rax, %r13
 3:  mov     %rbx, %rdi
     mov     %r13, %rdx
-    mov     $10, %ecx
+    mov     $(10), %ecx
     call    libp2p_gs_rpc
     test    %rax, %rax
     jz      9f
     mov     %rdx, X23(%rsp)
     mov     %rax, %rdi
-    mov     $1, %esi
+    mov     $(1), %esi
     mov     X24(%rsp), %rdx
     mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     mov     %rax, %rdi
-    mov     $2, %esi
+    mov     $(2), %esi
     mov     X25(%rsp), %rdx
     mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     test    %r12, %r12
     jz      4f
     mov     %rax, %rdi
     mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rdx
-    add     $7, %rdx
+    add     $(7), %rdx
     and     $~7, %rdx
     add     X26(%rsp), %rdx                 /* the message */
-    mov     $3, %esi
+    mov     $(3), %esi
     mov     LIBP2P_EV_PSEND_MSG_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
 4:  mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rcx
     test    %rcx, %rcx
     jz      5f
     mov     %rax, %rdi
-    mov     $4, %esi
+    mov     $(4), %esi
     mov     X26(%rsp), %rdx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
 5:  mov     %rbx, %rdi
     mov     X23(%rsp), %rsi
     call    libp2p_gs_push
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_partial
+.endm
+.p2align 4
+.space 96
 
 /*
  * libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message:
@@ -1581,7 +1585,7 @@ END_FUNCTION libp2p_gs_send_partial
  * rbx peer, rbp topic, r12 data, r13 n, X23 inner size, X24 chunk.
  */
 LOCAL_FUNCTION libp2p_gs_send_msg
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -1605,16 +1609,16 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mov     $2, %esi
     mov     %r12, %rdx
     mov     %r13, %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     mov     %rax, %rdi
     mov     $4, %esi
     lea     T_NAME(%rbp), %rdx
     mov     T_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     mov     %rbx, %rdi
     mov     X24(%rsp), %rsi
     call    libp2p_gs_push
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_msg
 
 /* libp2p_gs_send_graft(peer, topic): control with one GRAFT. rbx peer, rbp topic, r12 the ControlGraft size, r13 chunk. */
@@ -1644,7 +1648,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     $1, %esi
     lea     T_NAME(%rbp), %rdx
     mov     T_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     mov     %rbx, %rdi
     mov     %r13, %rsi
     call    libp2p_gs_push
@@ -1691,7 +1695,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     $1, %esi
     lea     T_NAME(%rbp), %rdx
     mov     T_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 32
     mov     %rax, %rdi
     mov     $3, %esi
     mov     X23(%rsp), %rdx
@@ -1761,7 +1765,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mov     $1, %esi
     lea     T_NAME(%rbp), %rdx
     mov     T_LEN(%rbp), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 48
     mov     %rax, 32(%rsp)
 4:  movq    $0, X25(%rsp)
 5:  mov     X25(%rsp), %rax
@@ -1775,7 +1779,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     cmpq    $1, X23(%rsp)
     cmove   %rax, %rsi
     mov     32(%rsp), %rdi
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 48
     mov     %rax, 32(%rsp)
     incq    X25(%rsp)
     jmp     5b

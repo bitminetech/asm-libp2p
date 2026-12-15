@@ -1253,13 +1253,14 @@ END_FUNCTION libp2p_observed
  * X24 chunk, X25 protocol, X26 protocols left. Key at 32(%rsp), observed
  * at 80(%rsp).
  */
+.macro EMIT_IDENTIFY
 LOCAL_FUNCTION libp2p_identify
     ENTER   96, 80
     mov     %rdi, %rbx
     mov     ST_PUBLIC_LEN(%r15), %rax
     lea     80(%rsp), %rdi
     mov     %rax, (%rdi)
-    movq    $0, 8(%rdi)
+    movq    $(0), 8(%rdi)
     lea     ST_PUBLIC_KEY(%r15), %rsi
     lea     32(%rsp), %rdx
     call    libp2p_key_proto
@@ -1274,17 +1275,17 @@ LOCAL_FUNCTION libp2p_identify
     lea     80(%rsp), %rdx
     call    libp2p_observed
     mov     80(%rsp), %r13
-    mov     $1, %edi                        /* the size */
+    mov     $(1), %edi                        /* the size */
     mov     %r12, %rsi
     /* Reuse the varint scratch and X23 before encoding the payload. */
     PB_SIZE_CALL 112, X23, 0, 9f
     mov     %rax, %rbp
-    mov     $4, %edi
+    mov     $(4), %edi
     mov     %r13, %rsi
     PB_SIZE_CALL 112, X23, 0, 9f
     add     %rax, %rbp
-    mov     $3, %edi
-    mov     $14, %esi
+    mov     $(3), %edi
+    mov     $(14), %esi
     PB_SIZE_CALL 112, X23, 0, 9f
     lea     (%rbp,%rax,2), %rbp             /* identify and gossipsub: 14 bytes each */
     mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %rcx    /* and /meshsub/1.2.0 */
@@ -1295,9 +1296,9 @@ LOCAL_FUNCTION libp2p_identify
     mov     %rax, X25(%rsp)
     mov     ST_PROTO_COUNT(%r15), %rax
     mov     %rax, X26(%rsp)
-1:  cmpq    $0, X26(%rsp)
+1:  cmpq    $(0), X26(%rsp)
     je      2f
-    mov     $3, %edi
+    mov     $(3), %edi
     mov     X25(%rsp), %rax
     mov     LIBP2P_PROTO_LEN(%rax), %rsi
     PB_SIZE_CALL 112, X23, 0, 9f
@@ -1308,13 +1309,13 @@ LOCAL_FUNCTION libp2p_identify
 2:  mov     (ST_CONFIG + LIBP2P_CFG_PV_LEN)(%r15), %rsi
     test    %rsi, %rsi
     jz      3f
-    mov     $5, %edi
+    mov     $(5), %edi
     PB_SIZE_CALL 112, X23, 0, 9f
     add     %rax, %rbp
 3:  mov     (ST_CONFIG + LIBP2P_CFG_AGENT_LEN)(%r15), %rsi
     test    %rsi, %rsi
     jz      4f
-    mov     $6, %edi
+    mov     $(6), %edi
     PB_SIZE_CALL 112, X23, 0, 9f
     add     %rax, %rbp
 4:  mov     %rbp, %rdi
@@ -1332,52 +1333,52 @@ LOCAL_FUNCTION libp2p_identify
     mov     %rbp, %rsi
     VARINT_PUT 128
     mov     %rax, %rdi
-    mov     $1, %esi
+    mov     $(1), %esi
     lea     40(%rsp), %rdx
     mov     %r12, %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     mov     %rax, %rdi
-    mov     $4, %esi
+    mov     $(4), %esi
     lea     88(%rsp), %rdx
     mov     %r13, %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     mov     %rax, %rdi
-    mov     $3, %esi
+    mov     $(3), %esi
     lea     436b(%rip), %rdx
-    mov     $14, %ecx
-    call    libp2p_pb_bytes
+    mov     $(14), %ecx
+    PB_BYTES_CALL 112
     mov     %rax, %rdi
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
+    cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      40f
-    mov     $3, %esi
+    mov     $(3), %esi
     lea     .Llibp2p_ms_meshsub_v13(%rip), %rdx
-    mov     $14, %ecx
-    call    libp2p_pb_bytes
+    mov     $(14), %ecx
+    PB_BYTES_CALL 112
     mov     %rax, %rdi
-40: cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
+40: cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15)
     je      41f
-    mov     $3, %esi
+    mov     $(3), %esi
     lea     .Llibp2p_ms_meshsub_v12(%rip), %rdx
-    mov     $14, %ecx
-    call    libp2p_pb_bytes
+    mov     $(14), %ecx
+    PB_BYTES_CALL 112
     mov     %rax, %rdi
-41: mov     $3, %esi
+41: mov     $(3), %esi
     lea     435b(%rip), %rdx
-    mov     $14, %ecx
-    call    libp2p_pb_bytes
+    mov     $(14), %ecx
+    PB_BYTES_CALL 112
     mov     %rax, X23(%rsp)
     TABLE   %rax, ST_PROTO_OFF
     mov     %rax, X25(%rsp)
     mov     ST_PROTO_COUNT(%r15), %rax
     mov     %rax, X26(%rsp)
-5:  cmpq    $0, X26(%rsp)
+5:  cmpq    $(0), X26(%rsp)
     je      6f
     mov     X23(%rsp), %rdi
-    mov     $3, %esi
+    mov     $(3), %esi
     mov     X25(%rsp), %rax
     lea     LIBP2P_PROTO_BYTES(%rax), %rdx
     mov     LIBP2P_PROTO_LEN(%rax), %rcx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     mov     %rax, X23(%rsp)
     addq    $LIBP2P_PROTO_SIZE, X25(%rsp)
     decq    X26(%rsp)
@@ -1386,17 +1387,17 @@ LOCAL_FUNCTION libp2p_identify
     test    %rcx, %rcx
     jz      7f
     mov     X23(%rsp), %rdi
-    mov     $5, %esi
+    mov     $(5), %esi
     lea     (ST_CONFIG + LIBP2P_CFG_PV)(%r15), %rdx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     mov     %rax, X23(%rsp)
 7:  mov     (ST_CONFIG + LIBP2P_CFG_AGENT_LEN)(%r15), %rcx
     test    %rcx, %rcx
     jz      8f
     mov     X23(%rsp), %rdi
-    mov     $6, %esi
+    mov     $(6), %esi
     lea     (ST_CONFIG + LIBP2P_CFG_AGENT)(%r15), %rdx
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
 8:  mov     %rbx, %rax
     sub     %r15, %rax
     mov     X24(%rsp), %rcx
@@ -1408,3 +1409,6 @@ LOCAL_FUNCTION libp2p_identify
 9:  orq     $SF_FIN, S_FLAGS(%rbx)          /* then FIN */
     LEAVE   96, 80
 END_FUNCTION libp2p_identify
+.endm
+.p2align 4
+.space 1136
