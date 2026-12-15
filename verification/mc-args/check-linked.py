@@ -103,8 +103,8 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
             raise ValueError(f"{runner}: unexpected frame for {caller}")
         resolved = linked_address(runner, target, 4, nm, consumer) if consumer else None
         expected[address + offset] = (caller, frame, slots, offset, setup.split(), result.split(), consumer, resolved)
-    lookup = runpy.run_path(str(ROOT / "verification/idx-find/check-linked.py"))["lookup_calls"]
-    metadata, _, _ = lookup(runner, target, isa, nm, listing, positions, "libp2p_mc_find")
+    lookup = runpy.run_path(str(ROOT / "verification/mc-find/check-linked.py"))["lookup_calls"]
+    metadata, _, _ = lookup(runner, target, isa, nm, listing, positions, "libp2p_ctl_iwant")
     found = linked_address(runner, target, 1, nm, metadata["caller"]) + metadata["offset"]
     calls = []
     for i, (address, _, operation) in enumerate(listing):
@@ -117,7 +117,7 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
         if address == found:
             if metadata["target"] != LEAF or destination != leaf or branch[1] not in CALLS:
                 raise ValueError(f"{runner}: invalid lookup metadata edge")
-            calls.append(dict(metadata, consumer="libp2p_idx_find"))
+            calls.append(dict(metadata, consumer="libp2p_mc_find"))
             found = None
             continue
         site = expected.pop(address, None)

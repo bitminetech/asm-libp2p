@@ -1025,40 +1025,70 @@ libp2p_mc_args(state, index_offset, slots, entries_offset, stride) -> status
 
 ## Function `libp2p_mc_find`
 
-Finds the message cache entry of a message ID.
+Finds a message ID in the message cache.
 
 ### Signature
 
 ```
-libp2p_mc_find(id, n) -> entry
+libp2p_mc_find(state, request, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | n bytes |
-| `n` | input | u64 |
+| `state` | input | State buffer containing the entry table and index |
+| `request` | input | 80 bytes with six little-endian u64 words and a 32-byte ID buffer |
+| `result` | output | One little-endian u64 |
+
+The request words give the index offset, slot count, entry table offset, entry stride, home slot and ID length, in that order. Offsets are relative to the start of state.
+
+### Returns
+
+- Returns status 0 and writes the state-relative offset of the first matching entry or zero on a miss.
+
+### Caller must
+
+- Supply stable readable inputs and an exclusive readable and writable result separate from both inputs, code and return storage. Align all buffers, offsets and the stride to eight bytes. Provide mapped ranges without address wraparound.
+- Supply a message cache with 1 through 1,048,576 entries at an aligned offset of at least 2008. The stride is 80 plus eight times the number of groups of 32 peers, rounding the group count up. Configure 1 through 65,535 peers. The index follows immediately with two little-endian u32 slots per entry. Occupied slots hold an entry number plus one. A zero slot ends the probe sequence. Supply the complete occupied prefix ending before a vacant slot.
+- Reserve private stack space disjoint from inputs, result, return destination and code. Serialize calls that share mutable state.
+- Supply lengths from 0 through 32. An entry holds the little-endian u64 ID length at offset 0 and 32 bytes of ID storage at offset 8. Set the home slot to the [FNV-1a hash](../../lean/Reference/Hash.lean) of the indicated request bytes modulo the slot count.
+- Treat the layout, probed indices, ID lengths and compared bytes as public. Control disclosure of the result and invocation time.
 
 ### Function does
 
-- Stages up to 32 ID bytes, computes the home slot and passes the metadata, home and ID to [index lookup](#function-libp2p_idx_find). Returns zero for a longer ID.
-- Gives the [`CacheEntry`](#type-cacheentry), or 0.
+- Calls [index lookup](#function-libp2p_idx_find), which starts at the home slot and probes consecutive cells, wrapping to slot zero. Lookup stops at the first vacancy or the first entry whose length and ID bytes match the request exactly.
 
 ### Function never
 
-- Makes an OS call.
+- Changes state or the request, reads past the ID length, calls any other helper or makes an OS call.
+
+### Effects
+
+- Uses the result word for the intermediate index. Replaces a hit with the table offset plus the entry number times the stride and a miss with zero. The private stack retains spill data after return.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- Executes at most 342 instructions per occupied cell plus 40 instructions. Uses 32 stack bytes including the nested call on each ISA, plus the incoming eight-byte return address on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mc_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the entry or 0, not a status.
-- Argument order: `id`, `n`.
+- Local L0 symbol `libp2p_mc_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/McFind.lean) uses EthLib byte slices, the internal hash reference and the [pinned message cache lookup requirements](https://github.com/bitminetech/asm-libp2p/blob/acc8c7cdb8e93ab049045b281cf57857c9bc3cce/docs/reference/gossipsub.md#function-libp2p_mc_find). The caller stages the ID and computes its home slot before calling this function.
+
+### Proofs
+
+- `equal` includes the index callee proof and covers first-match and miss results, ABI, memory safety, termination, concurrency, trace, disclosure, timing and effects under the [model assumptions](../models/mc-find.md).
+- The [reference vectors](../../verification/mc-find/ReferenceVectors.lean) and [direct vectors](../../verification/mc-find/vectors.c) cover 8,448 cases including empty tables, collisions, wraparound, duplicate matches, both stride limits and every ID length.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.McFind.ARM64.equal`](../../lean/Proofs/McFindARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/McFindARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.McFind.X86_64.equal`](../../lean/Proofs/McFindX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/McFindX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.McFind.RISCV64.equal`](../../lean/Proofs/McFindRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/McFindRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mc_tail`
 
@@ -2963,6 +2993,7 @@ libp2p_ctl_iwant(peer, p, n)
 ### Function does
 
 - Heard only from a peer at or above `gossip_threshold`.
+- Skips IDs longer than 32 bytes. Stages each other ID with its length, hash home and message-cache layout. Converts a nonzero lookup offset into the address of the entry.
 - Sends each message still in the cache, while `libp2p_mc_sent` allows it, unless the peer sent IDONTWANT for it.
 
 ### Function never
@@ -2971,7 +3002,7 @@ libp2p_ctl_iwant(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 

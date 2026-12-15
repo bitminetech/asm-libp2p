@@ -977,7 +977,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
 END_FUNCTION libp2p_ctl_prune
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
-.macro FIND_SEEN off
+.macro FIND_CACHE off, metadata, lookup
     li      t0, LIBP2P_MAX_MSG_ID
     bgtu    a1, t0, 73f
     sd      a1, (\off + 40)(sp)
@@ -995,7 +995,7 @@ END_FUNCTION libp2p_ctl_prune
     addi    a2, sp, (\off + 8)
     addi    a3, sp, (\off + 16)
     addi    a4, sp, (\off + 24)
-    call    libp2p_seen_args
+    call    \metadata
     addi    a0, sp, (\off + 48)
     addi    a1, sp, (\off + 40)
     addi    a2, sp, (\off + 32)
@@ -1007,7 +1007,7 @@ END_FUNCTION libp2p_ctl_prune
     mv      a0, s9
     addi    a1, sp, \off
     addi    a2, sp, (\off + 80)
-    call    libp2p_seen_find
+    call    \lookup
     ld      a0, (\off + 80)(sp)
     beqz    a0, 74f
     add     a0, a0, s9
@@ -1078,7 +1078,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     sd      a4, (FL + 8)(sp)
     mv      a0, a3
     mv      a1, a4
-    FIND_SEEN 176
+    FIND_CACHE 176, libp2p_seen_args, libp2p_seen_find
     ld      a3, FL(sp)
     ld      a4, (FL + 8)(sp)
     bnez    a0, 1b
@@ -1136,7 +1136,7 @@ END_FUNCTION libp2p_ctl_ihave
  */
 .macro EMIT_CTL_IWANT
 LOCAL_FUNCTION libp2p_ctl_iwant
-    ENTER   32
+    ENTER   96
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -1158,7 +1158,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     bne     a2, t0, 1b
     mv      a0, a3
     mv      a1, a4
-    call    libp2p_mc_find
+    FIND_CACHE 112, libp2p_mc_args, libp2p_mc_find
     beqz    a0, 1b
     mv      s5, a0
     mv      a0, s1
@@ -1184,7 +1184,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     ld      a3, MC_DATA_LEN(s5)
     call    libp2p_gs_send_msg
     j       1b
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
@@ -1636,7 +1636,7 @@ LOCAL_FUNCTION libp2p_on_publish
     li      s5, 0
     addi    a0, s1, LIBP2P_EV_PUB_ID
     ld      a1, LIBP2P_EV_PUB_ID_LEN(s1)
-    FIND_SEEN 128
+    FIND_CACHE 128, libp2p_seen_args, libp2p_seen_find
     bnez    a0, 8f
     addi    a0, s1, LIBP2P_EV_PUB_TOPIC
     ld      a1, LIBP2P_EV_PUB_TOPIC_LEN(s1)
@@ -1813,7 +1813,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     call    libp2p_promise_keep
     addi    a0, s2, PD_ID
     ld      a1, PD_ID_LEN(s2)
-    FIND_SEEN 128
+    FIND_CACHE 128, libp2p_seen_args, libp2p_seen_find
     beqz    a0, 1f
     mv      s3, a0                          # a duplicate
     ld      a0, PD_PEER(s2)

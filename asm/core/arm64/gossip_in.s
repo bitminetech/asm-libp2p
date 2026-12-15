@@ -985,7 +985,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
 END_FUNCTION libp2p_ctl_prune
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
-.macro FIND_SEEN off
+.macro FIND_CACHE off, metadata, lookup
     cmp     x1, #LIBP2P_MAX_MSG_ID
     b.hi    73f
     str     x1, [sp, #(\off + 40)]
@@ -1002,7 +1002,7 @@ END_FUNCTION libp2p_ctl_prune
     add     x2, sp, #(\off + 8)
     add     x3, sp, #(\off + 16)
     add     x4, sp, #(\off + 24)
-    bl      libp2p_seen_args
+    bl      \metadata
     add     x0, sp, #(\off + 48)
     add     x1, sp, #(\off + 40)
     add     x2, sp, #(\off + 32)
@@ -1015,7 +1015,7 @@ END_FUNCTION libp2p_ctl_prune
     mov     x0, x27
     add     x1, sp, #\off
     add     x2, sp, #(\off + 80)
-    bl      libp2p_seen_find
+    bl      \lookup
     ldr     x0, [sp, #(\off + 80)]
     cbz     x0, 74f
     add     x0, x27, x0
@@ -1088,7 +1088,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     stp     x3, x4, [sp, #96]
     mov     x0, x3
     mov     x1, x4
-    FIND_SEEN 160
+    FIND_CACHE 160, libp2p_seen_args, libp2p_seen_find
     ldp     x3, x4, [sp, #96]
     cbnz    x0, 1b
     add     x9, x23, x24, lsl #4
@@ -1137,7 +1137,7 @@ END_FUNCTION libp2p_ctl_ihave
  */
 .macro EMIT_CTL_IWANT
 LOCAL_FUNCTION libp2p_ctl_iwant
-    ENTER   32
+    ENTER   96
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -1160,7 +1160,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     b.ne    1b
     mov     x0, x3
     mov     x1, x4
-    bl      libp2p_mc_find
+    FIND_CACHE 96, libp2p_mc_args, libp2p_mc_find
     cbz     x0, 1b
     mov     x23, x0
     mov     x0, x19
@@ -1185,7 +1185,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     ldr     x3, [x23, #MC_DATA_LEN]
     bl      libp2p_gs_send_msg
     b       1b
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
@@ -1624,7 +1624,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     x23, #0
     add     x0, x19, #LIBP2P_EV_PUB_ID
     ldr     x1, [x19, #LIBP2P_EV_PUB_ID_LEN]
-    FIND_SEEN 112
+    FIND_CACHE 112, libp2p_seen_args, libp2p_seen_find
     cbnz    x0, 8f
     add     x0, x19, #LIBP2P_EV_PUB_TOPIC
     ldr     x1, [x19, #LIBP2P_EV_PUB_TOPIC_LEN]
@@ -1797,7 +1797,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     bl      libp2p_promise_keep
     add     x0, x20, #PD_ID
     ldr     x1, [x20, #PD_ID_LEN]
-    FIND_SEEN 112
+    FIND_CACHE 112, libp2p_seen_args, libp2p_seen_find
     cbz     x0, 1f
     mov     x21, x0                         /* a duplicate */
     ldr     x0, [x20, #PD_PEER]
