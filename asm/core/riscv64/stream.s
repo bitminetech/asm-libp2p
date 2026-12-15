@@ -704,34 +704,55 @@ LOCAL_FUNCTION libp2p_stream_abort
     addi    a1, sp, FL
     call    libp2p_stream_failed
 3:  mv      a0, s1
+    sub     a0, a0, s9
+    sd      a0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_stream_reset
     LEAVE   32
 END_FUNCTION libp2p_stream_abort
 
-/* libp2p_stream_reset(stream): RST goes out with the next drain, then the slot is free; the queue is dropped. */
+/* libp2p_stream_reset(state, request) -> status. The request holds the
+ * state-relative stream offset. Detach chunks before releasing them. */
 LOCAL_FUNCTION libp2p_stream_reset
-    ENTER   0
-    mv      s1, a0
-1:  ld      a0, S_Q_HEAD(s1)
-    li      t0, NONE
-    beq     a0, t0, 2f
-    addi    t0, a0, -HB_HEADER
-    add     t0, s9, t0
-    ld      s2, CH_NEXT(t0)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    ld      a2, 0(a1)
+    add     a2, a0, a2
+    sd      a2, 24(sp)
+1:  ld      t0, S_Q_HEAD(a2)
+    li      t1, NONE
+    beq     t0, t1, 2f
+    add     t1, a0, t0
+    ld      t2, (CH_NEXT - HB_HEADER)(t1)
+    sd      t2, S_Q_HEAD(a2)
+    sd      t0, 16(sp)
+    addi    a1, sp, 16
     call    libp2p_heap_free
-    sd      s2, S_Q_HEAD(s1)
+    ld      a0, 8(sp)
+    ld      a2, 24(sp)
     j       1b
-2:  li      t0, NONE
-    sd      t0, S_Q_TAIL(s1)
-    sd      zero, S_Q_BYTES(s1)
-    ld      t0, S_FLAGS(s1)
+2:  sd      t0, S_Q_TAIL(a2)
+    sd      zero, S_Q_BYTES(a2)
+    ld      t0, S_FLAGS(a2)
     ori     t0, t0, SF_RST
     andi    t0, t0, ~SF_REPORTED
-    sd      t0, S_FLAGS(s1)
-    LEAVE   0
+    sd      t0, S_FLAGS(a2)
+    li      a0, LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_stream_reset
 
 /*
@@ -1141,16 +1162,36 @@ END_FUNCTION libp2p_on_stream_close
 
 /* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
 LOCAL_FUNCTION libp2p_on_stream_reset
-    ENTER   16
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    sd      s0, 16(sp)
+    UNWIND_SAVE s0, 16
+    addi    s0, sp, 32
+    UNWIND_END_PROLOGUE
     addi    a1, a0, LIBP2P_EV_STREAM
     mv      a0, s9
-    addi    a2, sp, FL
+    addi    a2, sp, 8
     call    libp2p_app_stream
-    ld      a0, FL(sp)
+    ld      a0, 8(sp)
     beqz    a0, 9f
-    add     a0, s9, a0
+    mv      a0, s9
+    addi    a1, sp, 8
     call    libp2p_stream_reset
-9:  LEAVE   16
+9:  li      a0, LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      s0, 16(sp)
+    UNWIND_RESTORE s0
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_on_stream_reset
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */

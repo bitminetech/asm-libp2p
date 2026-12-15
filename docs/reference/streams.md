@@ -859,37 +859,60 @@ Drops the queue of a stream and marks it to send a reset.
 ### Signature
 
 ```
-libp2p_stream_reset(stream)
+libp2p_stream_reset(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
+| `state` | state | [State](node.md#type-state) with a stream and its heap |
+| `request` | input | One little-endian u64 giving the stream's byte offset from the state base |
+
+### Returns
+
+- Returns zero after resetting the stream.
+
+### Caller must
+
+- Supply disjoint eight-byte-aligned buffers with accessible extents, clear of private stack storage and executable code. Hold exclusive access to state. The 368-byte [stream record](#type-stream) starts at an aligned offset of at least 1992 and ends before or at the heap base.
+- Supply a finite queue of distinct live allocations. The word at stream offset 88 holds its first state-relative payload offset. The first word in each payload holds the next offset. All ones ends the queue.
+- Maintain the [heap release](node.md#function-libp2p_heap_free) invariants in queue order. Each block occupies at least 64 bytes.
 
 ### Function does
 
-- Frees the queued chunks, sets the reset flag, and clears the flag that the application knows the stream.
+- Reads each next link and installs it as the new head before releasing the old allocation. Marks the tail empty at offset 96 and clears the byte count at offset 104.
+- Sets `SF_RST`, clears `SF_REPORTED` and preserves all other bits at offset 24. This also applies to an empty queue.
 
 ### Function never
 
-- Makes an OS call.
+- Reads a link after freeing its allocation, releases an allocation twice, makes an OS call or retains a pointer to the request.
 
 ### Effects
 
-- The next drain sends RST (yamux) or Reset (mplex) and frees the slot.
+- Ends ownership of the queued chunks. The next drain sends RST (yamux) or Reset (mplex) and frees the slot.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 112 bytes on RISC-V.
+- For N chunks the instruction bounds including allocator calls are 17 + 942N on x86-64, 20 + 942N on ARM64 and 19 + 942N on RISC-V. At most 2^34 chunks fit.
+- Stack use is at most 40 bytes on x86-64 including both return addresses, 48 bytes on ARM64 and 32 bytes on RISC-V. The [model](../models/stream-reset.md) records the assumptions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_reset`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`.
+- Pass the state and request pointers in that order and return a u64 status under the section 6 core ABI.
+
+### Reference
+
+- The [reset reference](../../lean/Reference/StreamReset.lean) implements the [pinned requirement](https://github.com/bitminetech/asm-libp2p/blob/ebb80bd434950dfcd09ecaf2dd4f96d54342b28a/docs/reference/streams.md#function-libp2p_stream_reset) using the [heap release reference](../../lean/Reference/HeapFree.lean).
+
+### Proofs
+
+- [Libp2p.StreamReset.X86_64.equal](../../lean/Requirements/StreamResetX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.StreamReset.ARM64.equal](../../lean/Requirements/StreamResetARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.StreamReset.RISCV64.equal](../../lean/Requirements/StreamResetRISCV64Equal.lean) covers Linux.
+- The [linked checker](../../verification/stream-reset/check-linked.py) verifies both callers and the complete reset and heap release images.
 
 ## Function `libp2p_stream_ms`
 
@@ -1202,7 +1225,7 @@ libp2p_on_stream_reset(event)
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 16 bytes on x86-64 (return address included), 112 bytes on ARM64, 32 bytes on RISC-V.
 
 ### ABI
 

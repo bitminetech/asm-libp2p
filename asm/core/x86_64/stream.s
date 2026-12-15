@@ -724,31 +724,47 @@ LOCAL_FUNCTION libp2p_stream_abort
     lea     32(%rsp), %rsi
     call    libp2p_stream_failed
 3:  mov     %rbx, %rdi
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_reset
     LEAVE   32
 END_FUNCTION libp2p_stream_abort
 
-/* libp2p_stream_reset(stream): RST goes out with the next drain, then the slot is free; the queue is dropped. */
+/* libp2p_stream_reset(state, request) -> status. The request holds the
+ * state-relative stream offset. Detach chunks before releasing them. */
 LOCAL_FUNCTION libp2p_stream_reset
-    ENTER   0
-    mov     %rdi, %rbx
-1:  mov     S_Q_HEAD(%rbx), %rdi
-    cmp     $NONE, %rdi
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 8(%rsp)
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     %rcx, 16(%rsp)
+1:  mov     S_Q_HEAD(%rcx), %rdx
+    cmp     $NONE, %rdx
     je      2f
-    mov     (CH_NEXT - HB_HEADER)(%r15,%rdi), %rbp
-    mov     %rdi, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    mov     (CH_NEXT - HB_HEADER)(%rdi,%rdx), %rax
+    mov     %rax, S_Q_HEAD(%rcx)
+    mov     %rdx, (%rsp)
+    mov     %rsp, %rsi
     call    libp2p_heap_free
-    mov     %rbp, S_Q_HEAD(%rbx)
+    mov     8(%rsp), %rdi
+    mov     16(%rsp), %rcx
     jmp     1b
-2:  movq    $NONE, S_Q_TAIL(%rbx)
-    movq    $0, S_Q_BYTES(%rbx)
-    mov     S_FLAGS(%rbx), %rax
-    or      $SF_RST, %rax
-    and     $~SF_REPORTED, %rax
-    mov     %rax, S_FLAGS(%rbx)
-    LEAVE   0
+2:  mov     %rdx, S_Q_TAIL(%rcx)
+    xor     %eax, %eax
+    mov     %rax, S_Q_BYTES(%rcx)
+    mov     S_FLAGS(%rcx), %rdx
+    or      $SF_RST, %rdx
+    and     $~SF_REPORTED, %rdx
+    mov     %rdx, S_FLAGS(%rcx)
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_reset
 
 /*
@@ -1127,8 +1143,8 @@ LOCAL_FUNCTION libp2p_on_stream_reset
     mov     (%rsp), %rax
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     %rax, %rdi
+    mov     %r15, %rdi
+    mov     %rsp, %rsi
     call    libp2p_stream_reset
 9:  UNFRAME
 END_FUNCTION libp2p_on_stream_reset
