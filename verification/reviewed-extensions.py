@@ -868,6 +868,12 @@ REGISTRATIONS = (
          "verification/mc-drop-tail/vectors.sh", "verification/mc-drop-tail/vectors.c"), (),
     ),
     (
+        "PBBytes", "3ddb410c722607fc4a73596a84eb3d03a2ae2dd2", "ce95321f21a5a52ff467e9bd471e27645adc0c76", None,
+        ("verification/pb-bytes/ExportImage.lean", "verification/pb-bytes/ReferenceVectors.lean",
+         "verification/pb-bytes/check.py", "verification/pb-bytes/check-linked.py",
+         "verification/pb-bytes/vectors.sh", "verification/pb-bytes/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1550,6 +1556,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "IdxDel": "verification/idx-del/check-linked.py",
         "HeapFree": "verification/heap-free/check-linked.py",
     }
+    has_pb_bytes = (repo / "lean/Reference/PBBytes.lean").is_file()
+    pb_bytes_tools = "ce95321f21a5a52ff467e9bd471e27645adc0c76"
+    pb_bytes_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamAppend": "verification/stream-append/check-linked.py",
+        "KeyProto": "verification/pb-varint/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1592,7 +1606,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mc_drop_tail and leaf in mc_drop_tail_changes:
+        if has_pb_bytes and leaf in pb_bytes_changes:
+            relocated = pb_bytes_changes[leaf]
+            unchanged(repo, pb_bytes_tools, revision, [relocated])
+        elif has_mc_drop_tail and leaf in mc_drop_tail_changes:
             relocated = mc_drop_tail_changes[leaf]
             unchanged(repo, mc_drop_tail_tools, revision, [relocated])
         elif has_seen_drop_tail and leaf in seen_drop_tail_changes:
@@ -2248,6 +2265,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if has_pb_bytes and leaf == "KeyProto":
+            placement = "verification/pb-varint/reviewed-placement.json"
+            unchanged(repo, pb_bytes_tools, revision, [placement])
+            tools_at_checkpoint.remove(placement)
         # These native Mach-O links must emit the map consumed by the
         # vector image check. Only the added linker flag may differ.
         if has_mc_find:
@@ -2493,7 +2514,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mc_drop_tail:
+            if has_pb_bytes:
+                guard_pin = pb_bytes_tools
+            elif has_mc_drop_tail:
                 guard_pin = mc_drop_tail_tools
             elif has_seen_drop_tail:
                 guard_pin = seen_drop_tail_tools
