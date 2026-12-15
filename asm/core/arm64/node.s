@@ -865,6 +865,9 @@ LOCAL_FUNCTION libp2p_event
 1:
     cmp     x9, #2
     b.ne    2f
+    mov     x2, x0
+    mov     x0, x27
+    adr     x1, 445f
     bl      libp2p_on_connected
     b       99f
 2:

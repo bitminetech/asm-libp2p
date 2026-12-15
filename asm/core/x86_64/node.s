@@ -874,6 +874,9 @@ LOCAL_FUNCTION libp2p_event
     jmp     90f
 1:  cmp     $2, %rax
     jne     2f
+    mov     %rdi, %rdx
+    mov     %r15, %rdi
+    lea     445f(%rip), %rsi
     call    libp2p_on_connected
     jmp     90f
 2:  cmp     $3, %rax
@@ -894,23 +897,23 @@ LOCAL_FUNCTION libp2p_event
 5:  cmp     $6, %rax
     jne     6f
     call    libp2p_on_closed
-    jmp     99f
+    jmp     90b
 6:  cmp     $7, %rax
     jne     7f
     call    libp2p_on_dial
-    jmp     99f
+    jmp     90b
 7:  cmp     $8, %rax
     jne     8f
     call    libp2p_on_disconnect
-    jmp     99f
+    jmp     90b
 8:  cmp     $9, %rax
     jne     9f
     call    libp2p_on_open_stream
-    jmp     99f
+    jmp     90b
 9:  cmp     $10, %rax
     jne     10f
     call    libp2p_on_stream_write
-    jmp     99f
+    jmp     90b
 10: cmp     $11, %rax
     jne     11f
     mov     %rdi, %rsi

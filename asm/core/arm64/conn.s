@@ -128,7 +128,14 @@ END_FUNCTION libp2p_ms_put_proto
     .byte 13
     .ascii "/mplex/6.7.0\n"
     .space 6
-.space 128
+/* CONNECTED starts with two complete multistream frames. */
+445:
+    .byte 19
+    .ascii "/multistream/1.0.0\n"
+    .byte 7
+    .ascii "/noise\n"
+    .space 4
+.space 96
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> x0 the bytes taken from src, x1 the
@@ -625,34 +632,52 @@ LOCAL_FUNCTION libp2p_on_dial
 9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
 
-/* libp2p_on_connected(event): the TCP dial worked: propose /noise. */
+/* libp2p_on_connected(state, proposal, event) -> status.
+ * The packed header must match both generation and DIALING phase. */
 LOCAL_FUNCTION libp2p_on_connected
-    ENTER   16
-    ldr     x0, [x0, #LIBP2P_EV_CONN]
-    CONN_LOOKUP 96
-    cbz     x0, 9f
-    mov     x19, x0
-    ldr     x9, [x19, #C_FLAGS]
-    tst     x9, #CF_QUIC
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x2, #LIBP2P_EV_CONN]
+    mov     w5, w4
+    ldr     x6, [x0, #ST_CONN_COUNT]
+    cmp     x5, x6
+    b.hs    9f
+    mov     x6, #C_SIZE
+    ldr     x8, [x0, #ST_CONN_OFF]
+    madd    x5, x5, x6, x8
+    add     x0, x0, x5
+    ldr     x6, [x0]
+    lsr     x4, x4, #32
+    orr     x4, x4, #(PH_DIALING << 32)
+    cmp     x6, x4
     b.ne    9f
-    ldr     w9, [x19, #C_PHASE]
-    cmp     w9, #PH_DIALING
-    b.ne    9f
-    mov     w9, #PH_SECURITY
-    str     w9, [x19, #C_PHASE]
-    ldr     x9, [x19, #C_FLAGS]
-    orr     x9, x9, #CF_SENT_HEADER
-    str     x9, [x19, #C_FLAGS]
-    mov     x0, x19
-    adr     x1, 430b
-    adr     x2, 440b
-    bl      libp2p_conn_out
-    mov     x0, x19
-    adr     x1, 432b
-    adr     x2, 441b
-    bl      libp2p_conn_out
-9:  LEAVE   16
+    ldr     x7, [x0, #C_FLAGS]
+    tbnz    x7, #10, 9f
+    ldr     x5, [x0, #C_OUT_LEN]
+    cmp     x5, #(C_OUT_CAP - 28)
+    b.hi    8f
+    orr     x6, x6, #((PH_SECURITY - PH_DIALING) << 32)
+    str     x6, [x0]
+    orr     x7, x7, #CF_SENT_HEADER
+    str     x7, [x0, #C_FLAGS]
+    add     x7, x5, #28
+    str     x7, [x0, #C_OUT_LEN]
+    str     x7, [x0, #C_OUT_RAW]
+    add     x4, x0, #C_OUT
+    add     x5, x4, x5
+    mov     x3, #28
+    mov     x2, #0
+1:  cmp     x2, x3
+    b.eq    9f
+    ldrb    w6, [x1, x2]
+    strb    w6, [x5, x2]
+    add     x2, x2, #1
+    b       1b
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
+9:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_on_connected
+.space 32
 
 /* libp2p_on_dial_failed(event): the TCP dial failed: DIAL_FAILED, and the slot is free. */
 LOCAL_FUNCTION libp2p_on_dial_failed

@@ -860,6 +860,9 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 1:  li      t1, 2
     bne     a1, t1, 2f
+    mv      a2, a0
+    mv      a0, s9
+    lla     a1, 445f
     call    libp2p_on_connected
     j       99f
 2:  li      t1, 3

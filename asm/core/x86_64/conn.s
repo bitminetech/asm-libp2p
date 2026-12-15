@@ -128,7 +128,14 @@ END_FUNCTION libp2p_ms_put_proto
     .byte 13
     .ascii "/mplex/6.7.0\n"
     .space 6
-.space 208
+/* CONNECTED starts with two complete multistream frames. */
+445:
+    .byte 19
+    .ascii "/multistream/1.0.0\n"
+    .byte 7
+    .ascii "/noise\n"
+    .space 4
+.space 176
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> rax the bytes taken from src, rdx the
@@ -562,7 +569,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 96
+.space 80
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -626,29 +633,51 @@ LOCAL_FUNCTION libp2p_on_dial
 9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
 
-/* libp2p_on_connected(event): the TCP dial worked: propose /noise. */
+/* libp2p_on_connected(state, proposal, event) -> status.
+ * The packed header must match both generation and DIALING phase. */
 LOCAL_FUNCTION libp2p_on_connected
-    ENTER   16
-    mov     LIBP2P_EV_CONN(%rdi), %rdi
-    CONN_LOOKUP 40
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbx
-    testq   $CF_QUIC, C_FLAGS(%rbx)
-    jnz     9f
-    cmpl    $PH_DIALING, C_PHASE(%rbx)
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_EV_CONN(%rdx), %r8
+    mov     %r8d, %r9d
+    cmp     ST_CONN_COUNT(%rdi), %r9
+    jae     9f
+    imul    $C_SIZE, %r9, %r9
+    add     ST_CONN_OFF(%rdi), %r9
+    add     %r9, %rdi
+    mov     (%rdi), %r10
+    shr     $32, %r8
+    mov     $PH_DIALING, %ecx
+    shl     $32, %rcx
+    or      %rcx, %r8
+    cmp     %r8, %r10
     jne     9f
-    movl    $PH_SECURITY, C_PHASE(%rbx)
-    orq     $CF_SENT_HEADER, C_FLAGS(%rbx)
-    mov     %rbx, %rdi
-    lea     430b(%rip), %rsi
-    lea     440b(%rip), %rdx
-    call    libp2p_conn_out
-    mov     %rbx, %rdi
-    lea     432b(%rip), %rsi
-    lea     441b(%rip), %rdx
-    call    libp2p_conn_out
-9:  LEAVE   16
+    mov     C_FLAGS(%rdi), %rax
+    test    $CF_QUIC, %rax
+    jnz     9f
+    mov     C_OUT_LEN(%rdi), %r8
+    cmp     $(C_OUT_CAP - 28), %r8
+    ja      8f
+    add     %rcx, %rcx
+    or      %rcx, %r10
+    mov     %r10, (%rdi)
+    or      $CF_SENT_HEADER, %rax
+    mov     %rax, C_FLAGS(%rdi)
+    lea     28(%r8), %rcx
+    mov     %rcx, C_OUT_LEN(%rdi)
+    mov     %rcx, C_OUT_RAW(%rdi)
+    lea     C_OUT(%rdi,%r8), %r9
+    mov     $28, %ecx
+    xor     %edx, %edx
+1:  cmp     %rcx, %rdx
+    je      9f
+    movzbq  (%rsi,%rdx), %r8
+    mov     %r8b, (%r9,%rdx)
+    add     $1, %rdx
+    jmp     1b
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_on_connected
 
 /* libp2p_on_dial_failed(event): the TCP dial failed: DIAL_FAILED, and the slot is free. */
