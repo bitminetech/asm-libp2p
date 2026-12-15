@@ -13,8 +13,8 @@ RELOCATION = runpy.run_path(
     str(ROOT / "verification/decay/check-linked.py"))["RELOCATION"]
 LEAF = "libp2p_gs_proposal"
 BRIDGE = "test_gs_proposal"
-CALLERS = ("libp2p_stream_propose", "libp2p_stream_is_proposal")
-CONSUMERS = ("libp2p_stream_ms_out", "libp2p_ms_is")
+CALLERS = ("libp2p_stream_propose", "libp2p_stream_ms")
+CONSUMERS = ("libp2p_stream_ms_out", "libp2p_stream_is_proposal")
 TABLE_OFFSETS = {"x86_64": 56, "arm64": 56, "riscv64": 64}
 # The common saved-register encodings include all nonvolatile registers
 # spilled by the core ABI. Each caller has its own stack allocation.
@@ -48,7 +48,16 @@ SITES = {
                 ("84aa", "1204b283"), ("00029f63", "02029463"),
                 "208c8513 13048593 1890", ("188c 8526 463d", "188c 08048513 42bd e116 0110 0134")),
 }
-MS_IS_RESULT = {"x86_64": "488b442440", "arm64": "f9403fe0", "riscv64": "652a"}
+# In stream_ms the compact ID record holds a length word and 16 bytes from the leaf.
+STREAM_SELECTION = {
+    "arm64": (144, "f9409269 b5000129 91082360 9104c261 9101a3e2",
+        "d28001c9 f90033e9 910183e0 14000005 f9409a6a d280110b 9b0b2549 8b090360 91022261 9101e3e2"),
+    "x86_64": (175, "488b8320010000 4885c0 7528 498dbf08020000 488db330010000 488d542430",
+        "48c74424280e000000 488d7c2428 eb12 48698b3001000088000000 4801c8 498d3c07 488db388000000 488d542440"),
+    "riscv64": (132, "1204b283 00029d63 208c8513 13048593 18b0",
+        "42b9 f896 1888 a811 1304b303 08800393 02730333 929a 005c8533 08848593 0130"),
+}
+PROPOSAL_RESULT = {"x86_64": "488b442440", "arm64": "f9403fe0", "riscv64": "652a"}
 EDGE = re.compile(r"^(?:callq?|bl|jal|jmpq?|b|j) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)")
 
 
@@ -92,7 +101,8 @@ def check_image(args, runner, isa, image, table, vector=False):
                 if (match := EDGE.match(op)) and int(match[1], 16) == leaf}
     distance, frames, slot, entry, branches, setup, consumes = SITES[isa]
     starts = [linked_address(args, runner, owner, vector=vector) for owner in CALLERS]
-    expected = {start + distance for start in starts}
+    offset, select, compare = STREAM_SELECTION[isa]
+    expected = {starts[0] + distance, starts[1] + offset}
     if vector:
         bridge = linked_address(args, runner, BRIDGE, vector=True)
         expected.add(bridge)
@@ -102,16 +112,23 @@ def check_image(args, runner, isa, image, table, vector=False):
         raise ValueError(f"{runner}: unexpected proposal edge set {sorted(observed)}")
     for j, start in enumerate(starts):
         begin = indices[start]
-        edge = indices[start + distance]
-        prologue = PROLOGUES[isa][j].split() + list(entry) + [branches[j]] + setup.split()
-        if [row[1] for row in listing[begin:edge]] != prologue or slot % 8 or slot + 16 > frames[j]:
+        edge = indices[start + (offset if j else distance)]
+        prologue = PROLOGUES[isa][j].split() + [entry[0]]
+        args_setup = select.split() if j else list(entry[1:]) + [branches[0]] + setup.split()
+        first = edge - len(args_setup)
+        output = slot + 8 if j else slot
+        if ([row[1] for row in listing[begin:begin + len(prologue)]] != prologue
+                or [row[1] for row in listing[first:edge]] != args_setup
+                or (not j and first != begin + len(prologue))
+                or output % 8 or output + 16 > frames[j]):
             raise ValueError(f"{runner}: caller {CALLERS[j]} frame or arguments differ")
         check_call(listing[edge], isa, leaf)
-        consume_end = edge + 1 + len(consumes[j].split())
-        if [row[1] for row in listing[edge + 1:consume_end]] != consumes[j].split():
+        use = (compare if j else consumes[0]).split()
+        consume_end = edge + 1 + len(use)
+        if [row[1] for row in listing[edge + 1:consume_end]] != use:
             raise ValueError(f"{runner}: caller {CALLERS[j]} uses a different output slot or extent")
         check_call(listing[consume_end], isa, linked_address(args, runner, CONSUMERS[j], vector=vector))
-        if j == 1 and listing[consume_end + 1][1] != MS_IS_RESULT[isa]:
+        if j == 1 and listing[consume_end + 1][1] != PROPOSAL_RESULT[isa]:
             raise ValueError(f"{runner}: caller did not load the aligned comparison result")
         restore = EPILOGUES[isa][j].split()
         ret = next(i for i in range(consume_end, len(listing)) if listing[i][2] in {"ret", "retq"})

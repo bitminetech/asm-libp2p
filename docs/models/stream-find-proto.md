@@ -2,7 +2,7 @@
 
 ## Source
 
-- The [lookup requirements](../reference/muxers.md#function-libp2p_stream_find_proto) define the ordered protocol table and the public fields.
+- The [lookup requirements](../reference/streams.md#function-libp2p_stream_find_proto) define the ordered protocol table and the public fields.
 - The [ARM64](../../lean/Models/StreamFindProtoARM64.lean), [x86-64](../../lean/Models/StreamFindProtoX86_64.lean) and [RV64](../../lean/Models/StreamFindProtoRISCV64.lean) programs model the entire leaf through its return.
 - The [artifact checker](../../verification/stream-find-proto/check-linked.py) compares the reviewed images to linked code and checks the multistream frame, argument setup, direct call and consumption of the index.
 

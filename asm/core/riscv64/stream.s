@@ -523,54 +523,33 @@ LOCAL_FUNCTION libp2p_stream_propose
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
-/* libp2p_stream_is_proposal(stream) -> 1 when the multistream message of the stream is its current proposal. */
+/* libp2p_stream_is_proposal(expected, message, result) -> status.
+ * Compare the current ID with the complete message, excluding its framing. */
 LOCAL_FUNCTION libp2p_stream_is_proposal
-    ENTER   48
-    mv      s1, a0
-    ld      t0, S_PROPOSALS(s1)
-    bnez    t0, 1f
-    addi    a0, s9, ST_CONFIG
-    addi    a1, s1, S_PROP_INDEX
-    addi    a2, sp, FL
-    call    libp2p_gs_proposal
-    addi    a1, sp, FL
-    addi    a0, s1, S_MS_STATE
-    li      t0, 15
-    sd      t0, 128(sp)
-    addi    a2, sp, 128
-    addi    a3, sp, 136
-    call    libp2p_ms_is
-    ld      a0, 136(sp)
-    j       9f
-1:  ld      t1, S_PROP_INDEX(s1)            # the message is the bytes and a newline
-    li      t2, LIBP2P_PROTO_SIZE
-    mul     t1, t1, t2
-    add     t0, t0, t1
-    add     s2, s9, t0
-    ld      s3, LIBP2P_PROTO_LEN(s2)
-    ld      t0, S_MS_NEED(s1)
-    ld      t1, S_MS_LEN(s1)
-    sub     t1, t1, t0
+    UNWIND_END_PROLOGUE
+    mv      a3, a0
+    ld      a5, 0(a1)
+    ld      a6, 8(a1)
+    sub     a5, a5, a6
+    addi    a5, a5, -1
+    add     a6, a1, a6
+    addi    a6, a6, 16
+    li      a7, 1
+    ld      t0, LIBP2P_PROTO_LEN(a3)
+    bne     t0, a5, 8f
+    li      t1, 0
+2:  beq     t1, a5, 9f
+    add     t2, a6, t1
+    add     t3, a3, t1
+    lbu     t2, 0(t2)
+    lbu     t3, LIBP2P_PROTO_BYTES(t3)
+    bne     t2, t3, 8f
+    addi    t1, t1, 1
+    j       2b
+8:  li      a7, 0
+9:  sd      a7, 0(a2)
     li      a0, 0
-    addi    t2, s3, 1
-    bne     t1, t2, 9f
-    li      t1, S_MS_CAP
-    sd      t1, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    li      t1, LIBP2P_MAX_PROTOCOL
-    sd      t1, (FL + 16)(sp)
-    sd      zero, (FL + 24)(sp)
-    sd      s3, (FL + 32)(sp)
-    addi    a0, sp, FL
-    addi    a1, s1, S_MS_BUF
-    addi    a2, s2, LIBP2P_PROTO_BYTES
-    addi    a3, sp, (FL + 40)
-    call    libp2p_equal
-    bnez    a0, 8f
-    ld      a0, (FL + 40)(sp)
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   48
+    ret
 END_FUNCTION libp2p_stream_is_proposal
 
 /* libp2p_stream_find_proto(state, message, result) -> status.
@@ -610,7 +589,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 64
+.space 112
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -777,8 +756,26 @@ LOCAL_FUNCTION libp2p_stream_ms
     j       70f
 2:  andi    t0, s2, SF_LOCAL
     beqz    t0, 40f
-    mv      a0, s1                          # our stream: the answer
+    /* Select the current ID. The compact record omits the framing newline from its length. */
+    ld      t0, S_PROPOSALS(s1)
+    bnez    t0, 21f
+    addi    a0, s9, ST_CONFIG
+    addi    a1, s1, S_PROP_INDEX
+    addi    a2, sp, 120
+    call    libp2p_gs_proposal
+    li      t0, 14
+    sd      t0, FL(sp)
+    addi    a0, sp, FL
+    j       22f
+21: ld      t1, S_PROP_INDEX(s1)
+    li      t2, LIBP2P_PROTO_SIZE
+    mul     t1, t1, t2
+    add     t0, t0, t1
+    add     a0, s9, t0
+22: addi    a1, s1, S_MS_LEN
+    addi    a2, sp, 136
     call    libp2p_stream_is_proposal
+    ld      a0, 136(sp)
     beqz    a0, 30f
     sd      zero, S_MS_LEN(s1)
     ld      t0, S_TARGET(s1)

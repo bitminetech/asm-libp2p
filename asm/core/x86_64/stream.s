@@ -514,55 +514,32 @@ LOCAL_FUNCTION libp2p_stream_propose
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
-/*
- * libp2p_stream_is_proposal(stream) -> 1 when the multistream message of the
- * stream is its current proposal. rbx stream, rbp the proposal, r12 its
- * length.
- */
+/* libp2p_stream_is_proposal(expected, message, result) -> status.
+ * Compare the current ID with the complete message, excluding its framing. */
 LOCAL_FUNCTION libp2p_stream_is_proposal
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     S_PROPOSALS(%rbx), %rax
-    test    %rax, %rax
-    jnz     1f
-    lea     ST_CONFIG(%r15), %rdi
-    lea     S_PROP_INDEX(%rbx), %rsi
-    lea     40(%rsp), %rdx
-    call    libp2p_gs_proposal
-    lea     40(%rsp), %rsi
-    lea     S_MS_STATE(%rbx), %rdi
-    movq    $15, 56(%rsp)
-    lea     56(%rsp), %rdx
-    lea     64(%rsp), %rcx
-    call    libp2p_ms_is
-    mov     64(%rsp), %rax
-    jmp     9f
-1:  imul    $LIBP2P_PROTO_SIZE, S_PROP_INDEX(%rbx), %rcx    /* the message is the bytes and a newline */
-    add     %rcx, %rax
-    lea     (%r15,%rax), %rbp
-    mov     LIBP2P_PROTO_LEN(%rbp), %r12
-    mov     S_MS_NEED(%rbx), %rax
-    mov     S_MS_LEN(%rbx), %rcx
-    sub     %rax, %rcx
-    lea     1(%r12), %rdx
-    cmp     %rdx, %rcx
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %r8
+    mov     (%rsi), %r10
+    mov     8(%rsi), %rdi
+    sub     %rdi, %r10
+    dec     %r10
+    lea     16(%rsi,%rdi), %rsi
+    mov     $1, %edi
+    cmp     %r10, LIBP2P_PROTO_LEN(%r8)
     jne     8f
-    movq    $S_MS_CAP, 40(%rsp)
-    mov     %rax, 48(%rsp)
-    movq    $LIBP2P_MAX_PROTOCOL, 56(%rsp)
-    movq    $0, 64(%rsp)
-    mov     %r12, 72(%rsp)
-    lea     40(%rsp), %rdi
-    lea     S_MS_BUF(%rbx), %rsi
-    lea     LIBP2P_PROTO_BYTES(%rbp), %rdx
-    lea     80(%rsp), %rcx
-    call    libp2p_equal
-    test    %rax, %rax
-    jnz     8f
-    mov     80(%rsp), %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   48
+    xor     %ecx, %ecx
+2:  cmp     %r10, %rcx
+    je      9f
+    movzbl  (%rsi,%rcx), %eax
+    movzbl  LIBP2P_PROTO_BYTES(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     8f
+    inc     %rcx
+    jmp     2b
+8:  xor     %edi, %edi
+9:  mov     %rdi, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_stream_is_proposal
 
 /* libp2p_stream_find_proto(state, message, result) -> status.
@@ -602,7 +579,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 112
+.space 192
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -797,8 +774,24 @@ LOCAL_FUNCTION libp2p_stream_ms
     jmp     70f
 2:  test    $SF_LOCAL, %rbp
     jz      40f
-    mov     %rbx, %rdi                      /* our stream: the answer */
+    /* Select the current ID. The compact record omits the framing newline from its length. */
+    mov     S_PROPOSALS(%rbx), %rax
+    test    %rax, %rax
+    jnz     21f
+    lea     ST_CONFIG(%r15), %rdi
+    lea     S_PROP_INDEX(%rbx), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_gs_proposal
+    movq    $14, 40(%rsp)
+    lea     40(%rsp), %rdi
+    jmp     22f
+21: imul    $LIBP2P_PROTO_SIZE, S_PROP_INDEX(%rbx), %rcx
+    add     %rcx, %rax
+    lea     (%r15,%rax), %rdi
+22: lea     S_MS_LEN(%rbx), %rsi
+    lea     64(%rsp), %rdx
     call    libp2p_stream_is_proposal
+    mov     64(%rsp), %rax
     test    %rax, %rax
     jz      30f
     movq    $0, S_MS_LEN(%rbx)

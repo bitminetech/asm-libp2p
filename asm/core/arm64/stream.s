@@ -516,52 +516,36 @@ LOCAL_FUNCTION libp2p_stream_propose
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
-/* libp2p_stream_is_proposal(stream) -> 1 when the multistream message of the stream is its current proposal. */
+/* libp2p_stream_is_proposal(expected, message, result) -> status.
+ * Compare the current ID with the complete message, excluding its framing. */
 LOCAL_FUNCTION libp2p_stream_is_proposal
-    ENTER   48
-    mov     x19, x0
-    ldr     x9, [x19, #S_PROPOSALS]
-    cbnz    x9, 1f
-    add     x0, x27, #ST_CONFIG
-    add     x1, x19, #S_PROP_INDEX
-    add     x2, sp, #96
-    bl      libp2p_gs_proposal
-    add     x1, sp, #96
-    add     x0, x19, #S_MS_STATE
-    mov     x9, #15
-    str     x9, [sp, #112]
-    add     x2, sp, #112
-    add     x3, sp, #120
-    bl      libp2p_ms_is
-    ldr     x0, [sp, #120]
-    b       9f
-1:  ldr     x10, [x19, #S_PROP_INDEX]       /* the message is the bytes and a newline */
-    mov     x11, #LIBP2P_PROTO_SIZE
-    madd    x9, x10, x11, x9
-    add     x20, x27, x9
-    ldr     x21, [x20, #LIBP2P_PROTO_LEN]
-    ldr     x9, [x19, #S_MS_NEED]
-    ldr     x10, [x19, #S_MS_LEN]
-    sub     x10, x10, x9
-    mov     x0, #0
-    add     x11, x21, #1
+    UNWIND_END_PROLOGUE
+    add     x3, x0, #0
+    ldr     x5, [x1]
+    ldr     x6, [x1, #8]
+    sub     x5, x5, x6
+    sub     x5, x5, #1
+    add     x6, x1, x6
+    add     x6, x6, #16
+    mov     x7, #1
+    ldr     x8, [x3, #LIBP2P_PROTO_LEN]
+    cmp     x8, x5
+    b.ne    8f
+    mov     x9, #0
+2:  cmp     x9, x5
+    b.eq    9f
+    add     x10, x6, x9
+    add     x11, x3, x9
+    ldrb    w10, [x10]
+    ldrb    w11, [x11, #LIBP2P_PROTO_BYTES]
     cmp     x10, x11
-    b.ne    9f
-    mov     x10, #S_MS_CAP
-    stp     x10, x9, [sp, #96]
-    mov     x10, #LIBP2P_MAX_PROTOCOL
-    stp     x10, xzr, [sp, #112]
-    str     x21, [sp, #128]
-    add     x0, sp, #96
-    add     x1, x19, #S_MS_BUF
-    add     x2, x20, #LIBP2P_PROTO_BYTES
-    add     x3, sp, #136
-    bl      libp2p_equal
-    cbnz    x0, 8f
-    ldr     x0, [sp, #136]
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   48
+    b.ne    8f
+    add     x9, x9, #1
+    b       2b
+8:  mov     x7, #0
+9:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_stream_is_proposal
 
 /* libp2p_stream_find_proto(state, message, result) -> status.
@@ -605,7 +589,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 48
+.space 96
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -771,8 +755,25 @@ LOCAL_FUNCTION libp2p_stream_ms
     b       70f
 2:  tst     x20, #SF_LOCAL
     b.eq    40f
-    mov     x0, x19                         /* our stream: the answer */
+    /* Select the current ID. The compact record omits the framing newline from its length. */
+    ldr     x9, [x19, #S_PROPOSALS]
+    cbnz    x9, 21f
+    add     x0, x27, #ST_CONFIG
+    add     x1, x19, #S_PROP_INDEX
+    add     x2, sp, #104
+    bl      libp2p_gs_proposal
+    mov     x9, #14
+    str     x9, [sp, #96]
+    add     x0, sp, #96
+    b       22f
+21: ldr     x10, [x19, #S_PROP_INDEX]
+    mov     x11, #LIBP2P_PROTO_SIZE
+    madd    x9, x10, x11, x9
+    add     x0, x27, x9
+22: add     x1, x19, #S_MS_LEN
+    add     x2, sp, #120
     bl      libp2p_stream_is_proposal
+    ldr     x0, [sp, #120]
     cbz     x0, 30f
     str     xzr, [x19, #S_MS_LEN]
     ldr     x9, [x19, #S_TARGET]
