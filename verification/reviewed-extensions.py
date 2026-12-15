@@ -730,6 +730,12 @@ REGISTRATIONS = (
          "verification/idx-find/vectors.sh", "verification/idx-find/vectors.c"), (),
     ),
     (
+        "SeenFind", "9db9257f03c7cc24a24048ce8a6afce532f136b9", "c93c70a51457856a5e08315f3a9e48ff4b83c61e", None,
+        ("verification/seen-find/ExportImage.lean", "verification/seen-find/ReferenceVectors.lean",
+         "verification/seen-find/check.py", "verification/seen-find/check-linked.py",
+         "verification/seen-find/vectors.sh", "verification/seen-find/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1161,6 +1167,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "Hash": "verification/hash/check-linked.py",
     }
+    has_seen_find = (repo / "lean/Reference/SeenFind.lean").is_file()
+    seen_find_tools = "c93c70a51457856a5e08315f3a9e48ff4b83c61e"
+    seen_find_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Hash": "verification/hash/check-linked.py",
+        "IdxFind": "verification/idx-find/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "PendStatus": "verification/pend-status/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "WantsPartial": "verification/wants-partial/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1203,7 +1223,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_idx_find and leaf in idx_find_changes:
+        if has_seen_find and leaf in seen_find_changes:
+            relocated = seen_find_changes[leaf]
+            unchanged(repo, seen_find_tools, revision, [relocated])
+        elif has_idx_find and leaf in idx_find_changes:
             relocated = idx_find_changes[leaf]
             unchanged(repo, idx_find_tools, revision, [relocated])
         elif has_low_s and leaf in low_s_changes:
@@ -1791,7 +1814,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         tools_at_checkpoint = [path for path in tools if path != relocated]
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
-            unchanged(repo, idx_find_tools, revision, [link_check])
+            unchanged(repo, seen_find_tools if has_seen_find else idx_find_tools, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
@@ -1958,7 +1981,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_idx_find:
+            if has_seen_find:
+                guard_pin = seen_find_tools
+            elif has_idx_find:
                 guard_pin = idx_find_tools
             elif has_low_s:
                 guard_pin = low_s_tools
