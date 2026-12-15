@@ -1439,7 +1439,27 @@ END_FUNCTION libp2p_peer_bind
 
 /* Preserve the independently verified Mplex jump displacement. */
 .p2align 4
-.space 0x1b0
+.space 0x180
+
+/* A released peer owns one contiguous row of 64-byte topic entries.
+ * Marshal the row length in u64 words in the caller's first local slot. */
+.macro RELEASE_PEER peer
+    mov     \peer, %rax
+    sub     ST_PEER_OFF(%r15), %rax
+    sub     %r15, %rax
+    xor     %edx, %edx
+    mov     $P_SIZE, %ecx
+    div     %rcx
+    mov     ST_TOPIC_COUNT(%r15), %rcx
+    shl     $3, %rcx
+    imul    %rcx, %rax
+    TABLE   %rsi, ST_PT_OFF
+    lea     (%rsi,%rax,8), %rsi
+    mov     %rcx, 32(%rsp)
+    lea     32(%rsp), %rdi
+    mov     \peer, %rdx
+    call    libp2p_peer_release
+.endm
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
@@ -1447,7 +1467,7 @@ END_FUNCTION libp2p_peer_bind
  * rbx peer, rbp peers left, r12 the one found, r13 its expiry.
  */
 LOCAL_FUNCTION libp2p_peer_evict
-    ENTER   0
+    ENTER   16
     TABLE   %rbx, ST_PEER_OFF
     mov     ST_PEER_COUNT(%r15), %rbp
     xor     %r12d, %r12d
@@ -1467,32 +1487,26 @@ LOCAL_FUNCTION libp2p_peer_evict
 2:  xor     %eax, %eax
     test    %r12, %r12
     jz      9f
-    mov     %r12, %rdi
-    call    libp2p_peer_release
+    RELEASE_PEER %r12
     mov     $1, %eax
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_peer_evict
 
-/* libp2p_peer_release(peer): the slot becomes free, and so do its peer x topic entries. */
+/* libp2p_peer_release(words, row, peer) -> status.
+ * Clear the peer state field and every word of this peer's topic row. */
 LOCAL_FUNCTION libp2p_peer_release
-    ENTER   32
-    mov     %rdi, %rbx
-    movl    $0, P_STATE(%rbx)
-    mov     %rbx, %rax
-    sub     ST_PEER_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $P_SIZE, %ecx
-    div     %rcx
-    mov     ST_TOPIC_COUNT(%r15), %rcx
-    imul    %rcx, %rax
-    imul    $PT_SIZE, %rax, %rax
-    mov     ST_PT_OFF(%r15), %rdi
-    add     %r15, %rdi
-    add     %rax, %rdi
-    imul    $PT_SIZE, %rcx, %rsi
-    ZERO_FULL 40
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rcx
+    movl    $0, P_STATE(%rdx)
+    mov     $0, %eax
+1:  cmp     %rcx, %rax
+    je      2f
+    movq    $0, (%rsi)
+    add     $8, %rsi
+    add     $1, %rax
+    jmp     1b
+2:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_peer_release
 
 /*
@@ -1530,7 +1544,6 @@ LOCAL_FUNCTION libp2p_peer_down
     movl    $PS_RETAINED, P_STATE(%rbx)
     incl    P_GEN(%rbx)                     /* old handles no longer work */
     jmp     9f
-2:  mov     %rbx, %rdi
-    call    libp2p_peer_release
+2:  RELEASE_PEER %rbx
 9:  LEAVE   192
 END_FUNCTION libp2p_peer_down

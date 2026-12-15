@@ -1390,7 +1390,7 @@ libp2p_peer_evict() -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -1400,38 +1400,70 @@ libp2p_peer_evict() -> 1 or 0
 
 ## Function `libp2p_peer_release`
 
-Frees a peer slot and its peer x topic entries.
+Frees a peer slot and clears the peer's topic entries.
 
 ### Signature
 
 ```
-libp2p_peer_release(peer)
+libp2p_peer_release(words, row, peer) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | state | [`Peer`](connections.md#type-peer) slot |
+| `words` | input | One little-endian u64 holding eight times the configured topic count |
+| `row` | state | The peer's fixed region of 64 bytes per topic slot |
+| `peer` | state | One 184-byte [Peer](#type-peer) slot |
+
+### Returns
+
+- Status 0 after releasing the slot.
+
+### Caller must
+
+- Pass three disjoint, 8-byte aligned regions and keep the input readable and unchanged throughout the call.
+- Supply the matching peer and topic row with exclusive write access. Row zero begins at the peer-topic table base. Row `i` begins `i * 64 * max_topics` bytes from that base.
+- Treat the topic count, buffer addresses and release operation as public. Keep peer and topic contents private and control invocation timing and publication of the new state.
+- Use the validated configuration with 1 to 4,096 topic slots and keep the writable regions separate from code, the return address and the return slot.
 
 ### Function does
 
-- Marks the slot free and zeroes its entry of each topic.
+- Stores `PS_FREE` in the four-byte state field at offset 4.
+- Clears all 64 bytes of every entry in the row, including unused fields.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the generation or any peer byte outside offsets 4 through 7.
+- Calls another function, allocates memory or accesses the OS.
+
+### Effects
+
+- Writes the state field, then clears the row in ascending eight-byte stores. The caller controls publication of the released slot.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most 32,768 words. For `n` words the instruction count is `6*n + 7` on ARM64 and x86-64 and `5*n + 6` on RISC-V.
+- Only the x86-64 return address uses stack space, eight bytes.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_peer_release`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`.
+- Local L0 symbol `libp2p_peer_release` uses the Section 6 core ABI. Argument order is `words`, `row`, `peer`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PeerRelease.lean) implements the pinned [release requirements](https://github.com/bitminetech/asm-libp2p/blob/0dfa79588c64af34e1bbced57eb9b69db4d145a1/docs/reference/connections.md#function-libp2p_peer_release), [configuration limits](https://github.com/bitminetech/asm-libp2p/blob/0dfa79588c64af34e1bbced57eb9b69db4d145a1/docs/reference/node.md#type-config) and [peer and topic layout](https://github.com/bitminetech/asm-libp2p/blob/0dfa79588c64af34e1bbced57eb9b69db4d145a1/include/state.inc).
+
+### Proofs
+
+- `equal` covers the exact state update, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/peer-release.md).
+- [Reference vectors](../../verification/peer-release/ReferenceVectors.lean) check the ordered writes at every topic count from 1 through 4,096. [Direct vectors](../../verification/peer-release/vectors.c) check the full row, peer, input and guard words at each count.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerRelease.ARM64.equal`](../../lean/Proofs/PeerReleaseARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerReleaseARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerRelease.X86_64.equal`](../../lean/Proofs/PeerReleaseX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerReleaseX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerRelease.RISCV64.equal`](../../lean/Proofs/PeerReleaseRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerReleaseRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_peer_down`
 
@@ -1464,7 +1496,7 @@ libp2p_peer_down(peer)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 288 bytes on x86-64 (return address included), 288 bytes on ARM64, 304 bytes on RISC-V.
 
 ### ABI
 

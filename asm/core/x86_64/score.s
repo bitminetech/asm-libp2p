@@ -219,7 +219,6 @@ LOCAL_FUNCTION libp2p_score_all
 END_FUNCTION libp2p_score_all
 .endm
 .p2align 4
-.space 64
 
 /* The four scoring sites pass this aligned u64 input by address. */
 .p2align 3

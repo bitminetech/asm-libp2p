@@ -1450,12 +1450,31 @@ END_FUNCTION libp2p_peer_bind
 .p2align 4
 .space 0x1e0
 
+/* A released peer owns one contiguous row of 64-byte topic entries.
+ * Marshal the row length in u64 words in the caller's first local slot. */
+.macro RELEASE_PEER peer
+    TABLE   t0, ST_PEER_OFF
+    sub     t0, \peer, t0
+    li      t1, P_SIZE
+    divu    t0, t0, t1
+    ld      t1, ST_TOPIC_COUNT(s9)
+    slli    t1, t1, 3
+    mul     t0, t0, t1
+    slli    t0, t0, 3
+    TABLE   a1, ST_PT_OFF
+    add     a1, a1, t0
+    sd      t1, FL(sp)
+    addi    a0, sp, FL
+    mv      a2, \peer
+    call    libp2p_peer_release
+.endm
+
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
  * first, 0 when no peer is retained.
  */
 LOCAL_FUNCTION libp2p_peer_evict
-    ENTER   0
+    ENTER   16
     TABLE   s1, ST_PEER_OFF
     ld      s2, ST_PEER_COUNT(s9)
     li      s3, 0
@@ -1473,30 +1492,25 @@ LOCAL_FUNCTION libp2p_peer_evict
     j       1b
 2:  li      a0, 0
     beqz    s3, 9f
-    mv      a0, s3
-    call    libp2p_peer_release
+    RELEASE_PEER s3
     li      a0, 1
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_peer_evict
 
-/* libp2p_peer_release(peer): the slot becomes free, and so do its peer x topic entries. */
+/* libp2p_peer_release(words, row, peer) -> status.
+ * Clear the peer state field and every word of this peer's topic row. */
 LOCAL_FUNCTION libp2p_peer_release
-    ENTER   32
-    mv      s1, a0
-    sw      zero, P_STATE(s1)
-    TABLE   t0, ST_PEER_OFF
-    sub     t0, s1, t0
-    li      t1, P_SIZE
-    divu    t0, t0, t1
-    ld      t1, ST_TOPIC_COUNT(s9)
-    mul     t0, t0, t1
-    li      t2, PT_SIZE
-    mul     t0, t0, t2
-    TABLE   a0, ST_PT_OFF
-    add     a0, a0, t0
-    mul     a1, t1, t2
-    ZERO_FULL FL
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a0)
+    sw      zero, P_STATE(a2)
+    li      a2, 0
+1:  beq     a2, a3, 2f
+    sd      zero, 0(a1)
+    addi    a1, a1, 8
+    addi    a2, a2, 1
+    j       1b
+2:  li      a0, 0
+    ret
 END_FUNCTION libp2p_peer_release
 
 /*
@@ -1536,7 +1550,6 @@ LOCAL_FUNCTION libp2p_peer_down
     addiw   t0, t0, 1
     sw      t0, P_GEN(s1)
     j       9f
-2:  mv      a0, s1
-    call    libp2p_peer_release
+2:  RELEASE_PEER s1
 9:  LEAVE   192
 END_FUNCTION libp2p_peer_down

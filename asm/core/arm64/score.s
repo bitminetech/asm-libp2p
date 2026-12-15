@@ -184,7 +184,6 @@ END_FUNCTION libp2p_ip_count
 
 /* Retain the reviewed QEvDrop displacement to Copy. */
 .p2align 4
-.space 32
 
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. */
 LOCAL_FUNCTION libp2p_score_all
@@ -299,7 +298,7 @@ LOCAL_FUNCTION libp2p_score_valid
 END_FUNCTION libp2p_score_valid
 .endm
 .p2align 4
-.space 32
+.space 16
 
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
 .macro EMIT_SCORE_REJECTED

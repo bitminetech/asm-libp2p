@@ -54,8 +54,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     ldr     x0, [x19, #P_EXPIRE]
     cmp     x21, x0
     b.lo    42f
-    mov     x0, x19
-    bl      libp2p_peer_release
+    RELEASE_PEER x19
     b       41f
 42: WAKE_AT 96
 41: add     x19, x19, #P_SIZE
