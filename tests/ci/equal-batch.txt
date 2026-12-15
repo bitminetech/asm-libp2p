@@ -111,3 +111,4 @@ promise-keep PromiseKeep verification/promise-keep/check-linked.py vectors-runne
 alloc-slot AllocSlot verification/alloc-slot/check-linked.py vectors-runner verification/alloc-slot/vectors.sh verification/alloc-slot/vectors.c
 topic-find TopicFind verification/topic-find/check-linked.py vectors-runner verification/topic-find/vectors.sh verification/topic-find/vectors.c
 der-int DerInt verification/der-int/check-linked.py vectors-runner verification/der-int/vectors.sh verification/der-int/vectors.c
+der-encode DerEncode verification/der-encode/check-linked.py vectors-runner verification/der-encode/vectors.sh verification/der-encode/vectors.c
