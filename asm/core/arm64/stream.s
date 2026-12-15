@@ -665,7 +665,47 @@ LOCAL_FUNCTION libp2p_stream_data
 END_FUNCTION libp2p_stream_data
 .endm
 .p2align 4
-.space 192
+/* libp2p_on_stream_reset(state, event) -> status.
+ * Ignore stale and hidden streams. Hand off the offset of a reported
+ * application stream through a stack word. */
+LOCAL_FUNCTION libp2p_on_stream_reset
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x1, #LIBP2P_EV_STREAM]
+    mov     w5, w4
+    ldr     x6, [x0, #ST_STREAM_COUNT]
+    cmp     x5, x6
+    b.hs    9f
+    mov     x6, #S_SIZE
+    ldr     x8, [x0, #ST_STREAM_OFF]
+    madd    x5, x5, x6, x8
+    add     x3, x0, x5
+    ldr     x6, [x3]
+    lsr     x4, x4, #32
+    cmp     w6, w4
+    b.ne    9f
+    lsr     x6, x6, #32
+    cbz     x6, 9f
+    ldr     x7, [x3, #S_KIND]
+    cmp     x7, #SK_APP
+    b.ne    9f
+    ldr     x7, [x3, #S_FLAGS]
+    tbz     x7, #7, 9f
+    str     x5, [sp, #16]
+    add     x1, sp, #16
+    bl      libp2p_stream_reset
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_on_stream_reset
+.p2align 4
+.space 80
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -1141,20 +1181,8 @@ LOCAL_FUNCTION libp2p_on_stream_close
     ret
 END_FUNCTION libp2p_on_stream_close
 
-/* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
-LOCAL_FUNCTION libp2p_on_stream_reset
-    ENTER   16
-    add     x1, x0, #LIBP2P_EV_STREAM
-    mov     x0, x27
-    add     x2, sp, #96
-    bl      libp2p_app_stream
-    ldr     x0, [sp, #96]
-    cbz     x0, 9f
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_stream_reset
-9:  LEAVE   16
-END_FUNCTION libp2p_on_stream_reset
+.p2align 4
+.space 96
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 

@@ -919,6 +919,8 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 11: cmp     $12, %rax
     jne     12f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
     call    libp2p_on_stream_reset
     jmp     99f
 12: cmp     $13, %rax
