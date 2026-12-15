@@ -814,6 +814,12 @@ REGISTRATIONS = (
          "verification/conn-propose-muxer/vectors.sh", "verification/conn-propose-muxer/vectors.c"), (),
     ),
     (
+        "OnConnected", "7ee4f327206c52abb7c6d1b8540d69bbc53e78c3", "943db3ed89c46f7afc915dc7c2fe9e73ac02065d", None,
+        ("verification/on-connected/ExportImage.lean", "verification/on-connected/ReferenceVectors.lean",
+         "verification/on-connected/check.py", "verification/on-connected/check-linked.py",
+         "verification/on-connected/vectors.sh", "verification/on-connected/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1376,6 +1382,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ConnLive": "tests/verify/conn_live_linked_image.py",
         "ConnOut": "verification/conn-out/check-linked.py",
     }
+    has_on_connected = (repo / "lean/Reference/OnConnected.lean").is_file()
+    on_connected_tools = "943db3ed89c46f7afc915dc7c2fe9e73ac02065d"
+    on_connected_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Conn": "verification/conn/check-linked.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "OnStreamReset": "verification/on-stream-reset/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "ConnOut": "verification/conn-out/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1418,7 +1436,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_propose_muxer and leaf in conn_propose_muxer_changes:
+        if has_on_connected and leaf in on_connected_changes:
+            relocated = on_connected_changes[leaf]
+            unchanged(repo, on_connected_tools, revision, [relocated])
+        elif has_conn_propose_muxer and leaf in conn_propose_muxer_changes:
             relocated = conn_propose_muxer_changes[leaf]
             unchanged(repo, conn_propose_muxer_tools, revision, [relocated])
         elif has_quic_config and leaf in quic_config_changes:
@@ -2210,6 +2231,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_send_close_tools
             if has_conn_propose_muxer:
                 pin = conn_propose_muxer_tools
+            if has_on_connected:
+                pin = on_connected_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -2287,7 +2310,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_propose_muxer:
+            if has_on_connected:
+                guard_pin = on_connected_tools
+            elif has_conn_propose_muxer:
                 guard_pin = conn_propose_muxer_tools
             elif has_quic_config:
                 guard_pin = quic_config_tools
