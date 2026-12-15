@@ -78,7 +78,10 @@ def prepared (c : Call) (site : Site) (s : Machine) : Machine :=
 
 theorem Stable.prepare {c : Call} {p : Placement} {initial s : Machine}
     (stable : Stable p initial s) (site : Site) : Stable p initial (prepared c site s) := by
-  refine ⟨⟨?_, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩, stable.2⟩
+  refine ⟨⟨?_, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩, stable.2, ?_⟩
+  case refine_2 =>
+    rw [prepared, read_put_other _ _ _ _ (by decide), read_put_other _ _ _ _ (by decide)]
+    exact stable.control
   intro r keeps
   have different : r ≠ .nextPC := by
     intro same

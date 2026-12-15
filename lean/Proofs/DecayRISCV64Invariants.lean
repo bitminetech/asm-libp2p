@@ -7,12 +7,16 @@ open Discv5.Baseline Discv5.RISCV64.LinuxRAM
 open Libp2p.VarintLength.RISCV64 (patchByte patchWord view_patch_peer)
 
 theorem Stable.refl (p : Placement) (s : Machine) : Stable p s s :=
-  ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.refl _ _⟩
+  ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl⟩, RAMFrame.refl _ _, .same _ _⟩
 
 theorem Stable.put {p : Placement} {initial s : Machine}
-    (stable : Stable p initial s) (r : Register) (v : RegisterType r) (changeable : volatile r = true) :
+    (stable : Stable p initial s) (r : Register) (v : RegisterType r) (changeable : volatile r = true)
+    (notF : Register.fcsr ≠ r := by decide) (notM : Register.mstatus ≠ r := by decide) :
     Stable p initial (Discv5.RISCV64.LinuxRAM.put s r v) := by
-  refine ⟨⟨?_, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩, stable.2⟩
+  refine ⟨⟨?_, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩, stable.2, ?_⟩
+  case refine_2 =>
+    rw [read_put_other _ _ _ _ notF, read_put_other _ _ _ _ notM]
+    exact stable.control
   intro q keeps
   have other : q ≠ r := by
     intro same
@@ -37,7 +41,9 @@ theorem Stable.gpr {p : Placement} {initial s : Machine}
       change (((i : BitVec 5) == 0#5) || volatile (physicalReg i.toNat).1) = true at allowed
       have nonzero : ((i : BitVec 5) == 0#5) = false := beq_eq_false_iff_ne.mpr zero
       rw [nonzero, Bool.false_or] at allowed
-      exact stable.put _ _ allowed
+      have safe : ∀ j : BitVec 5, Register.fcsr ≠ (physicalReg j.toNat).1 ∧
+          Register.mstatus ≠ (physicalReg j.toNat).1 := by decide +kernel
+      exact stable.put _ _ allowed (safe i).1 (safe i).2
 
 theorem Stable.word {p : Placement} {initial s : Machine}
     (stable : Stable p initial s) (physical value : Word)
@@ -51,7 +57,7 @@ theorem Stable.word {p : Placement} {initial s : Machine}
     | nil => exact h
     | cons i rest ih =>
       apply ih (fun j hj => bounds j (by simp [hj]))
-      refine ⟨⟨h.1.registers, h.1.tags, h.1.effects, h.1.cycles, h.1.choices⟩, h.2.trans ?_⟩
+      refine ⟨⟨h.1.registers, h.1.tags, h.1.effects, h.1.cycles, h.1.choices⟩, h.2.trans ?_, h.control⟩
       exact RAMFrame.insert (ordinary i (bounds i (by simp))) _
   exact preserves _ (by simp) s stable
 
@@ -74,9 +80,31 @@ theorem RegisterView.patchWord {s : Machine} {t : ScalarState} (view : RegisterV
   simpa only [projectReg, patchWord_registers] using view (.Regidx _)
 
 theorem Stable.flags {p : Placement} {initial s : Machine} (stable : Stable p initial s)
-    (control : BitVec 32) (status : BitVec 64) (flags : BitVec 5) :
-    Stable p initial (Libp2p.RISCV64.FFlags.withFflags s control status flags) :=
-  (((stable.put .fcsr _ rfl).put .fcsr _ rfl).put .mstatus _ rfl).put .mstatus _ rfl
+    (control : BitVec 32) (status : BitVec 64) (flags : BitVec 5)
+    (fc : s.regs.get? .fcsr = some control) (ms : s.regs.get? .mstatus = some status) :
+    Stable p initial (Libp2p.RISCV64.FFlags.withFflags s control status flags) := by
+  let rounding := Sail.BitVec.updateSubrange control 7 5 (_get_Fcsr_FRM control)
+  let sticky := Sail.BitVec.updateSubrange rounding 4 0 flags
+  let dirty := Sail.BitVec.updateSubrange status 14 13 3#2
+  let sd := Sail.BitVec.updateSubrange dirty 63 63 1#1
+  let result := Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put
+    (Discv5.RISCV64.LinuxRAM.put (Discv5.RISCV64.LinuxRAM.put s .fcsr rounding) .fcsr sticky)
+      .mstatus dirty) .mstatus sd
+  change Stable p initial result
+  refine ⟨⟨?_, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩, stable.2, ?_⟩
+  · intro q hq
+    have a : q ≠ .fcsr := by intro eq; subst q; contradiction
+    have b : q ≠ .mstatus := by intro eq; subst q; contradiction
+    unfold result
+    rw [read_put_other _ _ _ _ b, read_put_other _ _ _ _ b,
+      read_put_other _ _ _ _ a, read_put_other _ _ _ _ a]
+    exact stable.1.registers q hq
+  · have prior := stable.control
+    rw [fc, ms] at prior
+    unfold result
+    have other : Register.fcsr ≠ .mstatus := by decide
+    simp only [read_put_other _ _ _ _ other, read_put]
+    exact .flags prior flags
 
 theorem RegisterView.flags {s : Machine} {t : ScalarState} (view : RegisterView s t)
     (control : BitVec 32) (status : BitVec 64) (flags : BitVec 5) :

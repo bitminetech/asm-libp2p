@@ -83,7 +83,7 @@ theorem Stable.peer {c : Call} {p : Placement} {initial s : Machine}
     (stable : Stable p initial s) (address : Address) (byte : BitVec 8)
     (safe : PeerSafe c p address) : Stable p initial (patchByte s address byte) := by
   refine ⟨⟨stable.1.registers, stable.1.tags, stable.1.effects, stable.1.cycles, stable.1.choices⟩,
-    stable.2.trans ?_⟩
+    stable.2.trans ?_, stable.control⟩
   exact RAMFrame.insert safe.ordinary byte
 
 theorem Stable.peers {c : Call} {p : Placement} {initial s : Machine}

@@ -56,7 +56,9 @@ theorem tail_closed {c : Call} {p : Placement} {initial m : Machine}
   let m3 := put (replaceReg (prepared c statusSite m2) 0 (.Regidx 10)) .PC (nextAddress c statusSite)
   let m4 := put (put (prepared c backSite m3) .nextPC c.back) .PC c.back
   have stable1 : Stable p initial m1 :=
-    ((stable.prepare csrSite).flags ctl status flags).put .PC _ rfl
+    ((stable.prepare csrSite).flags ctl status flags
+      (by rw [prepared, read_put_other _ _ _ _ (by decide)]; exact fcsr)
+      (by rw [prepared, read_put_other _ _ _ _ (by decide)]; exact mstatus)).put .PC _ rfl
   have view1 : RegisterView m1 s :=
     (((view.set_next_pc _).flags ctl status flags).set_pc _)
   have ptr1 : m1.regs.get? .x10 = some c.counter := by
