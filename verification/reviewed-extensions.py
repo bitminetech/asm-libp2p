@@ -646,6 +646,12 @@ REGISTRATIONS = (
          "verification/promise-add/vectors.sh", "verification/promise-add/vectors.c"), (),
     ),
     (
+        "PromiseKeep", "d64a07ae5f4d822f76a78c93cfb4145db33b1aef", "426916013a1c070eefb41a79d5105a0ee611e773", None,
+        ("verification/promise-keep/ExportImage.lean", "verification/promise-keep/ReferenceVectors.lean",
+         "verification/promise-keep/check.py", "verification/promise-keep/check-linked.py",
+         "verification/promise-keep/vectors.sh", "verification/promise-keep/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -996,6 +1002,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_promise_keep = (repo / "lean/Reference/PromiseKeep.lean").is_file()
+    promise_keep_tools = "426916013a1c070eefb41a79d5105a0ee611e773"
+    promise_keep_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PendStatus": "verification/pend-status/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1038,7 +1051,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_promise_add and leaf in promise_add_changes:
+        if has_promise_keep and leaf in promise_keep_changes:
+            relocated = promise_keep_changes[leaf]
+            unchanged(repo, promise_keep_tools, revision, [relocated])
+        elif has_promise_add and leaf in promise_add_changes:
             relocated = promise_add_changes[leaf]
             unchanged(repo, promise_add_tools, revision, [relocated])
         elif has_peer_release and leaf in peer_release_changes:
@@ -1756,7 +1772,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_promise_add:
+            if has_promise_keep:
+                guard_pin = promise_keep_tools
+            elif has_promise_add:
                 guard_pin = promise_add_tools
             elif has_peer_release:
                 guard_pin = peer_release_tools
