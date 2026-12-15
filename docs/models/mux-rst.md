@@ -1,5 +1,7 @@
 # Multiplexer reset queue
 
+Queues a stream reset for yamux or mplex.
+
 ## Source
 
 The [reference](https://github.com/bitminetech/asm-libp2p/blob/f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae/lean/Reference/MuxRst.lean) implements the internal [reset queue](../reference/muxers.md#function-libp2p_mux_rst). The [pinned layout](https://github.com/bitminetech/asm-libp2p/blob/f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae/include/state.inc) places `C_RSTS` at byte 1632 and `C_RST_IDS` at byte 1640. The yamux caller passes the stream ID. The mplex caller encodes the stream ID and reset flag before calling.

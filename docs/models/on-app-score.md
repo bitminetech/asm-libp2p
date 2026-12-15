@@ -1,5 +1,7 @@
 # Application peer score
 
+Stores the application score for a peer.
+
 ## Source
 
 The [handler contract](../reference/scoring.md#function-libp2p_on_app_score) pins the GossipSub P5 definition and the leanp2p score function. The [local reference](https://github.com/bitminetech/asm-libp2p/blob/cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0/lean/Reference/OnAppScore.lean) stores the supplied bits at byte 120 of the selected peer. It uses the [peer lookup](peer.md) and the underlying slot lookup.
