@@ -589,10 +589,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mov     %r12, %rsi
     call    libp2p_score_invalid
     jmp     9f
-3:  mov     $ST_PEND_OFF, %edi
-    mov     $ST_PEND_COUNT, %esi
-    mov     $PD_SIZE, %edx
-    call    libp2p_alloc_slot
+3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
     test    %rax, %rax
     jz      9f
     mov     %rax, X24(%rsp)
@@ -648,7 +645,7 @@ END_FUNCTION libp2p_rpc_msg
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
-.space 64
+.space 16
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of

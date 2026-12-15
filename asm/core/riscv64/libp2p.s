@@ -667,38 +667,59 @@ END_FUNCTION libp2p_handle
     ld      a0, (\off + 24)(sp)
 .endm
 
-/*
- * libp2p_alloc_slot(table field, count field, stride) -> a free slot, zeroed
- * after its generation, with the generation one higher and the in-use word
- * set to 1; 0 when every slot is in use.
- */
+/* The request holds the table offset, slot count and stride. The result is
+ * the first allocated state offset or zero. The low generation word wraps
+ * independently of the in-use bit in the high word. */
 LOCAL_FUNCTION libp2p_alloc_slot
-    ENTER   32
-    add     t0, s9, a0
-    ld      s1, 0(t0)
-    add     s1, s9, s1
-    add     t0, s9, a1
-    ld      s2, 0(t0)
-    mv      s3, a2
-1:  beqz    s2, 8f
-    lwu     t0, 4(s1)
-    beqz    t0, 2f
-    add     s1, s1, s3
-    addi    s2, s2, -1
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+1:  beq     a4, zero, 8f
+    add     a6, a1, a3
+    ld      a7, 0(a6)
+    srli    t0, a7, 32
+    beq     t0, zero, 2f
+    add     a3, a3, a5
+    addi    a4, a4, -1
     j       1b
-2:  lwu     s4, 0(s1)
-    addi    a0, s1, 8
-    addi    a1, s3, -8
-    ZERO_RANGE FL, s1, s3
-    addiw   s4, s4, 1
-    sw      s4, 0(s1)
+2:  addi    a7, a7, 1
     li      t0, 1
-    sw      t0, 4(s1)
-    mv      a0, s1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   32
+    slli    t0, t0, 32
+    or      a7, a7, t0
+    sd      a7, 0(a6)
+3:  addi    a6, a6, 8
+    addi    a5, a5, -8
+    beq     a5, zero, 9f
+    sd      zero, 0(a6)
+    j       3b
+8:  li      a3, 0
+9:  sd      a3, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_alloc_slot
+
+/* Keep existing offsets to the shared wire helpers. */
+.p2align 4
+.space 80
+
+/* The first 32 local bytes hold the request and the result. */
+.macro ALLOC_SLOT field, count, stride
+    ld      t0, \field(s9)
+    sd      t0, 112(sp)
+    ld      t0, \count(s9)
+    sd      t0, 120(sp)
+    li      t0, \stride
+    sd      t0, 128(sp)
+    addi    a0, sp, 112
+    mv      a1, s9
+    addi    a2, sp, 136
+    call    libp2p_alloc_slot
+    ld      a0, 136(sp)
+    beqz    a0, 9041f
+    add     a0, a0, s9
+9041:
+.endm
 
 .include "wire.s"
 .include "noise.s"

@@ -1382,45 +1382,66 @@ See the [verification model](../models/handle.md).
 
 ## Function `libp2p_alloc_slot`
 
-Takes the first free slot of a table.
+Reserves the first free slot in a state table.
 
 ### Signature
 
 ```
-libp2p_alloc_slot(table, count, stride) -> slot
+libp2p_alloc_slot(request, state, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `table` | input | u64: the state field of the table offset |
-| `count` | input | u64: the state field of the slot count |
-| `stride` | input | u64: bytes of a slot |
+| `request` | input | Three little-endian u64 words holding the table offset from the state base, the slot count and the slot stride in bytes |
+| `state` | state | State buffer containing the entire table |
+| `result` | output | One little-endian u64 slot offset from the state base |
+
+### Returns
+
+- Returns status 0. Writes zero to the result when the table is full or empty.
+
+### Caller must
+
+- Align all three buffers to eight bytes. Supply a positive table offset divisible by eight, a count from 0 through 1,048,576 and a stride from 8 through 1,680 divisible by eight. Provide space in state up to the offset plus count times stride without address wraparound.
+- Keep the request stable. Own the table and result exclusively and keep them separate from each other, the request, code and return storage.
+- Treat addresses, layout and slot occupancy as public and control access to the result and the time of invocation.
 
 ### Function does
 
-- Zeroes the slot after its generation, adds 1 to the generation, sets the in-use word to 1, and gives the slot.
-- Gives 0 when every slot is in use.
+- Reads each slot header in order until the high 32-bit in-use field is zero. Increments that slot’s low 32-bit generation modulo 2^32, sets in-use to one, clears the rest of the slot and writes the slot offset to the result.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies another slot, retains a pointer, calls another routine or makes an OS call.
 
 ### Effects
 
-- Handles of the earlier use of the slot stop working.
+- Updates the state and result in place. The caller publishes changes after return.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 11 times the slot count plus 1,270 modeled instructions. Uses eight bytes of stack for the return address on x86-64 and no stack on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_alloc_slot`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `table`, `count`, `stride`.
+- Local L0 symbol `libp2p_alloc_slot` uses the Section 6 core ABI. Pass request, state and result pointers in that order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/AllocSlot.lean) implements the pinned [allocation rule](https://github.com/bitminetech/asm-libp2p/blob/d18cba2ca46c61a7bc710d7fc1cf146d27163d76/docs/reference/node.md#function-libp2p_alloc_slot) and [slot layouts](https://github.com/bitminetech/asm-libp2p/blob/d18cba2ca46c61a7bc710d7fc1cf146d27163d76/include/state.inc). The caller reads the two state fields into the request and converts a nonzero result to a slot pointer.
+
+### Proofs
+
+- `equal` covers first-vacancy selection, generation wrap, clearing, exhaustion, ABI, memory safety, termination, concurrency, trace, disclosure, timing and effects under the [model assumptions](../models/alloc-slot.md).
+- [Reference vectors](../../verification/alloc-slot/ReferenceVectors.lean) and [direct vectors](../../verification/alloc-slot/vectors.c) exercise 4,112 cases across the pending, peer, stream and connection strides. They include multiple vacancies, full tables, zero capacity and generation rollover.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.AllocSlot.ARM64.equal`](../../lean/Proofs/AllocSlotARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/AllocSlotARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.AllocSlot.X86_64.equal`](../../lean/Proofs/AllocSlotX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/AllocSlotX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.AllocSlot.RISCV64.equal`](../../lean/Proofs/AllocSlotRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/AllocSlotRISCV64Equal.lean) | Linux |
 
 ## Type `Config`
 

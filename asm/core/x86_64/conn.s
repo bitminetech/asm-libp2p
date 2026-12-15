@@ -216,12 +216,9 @@ END_FUNCTION libp2p_ms_is
  * QUIC one.
  */
 LOCAL_FUNCTION libp2p_conn_new
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
-    mov     $ST_CONN_OFF, %edi
-    mov     $ST_CONN_COUNT, %esi
-    mov     $C_SIZE, %edx
-    call    libp2p_alloc_slot
+    ALLOC_SLOT ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
@@ -251,7 +248,7 @@ LOCAL_FUNCTION libp2p_conn_new
     movl    $PH_DIALING, C_PHASE(%rbp)
     incq    ST_CONN_LIVE(%r15)
     mov     %rbp, %rax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_conn_new
 
 /* Pack the handle for an existing State-relative connection record. */
@@ -504,7 +501,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 128
+.space 80
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -1326,20 +1323,14 @@ LOCAL_FUNCTION libp2p_peer_bind
 3:  incl    P_GEN(%rbp)                     /* a retained peer comes back */
     movl    $PS_CONNECTED, P_STATE(%rbp)
     jmp     5f
-4:  mov     $ST_PEER_OFF, %edi
-    mov     $ST_PEER_COUNT, %esi
-    mov     $P_SIZE, %edx
-    call    libp2p_alloc_slot
+4:  ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mov     %rax, %rbp
     test    %rbp, %rbp
     jnz     41f
     call    libp2p_peer_evict
     test    %rax, %rax
     jz      83f
-    mov     $ST_PEER_OFF, %edi
-    mov     $ST_PEER_COUNT, %esi
-    mov     $P_SIZE, %edx
-    call    libp2p_alloc_slot
+    ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mov     %rax, %rbp
     test    %rbp, %rbp
     jz      83f
