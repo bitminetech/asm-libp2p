@@ -168,6 +168,7 @@ LATER_REVIEWED = (
     ("DerInt", "78f8bb85be52497bd5159fdb606cc754ea42d8ea", "911f42dee2103d17231a10b53405a62c7272b558"),
     ("DerEncode", "b5b561c062b748001996c652ac13d82b6864bc26", "e4ec1052100ecaeafb9ee723e6472ca462b9d92d"),
     ("DerGet", "43b496976d250eb833456b2822992262bb8c6a01", "1dbd6fb683f383b7d0a43619026369c60493bf5e"),
+    ("DerDecode", "daf568714453ba85ee6a80b7753a26930267473b", "74efabdfcc04c475ee743413fdc73c4b7405f448"),
     ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
     ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
     ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
@@ -308,7 +309,7 @@ def later_extensions(repo, revision, submission):
             audit = {"PeerOther": "peer_other_provider_exclusions",
                      "ListOutbound": "list_outbound_provider_exclusions"}[name]
             SHARED[audit](repo, revision, submission)
-        elif name in ("DerGet", "DerEncode", "DerInt", "TopicFind", "AllocSlot", "PromiseKeep", "PromiseAdd", "PeerRelease", "KeyProto", "PeerId", "StreamIsProposal", "StreamFindProto", "OnStreamClose", "ConnPending", "MuxFind", "MsProtoPut", "MsPut", "OnDatagram", "QSend", "PendStatus", "StreamFailed", "ActionReserve", "ShellConnEvent", "ShellEvent", "IdxAdd", "IpCount", "ShellLayout", "ShellMoveAny", "ShellMove", "PromiseDropPeer", "GossipInReady", "FanoutClearTopic", "QEvDrop", "OutDrop", "OnSent", "AppStream", "KeepOutbound", "QAcked", "MsIs", "OnAppScore", "MuxRst", "PeerFind", "EventRoom", "NoiseOut", "GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
+        elif name in ("DerDecode", "DerGet", "DerEncode", "DerInt", "TopicFind", "AllocSlot", "PromiseKeep", "PromiseAdd", "PeerRelease", "KeyProto", "PeerId", "StreamIsProposal", "StreamFindProto", "OnStreamClose", "ConnPending", "MuxFind", "MsProtoPut", "MsPut", "OnDatagram", "QSend", "PendStatus", "StreamFailed", "ActionReserve", "ShellConnEvent", "ShellEvent", "IdxAdd", "IpCount", "ShellLayout", "ShellMoveAny", "ShellMove", "PromiseDropPeer", "GossipInReady", "FanoutClearTopic", "QEvDrop", "OutDrop", "OnSent", "AppStream", "KeepOutbound", "QAcked", "MsIs", "OnAppScore", "MuxRst", "PeerFind", "EventRoom", "NoiseOut", "GsProposal", "PBSize", "QuicNeed", "QRoom", "ListScore", "BackoffSecs", "SeenArgsKeep", "SeenArgs", "McArgs", "ActionShrink", "PeerConns",
                       "SeenTail", "McTail", "CheckAddr", "SeenDelivered", "QReason", "QConnBind", "QStreamBind", "PartialFlags", "QConnOf", "QStreamOf", "IdLess", "QEvent", "McSent", "Hash", "QClose", "QReset", "SendsPartial", "WantsPartial", "BehaviourPenalty", "Decay", "StreamAppend"):
             reviewed = [path for path in additions if not path.startswith("lean/Proofs/")]
             reviewed_pin = ("9234349697df8d315cbd5f86a0aead47cfc3834b"
