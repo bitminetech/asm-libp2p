@@ -808,6 +808,12 @@ REGISTRATIONS = (
          "verification/quic-config/vectors.sh", "verification/quic-config/vectors.c"), (),
     ),
     (
+        "ConnProposeMuxer", "d1dcb8f84a86f17b592fc19faa73756113481cfb", "551d82da049a0c3e4b7ae051bd2ae58fb318857e", None,
+        ("verification/conn-propose-muxer/ExportImage.lean", "verification/conn-propose-muxer/ReferenceVectors.lean",
+         "verification/conn-propose-muxer/check.py", "verification/conn-propose-muxer/check-linked.py",
+         "verification/conn-propose-muxer/vectors.sh", "verification/conn-propose-muxer/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1362,6 +1368,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_conn_propose_muxer = (repo / "lean/Reference/ConnProposeMuxer.lean").is_file()
+    conn_propose_muxer_tools = "551d82da049a0c3e4b7ae051bd2ae58fb318857e"
+    conn_propose_muxer_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ConnLive": "tests/verify/conn_live_linked_image.py",
+        "ConnOut": "verification/conn-out/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1404,7 +1418,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_quic_config and leaf in quic_config_changes:
+        if has_conn_propose_muxer and leaf in conn_propose_muxer_changes:
+            relocated = conn_propose_muxer_changes[leaf]
+            unchanged(repo, conn_propose_muxer_tools, revision, [relocated])
+        elif has_quic_config and leaf in quic_config_changes:
             relocated = quic_config_changes[leaf]
             unchanged(repo, quic_config_tools, revision, [relocated])
         elif has_conn_send_close and leaf in conn_send_close_changes:
@@ -2191,6 +2208,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_free_tools
             if has_conn_send_close:
                 pin = conn_send_close_tools
+            if has_conn_propose_muxer:
+                pin = conn_propose_muxer_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -2268,7 +2287,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_quic_config:
+            if has_conn_propose_muxer:
+                guard_pin = conn_propose_muxer_tools
+            elif has_quic_config:
                 guard_pin = quic_config_tools
             elif has_conn_send_close:
                 guard_pin = conn_send_close_tools
