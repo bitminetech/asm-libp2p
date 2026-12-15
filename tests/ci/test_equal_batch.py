@@ -137,7 +137,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 127)
+        self.assertEqual(len(names), 128)
+        self.assertEqual(CHECKS["stream-remote-fin"].theorems("linux-arm64"),
+                         ["Libp2p.StreamRemoteFin.ARM64.equal"])
         self.assertEqual(CHECKS["on-stream-reset"].theorems("linux-arm64"),
                          ["Libp2p.OnStreamReset.ARM64.equal"])
         self.assertEqual(CHECKS["stream-reset"].theorems("linux-arm64"),

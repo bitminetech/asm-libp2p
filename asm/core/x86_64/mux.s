@@ -91,7 +91,16 @@ LOCAL_FUNCTION libp2p_mux_end_frame
     jmp     9f
 1:  test    $YF_FIN, %r12
     jz      9f
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_stream_handle
     mov     %rbp, %rdi
+    mov     SC_ACTIONS(%r14), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_stream_remote_fin
 9:  LEAVE   32
 END_FUNCTION libp2p_mux_end_frame

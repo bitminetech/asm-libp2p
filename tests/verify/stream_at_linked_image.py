@@ -45,7 +45,7 @@ CALLERS = {
         "libp2p_stream_new": (72, 32, "4883ec48", None, ((306, 0),)),
         "libp2p_stream_free": (72, 32, "4883ec48", None, ((169, 0), (247, 0))),
         "libp2p_mux_data": (72, 32, "4883ec48", None, ((88, 0),)),
-        "libp2p_mux_end_frame": (72, 32, "4883ec48", None, ((69, 0),)),
+        "libp2p_mux_end_frame": (72, 32, "4883ec48", None, ((73, 0),)),
         "libp2p_mux_gather": (152, 112, "4881ec98000000", None, ((573, 1),)),
         "libp2p_gs_push": (72, 32, "4883ec48", None, ((72, 0),)),
         "libp2p_quic_gather": (232, 32, "4881ece8000000", None, ((1029, 0),)),

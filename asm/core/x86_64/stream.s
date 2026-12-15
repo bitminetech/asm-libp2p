@@ -1004,43 +1004,49 @@ LOCAL_FUNCTION libp2p_stream_ms
 99: LEAVE   48
 END_FUNCTION libp2p_stream_ms
 
-/*
- * libp2p_stream_remote_fin(stream): the peer closed its side: STREAM_EOF for the
- * application. A stream whose FIN already went out is closed both ways: it
- * is dead, and the next drain frees it.
- */
+/* libp2p_stream_remote_fin(stream, actions, handle) -> status.
+ * Reserve the EOF record before changing either buffer. Duplicate FINs
+ * leave both buffers untouched. */
 LOCAL_FUNCTION libp2p_stream_remote_fin
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     S_FLAGS(%rbx), %rax
+    UNWIND_END_PROLOGUE
+    mov     S_FLAGS(%rdi), %rax
     test    $SF_REMOTE_FIN, %rax
     jnz     9f
     or      $SF_REMOTE_FIN, %rax
-    test    $SF_FIN_SENT, %rax              /* closed both ways: the drain frees it */
-    jz      3f
+    test    $SF_FIN_SENT, %rax
+    jz      1f
     or      $SF_DEAD, %rax
-3:  mov     %rax, S_FLAGS(%rbx)
-    mov     S_KIND(%rbx), %rcx
+1:  mov     S_KIND(%rdi), %rcx
     cmp     $SK_APP, %rcx
-    jne     1f
-    test    $SF_REPORTED, %rax
-    jz      9f
-    mov     $LIBP2P_ACTION_STREAM_EOF, %edi
-    mov     $LIBP2P_ACT_STREAM_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbp
-    STREAM_HANDLE %rbx, %rbp, LIBP2P_ACT_STREAM, 40
-    jmp     9f
-1:  cmp     $SK_GOSSIP_IN, %rcx             /* the peer closed its gossipsub stream: close ours of it too */
     je      2f
-    cmp     $SK_NEGOTIATING, %rcx
-    jne     9f
-2:  or      $SF_FIN, %rax
-    mov     %rax, S_FLAGS(%rbx)
-9:  LEAVE   16
+    cmp     $SK_GOSSIP_IN, %rcx
+    ja      8f
+    or      $SF_FIN, %rax
+    jmp     8f
+2:  test    $SF_REPORTED, %rax
+    jz      8f
+    mov     LIBP2P_BL_SIZE(%rsi), %r8
+    mov     LIBP2P_BL_OFFSET(%rsi), %r9
+    mov     LIBP2P_BL_COUNT(%rsi), %rcx
+    add     %rcx, %r9
+    sub     %r9, %r8
+    cmp     $LIBP2P_ACT_STREAM_SIZE, %r8
+    jb      7f
+    add     %rsi, %r9
+    add     $LIBP2P_ACT_STREAM_SIZE, %rcx
+    mov     (%rdx), %rdx
+    mov     %rcx, LIBP2P_BL_COUNT(%rsi)
+    movq    $LIBP2P_ACT_STREAM_SIZE, LIBP2P_ACT_SIZE(%r9)
+    movq    $LIBP2P_ACTION_STREAM_EOF, LIBP2P_ACT_KIND(%r9)
+    mov     %rdx, LIBP2P_ACT_STREAM(%r9)
+8:  mov     %rax, S_FLAGS(%rdi)
+9:  xor     %eax, %eax
+    ret
+7:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION libp2p_stream_remote_fin
+.p2align 4
+.space 80
 
 /* ---------------------------------------------------------------- Application stream events */
 
@@ -1159,7 +1165,7 @@ END_FUNCTION libp2p_on_stream_write
 
 /* Offset the longer Identify argument setup before the Mplex writer. */
 .p2align 4
-.space 80
+.space 32
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 
