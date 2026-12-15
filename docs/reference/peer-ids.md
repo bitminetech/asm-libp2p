@@ -733,6 +733,21 @@ libp2p_der_decode(input, bounds, found, signature) -> status
 
 - Local L0 symbol `libp2p_der_decode` takes input, bounds, found and signature pointers in that order under the Section 6 core ABI.
 
+### Reference
+
+- The [Lean reference](../../lean/Reference/DerDecode.lean) tracks each integer already written. The proof establishes both directions of agreement with [EthLib decodeEcdsaScalars](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean), including rejection of zero scalars and redundant padding.
+
+### Proofs
+
+- `equal` covers the status, acceptance flag and partial or complete signature, both integer calls and their preconditions, preservation, ABI, memory, resource bounds, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/der-decode.md).
+- The [direct](../../verification/der-decode/vectors.c) and [reference](../../verification/der-decode/ReferenceVectors.lean) vectors exercise 65,536 cases across scalar widths, sign padding, corrupt tags, truncated inputs, trailing bytes and short outputs.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.DerDecode.ARM64.equal`](../../lean/Proofs/DerDecodeARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerDecodeARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerDecode.X86_64.equal`](../../lean/Proofs/DerDecodeX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerDecodeX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerDecode.RISCV64.equal`](../../lean/Proofs/DerDecodeRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerDecodeRISCV64Equal.lean) | Linux |
+
 ## Test vectors
 
 - [`varint_put.c`](../../tests/runner/varint_put.c) checks nine explicit byte

@@ -45,6 +45,7 @@
 /* L0 libp2p_der_int: docs/reference/peer-ids.md#function-libp2p_der_int */
 /* L0 libp2p_der_encode: docs/reference/peer-ids.md#function-libp2p_der_encode */
 /* L0 libp2p_der_get: docs/reference/peer-ids.md#function-libp2p_der_get */
+/* L0 libp2p_der_decode: docs/reference/peer-ids.md#function-libp2p_der_decode */
 /* L0 libp2p_pend_status: docs/reference/gossipsub.md#function-libp2p_pend_status */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */
