@@ -7,7 +7,7 @@ CHECKER = "verification/reviewed-extensions.py"
 SHARED = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                             "tests/verification/check-yamux-pinned.py"))
 git = SHARED["git"]
-unchanged = SHARED["unchanged"]
+
 
 REGISTRATIONS = (
     (
@@ -860,6 +860,22 @@ REGISTRATIONS = (
 
 def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     """Pin every admitted path to its immutable independent checkpoint."""
+    # The CSR repair changes two requirements and the prior-provider
+    # comparisons in their dependent checkers. Keep all other pins unchanged.
+    control_tools = "b0589c18bde2051de1401fef606a49c0b295535f"
+    updated = set(git(repo, "diff", "--name-only", SHARED["CONTROL_REQUIREMENTS"],
+                      control_tools, "--", "verification/*/check.py").splitlines())
+    if len(updated) != 70:
+        raise SystemExit("unexpected RISC-V control checker set")
+    updated.difference_update(("verification/zero/check.py", "verification/byte-equality/check.py"))
+    updated.update(f"lean/Requirements/{name}RISCV64.lean" for name in ("BehaviourPenalty", "Decay"))
+
+    def unchanged(repository, pin, commit, checked):
+        for checkpoint, group in ((control_tools, [path for path in checked if path in updated]),
+                                  (pin, [path for path in checked if path not in updated])):
+            if group:
+                SHARED["unchanged"](repository, checkpoint, commit, group)
+
     paths = []
     reviewed_builds = {}
     qclose_link_pin = "21cb06477dd67833722a73892188046c8c1e1071"
@@ -1454,7 +1470,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         relocated = None
         if has_q_fin and leaf in q_fin_changes:
             relocated = q_fin_changes[leaf]
-            unchanged(repo, q_fin_tools, revision, [relocated])
+            pin = control_tools if leaf in ("Zero", "ByteEquality") else q_fin_tools
+            unchanged(repo, pin, revision, [relocated])
         elif has_on_connected and leaf in on_connected_changes:
             relocated = on_connected_changes[leaf]
             unchanged(repo, on_connected_tools, revision, [relocated])
@@ -2332,7 +2349,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
             if has_q_fin:
-                guard_pin = q_fin_tools
+                guard_pin = control_tools
             elif has_on_connected:
                 guard_pin = on_connected_tools
             elif has_conn_propose_muxer:
