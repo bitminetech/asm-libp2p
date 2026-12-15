@@ -27,21 +27,21 @@ SETUP = {
 }
 CALLERS = {
     'arm64': (
-        ('libp2p_rpc_msg', 1268, 'a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', '910a03ff'),
+        ('libp2p_rpc_msg', 1288, 'a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', '910a03ff'),
         ('libp2p_score_duplicate', 244, 'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'a94573fb'),
         ('libp2p_score_rejected', 60, 'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'b40001d5'),
         ('libp2p_score_rejected', 108, 'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'd10006d6'),
         ('libp2p_on_partial_score', 312, 'a9a77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'a94573fb'),
     ),
     'x86_64': (
-        ('libp2p_rpc_msg', 1597, '53 55 4154 4155 4156 4157 4881ec48020000', '4881c448020000'),
+        ('libp2p_rpc_msg', 1620, '53 55 4154 4155 4156 4157 4881ec48020000', '4881c448020000'),
         ('libp2p_score_duplicate', 244, '53 55 4154 4155 4156 4157 4883ec48', '4883c448'),
         ('libp2p_score_rejected', 50, '53 55 4154 4155 4156 4157 4883ec48', '4d85e4'),
         ('libp2p_score_rejected', 124, '53 55 4154 4155 4156 4157 4883ec48', '49ffcd'),
         ('libp2p_on_partial_score', 314, '53 55 4154 4155 4156 4157 4881ec58010000', '4881c458010000'),
     ),
     'riscv64': (
-        ('libp2p_rpc_msg', 846, 'd7010113 e006 e422 e826 ec4a f04e f452', '6082'),
+        ('libp2p_rpc_msg', 856, 'd7010113 e006 e422 e826 ec4a f04e f452', '6082'),
         ('libp2p_score_duplicate', 184, '7175 e006 e422 e826 ec4a f04e f452', '6082'),
         ('libp2p_score_rejected', 46, '7175 e006 e422 e826 ec4a f04e f452', '02098663'),
         ('libp2p_score_rejected', 86, '7175 e006 e422 e826 ec4a f04e f452', '1a7d'),

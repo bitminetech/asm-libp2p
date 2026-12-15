@@ -158,78 +158,86 @@ END_FUNCTION libp2p_hash
 
 /* ---------------------------------------------------------------- Heap: a buddy allocator over the heap part */
 
-/*
- * libp2p_heap_alloc(n) -> the state offset of n usable bytes, or 0 when no
- * block is free. Blocks are 2^order bytes with a 16-byte header; free
- * blocks sit on one doubly linked list for each order. A leaf.
- * x8 heap base, x9 order, x10 top order, x11 order found, x12 block.
- */
+/* The caller supplies an aligned size word and receives a state-relative
+ * offset or zero. Allocation scans upward, then splits downward through
+ * orders whose free lists the scan proved empty. */
+.macro HEAP_ALLOC
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      libp2p_heap_alloc
+    ldr     x0, [sp, #104]
+.endm
+
+.macro EMIT_HEAP_ALLOC
 LOCAL_FUNCTION libp2p_heap_alloc
     UNWIND_END_PROLOGUE
-    ldr     x8, [x27, #ST_HEAP_OFF]
-    add     x8, x27, x8
-    ldr     x10, [x27, #ST_HEAP_SIZE]
-    rbit    x10, x10
-    clz     x10, x10                        /* the top order */
-    add     x0, x0, #HB_HEADER
-    sub     x1, x0, #1
-    clz     x1, x1
-    mov     x9, #64
-    sub     x9, x9, x1                      /* the order that holds n + 16 */
-    cmp     x9, #HEAP_MIN_ORDER
-    mov     x1, #HEAP_MIN_ORDER
-    csel    x9, x1, x9, lo
-    mov     x0, #0
-    cmp     x9, x10
-    b.hi    9f
-    mov     x11, x9
-    add     x13, x27, #ST_HEAP_FREE
-1:  cmp     x11, x10
-    b.hi    9f
-    ldr     x12, [x13, x11, lsl #3]
-    cmn     x12, #1
-    b.ne    2f
-    add     x11, x11, #1
+    ldr     x1, [x1]
+    mov     x3, #HEAP_MIN_ORDER
+    mov     x4, #64
+    add     x5, x0, #(ST_HEAP_FREE + 8 * HEAP_MIN_ORDER)
+    ldr     x6, [x0, #ST_HEAP_SIZE]
+1:  cmp     x4, x6
+    b.hi    8f
+    sub     x7, x4, #HB_HEADER
+    cmp     x7, x1
+    b.hs    2f
+    add     x3, x3, #1
+    add     x4, x4, x4
+    add     x5, x5, #8
     b       1b
-2:  add     x14, x8, x12                    /* take the block off its list */
-    ldr     x15, [x14, #HB_NEXT]
-    str     x15, [x13, x11, lsl #3]
-    cmn     x15, #1
-    b.eq    3f
-    add     x16, x8, x15
-    mov     x17, #NONE
-    str     x17, [x16, #HB_PREV]
-3:  cmp     x11, x9                         /* split down to the order asked for */
-    b.ls    4f
-    sub     x11, x11, #1
-    mov     x15, #1
-    lsl     x15, x15, x11
-    add     x15, x12, x15                   /* the upper half becomes free */
-    add     x16, x8, x15
-    str     w11, [x16, #HB_ORDER]
-    mov     w17, #1
-    str     w17, [x16, #HB_FREE]
-    ldr     x17, [x13, x11, lsl #3]
-    str     x17, [x16, #HB_NEXT]
-    mov     x1, #NONE
-    str     x1, [x16, #HB_PREV]
-    cmn     x17, #1
-    b.eq    31f
-    add     x1, x8, x17
-    str     x15, [x1, #HB_PREV]
-31: str     x15, [x13, x11, lsl #3]
+2:  mov     x1, x4
+3:  ldr     x7, [x5]
+    cmn     x7, #1
+    b.ne    4f
+    cmp     x4, x6
+    b.eq    8f
+    add     x3, x3, #1
+    add     x4, x4, x4
+    add     x5, x5, #8
     b       3b
-4:  str     w9, [x14, #HB_ORDER]
-    str     wzr, [x14, #HB_FREE]
-    mov     x15, #1
-    lsl     x15, x15, x9
-    ldr     x16, [x27, #ST_HEAP_USED]
-    add     x16, x16, x15
-    str     x16, [x27, #ST_HEAP_USED]
-    sub     x0, x14, x27
-    add     x0, x0, #HB_HEADER
-9:  ret
+4:  ldr     x8, [x0, #ST_HEAP_OFF]
+    add     x8, x8, x7
+    add     x9, x8, #HB_HEADER
+    str     x9, [x2]
+    add     x8, x0, x8
+    ldr     x9, [x8, #HB_NEXT]
+    str     x9, [x5]
+    cmn     x9, #1
+    b.eq    5f
+    sub     x9, x9, x7
+    add     x9, x8, x9
+    mov     x10, #NONE
+    str     x10, [x9, #HB_PREV]
+5:  cmp     x4, x1
+    b.eq    6f
+    sub     x3, x3, #1
+    lsr     x4, x4, #1
+    sub     x5, x5, #8
+    add     x9, x7, x4
+    str     x9, [x5]
+    add     x9, x8, x4
+    mov     x10, #0x100000000
+    add     x10, x10, x3
+    str     x10, [x9, #HB_ORDER]
+    mov     x10, #NONE
+    str     x10, [x9, #HB_NEXT]
+    str     x10, [x9, #HB_PREV]
+    b       5b
+6:  str     x3, [x8, #HB_ORDER]
+    ldr     x9, [x0, #ST_HEAP_USED]
+    add     x9, x9, x4
+    str     x9, [x0, #ST_HEAP_USED]
+    mov     x0, #0
+    ret
+8:  str     xzr, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_heap_alloc
+.endm
+.p2align 4
+.space 256
 
 /* libp2p_heap_free(state, offset) -> status.
  * The input word gives the state-relative payload offset. Zero is a no-op.
@@ -785,18 +793,16 @@ EMIT_Q_FIN
 EMIT_SCORE_INVALID
 .purgem EMIT_SCORE_INVALID
 .purgem ADD_TO_COUNTER
-.purgem COUNT_INVALID
 
 EMIT_RPC_SUB
 .purgem EMIT_RPC_SUB
 .purgem NOTIFY_PEER_TOPIC
 EMIT_SUBSCRIBE
 .purgem EMIT_SUBSCRIBE
-EMIT_ON_PUBLISH
-.purgem EMIT_ON_PUBLISH
+.p2align 4
+.space 1328
 EMIT_ON_PARTIAL_PEERS
 .purgem EMIT_ON_PARTIAL_PEERS
-.purgem GET_TOPIC
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS
@@ -816,3 +822,24 @@ EMIT_IDENTIFY
 EMIT_GS_SEND_PARTIAL
 .purgem EMIT_GS_SEND_PARTIAL
 .purgem PB_BYTES_CALL
+
+/* Emit the allocation family together to retain existing relative call sites. */
+EMIT_HEAP_ALLOC
+.purgem EMIT_HEAP_ALLOC
+EMIT_CONN_NEW
+.purgem EMIT_CONN_NEW
+EMIT_STREAM_QUEUE
+.purgem EMIT_STREAM_QUEUE
+EMIT_ON_OPEN_STREAM
+.purgem EMIT_ON_OPEN_STREAM
+EMIT_GS_ALLOC
+.purgem EMIT_GS_ALLOC
+EMIT_GOSSIP_RX
+.purgem EMIT_GOSSIP_RX
+EMIT_RPC_MSG
+.purgem EMIT_RPC_MSG
+EMIT_ON_PUBLISH
+.purgem EMIT_ON_PUBLISH
+.purgem GET_TOPIC
+.purgem COUNT_INVALID
+.purgem HEAP_ALLOC

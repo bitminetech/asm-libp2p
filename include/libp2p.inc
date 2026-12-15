@@ -1,6 +1,7 @@
 /*
  * asm-libp2p definitions, in assembler syntax.
  * The requirement entries are in docs/reference/.
+ * L0 libp2p_heap_alloc(state, size, offset) -> status. See docs/reference/node.md#function-libp2p_heap_alloc.
  * L0 libp2p_pb_bytes(request, source, destination, written) -> status. See docs/reference/peer-ids.md#function-libp2p_pb_bytes.
  * L0 libp2p_mc_drop_tail(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_mc_drop_tail.
  * L0 libp2p_seen_drop_tail: docs/reference/gossipsub.md#function-libp2p_seen_drop_tail.

@@ -203,6 +203,7 @@ END_FUNCTION libp2p_gossip_in_ready
  * rbx stream, rbp p, r12 bytes left, r13 the RPC length, X23 bytes got,
  * X24 bytes taken now, X25 the buffer.
  */
+.macro EMIT_GOSSIP_RX
 LOCAL_FUNCTION libp2p_gossip_rx
     ENTER   160
     mov     %rdi, %rbx
@@ -210,7 +211,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
     mov     %rdx, %r12
 1:  test    %r12, %r12
     jz      9f
-    cmpl    $0, S_USED(%rbx)
+    cmpl    $(0), S_USED(%rbx)
     je      9f
     mov     S_RPC_LEN(%rbx), %r13
     test    %r13, %r13
@@ -220,27 +221,27 @@ LOCAL_FUNCTION libp2p_gossip_rx
     dec     %r12
     mov     S_RPC_VARINT(%rbx), %rdx
     mov     S_RPC_SHIFT(%rbx), %rcx
-    cmp     $35, %rcx
+    cmp     $(35), %rcx
     ja      8f
     mov     %rax, %r8
-    and     $0x7F, %r8
+    and     $(0x7F), %r8
     shl     %cl, %r8
     or      %r8, %rdx
-    add     $7, %rcx
+    add     $(7), %rcx
     mov     %rdx, S_RPC_VARINT(%rbx)
     mov     %rcx, S_RPC_SHIFT(%rbx)
-    test    $0x80, %eax
+    test    $(0x80), %eax
     jnz     1b
-    movq    $0, S_RPC_VARINT(%rbx)
-    movq    $0, S_RPC_SHIFT(%rbx)
+    movq    $(0), S_RPC_VARINT(%rbx)
+    movq    $(0), S_RPC_SHIFT(%rbx)
     test    %rdx, %rdx
     jz      1b                              /* an empty RPC */
     cmp     (ST_CONFIG + LIBP2P_CFG_MAX_RPC)(%r15), %rdx
     ja      8f
     mov     %rdx, S_RPC_LEN(%rbx)
-    movq    $0, S_RPC_GOT(%rbx)
+    movq    $(0), S_RPC_GOT(%rbx)
     mov     %rdx, %rdi
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     mov     %rax, S_RPC_BUF(%rbx)           /* 0: the bytes are skipped */
     jmp     1b
 3:  mov     S_RPC_GOT(%rbx), %rax           /* the body */
@@ -266,10 +267,10 @@ LOCAL_FUNCTION libp2p_gossip_rx
     mov     %rax, S_RPC_GOT(%rbx)
     cmp     %r13, %rax
     jb      1b
-    movq    $0, S_RPC_LEN(%rbx)
-    movq    $0, S_RPC_GOT(%rbx)
-    movq    $0, S_RPC_BUF(%rbx)
-    cmpq    $0, X25(%rsp)
+    movq    $(0), S_RPC_LEN(%rbx)
+    movq    $(0), S_RPC_GOT(%rbx)
+    movq    $(0), S_RPC_BUF(%rbx)
+    cmpq    $(0), X25(%rsp)
     je      1b
     mov     S_PEER(%rbx), %rdi
     mov     X25(%rsp), %rsi
@@ -295,6 +296,9 @@ LOCAL_FUNCTION libp2p_gossip_rx
     call    libp2p_stream_abort
 9:  LEAVE   160
 END_FUNCTION libp2p_gossip_rx
+.endm
+.p2align 4
+.space 752
 
 /*
  * libp2p_rpc_handle(peer index, p, n) -> 1 when a PARTIAL action refers to
@@ -584,34 +588,35 @@ END_FUNCTION libp2p_rpc_sub
  * r13 data, X23 data length, X24 topic name then the pending slot, X25 its
  * length then the action, X26 nonzero when a signing field is there.
  */
+.macro EMIT_RPC_MSG
 LOCAL_FUNCTION libp2p_rpc_msg
     ENTER   544
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
     xor     %r13d, %r13d
-    movq    $0, X23(%rsp)
-    movq    $0, X24(%rsp)
-    movq    $0, X26(%rsp)
+    movq    $(0), X23(%rsp)
+    movq    $(0), X24(%rsp)
+    movq    $(0), X26(%rsp)
 1:  mov     %rbp, %rdi
     mov     %r12, %rsi
     call    libp2p_pb_next
-    cmp     $1, %rax
+    cmp     $(1), %rax
     jne     2f
     mov     %r8, %rbp
-    cmp     $2, %rdx
+    cmp     $(2), %rdx
     jne     11f
     mov     %rsi, %r13
     mov     %rdi, X23(%rsp)
     jmp     1b
-11: cmp     $4, %rdx
+11: cmp     $(4), %rdx
     jne     12f
     mov     %rsi, X24(%rsp)
     mov     %rdi, X25(%rsp)
     jmp     1b
-12: cmp     $6, %rdx
+12: cmp     $(6), %rdx
     ja      1b
-    movq    $1, X26(%rsp)                   /* from, seqno, signature or key */
+    movq    $(1), X26(%rsp)                   /* from, seqno, signature or key */
     jmp     1b
 2:  cmp     $NONE, %rax
     je      9f
@@ -631,8 +636,8 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mov     X23(%rsp), %rax
     cmp     (ST_CONFIG + LIBP2P_CFG_MAX_DATA)(%r15), %rax
     jbe     21f
-    movq    $1, X26(%rsp)
-21: cmpq    $0, X26(%rsp)
+    movq    $(1), X26(%rsp)
+21: cmpq    $(0), X26(%rsp)
     je      3f
     jmp     70f
     .fill 11, 1, 0x90
@@ -641,7 +646,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     jz      9f
     mov     %rax, X24(%rsp)
     mov     X23(%rsp), %rdi
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     test    %rax, %rax
     jz      8f
     mov     X24(%rsp), %rcx
@@ -698,6 +703,9 @@ LOCAL_FUNCTION libp2p_rpc_msg
     COUNT_INVALID
 9:  LEAVE   544
 END_FUNCTION libp2p_rpc_msg
+.endm
+.p2align 4
+.space 1632
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
@@ -1781,7 +1789,7 @@ LOCAL_FUNCTION libp2p_on_publish
     TOPIC_IDX 64
     mov     %rax, %r12
     mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %rdi
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     test    %rax, %rax
     jz      8f
     mov     %rax, %r13
