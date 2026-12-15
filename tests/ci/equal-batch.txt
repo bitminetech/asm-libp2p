@@ -126,3 +126,4 @@ conn-free ConnFree verification/conn-free/check-linked.py vectors-runner verific
 free-kept FreeKept verification/free-kept/check-linked.py vectors-runner verification/free-kept/vectors.sh verification/free-kept/vectors.c
 stream-reset StreamReset verification/stream-reset/check-linked.py vectors-runner verification/stream-reset/vectors.sh verification/stream-reset/vectors.c
 on-stream-reset OnStreamReset verification/on-stream-reset/check-linked.py vectors-runner verification/on-stream-reset/vectors.sh verification/on-stream-reset/vectors.c
+stream-remote-fin StreamRemoteFin verification/stream-remote-fin/check-linked.py vectors-runner verification/stream-remote-fin/vectors.sh verification/stream-remote-fin/vectors.c

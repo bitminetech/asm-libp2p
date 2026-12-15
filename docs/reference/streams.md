@@ -959,36 +959,74 @@ Handles the end of the peer side of a stream.
 ### Signature
 
 ```
-libp2p_stream_remote_fin(stream)
+libp2p_stream_remote_fin(stream, actions, handle) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
+| `stream` | input/output | One 368-byte [Stream](#type-stream) slot |
+| `actions` | input/output | Action list with a 24-byte header |
+| `handle` | input | One eight-byte stream handle |
+
+### Returns
+
+- Returns `BUFFER_TOO_SMALL` (1) when a required EOF action cannot fit.
+- Returns zero otherwise.
+
+### Caller must
+
+- Provide aligned, nonoverlapping buffers with nonwrapping extents.
+- Supply the handle of this stream.
+- Give the call exclusive access to the stream and action list.
+- Supply a valid action header with an aligned byte part and an aligned used count within the declared extent.
+- Reserve 24 free bytes to guarantee success.
 
 ### Function does
 
-- Marks the peer side closed once.
-- An application stream the application knows gives STREAM_EOF.
-- The peer's gossipsub stream, or a stream still negotiating, closes our side too.
-- A stream whose FIN already went out is closed both ways: it is dead, and the next drain frees it.
+- Leaves a previously received FIN unchanged.
+- Marks the peer side closed on first receipt.
+- Marks the stream dead if the local FIN was already sent.
+- Requests a local FIN for kinds zero and one.
+- Appends one 24-byte `STREAM_EOF` action carrying the supplied handle for a reported application stream.
 
 ### Function never
 
-- Makes an OS call.
+- Changes either buffer on failure.
+- Emits a second EOF for a duplicate FIN.
+- Calls the OS or retains the handle pointer.
+
+### Effects
+
+- Updates only the flags at byte 24 of the stream, the action byte count and the new record.
+- Leaves delivery to the enclosing operation after commit.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 34 ARM64, 35 x86-64 or 36 RISC-V instructions.
+- Uses eight bytes for the x86-64 return address and no private stack storage.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_stream_remote_fin`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`.
+- Role L0.
+- Local core symbol `libp2p_stream_remote_fin`.
+- Takes pointers in signature order using the core ABI.
+
+### Reference
+
+- [Remote FIN transition](../../lean/Reference/StreamRemoteFin.lean) and [entry and outcome requirements](../../lean/Requirements/StreamRemoteFin.lean).
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/stream-remote-fin.md).
+- [Reference vectors](../../verification/stream-remote-fin/ReferenceVectors.lean) and [direct vectors](../../verification/stream-remote-fin/vectors.c) cover 12,544 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamRemoteFin.ARM64.equal`](../../lean/Proofs/StreamRemoteFinARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamRemoteFinARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamRemoteFin.X86_64.equal`](../../lean/Proofs/StreamRemoteFinX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamRemoteFinX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamRemoteFin.RISCV64.equal`](../../lean/Proofs/StreamRemoteFinRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamRemoteFinRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_open_stream`
 

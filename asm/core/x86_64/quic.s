@@ -684,7 +684,7 @@ LOCAL_FUNCTION libp2p_q_closed
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4
-.space 96
+.space 64
 
 /*
  * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the
@@ -796,8 +796,15 @@ LOCAL_FUNCTION libp2p_q_fin
     mov     40(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     %rax, %rdi
+    lea     (%r15,%rax), %rbx
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_stream_handle
+    mov     %rbx, %rdi
+    mov     SC_ACTIONS(%r14), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_stream_remote_fin
 9:  LEAVE   16
 END_FUNCTION libp2p_q_fin

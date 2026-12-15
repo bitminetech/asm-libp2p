@@ -99,7 +99,15 @@ LOCAL_FUNCTION libp2p_mux_end_frame
     b       9f
 1:  tst     x21, #YF_FIN
     b.eq    9f
+    sub     x3, x20, x27
+    str     x3, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      libp2p_stream_handle
     mov     x0, x20
+    ldr     x1, [x28, #SC_ACTIONS]
+    add     x2, sp, #104
     bl      libp2p_stream_remote_fin
 9:  LEAVE   32
 END_FUNCTION libp2p_mux_end_frame

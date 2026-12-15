@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact linked StreamHandle wrapper, callee, and seven incoming calls."""
+"""Check the exact linked StreamHandle wrapper, callee, and eight incoming calls."""
 
 import argparse
 import hashlib
@@ -12,7 +12,7 @@ HANDLE = runpy.run_path(str(ROOT / "tests/verify/handle_linked_image.py"))
 RELOCATION = runpy.run_path(str(ROOT / "verification/mplex-header/check-linked.py"))
 SYMBOL = "libp2p_stream_handle"
 CALLERS = ("stream_kill", "stream_data", "stream_abort", "stream_ms", "stream_ms",
-           "stream_remote_fin", "quic_emit")
+           "quic_emit")
 
 # Exact owner-relative instruction sites and ABI setup/result bytes.
 SITES = {
@@ -20,35 +20,59 @@ SITES = {
         "setup": "4c29f8 4889442428 4c89ff 488d742428 488d542430",
         "ms": "4c29f8 4889442448 4c89ff 488d742448 488d542450",
         "slots": (40, 72), "frames": ("4883ec38", "4881ecc8000000", "4883ec58"),
-        "sources": ("4889d8",) * 6 + ("4889e8",),
+        "sources": ("4889d8",) * 5 + ("4889e8",),
         "loads": ("488b442430", "488b442450"),
-        "destinations": ("4989442410", "49894510", "4989442410", "49894510",
-                         "49894510", "48894510", "4989442418"),
-        "offsets": (0xa2, 0xee, 0x8b, 0x18c, 0x439, 0xaa, 0xe4),
+        "destinations": ('4989442410', '49894510', '4989442410', '49894510', '49894510', '4989442418'),
+        "offsets": (162, 238, 139, 396, 1081, 228),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
         "ms": "f90043e3 aa1b03e0 910203e1 910223e2",
         "slots": (96, 128), "frames": ("a9b97bfd", "a9b07bfd", "a9b77bfd"),
-        "sources": ("cb1b0263",) * 6 + ("cb1b0283",),
+        "sources": ("cb1b0263",) * 5 + ("cb1b0283",),
         "loads": ("f94037e3", "f94047e3"),
-        "destinations": ("f9000aa3", "f9000ac3", "f9000aa3", "f9000aa3",
-                         "f9000ac3", "f9000a83", "f9000ea3"),
-        "offsets": (0xa0, 0xe8, 0x94, 0x144, 0x364, 0xac, 0xc0),
+        "destinations": ('f9000aa3', 'f9000ac3', 'f9000aa3', 'f9000aa3', 'f9000ac3', 'f9000ea3'),
+        "offsets": (160, 232, 148, 324, 868, 192),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
         "ms": "e916 8566 090c 0930",
         "slots": (112, 144), "frames": ("7119", "716d", "7135"),
-        "sources": ("419482b3",) * 6 + ("419902b3",),
+        "sources": ("419482b3",) * 5 + ("419902b3",),
         "loads": ("72e6", "62ea"),
-        "destinations": ("0059b823", "005a3823", "0059b823", "0059b823",
-                         "005a3823", "00593823", "0059bc23"),
-        "offsets": (0x7c, 0xb0, 0x70, 0x110, 0x2d2, 0x8a, 0x96),
+        "destinations": ('0059b823', '005a3823', '0059b823', '0059b823', '005a3823', '0059bc23'),
+        "offsets": (124, 176, 112, 272, 722, 150),
     },
 }
 
 EMIT_FRAME = {"x86_64": "4883ec48", "arm64": "a9b87bfd", "riscv64": "7175"}
+
+FIN_CALLS = {
+    "arm64": {
+        "libp2p_mux_end_frame": (
+            "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+            "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2", 160, "aa1403e0 f9400781 9101a3e2"),
+        "libp2p_q_fin": (
+            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+            "8b000373 f90033e0 aa1b03e0 910183e1 9101a3e2", 80, "aa1303e0 f9400781 9101a3e2"),
+    },
+    "x86_64": {
+        "libp2p_mux_end_frame": (
+            "53 55 4154 4155 4156 4157 4883ec48",
+            "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428", 174, "4889ef 498b7608 488d542428"),
+        "libp2p_q_fin": (
+            "53 55 4154 4155 4156 4157 4883ec38",
+            "498d1c07 4889442420 4c89ff 488d742420 488d542428", 73, "4889df 498b7608 488d542428"),
+    },
+    "riscv64": {
+        "libp2p_mux_end_frame": (
+            "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "419902b3 f896 8566 188c 18b0", 118, "854a 008d3583 18b0"),
+        "libp2p_q_fin": (
+            "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "00ac84b3 f8aa 8566 188c 18b0", 58, "8526 008d3583 18b0"),
+    },
+}
 
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rax, qword ptr [rsi]"),
@@ -85,6 +109,15 @@ def check_callers(runner, target, isa, entry, listing, nm):
             [row[1] for row in listing[at_call + 1:at_call + 3]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result copy differs")
         calls.append({"caller": owner, "address": call_address, "input_slot": spec["slots"][match]})
+    for owner, (prologue, setup, offset, continuation) in FIN_CALLS[isa].items():
+        start = HANDLE["linked_address"](runner, target, 1, nm, owner)
+        index = locations[start]
+        site = locations[start+offset]
+        if ([x[1] for x in listing[index:index+len(prologue.split())]] != prologue.split() or
+            [x[1] for x in listing[site-len(setup.split()):site]] != setup.split() or
+            [x[1] for x in listing[site+1:site+4]] != continuation.split()):
+            raise ValueError(f"{target}: {owner} frame or FIN argument setup differs")
+        calls.append({"caller": owner, "address": start+offset, "input_slot": spec["slots"][0]})
     # Read each candidate branch as an instruction. A decoder mismatch cannot
     # change which direct incoming edges the receipt admits.
     incoming = set()
@@ -101,7 +134,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if destination == entry:
             incoming.add(address)
     if incoming != {call["address"] for call in calls}:
-        raise ValueError(f"{target}: direct callers do not match the seven reviewed call sites")
+        raise ValueError(f"{target}: direct callers do not match the eight reviewed call sites")
     return calls
 
 

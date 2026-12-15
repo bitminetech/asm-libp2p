@@ -998,42 +998,48 @@ LOCAL_FUNCTION libp2p_stream_ms
 99: LEAVE   48
 END_FUNCTION libp2p_stream_ms
 
-/*
- * libp2p_stream_remote_fin(stream): the peer closed its side: STREAM_EOF for the
- * application. A stream whose FIN already went out is closed both ways: it
- * is dead, and the next drain frees it.
- */
+/* libp2p_stream_remote_fin(stream, actions, handle) -> status.
+ * Reserve the EOF record before changing either buffer. Duplicate FINs
+ * leave both buffers untouched. */
 LOCAL_FUNCTION libp2p_stream_remote_fin
-    ENTER   16
-    mov     x19, x0
-    ldr     x9, [x19, #S_FLAGS]
-    tst     x9, #SF_REMOTE_FIN
-    b.ne    9f
-    orr     x9, x9, #SF_REMOTE_FIN
-    tst     x9, #SF_FIN_SENT                /* closed both ways: the drain frees it */
-    b.eq    3f
-    orr     x9, x9, #SF_DEAD
-3:  str     x9, [x19, #S_FLAGS]
-    ldr     x10, [x19, #S_KIND]
-    cmp     x10, #SK_APP
-    b.ne    1f
-    tst     x9, #SF_REPORTED
-    b.eq    9f
-    mov     x0, #LIBP2P_ACTION_STREAM_EOF
-    mov     x1, #LIBP2P_ACT_STREAM_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 9f
-    mov     x20, x0
-    STREAM_HANDLE x19, x20, LIBP2P_ACT_STREAM, 96
-    b       9f
-1:  cmp     x10, #SK_GOSSIP_IN              /* the peer closed its gossipsub stream: close ours of it too */
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0, #S_FLAGS]
+    tbnz    x3, #6, 9f
+    orr     x3, x3, #SF_REMOTE_FIN
+    tbz     x3, #4, 1f
+    orr     x3, x3, #SF_DEAD
+1:  ldr     x4, [x0, #S_KIND]
+    cmp     x4, #SK_APP
     b.eq    2f
-    cmp     x10, #SK_NEGOTIATING
-    b.ne    9f
-2:  orr     x9, x9, #SF_FIN
-    str     x9, [x19, #S_FLAGS]
-9:  LEAVE   16
+    cmp     x4, #SK_GOSSIP_IN
+    b.hi    8f
+    orr     x3, x3, #SF_FIN
+    b       8f
+2:  tbz     x3, #7, 8f
+    ldr     x5, [x1, #LIBP2P_BL_SIZE]
+    ldr     x6, [x1, #LIBP2P_BL_OFFSET]
+    ldr     x7, [x1, #LIBP2P_BL_COUNT]
+    add     x6, x6, x7
+    sub     x5, x5, x6
+    cmp     x5, #LIBP2P_ACT_STREAM_SIZE
+    b.lo    7f
+    add     x6, x1, x6
+    add     x7, x7, #LIBP2P_ACT_STREAM_SIZE
+    ldr     x8, [x2]
+    mov     x9, #LIBP2P_ACT_STREAM_SIZE
+    mov     x10, #LIBP2P_ACTION_STREAM_EOF
+    str     x7, [x1, #LIBP2P_BL_COUNT]
+    str     x9, [x6, #LIBP2P_ACT_SIZE]
+    str     x10, [x6, #LIBP2P_ACT_KIND]
+    str     x8, [x6, #LIBP2P_ACT_STREAM]
+8:  str     x3, [x0, #S_FLAGS]
+9:  mov     x0, #LIBP2P_OK
+    ret
+7:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_stream_remote_fin
+.p2align 4
+.space 96
 
 /* ---------------------------------------------------------------- Application stream events */
 
@@ -1182,7 +1188,7 @@ LOCAL_FUNCTION libp2p_on_stream_close
 END_FUNCTION libp2p_on_stream_close
 
 .p2align 4
-.space 96
+.space 64
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 
