@@ -102,6 +102,24 @@ def p7_relocated_providers(repo: Path, trusted: str, commit: str) -> list[str]:
     return relocated
 
 
+CONTROL_REQUIREMENTS = "c9a0a1fd8bc3147eda7ad81a9382cd6e5363c68c"
+CONTROL_PROOFS = "800cf1e083c1ef8c6f268bd5f1a6250d76a89165"
+CONTROL_UPDATES = {
+    f"lean/Proofs/{name}RISCV64{part}.lean"
+    for name in ("BehaviourPenalty", "Decay")
+    for part in ("Boundary", "Schedule", "Invariants", "Tail")
+}
+
+
+def check_prior_providers(repo: Path, previous: str, commit: str, paths: list[str]) -> None:
+    """Retain exact historical bytes except for the eight rechecked CSR preservation proofs."""
+    for pin, subset in ((previous, sorted(set(paths) - CONTROL_UPDATES)),
+                        (CONTROL_PROOFS, sorted(set(paths) & CONTROL_UPDATES))):
+        if subset:
+            subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                            pin, commit, "--", *subset], check=True)
+
+
 def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str]:
     """Admit exact providers whose independent requirements are already registered."""
     checkpoints = (
@@ -260,6 +278,8 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
                          "--", *proof_paths).splitlines()
         if providers != registered:
             raise SystemExit(f"{name} providers differ from the independently checked submission")
+        if name in ("BehaviourPenalty", "Decay"):
+            semantic_pin, verified = CONTROL_REQUIREMENTS, CONTROL_PROOFS
         for first, second, checked in ((semantic_pin, trusted, semantic), (verified, commit, providers)):
             subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
                             first, second, "--", *checked], check=True)

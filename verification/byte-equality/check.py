@@ -325,6 +325,8 @@ def validate(args):
                         if leaf == "SendsPartial" and has_wants else pin)
         if leaf in ("SendsPartial", "WantsPartial") and has_wants and has_p7:
             reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
+        if leaf in ("BehaviourPenalty", "Decay"):
+            reviewed_pin = SHARED["CONTROL_PROOFS"]
         SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
