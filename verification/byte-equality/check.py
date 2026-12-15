@@ -230,6 +230,7 @@ def validate(args):
         ("PeerTopic", "e1e9922ba688c54619ee35258191808089ed457a", "7891faa38e9a17f9d1bb927a41e659f5a58f4227"),
         ("TopicGet", "880c804b5ae7c46613e79c5759c078bd39c97cfc", "51926df8ada377f1b60493707bdad0986ec655a8"),
         ("OnTopicParams", "398c52aeb60b9475e15bcb9349090a07021befa7", "de1a4c407b065a9177bc04b2deb2a6b0fbbf5a69"),
+        ("IdxDel", "e207f4eb77225adca8fe1f3f5fb6e68d2664b8fc", "4d23b25f12151ffc234f90b5476b29d7092c3564"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
