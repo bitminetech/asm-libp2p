@@ -129,7 +129,7 @@ def validate(args):
         def reviewed(revision):
             data = subprocess.check_output(["git", "-C", str(args.candidate), "show", f"{revision}:{path}"])
             return requirement_bytes(data)
-        source_pin = "f0869bfbb1c6e060db23c7d45dce872f28f0c326"
+        source_pin = "5481131374b14d9f2fd0ed0401e3540070c5d8e5"
         if reviewed(source_pin) != reviewed(args.commit):
             raise SystemExit(f"internal requirement changed: {path}")
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
