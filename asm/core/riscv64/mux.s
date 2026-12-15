@@ -1022,7 +1022,15 @@ LOCAL_FUNCTION libp2p_drain
     ACTION_ROOM 112
     li      t0, 64
     bltu    a0, t0, 8f
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    libp2p_conn_handle
     mv      a0, s1
+    ld      a1, SC_ACTIONS(s10)
+    addi    a2, sp, (FL + 8)
     call    libp2p_conn_send_close
     j       3f
 2:  CONN_LIVE s1, 112

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact linked ConnHandle wrapper, callee, and five incoming calls."""
+"""Check the exact linked ConnHandle wrapper, callee, and six incoming calls."""
 
 import argparse
 import hashlib
@@ -11,11 +11,13 @@ ROOT = Path(__file__).resolve().parents[2]
 HANDLE = runpy.run_path(str(ROOT / "tests/verify/handle_linked_image.py"))
 RELOCATION = runpy.run_path(str(ROOT / "verification/mplex-header/check-linked.py"))
 SYMBOL = "libp2p_conn_handle"
-CALLERS = ("conn_send_close", "on_accepted", "on_dial", "drain_conn", "quic_gather")
+CALLERS = ("conn_close", "on_accepted", "on_dial", "drain_conn", "quic_gather", "drain")
 
 # Caller frames and the portable setup/copy sequences. Addresses are
 # function-relative. Each branch is re-encoded to its actual destination.
 DRAIN_FRAME = {"x86_64": "4881ecd8000000", "arm64": "a9af7bfd", "riscv64": "712d"}
+
+CLOSE = {'arm64': ([84, 120], 'cb1b0263 f90033e3 aa1b03e0 910183e1 9101a3e2', 'aa1303e0 f9400781 9101a3e2', 96), 'x86_64': ([66, 127], '4889d8 4c29f8 4889442420 4c89ff 488d742420 488d542428', '4889df 498b7608 488d542428', 32), 'riscv64': ([68, 106], '419482b3 f896 8566 188c 18b0', '8526 008d3583 18b0', 112)}
 
 SITES = {
     "x86_64": {
@@ -65,20 +67,26 @@ def check_callers(runner, target, isa, entry, listing, nm):
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
         match = int(function == "quic_gather")
-        frame_class = 2 if match else int(function != "conn_send_close")
+        frame_class = 2 if match else int(function not in ("conn_close", "drain"))
         frame = DRAIN_FRAME[isa] if function == "drain_conn" else spec["frames"][frame_class]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
             raise ValueError(f"{target}: {owner} caller frame differs")
-        prefix = [spec["sources"][i], *spec["quic" if match else "setup"].split()]
-        call_address = start + spec["offsets"][i]
+        if function in ("conn_close", "drain"):
+            offsets, before, after, slot = CLOSE[isa]
+            prefix, suffix = before.split(), after.split()
+            call_address = start + offsets[int(function == "drain")]
+        else:
+            prefix = [spec["sources"][i], *spec["quic" if match else "setup"].split()]
+            suffix = [spec["loads"][match], spec["destinations"][i]]
+            call_address = start + spec["offsets"][i]
+            slot = spec["slots"][match]
         at_call = locations[call_address]
-        suffix = [spec["loads"][match], spec["destinations"][i]]
         if ([row[1] for row in listing[at_call - len(prefix):at_call]] != prefix or
-            [row[1] for row in listing[at_call + 1:at_call + 3]] != suffix):
+            [row[1] for row in listing[at_call + 1:at_call + 1 + len(suffix)]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result copy differs")
-        calls.append({"caller": owner, "address": call_address, "input_slot": spec["slots"][match]})
+        calls.append({"caller": owner, "address": call_address, "input_slot": slot})
     # Read each candidate branch as an instruction. A decoder mismatch cannot
     # change which direct incoming edges the receipt admits.
     incoming = set()
@@ -95,7 +103,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if destination == entry:
             incoming.add(address)
     if incoming != {call["address"] for call in calls}:
-        raise ValueError(f"{target}: direct callers do not match the five reviewed call sites")
+        raise ValueError(f"{target}: direct callers do not match the six reviewed call sites")
     return calls
 
 
