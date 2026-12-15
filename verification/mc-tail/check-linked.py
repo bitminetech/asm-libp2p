@@ -158,17 +158,25 @@ def verify_vector_callers(runner, system, isa, nm, objdump):
         if system == "macos":
             caller = "_" + caller
         entry = vector_address(runner, system, nm, caller)
-        callee = vector_address(runner, system, nm, "libp2p_mc_" + suffix)
+        names = ["libp2p_mc_" + suffix]
+        if suffix == "find":
+            # FIND_CACHE prepares an aligned request, hashes its staged key and
+            # converts the offset returned by the lookup into a test pointer.
+            names = ["libp2p_mc_args", "libp2p_hash", "libp2p_mc_find"]
+        expected = [vector_address(runner, system, nm, name) for name in names]
         instructions = disassembly(runner, objdump, isa, f"--start-address={entry:#x}",
-                                   f"--stop-address={entry + 104:#x}")
+                                   f"--stop-address={entry + 224:#x}")
+        calls = []
         for _, _, instruction in instructions:
+            if instruction.split()[0] in {"ret", "retq"}:
+                break
             branch = BRANCH.match(instruction)
             if branch and branch[1] in CALLS:
-                if int(branch[2], 16) == callee:
-                    break
-                raise ValueError(f"{runner}: {caller} calls an unexpected function")
+                calls.append(int(branch[2], 16))
         else:
-            raise ValueError(f"{runner}: {caller} does not reach its cache function")
+            raise ValueError(f"{runner}: {caller} has no return")
+        if calls != expected:
+            raise ValueError(f"{runner}: {caller} must call {names} in order")
 
 
 def check_x86(listing, leaf, size):
