@@ -674,42 +674,54 @@ One four-byte state update. The status and the updated index are public. There i
 
 ## Function `libp2p_idx_del`
 
-Takes an entry out of a hash index.
+Removes an entry from a linear-probing cache index. See the [Lean reference](../../lean/Reference/IdxDel.lean) and [models and assumptions](../models/idx-del.md).
 
 ### Signature
 
 ```
-libp2p_idx_del(index, slots, entries, stride, entry)
+libp2p_idx_del(index, request, entries) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `index` | state | `slots` u32 |
-| `slots` | input | u64 |
-| `entries` | input | the entry table |
-| `stride` | input | u64 |
-| `entry` | input | u64: the entry index |
+| `index` | state | Array of little-endian u32 cells |
+| `request` | input | Three little-endian u64 words giving the cell count, zero-based entry number and entry stride in bytes |
+| `entries` | input | [Seen](#type-seenentry) or [message cache](#type-cacheentry) records |
+
+### Returns
+
+Returns zero after the probe. An absent entry leaves the index unchanged.
+
+### Caller must
+
+- Supply an exclusive index separate from the inputs, return storage and code. Align all buffers and the stride to eight bytes. Supply mapped, nonwrapping extents.
+- Provide 2 through 33,554,432 cells with at least one vacancy. The table capacity is half the cell count rounded down. The target and each encountered entry number must be below capacity. Each nonzero cell stores an entry number plus one.
+- Use a stride of at least 40 bytes. Each entry starts with a u64 length in 0 through 32 and 32 bytes of ID storage. Keep the inputs stable throughout the call.
+- Use the same [FNV-1a](../../lean/Reference/Hash.lean) home and cyclic probe order as [lookup](#function-libp2p_idx_find). Each live entry occurs once, with no vacancy between its home and its cell. Treat the layout, probed cells, ID lengths and hashes as public.
 
 ### Function does
 
-- Empties the slot of the entry, then moves back each later entry of the probe run whose home slot does not lie cyclically after the hole, so every lookup still finds its entry.
+- Start at the target ID's home. Probe cyclically until the target entry number or a vacancy is found.
+- On a hit, keep a hole at that cell. Move a subsequent entry into the hole exactly when the probe from its home to its position crosses the hole. After a move, its old position becomes the hole. Clear the final hole at the first vacancy.
 
 ### Function never
 
-- Makes an OS call.
+- Changes an entry or request, reads beyond an ID, calls another function or makes an OS call.
+
+### Effects
+
+- Writes only cells in the probe run from the matching cell up to the first vacancy. The caller owns the ring and any associated data.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Executes at most `1000 * slots` modeled instructions.
+- Uses eight bytes of stack including the return address on x86-64 and none on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_idx_del`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `index`, `slots`, `entries`, `stride`, `entry`.
+- The local L0 symbol `libp2p_idx_del` takes pointers to the index, request and entries in that order under the core ABI.
 
 ## Function `libp2p_seen_args`
 
@@ -1489,6 +1501,7 @@ libp2p_pend_status(actions, request) -> status
 
 ### Test vectors
 
+- The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - The [Lean](../../verification/pend-status/ReferenceVectors.lean) and [assembly](../../verification/pend-status/vectors.c) vectors exercise 1,320 combinations of handles, outcomes, offsets, counts and capacities, including exact fits and one-byte shortages.
 
 ## Function `libp2p_promise_add`
@@ -1685,6 +1698,7 @@ libp2p_promise_drop_peer(state, peer) -> status
 
 ### Test vectors
 
+- The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - [Lean reference vectors](../../verification/promise-drop-peer/ReferenceVectors.lean) exercise three peer values with no matches, all matches, scattered matches and either endpoint alone.
 - [Assembly vectors](../../verification/promise-drop-peer/vectors.c) also check the status, untouched table bytes, input and surrounding guards at five table offsets.
 
@@ -2455,6 +2469,7 @@ and the [GossipSub specification](https://github.com/libp2p/specs/tree/c750236de
 
 ### Test vectors
 
+- The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - [Lean reference vectors](../../verification/gossip-in-ready/ReferenceVectors.lean) cover 7,560 combinations of stream index, peer index, table placement, flags and prior contents.
 - [Direct assembly vectors](../../verification/gossip-in-ready/vectors.c) check the state, query and status against the expected updates.
 
@@ -3447,6 +3462,7 @@ the final zero count and preservation of all other state and input bytes.
 
 ### Test vectors
 
+- The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - [Lean reference vectors](../../verification/fanout-clear-topic/ReferenceVectors.lean) check the ordered flag and count writes on all 3,602 layouts and membership patterns.
 - [Direct fanout vectors](../../verification/fanout-clear-topic/vectors.c) use the pinned internal table fields and compare the complete state against independent membership removal.
 - The [GossipSub specification](https://github.com/libp2p/specs/tree/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub) defines the fanout lifecycle. The [repository revision](https://github.com/bitminetech/asm-libp2p/blob/1ef7f713bc8833ddf25ff82d274680d2537728fb/include/state.inc) defines the table layout.
@@ -4789,6 +4805,7 @@ A peer joined or left a topic.
 
 ## Test vectors
 
+- The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - Scenarios of [tests/runner/runner.c](../../tests/runner/runner.c): gossip (6 nodes), gossip_lazy, scoring, secondary, idontwant (fewer duplicates with IDONTWANT, and a node of v1.1 only), partial (the Extensions control message, partial flags, PARTIAL_PEERS, PARTIAL_SEND, full messages routed around partial peers, PARTIAL_GOSSIP, and a node of v1.2 only).
 - gossipsub-interop of libp2p/test-plans ([tests/gossipsub/](../../tests/gossipsub/)): networks shared with go, rust, jvm and nim, and partial message networks shared with go, rust and nim.
 - The shell loop test ([tests/shell/loop.c](../../tests/shell/loop.c)): one message between two nodes on every OS.

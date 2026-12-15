@@ -500,81 +500,81 @@ LOCAL_FUNCTION libp2p_idx_add
     ret
 END_FUNCTION libp2p_idx_add
 
-/*
- * libp2p_idx_del(index, slots, entries, stride, entry): takes entry out of the
- * index and moves later entries of the probe run back, so every lookup
- * still finds its entry.
- * rbx index, rbp slots, r12 entries, r13 stride, X23 hole, X24 position,
- * X25 the slot value at the position, X26 the slot value of the entry.
- */
+/* libp2p_idx_del(index, request, entries) -> status.
+ * The request holds the slot count, entry number and stride. Probe
+ * from the target home, then backshift through the first vacancy.
+ * Compute each FNV home with the same 64 reduction rounds as idx_add. */
 LOCAL_FUNCTION libp2p_idx_del
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    lea     1(%r8), %rax                    /* find the slot that holds it */
-    mov     %rax, X26(%rsp)
-    imul    %r13, %r8
-    add     %r12, %r8
-    HASH_ENTRY %r8, 0, 8, 32
-    xor     %edx, %edx
-    div     %rbp
-    mov     %rdx, X23(%rsp)
-1:  mov     X23(%rsp), %rax
-    movl    (%rbx,%rax,4), %ecx
-    test    %ecx, %ecx
-    jz      9f
-    cmp     X26(%rsp), %rcx
-    je      2f
-    inc     %rax
-    cmp     %rbp, %rax
-    jb      11f
-    xor     %eax, %eax
-11: mov     %rax, X23(%rsp)
-    jmp     1b
-2:  mov     X23(%rsp), %rax                 /* the hole at X23 */
-    mov     %rax, X24(%rsp)
-3:  mov     X24(%rsp), %rax
-    inc     %rax
-    cmp     %rbp, %rax
-    jb      31f
-    xor     %eax, %eax
-31: mov     %rax, X24(%rsp)
-    movl    (%rbx,%rax,4), %ecx
-    test    %ecx, %ecx
-    jz      8f
-    mov     %rcx, X25(%rsp)
-    dec     %rcx                            /* the home slot of the entry at X24 */
-    imul    %r13, %rcx
-    add     %r12, %rcx
-    HASH_ENTRY %rcx, 0, 8, 32
-    xor     %edx, %edx
-    div     %rbp
-    /* move it into the hole unless its home lies cyclically in (hole, position] */
-    mov     X23(%rsp), %rax
-    mov     X24(%rsp), %rcx
-    cmp     %rcx, %rax
-    ja      4f
-    cmp     %rax, %rdx
-    jbe     5f
-    cmp     %rcx, %rdx
-    ja      5f
-    jmp     3b
-4:  cmp     %rax, %rdx
-    ja      3b
-    cmp     %rcx, %rdx
-    jbe     3b
-5:  mov     X25(%rsp), %rdx
-    mov     X23(%rsp), %rax
-    movl    %edx, (%rbx,%rax,4)
-    mov     X24(%rsp), %rax
-    mov     %rax, X23(%rsp)
-    jmp     3b
-8:  mov     X23(%rsp), %rax
-    movl    $0, (%rbx,%rax,4)
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %r8                     /* no hole yet */
+    mov     8(%rsi), %r9
+1:  imul    16(%rsi), %r9
+    add     %rdx, %r9
+    mov     (%r9), %r10
+    add     $8, %r9
+    movabs  $0xCBF29CE484222325, %rax
+2:  test    %r10, %r10
+    jz      3f
+    movzbl  (%r9), %r11d
+    xor     %r11, %rax
+    movabs  $0x100000001B3, %r11
+    imul    %r11, %rax
+    inc     %r9
+    dec     %r10
+    jmp     2b
+3:  xor     %r9d, %r9d
+    mov     $64, %r10d
+4:  mov     %rax, %r11
+    shr     $63, %r11
+    add     %rax, %rax
+    lea     (%r11,%r9,2), %r9
+    mov     %r9, %r11
+    sub     (%rsi), %r11
+    cmovae  %r11, %r9
+    dec     %r10
+    jne     4b
+    cmp     (%rsi), %r8
+    jne     7f
+    mov     %r9, %rcx                       /* target home */
+5:  mov     (%rdi,%rcx,4), %r9d
+    test    %r9, %r9
+    jz      10f
+    dec     %r9
+    cmp     (%rsi), %r8
+    jne     1b
+    cmp     8(%rsi), %r9
+    jne     6f
+    mov     %rcx, %r8
+6:  inc     %rcx
+    cmp     (%rsi), %rcx
+    jb      5b
+    xor     %ecx, %ecx
+    jmp     5b
+7:  cmp     %rcx, %r8                       /* home outside (hole, position] */
+    ja      8f
+    cmp     %r8, %r9
+    jbe     9f
+    cmp     %rcx, %r9
+    ja      9f
+    jmp     6b
+8:  cmp     %r8, %r9
+    ja      6b
+    cmp     %rcx, %r9
+    jbe     6b
+9:  mov     (%rdi,%rcx,4), %eax
+    mov     %eax, (%rdi,%r8,4)
+    mov     %rcx, %r8
+    jmp     6b
+10: cmp     (%rsi), %r8
+    je      11f
+    movl    $0, (%rdi,%r8,4)
+11: xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_idx_del
+
+/* Preserve downstream checked call displacements. */
+.p2align 4
+.space 80
 
 /* ---------------------------------------------------------------- Seen cache */
 
@@ -617,12 +617,11 @@ LOCAL_FUNCTION libp2p_seen_drop_tail
     lea     56(%rsp), %r8
     call    libp2p_seen_args
     mov     32(%rsp), %rdi
-    mov     40(%rsp), %rsi
+    lea     40(%rsp), %rsi
     mov     48(%rsp), %rdx
-    mov     56(%rsp), %rcx
+    mov     %rbp, 48(%rsp)
     add     %r15, %rdi
     add     %r15, %rdx
-    mov     %rbp, %r8
     call    libp2p_idx_del
     dec     %rbx
     mov     %rbx, ST_SEEN_USED(%r15)
@@ -842,12 +841,11 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     lea     56(%rsp), %r8
     call    libp2p_mc_args
     mov     32(%rsp), %rdi
-    mov     40(%rsp), %rsi
+    lea     40(%rsp), %rsi
     mov     48(%rsp), %rdx
-    mov     56(%rsp), %rcx
-    add     %r15, %rdx
+    mov     %rbp, 48(%rsp)
     add     %r15, %rdi
-    mov     %rbp, %r8
+    add     %r15, %rdx
     call    libp2p_idx_del
     decq    ST_MC_USED(%r15)
 9:  LEAVE   32

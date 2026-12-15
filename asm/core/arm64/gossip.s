@@ -514,60 +514,74 @@ LOCAL_FUNCTION libp2p_idx_add
     ret
 END_FUNCTION libp2p_idx_add
 
-/*
- * libp2p_idx_del(index, slots, entries, stride, entry): takes entry out of the
- * index and moves later entries of the probe run back, so every lookup
- * still finds its entry.
- * x19 index, x20 slots, x21 entries, x22 stride, x23 hole, x24 position.
- */
+/* libp2p_idx_del(index, request, entries) -> status.
+ * The request holds the slot count, entry number and stride. Probe
+ * from the target home, then backshift through the first vacancy.
+ * Compute each FNV home with the same 64 reduction rounds as idx_add. */
 LOCAL_FUNCTION libp2p_idx_del
-    ENTER   16
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    add     w9, w4, #1                      /* find the slot that holds it */
-    madd    x10, x4, x22, x21
-    mov     w26, w9
-    HASH_ENTRY x10, 0, 8, 96
-    udiv    x9, x0, x20
-    msub    x23, x9, x20, x0
-1:  ldr     w9, [x19, x23, lsl #2]
-    cbz     w9, 9f
-    cmp     w9, w26
-    b.eq    2f
-    add     x23, x23, #1
-    cmp     x23, x20
-    csel    x23, xzr, x23, hs
-    b       1b
-2:  mov     x24, x23                        /* the hole at x23 */
-3:  add     x24, x24, #1
-    cmp     x24, x20
-    csel    x24, xzr, x24, hs
-    ldr     w25, [x19, x24, lsl #2]
-    cbz     w25, 8f
-    sub     x9, x25, #1                     /* the home slot of the entry at x24 */
-    madd    x10, x9, x22, x21
-    HASH_ENTRY x10, 0, 8, 96
-    udiv    x9, x0, x20
-    msub    x9, x9, x20, x0
-    /* move it into the hole unless its home lies cyclically in (hole, position] */
-    cmp     x23, x24
-    b.hi    4f
-    cmp     x9, x23
-    b.ls    5f
-    cmp     x9, x24
-    b.hi    5f
-    b       3b
-4:  cmp     x9, x23
-    b.hi    3b
-    cmp     x9, x24
-    b.ls    3b
-5:  str     w25, [x19, x23, lsl #2]
-    mov     x23, x24
-    b       3b
-8:  str     wzr, [x19, x23, lsl #2]
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    ldr     x4, [x1, #8]
+    ldr     x5, [x1, #16]
+    mov     x6, x3                          /* no hole yet */
+    mov     x8, x4
+1:  madd    x9, x8, x5, x2
+    ldr     x10, [x9]
+    add     x9, x9, #8
+    MOV64   x11, 0xCBF29CE484222325
+    movz    x12, #0x1b3
+    movk    x12, #0x100, lsl #32
+2:  cbz     x10, 3f
+    ldrb    w13, [x9]
+    eor     x11, x11, x13
+    mul     x11, x11, x12
+    add     x9, x9, #1
+    sub     x10, x10, #1
+    b       2b
+3:  mov     x9, #0
+    mov     x10, #64
+4:  lsr     x12, x11, #63
+    add     x11, x11, x11
+    add     x9, x12, x9, lsl #1
+    subs    x12, x9, x3
+    csel    x9, x12, x9, hs
+    subs    x10, x10, #1
+    b.ne    4b
+    cmp     x6, x3
+    b.ne    7f
+    mov     x7, x9                          /* target home */
+5:  ldr     w8, [x0, x7, lsl #2]
+    cbz     x8, 10f
+    sub     x8, x8, #1
+    cmp     x6, x3
+    b.ne    1b
+    cmp     x8, x4
+    b.ne    6f
+    mov     x6, x7
+6:  add     x7, x7, #1
+    cmp     x7, x3
+    csel    x7, xzr, x7, hs
+    b       5b
+7:  cmp     x6, x7                          /* home outside (hole, position] */
+    b.hi    8f
+    cmp     x9, x6
+    b.ls    9f
+    cmp     x9, x7
+    b.hi    9f
+    b       6b
+8:  cmp     x9, x6
+    b.hi    6b
+    cmp     x9, x7
+    b.ls    6b
+9:  add     x8, x8, #1
+    str     w8, [x0, x6, lsl #2]
+    mov     x6, x7
+    b       6b
+10: cmp     x6, x3
+    b.eq    11f
+    str     wzr, [x0, x6, lsl #2]
+11: mov     x0, #0
+    ret
 END_FUNCTION libp2p_idx_del
 
 /* ---------------------------------------------------------------- Seen cache */
@@ -590,7 +604,7 @@ END_FUNCTION libp2p_seen_args
 
 /* Keep the checked displacements past the relocated lookup. */
 .p2align 4
-.space 224
+.space 208
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
 LOCAL_FUNCTION libp2p_seen_drop_tail
@@ -609,11 +623,12 @@ LOCAL_FUNCTION libp2p_seen_drop_tail
     add     x3, sp, #112
     add     x4, sp, #120
     bl      libp2p_seen_args
-    ldp     x0, x1, [sp, #96]
-    ldp     x2, x3, [sp, #112]
+    ldr     x0, [sp, #96]
+    ldr     x2, [sp, #112]
     add     x0, x27, x0
     add     x2, x27, x2
-    mov     x4, x20
+    str     x20, [sp, #112]
+    add     x1, sp, #104
     bl      libp2p_idx_del
     sub     x19, x19, #1
     str     x19, [x27, #ST_SEEN_USED]
@@ -822,11 +837,12 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     add     x3, sp, #112
     add     x4, sp, #120
     bl      libp2p_mc_args
-    ldp     x0, x1, [sp, #96]
-    ldp     x2, x3, [sp, #112]
-    add     x2, x27, x2
+    ldr     x0, [sp, #96]
+    ldr     x2, [sp, #112]
     add     x0, x27, x0
-    mov     x4, x20
+    add     x2, x27, x2
+    str     x20, [sp, #112]
+    add     x1, sp, #104
     bl      libp2p_idx_del
     ldr     x9, [x27, #ST_MC_USED]
     sub     x9, x9, #1
