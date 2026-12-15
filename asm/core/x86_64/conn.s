@@ -111,7 +111,12 @@ END_FUNCTION libp2p_ms_put_proto
 
 /* Retain the downstream checked call displacements. */
 .p2align 4
-.space 352
+/* Aligned, read-only (length, start) pairs for negotiation literals. */
+440: .quad MS_HEADER_LEN, 0
+441: .quad 7, 0
+442: .quad 13, 0
+443: .quad 3, 0
+.space 288
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> rax the bytes taken from src, rdx the
@@ -296,35 +301,46 @@ LOCAL_FUNCTION libp2p_conn_free
     LEAVE   0
 END_FUNCTION libp2p_conn_free
 
-/* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
+/* libp2p_conn_out(conn, source, slice) -> status.
+ * Stage the complete frame on the stack. Reserve before changing any payload
+ * bytes and return the reservation status on insufficient space. */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rax
-    and     $7, %eax
-    and     $-8, %rsi
-    mov     %rdx, 32(%rsp)
-    mov     %rax, 40(%rsp)
-    lea     32(%rsp), %rdi
-    lea     48(%rsp), %rdx
+    sub     $168, %rsp
+    UNWIND_ALLOC 168
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rdx, %rdi
+    lea     16(%rsp), %rdx
     call    libp2p_ms_put
-    mov     %rbx, %rdi
-    lea     48(%rsp), %rsi
-    lea     32(%rsp), %rdx
+    mov     (%rsp), %rdi
+    lea     16(%rsp), %rsi
+    lea     8(%rsp), %rdx
     call    libp2p_noise_out
     test    %rax, %rax
     jnz     9f
-    mov     32(%rsp), %rax
-    lea     C_OUT(%rbx,%rax), %rdi
-    mov     48(%rsp), %rdx
-    lea     56(%rsp), %rsi
-1:  sub     $1, %rdx
-    mov     (%rsi,%rdx), %cl
-    mov     %cl, (%rdi,%rdx)
-    jne     1b
-    xor     %eax, %eax
-9:  LEAVE   160
+    mov     (%rsp), %r9
+    mov     8(%rsp), %r8
+    add     $C_OUT, %r9
+    add     %r8, %r9
+    lea     24(%rsp), %rsi
+    mov     16(%rsp), %rcx
+    mov     $0, %edx
+1:  cmp     %rcx, %rdx
+    je      9f
+    movzbq  (%rsi,%rdx), %r8
+    mov     %r8b, (%r9,%rdx)
+    add     $1, %rdx
+    jmp     1b
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $168, %rsp
+    UNWIND_FREE 168
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_out
+
+/* Keep existing checked downstream call displacements. */
+.p2align 4
+.space 32
 
 /*
  * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
@@ -577,11 +593,11 @@ LOCAL_FUNCTION libp2p_on_connected
     orq     $CF_SENT_HEADER, C_FLAGS(%rbx)
     mov     %rbx, %rdi
     lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
+    lea     440b(%rip), %rdx
     call    libp2p_conn_out
     mov     %rbx, %rdi
     lea     432b(%rip), %rsi
-    mov     $7, %edx
+    lea     441b(%rip), %rdx
     call    libp2p_conn_out
 9:  LEAVE   16
 END_FUNCTION libp2p_on_connected
@@ -662,7 +678,6 @@ END_FUNCTION libp2p_on_sent
 
 /* Keep the checked conn_ms and peer_find call displacements after the smaller SENT frame. */
 .p2align 4
-.space 16
 
 /*
  * libp2p_on_disconnect(event): the application ends the connections of a peer:
@@ -922,14 +937,14 @@ LOCAL_FUNCTION libp2p_conn_propose_muxer
 1:  mov     %rax, C_FLAGS(%rbx)
     mov     %rbx, %rdi
     lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
+    lea     440b(%rip), %rdx
     call    libp2p_conn_out
     lea     433b(%rip), %rsi
     lea     434b(%rip), %rcx
     testq   $CF_MPLEX_TRIED, C_FLAGS(%rbx)
     cmovnz  %rcx, %rsi
     mov     %rbx, %rdi
-    mov     $13, %edx
+    lea     442b(%rip), %rdx
     call    libp2p_conn_out
     LEAVE   0
 END_FUNCTION libp2p_conn_propose_muxer
@@ -965,7 +980,7 @@ LOCAL_FUNCTION libp2p_conn_ms
     mov     %rbp, C_FLAGS(%rbx)
     mov     %rbx, %rdi
     lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
+    lea     440b(%rip), %rdx
     call    libp2p_conn_out
     jmp     70f
 2:  test    $CF_OUTBOUND, %rbp
@@ -983,7 +998,7 @@ LOCAL_FUNCTION libp2p_conn_ms
     jz      60f
     mov     %rbx, %rdi
     lea     432b(%rip), %rsi
-    mov     $7, %edx
+    lea     441b(%rip), %rdx
     call    libp2p_conn_out
     jmp     30f
 20: mov     (ST_CONFIG + LIBP2P_CFG_MUXERS)(%r15), %r13
@@ -1019,7 +1034,7 @@ LOCAL_FUNCTION libp2p_conn_ms
 22: mov     %rbp, C_FLAGS(%rbx)
     mov     %rbx, %rdi
     mov     X23(%rsp), %rsi
-    mov     $13, %edx
+    lea     442b(%rip), %rdx
     call    libp2p_conn_out
     movq    $0, C_MS_LEN(%rbx)
     mov     %rbx, %rdi
@@ -1081,12 +1096,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     mov     %rbp, C_FLAGS(%rbx)
     mov     %rbx, %rdi
     lea     434b(%rip), %rsi
-    mov     $13, %edx
+    lea     442b(%rip), %rdx
     call    libp2p_conn_out
     jmp     70f
 60: mov     %rbx, %rdi                      /* not supported */
     lea     431b(%rip), %rsi
-    mov     $3, %edx
+    lea     443b(%rip), %rdx
     call    libp2p_conn_out
 70: movq    $0, C_MS_LEN(%rbx)
     jmp     99f

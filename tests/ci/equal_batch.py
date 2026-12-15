@@ -264,6 +264,8 @@ def checked_targets(reports, commit, revision, writer):
         # The muxer calls the writer through a local alias.
         graph.setdefault("libp2p_varint_put", set()).add("libp2p_mplex_header")
         # Require both linked callees even when local symbol aliases hide an edge.
+        graph.setdefault("libp2p_ms_put", set()).add("libp2p_conn_out")
+        graph.setdefault("libp2p_noise_out", set()).add("libp2p_conn_out")
         graph.setdefault("libp2p_peer_release", set()).add("libp2p_peer_evict")
         graph.setdefault("libp2p_idx_find", set()).update(("libp2p_seen_find", "libp2p_mc_find"))
         graph.setdefault("libp2p_der_int", set()).add("libp2p_der_encode")

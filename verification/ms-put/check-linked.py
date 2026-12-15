@@ -27,35 +27,43 @@ CALLS = {
     "arm64": (52,
               "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb "
               "aa0003f3 92400829 927df021 a90627e2 910183e0 9101c3e2",
-              "aa1303e0 9101c3e1 910183e2 libp2p_noise_out b5000160 f94033e0 8b000260 "
-              "91028000 f9403be2 9101e3e1 38401423 38001403 f1000442 54ffffa1 d2800000",
               "aa1303e0 9101e3e1 f9403be2 libp2p_stream_queue",
               "a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8d07bfd d65f03c0"),
     "x86_64": (50,
                "53 55 4154 4155 4156 4157 4881ecc8000000 4889fb 4889f0 83e007 4883e6f8 "
                "4889542420 4889442428 488d7c2420 488d542430",
-               "4889df 488d742430 488d542420 libp2p_noise_out 4885c0 7525 488b442420 "
-               "488dbc03a0000000 488b542430 488d742438 4883ea01 8a0c16 880c17 75f4 31c0",
                "4889df 488d742438 488b542430 libp2p_stream_queue",
                "4881c4c8000000 415f 415e 415d 415c 5d 5b c3"),
     "riscv64": (44,
                 "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee "
                 "84aa 0075f293 99e1 f8b2 fc96 1888 0110",
-                "8526 010c 1890 libp2p_noise_out e105 7546 9526 0a050513 660a 012c "
-                "0005c283 00550023 0585 0505 167d fa6d 4501",
                 "8526 012c 660a libp2p_stream_queue",
                 "6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6151 8082"),
 }
 
 
+CONNECTION = {
+    "arm64": (20, "a9b57bfd 910003fd f9000be0 aa0203e0 910083e2",
+        "f9400be0 910083e1 910063e2 libp2p_noise_out b50001c0 f9400be4 f9400fe5 91028084 8b050085 9100a3e1 f94013e3 d2800002 eb03005f 540000a0 38626826 382268a6 91000442 17fffffb",
+        "a8cb7bfd d65f03c0"),
+    "x86_64": (19, "4881eca8000000 48893c24 4889d7 488d542410",
+        "488b3c24 488d742410 488d542408 libp2p_noise_out 4885c0 7536 4c8b0c24 4c8b442408 4981c1a0000000 4d01c1 488d742418 488b4c2410 ba00000000 4839ca 740f 4c0fb60416 45880411 4883c201 ebec",
+        "4881c4a8000000 c3"),
+    "riscv64": (20, "f5010113 00113023 00a13823 00060513 02010613",
+        "01013503 02010593 01810613 libp2p_noise_out 02051e63 01013703 01813783 0a070713 00f707b3 02810593 02013683 00000613 00d60e63 00c588b3 0008c883 00c78833 01180023 00160613 fe9ff06f",
+        "00013083 0b010113 00008067"),
+}
+
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
-    offset, prefix, conn, stream, suffix = CALLS[isa]
     expected = {}
-    for name, continuation in (("libp2p_conn_out", conn), ("libp2p_stream_ms_out", stream)):
+    for name, (offset, prefix, continuation, suffix) in (
+            ("libp2p_conn_out", CONNECTION[isa]),
+            ("libp2p_stream_ms_out", CALLS[isa])):
         caller = linked_address(runner, target, 1, nm, name)
         start = indices[caller]
-        expected[caller + offset] = name
+        expected[caller + offset] = name, offset, prefix, continuation, suffix
         sequence = prefix.split() + [ENTRY] + continuation.split() + suffix.split()
         for j, token in enumerate(sequence):
             address, raw, operation = listing[start + j]
@@ -84,9 +92,9 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         encoded = encoded if isa == "x86_64" else encoded[::-1]
         if len(encoded) != size or call_target(isa, address, encoded) != leaf:
             raise ValueError(f"{runner}: encoded call at {address:#x} does not reach {ENTRY}")
-        name = expected.pop(address)
+        name, offset, prefix, continuation, suffix = expected.pop(address)
         edges.append({"caller": name, "offset": offset, "setup": prefix, "return": suffix,
-                      "continuation": conn if name == "libp2p_conn_out" else stream})
+                      "continuation": continuation})
     if expected:
         raise ValueError(f"{runner}: missing the original calls to {ENTRY}")
     return edges

@@ -137,7 +137,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 120)
+        self.assertEqual(len(names), 121)
+        self.assertEqual(CHECKS["conn-out"].theorems("linux-arm64"),
+                         ["Libp2p.ConnOut.ARM64.equal"])
         self.assertEqual(CHECKS["peer-evict"].theorems("linux-arm64"),
                          ["Libp2p.PeerEvict.ARM64.equal"])
         self.assertEqual(CHECKS["mc-find"].theorems("linux-arm64"),

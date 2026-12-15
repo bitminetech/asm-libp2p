@@ -111,7 +111,12 @@ END_FUNCTION libp2p_ms_put_proto
 
 /* Retain the downstream checked call displacements. */
 .p2align 4
-.space 272
+/* Aligned, read-only (length, start) pairs for negotiation literals. */
+440: .quad MS_HEADER_LEN, 0
+441: .quad 7, 0
+442: .quad 13, 0
+443: .quad 3, 0
+.space 208
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> x0 the bytes taken from src, x1 the
@@ -300,33 +305,47 @@ LOCAL_FUNCTION libp2p_conn_free
     LEAVE   0
 END_FUNCTION libp2p_conn_free
 
-/* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
+/* libp2p_conn_out(conn, source, slice) -> status.
+ * Stage the complete frame on the stack. Reserve before changing any payload
+ * bytes and return the reservation status on insufficient space. */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   160
-    mov     x19, x0
-    and     x9, x1, #7
-    and     x1, x1, #-8
-    stp     x2, x9, [sp, #96]
-    add     x0, sp, #96
-    add     x2, sp, #112
+    stp     x29, x30, [sp, #-176]!
+    UNWIND_SAVE_FPLR_X 176
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    mov     x0, x2
+    add     x2, sp, #32
     bl      libp2p_ms_put
-    mov     x0, x19
-    add     x1, sp, #112
-    add     x2, sp, #96
+    ldr     x0, [sp, #16]
+    add     x1, sp, #32
+    add     x2, sp, #24
     bl      libp2p_noise_out
     cbnz    x0, 9f
-    ldr     x0, [sp, #96]
-    add     x0, x19, x0
-    add     x0, x0, #C_OUT
-    ldr     x2, [sp, #112]
-    add     x1, sp, #120
-1:  ldrb    w3, [x1], #1
-    strb    w3, [x0], #1
-    subs    x2, x2, #1
-    b.ne    1b
-    mov     x0, #0
-9:  LEAVE   160
+    ldr     x4, [sp, #16]
+    ldr     x5, [sp, #24]
+    add     x4, x4, #C_OUT
+    add     x5, x4, x5
+    add     x1, sp, #40
+    ldr     x3, [sp, #32]
+    mov     x2, #0
+1:  cmp     x2, x3
+    b.eq    9f
+    ldrb    w6, [x1, x2]
+    strb    w6, [x5, x2]
+    add     x2, x2, #1
+    b       1b
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #176
+    UNWIND_RESTORE_FPLR_X 176
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_out
+
+/* Keep existing checked downstream call displacements. */
+.p2align 4
+.space 32
 
 /*
  * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
@@ -581,11 +600,11 @@ LOCAL_FUNCTION libp2p_on_connected
     str     x9, [x19, #C_FLAGS]
     mov     x0, x19
     adr     x1, 430b
-    mov     x2, #MS_HEADER_LEN
+    adr     x2, 440b
     bl      libp2p_conn_out
     mov     x0, x19
     adr     x1, 432b
-    mov     x2, #7
+    adr     x2, 441b
     bl      libp2p_conn_out
 9:  LEAVE   16
 END_FUNCTION libp2p_on_connected
@@ -921,7 +940,7 @@ LOCAL_FUNCTION libp2p_conn_propose_muxer
 1:  str     x9, [x19, #C_FLAGS]
     mov     x0, x19
     adr     x1, 430b
-    mov     x2, #MS_HEADER_LEN
+    adr     x2, 440b
     bl      libp2p_conn_out
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_MPLEX_TRIED
@@ -929,7 +948,7 @@ LOCAL_FUNCTION libp2p_conn_propose_muxer
     adr     x10, 434b
     csel    x1, x10, x1, ne
     mov     x0, x19
-    mov     x2, #13
+    adr     x2, 442b
     bl      libp2p_conn_out
     LEAVE   0
 END_FUNCTION libp2p_conn_propose_muxer
@@ -964,7 +983,7 @@ LOCAL_FUNCTION libp2p_conn_ms
     str     x20, [x19, #C_FLAGS]
     mov     x0, x19
     adr     x1, 430b
-    mov     x2, #MS_HEADER_LEN
+    adr     x2, 440b
     bl      libp2p_conn_out
     b       70f
 2:  tst     x20, #CF_OUTBOUND
@@ -982,7 +1001,7 @@ LOCAL_FUNCTION libp2p_conn_ms
     cbz     x0, 60f
     mov     x0, x19
     adr     x1, 432b
-    mov     x2, #7
+    adr     x2, 441b
     bl      libp2p_conn_out
     b       30f
 20: CFG     x22, LIBP2P_CFG_MUXERS
@@ -1016,7 +1035,7 @@ LOCAL_FUNCTION libp2p_conn_ms
 22: str     x20, [x19, #C_FLAGS]
     mov     x0, x19
     mov     x1, x23
-    mov     x2, #13
+    adr     x2, 442b
     bl      libp2p_conn_out
     str     xzr, [x19, #C_MS_LEN]
     mov     x0, x19
@@ -1081,12 +1100,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     str     x20, [x19, #C_FLAGS]
     mov     x0, x19
     adr     x1, 434b
-    mov     x2, #13
+    adr     x2, 442b
     bl      libp2p_conn_out
     b       70f
 60: mov     x0, x19                         /* not supported */
     adr     x1, 431b
-    mov     x2, #3
+    adr     x2, 443b
     bl      libp2p_conn_out
 70: str     xzr, [x19, #C_MS_LEN]
     b       99f
