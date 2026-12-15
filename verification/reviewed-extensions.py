@@ -724,6 +724,12 @@ REGISTRATIONS = (
          "verification/low-s/lean/Imports/ethlib.lock.json"), (),
     ),
     (
+        "IdxFind", "7e0cd291f55803940b810b25bde96255bade9f49", "a4e6ff3f779eb29524c7ab12cd74156bf3eb13cd", None,
+        ("verification/idx-find/ExportImage.lean", "verification/idx-find/ReferenceVectors.lean",
+         "verification/idx-find/check.py", "verification/idx-find/check-linked.py",
+         "verification/idx-find/vectors.sh", "verification/idx-find/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1148,6 +1154,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "DerDecode": "verification/der-decode/check-linked.py",
     }
+    has_idx_find = (repo / "lean/Reference/IdxFind.lean").is_file()
+    idx_find_tools = "a4e6ff3f779eb29524c7ab12cd74156bf3eb13cd"
+    idx_find_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Hash": "verification/hash/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1190,7 +1203,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_low_s and leaf in low_s_changes:
+        if has_idx_find and leaf in idx_find_changes:
+            relocated = idx_find_changes[leaf]
+            unchanged(repo, idx_find_tools, revision, [relocated])
+        elif has_low_s and leaf in low_s_changes:
             relocated = low_s_changes[leaf]
             unchanged(repo, low_s_tools, revision, [relocated])
         elif has_der_decode and leaf in der_decode_changes:
@@ -1773,6 +1789,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if has_idx_find and leaf == "SeenArgs":
+            link_check = "verification/seen-args/check-linked.py"
+            unchanged(repo, idx_find_tools, revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
             unchanged(repo, on_stream_close_tools, revision, [callers])
@@ -1889,7 +1909,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
-            unchanged(repo, mc_tail_guard_pin, revision, [link_check])
+            unchanged(repo, idx_find_tools if has_idx_find else mc_tail_guard_pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
@@ -1938,7 +1958,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_low_s:
+            if has_idx_find:
+                guard_pin = idx_find_tools
+            elif has_low_s:
                 guard_pin = low_s_tools
             elif has_der_decode:
                 guard_pin = der_decode_tools
