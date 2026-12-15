@@ -772,6 +772,12 @@ REGISTRATIONS = (
          "verification/conn-free/vectors.sh", "verification/conn-free/vectors.c"), (),
     ),
     (
+        "FreeKept", "5751c28b28dd651e6e794f0867a5252948d9df27", "00473b733e79b868e72db105c851c4c5f549b0bc", None,
+        ("verification/free-kept/ExportImage.lean", "verification/free-kept/ReferenceVectors.lean",
+         "verification/free-kept/check.py", "verification/free-kept/check-linked.py",
+         "verification/free-kept/vectors.sh", "verification/free-kept/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1275,6 +1281,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "HeapFree": "verification/heap-free/check-linked.py",
         "ConnOut": "verification/conn-out/check-linked.py",
     }
+    has_free_kept = (repo / "lean/Reference/FreeKept.lean").is_file()
+    free_kept_tools = "00473b733e79b868e72db105c851c4c5f549b0bc"
+    free_kept_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1317,7 +1330,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_free and leaf in conn_free_changes:
+        if has_free_kept and leaf in free_kept_changes:
+            relocated = free_kept_changes[leaf]
+            unchanged(repo, free_kept_tools, revision, [relocated])
+        elif has_conn_free and leaf in conn_free_changes:
             relocated = conn_free_changes[leaf]
             unchanged(repo, conn_free_tools, revision, [relocated])
         elif has_pend_free and leaf in pend_free_changes:
@@ -2159,7 +2175,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_free:
+            if has_free_kept:
+                guard_pin = free_kept_tools
+            elif has_conn_free:
                 guard_pin = conn_free_tools
             elif has_pend_free:
                 guard_pin = pend_free_tools
