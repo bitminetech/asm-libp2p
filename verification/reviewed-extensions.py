@@ -856,6 +856,12 @@ REGISTRATIONS = (
          "verification/idx-del/vectors.sh", "verification/idx-del/vectors.c"), (),
     ),
     (
+        "SeenDropTail", "333e5372817574703ef97c573e037516ef8636e3", "03f7038726ea36f68073321d3a58b9bf72155929", None,
+        ("verification/seen-drop-tail/ExportImage.lean", "verification/seen-drop-tail/ReferenceVectors.lean",
+         "verification/seen-drop-tail/check.py", "verification/seen-drop-tail/check-linked.py",
+         "verification/seen-drop-tail/vectors.sh", "verification/seen-drop-tail/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1518,6 +1524,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "Hash": "verification/hash/check-linked.py",
     }
+    has_seen_drop_tail = (repo / "lean/Reference/SeenDropTail.lean").is_file()
+    seen_drop_tail_tools = "03f7038726ea36f68073321d3a58b9bf72155929"
+    seen_drop_tail_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Hash": "verification/hash/check-linked.py",
+        "IdxAdd": "verification/idx-add/check-linked.py",
+        "IdxDel": "verification/idx-del/check-linked.py",
+        "SeenTail": "verification/seen-tail/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1560,7 +1576,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_idx_del and leaf in idx_del_changes:
+        if has_seen_drop_tail and leaf in seen_drop_tail_changes:
+            relocated = seen_drop_tail_changes[leaf]
+            unchanged(repo, seen_drop_tail_tools, revision, [relocated])
+        elif has_idx_del and leaf in idx_del_changes:
             relocated = idx_del_changes[leaf]
             unchanged(repo, idx_del_tools, revision, [relocated])
         elif has_on_topic_params and leaf in on_topic_params_changes:
@@ -2266,11 +2285,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "McArgs": "tests/runner/mc-args-vectors.sh",
                 "McTail": "tests/runner/mc-tail-vectors.sh",
             }[leaf]
-            unchanged(repo, "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
+            unchanged(repo, seen_drop_tail_tools if has_seen_drop_tail and leaf == "SeenArgs" else "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
             tools_at_checkpoint.remove(adapter)
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
-            unchanged(repo, idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools), revision, [link_check])
+            unchanged(repo, seen_drop_tail_tools if has_seen_drop_tail else (idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools)), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
@@ -2323,7 +2342,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
         if leaf == "SeenArgsKeep" and (repo / "lean/Reference/Hash.lean").is_file():
             link_check = "verification/seen-args-keep/check-linked.py"
-            unchanged(repo, idx_add_tools if has_idx_add else hash_review_pin, revision, [link_check])
+            unchanged(repo, seen_drop_tail_tools if has_seen_drop_tail else (idx_add_tools if has_idx_add else hash_review_pin), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QClose":
             checker = "verification/qclose/check.py"
@@ -2455,7 +2474,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_idx_del:
+            if has_seen_drop_tail:
+                guard_pin = seen_drop_tail_tools
+            elif has_idx_del:
                 guard_pin = idx_del_tools
             elif has_on_topic_params:
                 guard_pin = on_topic_params_tools
