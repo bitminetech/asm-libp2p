@@ -220,6 +220,7 @@ def validate(args):
         ("FreeKept", "854d4d2e4e821db52e7841940aaa0965dd4ecbb4", "e860dcf84df23dc733813c772852de61c9fcadca"),
         ("StreamReset", "ebb80bd434950dfcd09ecaf2dd4f96d54342b28a", "57e7e5559108922286c774a9783c10d1c6bd75bd"),
         ("OnStreamReset", "91b128844ab75e5c420015dd43e5e95aefdc3fe8", "6810a445b050dfe79ca8fded866b0af3b3ad8d20"),
+        ("StreamRemoteFin", "94bc93fe0db27d25928415ed87ae62fb6b536950", "ebf2670359fe2421c2f84b8e30487411a59e899a"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
