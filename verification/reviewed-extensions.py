@@ -1918,6 +1918,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                         output, option + output):
                     raise SystemExit(f"unexpected macOS vector link change in {path}")
                 tools_at_checkpoint.remove(path)
+        if has_conn_out and leaf in ("SeenArgs", "McArgs", "McTail"):
+            adapter = {
+                "SeenArgs": "tests/runner/seen-args-vectors.sh",
+                "McArgs": "tests/runner/mc-args-vectors.sh",
+                "McTail": "tests/runner/mc-tail-vectors.sh",
+            }[leaf]
+            unchanged(repo, "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
+            tools_at_checkpoint.remove(adapter)
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
             unchanged(repo, seen_find_tools if has_seen_find else idx_find_tools, revision, [link_check])
@@ -2015,7 +2023,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             if has_peer_evict:
                 pin = peer_evict_tools
             if has_conn_out:
-                pin = conn_out_tools
+                pin = "82aedbb1df41fb9cdcd4c263788ab572e3812a3c"
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
