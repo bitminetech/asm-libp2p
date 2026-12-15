@@ -122,7 +122,7 @@ SUBMISSION = (
 )
 PROVIDERS = tuple(name for group in SUBMISSION for name in group)
 BASELINE = (
-    "+X86.Effects", "+X86.Theorems", "+X86.SoftFloat", "+Arm64.Trusted.ISA.Float",
+    "+EthLib.Networking.Encoding.Uvarint", "+X86.Effects", "+X86.Theorems", "+X86.SoftFloat", "+Arm64.Trusted.ISA.Float",
     "Models.GsReadyRISCV64",
     "Models.IdLessRISCV64",
     "Models.KeepOutboundRISCV64",
@@ -318,6 +318,20 @@ def check(args, root):
     run(compiler + [f"--root={upstream.parents[2]}", f"--setup={setup}",
                     "-o", str(artifact), str(upstream)])
     print("ETHLIB SOURCE PASS 1db5572e8a2fe0b0404741f619511cb9f2a496ef EthLib.Base.Bytes", flush=True)
+
+    imports = args.trusted / "verification/mplex-header/lean/Imports"
+    for name, digest in (
+        ("Base/ByteOrder", "79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd"),
+        ("Networking/Encoding/ByteReader", "194c3fedfeb3ea122144e086bd7e8e87ea1d8d7be6f28ea4fb6584811328f18f"),
+        ("Networking/Libp2p/Mplex", "7278fe7f4447dde0d62cd83e9bf0a25c4723f579885909f7010f4b6455b5aa6d"),
+    ):
+        source = imports / f"EthLib/{name}.lean"
+        if sha256(source.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f"changed pinned EthLib source: {source}")
+        artifact = modules / f"EthLib/{name}.olean"
+        artifact.parent.mkdir(parents=True, exist_ok=True)
+        run(compiler + [f"--root={imports}", "-o", str(artifact), str(source)])
+        print(f"ETHLIB SOURCE PASS {name} {digest}", flush=True)
 
     proto = args.trusted / "verification/pb-varint/lean/Imports/EthLib/Networking/Encoding/Protobuf.lean"
     if sha256(proto.read_bytes()).hexdigest() != "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682":
