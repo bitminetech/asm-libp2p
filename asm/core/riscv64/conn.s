@@ -114,7 +114,12 @@ END_FUNCTION libp2p_ms_put_proto
 
 /* Retain the downstream checked call displacements. */
 .p2align 4
-.space 176
+/* Aligned, read-only (length, start) pairs for negotiation literals. */
+440: .quad MS_HEADER_LEN, 0
+441: .quad 7, 0
+442: .quad 13, 0
+443: .quad 3, 0
+.space 112
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> a0 the bytes taken from src, a1 the
@@ -306,36 +311,53 @@ LOCAL_FUNCTION libp2p_conn_free
     LEAVE   0
 END_FUNCTION libp2p_conn_free
 
-/* libp2p_conn_out(conn, str, n): queues one multistream message (str holds n bytes, the newline included). */
+/* libp2p_conn_out(conn, source, slice) -> status.
+ * Stage the complete frame on the stack. Reserve before changing any payload
+ * bytes and return the reservation status on insufficient space. */
 LOCAL_FUNCTION libp2p_conn_out
-    ENTER   160
-    mv      s1, a0
-    andi    t0, a1, 7
-    andi    a1, a1, -8
-    sd      a2, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    addi    a0, sp, FL
-    addi    a2, sp, (FL + 16)
+    .option push
+    .option norvc
+    addi    sp, sp, -176
+    UNWIND_ALLOC 176
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    mv      a0, a2
+    addi    a2, sp, 32
     call    libp2p_ms_put
-    mv      a0, s1
-    addi    a1, sp, (FL + 16)
-    addi    a2, sp, FL
+    ld      a0, 16(sp)
+    addi    a1, sp, 32
+    addi    a2, sp, 24
     call    libp2p_noise_out
     bnez    a0, 9f
-    ld      a0, FL(sp)
-    add     a0, s1, a0
-    addi    a0, a0, C_OUT
-    ld      a2, (FL + 16)(sp)
-    addi    a1, sp, (FL + 24)
-1:  lbu     t0, 0(a1)
-    sb      t0, 0(a0)
-    addi    a1, a1, 1
-    addi    a0, a0, 1
-    addi    a2, a2, -1
-    bnez    a2, 1b
-    li      a0, 0
-9:  LEAVE   160
+    ld      a4, 16(sp)
+    ld      a5, 24(sp)
+    addi    a4, a4, C_OUT
+    add     a5, a4, a5
+    addi    a1, sp, 40
+    ld      a3, 32(sp)
+    li      a2, 0
+1:  beq     a2, a3, 9f
+    add     a7, a1, a2
+    lbu     a7, 0(a7)
+    add     a6, a5, a2
+    sb      a7, 0(a6)
+    addi    a2, a2, 1
+    j       1b
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 176
+    UNWIND_FREE 176
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_conn_out
+
+/* Keep existing checked downstream call displacements. */
+.p2align 4
+.space 16
 
 /*
  * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
@@ -511,7 +533,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 48
+.space 32
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -592,11 +614,11 @@ LOCAL_FUNCTION libp2p_on_connected
     sd      t0, C_FLAGS(s1)
     mv      a0, s1
     lla     a1, 430b
-    li      a2, MS_HEADER_LEN
+    lla     a2, 440b
     call    libp2p_conn_out
     mv      a0, s1
     lla     a1, 432b
-    li      a2, 7
+    lla     a2, 441b
     call    libp2p_conn_out
 9:  LEAVE   16
 END_FUNCTION libp2p_on_connected
@@ -937,7 +959,7 @@ LOCAL_FUNCTION libp2p_conn_propose_muxer
 1:  sd      t0, C_FLAGS(s1)
     mv      a0, s1
     lla     a1, 430b
-    li      a2, MS_HEADER_LEN
+    lla     a2, 440b
     call    libp2p_conn_out
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_MPLEX_TRIED
@@ -945,7 +967,7 @@ LOCAL_FUNCTION libp2p_conn_propose_muxer
     beqz    t0, 2f
     lla     a1, 434b
 2:  mv      a0, s1
-    li      a2, 13
+    lla     a2, 442b
     call    libp2p_conn_out
     LEAVE   0
 END_FUNCTION libp2p_conn_propose_muxer
@@ -980,7 +1002,7 @@ LOCAL_FUNCTION libp2p_conn_ms
     sd      s2, C_FLAGS(s1)
     mv      a0, s1
     lla     a1, 430b
-    li      a2, MS_HEADER_LEN
+    lla     a2, 440b
     call    libp2p_conn_out
     j       70f
 2:  andi    t0, s2, CF_OUTBOUND
@@ -998,7 +1020,7 @@ LOCAL_FUNCTION libp2p_conn_ms
     beqz    a0, 60f
     mv      a0, s1
     lla     a1, 432b
-    li      a2, 7
+    lla     a2, 441b
     call    libp2p_conn_out
     j       30f
 20: CFG     s4, LIBP2P_CFG_MUXERS
@@ -1032,7 +1054,7 @@ LOCAL_FUNCTION libp2p_conn_ms
 22: sd      s2, C_FLAGS(s1)
     mv      a0, s1
     mv      a1, s5
-    li      a2, 13
+    lla     a2, 442b
     call    libp2p_conn_out
     sd      zero, C_MS_LEN(s1)
     mv      a0, s1
@@ -1097,12 +1119,12 @@ LOCAL_FUNCTION libp2p_conn_ms
     sd      s2, C_FLAGS(s1)
     mv      a0, s1
     lla     a1, 434b
-    li      a2, 13
+    lla     a2, 442b
     call    libp2p_conn_out
     j       70f
 60: mv      a0, s1                          # not supported
     lla     a1, 431b
-    li      a2, 3
+    lla     a2, 443b
     call    libp2p_conn_out
 70: sd      zero, C_MS_LEN(s1)
     j       99f
@@ -1142,7 +1164,6 @@ END_FUNCTION libp2p_conn_opened
 
 /* Retain the checked relative call from peer_find to compare. */
 .p2align 4
-.space 48
 
 /* Find the first occupied peer slot with the ID and write its state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_find

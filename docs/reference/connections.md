@@ -102,7 +102,7 @@ libp2p_ms_put(slice, source, encoded) -> status
 
 ### Caller must
 
-- Supply eight-byte aligned pointers and nonwrapping extents with `off < 8` and `n ≤ 134`. The two callers align the source address down and pass its low three bits as the offset.
+- Supply eight-byte aligned pointers and nonwrapping extents with `off < 8` and `n ≤ 134`. Callers can align the source address down and pass its low three bits as the offset.
 - Keep code and inputs stable throughout the call. Give the function exclusive use of the output, disjoint from both inputs, executable code and return storage.
 - Include the newline in the slice when required by the protocol.
 
@@ -432,40 +432,63 @@ libp2p_conn_free(conn)
 
 ## Function `libp2p_conn_out`
 
-Queues one multistream message in the output buffer.
+Queues one multistream message in the connection output buffer.
 
 ### Signature
 
 ```
-libp2p_conn_out(conn, str, n)
+libp2p_conn_out(conn, source, slice) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `str` | input | n bytes, the newline last |
-| `n` | input | u64 up to 134 |
+| `conn` | state | 1680-byte [connection slot](#type-connection) |
+| `source` | input | byte buffer covering at least `off + n` bytes |
+| `slice` | input | two little-endian u64 words giving length `n` and byte offset `off` |
+
+### Returns
+
+- Status 0 after the entire frame is queued. Status 1 if the complete frame does not fit, leaving the connection unchanged.
+
+### Caller must
+
+- Supply eight-byte aligned pointers, nonwrapping extents, `off < 8`, `n ≤ 134` and a valid connection with `raw ≤ used ≤ 768`. Include the newline in the selected bytes when the protocol requires it.
+- Keep the inputs stable and disjoint from the writable connection and private stack. Provide exclusive access to both writable regions and keep them separate from each other, executable code and the caller's return storage.
 
 ### Function does
 
-- Frames the slice in private storage with `libp2p_ms_put` and copies the frame into the space reserved by `libp2p_noise_out` on success. Drops it when there is insufficient room.
+- Calls [the multistream encoder](#function-libp2p_ms_put) on the selected slice in private storage, then asks `libp2p_noise_out` to reserve the complete encoded length.
+- On success, appends the length prefix and payload at the previous output end. Advances the used length and, when transport is inactive, the raw length to the new end.
 
 ### Function never
 
-- Makes an OS call.
+- Publishes a partial frame, modifies the input or performs I/O.
+
+### Effects
+
+- The caller owns the queued bytes. Addresses, message length and offset, existing used length, transport mode and status are public. The private stack can retain message data after return.
 
 ### Limits
 
-- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
+- The frame uses at most 136 bytes of output. Peak stack use is 176 bytes on ARM64 and RISC-V and 184 bytes on x86-64 including the incoming and nested return addresses.
+- The execution including both callees takes at most `12n + 70` instructions on ARM64 and x86-64 and `14n + 70` on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_conn_out`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `str`, `n`.
+- L0 local symbol `libp2p_conn_out` uses the Section 6 core ABI. Argument order is `conn`, `source`, `slice`.
+
+### Reference
+
+- The [reference](../../lean/Reference/ConnOut.lean) combines [EthLib framing](../../lean/Reference/MsPut.lean) with the [reservation contract](../../lean/Requirements/NoiseOut.lean) and the [pinned connection requirements](https://github.com/bitminetech/asm-libp2p/blob/6ebb717a325197760481987ce2c3b62b5f32ca90/docs/reference/connections.md#function-libp2p_conn_out).
+
+### Proofs
+
+- [`Libp2p.ConnOut.ARM64.equal`](../../lean/Proofs/ConnOutARM64Equal.lean) establishes the [full statement](../../lean/Requirements/ConnOutARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.ConnOut.X86_64.equal`](../../lean/Proofs/ConnOutX86_64Equal.lean) establishes the [full statement](../../lean/Requirements/ConnOutX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.ConnOut.RISCV64.equal`](../../lean/Proofs/ConnOutRISCV64Equal.lean) establishes the [full statement](../../lean/Requirements/ConnOutRISCV64Equal.lean) for Linux.
+- The [machine models and assumptions](../models/conn-out.md) cover the complete call sequence. The [reference cases](../../verification/conn-out/ReferenceVectors.lean) and [direct vectors](../../verification/conn-out/vectors.c) cover every accepted length and offset, both modes and six capacity cases including exact fit and one byte short.
 
 ## Function `libp2p_conn_teardown`
 

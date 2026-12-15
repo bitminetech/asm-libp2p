@@ -119,3 +119,4 @@ idx-find IdxFind verification/idx-find/check-linked.py vectors-runner verificati
 seen-find SeenFind verification/seen-find/check-linked.py vectors-runner verification/seen-find/vectors.sh verification/seen-find/vectors.c
 mc-find McFind verification/mc-find/check-linked.py vectors-runner verification/mc-find/vectors.sh verification/mc-find/vectors.c
 peer-evict PeerEvict verification/peer-evict/check-linked.py vectors-runner verification/peer-evict/vectors.sh verification/peer-evict/vectors.c
+conn-out ConnOut verification/conn-out/check-linked.py vectors-runner verification/conn-out/vectors.sh verification/conn-out/vectors.c
