@@ -634,6 +634,12 @@ REGISTRATIONS = (
          "verification/pb-varint/check-linked.py", "verification/pb-varint/reviewed-placement.json"), (),
     ),
     (
+        "PeerRelease", "787514a7fde02e7bf05e7b252d492fcd3dcbbe6f", "6eab9e046b6e7470a6e2e2b9c9a5b1d232c9b6ff", None,
+        ("verification/peer-release/ExportImage.lean", "verification/peer-release/ReferenceVectors.lean",
+         "verification/peer-release/check.py", "verification/peer-release/check-linked.py",
+         "verification/peer-release/vectors.sh", "verification/peer-release/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -970,6 +976,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamConn": "tests/verify/stream_conn_linked_image.py",
         "StreamAppend": "verification/stream-append/check-linked.py",
     }
+    has_peer_release = (repo / "lean/Reference/PeerRelease.lean").is_file()
+    peer_release_tools = "6eab9e046b6e7470a6e2e2b9c9a5b1d232c9b6ff"
+    peer_release_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "WakeAt": "tests/verify/wake_at_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1012,7 +1025,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_key_proto and leaf in key_proto_changes:
+        if has_peer_release and leaf in peer_release_changes:
+            relocated = peer_release_changes[leaf]
+            unchanged(repo, peer_release_tools, revision, [relocated])
+        elif has_key_proto and leaf in key_proto_changes:
             relocated = key_proto_changes[leaf]
             unchanged(repo, key_proto_tools, revision, [relocated])
         elif has_peer_id and leaf in peer_id_changes:
@@ -1647,6 +1663,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = "c54b814f95764dd1f38716258f5d67ae29ab8c61"
             if has_ms_put_proto:
                 pin = ms_put_proto_tools
+            if has_peer_release:
+                pin = peer_release_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -1722,7 +1740,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_key_proto:
+            if has_peer_release:
+                guard_pin = peer_release_tools
+            elif has_key_proto:
                 guard_pin = key_proto_tools
             elif has_peer_id:
                 guard_pin = peer_id_tools
