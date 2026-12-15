@@ -826,6 +826,12 @@ REGISTRATIONS = (
          "verification/q-fin/vectors.sh", "verification/q-fin/vectors.c"), (),
     ),
     (
+        "ScoreInvalid", "5fc41bec35742aba03b5f8686d4e8a171dbc1d62", "b4edfe6c7d4bae1ae65e463ef3dfdcbae0949254", None,
+        ("verification/score-invalid/ExportImage.lean", "verification/score-invalid/ReferenceVectors.lean",
+         "verification/score-invalid/check.py", "verification/score-invalid/check-linked.py",
+         "verification/score-invalid/vectors.sh", "verification/score-invalid/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1426,6 +1432,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamHandle": "verification/stream-handle/check-linked.py",
         "StreamRemoteFin": "verification/stream-remote-fin/check-linked.py",
     }
+    has_score_invalid = (repo / "lean/Reference/ScoreInvalid.lean").is_file()
+    score_invalid_tools = "b4edfe6c7d4bae1ae65e463ef3dfdcbae0949254"
+    score_invalid_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Params": "tests/verify/params_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1468,7 +1484,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_q_fin and leaf in q_fin_changes:
+        if has_score_invalid and leaf in score_invalid_changes:
+            relocated = score_invalid_changes[leaf]
+            unchanged(repo, score_invalid_tools, revision, [relocated])
+        elif has_q_fin and leaf in q_fin_changes:
             relocated = q_fin_changes[leaf]
             pin = control_tools if leaf in ("Zero", "ByteEquality") else q_fin_tools
             unchanged(repo, pin, revision, [relocated])
@@ -2348,7 +2367,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_q_fin:
+            if has_score_invalid:
+                guard_pin = score_invalid_tools
+            elif has_q_fin:
                 guard_pin = "2a8bfeb9b952d777a8b95f6895e8f5f9cbf63901"
             elif has_on_connected:
                 guard_pin = on_connected_tools
