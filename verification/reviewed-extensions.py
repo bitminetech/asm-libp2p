@@ -1832,6 +1832,52 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        # These native Mach-O links must emit the map consumed by the
+        # vector image check. Only the added linker flag may differ.
+        if has_mc_find:
+            for path in list(tools_at_checkpoint):
+                if path not in {
+                    "verification/action/vectors.sh",
+                    "verification/alloc-slot/vectors.sh",
+                    "verification/conn-pending/vectors.sh",
+                    "verification/der-decode/vectors.sh",
+                    "verification/der-encode/vectors.sh",
+                    "verification/der-get/vectors.sh",
+                    "verification/der-int/vectors.sh",
+                    "verification/idx-add/vectors.sh",
+                    "verification/idx-find/vectors.sh",
+                    "verification/ip-count/vectors.sh",
+                    "verification/key-proto/vectors.sh",
+                    "verification/low-s/vectors.sh",
+                    "verification/mc-find/vectors.sh",
+                    "verification/ms-put-proto/vectors.sh",
+                    "verification/ms-put/vectors.sh",
+                    "verification/mux-find/vectors.sh",
+                    "verification/on-datagram/vectors.sh",
+                    "verification/on-stream-close/vectors.sh",
+                    "verification/peer-id/vectors.sh",
+                    "verification/peer-release/vectors.sh",
+                    "verification/pend-status/vectors.sh",
+                    "verification/promise-add/vectors.sh",
+                    "verification/promise-keep/vectors.sh",
+                    "verification/q-send/vectors.sh",
+                    "verification/seen-find/vectors.sh",
+                    "verification/stream-failed/vectors.sh",
+                    "verification/stream-find-proto/vectors.sh",
+                    "verification/stream-is-proposal/vectors.sh",
+                    "verification/topic-find/vectors.sh",
+                }:
+                    continue
+                name = path.split("/")[1]
+                option = f' -Wl,-map,"$out/{name}-test.map"'
+                output = f' -o "$out/{name}-test"'
+                old = git(repo, "show", f"{checkpoint}:{path}")
+                prefix, marker, native = old.partition("macos:link")
+                new = git(repo, "show", f"{revision}:{path}")
+                if not marker or native.count(output) != 1 or new != prefix + marker + native.replace(
+                        output, option + output):
+                    raise SystemExit(f"unexpected macOS vector link change in {path}")
+                tools_at_checkpoint.remove(path)
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
             unchanged(repo, seen_find_tools if has_seen_find else idx_find_tools, revision, [link_check])

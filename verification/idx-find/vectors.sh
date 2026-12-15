@@ -46,7 +46,7 @@ case "$os:${5:-}" in
     macos:) ;;
     macos:link)
         clang -arch "$isa" -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
-            "$vectors" "$out/idx-find-test.o" "$out"/crypto-*.o "$out/quic.o" -o "$out/idx-find-test"
+            "$vectors" "$out/idx-find-test.o" "$out"/crypto-*.o "$out/quic.o" -Wl,-map,"$out/idx-find-test.map" -o "$out/idx-find-test"
         ;;
     *) exit 2 ;;
 esac

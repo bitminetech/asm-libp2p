@@ -115,3 +115,6 @@ der-encode DerEncode verification/der-encode/check-linked.py vectors-runner veri
 der-get DerGet verification/der-get/check-linked.py vectors-runner verification/der-get/vectors.sh verification/der-get/vectors.c
 der-decode DerDecode verification/der-decode/check-linked.py vectors-runner verification/der-decode/vectors.sh verification/der-decode/vectors.c
 low-s LowS verification/low-s/check-linked.py vectors-runner verification/low-s/vectors.sh verification/low-s/vectors.c
+idx-find IdxFind verification/idx-find/check-linked.py vectors-runner verification/idx-find/vectors.sh verification/idx-find/vectors.c
+seen-find SeenFind verification/seen-find/check-linked.py vectors-runner verification/seen-find/vectors.sh verification/seen-find/vectors.c
+mc-find McFind verification/mc-find/check-linked.py vectors-runner verification/mc-find/vectors.sh verification/mc-find/vectors.c
