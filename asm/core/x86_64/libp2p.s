@@ -769,3 +769,7 @@ EMIT_ON_MESSAGE_ID
 /* Preserve the relative calls in the QUIC event handlers. */
 EMIT_Q_CLOSED
 .purgem EMIT_Q_CLOSED
+
+/* Preserve relative calls in the QUIC dispatch group. */
+EMIT_Q_FIN
+.purgem EMIT_Q_FIN

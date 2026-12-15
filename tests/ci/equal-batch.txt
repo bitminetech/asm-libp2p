@@ -131,3 +131,4 @@ conn-send-close ConnSendClose verification/conn-send-close/check-linked.py vecto
 quic-config QuicConfig verification/quic-config/check-linked.py vectors-runner verification/quic-config/vectors.sh verification/quic-config/vectors.c
 conn-propose-muxer ConnProposeMuxer verification/conn-propose-muxer/check-linked.py vectors-runner verification/conn-propose-muxer/vectors.sh verification/conn-propose-muxer/vectors.c
 on-connected OnConnected verification/on-connected/check-linked.py vectors-runner verification/on-connected/vectors.sh verification/on-connected/vectors.c
+q-fin QFin verification/q-fin/check-linked.py vectors-runner verification/q-fin/vectors.sh verification/q-fin/vectors.c

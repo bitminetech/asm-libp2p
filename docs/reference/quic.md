@@ -1116,33 +1116,64 @@ Marks that the peer closed its side of an asm-quic stream.
 ### Signature
 
 ```
-libp2p_q_fin(action)
+libp2p_q_fin(state, actions, action) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic STREAM_FIN action |
+| `state` | state | Initialized [State](node.md#type-state) with stream table and QUIC map |
+| `actions` | state | Initialized action queue |
+| `action` | input | A 24-byte asm-quic STREAM_FIN action with the stream ID at byte 16 |
+
+### Returns
+
+- Zero on success, including a missing, stale or already closed stream.
+- `LIBP2P_BUFFER_TOO_SMALL` (1) when an EOF notification is required and fewer than 24 bytes are available. In that case both buffers stay unchanged.
+
+### Caller must
+
+- Supply distinct eight-byte-aligned buffers with exclusive access to both mutable buffers.
+- Establish the stream geometry, map layout and action queue extent before dispatch. The map index and stream ID may be stale.
 
 ### Function does
 
-- Finds the stream of the handle, then `libp2p_stream_remote_fin`.
+- Checks the low 32 bits of the ID against the stream count, reads the mapped index and checks its range. It accepts only a live slot with a matching full ID.
+- Applies the [remote FIN rules](streams.md#function-libp2p_stream_remote_fin) inline. An EOF event carries the local generation and mapped index.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the input, allocates memory or calls the OS.
+
+### Effects
+
+- Writes only the selected slot's flags and, for an EOF notification, the queue count and 24 appended bytes. Duplicate FINs and lookup misses have no effect.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 60 instructions. Only the x86-64 return address uses stack space (eight bytes).
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_q_fin`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- Role L0.
+- Local core symbol `libp2p_q_fin` takes three pointers in signature order.
+
+### Reference
+
+- The [FIN reference](../../lean/Reference/QFin.lean) composes [QUIC lookup](../../lean/Reference/QStreamOf.lean) and [remote FIN](../../lean/Reference/StreamRemoteFin.lean) using the repository stream and action layouts.
+- The [requirements](../../lean/Requirements/QFin.lean) specify selection, handle packing and failure behavior.
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/q-fin.md).
+- [Reference vectors](../../verification/q-fin/ReferenceVectors.lean) and [direct vectors](../../verification/q-fin/vectors.c) cover 87,808 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QFin.ARM64.equal`](../../lean/Proofs/QFinARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QFinARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QFin.X86_64.equal`](../../lean/Proofs/QFinX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QFinX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QFin.RISCV64.equal`](../../lean/Proofs/QFinRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QFinRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_q_reset`
 

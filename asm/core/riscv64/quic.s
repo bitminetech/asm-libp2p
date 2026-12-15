@@ -572,6 +572,9 @@ LOCAL_FUNCTION libp2p_quic_action
     j       9f
 7:  li      t1, QUIC_ACTION_STREAM_FIN
     bne     t0, t1, 8f
+    mv      a2, a0
+    mv      a0, s9
+    ld      a1, SC_ACTIONS(s10)
     call    libp2p_q_fin
     j       9f
 8:  li      t1, QUIC_ACTION_STREAM_RESET
@@ -733,7 +736,7 @@ LOCAL_FUNCTION libp2p_q_closed
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4
-.space 96
+.space 80
 
 /*
  * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the
@@ -823,29 +826,80 @@ LOCAL_FUNCTION libp2p_q_data
 9:  LEAVE   16
 END_FUNCTION libp2p_q_data
 
-/* libp2p_q_fin(action): the peer closed its side of an asm-quic stream. */
+/* libp2p_q_fin(state, actions, action) -> status.
+ * Match the complete QUIC stream id before using the mapped slot.
+ * Keep the local generation and slot index together for the EOF record. */
+.macro EMIT_Q_FIN
 LOCAL_FUNCTION libp2p_q_fin
-    ENTER   16
-    ld      a0, QUIC_ACT_STREAM(a0)
-    sd      a0, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
-    call    libp2p_qstream_of
-    ld      a0, (FL + 8)(sp)
-    beqz    a0, 9f
-    add     s1, s9, a0
-    sd      a0, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
-    call    libp2p_stream_handle
-    mv      a0, s1
-    ld      a1, SC_ACTIONS(s10)
-    addi    a2, sp, (FL + 8)
-    call    libp2p_stream_remote_fin
-9:  LEAVE   16
+    .option push
+    .option norvc
+    UNWIND_END_PROLOGUE
+    ld      a2, QUIC_ACT_STREAM(a2)
+    slli    a3, a2, 32
+    srli    a3, a3, 32
+    ld      a4, ST_STREAM_COUNT(a0)
+    bgeu    a3, a4, 5f
+    ld      a5, ST_QMAP_OFF(a0)
+    add     a5, a0, a5
+    slli    a3, a3, 2
+    add     a5, a5, a3
+    lwu     a3, 0(a5)
+    bgeu    a3, a4, 5f
+    ld      a4, ST_STREAM_OFF(a0)
+    li      a5, S_SIZE
+    mul     a5, a3, a5
+    add     a5, a5, a4
+    add     a0, a0, a5
+    ld      a4, 0(a0)
+    srli    a5, a4, 32
+    beqz    a5, 5f
+    ld      a5, S_ID(a0)
+    beq     a5, a2, 6f
+5:  li      a0, 0
+    ret
+6:  slli    a4, a4, 32
+    or      t0, a4, a3
+    .option pop
+    ld      a3, S_FLAGS(a0)
+    andi    a4, a3, SF_REMOTE_FIN
+    bnez    a4, 9f
+    ori     a3, a3, SF_REMOTE_FIN
+    andi    a4, a3, SF_FIN_SENT
+    beqz    a4, 1f
+    ori     a3, a3, SF_DEAD
+1:  ld      a4, S_KIND(a0)
+    li      a5, SK_APP
+    beq     a4, a5, 2f
+    li      a5, 2
+    bgeu    a4, a5, 8f
+    ori     a3, a3, SF_FIN
+    j       8f
+2:  andi    a4, a3, SF_REPORTED
+    beqz    a4, 8f
+    ld      a4, LIBP2P_BL_SIZE(a1)
+    ld      a5, LIBP2P_BL_OFFSET(a1)
+    ld      a6, LIBP2P_BL_COUNT(a1)
+    add     a5, a5, a6
+    sub     a4, a4, a5
+    li      a7, LIBP2P_ACT_STREAM_SIZE
+    bltu    a4, a7, 7f
+    add     a5, a5, a1
+    addi    a6, a6, LIBP2P_ACT_STREAM_SIZE
+    mv      a2, t0
+    li      a4, LIBP2P_ACTION_STREAM_EOF
+    sd      a6, LIBP2P_BL_COUNT(a1)
+    sd      a7, LIBP2P_ACT_SIZE(a5)
+    sd      a4, LIBP2P_ACT_KIND(a5)
+    sd      a2, LIBP2P_ACT_STREAM(a5)
+8:  sd      a3, S_FLAGS(a0)
+9:  li      a0, LIBP2P_OK
+    ret
+7:  li      a0, LIBP2P_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION libp2p_q_fin
+.endm
+.p2align 4
+.space 112
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
 LOCAL_FUNCTION libp2p_q_reset

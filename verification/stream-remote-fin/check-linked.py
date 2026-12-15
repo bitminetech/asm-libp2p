@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check remote FIN processing and both transport callers."""
+"""Check remote FIN processing and the mux caller."""
 
 import argparse
 import hashlib
@@ -25,25 +25,16 @@ CALLERS = {
         "libp2p_mux_end_frame": (
             "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 f942de69 9280000a f902de6a b100053f 54000420 aa0903e0 f90033e0 f9003be3 aa1b03e0 910183e1 9101a3e2 ?4 f94037e0 f9403be3 8b000360 aa0003f4 b9400689 34000289 f942e675 f27d02bf 540000a0 aa1403e0 d28000e1 ?4 1400000d f27e02bf 54000160 cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2 ?4 aa1403e0 f9400781 9101a3e2 ?4 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c87bfd d65f03c0",
             ((76, 'bl', 'libp2p_stream_at'), (124, 'bl', 'libp2p_stream_kill'), (160, 'bl', 'libp2p_stream_handle'), (176, 'bl', 'libp2p_stream_remote_fin'))),
-        "libp2p_q_fin": (
-            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400800 f90033e0 aa1b03e0 910183e1 9101a3e2 ?4 f94037e0 b4000160 8b000373 f90033e0 aa1b03e0 910183e1 9101a3e2 ?4 aa1303e0 f9400781 9101a3e2 ?4 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c77bfd d65f03c0",
-            ((48, 'bl', 'libp2p_qstream_of'), (80, 'bl', 'libp2p_stream_handle'), (96, 'bl', 'libp2p_stream_remote_fin'))),
     },
     "x86_64": {
         "libp2p_mux_end_frame": (
             "53 55 4154 4155 4156 4157 4883ec48 4889fb 488bbbb8050000 48c783b8050000ffffffff 4883ffff 0f8497000000 48897c2420 4889742430 4889542438 4c89ff 488d742420 488d542428 ?5 488b442428 488b7c2420 488b742430 488b542438 4c01f8 4889c5 837d0400 7456 4c8ba3c8050000 49f7c408000000 740f 4889ef be07000000 ?5 eb37 49f7c404000000 742e 4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428 ?5 4889ef 498b7608 488d542428 ?5 4883c448 415f 415e 415d 415c 5d 5b c3",
             ((73, 'call', 'libp2p_stream_at'), (134, 'call', 'libp2p_stream_kill'), (174, 'call', 'libp2p_stream_handle'), (191, 'call', 'libp2p_stream_remote_fin'))),
-        "libp2p_q_fin": (
-            "53 55 4154 4155 4156 4157 4883ec38 488b7f10 48897c2420 4c89ff 488d742420 488d542428 ?5 488b442428 4885c0 742c 498d1c07 4889442420 4c89ff 488d742420 488d542428 ?5 4889df 498b7608 488d542428 ?5 4883c438 415f 415e 415d 415c 5d 5b c3",
-            ((36, 'call', 'libp2p_qstream_of'), (73, 'call', 'libp2p_stream_handle'), (90, 'call', 'libp2p_stream_remote_fin'))),
     },
     "riscv64": {
         "libp2p_mux_end_frame": (
             "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 5b84b283 537d 5a64bc23 04628f63 8516 f8aa e136 8566 188c 18b0 ?4 7566 668a 9566 892a 00496283 02028f63 5c84b983 0089f293 00028763 854a 459d ?4 a01d 0049f293 02028063 419902b3 f896 8566 188c 18b0 ?4 854a 008d3583 18b0 ?4 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6149 8082",
             ((56, 'jal', 'libp2p_stream_at'), (92, 'jal', 'libp2p_stream_kill'), (118, 'jal', 'libp2p_stream_handle'), (130, 'jal', 'libp2p_stream_remote_fin'))),
-        "libp2p_q_fin": (
-            "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 6908 f8aa 8566 188c 18b0 ?4 7566 cd19 00ac84b3 f8aa 8566 188c 18b0 ?4 8526 008d3583 18b0 ?4 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6109 8082",
-            ((38, 'jal', 'libp2p_qstream_of'), (58, 'jal', 'libp2p_stream_handle'), (70, 'jal', 'libp2p_stream_remote_fin'))),
     },
 }
 

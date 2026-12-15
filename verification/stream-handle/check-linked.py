@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact linked StreamHandle wrapper, callee, and eight incoming calls."""
+"""Check the exact linked StreamHandle wrapper, callee, and all incoming calls."""
 
 import argparse
 import hashlib
@@ -52,25 +52,16 @@ FIN_CALLS = {
         "libp2p_mux_end_frame": (
             "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2", 160, "aa1403e0 f9400781 9101a3e2"),
-        "libp2p_q_fin": (
-            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "8b000373 f90033e0 aa1b03e0 910183e1 9101a3e2", 80, "aa1303e0 f9400781 9101a3e2"),
     },
     "x86_64": {
         "libp2p_mux_end_frame": (
             "53 55 4154 4155 4156 4157 4883ec48",
             "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428", 174, "4889ef 498b7608 488d542428"),
-        "libp2p_q_fin": (
-            "53 55 4154 4155 4156 4157 4883ec38",
-            "498d1c07 4889442420 4c89ff 488d742420 488d542428", 73, "4889df 498b7608 488d542428"),
     },
     "riscv64": {
         "libp2p_mux_end_frame": (
             "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "419902b3 f896 8566 188c 18b0", 118, "854a 008d3583 18b0"),
-        "libp2p_q_fin": (
-            "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "00ac84b3 f8aa 8566 188c 18b0", 58, "8526 008d3583 18b0"),
     },
 }
 
@@ -134,7 +125,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if destination == entry:
             incoming.add(address)
     if incoming != {call["address"] for call in calls}:
-        raise ValueError(f"{target}: direct callers do not match the eight reviewed call sites")
+        raise ValueError(f"{target}: direct callers do not match the reviewed call sites")
     return calls
 
 
