@@ -14,61 +14,64 @@
 
 /* ---------------------------------------------------------------- Setup */
 
-/*
- * libp2p_quic_config(config, dst): the asm-quic Config of the node: the host
- * key and limits of the config, and its QUIC fields; the seed is zero. The
- * stream queue of asm-quic is quic_window + LIBP2P_QUIC_WRITE: asm-quic
- * counts a chunk until all of it is acknowledged, and a chunk of ours is at
- * most LIBP2P_QUIC_WRITE bytes.
- * s1 config, s2 dst.
- */
+/* libp2p_quic_config(config, dst) -> status.
+ * Assign every word, including the seed and key-update defaults.
+ * One extra write fits while asm-quic still holds a full window. */
 LOCAL_FUNCTION libp2p_quic_config
-    ENTER   160
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, s2
-    li      a1, QUIC_CFG_SIZE
-    ZERO_FULL FL
-    li      t0, QUIC_CFG_SIZE
-    sd      t0, QUIC_CFG_SIZE_FIELD(s2)
-    li      t0, QUIC_VERSION
-    sd      t0, QUIC_CFG_VERSION(s2)
-    ld      t0, LIBP2P_CFG_KEY_TYPE(s1)
-    sd      t0, QUIC_CFG_KEY_TYPE(s2)
-    addi    a0, s2, QUIC_CFG_KEY
-    addi    a1, s1, LIBP2P_CFG_PRIVATE_KEY
-    li      a2, 32
-    COPY_DIRECT FL, s2, s1, QUIC_CFG_SIZE, LIBP2P_CFG_FIXED
-    ld      t0, LIBP2P_CFG_MAX_CONNECTIONS(s1)
-    sd      t0, QUIC_CFG_CONNS(s2)
-    ld      t0, LIBP2P_CFG_MAX_STREAMS(s1)
-    sd      t0, QUIC_CFG_STREAMS(s2)
-    ld      t0, LIBP2P_CFG_QUIC_HEAP(s1)
-    sd      t0, QUIC_CFG_HEAP(s2)
-    ld      t0, LIBP2P_CFG_QUIC_IDLE_MS(s1)
-    sd      t0, QUIC_CFG_IDLE(s2)
-    ld      t0, LIBP2P_CFG_HANDSHAKE_MS(s1)
-    sd      t0, QUIC_CFG_HANDSHAKE(s2)
-    ld      t0, LIBP2P_CFG_QUIC_KEEP_ALIVE_MS(s1)
-    sd      t0, QUIC_CFG_KEEP_ALIVE(s2)
-    ld      t0, LIBP2P_CFG_QUIC_MAX_DATA(s1)
-    sd      t0, QUIC_CFG_MAX_DATA(s2)
-    ld      t0, LIBP2P_CFG_QUIC_STREAM_DATA(s1)
-    sd      t0, QUIC_CFG_STREAM_DATA(s2)
-    ld      t0, LIBP2P_CFG_QUIC_MAX_STREAMS(s1)
-    sd      t0, QUIC_CFG_MAX_STREAMS(s2)
-    ld      t0, LIBP2P_CFG_QUIC_WINDOW(s1)  # asm-quic keeps a chunk until all of it is acknowledged
-    li      t1, LIBP2P_QUIC_WRITE
-    add     t0, t0, t1
-    sd      t0, QUIC_CFG_STREAM_QUEUE(s2)
-    ld      t0, LIBP2P_CFG_QUIC(s1)
-    srli    t0, t0, 1                       # LIBP2P_QUIC_ACCEPT: QUIC_CFG_ACCEPT
-    andi    t0, t0, 1
-    sd      t0, QUIC_CFG_FLAGS(s2)
-    ld      t0, LIBP2P_CFG_QUIC_SENT(s1)
-    sd      t0, QUIC_CFG_SENT(s2)
-    LEAVE   160
+    UNWIND_END_PROLOGUE
+    li      a3, QUIC_CFG_SIZE
+    sd      a3, QUIC_CFG_SIZE_FIELD(a1)
+    li      a3, QUIC_VERSION
+    sd      a3, QUIC_CFG_VERSION(a1)
+    ld      a3, LIBP2P_CFG_KEY_TYPE(a0)
+    sd      a3, QUIC_CFG_KEY_TYPE(a1)
+    ld      a3, (LIBP2P_CFG_PRIVATE_KEY + 0)(a0)
+    sd      a3, (QUIC_CFG_KEY + 0)(a1)
+    ld      a3, (LIBP2P_CFG_PRIVATE_KEY + 8)(a0)
+    sd      a3, (QUIC_CFG_KEY + 8)(a1)
+    ld      a3, (LIBP2P_CFG_PRIVATE_KEY + 16)(a0)
+    sd      a3, (QUIC_CFG_KEY + 16)(a1)
+    ld      a3, (LIBP2P_CFG_PRIVATE_KEY + 24)(a0)
+    sd      a3, (QUIC_CFG_KEY + 24)(a1)
+    ld      a3, LIBP2P_CFG_MAX_CONNECTIONS(a0)
+    sd      a3, QUIC_CFG_CONNS(a1)
+    ld      a3, LIBP2P_CFG_MAX_STREAMS(a0)
+    sd      a3, QUIC_CFG_STREAMS(a1)
+    ld      a3, LIBP2P_CFG_QUIC_HEAP(a0)
+    sd      a3, QUIC_CFG_HEAP(a1)
+    ld      a3, LIBP2P_CFG_QUIC_IDLE_MS(a0)
+    sd      a3, QUIC_CFG_IDLE(a1)
+    ld      a3, LIBP2P_CFG_HANDSHAKE_MS(a0)
+    sd      a3, QUIC_CFG_HANDSHAKE(a1)
+    ld      a3, LIBP2P_CFG_QUIC_KEEP_ALIVE_MS(a0)
+    sd      a3, QUIC_CFG_KEEP_ALIVE(a1)
+    ld      a3, LIBP2P_CFG_QUIC_MAX_DATA(a0)
+    sd      a3, QUIC_CFG_MAX_DATA(a1)
+    ld      a3, LIBP2P_CFG_QUIC_STREAM_DATA(a0)
+    sd      a3, QUIC_CFG_STREAM_DATA(a1)
+    ld      a3, LIBP2P_CFG_QUIC_MAX_STREAMS(a0)
+    sd      a3, QUIC_CFG_MAX_STREAMS(a1)
+    ld      a3, LIBP2P_CFG_QUIC_WINDOW(a0)
+    li      a4, 1
+    slli    a4, a4, 14
+    add     a3, a3, a4
+    sd      a3, QUIC_CFG_STREAM_QUEUE(a1)
+    ld      a3, LIBP2P_CFG_QUIC(a0)
+    srli    a3, a3, 1
+    andi    a3, a3, 1
+    sd      a3, QUIC_CFG_FLAGS(a1)
+    ld      a3, LIBP2P_CFG_QUIC_SENT(a0)
+    sd      a3, QUIC_CFG_SENT(a1)
+    sd      zero, (QUIC_CFG_SEED + 0)(a1)
+    sd      zero, (QUIC_CFG_SEED + 8)(a1)
+    sd      zero, (QUIC_CFG_SEED + 16)(a1)
+    sd      zero, (QUIC_CFG_SEED + 24)(a1)
+    sd      zero, QUIC_CFG_KEY_UPDATE(a1)
+    li      a0, LIBP2P_OK
+    ret
 END_FUNCTION libp2p_quic_config
+.p2align 4
+.space 160
 
 /*
  * libp2p_peer_id_proto(dst, proto, n) -> the length of the peer ID of a

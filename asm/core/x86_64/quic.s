@@ -14,58 +14,60 @@
 
 /* ---------------------------------------------------------------- Setup */
 
-/*
- * libp2p_quic_config(config, dst): the asm-quic Config of the node: the host
- * key and limits of the config, and its QUIC fields; the seed is zero. The
- * stream queue of asm-quic is quic_window + LIBP2P_QUIC_WRITE: asm-quic
- * counts a chunk until all of it is acknowledged, and a chunk of ours is at
- * most LIBP2P_QUIC_WRITE bytes.
- * rbx config, rbp dst.
- */
+/* libp2p_quic_config(config, dst) -> status.
+ * Assign every word, including the seed and key-update defaults.
+ * One extra write fits while asm-quic still holds a full window. */
 LOCAL_FUNCTION libp2p_quic_config
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rbp, %rdi
-    mov     $QUIC_CFG_SIZE, %esi
-    ZERO_FULL 40
-    movq    $QUIC_CFG_SIZE, QUIC_CFG_SIZE_FIELD(%rbp)
-    movq    $QUIC_VERSION, QUIC_CFG_VERSION(%rbp)
-    mov     LIBP2P_CFG_KEY_TYPE(%rbx), %rax
-    mov     %rax, QUIC_CFG_KEY_TYPE(%rbp)
-    lea     QUIC_CFG_KEY(%rbp), %rdi
-    lea     LIBP2P_CFG_PRIVATE_KEY(%rbx), %rsi
-    mov     $32, %edx
-    COPY_DIRECT 40, %rbp, %rbx, QUIC_CFG_SIZE, LIBP2P_CFG_FIXED
-    mov     LIBP2P_CFG_MAX_CONNECTIONS(%rbx), %rax
-    mov     %rax, QUIC_CFG_CONNS(%rbp)
-    mov     LIBP2P_CFG_MAX_STREAMS(%rbx), %rax
-    mov     %rax, QUIC_CFG_STREAMS(%rbp)
-    mov     LIBP2P_CFG_QUIC_HEAP(%rbx), %rax
-    mov     %rax, QUIC_CFG_HEAP(%rbp)
-    mov     LIBP2P_CFG_QUIC_IDLE_MS(%rbx), %rax
-    mov     %rax, QUIC_CFG_IDLE(%rbp)
-    mov     LIBP2P_CFG_HANDSHAKE_MS(%rbx), %rax
-    mov     %rax, QUIC_CFG_HANDSHAKE(%rbp)
-    mov     LIBP2P_CFG_QUIC_KEEP_ALIVE_MS(%rbx), %rax
-    mov     %rax, QUIC_CFG_KEEP_ALIVE(%rbp)
-    mov     LIBP2P_CFG_QUIC_MAX_DATA(%rbx), %rax
-    mov     %rax, QUIC_CFG_MAX_DATA(%rbp)
-    mov     LIBP2P_CFG_QUIC_STREAM_DATA(%rbx), %rax
-    mov     %rax, QUIC_CFG_STREAM_DATA(%rbp)
-    mov     LIBP2P_CFG_QUIC_MAX_STREAMS(%rbx), %rax
-    mov     %rax, QUIC_CFG_MAX_STREAMS(%rbp)
-    mov     LIBP2P_CFG_QUIC_WINDOW(%rbx), %rax  /* asm-quic keeps a chunk until all of it is acknowledged */
+    UNWIND_END_PROLOGUE
+    movq    $QUIC_CFG_SIZE, QUIC_CFG_SIZE_FIELD(%rsi)
+    movq    $QUIC_VERSION, QUIC_CFG_VERSION(%rsi)
+    mov     LIBP2P_CFG_KEY_TYPE(%rdi), %rax
+    movq    %rax, QUIC_CFG_KEY_TYPE(%rsi)
+    mov     (LIBP2P_CFG_PRIVATE_KEY + 0)(%rdi), %rax
+    movq    %rax, (QUIC_CFG_KEY + 0)(%rsi)
+    mov     (LIBP2P_CFG_PRIVATE_KEY + 8)(%rdi), %rax
+    movq    %rax, (QUIC_CFG_KEY + 8)(%rsi)
+    mov     (LIBP2P_CFG_PRIVATE_KEY + 16)(%rdi), %rax
+    movq    %rax, (QUIC_CFG_KEY + 16)(%rsi)
+    mov     (LIBP2P_CFG_PRIVATE_KEY + 24)(%rdi), %rax
+    movq    %rax, (QUIC_CFG_KEY + 24)(%rsi)
+    mov     LIBP2P_CFG_MAX_CONNECTIONS(%rdi), %rax
+    movq    %rax, QUIC_CFG_CONNS(%rsi)
+    mov     LIBP2P_CFG_MAX_STREAMS(%rdi), %rax
+    movq    %rax, QUIC_CFG_STREAMS(%rsi)
+    mov     LIBP2P_CFG_QUIC_HEAP(%rdi), %rax
+    movq    %rax, QUIC_CFG_HEAP(%rsi)
+    mov     LIBP2P_CFG_QUIC_IDLE_MS(%rdi), %rax
+    movq    %rax, QUIC_CFG_IDLE(%rsi)
+    mov     LIBP2P_CFG_HANDSHAKE_MS(%rdi), %rax
+    movq    %rax, QUIC_CFG_HANDSHAKE(%rsi)
+    mov     LIBP2P_CFG_QUIC_KEEP_ALIVE_MS(%rdi), %rax
+    movq    %rax, QUIC_CFG_KEEP_ALIVE(%rsi)
+    mov     LIBP2P_CFG_QUIC_MAX_DATA(%rdi), %rax
+    movq    %rax, QUIC_CFG_MAX_DATA(%rsi)
+    mov     LIBP2P_CFG_QUIC_STREAM_DATA(%rdi), %rax
+    movq    %rax, QUIC_CFG_STREAM_DATA(%rsi)
+    mov     LIBP2P_CFG_QUIC_MAX_STREAMS(%rdi), %rax
+    movq    %rax, QUIC_CFG_MAX_STREAMS(%rsi)
+    mov     LIBP2P_CFG_QUIC_WINDOW(%rdi), %rax
     add     $LIBP2P_QUIC_WRITE, %rax
-    mov     %rax, QUIC_CFG_STREAM_QUEUE(%rbp)
-    mov     LIBP2P_CFG_QUIC(%rbx), %rax
-    shr     $1, %rax                        /* LIBP2P_QUIC_ACCEPT: QUIC_CFG_ACCEPT */
-    and     $1, %eax
-    mov     %rax, QUIC_CFG_FLAGS(%rbp)
-    mov     LIBP2P_CFG_QUIC_SENT(%rbx), %rax
-    mov     %rax, QUIC_CFG_SENT(%rbp)
-    LEAVE   160
+    movq    %rax, QUIC_CFG_STREAM_QUEUE(%rsi)
+    mov     LIBP2P_CFG_QUIC(%rdi), %rax
+    shr     $1, %rax
+    and     $1, %rax
+    movq    %rax, QUIC_CFG_FLAGS(%rsi)
+    mov     LIBP2P_CFG_QUIC_SENT(%rdi), %rax
+    movq    %rax, QUIC_CFG_SENT(%rsi)
+    movq    $0, (QUIC_CFG_SEED + 0)(%rsi)
+    movq    $0, (QUIC_CFG_SEED + 8)(%rsi)
+    movq    $0, (QUIC_CFG_SEED + 16)(%rsi)
+    movq    $0, (QUIC_CFG_SEED + 24)(%rsi)
+    movq    $0, QUIC_CFG_KEY_UPDATE(%rsi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_quic_config
+.p2align 4
+.space 176
 
 /*
  * libp2p_peer_id_proto(dst, proto, n) -> the length of the peer ID of a
