@@ -820,6 +820,12 @@ REGISTRATIONS = (
          "verification/on-connected/vectors.sh", "verification/on-connected/vectors.c"), (),
     ),
     (
+        "QFin", "71652c274ee0fb14832049aff3d5d1447e4ed878", "0b9b820cbf99b16d1252dc79b4130bb109059d78", None,
+        ("verification/q-fin/ExportImage.lean", "verification/q-fin/ReferenceVectors.lean",
+         "verification/q-fin/check.py", "verification/q-fin/check-linked.py",
+         "verification/q-fin/vectors.sh", "verification/q-fin/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1394,6 +1400,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "OnDatagram": "verification/on-datagram/check-linked.py",
         "ConnOut": "verification/conn-out/check-linked.py",
     }
+    has_q_fin = (repo / "lean/Reference/QFin.lean").is_file()
+    q_fin_tools = "0b9b820cbf99b16d1252dc79b4130bb109059d78"
+    q_fin_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "QAcked": "verification/q-acked/check-linked.py",
+        "QSend": "verification/q-send/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamRemoteFin": "verification/stream-remote-fin/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1436,7 +1452,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_connected and leaf in on_connected_changes:
+        if has_q_fin and leaf in q_fin_changes:
+            relocated = q_fin_changes[leaf]
+            unchanged(repo, q_fin_tools, revision, [relocated])
+        elif has_on_connected and leaf in on_connected_changes:
             relocated = on_connected_changes[leaf]
             unchanged(repo, on_connected_tools, revision, [relocated])
         elif has_conn_propose_muxer and leaf in conn_propose_muxer_changes:
@@ -2249,6 +2268,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = q_acked_tools
             if has_stream_remote_fin:
                 pin = stream_remote_fin_tools
+            if has_q_fin:
+                pin = q_fin_tools
             unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QConnOf":
@@ -2310,7 +2331,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_connected:
+            if has_q_fin:
+                guard_pin = q_fin_tools
+            elif has_on_connected:
                 guard_pin = on_connected_tools
             elif has_conn_propose_muxer:
                 guard_pin = conn_propose_muxer_tools
