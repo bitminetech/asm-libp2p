@@ -1001,7 +1001,8 @@ libp2p_action(actions, request) -> status
 
 ### ABI
 
-- The L0 symbol `libp2p_action` is local to the core object. Under the section 6 core ABI, pass the two pointers in order and return a u64 status.
+- Role: L0.
+- The symbol `libp2p_action` is local to the core object. Under the section 6 core ABI, pass the two pointers in order and return a u64 status.
 - Production calls use a private request slot. With the fixed offset of 24 established by `libp2p_step`, the caller recovers the successful record at the list base plus 24 plus the new count minus the request size. On failure it uses a null pointer.
 
 ### Reference
@@ -1426,7 +1427,8 @@ libp2p_alloc_slot(request, state, result) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_alloc_slot` uses the Section 6 core ABI. Pass request, state and result pointers in that order.
+- Role: L0.
+- Local symbol `libp2p_alloc_slot` uses the Section 6 core ABI. Pass request, state and result pointers in that order.
 
 ### Reference
 
