@@ -281,86 +281,128 @@ END_FUNCTION libp2p_der_encode
 .p2align 4
 .space 240
 
-/*
- * libp2p_der_get(dst, p, end) -> the position after a DER INTEGER at p, its
- * value written as 32 bytes big endian at dst; 0 when it is not a positive
- * INTEGER of at most 32 bytes of value.
- */
+/* libp2p_der_get(input, bounds, next, magnitude) -> status. */
 LOCAL_FUNCTION libp2p_der_get
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rdx, %rax
-    sub     %rsi, %rax
-    cmp     $2, %rax
-    jb      8f
-    cmpb    $2, (%rsi)
-    jne     8f
-    movzbl  1(%rsi), %ecx
-    lea     2(%rsi), %rbp
-    sub     $2, %rax
-    cmp     %rax, %rcx
+    cmpq    $8, 16(%rsi)
+    jb      9f
+    cmpq    $32, 24(%rsi)
+    jb      9f
+    mov     8(%rsi), %r8
+    mov     (%rsi), %r9
+    cmp     %r9, %r8
     ja      8f
-    test    %rcx, %rcx
-    jz      8f
-    testb   $0x80, (%rbp)
-    jnz     8f                              /* negative */
-    lea     (%rbp,%rcx), %r12               /* the end of the integer */
-1:  cmp     $32, %rcx                       /* leading zero bytes beyond 32 */
-    jbe     2f
-    cmpb    $0, (%rbp)
+    sub     %r8, %r9
+    cmp     $3, %r9
+    jb      8f
+    add     %r8, %rdi
+    cmpb    $2, (%rdi)
     jne     8f
-    inc     %rbp
-    dec     %rcx
-    jmp     1b
-2:  mov     %rcx, %r13
-    mov     %rbx, %rdi
-    mov     $32, %esi
-    ZERO_FULL 40
-    mov     $32, %edi
-    sub     %r13, %rdi
-    add     %rbx, %rdi
-    mov     %rbp, %rsi
-    mov     %r13, %rdx
-    COPY_PACKED 40
-    mov     %r12, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   160
+    movzbl  1(%rdi), %r10d
+    test    %r10, %r10
+    jz      8f
+    cmp     $33, %r10
+    ja      8f
+    sub     $2, %r9
+    cmp     %r9, %r10
+    ja      8f
+    add     $2, %rdi
+    movzbl  (%rdi), %r11d
+    cmp     $128, %r11
+    jae     8f
+    test    %r11, %r11
+    jnz     1f
+    cmp     $1, %r10
+    je      8f
+    movzbl  1(%rdi), %r11d
+    cmp     $128, %r11
+    jb      8f
+    jmp     2f
+1:  cmp     $32, %r10
+    ja      8f
+2:  lea     2(%r8,%r10), %rax
+    mov     %rax, (%rdx)
+    cmp     $33, %r10
+    jne     3f
+    inc     %rdi
+    dec     %r10
+3:  mov     $32, %r9d
+    sub     %r10, %r9
+    jz      5f
+4:  movb    $0, (%rcx)
+    inc     %rcx
+    dec     %r9
+    jnz     4b
+5:  movzbl  (%rdi), %eax
+    movb    %al, (%rcx)
+    inc     %rdi
+    inc     %rcx
+    dec     %r10
+    jnz     5b
+    xor     %eax, %eax
+    ret
+8:  movq    $0, (%rdx)
+    xor     %eax, %eax
+    ret
+9:  mov     $1, %eax
+    ret
 END_FUNCTION libp2p_der_get
 
-/*
- * libp2p_der_decode(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
- * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0.
- */
+/* libp2p_der_decode(input, bounds, found, signature) -> status. */
 LOCAL_FUNCTION libp2p_der_decode
-    ENTER   0
-    mov     %rdi, %rbx
-    lea     (%rsi,%rdx), %rbp               /* end */
-    cmp     $8, %rdx
+    sub     $72, %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    cmpq    $8, 8(%rsi)
+    jb      7f
+    cmpq    $64, 16(%rsi)
+    jb      7f
+    mov     %rdi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     (%rsi), %r8
+    cmp     $8, %r8
     jb      8f
-    cmpb    $0x30, (%rsi)
+    cmp     $72, %r8
+    ja      8f
+    cmpb    $0x30, (%rdi)
     jne     8f
-    movzbl  1(%rsi), %eax
-    lea     -2(%rdx), %rcx
-    cmp     %rcx, %rax
+    movzbl  1(%rdi), %eax
+    lea     -2(%r8), %r9
+    cmp     %r9, %rax
     jne     8f
-    add     $2, %rsi
-    mov     %rbx, %rdi
-    mov     %rbp, %rdx
+    mov     %r8, (%rsp)
+    movq    $2, 8(%rsp)
+    movq    $8, 16(%rsp)
+    movq    $32, 24(%rsp)
+    mov     %rsp, %rsi
+    lea     32(%rsp), %rdx
     call    libp2p_der_get
+    mov     32(%rsp), %rax
     test    %rax, %rax
     jz      8f
-    mov     %rax, %rsi
-    lea     32(%rbx), %rdi
-    mov     %rbp, %rdx
+    mov     %rax, 8(%rsp)
+    mov     40(%rsp), %rdi
+    mov     %rsp, %rsi
+    lea     32(%rsp), %rdx
+    mov     56(%rsp), %rcx
+    add     $32, %rcx
     call    libp2p_der_get
-    cmp     %rbp, %rax
+    mov     32(%rsp), %rax
+    cmp     (%rsp), %rax
     jne     8f
     mov     $1, %eax
     jmp     9f
+7:  mov     $1, %eax
+    jmp     6f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  mov     48(%rsp), %rdx
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+6:  UNWIND_BEGIN_EPILOGUE
+    add     $72, %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_der_decode
 
 /* ---------------------------------------------------------------- Identity signatures */
@@ -496,12 +538,29 @@ LOCAL_FUNCTION libp2p_verify_static
     jne     8f
     cmp     $33, %r12
     jne     8f
-    lea     (32 + VS_SIG)(%rsp), %rdi
-    mov     %r13, %rsi
-    mov     X23(%rsp), %rdx
+    /* The last copy has released its workspace. Stage the unaligned input there. */
+    mov     X23(%rsp), %r8
+    cmp     $72, %r8
+    ja      8f
+    lea     (40 + 224)(%rsp), %rdi
+    xor     %ecx, %ecx
+4:  cmp     %r8, %rcx
+    jae     5f
+    mov     (%r13,%rcx), %al
+    mov     %al, (%rdi,%rcx)
+    inc     %rcx
+    jmp     4b
+5:  lea     (32 + VS_HASH)(%rsp), %rsi
+    mov     %r8, (%rsi)
+    movq    $8, 8(%rsi)
+    movq    $64, 16(%rsi)
+    lea     (32 + VS_VALID)(%rsp), %rdx
+    lea     (32 + VS_SIG)(%rsp), %rcx
     call    libp2p_der_decode
     test    %rax, %rax
-    jz      8f
+    jnz     8f
+    cmpq    $0, (32 + VS_VALID)(%rsp)
+    je      8f
     lea     (32 + VS_SIG + 32)(%rsp), %rdi
     call    libp2p_low_s
     lea     (32 + VS_MSG)(%rsp), %rdi
@@ -519,6 +578,10 @@ LOCAL_FUNCTION libp2p_verify_static
 8:  xor     %eax, %eax
 9:  LEAVE   160, 224
 END_FUNCTION libp2p_verify_static
+
+/* Preserve previously checked calls across the wire section. */
+.p2align 4
+.space 48
 
 /*
  * libp2p_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,

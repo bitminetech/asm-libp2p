@@ -641,7 +641,7 @@ libp2p_verify_static(type, key, key_length, sig, sig_length, static) -> 1 or 0
 ### Function does
 
 - Ed25519: takes a 32-byte key and a 64-byte signature, and checks with `crypto_ed25519_verify`.
-- secp256k1: takes a 33-byte compressed key and a DER signature, takes s above n / 2 as n - s, and checks the SHA-256 of the message with `crypto_secp256k1_verify`.
+- secp256k1: takes a 33-byte compressed key and a canonical DER signature of at most 72 bytes, rejects redundant integer padding or zero scalars, takes s above n / 2 as n - s, and checks the SHA-256 of the message with `crypto_secp256k1_verify`.
 - The message is "noise-libp2p-static-key:" followed by `static`.
 - Gives 1 for a valid signature, else 0.
 
@@ -651,7 +651,7 @@ libp2p_verify_static(type, key, key_length, sig, sig_length, static) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 320 bytes on x86-64 (return address included), 320 bytes on ARM64, 336 bytes on RISC-V.
+- Stack of its own: 480 bytes on x86-64 (return address included), 480 bytes on ARM64, 496 bytes on RISC-V.
 
 ### ABI
 
