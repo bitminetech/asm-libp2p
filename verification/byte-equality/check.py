@@ -195,6 +195,7 @@ def validate(args):
         ("MuxFind", "b0a0f794c152e5a679c59577ba90e61c026260e7", "5d9a3a715c20700054ae29ba98eac956d667c9cc"),
         ("ConnPending", "74c59e837cdd949584616db2f6f4742cbd486778", "96dab19cfade9ab8901312191e33c81c7f54ce9d"),
         ("OnStreamClose", "51047ff35d69f79b3256f9a56871abcb94d7f781", "4d13ea31d713fb0df9bcfb6bb6fc6c728c89d4dc"),
+        ("StreamFindProto", "269a4a32ae691398be066171b57fef73e7294eee", "2595fb27f37a238a3f56f5c8303cb248edbcb5fe"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
