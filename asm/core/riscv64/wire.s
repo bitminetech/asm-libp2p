@@ -330,85 +330,143 @@ END_FUNCTION libp2p_der_encode
 
 /* Keep the reviewed cross-section call displacements stable. */
 .p2align 4
-.space 208
+.space 112
 
-/*
- * libp2p_der_get(dst, p, end) -> the position after a DER INTEGER at p, its
- * value written as 32 bytes big endian at dst; 0 when it is not a positive
- * INTEGER of at most 32 bytes of value.
- */
+/* libp2p_der_get(input, bounds, next, magnitude) -> status. */
 LOCAL_FUNCTION libp2p_der_get
-    ENTER   160
-    mv      s1, a0
-    sub     t0, a2, a1
+    .option push
+    .option norvc
+    ld      t0, 16(a1)
+    li      t1, 8
+    bltu    t0, t1, 9f
+    ld      t0, 24(a1)
+    li      t1, 32
+    bltu    t0, t1, 9f
+    ld      a4, 8(a1)
+    ld      a5, 0(a1)
+    bltu    a5, a4, 8f
+    sub     a5, a5, a4
+    li      t0, 3
+    bltu    a5, t0, 8f
+    add     a0, a0, a4
+    lbu     t0, 0(a0)
     li      t1, 2
+    bne     t0, t1, 8f
+    lbu     a6, 1(a0)
+    beqz    a6, 8f
+    li      t0, 33
+    bltu    t0, a6, 8f
+    addi    a5, a5, -2
+    bltu    a5, a6, 8f
+    addi    a0, a0, 2
+    lbu     t0, 0(a0)
+    li      t1, 128
+    bgeu    t0, t1, 8f
+    bnez    t0, 1f
+    li      t2, 1
+    beq     a6, t2, 8f
+    lbu     t0, 1(a0)
     bltu    t0, t1, 8f
-    lbu     t1, 0(a1)
-    li      t2, 2
-    bne     t1, t2, 8f
-    lbu     t3, 1(a1)
-    addi    s2, a1, 2
-    addi    t0, t0, -2
-    bltu    t0, t3, 8f
-    beqz    t3, 8f
-    lbu     t4, 0(s2)
-    andi    t4, t4, 0x80
-    bnez    t4, 8f                          # negative
-    add     s3, s2, t3                      # the end of the integer
-1:  li      t4, 32                          # leading zero bytes beyond 32
-    bgeu    t4, t3, 2f
-    lbu     t4, 0(s2)
-    bnez    t4, 8f
-    addi    s2, s2, 1
-    addi    t3, t3, -1
-    j       1b
-2:  mv      s4, t3
-    mv      a0, s1
-    li      a1, 32
-    ZERO_FULL FL
-    li      t0, 32
-    sub     t0, t0, s4
-    add     a0, s1, t0
-    mv      a1, s2
-    mv      a2, s4
-    COPY_PACKED FL
-    mv      a0, s3
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   160
+    j       2f
+1:  li      t0, 32
+    bltu    t0, a6, 8f
+2:  add     a4, a4, a6
+    addi    a4, a4, 2
+    sd      a4, 0(a2)
+    li      t0, 33
+    bne     a6, t0, 3f
+    addi    a0, a0, 1
+    addi    a6, a6, -1
+3:  li      a5, 32
+    sub     a5, a5, a6
+    beqz    a5, 5f
+4:  sb      zero, 0(a3)
+    addi    a3, a3, 1
+    addi    a5, a5, -1
+    bnez    a5, 4b
+5:  lbu     t0, 0(a0)
+    sb      t0, 0(a3)
+    addi    a0, a0, 1
+    addi    a3, a3, 1
+    addi    a6, a6, -1
+    bnez    a6, 5b
+    li      a0, 0
+    ret
+8:  sd      zero, 0(a2)
+    li      a0, 0
+    ret
+9:  li      a0, 1
+    ret
+    .option pop
 END_FUNCTION libp2p_der_get
 
-/*
- * libp2p_der_decode(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
- * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0.
- */
+/* libp2p_der_decode(input, bounds, found, signature) -> status. */
 LOCAL_FUNCTION libp2p_der_decode
-    ENTER   0
-    mv      s1, a0
-    add     s2, a1, a2                      # end
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 64(sp)
+    UNWIND_SAVE ra, 64
+    UNWIND_END_PROLOGUE
+    ld      t0, 8(a1)
+    li      t1, 8
+    bltu    t0, t1, 7f
+    ld      t0, 16(a1)
+    li      t1, 64
+    bltu    t0, t1, 7f
+    sd      a0, 40(sp)
+    sd      a2, 48(sp)
+    sd      a3, 56(sp)
+    ld      t0, 0(a1)
+    li      t1, 8
+    bltu    t0, t1, 8f
+    li      t1, 72
+    bltu    t1, t0, 8f
+    lbu     t1, 0(a0)
+    li      t2, 0x30
+    bne     t1, t2, 8f
+    lbu     t1, 1(a0)
+    addi    t2, t0, -2
+    bne     t1, t2, 8f
+    sd      t0, 0(sp)
+    li      t0, 2
+    sd      t0, 8(sp)
     li      t0, 8
-    bltu    a2, t0, 8f
-    lbu     t0, 0(a1)
-    li      t1, 0x30
-    bne     t0, t1, 8f
-    lbu     t0, 1(a1)
-    addi    t1, a2, -2
-    bne     t0, t1, 8f
-    addi    a1, a1, 2
-    mv      a0, s1
-    mv      a2, s2
+    sd      t0, 16(sp)
+    li      t0, 32
+    sd      t0, 24(sp)
+    mv      a1, sp
+    addi    a2, sp, 32
     call    libp2p_der_get
-    beqz    a0, 8f
-    mv      a1, a0
-    addi    a0, s1, 32
-    mv      a2, s2
+    ld      t0, 32(sp)
+    beqz    t0, 8f
+    sd      t0, 8(sp)
+    ld      a0, 40(sp)
+    mv      a1, sp
+    addi    a2, sp, 32
+    ld      a3, 56(sp)
+    addi    a3, a3, 32
     call    libp2p_der_get
-    bne     a0, s2, 8f
-    li      a0, 1
+    ld      t0, 32(sp)
+    ld      t1, 0(sp)
+    bne     t0, t1, 8f
+    li      t0, 1
     j       9f
-8:  li      a0, 0
-9:  LEAVE   0
+7:  li      a0, 1
+    j       6f
+8:  li      t0, 0
+9:  ld      a2, 48(sp)
+    sd      t0, 0(a2)
+    li      a0, 0
+6:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 64(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_der_decode
 
 /* ---------------------------------------------------------------- Identity signatures */
@@ -547,10 +605,29 @@ LOCAL_FUNCTION libp2p_verify_static
     bne     s1, t0, 8f
     li      t0, 33
     bne     s3, t0, 8f
-    addi    a0, sp, (FL + VS_SIG)
-    mv      a1, s4
-    mv      a2, s5
+    # Stage the wire input in the aligned, no longer live copy workspace.
+    li      t0, 72
+    bgtu    s5, t0, 8f
+    addi    a0, sp, (FL + 224)
+    li      t0, 0
+4:  bgeu    t0, s5, 5f
+    add     t1, s4, t0
+    lbu     t2, 0(t1)
+    add     t1, a0, t0
+    sb      t2, 0(t1)
+    addi    t0, t0, 1
+    j       4b
+5:  addi    a1, sp, (FL + VS_HASH)
+    sd      s5, 0(a1)
+    li      t0, 8
+    sd      t0, 8(a1)
+    li      t0, 64
+    sd      t0, 16(a1)
+    addi    a2, sp, (FL + VS_VALID)
+    addi    a3, sp, (FL + VS_SIG)
     call    libp2p_der_decode
+    bnez    a0, 8f
+    ld      a0, (FL + VS_VALID)(sp)
     beqz    a0, 8f
     addi    a0, sp, (FL + VS_SIG + 32)
     call    libp2p_low_s

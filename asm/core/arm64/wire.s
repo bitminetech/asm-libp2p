@@ -285,85 +285,136 @@ END_FUNCTION libp2p_der_encode
 .p2align 4
 .space 256
 
-/*
- * libp2p_der_get(dst, p, end) -> the position after a DER INTEGER at p, its
- * value written as 32 bytes big endian at dst; 0 when it is not a positive
- * INTEGER of at most 32 bytes of value.
- */
+/* libp2p_der_get(input, bounds, next, magnitude) -> status. */
 LOCAL_FUNCTION libp2p_der_get
-    ENTER   160
-    mov     x19, x0
-    sub     x9, x2, x1
-    cmp     x9, #2
-    b.lo    8f
-    ldrb    w10, [x1]
-    cmp     w10, #2
-    b.ne    8f
-    ldrb    w11, [x1, #1]
-    add     x20, x1, #2
-    sub     x9, x9, #2
-    cmp     x11, x9
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x1, #16]
+    cmp     x9, #8
+    b.lo    9f
+    ldr     x9, [x1, #24]
+    cmp     x9, #32
+    b.lo    9f
+    ldr     x8, [x1, #8]
+    ldr     x9, [x1]
+    cmp     x8, x9
     b.hi    8f
-    cbz     x11, 8f
-    ldrb    w12, [x20]
-    tbnz    w12, #7, 8f                     /* negative */
-    add     x21, x20, x11                   /* the end of the integer */
-1:  cmp     x11, #32                        /* leading zero bytes beyond 32 */
-    b.ls    2f
-    ldrb    w12, [x20]
-    cbnz    w12, 8f
-    add     x20, x20, #1
-    sub     x11, x11, #1
-    b       1b
-2:  mov     x22, x11
-    mov     x0, x19
-    mov     x1, #32
-    ZERO_FULL 96
-    mov     x9, #32
-    sub     x9, x9, x22
-    add     x0, x19, x9
-    mov     x1, x20
-    mov     x2, x22
-    COPY_PACKED 96
-    mov     x0, x21
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   160
+    sub     x9, x9, x8
+    cmp     x9, #3
+    b.lo    8f
+    add     x0, x0, x8
+    ldrb    w10, [x0]
+    cmp     x10, #2
+    b.ne    8f
+    ldrb    w10, [x0, #1]
+    cbz     x10, 8f
+    cmp     x10, #33
+    b.hi    8f
+    sub     x9, x9, #2
+    cmp     x10, x9
+    b.hi    8f
+    add     x0, x0, #2
+    ldrb    w11, [x0]
+    cmp     x11, #128
+    b.hs    8f
+    cbnz    x11, 1f
+    cmp     x10, #1
+    b.eq    8f
+    ldrb    w11, [x0, #1]
+    cmp     x11, #128
+    b.lo    8f
+    b       2f
+1:  cmp     x10, #32
+    b.hi    8f
+2:  add     x8, x8, x10
+    add     x8, x8, #2
+    str     x8, [x2]
+    cmp     x10, #33
+    b.ne    3f
+    add     x0, x0, #1
+    sub     x10, x10, #1
+3:  mov     x9, #32
+    sub     x9, x9, x10
+    cbz     x9, 5f
+4:  strb    wzr, [x3]
+    add     x3, x3, #1
+    sub     x9, x9, #1
+    cbnz    x9, 4b
+5:  ldrb    w11, [x0]
+    strb    w11, [x3]
+    add     x0, x0, #1
+    add     x3, x3, #1
+    sub     x10, x10, #1
+    cbnz    x10, 5b
+    mov     x0, #0
+    ret
+8:  str     xzr, [x2]
+    mov     x0, #0
+    ret
+9:  mov     x0, #1
+    ret
 END_FUNCTION libp2p_der_get
 
-/*
- * libp2p_der_decode(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
- * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0.
- */
+/* libp2p_der_decode(input, bounds, found, signature) -> status. */
 LOCAL_FUNCTION libp2p_der_decode
-    ENTER   0
-    mov     x19, x0
-    add     x20, x1, x2                     /* end */
-    cmp     x2, #8
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x1, #8]
+    cmp     x9, #8
+    b.lo    7f
+    ldr     x9, [x1, #16]
+    cmp     x9, #64
+    b.lo    7f
+    stp     x0, x2, [sp, #56]
+    str     x3, [sp, #72]
+    ldr     x9, [x1]
+    cmp     x9, #8
     b.lo    8f
-    ldrb    w9, [x1]
-    cmp     w9, #0x30
+    cmp     x9, #72
+    b.hi    8f
+    ldrb    w10, [x0]
+    cmp     w10, #0x30
     b.ne    8f
-    ldrb    w10, [x1, #1]
-    sub     x11, x2, #2
+    ldrb    w10, [x0, #1]
+    sub     x11, x9, #2
     cmp     x10, x11
     b.ne    8f
-    add     x1, x1, #2
-    mov     x0, x19
-    mov     x2, x20
+    mov     x10, #2
+    stp     x9, x10, [sp, #16]
+    mov     x9, #8
+    mov     x10, #32
+    stp     x9, x10, [sp, #32]
+    add     x1, sp, #16
+    add     x2, sp, #48
     bl      libp2p_der_get
-    cbz     x0, 8f
-    mov     x1, x0
-    add     x0, x19, #32
-    mov     x2, x20
+    ldr     x9, [sp, #48]
+    cbz     x9, 8f
+    str     x9, [sp, #24]
+    ldr     x0, [sp, #56]
+    add     x1, sp, #16
+    add     x2, sp, #48
+    ldr     x3, [sp, #72]
+    add     x3, x3, #32
     bl      libp2p_der_get
-    cmp     x0, x20
+    ldr     x9, [sp, #48]
+    ldr     x10, [sp, #16]
+    cmp     x9, x10
     b.ne    8f
-    mov     x0, #1
+    mov     x9, #1
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   0
+7:  mov     x0, #1
+    b       6f
+8:  mov     x9, #0
+9:  ldr     x2, [sp, #64]
+    str     x9, [x2]
+    mov     x0, #0
+6:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_der_decode
 
 /* ---------------------------------------------------------------- Identity signatures */
@@ -500,10 +551,28 @@ LOCAL_FUNCTION libp2p_verify_static
     b.ne    8f
     cmp     x21, #33
     b.ne    8f
-    add     x0, sp, #VS_SIG
-    mov     x1, x22
-    mov     x2, x23
+    /* Reuse the expired copy workspace for the aligned public DER bytes.
+     * The hash slot holds the three bounds until decoding is complete. */
+    cmp     x23, #72
+    b.hi    8f
+    add     x0, sp, #(96 + 224)
+    mov     x9, #0
+4:  cmp     x9, x23
+    b.hs    5f
+    ldrb    w10, [x22, x9]
+    strb    w10, [x0, x9]
+    add     x9, x9, #1
+    b       4b
+5:  add     x1, sp, #VS_HASH
+    mov     x9, #8
+    stp     x23, x9, [x1]
+    mov     x9, #64
+    str     x9, [x1, #16]
+    add     x2, sp, #VS_VALID
+    add     x3, sp, #VS_SIG
     bl      libp2p_der_decode
+    cbnz    x0, 8f
+    ldr     x0, [sp, #VS_VALID]
     cbz     x0, 8f
     add     x0, sp, #VS_SIG + 32
     bl      libp2p_low_s
@@ -521,6 +590,10 @@ LOCAL_FUNCTION libp2p_verify_static
 8:  mov     x0, #0
 9:  LEAVE   160, 224
 END_FUNCTION libp2p_verify_static
+
+/* Preserve previously checked calls across the wire section. */
+.p2align 4
+.space 96
 
 /*
  * libp2p_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,

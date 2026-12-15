@@ -628,81 +628,110 @@ libp2p_der_encode(src, dst, written) -> status
 
 ## Function `libp2p_der_get`
 
-Reads a positive DER INTEGER of at most 32 bytes of value.
+Reads a canonical positive DER INTEGER at a public input offset.
 
 ### Signature
 
 ```
-libp2p_der_get(dst, p, end) -> next
+libp2p_der_get(input, bounds, next, magnitude) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 32 bytes: the number, big endian |
-| `p` | input | the bytes up to `end` |
-| `end` | input | u64: the address after the bytes |
+| `input` | input | Unvalidated wire bytes |
+| `bounds` | input | Four little-endian u64 words giving count, start, next capacity and magnitude capacity |
+| `next` | output | One little-endian u64 |
+| `magnitude` | output | 32 big-endian bytes |
+
+### Returns
+
+- Status 1 indicates fewer than 8 bytes for `next` or fewer than 32 for `magnitude`. Neither output changes.
+- Status 0 reports a parsing outcome. A zero next offset means rejection and leaves the magnitude unchanged. A positive offset locates the first byte after the INTEGER.
+
+### Caller must
+
+- Align the four buffers to eight bytes and establish accessible, non-wrapping extents independently of the wire data. Supply 32 bytes for bounds. Keep count and capacities within the respective extents. The start may be any unsigned word.
+- Keep the input and bounds stable. Own each output exclusively and separate it from the other output, inputs, stack, executable code and return storage.
+- Treat addresses, bounds and wire bytes as public. Control invocation timing and expose only the indicated results.
 
 ### Function does
 
-- Takes tag 0x02, a short length of 1 or more within `end`, a value whose top bit is clear, and at most 32 bytes after leading zero bytes.
-- Writes the value right-aligned in 32 bytes and gives the position after the INTEGER, or 0 when it breaks a rule.
+- Accepts tag 0x02 and a short length from 1 through 33 when the full value fits. Rejects negative or zero values, redundant leading zeros and magnitudes wider than 32 bytes. A leading zero is permitted only when required to keep the next octet positive.
+- Right-aligns the unsigned magnitude in 32 bytes with zero padding. Trailing input remains available to the caller.
 
 ### Function never
 
-- Writes more than `dst`.
-- Makes an OS call.
+- Reads beyond the declared count, changes input, writes spare capacity, retains a pointer or calls another routine or the OS.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 256 instructions. Uses eight bytes on x86-64 for the return slot and no stack on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_der_get`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the position or 0, not a status.
-- Argument order: `dst`, `p`, `end`.
+- Local L0 symbol `libp2p_der_get` takes input, bounds, next and magnitude pointers in that order under the Section 6 core ABI.
+
+### Reference
+
+- The [reference parser](../../lean/Reference/DerGet.lean) implements the single-INTEGER prefix of the pinned [EthLib DER format](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean). The [canonical prefix proof](../../lean/Proofs/DerGetReference.lean) establishes that each accepted prefix equals the EthLib re-encoding and represents a positive value below 2^256.
+
+### Proofs
+
+- `equal` covers the parsed offset and magnitude, canonical encoding, rejection, capacity failure, rollback, preservation, ABI, memory, resource bounds, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/der-get.md).
+- The [direct](../../verification/der-get/vectors.c) and [reference](../../verification/der-get/ReferenceVectors.lean) vectors cover 4,608 combinations of lengths, sign bits, starts, truncation, trailing data, invalid tags and undersized outputs.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.DerGet.ARM64.equal`](../../lean/Proofs/DerGetARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerGetARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerGet.X86_64.equal`](../../lean/Proofs/DerGetX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerGetX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerGet.RISCV64.equal`](../../lean/Proofs/DerGetRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerGetRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_der_decode`
 
-Reads a DER SEQUENCE of two positive INTEGERs r and s.
+Reads a complete DER SEQUENCE of positive ECDSA scalars r and s.
 
 ### Signature
 
 ```
-libp2p_der_decode(sig, p, n) -> 1 or 0
+libp2p_der_decode(input, bounds, found, signature) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `sig` | output | 64 bytes: r then s, big endian |
-| `p` | input | n bytes |
-| `n` | input | u64 |
+| `input` | input | Unvalidated wire bytes |
+| `bounds` | input | Three little-endian u64 words giving count, found capacity and signature capacity |
+| `found` | output | One little-endian u64 |
+| `signature` | output | Two 32-byte big-endian scalars |
+
+### Returns
+
+- Status 1 indicates fewer than 8 bytes for `found` or fewer than 64 for `signature`. Neither output changes. Status 0 reports an outcome in `found`, with 1 for acceptance and 0 for rejection.
+
+### Caller must
+
+- Align all buffers to eight bytes. Supply 24 stable bytes of bounds and non-wrapping accessible extents covering all declared lengths. Keep input stable, outputs separate and exclusive, and writable storage separate from code, stack and borrowed inputs.
+- Treat the input and layout as public. Control invocation timing and use the decoded signature only after acceptance.
 
 ### Function does
 
-- Takes at least 8 bytes: tag 0x30, a short length that covers exactly the rest, then r and s with `libp2p_der_get`, ending at the last byte.
-- Gives 1 when the bytes follow these rules, else 0.
+- Checks tag 0x30 and a single length octet covering the entire remaining input. Requires 8 through 72 bytes in total. Reads exactly two canonical positive INTEGERs using `libp2p_der_get`.
+- A rejected input may leave successfully decoded components in the output. The caller discards those components.
 
 ### Function never
 
-- Writes more than `sig`.
-- Makes an OS call.
+- Reads beyond the declared count, writes spare output capacity, retains pointers or performs an OS action.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 576 instructions including both calls. Uses 88 bytes of stack on x86-64 including return slots and 80 on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_der_decode`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns 1 or 0, not a status.
-- Argument order: `sig`, `p`, `n`.
+- Local L0 symbol `libp2p_der_decode` takes input, bounds, found and signature pointers in that order under the Section 6 core ABI.
 
 ## Test vectors
 
