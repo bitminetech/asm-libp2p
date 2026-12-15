@@ -381,31 +381,70 @@ END_FUNCTION libp2p_field_bytes
 .p2align 4
 .space 64
 
-/* libp2p_peer_topic(peer index, topic, subscribed): PEER_TOPIC for the application. */
+/* Append a PEER_TOPIC action. The request holds the handle and subscription bit.
+ * Clear the final aligned word before writing the name and its length. */
 LOCAL_FUNCTION libp2p_peer_topic
-    ENTER   224
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    ld      t0, T_LEN(s2)
-    addi    a1, t0, (LIBP2P_ACT_PT_TOPIC + 7)
-    andi    a1, a1, -8
-    li      a0, LIBP2P_ACTION_PEER_TOPIC
-    APPEND_ACTION 112
-    beqz    a0, 9f
-    mv      s4, a0
-    mv      a0, s1
-    PEER_AT (FL + 32)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 112
-    sd      a0, LIBP2P_ACT_PEER(s4)
-    sd      s3, LIBP2P_ACT_PT_SUBSCRIBED(s4)
-    ld      a2, T_LEN(s2)
-    sd      a2, LIBP2P_ACT_PT_TOPIC_LEN(s4)
-    addi    a0, s4, LIBP2P_ACT_PT_TOPIC
-    addi    a1, s2, T_NAME
-    COPY_PACKED (FL + 64)
-9:  LEAVE   224
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      a3, T_LEN(a1)
+    addi    a4, a3, (LIBP2P_ACT_PT_TOPIC + 7)
+    andi    a4, a4, -8
+    ld      a5, 8(a0)
+    ld      a6, 16(a0)
+    add     a5, a5, a6
+    ld      a7, 0(a0)
+    sub     a7, a7, a5
+    bltu    a7, a4, 8f
+    add     a5, a0, a5
+    ld      a7, 0(a2)
+    ld      t0, 8(a2)
+    add     a6, a6, a4
+    sd      a6, 16(a0)
+    sd      a4, 0(a5)
+    li      a6, LIBP2P_ACTION_PEER_TOPIC
+    sd      a6, 8(a5)
+    sd      a7, 16(a5)
+    sd      t0, 24(a5)
+    add     a6, a5, a4
+    sd      zero, -8(a6)
+    sd      a3, 32(a5)
+    addi    a1, a1, T_NAME
+    addi    a5, a5, LIBP2P_ACT_PT_TOPIC
+    li      a2, 0
+1:  beq     a2, a3, 2f
+    add     a7, a1, a2
+    lbu     a7, 0(a7)
+    add     a6, a5, a2
+    sb      a7, 0(a6)
+    addi    a2, a2, 1
+    j       1b
+2:  li      a0, 0
+    ret
+8:  li      a0, 1
+    ret
+    .option pop
 END_FUNCTION libp2p_peer_topic
+
+/* Preserve downstream verified code locations. */
+.p2align 4
+.space 192
+
+.macro NOTIFY_PEER_TOPIC
+    ld      t0, ST_PEER_OFF(s9)
+    add     t0, s9, t0
+    li      t1, P_SIZE
+    mul     t1, t1, a0
+    add     t0, t0, t1
+    lwu     t0, P_GEN(t0)
+    slli    t0, t0, 32
+    or      t0, t0, a0
+    sd      t0, FL(sp)
+    sd      a2, (FL + 8)(sp)
+    ld      a0, SC_ACTIONS(s10)
+    addi    a2, sp, FL
+    call    libp2p_peer_topic
+.endm
 
 /*
  * libp2p_rpc_sub(peer index, p, n): one SubOpts: subscribe (field 1), topicid
@@ -479,7 +518,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     mv      a0, s1
     mv      a1, s7
     li      a2, 1
-    call    libp2p_peer_topic
+    NOTIFY_PEER_TOPIC
     j       9f
 5:  mv      a0, s5                          # unsubscribe
     mv      a1, s6
@@ -514,7 +553,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     mv      a0, s1
     mv      a1, s7
     li      a2, 0
-    call    libp2p_peer_topic
+    NOTIFY_PEER_TOPIC
     mv      a0, s7
     call    libp2p_topic_tidy
 9:  LEAVE   336

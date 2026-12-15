@@ -133,3 +133,4 @@ conn-propose-muxer ConnProposeMuxer verification/conn-propose-muxer/check-linked
 on-connected OnConnected verification/on-connected/check-linked.py vectors-runner verification/on-connected/vectors.sh verification/on-connected/vectors.c
 q-fin QFin verification/q-fin/check-linked.py vectors-runner verification/q-fin/vectors.sh verification/q-fin/vectors.c
 score-invalid ScoreInvalid verification/score-invalid/check-linked.py vectors-runner verification/score-invalid/vectors.sh verification/score-invalid/vectors.c
+peer-topic PeerTopic verification/peer-topic/check-linked.py vectors-runner verification/peer-topic/vectors.sh verification/peer-topic/vectors.c

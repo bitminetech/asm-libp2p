@@ -788,8 +788,9 @@ EMIT_SCORE_REJECTED
 .purgem EMIT_SCORE_REJECTED
 
 /* Keep the verified GossipSub and QUIC call displacements stable. */
-EMIT_RPC_SUB
-.purgem EMIT_RPC_SUB
+/* Space formerly occupied by the subscription dispatcher. */
+.p2align 4
+.space 528
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
 
@@ -811,3 +812,7 @@ EMIT_SCORE_INVALID
 .purgem EMIT_SCORE_INVALID
 .purgem ADD_TO_COUNTER
 .purgem COUNT_INVALID
+
+EMIT_RPC_SUB
+.purgem EMIT_RPC_SUB
+.purgem NOTIFY_PEER_TOPIC
