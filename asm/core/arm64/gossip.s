@@ -884,19 +884,29 @@ LOCAL_FUNCTION libp2p_pend
     SLOT_POINTER_BODY ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
 END_FUNCTION libp2p_pend
 
-/* libp2p_pend_free(pending): frees its data block (when it still owns one) and the slot. */
+/* libp2p_pend_free(state, request) -> status.
+ * The request holds the slot's state offset. Detach
+ * the slot before transferring its block to the infallible release helper. */
 .macro EMIT_PEND_FREE
 LOCAL_FUNCTION libp2p_pend_free
-    ENTER   16
-    mov     x19, x0
-    ldr     x0, [x19, #PD_DATA]
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x1]
+    add     x9, x0, x9
+    ldr     x10, [x9, #PD_DATA]
+    str     xzr, [x9, #PD_DATA]
+    str     wzr, [x9, #PD_STATE]
+    str     x10, [sp, #16]
+    add     x1, sp, #16
     bl      libp2p_heap_free
-    str     xzr, [x19, #PD_DATA]
-    str     wzr, [x19, #PD_STATE]
-    LEAVE   16
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_pend_free
 .endm
 .p2align 4

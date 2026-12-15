@@ -36,7 +36,10 @@ LOCAL_FUNCTION libp2p_gossip_timers
     ld      a0, SC_ACTIONS(s10)
     addi    a1, sp, FL
     call    libp2p_pend_status
-    mv      a0, s1
+    sub     t1, s1, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_pend_free
     j       2f
 11: WAKE_AT 112

@@ -609,7 +609,10 @@ LOCAL_FUNCTION libp2p_rpc_msg
     addi    a1, s2, T_NAME
     COPY_PACKED (FL + 96)
     j       9f
-8:  mv      a0, s6
+8:  sub     t1, s6, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_pend_free
 9:  LEAVE   544
 END_FUNCTION libp2p_rpc_msg
@@ -1831,7 +1834,10 @@ LOCAL_FUNCTION libp2p_on_message_id
     ld      a0, SC_ACTIONS(s10)
     addi    a1, sp, FL
     call    libp2p_pend_status
-    mv      a0, s2
+    sub     t1, s2, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_pend_free
     j       9f
 1:  addi    a0, s2, PD_ID
@@ -1861,7 +1867,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 320
+.space 304
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -1982,7 +1988,10 @@ LOCAL_FUNCTION libp2p_on_validation
 6:  beqz    s3, 8f
     li      t0, SS_IGNORED
     sd      t0, SN_STATUS(s3)
-8:  mv      a0, s2
+8:  sub     t1, s2, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_pend_free
 9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
