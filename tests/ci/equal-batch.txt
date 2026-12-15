@@ -113,3 +113,4 @@ topic-find TopicFind verification/topic-find/check-linked.py vectors-runner veri
 der-int DerInt verification/der-int/check-linked.py vectors-runner verification/der-int/vectors.sh verification/der-int/vectors.c
 der-encode DerEncode verification/der-encode/check-linked.py vectors-runner verification/der-encode/vectors.sh verification/der-encode/vectors.c
 der-get DerGet verification/der-get/check-linked.py vectors-runner verification/der-get/vectors.sh verification/der-get/vectors.c
+der-decode DerDecode verification/der-decode/check-linked.py vectors-runner verification/der-decode/vectors.sh verification/der-decode/vectors.c
