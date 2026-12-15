@@ -868,7 +868,7 @@ REGISTRATIONS = (
          "verification/mc-drop-tail/vectors.sh", "verification/mc-drop-tail/vectors.c"), (),
     ),
     (
-        "PBBytes", "3ddb410c722607fc4a73596a84eb3d03a2ae2dd2", "ce95321f21a5a52ff467e9bd471e27645adc0c76", None,
+        "PBBytes", "3ddb410c722607fc4a73596a84eb3d03a2ae2dd2", "b8aa0cada54e0058535d9b9a4a64439dc6fb2547", None,
         ("verification/pb-bytes/ExportImage.lean", "verification/pb-bytes/ReferenceVectors.lean",
          "verification/pb-bytes/check.py", "verification/pb-bytes/check-linked.py",
          "verification/pb-bytes/vectors.sh", "verification/pb-bytes/vectors.c"), (),
@@ -1557,7 +1557,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "HeapFree": "verification/heap-free/check-linked.py",
     }
     has_pb_bytes = (repo / "lean/Reference/PBBytes.lean").is_file()
-    pb_bytes_tools = "ce95321f21a5a52ff467e9bd471e27645adc0c76"
+    pb_bytes_tools = "b8aa0cada54e0058535d9b9a4a64439dc6fb2547"
     pb_bytes_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
