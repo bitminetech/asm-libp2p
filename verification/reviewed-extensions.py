@@ -2349,7 +2349,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
             if has_q_fin:
-                guard_pin = control_tools
+                guard_pin = "2a8bfeb9b952d777a8b95f6895e8f5f9cbf63901"
             elif has_on_connected:
                 guard_pin = on_connected_tools
             elif has_conn_propose_muxer:
