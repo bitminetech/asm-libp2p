@@ -904,6 +904,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 11: li      t1, 12
     bne     a1, t1, 12f
+    mv      a1, a0
+    mv      a0, s9
     call    libp2p_on_stream_reset
     j       99f
 12: li      t1, 13
@@ -993,8 +995,6 @@ LOCAL_FUNCTION libp2p_free_kept
     .option pop
 END_FUNCTION libp2p_free_kept
 .endm
-.p2align 4
-.space 16
 
 /* Preserve the reviewed ms_is call displacements after trimming the save set. */
 .p2align 4

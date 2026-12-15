@@ -588,7 +588,6 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 80
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -685,7 +684,36 @@ LOCAL_FUNCTION libp2p_on_stream_close
     ret
 END_FUNCTION libp2p_on_stream_close
 .p2align 4
-.space 64
+/* libp2p_on_stream_reset(state, event) -> status.
+ * Ignore stale and hidden streams. Hand off the offset of a reported
+ * application stream through a stack word. */
+LOCAL_FUNCTION libp2p_on_stream_reset
+    FRAME
+    mov     LIBP2P_EV_STREAM(%rsi), %r8
+    mov     %r8d, %r9d
+    cmp     ST_STREAM_COUNT(%rdi), %r9
+    jae     9f
+    imul    $S_SIZE, %r9, %r9
+    add     ST_STREAM_OFF(%rdi), %r9
+    mov     (%rdi,%r9), %r10
+    shr     $32, %r8
+    cmp     %r8d, %r10d
+    jne     9f
+    shr     $32, %r10
+    jz      9f
+    cmpq    $SK_APP, S_KIND(%rdi,%r9)
+    jne     9f
+    mov     S_FLAGS(%rdi,%r9), %rcx
+    test    $SF_REPORTED, %rcx
+    jz      9f
+    mov     %r9, (%rsp)
+    mov     %rsp, %rsi
+    call    libp2p_stream_reset
+9:  xor     %eax, %eax
+    UNFRAME
+END_FUNCTION libp2p_on_stream_reset
+.p2align 4
+.space 48
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -1131,23 +1159,7 @@ END_FUNCTION libp2p_on_stream_write
 
 /* Offset the longer Identify argument setup before the Mplex writer. */
 .p2align 4
-.space 32
-
-/* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
-LOCAL_FUNCTION libp2p_on_stream_reset
-    FRAME
-    lea     LIBP2P_EV_STREAM(%rdi), %rsi
-    mov     %r15, %rdi
-    lea     (%rsp), %rdx
-    call    libp2p_app_stream
-    mov     (%rsp), %rax
-    test    %rax, %rax
-    jz      9f
-    mov     %r15, %rdi
-    mov     %rsp, %rsi
-    call    libp2p_stream_reset
-9:  UNFRAME
-END_FUNCTION libp2p_on_stream_reset
+.space 80
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 

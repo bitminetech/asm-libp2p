@@ -919,6 +919,8 @@ LOCAL_FUNCTION libp2p_event
 11:
     cmp     x9, #12
     b.ne    12f
+    mov     x1, x0
+    mov     x0, x27
     bl      libp2p_on_stream_reset
     b       99f
 12:
@@ -1019,7 +1021,6 @@ END_FUNCTION libp2p_free_kept
 
 /* Preserve the reviewed ms_is call displacements after trimming the save set. */
 .p2align 4
-.space 16
 
 /* ---------------------------------------------------------------- Timers */
 

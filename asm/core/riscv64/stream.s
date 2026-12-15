@@ -664,7 +664,52 @@ LOCAL_FUNCTION libp2p_stream_data
 END_FUNCTION libp2p_stream_data
 .endm
 .p2align 4
-.space 128
+/* libp2p_on_stream_reset(state, event) -> status.
+ * Ignore stale and hidden streams. Hand off the offset of a reported
+ * application stream through a stack word. */
+LOCAL_FUNCTION libp2p_on_stream_reset
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      a4, LIBP2P_EV_STREAM(a1)
+    slli    a5, a4, 32
+    srli    a5, a5, 32
+    ld      a6, ST_STREAM_COUNT(a0)
+    bgeu    a5, a6, 9f
+    li      a6, S_SIZE
+    mul     a5, a5, a6
+    ld      a6, ST_STREAM_OFF(a0)
+    add     a5, a5, a6
+    add     t2, a0, a5
+    ld      t3, 0(t2)
+    slli    t0, t3, 32
+    srli    t0, t0, 32
+    srli    a4, a4, 32
+    bne     t0, a4, 9f
+    srli    t3, t3, 32
+    beqz    t3, 9f
+    ld      t3, S_KIND(t2)
+    li      t4, SK_APP
+    bne     t3, t4, 9f
+    ld      t3, S_FLAGS(t2)
+    andi    t4, t3, SF_REPORTED
+    beqz    t4, 9f
+    sd      a5, 8(sp)
+    addi    a1, sp, 8
+    call    libp2p_stream_reset
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_on_stream_reset
+.p2align 4
+.space 16
 
 /*
  * libp2p_stream_abort(stream, reason): this side resets the stream: the
@@ -1160,39 +1205,8 @@ LOCAL_FUNCTION libp2p_on_stream_close
     ret
 END_FUNCTION libp2p_on_stream_close
 
-/* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
-LOCAL_FUNCTION libp2p_on_stream_reset
-    .option push
-    .option norvc
-    addi    sp, sp, -32
-    UNWIND_ALLOC 32
-    sd      ra, 24(sp)
-    UNWIND_SAVE ra, 24
-    sd      s0, 16(sp)
-    UNWIND_SAVE s0, 16
-    addi    s0, sp, 32
-    UNWIND_END_PROLOGUE
-    addi    a1, a0, LIBP2P_EV_STREAM
-    mv      a0, s9
-    addi    a2, sp, 8
-    call    libp2p_app_stream
-    ld      a0, 8(sp)
-    beqz    a0, 9f
-    mv      a0, s9
-    addi    a1, sp, 8
-    call    libp2p_stream_reset
-9:  li      a0, LIBP2P_OK
-    UNWIND_BEGIN_EPILOGUE
-    ld      s0, 16(sp)
-    UNWIND_RESTORE s0
-    ld      ra, 24(sp)
-    UNWIND_RESTORE ra
-    addi    sp, sp, 32
-    UNWIND_FREE 32
-    UNWIND_END_EPILOGUE
-    ret
-    .option pop
-END_FUNCTION libp2p_on_stream_reset
+.p2align 4
+.space 80
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 

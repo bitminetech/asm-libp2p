@@ -1206,33 +1206,61 @@ Resets a stream for the application.
 ### Signature
 
 ```
-libp2p_on_stream_reset(event)
+libp2p_on_stream_reset(state, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`StreamResetEvent`](#type-streamresetevent) |
+| `state` | input/output | Initialized [node state](node.md#type-state) |
+| `event` | input | [StreamResetEvent](#type-streamresetevent) with a handle at byte 16 |
+
+### Returns
+
+- Returns zero, including when the handle is stale or invisible.
+
+### Caller must
+
+- Provide nonoverlapping eight-byte aligned buffers with nonwrapping extents, disjoint from code and private stack storage. Keep the first 24 event bytes readable and stable. Hold exclusive access to the state.
+- Supply a valid stream table at an aligned offset of at least 2008 from the state base. The table offset and count are at bytes 1312 and 1320. All 1 to 1,048,576 slots must fit.
+- For a visible application handle, satisfy the queue and allocator invariants of [stream reset](#function-libp2p_stream_reset).
 
 ### Function does
 
-- Resets the stream with `libp2p_stream_reset`; no STREAM_RESET action follows.
+- Checks bounds, generation, liveness, application kind and the reported bit. A failed test leaves state unchanged.
+- On success, passes the stream offset in a private word to `libp2p_stream_reset`. This releases the queued chunks, empties the queue, sets `SF_RST` and clears `SF_REPORTED`. A repeated request then finds no visible stream.
 
 ### Function never
 
-- Makes an OS call.
+- Emits a STREAM_RESET action, makes an OS call or retains the event pointer.
+
+### Effects
+
+- Successful requests end visibility and transfer queued storage back to the allocator. The next drain sends a transport reset and frees the slot.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 112 bytes on ARM64, 32 bytes on RISC-V.
+- For N queued chunks, at most 41 + 942N instructions on x86-64, 48 + 942N on ARM64 and 51 + 942N on RISC-V, including callees.
+- Private stack below the entry stack pointer, including nested calls, is 48 bytes on x86-64, 80 bytes on ARM64 and 48 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_stream_reset`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- Role L0. The local symbol `libp2p_on_stream_reset` uses the Section 6 core ABI. Argument order is `state`, `event`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/OnStreamReset.lean) combines application handle lookup with queue reset under the [pinned event requirements](https://github.com/bitminetech/asm-libp2p/blob/91b128844ab75e5c420015dd43e5e95aefdc3fe8/docs/reference/streams.md#function-libp2p_on_stream_reset) and [state layout](https://github.com/bitminetech/asm-libp2p/blob/91b128844ab75e5c420015dd43e5e95aefdc3fe8/include/state.inc).
+
+### Proofs
+
+- `equal` covers the reference result, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/on-stream-reset.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnStreamReset.ARM64.equal`](../../lean/Proofs/OnStreamResetARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamResetARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnStreamReset.X86_64.equal`](../../lean/Proofs/OnStreamResetX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamResetX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnStreamReset.RISCV64.equal`](../../lean/Proofs/OnStreamResetRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamResetRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_stream_append`
 
