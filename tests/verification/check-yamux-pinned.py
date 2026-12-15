@@ -154,6 +154,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("HeapFree", "5481131374b14d9f2fd0ed0401e3540070c5d8e5", "4eb9f46c68db7297c2cc7cf650b6440c824d7dee"),
         ("PendFree", "3bfe9dbe3449d60658910c0ee09347f656e4618e", "3ef59c4fc901bff500de54e338b2ae84bd5003e4"),
         ("ConnFree", "b45797d529660f10085667951b5c257ae5dff38d", "08bb74ef1b158e7dc42441749cd51132e7ec3b96"),
+        ("FreeKept", "dcd214be56a7a58b534214861198b9031d95583f", "e860dcf84df23dc733813c772852de61c9fcadca"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
