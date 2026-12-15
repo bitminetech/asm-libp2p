@@ -696,52 +696,40 @@ LOCAL_FUNCTION libp2p_mc_args
     ret
 END_FUNCTION libp2p_mc_args
 
-/* libp2p_mc_find(id, n) -> the message cache entry of the message ID, or 0. */
+/* libp2p_mc_find(state, request, offset) -> status.
+ * Convert the first matching index to a state-relative offset. */
 LOCAL_FUNCTION libp2p_mc_find
-    ENTER   96
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 120
-    addi    a3, sp, 128
-    addi    a4, sp, 136
-    call    libp2p_mc_args
-    li      t0, LIBP2P_MAX_MSG_ID
-    bgtu    s2, t0, 8f
-    sd      s2, 152(sp)
-    addi    a0, sp, 160
-    li      t0, 0
-1:  bgeu    t0, s2, 2f
-    add     t1, s1, t0
-    lbu     t1, 0(t1)
-    add     t2, a0, t0
-    sb      t1, 0(t2)
-    addi    t0, t0, 1
-    j       1b
-2:  addi    a1, sp, 152
-    addi    a2, sp, 144
-    call    libp2p_hash
-    ld      t0, 144(sp)
-    ld      t1, 120(sp)
-    remu    t0, t0, t1
-    sd      t0, 144(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 192
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a1, 8(sp)
+    sd      a2, 16(sp)
     call    libp2p_idx_find
-    ld      a0, 192(sp)
-    li      t0, NONE
-    beq     a0, t0, 8f
-    ld      t0, 136(sp)
-    ld      t1, 128(sp)
-    mul     a0, a0, t0
-    add     a0, a0, t1
-    add     a0, a0, s9
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   96
+    ld      a1, 8(sp)
+    ld      a2, 16(sp)
+    ld      t0, 0(a2)
+    ld      t1, 24(a1)
+    mul     t1, t1, t0
+    ld      t2, 16(a1)
+    add     t1, t1, t2
+    addi    t0, t0, 1
+    snez    t0, t0
+    mul     t1, t1, t0
+    sd      t1, 0(a2)
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mc_find
+
+/* Keep the checked distances to later cache helpers. */
+.p2align 4
+.space 112
 
 /* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
 LOCAL_FUNCTION libp2p_mc_tail

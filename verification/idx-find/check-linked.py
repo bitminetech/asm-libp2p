@@ -21,68 +21,7 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 
 LENGTHS = {"arm64": 36, "x86_64": 32, "riscv64": 35}
 
-# Frame size, request offset and the complete sequences between the three
-# relocated calls, through the caller's return (excluding alignment padding).
-PATHS = {
-    "arm64": (192, 96,
-        "a9b47bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 aa0103f4 aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
-        "f100829f 540003a8 f90047f4 910243e0 d2800009 eb14013f 540000a2 38696a6a 3829680a 91000529 17fffffb 910223e1 910203e2",
-        "f94043e9 f94037ea 9aca092b 9b0aa569 f90043e9 aa1b03e0 910183e1 9102c3e2",
-        "f9405be0 b100041f 540000a0 a9472be9 9b0a2400 8b000360 14000002 d2800000 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8cc7bfd d65f03c0"),
-    "x86_64": (136, 32,
-        "53 55 4154 4155 4156 4157 4881ec88000000 4889fb 4889f5 4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
-        "4883fd20 7769 48896c2448 488d7c2450 31c9 4839e9 730b 8a040b 88040f 48ffc1 ebf0 488d742448 488d542440",
-        "488b442440 31d2 48f7742428 4889542440 4c89ff 488d742420 488d542470",
-        "488b442470 4883f8ff 7410 480faf442438 4803442430 4c01f8 eb02 31c0 4881c488000000 415f 415e 415d 415c 5d 5b c3"),
-    "riscv64": (208, 112,
-        "7155 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 892e 8566 188c 18b0 0114 0138",
-        "02000293 0522ea63 ed4a 1108 4281 0122fc63 00548333 00034303 005503b3 00638023 0285 b7ed 092c 0910",
-        "62ca 7366 0262f2b3 e916 8566 188c 0190",
-        "650e 52fd 00550963 62aa 630a 02550533 951a 9566 a011 4501 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6169 8082"),
-}
-
-
-def lookup_calls(runner, target, isa, nm, listing, positions, symbol):
-    frame, first, header, staging, reduction, tail = PATHS[isa]
-    if first % 8 or first + 88 > frame:
-        raise ValueError("invalid lookup request and output slots")
-    origin = linked_address(runner, target, 1, nm, symbol)
-    at = positions[origin]
-    pc = origin
-    result = []
-    previous = None
-    for sequence, destination in (
-            (header, symbol.removesuffix("_find") + "_args"),
-            (staging, "libp2p_hash"), (reduction, ENTRY), (tail, None)):
-        words = sequence.split()
-        for word in words:
-            if tuple(listing[at][:2]) != (pc, word):
-                raise ValueError(f"{runner}: {symbol}+{pc-origin:#x} changed instruction")
-            pc += len(word) // 2
-            at += 1
-        if previous is not None:
-            previous["result"] = words
-        if destination is None:
-            break
-        address, encoding, operation = listing[at]
-        branch = BRANCH.match(operation)
-        expected = linked_address(runner, target, 1, nm, destination)
-        code = bytes.fromhex(encoding)
-        if isa != "x86_64":
-            code = code[::-1]
-        if (address != pc or not branch or branch[1] not in CALL_OPS
-                or len(code) != (5 if isa == "x86_64" else 4)
-                or int(branch[2], 16) != expected or call_target(isa, pc, code) != expected):
-            raise ValueError(f"{runner}: {symbol}+{pc-origin:#x} must call {destination}")
-        previous = dict(caller=symbol, offset=pc-origin, frame=frame, setup=words, target=destination,
-                        slots=list(range(first, first+32, 8)), output=first+80)
-        result.append(previous)
-        at += 1
-        pc += len(code)
-    return result
-
-
-WRAPPERS = {
+SEEN = {
     "arm64": (12, 144, "a9be7bfd 910003fd a9010be1",
         "97ffffd9 a9410be1 f9400049 f940082a f9400c2b b100053f 9b0b2929 9a8903e9 f9000049 a8c27bfd d65f03c0"),
     "x86_64": (13, 112, "4883ec18 48893424 4889542408",
@@ -92,22 +31,28 @@ WRAPPERS = {
 }
 
 
+MESSAGE = {
+    "arm64": (12, 1792, "a9be7bfd 910003fd a9010be1",
+        "97fffe3d a9410be1 f9400049 f940082a f9400c2b b100053f 9b0b2929 9a8903e9 f9000049 a8c27bfd d65f03c0"),
+    "x86_64": (13, 1824, "4883ec18 48893424 4889542408",
+        "e8cef8ffff 488b3424 488b542408 488b0a 4c8b4618 4c0fafc1 4c034610 4883f9ff 4c0f44c0 4c8902 4883c418 c3"),
+    "riscv64": (8, 1440, "1101 e006 e42e e832",
+        "a59ff0ef 65a2 6642 00063283 0185b303 02530333 0105b383 931e 0285 005032b3 02530333 00663023 6082 6105 8082"),
+}
+
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     positions = {address: i for i, (address, _, _) in enumerate(listing)}
     expected = {}
-    caller = "libp2p_seen_find"
-    start = linked_address(runner, target, 1, nm, caller)
-    offset, distance, before, after = WRAPPERS[isa]
-    seq = (before + " " + after).split()
-    at = positions[start]
-    if (start - leaf != distance or [row[1] for row in listing[at:at + len(seq)]] != seq):
-        raise ValueError(f"{runner}: changed seen lookup caller")
-    expected[start + offset] = dict(caller=caller, offset=offset, frame=32,
-                                    setup=before.split(), result=after.split()[1:], target=ENTRY)
-    for caller in ("libp2p_mc_find",):
-        site = lookup_calls(runner, target, isa, nm, listing, positions, caller)[2]
-        expected[linked_address(runner, target, 1, nm, caller) + site["offset"]] = site
-
+    for caller, images in (("libp2p_seen_find", SEEN), ("libp2p_mc_find", MESSAGE)):
+        start = linked_address(runner, target, 1, nm, caller)
+        offset, distance, before, after = images[isa]
+        seq = (before + " " + after).split()
+        at = positions[start]
+        if start - leaf != distance or [row[1] for row in listing[at:at + len(seq)]] != seq:
+            raise ValueError(f"{runner}: changed cache lookup caller {caller}")
+        expected[start + offset] = dict(caller=caller, offset=offset, frame=32,
+                                        setup=before.split(), result=after.split()[1:], target=ENTRY)
     edges = []
     for index, (address, encoding, operation) in enumerate(listing):
         if leaf <= address < leaf + length:
@@ -169,7 +114,7 @@ def main():
     system, isa = args.target.split("-", 1)
     runner = args.runner or ROOT / "build" / args.target / ("runner.exe" if system == "windows" else "runner")
     images = json.loads(args.model.read_text())
-    if set(images) != set(PATHS):
+    if set(images) != set(SEEN):
         raise ValueError("expected three independently pinned images")
     image = bytes(images[isa])
     leaf = linked_address(runner, args.target, len(image), args.nm, ENTRY)

@@ -1036,7 +1036,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
 END_FUNCTION libp2p_ctl_prune
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
-.macro FIND_SEEN off
+.macro FIND_CACHE off, metadata, lookup
     cmp     $LIBP2P_MAX_MSG_ID, %rsi
     ja      73f
     mov     %rsi, (\off + 40)(%rsp)
@@ -1053,7 +1053,7 @@ END_FUNCTION libp2p_ctl_prune
     lea     (\off + 8)(%rsp), %rdx
     lea     (\off + 16)(%rsp), %rcx
     lea     (\off + 24)(%rsp), %r8
-    call    libp2p_seen_args
+    call    \metadata
     lea     (\off + 48)(%rsp), %rdi
     lea     (\off + 40)(%rsp), %rsi
     lea     (\off + 32)(%rsp), %rdx
@@ -1065,7 +1065,7 @@ END_FUNCTION libp2p_ctl_prune
     mov     %r15, %rdi
     lea     \off(%rsp), %rsi
     lea     (\off + 80)(%rsp), %rdx
-    call    libp2p_seen_find
+    call    \lookup
     mov     (\off + 80)(%rsp), %rax
     test    %rax, %rax
     jz      74f
@@ -1146,7 +1146,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mov     %rdi, %rax
     mov     %rsi, %rdi
     mov     %rax, %rsi
-    FIND_SEEN 96
+    FIND_CACHE 96, libp2p_seen_args, libp2p_seen_find
     test    %rax, %rax
     jnz     1b
     mov     X24(%rsp), %rax
@@ -1207,7 +1207,7 @@ END_FUNCTION libp2p_ctl_ihave
  */
 .macro EMIT_CTL_IWANT
 LOCAL_FUNCTION libp2p_ctl_iwant
-    ENTER   32
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -1231,7 +1231,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     mov     %rdi, %rax
     mov     %rsi, %rdi
     mov     %rax, %rsi
-    call    libp2p_mc_find
+    FIND_CACHE 32, libp2p_mc_args, libp2p_mc_find
     test    %rax, %rax
     jz      1b
     mov     %rax, X23(%rsp)
@@ -1261,7 +1261,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     mov     MC_DATA_LEN(%rax), %rcx
     call    libp2p_gs_send_msg
     jmp     1b
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
@@ -1711,7 +1711,7 @@ LOCAL_FUNCTION libp2p_on_publish
     movq    $0, X23(%rsp)
     lea     LIBP2P_EV_PUB_ID(%rbx), %rdi
     mov     LIBP2P_EV_PUB_ID_LEN(%rbx), %rsi
-    FIND_SEEN 48
+    FIND_CACHE 48, libp2p_seen_args, libp2p_seen_find
     test    %rax, %rax
     jnz     8f
     lea     LIBP2P_EV_PUB_TOPIC(%rbx), %rdi
@@ -1894,7 +1894,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     call    libp2p_promise_keep
     lea     PD_ID(%rbp), %rdi
     mov     PD_ID_LEN(%rbp), %rsi
-    FIND_SEEN 48
+    FIND_CACHE 48, libp2p_seen_args, libp2p_seen_find
     test    %rax, %rax
     jz      1f
     mov     %rax, %r12                      /* a duplicate */
