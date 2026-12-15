@@ -134,10 +134,7 @@ LOCAL_FUNCTION libp2p_stream_new
     ldr     x9, [x19, #C_STREAMS]
     cmp     x9, #LIBP2P_CONN_STREAMS
     b.hs    9f
-    MOV64   x0, ST_STREAM_OFF
-    MOV64   x1, ST_STREAM_COUNT
-    mov     x2, #S_SIZE
-    bl      libp2p_alloc_slot
+    ALLOC_SLOT ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
     cbz     x0, 9f
     mov     x22, x0
     TABLE   x9, ST_CONN_OFF

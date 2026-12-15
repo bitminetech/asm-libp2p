@@ -626,36 +626,62 @@ END_FUNCTION libp2p_handle
     mov     (\off + 24)(%rsp), %rax
 .endm
 
-/*
- * libp2p_alloc_slot(table field, count field, stride) -> a free slot, zeroed
- * after its generation, with the generation one higher and the in-use word
- * set to 1; 0 when every slot is in use.
- */
+/* The request holds the table offset, slot count and stride. The result is
+ * the first allocated state offset or zero. The low generation word wraps
+ * independently of the in-use bit in the high word. */
 LOCAL_FUNCTION libp2p_alloc_slot
-    ENTER   32
-    mov     (%r15,%rdi), %rbx
-    add     %r15, %rbx
-    mov     (%r15,%rsi), %rbp
-    mov     %rdx, %r12
-1:  test    %rbp, %rbp
-    jz      8f
-    cmpl    $0, 4(%rbx)
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rcx
+    mov     8(%rdi), %r8
+    mov     16(%rdi), %r9
+1:  cmp     $0, %r8
+    je      8f
+    lea     (%rsi,%rcx), %r10
+    mov     (%r10), %rax
+    mov     %rax, %r11
+    shr     $32, %r11
+    cmp     $0, %r11
     je      2f
-    add     %r12, %rbx
-    dec     %rbp
+    add     %r9, %rcx
+    sub     $1, %r8
     jmp     1b
-2:  movl    (%rbx), %r13d
-    lea     8(%rbx), %rdi
-    lea     -8(%r12), %rsi
-    ZERO_RANGE 40, %rbx, %r12
-    inc     %r13d
-    movl    %r13d, (%rbx)
-    movl    $1, 4(%rbx)
-    mov     %rbx, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   32
+2:  add     $1, %rax
+    movabs  $0x100000000, %r11
+    or      %r11, %rax
+    mov     %rax, (%r10)
+3:  add     $8, %r10
+    sub     $8, %r9
+    cmp     $0, %r9
+    je      9f
+    movq    $0, (%r10)
+    jmp     3b
+8:  mov     $0, %ecx
+9:  mov     %rcx, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_alloc_slot
+
+/* Keep existing offsets to the shared wire helpers. */
+.p2align 4
+.space 16
+
+/* The first 32 local bytes hold the request and the result. */
+.macro ALLOC_SLOT field, count, stride
+    mov     \field(%r15), %rax
+    mov     %rax, 32(%rsp)
+    mov     \count(%r15), %rax
+    mov     %rax, 40(%rsp)
+    movq    $(\stride), 48(%rsp)
+    lea     32(%rsp), %rdi
+    mov     %r15, %rsi
+    lea     56(%rsp), %rdx
+    call    libp2p_alloc_slot
+    mov     56(%rsp), %rax
+    test    %rax, %rax
+    jz      9041f
+    add     %r15, %rax
+9041:
+.endm
 
 .include "wire.s"
 .include "noise.s"

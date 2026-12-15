@@ -134,10 +134,7 @@ LOCAL_FUNCTION libp2p_stream_new
     xor     %eax, %eax
     cmpq    $LIBP2P_CONN_STREAMS, C_STREAMS(%rbx)
     jae     9f
-    mov     $ST_STREAM_OFF, %edi
-    mov     $ST_STREAM_COUNT, %esi
-    mov     $S_SIZE, %edx
-    call    libp2p_alloc_slot
+    ALLOC_SLOT ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
     test    %rax, %rax
     jz      9f
     mov     %rax, %r13
@@ -579,7 +576,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 192
+.space 144
 
 /* ---------------------------------------------------------------- Stream input */
 

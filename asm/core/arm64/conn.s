@@ -213,12 +213,9 @@ END_FUNCTION libp2p_ms_is
  * QUIC one.
  */
 LOCAL_FUNCTION libp2p_conn_new
-    ENTER   0
+    ENTER   32
     mov     x19, x0
-    mov     x0, #ST_CONN_OFF
-    mov     x1, #ST_CONN_COUNT
-    mov     x2, #C_SIZE
-    bl      libp2p_alloc_slot
+    ALLOC_SLOT ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
     cbz     x0, 9f
     mov     x20, x0
     tst     x19, #2
@@ -250,7 +247,7 @@ LOCAL_FUNCTION libp2p_conn_new
     add     x9, x9, #1
     str     x9, [x27, #ST_CONN_LIVE]
     mov     x0, x20
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_conn_new
 
 /* Pack the handle for an existing State-relative connection record. */
@@ -503,7 +500,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 128
+.space 96
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -1324,18 +1321,12 @@ LOCAL_FUNCTION libp2p_peer_bind
     mov     w9, #PS_CONNECTED
     str     w9, [x20, #P_STATE]
     b       5f
-4:  mov     x0, #ST_PEER_OFF
-    mov     x1, #ST_PEER_COUNT
-    mov     x2, #P_SIZE
-    bl      libp2p_alloc_slot
+4:  ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mov     x20, x0
     cbnz    x20, 41f
     bl      libp2p_peer_evict
     cbz     x0, 83f
-    mov     x0, #ST_PEER_OFF
-    mov     x1, #ST_PEER_COUNT
-    mov     x2, #P_SIZE
-    bl      libp2p_alloc_slot
+    ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mov     x20, x0
     cbz     x20, 83f
 41: add     x0, x20, #P_ID

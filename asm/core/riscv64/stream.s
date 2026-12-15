@@ -139,10 +139,7 @@ LOCAL_FUNCTION libp2p_stream_new
     ld      t0, C_STREAMS(s1)
     li      t1, LIBP2P_CONN_STREAMS
     bgeu    t0, t1, 9f
-    li      a0, ST_STREAM_OFF
-    li      a1, ST_STREAM_COUNT
-    li      a2, S_SIZE
-    call    libp2p_alloc_slot
+    ALLOC_SLOT ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
     beqz    a0, 9f
     mv      s4, a0
     TABLE   t0, ST_CONN_OFF
@@ -589,7 +586,7 @@ END_FUNCTION libp2p_stream_find_proto
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
-.space 112
+.space 96
 
 /* ---------------------------------------------------------------- Stream input */
 

@@ -564,10 +564,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mv      a1, s3
     call    libp2p_score_invalid
     j       9f
-3:  li      a0, ST_PEND_OFF
-    li      a1, ST_PEND_COUNT
-    li      a2, PD_SIZE
-    call    libp2p_alloc_slot
+3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
     beqz    a0, 9f
     mv      s6, a0
     mv      a0, s5
@@ -614,7 +611,7 @@ END_FUNCTION libp2p_rpc_msg
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
-.space 128
+.space 112
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
