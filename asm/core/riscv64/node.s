@@ -783,18 +783,21 @@ FUNCTION libp2p_step
     bgeu    t0, t1, 21f
     mv      t0, t1
 21: sd      t0, ST_NOW(s9)
-    sd      t0, SC_NOW(s10)
-    li      t1, 60000
-    add     t1, t0, t1
-    sd      t1, SC_WAKE(s10)
-    sd      s3, SC_ACTIONS(s10)
-    li      t0, ACTIONS_RESERVE
-    sd      t0, SC_RESERVE(s10)
+    mv      a0, s10
+    mv      a1, t0
+    sd      a1, SC_NOW(a0)
+    li      a2, 60000
+    add     a2, a2, a1
+    sd      a2, SC_WAKE(a0)
+    sd      s3, SC_ACTIONS(a0)
+    li      a1, ACTIONS_RESERVE
+    sd      a1, SC_RESERVE(a0)
     li      t0, LIBP2P_BL_FIXED
     sd      t0, LIBP2P_BL_OFFSET(s3)
     sd      zero, LIBP2P_BL_COUNT(s3)
     addi    a0, s1, LIBP2P_TICK_ENTROPY
     call    libp2p_reseed
+    mv      a0, s9
     call    libp2p_free_kept
     ld      t0, ST_QUIC_OFF(s9)             # QUIC: the tick of asm-quic, then the actions it gave
     beqz    t0, 22f
@@ -957,41 +960,37 @@ LOCAL_FUNCTION libp2p_event
 99: LEAVE   0
 END_FUNCTION libp2p_event
 
-/* libp2p_free_kept(): the RPC blocks on the ST_KEPT_RPC list are freed, and the list is empty. s1 block, s2 next. */
+/* libp2p_free_kept(state) -> status. Detach the head before releasing
+ * its storage. Each next offset lives in the allocation header. */
 .macro EMIT_FREE_KEPT
 LOCAL_FUNCTION libp2p_free_kept
+    .option push
+    .option norvc
     addi    sp, sp, -32
     UNWIND_ALLOC 32
     sd      ra, 0(sp)
     UNWIND_SAVE ra, 0
-    sd      s1, 8(sp)
-    UNWIND_SAVE s1, 8
-    sd      s2, 16(sp)
-    UNWIND_SAVE s2, 16
     UNWIND_END_PROLOGUE
-    ld      s1, ST_KEPT_RPC(s9)
-    sd      zero, ST_KEPT_RPC(s9)
-1:  beqz    s1, 9f
-    add     t0, s9, s1
-    ld      s2, (HB_NEXT - HB_HEADER)(t0)
-    mv      a0, s1
-    sd      a0, 24(sp)
-    mv      a0, s9
-    addi    a1, sp, 24
+    sd      a0, 8(sp)
+1:  ld      t0, ST_KEPT_RPC(a0)
+    beqz    t0, 9f
+    add     t1, a0, t0
+    ld      t2, (HB_NEXT - HB_HEADER)(t1)
+    sd      t2, ST_KEPT_RPC(a0)
+    sd      t0, 16(sp)
+    addi    a1, sp, 16
     call    libp2p_heap_free
-    mv      s1, s2
+    ld      a0, 8(sp)
     j       1b
-9:  UNWIND_BEGIN_EPILOGUE
+9:  li      a0, LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
     ld      ra, 0(sp)
     UNWIND_RESTORE ra
-    ld      s1, 8(sp)
-    UNWIND_RESTORE s1
-    ld      s2, 16(sp)
-    UNWIND_RESTORE s2
     addi    sp, sp, 32
     UNWIND_FREE 32
     UNWIND_END_EPILOGUE
     ret
+    .option pop
 END_FUNCTION libp2p_free_kept
 .endm
 .p2align 4
