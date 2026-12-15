@@ -874,6 +874,12 @@ REGISTRATIONS = (
          "verification/pb-bytes/vectors.sh", "verification/pb-bytes/vectors.c"), (),
     ),
     (
+        "HeapAlloc", "1c9a06403f129fd476e42fa576dbbffded21e751", "0245b18b46e270635d04b3e9f4c291b5eabc20a6", None,
+        ("verification/heap-alloc/ExportImage.lean", "verification/heap-alloc/ReferenceVectors.lean",
+         "verification/heap-alloc/check.py", "verification/heap-alloc/check-linked.py",
+         "verification/heap-alloc/vectors.sh", "verification/heap-alloc/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1564,6 +1570,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamAppend": "verification/stream-append/check-linked.py",
         "KeyProto": "verification/pb-varint/check-linked.py",
     }
+    has_heap_alloc = (repo / "lean/Reference/HeapAlloc.lean").is_file()
+    heap_alloc_tools = "0245b18b46e270635d04b3e9f4c291b5eabc20a6"
+    heap_alloc_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "Action": "verification/action/check-linked.py",
+        "WantsPartial": "verification/wants-partial/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "ScoreInvalid": "verification/score-invalid/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1606,7 +1626,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_pb_bytes and leaf in pb_bytes_changes:
+        if has_heap_alloc and leaf in heap_alloc_changes:
+            relocated = heap_alloc_changes[leaf]
+            unchanged(repo, heap_alloc_tools, revision, [relocated])
+        elif has_pb_bytes and leaf in pb_bytes_changes:
             relocated = pb_bytes_changes[leaf]
             unchanged(repo, pb_bytes_tools, revision, [relocated])
         elif has_mc_drop_tail and leaf in mc_drop_tail_changes:
@@ -2514,7 +2537,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_pb_bytes:
+            if has_heap_alloc:
+                guard_pin = heap_alloc_tools
+            elif has_pb_bytes:
                 guard_pin = pb_bytes_tools
             elif has_mc_drop_tail:
                 guard_pin = mc_drop_tail_tools
