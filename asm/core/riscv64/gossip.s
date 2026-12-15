@@ -345,49 +345,51 @@ END_FUNCTION libp2p_gs_ready
 
 /* ---------------------------------------------------------------- Hash indexes of message IDs */
 
-/*
- * libp2p_idx_find(index, slots, entries, stride, id, n) -> the entry index of
- * the message ID, or NONE. The index is open addressing with linear
- * probing; a slot holds an entry index + 1, or 0. Entries hold the ID
- * length at 0 and the ID at 8.
- * s1 index, s2 slots, s3 entries, s4 stride, s5 id, s6 n, s7 slot, s8 entry.
- */
+/* libp2p_idx_find(state, request, result) -> status.
+ * Probe from the FNV home until an ID matches or a slot is vacant.
+ * The caller stages a bounded ID and the four cache geometry words. */
 LOCAL_FUNCTION libp2p_idx_find
-    ENTER   96
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    mv      s5, a4
-    mv      s6, a5
-    mv      a0, s5
-    mv      a1, s6
-    li      t0, LIBP2P_MAX_MSG_ID
-    bltu    t0, a1, 8f
-    HASH_PACKED 112
-    remu    s7, a0, s2
-1:  slli    t0, s7, 2
-    add     t0, s1, t0
-    lwu     s8, 0(t0)
-    beqz    s8, 8f
-    addi    s8, s8, -1
-    mul     t0, s8, s4
-    add     t0, t0, s3
-    ld      a1, 0(t0)
-    addi    a0, t0, 8
-    mv      a2, s5
-    mv      a3, s6
-    COMPARE_BYTES 112, 32, 32, 1, 0
-    bnez    a0, 7f
-    addi    s7, s7, 1
-    bltu    s7, s2, 1b
-    li      s7, 0
+    UNWIND_END_PROLOGUE
+    ld      a4, 0(a1)
+    add     a4, a4, a0
+    ld      t6, 8(a1)
+    ld      t5, 16(a1)
+    add     t5, t5, a0
+    ld      t4, 24(a1)
+    ld      t3, 32(a1)
+    ld      a5, 40(a1)
+    addi    a6, a1, 48
+1:  slli    t0, t3, 2
+    add     t0, t0, a4
+    lwu     a7, 0(t0)
+    beqz    a7, 8f
+    addi    a7, a7, -1
+    mul     a3, a7, t4
+    add     a3, a3, t5
+    ld      t0, 0(a3)
+    bne     t0, a5, 4f
+    li      t1, 0
+2:  beq     t1, a5, 9f
+    add     t2, a6, t1
+    add     a0, a3, t1
+    lbu     t2, 0(t2)
+    lbu     a0, 8(a0)
+    bne     t2, a0, 4f
+    addi    t1, t1, 1
+    j       2b
+4:  addi    t3, t3, 1
+    sltu    t0, t3, t6
+    mul     t3, t3, t0
     j       1b
-7:  mv      a0, s8
-    j       9f
-8:  li      a0, NONE
-9:  LEAVE   96
+8:  li      a7, NONE
+9:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_idx_find
+
+/* Preserve checked displacements across the cache helpers. */
+.p2align 4
+.space 80
 
 /* libp2p_idx_add(index, request) -> status. The three u64 request words
  * are the slot count, full ID hash and zero-based entry number. */
@@ -503,7 +505,7 @@ END_FUNCTION libp2p_seen_args
 
 /* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_seen_find
-    ENTER   32
+    ENTER   96
     mv      s1, a0
     mv      s2, a1
     mv      a0, s9
@@ -512,24 +514,40 @@ LOCAL_FUNCTION libp2p_seen_find
     addi    a3, sp, FL+16
     addi    a4, sp, FL+24
     call    libp2p_seen_args
-    ld      a0, FL(sp)
-    ld      a1, FL+8(sp)
-    ld      a2, FL+16(sp)
-    ld      a3, FL+24(sp)
-    add     a0, s9, a0
-    add     a2, s9, a2
-    mv      a4, s1
-    mv      a5, s2
-    mv      s3, a2
+    li      t0, LIBP2P_MAX_MSG_ID
+    bgtu    s2, t0, 8f
+    sd      s2, 152(sp)
+    addi    a0, sp, 160
+    li      t0, 0
+1:  bgeu    t0, s2, 2f
+    add     t1, s1, t0
+    lbu     t1, 0(t1)
+    add     t2, a0, t0
+    sb      t1, 0(t2)
+    addi    t0, t0, 1
+    j       1b
+2:  addi    a1, sp, 152
+    addi    a2, sp, 144
+    call    libp2p_hash
+    ld      t0, 144(sp)
+    ld      t1, 120(sp)
+    remu    t0, t0, t1
+    sd      t0, 144(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 192
     call    libp2p_idx_find
+    ld      a0, 192(sp)
     li      t0, NONE
     beq     a0, t0, 8f
-    li      t0, SN_SIZE
+    ld      t0, 136(sp)
+    ld      t1, 128(sp)
     mul     a0, a0, t0
-    add     a0, a0, s3
+    add     a0, a0, t1
+    add     a0, a0, s9
     j       9f
 8:  li      a0, 0
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_seen_find
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
@@ -692,7 +710,7 @@ END_FUNCTION libp2p_mc_args
 
 /* libp2p_mc_find(id, n) -> the message cache entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_mc_find
-    ENTER   32
+    ENTER   96
     mv      s1, a0
     mv      s2, a1
     mv      a0, s9
@@ -701,24 +719,40 @@ LOCAL_FUNCTION libp2p_mc_find
     addi    a3, sp, 128
     addi    a4, sp, 136
     call    libp2p_mc_args
-    ld      a0, 112(sp)
-    ld      a1, 120(sp)
-    ld      a2, 128(sp)
-    ld      a3, 136(sp)
-    add     a2, s9, a2
-    add     a0, s9, a0
-    mv      s3, a2
-    mv      s4, a3
-    mv      a4, s1
-    mv      a5, s2
+    li      t0, LIBP2P_MAX_MSG_ID
+    bgtu    s2, t0, 8f
+    sd      s2, 152(sp)
+    addi    a0, sp, 160
+    li      t0, 0
+1:  bgeu    t0, s2, 2f
+    add     t1, s1, t0
+    lbu     t1, 0(t1)
+    add     t2, a0, t0
+    sb      t1, 0(t2)
+    addi    t0, t0, 1
+    j       1b
+2:  addi    a1, sp, 152
+    addi    a2, sp, 144
+    call    libp2p_hash
+    ld      t0, 144(sp)
+    ld      t1, 120(sp)
+    remu    t0, t0, t1
+    sd      t0, 144(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 192
     call    libp2p_idx_find
+    ld      a0, 192(sp)
     li      t0, NONE
     beq     a0, t0, 8f
-    mul     a0, a0, s4
-    add     a0, a0, s3
+    ld      t0, 136(sp)
+    ld      t1, 128(sp)
+    mul     a0, a0, t0
+    add     a0, a0, t1
+    add     a0, a0, s9
     j       9f
 8:  li      a0, 0
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_mc_find
 
 /* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */

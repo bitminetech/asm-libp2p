@@ -344,47 +344,52 @@ END_FUNCTION libp2p_gs_ready
 
 /* ---------------------------------------------------------------- Hash indexes of message IDs */
 
-/*
- * libp2p_idx_find(index, slots, entries, stride, id, n) -> the entry index of
- * the message ID, or NONE. The index is open addressing with linear
- * probing; a slot holds an entry index + 1, or 0. Entries hold the ID
- * length at 0 and the ID at 8.
- * x19 index, x20 slots, x21 entries, x22 stride, x23 id, x24 n, x25 slot.
- */
+/* libp2p_idx_find(state, request, result) -> status.
+ * Probe from the FNV home until an ID matches or a slot is vacant.
+ * The caller stages a bounded ID and the four cache geometry words. */
 LOCAL_FUNCTION libp2p_idx_find
-    ENTER   96
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    mov     x23, x4
-    mov     x24, x5
-    mov     x0, x23
-    mov     x1, x24
-    cmp     x1, #LIBP2P_MAX_MSG_ID
-    b.hi    8f
-    HASH_PACKED 96
-    udiv    x9, x0, x20
-    msub    x25, x9, x20, x0
-1:  ldr     w26, [x19, x25, lsl #2]
-    cbz     w26, 8f
-    sub     x26, x26, #1
-    madd    x10, x26, x22, x21
-    ldr     x1, [x10]
-    add     x0, x10, #8
-    mov     x2, x23
-    mov     x3, x24
-    COMPARE_BYTES 96, 32, 32, 1, 0
-    cbnz    x0, 7f
-    add     x25, x25, #1
-    cmp     x25, x20
-    csel    x25, xzr, x25, hs
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x1]
+    add     x4, x0, x4
+    ldr     x15, [x1, #8]
+    ldr     x14, [x1, #16]
+    add     x14, x0, x14
+    ldr     x13, [x1, #24]
+    ldr     x12, [x1, #32]
+    ldr     x5, [x1, #40]
+    add     x6, x1, #48
+1:  add     x8, x4, x12, lsl #2
+    ldr     w7, [x8]
+    cbz     x7, 8f
+    sub     x7, x7, #1
+    madd    x3, x7, x13, x14
+    ldr     x8, [x3]
+    cmp     x8, x5
+    b.ne    4f
+    mov     x9, #0
+2:  cmp     x9, x5
+    b.eq    9f
+    add     x10, x6, x9
+    add     x11, x3, x9
+    ldrb    w10, [x10]
+    ldrb    w11, [x11, #8]
+    cmp     x10, x11
+    b.ne    4f
+    add     x9, x9, #1
+    b       2b
+4:  add     x12, x12, #1
+    cmp     x12, x15
+    csel    x12, xzr, x12, eq
     b       1b
-7:  mov     x0, x26
-    b       9f
-8:  mov     x0, #NONE
-9:  LEAVE   96
+8:  mov     x7, #NONE
+9:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_idx_find
+
+/* Preserve checked displacements across the cache helpers. */
+.p2align 4
+.space 64
 
 /* libp2p_idx_add(index, request) -> status. The three u64 request words
  * are the slot count, full ID hash and zero-based entry number. */
@@ -491,7 +496,7 @@ END_FUNCTION libp2p_seen_args
 
 /* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_seen_find
-    ENTER   32
+    ENTER   96
     mov     x19, x0
     mov     x20, x1
     mov     x0, x27
@@ -500,21 +505,38 @@ LOCAL_FUNCTION libp2p_seen_find
     add     x3, sp, #112
     add     x4, sp, #120
     bl      libp2p_seen_args
-    ldp     x0, x1, [sp, #96]
-    ldp     x2, x3, [sp, #112]
-    add     x0, x27, x0
-    add     x2, x27, x2
-    mov     x4, x19
-    mov     x5, x20
-    mov     x21, x2
+    cmp     x20, #LIBP2P_MAX_MSG_ID
+    b.hi    8f
+    str     x20, [sp, #136]
+    add     x0, sp, #144
+    mov     x9, #0
+1:  cmp     x9, x20
+    b.hs    2f
+    ldrb    w10, [x19, x9]
+    strb    w10, [x0, x9]
+    add     x9, x9, #1
+    b       1b
+2:  add     x1, sp, #136
+    add     x2, sp, #128
+    bl      libp2p_hash
+    ldr     x9, [sp, #128]
+    ldr     x10, [sp, #104]
+    udiv    x11, x9, x10
+    msub    x9, x11, x10, x9
+    str     x9, [sp, #128]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #176
     bl      libp2p_idx_find
+    ldr     x0, [sp, #176]
     cmn     x0, #1
     b.eq    8f
-    mov     x9, #SN_SIZE
-    madd    x0, x0, x9, x21
+    ldp     x9, x10, [sp, #112]
+    madd    x0, x0, x10, x9
+    add     x0, x27, x0
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_seen_find
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
@@ -675,7 +697,7 @@ END_FUNCTION libp2p_mc_args
 
 /* libp2p_mc_find(id, n) -> the message cache entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_mc_find
-    ENTER   32
+    ENTER   96
     mov     x19, x0
     mov     x20, x1
     mov     x0, x27
@@ -684,21 +706,38 @@ LOCAL_FUNCTION libp2p_mc_find
     add     x3, sp, #112
     add     x4, sp, #120
     bl      libp2p_mc_args
-    ldp     x0, x1, [sp, #96]
-    ldp     x2, x3, [sp, #112]
-    add     x2, x27, x2
-    add     x0, x27, x0
-    mov     x21, x2
-    mov     x22, x3
-    mov     x4, x19
-    mov     x5, x20
+    cmp     x20, #LIBP2P_MAX_MSG_ID
+    b.hi    8f
+    str     x20, [sp, #136]
+    add     x0, sp, #144
+    mov     x9, #0
+1:  cmp     x9, x20
+    b.hs    2f
+    ldrb    w10, [x19, x9]
+    strb    w10, [x0, x9]
+    add     x9, x9, #1
+    b       1b
+2:  add     x1, sp, #136
+    add     x2, sp, #128
+    bl      libp2p_hash
+    ldr     x9, [sp, #128]
+    ldr     x10, [sp, #104]
+    udiv    x11, x9, x10
+    msub    x9, x11, x10, x9
+    str     x9, [sp, #128]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #176
     bl      libp2p_idx_find
+    ldr     x0, [sp, #176]
     cmn     x0, #1
     b.eq    8f
-    madd    x0, x0, x22, x21
+    ldp     x9, x10, [sp, #112]
+    madd    x0, x0, x10, x9
+    add     x0, x27, x0
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_mc_find
 
 /* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */

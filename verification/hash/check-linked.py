@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the FNV theorem and argument staging to all seven real hash calls."""
+"""Bind the FNV theorem and argument staging to all seventeen hash calls."""
 
 import argparse
 import hashlib
@@ -39,7 +39,8 @@ EDGES = {
         ("on_partial_send", 0xd0, "aa0203e0 910203e1 91002022", "aa1b03e0 910203e1 91044022"),
         ("on_partial_score", 0xac, "aa0203e0 9101c3e1 91002022", "aa1b03e0 9101c3e1 91044022"),
         ("topic_get", 0x1f8, "910042c1 910082c0 910183e2", "f94033e0 f9000ec0"),
-        ("idx_find", 0x7c, "aa0203e0 910183e1 9101a3e2", "f94037e0 9ad40809"),
+        ("seen_find", 112, "f100829f 540003a8 f90047f4 910243e0 d2800009 eb14013f 540000a2 38696a6a 3829680a 91000529 17fffffb 910223e1 910203e2", "f94043e9 f94037ea 9aca092b 9b0aa569 f90043e9 aa1b03e0 910183e1 9102c3e2"),
+        ("mc_find", 112, "f100829f 540003a8 f90047f4 910243e0 d2800009 eb14013f 540000a2 38696a6a 3829680a 91000529 17fffffb 910223e1 910203e2", "f94043e9 f94037ea 9aca092b 9b0aa569 f90043e9 aa1b03e0 910183e1 9102c3e2"),
         ("idx_del", 0x44, "91000141 91002140 910183e2", "f94033e0 9ad40809"),
         ("idx_del", 0xa0, "91000141 91002140 910183e2", "f94033e0 9ad40809"),
         ("seen_add", 0x194, "91000301 91002300 9101c3e2", "f9403be0 f9003be0"),
@@ -57,7 +58,8 @@ EDGES = {
         ("on_partial_send", 0xd3, "4889d7 488d742440 488d5608", "4c89ff 488d742440 488d9610010000"),
         ("on_partial_score", 0xa6, "4889d7 488d742430 488d5608", "4c89ff 488d742430 488d9610010000"),
         ("topic_get", 0x216, "498d7510 498d7d20 488d542428", "488b442428 49894518"),
-        ("idx_find", 0x68, "4889d7 488d742420 488d542428", "488b442428 31d2"),
+        ("seen_find", 95, "4883fd20 7769 48896c2448 488d7c2450 31c9 4839e9 730b 8a040b 88040f 48ffc1 ebf0 488d742448 488d542440", "488b442440 31d2 48f7742428 4889542440 4c89ff 488d742420 488d542470"),
+        ("mc_find", 95, "4883fd20 7769 48896c2448 488d7c2450 31c9 4839e9 730b 8a040b 88040f 48ffc1 ebf0 488d742448 488d542440", "488b442440 31d2 48f7742428 4889542440 4c89ff 488d742420 488d542470"),
         ("idx_del", 0x36, "498d30 498d7808 488d542420", "488b442420 31d2"),
         ("idx_del", 0xae, "488d31 488d7908 488d542420", "488b442420 31d2"),
         ("seen_add", 0x1b5, "488d30 488d7808 488d542438", "488b442438 4889442438"),
@@ -75,7 +77,8 @@ EDGES = {
         ("on_partial_send", 0x9c, "8532 090c 00858613", "8566 090c 11058613"),
         ("on_partial_score", 0x7c, "8532 010c 00858613", "8566 010c 11058613"),
         ("topic_get", 0x154, "010a0593 020a0513 1890", "7546 00aa3c23"),
-        ("idx_find", 0x60, "8532 188c 18b0", "7566 03257bb3"),
+        ("seen_find", 88, "02000293 0522ea63 ed4a 1108 4281 0122fc63 00548333 00034303 005503b3 00638023 0285 b7ed 092c 0910", "62ca 7366 0262f2b3 e916 8566 188c 0190"),
+        ("mc_find", 88, "02000293 0522ea63 ed4a 1108 4281 0122fc63 00548333 00034303 005503b3 00638023 0285 b7ed 092c 0910", "62ca 7366 0262f2b3 e916 8566 188c 0190"),
         ("idx_del", 0x3c, "8596 00828513 1890", "7546 03257ab3"),
         ("idx_del", 0x8c, "8596 00828513 1890", "7546 032572b3"),
         ("seen_add", 0x104, "85da 008b0513 0110", "650a e12a"),
@@ -106,8 +109,10 @@ FRAMES = {
             "f104003f 54000348 f90043e1 910243e2 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb aa0203e0 910203e1 91002022"),
         "on_partial_score": ("a9a77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 0x74,
             "f104003f 54000348 f9003be1 910203e2 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb aa0203e0 9101c3e1 91002022"),
-        "idx_find": ("a9b47bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 0x3c,
-            "f100803f 54000848 f90033e1 910283e2 f240081f 54000120 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb"),
+        "seen_find": ("a9b47bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 aa0103f4 aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4", 60,
+            "f100829f 540003a8 f90047f4 910243e0 d2800009 eb14013f 540000a2 38696a6a 3829680a 91000529 17fffffb 910223e1 910203e2"),
+        "mc_find": ("a9b47bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 aa0103f4 aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4", 60,
+            "f100829f 540003a8 f90047f4 910243e0 d2800009 eb14013f 540000a2 38696a6a 3829680a 91000529 17fffffb 910223e1 910203e2"),
         "idx_del": ("a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
         "seen_add": ("a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
         "mc_put": ("a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
@@ -133,8 +138,10 @@ FRAMES = {
             "4881fe00010000 7762 4889742440 488d542450 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4889d7 488d742440 488d5608"),
         "on_partial_score": ("53 55 4154 4155 4156 4157 4881ec58010000", 0x75,
             "4881fe00010000 7762 4889742430 488d542440 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4889d7 488d742430 488d5608"),
-        "idx_find": ("53 55 4154 4155 4156 4157 4881ec88000000", 0x2c,
-            "4883fe20 0f8732010000 4889742420 488d542460 48f7c707000000 7415 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0"),
+        "seen_find": ("53 55 4154 4155 4156 4157 4881ec88000000 4889fb 4889f5 4c89ff 488d742420 488d542428 488d4c2430 4c8d442438", 51,
+            "4883fd20 7769 48896c2448 488d7c2450 31c9 4839e9 730b 8a040b 88040f 48ffc1 ebf0 488d742448 488d542440"),
+        "mc_find": ("53 55 4154 4155 4156 4157 4881ec88000000 4889fb 4889f5 4c89ff 488d742420 488d542428 488d4c2430 4c8d442438", 51,
+            "4883fd20 7769 48896c2448 488d7c2450 31c9 4839e9 730b 8a040b 88040f 48ffc1 ebf0 488d742448 488d542440"),
         "idx_del": ("53 55 4154 4155 4156 4157 4883ec38", None, ""),
         "seen_add": ("53 55 4154 4155 4156 4157 4881ecc8000000", None, ""),
         "mc_put": ("53 55 4154 4155 4156 4157 4881ece8000000", None, ""),
@@ -160,8 +167,10 @@ FRAMES = {
             "10000293 04b2eb63 e92e 1110 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8532 090c 00858613"),
         "on_partial_score": ("7125 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 0x4e,
             "10000293 04b2eb63 e12e 0910 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8532 010c 00858613"),
-        "idx_find": ("7155 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 0x2c,
-            "02000293 0cb2e863 f8ae 1910 00757293 02028063 4281 00b2fc63 00550333 00034303 005603b3 00638023"),
+        "seen_find": ("7155 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 892e 8566 188c 18b0 0114 0138", 46,
+            "02000293 0522ea63 ed4a 1108 4281 0122fc63 00548333 00034303 005503b3 00638023 0285 b7ed 092c 0910"),
+        "mc_find": ("7155 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 892e 8566 188c 18b0 0114 0138", 46,
+            "02000293 0522ea63 ed4a 1108 4281 0122fc63 00548333 00034303 005503b3 00638023 0285 b7ed 092c 0910"),
         "idx_del": ("7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
         "seen_add": ("716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
         "mc_put": ("7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
@@ -256,8 +265,8 @@ def check_callers(runner, target, isa, listing, leaf, size, nm):
                 [row[1] for row in listing[at + 1:at + 1 + len(use)]] != use):
             raise ValueError(f"{runner}: {name}+{offset:#x} argument or result use differs")
         edges.append(dict(caller="libp2p_" + name, offset=offset, setup=setup, result=use))
-    if expected or len(edges) != 16:
-        raise ValueError(f"{runner}: expected sixteen linked hash calls")
+    if expected or len(edges) != 17:
+        raise ValueError(f"{runner}: expected seventeen linked hash calls")
     return edges
 
 

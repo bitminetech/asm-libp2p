@@ -33,11 +33,6 @@ X86 = (
 # the uses of the returned values through the consumer or entry access.
 CALLERS = {
     "x86_64": {
-        "libp2p_mc_find": (72, 32, 43,
-            "53 55 4154 4155 4156 4157 4883ec48",
-            "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
-            "488b7c2420 488b742428 488b542430 488b4c2438 4c01fa 4c01ff 4989d4 4989cd 4989d8 4989e9",
-            "libp2p_idx_find"),
         "libp2p_mc_drop_tail": (72, 32, 85,
             "53 55 4154 4155 4156 4157 4883ec48",
             "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
@@ -55,11 +50,6 @@ CALLERS = {
             None),
     },
     "arm64": {
-        "libp2p_mc_find": (128, 96, 56,
-            "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
-            "a94607e0 a9470fe2 8b020362 8b000360 aa0203f5 aa0303f6 aa1303e4 aa1403e5",
-            "libp2p_idx_find"),
         "libp2p_mc_drop_tail": (128, 96, 84,
             "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
@@ -77,11 +67,6 @@ CALLERS = {
             None),
     },
     "riscv64": {
-        "libp2p_mc_find": (144, 112, 42,
-            "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "8566 188c 18b0 0114 0138",
-            "7546 75e6 660a 66aa 9666 9566 89b2 8a36 8726 87ca",
-            "libp2p_idx_find"),
         "libp2p_mc_drop_tail": (144, 112, 64,
             "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "8566 188c 18b0 0114 0138",
@@ -118,6 +103,9 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
             raise ValueError(f"{runner}: unexpected frame for {caller}")
         resolved = linked_address(runner, target, 4, nm, consumer) if consumer else None
         expected[address + offset] = (caller, frame, slots, offset, setup.split(), result.split(), consumer, resolved)
+    lookup = runpy.run_path(str(ROOT / "verification/idx-find/check-linked.py"))["lookup_calls"]
+    metadata, _, _ = lookup(runner, target, isa, nm, listing, positions, "libp2p_mc_find")
+    found = linked_address(runner, target, 1, nm, metadata["caller"]) + metadata["offset"]
     calls = []
     for i, (address, _, operation) in enumerate(listing):
         branch = BRANCH.match(operation)
@@ -125,6 +113,12 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
             continue
         destination = int(branch[2], 16)
         if not leaf <= destination < leaf + size:
+            continue
+        if address == found:
+            if metadata["target"] != LEAF or destination != leaf or branch[1] not in CALLS:
+                raise ValueError(f"{runner}: invalid lookup metadata edge")
+            calls.append(dict(metadata, consumer="libp2p_idx_find"))
+            found = None
             continue
         site = expected.pop(address, None)
         if site is None or destination != leaf or branch[1] not in CALLS:
@@ -140,7 +134,7 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
                 raise ValueError(f"{runner}: {caller} does not forward the metadata to {consumer}")
         calls.append({"caller": caller, "offset": offset, "frame": frame, "slots": slots,
                       "setup": before, "result": after, "consumer": consumer})
-    if expected:
+    if expected or found is not None:
         raise ValueError(f"{runner}: missing metadata call edges {sorted(expected)}")
     return calls
 

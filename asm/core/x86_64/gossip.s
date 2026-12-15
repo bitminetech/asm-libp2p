@@ -331,57 +331,48 @@ END_FUNCTION libp2p_gs_ready
 
 /* ---------------------------------------------------------------- Hash indexes of message IDs */
 
-/*
- * libp2p_idx_find(index, slots, entries, stride, id, n) -> the entry index of
- * the message ID, or NONE. The index is open addressing with linear
- * probing; a slot holds an entry index + 1, or 0. Entries hold the ID
- * length at 0 and the ID at 8.
- * rbx index, rbp slots, r12 entries, r13 stride, X23 id, X24 n, X25 slot,
- * X26 entry.
- */
+/* libp2p_idx_find(state, request, result) -> status.
+ * Probe from the FNV home until an ID matches or a slot is vacant.
+ * The caller stages a bounded ID and the four cache geometry words. */
 LOCAL_FUNCTION libp2p_idx_find
-    ENTER   96
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, X23(%rsp)
-    mov     %r9, X24(%rsp)
-    mov     %r8, %rdi
-    mov     %r9, %rsi
-    cmp     $LIBP2P_MAX_MSG_ID, %rsi
-    ja      8f
-    HASH_PACKED 32
-    xor     %edx, %edx
-    div     %rbp
-    mov     %rdx, X25(%rsp)
-1:  mov     X25(%rsp), %rax
-    movl    (%rbx,%rax,4), %ecx
-    test    %ecx, %ecx
+    UNWIND_END_PROLOGUE
+    mov     32(%rsi), %r9
+1:  mov     (%rsi), %r8
+    add     %rdi, %r8
+    mov     (%r8,%r9,4), %r10d
+    test    %r10, %r10
     jz      8f
-    dec     %rcx
-    mov     %rcx, X26(%rsp)
-    imul    %r13, %rcx
-    add     %r12, %rcx
-    mov     (%rcx), %rsi
-    lea     8(%rcx), %rdi
-    mov     X23(%rsp), %rdx
-    mov     X24(%rsp), %rcx
-    COMPARE_BYTES 32, 32, 32, 1, 0
-    test    %rax, %rax
-    jnz     7f
-    mov     X25(%rsp), %rax
-    inc     %rax
-    cmp     %rbp, %rax
-    jb      2f
+    dec     %r10
+    mov     24(%rsi), %r8
+    imul    %r10, %r8
+    add     16(%rsi), %r8
+    add     %rdi, %r8
+    mov     (%r8), %rax
+    cmp     40(%rsi), %rax
+    jne     4f
+    xor     %ecx, %ecx
+2:  cmp     40(%rsi), %rcx
+    je      9f
+    movzbl  48(%rsi,%rcx), %eax
+    movzbl  8(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     4f
+    inc     %rcx
+    jmp     2b
+4:  inc     %r9
     xor     %eax, %eax
-2:  mov     %rax, X25(%rsp)
+    cmp     8(%rsi), %r9
+    cmove   %rax, %r9
     jmp     1b
-7:  mov     X26(%rsp), %rax
-    jmp     9f
-8:  mov     $NONE, %rax
-9:  LEAVE   96
+8:  mov     $NONE, %r10
+9:  mov     %r10, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_idx_find
+
+/* Preserve checked displacements across the cache helpers. */
+.p2align 4
+.space 160
 
 /* libp2p_idx_add(index, request) -> status. The three u64 request words
  * are the slot count, full ID hash and zero-based entry number. */
@@ -510,7 +501,7 @@ END_FUNCTION libp2p_seen_args
 
 /* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
 LOCAL_FUNCTION libp2p_seen_find
-    ENTER   32
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %r15, %rdi
@@ -519,23 +510,37 @@ LOCAL_FUNCTION libp2p_seen_find
     lea     48(%rsp), %rcx
     lea     56(%rsp), %r8
     call    libp2p_seen_args
-    mov     32(%rsp), %rdi
-    mov     40(%rsp), %rsi
-    mov     48(%rsp), %rdx
-    mov     56(%rsp), %rcx
-    add     %r15, %rdi
-    add     %r15, %rdx
-    mov     %rbx, %r8
-    mov     %rbp, %r9
-    mov     %rdx, %r12
+    cmp     $LIBP2P_MAX_MSG_ID, %rbp
+    ja      8f
+    mov     %rbp, 72(%rsp)
+    lea     80(%rsp), %rdi
+    xor     %ecx, %ecx
+1:  cmp     %rbp, %rcx
+    jae     2f
+    mov     (%rbx,%rcx), %al
+    mov     %al, (%rdi,%rcx)
+    inc     %rcx
+    jmp     1b
+2:  lea     72(%rsp), %rsi
+    lea     64(%rsp), %rdx
+    call    libp2p_hash
+    mov     64(%rsp), %rax
+    xor     %edx, %edx
+    divq    40(%rsp)
+    mov     %rdx, 64(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     112(%rsp), %rdx
     call    libp2p_idx_find
+    mov     112(%rsp), %rax
     cmp     $NONE, %rax
     je      8f
-    imul    $SN_SIZE, %rax, %rax
-    add     %r12, %rax
+    imul    56(%rsp), %rax
+    add     48(%rsp), %rax
+    add     %r15, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_seen_find
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. rbx used, rbp tail. */
@@ -707,7 +712,7 @@ END_FUNCTION libp2p_mc_args
 
 /* libp2p_mc_find(id, n) -> the message cache entry of the message ID, or 0. rbx id, rbp n, r12 entries, r13 stride. */
 LOCAL_FUNCTION libp2p_mc_find
-    ENTER   32
+    ENTER   96
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %r15, %rdi
@@ -716,24 +721,37 @@ LOCAL_FUNCTION libp2p_mc_find
     lea     48(%rsp), %rcx
     lea     56(%rsp), %r8
     call    libp2p_mc_args
-    mov     32(%rsp), %rdi
-    mov     40(%rsp), %rsi
-    mov     48(%rsp), %rdx
-    mov     56(%rsp), %rcx
-    add     %r15, %rdx
-    add     %r15, %rdi
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %rbx, %r8
-    mov     %rbp, %r9
+    cmp     $LIBP2P_MAX_MSG_ID, %rbp
+    ja      8f
+    mov     %rbp, 72(%rsp)
+    lea     80(%rsp), %rdi
+    xor     %ecx, %ecx
+1:  cmp     %rbp, %rcx
+    jae     2f
+    mov     (%rbx,%rcx), %al
+    mov     %al, (%rdi,%rcx)
+    inc     %rcx
+    jmp     1b
+2:  lea     72(%rsp), %rsi
+    lea     64(%rsp), %rdx
+    call    libp2p_hash
+    mov     64(%rsp), %rax
+    xor     %edx, %edx
+    divq    40(%rsp)
+    mov     %rdx, 64(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     112(%rsp), %rdx
     call    libp2p_idx_find
+    mov     112(%rsp), %rax
     cmp     $NONE, %rax
     je      8f
-    imul    %r13, %rax
-    add     %r12, %rax
+    imul    56(%rsp), %rax
+    add     48(%rsp), %rax
+    add     %r15, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   32
+9:  LEAVE   96
 END_FUNCTION libp2p_mc_find
 
 /* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
