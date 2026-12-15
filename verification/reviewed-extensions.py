@@ -609,6 +609,12 @@ REGISTRATIONS = (
          "verification/on-stream-close/vectors.sh", "verification/on-stream-close/vectors.c"), (),
     ),
     (
+        "StreamFindProto", "863a3dcc46ab0b79984a3d7d6d631b1cadfc5464", "03f8488057259b61afa44491d3b1ee96718a62fa", None,
+        ("verification/stream-find-proto/ExportImage.lean", "verification/stream-find-proto/ReferenceVectors.lean",
+         "verification/stream-find-proto/check.py", "verification/stream-find-proto/check-linked.py",
+         "verification/stream-find-proto/vectors.sh", "verification/stream-find-proto/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -911,6 +917,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "OnSent": "verification/on-sent/check-linked.py",
         "OnDatagram": "verification/on-datagram/check-linked.py",
     }
+    has_stream_find_proto = (repo / "lean/Reference/StreamFindProto.lean").is_file()
+    stream_find_proto_tools = "03f8488057259b61afa44491d3b1ee96718a62fa"
+    stream_find_proto_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -953,7 +965,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_stream_close and leaf in on_stream_close_changes:
+        if has_stream_find_proto and leaf in stream_find_proto_changes:
+            relocated = stream_find_proto_changes[leaf]
+            unchanged(repo, stream_find_proto_tools, revision, [relocated])
+        elif has_on_stream_close and leaf in on_stream_close_changes:
             relocated = on_stream_close_changes[leaf]
             unchanged(repo, on_stream_close_tools, revision, [relocated])
         elif has_conn_pending and leaf in conn_pending_changes:
@@ -1651,7 +1666,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_stream_close:
+            if has_stream_find_proto:
+                guard_pin = stream_find_proto_tools
+            elif has_on_stream_close:
                 guard_pin = on_stream_close_tools
             elif has_conn_pending:
                 guard_pin = conn_pending_tools
