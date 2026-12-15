@@ -573,33 +573,44 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
 9:  LEAVE   48
 END_FUNCTION libp2p_stream_is_proposal
 
-/* libp2p_stream_find_proto(stream) -> the index of the application protocol the message names, or NONE. */
+/* libp2p_stream_find_proto(state, message, result) -> status.
+ * Search configured IDs in order. Skip the length prefix and final newline. */
 LOCAL_FUNCTION libp2p_stream_find_proto
-    ENTER   64
-    ld      t0, S_MS_NEED(a0)
-    ld      t1, S_MS_LEN(a0)
-    sub     s2, t1, t0
-    addi    s2, s2, -1                      # without the newline
-    sd      t0, 120(sp)
-    addi    s1, a0, S_MS_BUF
-    TABLE   s3, ST_PROTO_OFF
-    ld      s4, ST_PROTO_COUNT(s9)
-    li      s5, 0
-1:  bgeu    s5, s4, 8f
-    mv      a0, s1
-    mv      a1, s2
-    addi    a2, s3, LIBP2P_PROTO_BYTES
-    ld      a3, LIBP2P_PROTO_LEN(s3)
-    COMPARE_BYTES 112, 136, 128, 0, 1
-    bnez    a0, 2f
-    addi    s3, s3, LIBP2P_PROTO_SIZE
-    addi    s5, s5, 1
+    UNWIND_END_PROLOGUE
+    ld      a3, ST_PROTO_OFF(a0)
+    add     a3, a0, a3
+    ld      a4, ST_PROTO_COUNT(a0)
+    ld      a5, 0(a1)
+    ld      a6, 8(a1)
+    sub     a5, a5, a6
+    addi    a5, a5, -1
+    add     a6, a1, a6
+    addi    a6, a6, 16
+    li      a7, 0
+1:  beq     a7, a4, 8f
+    ld      t0, LIBP2P_PROTO_LEN(a3)
+    bne     t0, a5, 3f
+    li      t1, 0
+2:  beq     t1, a5, 9f
+    add     t2, a6, t1
+    add     t3, a3, t1
+    lbu     t2, 0(t2)
+    lbu     t3, LIBP2P_PROTO_BYTES(t3)
+    bne     t2, t3, 3f
+    addi    t1, t1, 1
+    j       2b
+3:  addi    a3, a3, LIBP2P_PROTO_SIZE
+    addi    a7, a7, 1
     j       1b
-2:  mv      a0, s5
-    j       9f
-8:  li      a0, NONE
-9:  LEAVE   64
+8:  li      a7, NONE
+9:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_stream_find_proto
+
+/* Retain downstream placement for the reviewed stream call sites. */
+.p2align 4
+.space 64
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -880,16 +891,18 @@ LOCAL_FUNCTION libp2p_stream_ms
     mv      a0, s1
     call    libp2p_identify
     j       99f
-51: mv      a0, s1
+51: mv      a0, s9
+    addi    a1, s1, S_MS_LEN
+    addi    a2, sp, 112
     call    libp2p_stream_find_proto
+    ld      s3, 112(sp)
     li      t0, NONE
-    beq     a0, t0, 60f
-    mv      s3, a0
-    ld      t0, S_MS_NEED(s1)               # echo the message
-    addi    t1, t0, S_MS_BUF
-    add     a1, s1, t1
-    ld      t1, S_MS_LEN(s1)
-    sub     a2, t1, t0
+    beq     s3, t0, 60f
+    ld      a1, S_MS_NEED(s1)               # echo the message
+    ld      a3, S_MS_LEN(s1)
+    sub     a2, a3, a1
+    addi    a1, a1, S_MS_BUF
+    add     a1, a1, s1
     mv      a0, s1
     call    libp2p_stream_ms_out
     sd      zero, S_MS_LEN(s1)
