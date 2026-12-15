@@ -880,6 +880,12 @@ REGISTRATIONS = (
          "verification/heap-alloc/vectors.sh", "verification/heap-alloc/vectors.c"), (),
     ),
     (
+        "GSAlloc", "3a67259c6db7808a4d760d799709951ea77f0276", "c261901b7e11c05ba91b17d16f27c945754f7405", None,
+        ("verification/gs-alloc/ExportImage.lean", "verification/gs-alloc/ReferenceVectors.lean",
+         "verification/gs-alloc/check.py", "verification/gs-alloc/check-linked.py",
+         "verification/gs-alloc/vectors.sh", "verification/gs-alloc/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1584,6 +1590,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "ScoreInvalid": "verification/score-invalid/check-linked.py",
     }
+    has_gs_alloc = (repo / "lean/Reference/GSAlloc.lean").is_file()
+    gs_alloc_tools = "c261901b7e11c05ba91b17d16f27c945754f7405"
+    gs_alloc_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamAppend": "verification/stream-append/check-linked.py",
+        "HeapAlloc": "verification/heap-alloc/check-linked.py",
+        "PBBytes": "verification/pb-bytes/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1626,7 +1641,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_heap_alloc and leaf in heap_alloc_changes:
+        if has_gs_alloc and leaf in gs_alloc_changes:
+            relocated = gs_alloc_changes[leaf]
+            unchanged(repo, gs_alloc_tools, revision, [relocated])
+        elif has_heap_alloc and leaf in heap_alloc_changes:
             relocated = heap_alloc_changes[leaf]
             unchanged(repo, heap_alloc_tools, revision, [relocated])
         elif has_pb_bytes and leaf in pb_bytes_changes:
@@ -2537,7 +2555,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_heap_alloc:
+            if has_gs_alloc:
+                guard_pin = gs_alloc_tools
+            elif has_heap_alloc:
                 guard_pin = heap_alloc_tools
             elif has_pb_bytes:
                 guard_pin = pb_bytes_tools
