@@ -765,3 +765,7 @@ EMIT_CTL_IWANT
 .purgem EMIT_CTL_IWANT
 EMIT_ON_MESSAGE_ID
 .purgem EMIT_ON_MESSAGE_ID
+
+/* Preserve the relative calls in the QUIC event handlers. */
+EMIT_Q_CLOSED
+.purgem EMIT_Q_CLOSED

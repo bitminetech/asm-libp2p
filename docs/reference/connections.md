@@ -384,33 +384,59 @@ Frees a connection slot and its receive buffer.
 ### Signature
 
 ```
-libp2p_conn_free(conn)
+libp2p_conn_free(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `state` | state | [Node state](node.md#type-state) including connection slots and heap |
+| `request` | input | One little-endian u64 offset from the state base to a [Connection](#type-connection) record |
+
+### Returns
+
+- Returns zero on completion.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers with independently established extents and exclusive access to state. Provide a valid stack apart from the arguments and code.
+- Select a complete, live, eight-byte-aligned 1680-byte connection record before the heap and beyond the fixed allocator fields. Finish all outstanding accesses. The receive offset must be zero or identify a private allocation meeting [heap release](node.md#function-libp2p_heap_free) requirements.
+- Maintain a positive live count bounded by the configured connection capacity. The [configuration](node.md#type-config) requires at least as many peer slots as connection slots and limits peers to 65535.
 
 ### Function does
 
-- Gives the receive buffer back to the heap and marks the slot free.
+- Clears the receive offset and the four-byte phase, decrements the live count once and releases the previous receive allocation. A zero offset skips heap edits.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the generation or other fields of the connection, writes the request, retains a request pointer or makes an OS call.
+
+### Effects
+
+- Invalidates the connection handle. The allocator may reuse the released storage. The caller remains responsible for transport teardown and protection of stale contents.
 
 ### Limits
 
-- Stack of its own: 32 bytes on x86-64 (return address included), 32 bytes on ARM64, 112 bytes on RISC-V.
+- Including the callee, at most 937 modeled instructions on ARM64, 944 on x86-64 and 946 on RISC-V. The corresponding stack bounds are 32, 24 and 16 bytes including both x86-64 return addresses.
+- Buffer and stack addresses, record offset and allocation metadata are public. The [model](../models/conn-free.md) describes the timing and memory assumptions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_conn_free`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`.
+- Pass pointers to `state` and `request` in that order and return a u64 status under the section 6 core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ConnFree.lean) implements the [pinned release requirement](https://github.com/bitminetech/asm-libp2p/blob/978f9e56e94abeee06ee4ecfd18b64f181669b62/docs/reference/connections.md#function-libp2p_conn_free) with [heap release](../../lean/Reference/HeapFree.lean).
+
+### Proofs
+
+- [Libp2p.ConnFree.X86_64.equal](../../lean/Requirements/ConnFreeX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ConnFree.ARM64.equal](../../lean/Requirements/ConnFreeARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.ConnFree.RISCV64.equal](../../lean/Requirements/ConnFreeRISCV64Equal.lean) covers Linux.
+- The [linked checker](../../verification/conn-free/check-linked.py) checks both functions and all six production call sites.
 
 ## Function `libp2p_conn_out`
 

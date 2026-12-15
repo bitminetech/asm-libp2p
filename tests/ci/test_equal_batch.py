@@ -137,7 +137,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 123)
+        self.assertEqual(len(names), 124)
+        self.assertEqual(CHECKS["conn-free"].theorems("linux-arm64"),
+                         ["Libp2p.ConnFree.ARM64.equal"])
         self.assertEqual(CHECKS["pend-free"].theorems("linux-arm64"),
                          ["Libp2p.PendFree.ARM64.equal"])
         self.assertEqual(CHECKS["heap-free"].theorems("linux-arm64"),

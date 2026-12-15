@@ -291,25 +291,25 @@ END_FUNCTION libp2p_conn_handle
     str     x3, [\output, #\field]
 .endm
 
-/* libp2p_conn_free(conn): the slot becomes free. */
+/* libp2p_conn_free(state, request) -> status. Clear a live slot by state offset,
+ * update the live count and release the old receive allocation. */
 LOCAL_FUNCTION libp2p_conn_free
     stp     x29, x30, [sp, #-32]!
     UNWIND_SAVE_FPLR_X 32
     mov     x29, sp
     UNWIND_SET_FP
     UNWIND_END_PROLOGUE
-    str     x0, [sp, #16]
-    ldr     x9, [x0, #C_RX]
-    str     x9, [sp, #24]
-    mov     x0, x27
-    add     x1, sp, #24
+    ldr     x9, [x1]
+    add     x9, x0, x9
+    ldr     x10, [x9, #C_RX]
+    str     xzr, [x9, #C_RX]
+    str     wzr, [x9, #C_PHASE]
+    ldr     x11, [x0, #ST_CONN_LIVE]
+    sub     x11, x11, #1
+    str     x11, [x0, #ST_CONN_LIVE]
+    str     x10, [sp, #16]
+    add     x1, sp, #16
     bl      libp2p_heap_free
-    ldr     x1, [sp, #16]
-    str     xzr, [x1, #C_RX]
-    str     wzr, [x1, #C_PHASE]
-    ldr     x9, [x27, #ST_CONN_LIVE]
-    sub     x9, x9, #1
-    str     x9, [x27, #ST_CONN_LIVE]
     UNWIND_BEGIN_EPILOGUE
     ldp     x29, x30, [sp], #32
     UNWIND_RESTORE_FPLR_X 32
@@ -530,13 +530,16 @@ LOCAL_FUNCTION libp2p_on_accepted
     str     x9, [x21, #LIBP2P_ACT_TOKEN]
     CONN_HANDLE x20, x21, LIBP2P_ACT_ADOPT_CONN, 96
     b       9f
-8:  mov     x0, x20                         /* no room: give the slot back */
+8:  sub     x10, x20, x27
+    str     x10, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_conn_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 96
+.space 64
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -592,7 +595,10 @@ LOCAL_FUNCTION libp2p_on_dial
     mov     x2, #LIBP2P_ADDR_SIZE
     COPY_DIRECT 96, x21, x20, LIBP2P_ACT_DIAL_SIZE, C_SIZE
     b       9f
-8:  mov     x0, x20
+8:  sub     x10, x20, x27
+    str     x10, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_conn_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
@@ -644,7 +650,10 @@ LOCAL_FUNCTION libp2p_on_dial_failed
     mov     x0, x19
     mov     x1, #LIBP2P_REASON_CONNECT
     bl      libp2p_conn_teardown
-1:  mov     x0, x19
+1:  sub     x10, x19, x27
+    str     x10, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
@@ -665,7 +674,10 @@ LOCAL_FUNCTION libp2p_on_closed
     mov     x0, x19
     mov     x1, #LIBP2P_REASON_CLOSED
     bl      libp2p_conn_teardown
-1:  mov     x0, x19
+1:  sub     x10, x19, x27
+    str     x10, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_closed

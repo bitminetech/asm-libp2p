@@ -676,12 +676,16 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     ldr     x1, [sp, #104]
     mov     x0, x20
     bl      libp2p_conn_teardown
-    mov     x0, x20
+    sub     x10, x20, x27
+    str     x10, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
 
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
+.macro EMIT_Q_CLOSED
 LOCAL_FUNCTION libp2p_q_closed
     ENTER   16
     ldr     x9, [x0, #QUIC_ACT_CONN]
@@ -699,10 +703,16 @@ LOCAL_FUNCTION libp2p_q_closed
     b.eq    1f
     mov     x1, #LIBP2P_REASON_CLOSED
     bl      libp2p_conn_teardown
-1:  mov     x0, x19
+1:  sub     x10, x19, x27
+    str     x10, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_closed
+.endm
+.p2align 4
+.space 112
 
 /*
  * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the

@@ -122,3 +122,4 @@ peer-evict PeerEvict verification/peer-evict/check-linked.py vectors-runner veri
 conn-out ConnOut verification/conn-out/check-linked.py vectors-runner verification/conn-out/vectors.sh verification/conn-out/vectors.c
 heap-free HeapFree verification/heap-free/check-linked.py vectors-runner verification/heap-free/vectors.sh verification/heap-free/vectors.c
 pend-free PendFree verification/pend-free/check-linked.py vectors-runner verification/pend-free/vectors.sh verification/pend-free/vectors.c
+conn-free ConnFree verification/conn-free/check-linked.py vectors-runner verification/conn-free/vectors.sh verification/conn-free/vectors.c

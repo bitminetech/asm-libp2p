@@ -297,22 +297,38 @@ END_FUNCTION libp2p_conn_handle
     sd      t0, \field(\output)
 .endm
 
-/* libp2p_conn_free(conn): the slot becomes free. */
+/* libp2p_conn_free(state, request) -> status. Clear a live slot by state offset,
+ * update the live count and release the old receive allocation. */
 LOCAL_FUNCTION libp2p_conn_free
-    ENTER   0
-    mv      s1, a0
-    ld      a0, C_RX(s1)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    add     t0, a0, t0
+    ld      t1, C_RX(t0)
+    sd      zero, C_RX(t0)
+    sw      zero, C_PHASE(t0)
+    ld      t2, ST_CONN_LIVE(a0)
+    addi    t2, t2, -1
+    sd      t2, ST_CONN_LIVE(a0)
+    sd      t1, 8(sp)
+    addi    a1, sp, 8
     call    libp2p_heap_free
-    sd      zero, C_RX(s1)
-    sw      zero, C_PHASE(s1)
-    ld      t0, ST_CONN_LIVE(s9)
-    addi    t0, t0, -1
-    sd      t0, ST_CONN_LIVE(s9)
-    LEAVE   0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_conn_free
+.p2align 4
+.space 32
 
 /* libp2p_conn_out(conn, source, slice) -> status.
  * Stage the complete frame on the stack. Reserve before changing any payload
@@ -533,13 +549,16 @@ LOCAL_FUNCTION libp2p_on_accepted
     sd      t0, LIBP2P_ACT_TOKEN(s3)
     CONN_HANDLE s2, s3, LIBP2P_ACT_ADOPT_CONN, 112
     j       9f
-8:  mv      a0, s2                          # no room: give the slot back
+8:  sub     t1, s2, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_conn_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 32
+.space 16
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -595,7 +614,10 @@ LOCAL_FUNCTION libp2p_on_dial
     li      a2, LIBP2P_ADDR_SIZE
     COPY_DIRECT FL, s3, s2, LIBP2P_ACT_DIAL_SIZE, C_SIZE
     j       9f
-8:  mv      a0, s2
+8:  sub     t1, s2, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_conn_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_dial
@@ -647,7 +669,10 @@ LOCAL_FUNCTION libp2p_on_dial_failed
     mv      a0, s1
     li      a1, LIBP2P_REASON_CONNECT
     call    libp2p_conn_teardown
-1:  mv      a0, s1
+1:  sub     t1, s1, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
@@ -668,7 +693,10 @@ LOCAL_FUNCTION libp2p_on_closed
     mv      a0, s1
     li      a1, LIBP2P_REASON_CLOSED
     call    libp2p_conn_teardown
-1:  mv      a0, s1
+1:  sub     t1, s1, s9
+    sd      t1, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_closed
