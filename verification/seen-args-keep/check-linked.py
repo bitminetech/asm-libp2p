@@ -26,11 +26,11 @@ CALLER = "libp2p_seen_add"
 # The caller loads the hash result before the spill and argument setup. It then
 # reconstitutes the index pointer and packs the index insertion request.
 CALLS = {
-    "arm64": (0x1a8, 256, 96, "f9403be0 f9003be0 91158360 910183e1",
+    "arm64": (0x1f4, 256, 96, "f9403be0 f9003be0 91158360 910183e1",
               "f94033e0 8b000360 f9003ff7 9101a3e1"),
-    "x86_64": (0x1d0, 200, 40, "488b442438 4889442438 498dbf60050000 488d742428",
+    "x86_64": (0x22c, 200, 40, "488b442438 4889442438 498dbf60050000 488d742428",
                "488b7c2428 4c01ff 488b1424 4889542440 488d742430"),
-    "riscv64": (0x112, 272, 112, "650a e12a 560c8513 188c",
+    "riscv64": (0x14a, 272, 112, "650a e12a 560c8513 188c",
                 "7546 9566 e556 18ac"),
 }
 X86 = (

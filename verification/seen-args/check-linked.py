@@ -32,30 +32,36 @@ DROP = "libp2p_seen_drop_tail"
 
 # Tail deletion rebases the two offsets. Lookup consumes them from its request.
 FRAMES = {
-    "x86_64": {
-        "prologue": "53 55 4154 4155 4156 4157 4883ec48",
-        "frame": 72,
-        "slots": (32, 40, 48, 56),
-        "setup": "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
-        "loads": "488b7c2420 488d742428 488b542430 48896c2430 4c01ff",
-        "sites": {DROP: (77, "4c01fa", "libp2p_idx_del")},
-    },
-    "arm64": {
-        "prologue": "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-        "frame": 128,
-        "slots": (96, 104, 112, 120),
-        "setup": "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
-        "loads": "f94033e0 f9403be2 8b000360 8b020362 f9003bf4",
-        "sites": {DROP: (80, "9101a3e1", "libp2p_idx_del")},
-    },
-    "riscv64": {
-        "prologue": "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-        "frame": 144,
-        "slots": (112, 120, 128, 136),
-        "setup": "8566 188c 18b0 0114 0138",
-        "loads": "7546 18ac 660a e14a 9566",
-        "sites": {DROP: (62, "9666", "libp2p_idx_del")},
-    },
+    "arm64": (
+        ("libp2p_seen_add", 256, 96, 80,
+         "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+         "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
+         "f942ff69 f943036a f942b36b eb0a0129 8b0b012a 9a8a2129 f94033e0 f9403be2 8b000360 8b020362 f9003be9 9101a3e1 91180363"),
+        ("libp2p_seen_expire", 128, 96, 100,
+         "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+         "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
+         "f942ff69 f943036a f942b36b eb0a0129 8b0b012a 9a8a2129 f94033e0 f9403be2 8b000360 8b020362 f9003be9 9101a3e1 91180363"),
+    ),
+    "x86_64": (
+        ("libp2p_seen_add", 200, 32, 68,
+         "53 55 4154 4155 4156 4157 4881ecc8000000",
+         "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
+         "498b87f8050000 492b8700060000 4889c1 48c1f93f 49238f60050000 4801c8 488b7c2420 488d742428 488b542430 4889442430 4c01ff 4c01fa 498d8f00060000"),
+        ("libp2p_seen_expire", 72, 32, 91,
+         "53 55 4154 4155 4156 4157 4883ec48",
+         "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
+         "498b87f8050000 492b8700060000 4889c1 48c1f93f 49238f60050000 4801c8 488b7c2420 488d742428 488b542430 4889442430 4c01ff 4c01fa 498d8f00060000"),
+    ),
+    "riscv64": (
+        ("libp2p_seen_add", 272, 112, 58,
+         "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+         "8566 188c 18b0 0114 0138",
+         "5f8cb283 600cb303 560cb383 406282b3 43f2d313 00737333 929a 7546 18ac 660a e116 9566 9666 600c8693"),
+        ("libp2p_seen_expire", 144, 112, 72,
+         "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+         "8566 188c 18b0 0114 0138",
+         "5f8cb283 600cb303 560cb383 406282b3 43f2d313 00737333 929a 7546 18ac 660a e116 9566 9666 600c8693"),
+    ),
 }
 
 
@@ -66,20 +72,17 @@ def call_target(operation):
 
 def check_callers(runner, target, isa, leaf, nm, listing):
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
-    layout = FRAMES[isa]
-    frame, slots = layout["frame"], layout["slots"]
-    if not all(slot % 8 == 0 and 0 <= slot <= frame - 8 for slot in slots) or len(set(slots)) != 4:
-        raise ValueError("invalid metadata stack slots")
     expected = {}
-    for caller, (offset, extra, following) in layout["sites"].items():
-        base = linked_address(runner, target, offset + 4, nm, caller)
+    for caller, frame, slot, offset, prologue, setup, result in FRAMES[isa]:
+        slots = tuple(range(slot, slot+32, 8))
+        if slot % 8 or slot < 0 or slot+32 > frame:
+            raise ValueError("invalid metadata stack slots")
+        base = linked_address(runner, target, offset+4, nm, caller)
         start = positions[base]
-        prologue = layout["prologue"].split()
-        if [row[1] for row in listing[start:start + len(prologue)]] != prologue:
+        if [row[1] for row in listing[start:start + len(prologue.split())]] != prologue.split():
             raise ValueError(f"{runner}: unexpected frame for {caller}")
-        address = linked_address(runner, target, 4, nm, following)
-        expected[base + offset] = (caller, offset, (layout["loads"] + " " + extra).split(), following, address)
-    setup = layout["setup"].split()
+        address = linked_address(runner, target, 4, nm, DROP)
+        expected[base+offset] = (caller, offset, result.split(), DROP, address, setup.split(), frame, slots)
     verifier = runpy.run_path(str(ROOT / "verification/seen-find/check-linked.py"))
     found = {}
     for symbol in verifier["PATHS"][isa]:
@@ -98,7 +101,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         site = expected.pop(address, None)
         if site is None:
             raise ValueError(f"{runner}: unexpected metadata call at {address:#x}")
-        caller, offset, result, consumer, resolved = site
+        caller, offset, result, consumer, resolved, setup, frame, slots = site
         before = [row[1] for row in listing[i - len(setup):i]]
         after = [row[1] for row in listing[i + 1:i + 1 + len(result)]]
         if before != setup or after != result:

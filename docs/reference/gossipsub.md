@@ -840,31 +840,62 @@ The request words give the index offset, slot count, entry table offset, entry s
 
 ## Function `libp2p_seen_drop_tail`
 
-Drops the oldest seen entry from the ring and the index.
+Removes the oldest occupied row from the seen ring and its index.
 
 ### Signature
 
 ```
-libp2p_seen_drop_tail()
+libp2p_seen_drop_tail(index, request, entries, used) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `index` | state | Two little-endian u32 cells per ring slot |
+| `request` | input | Three little-endian u64 words for cell count, victim number and stride |
+| `entries` | input | Array of [seen entries](#type-seenentry) |
+| `used` | state | One little-endian u64 occupancy count |
+
+### Returns
+
+Returns zero, including for an empty ring.
+
+### Caller must
+
+- Supply separate aligned, nonwrapping buffers. Give the helper exclusive read and write access to the index and count and stable read access to the inputs. Keep writable memory separate from code and return storage.
+- Use a public capacity in 1 through 16,777,216. The next insertion position `head` is below capacity. The count is at most capacity. The request holds twice the capacity as the cell count and 96 as the stride.
+- For a nonempty ring, supply the live victim number `(head + capacity - used) % capacity` and meet the [index deletion requirements](#function-libp2p_idx_del). The victim is present. The layout, occupancy, victim number, probed records and IDs are public.
 
 ### Function does
 
-- Does nothing when the ring is empty.
+- Read the count. Return immediately when it is zero.
+- Otherwise decrement the count and perform [index deletion](#function-libp2p_idx_del) on the oldest row. The next insertion position stays fixed.
 
 ### Function never
 
-- Makes an OS call.
+- Changes a row, the request or the head, releases storage, makes a call or accesses the OS.
+
+### Effects
+
+- Writes only the count and the index cells selected by backward shifting. The old row remains in storage outside the live ring.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Executes at most `5 + 1000 * slots` modeled instructions, with `slots` equal to the cell count.
+- Uses eight bytes of stack including the return address on x86-64 and none on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_seen_drop_tail`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
+- The local L0 symbol `libp2p_seen_drop_tail` takes four pointers in the order shown under the core ABI.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/SeenDropTail.lean) combines the [ring rule](../../lean/Reference/SeenTail.lean) with [index deletion](../../lean/Reference/IdxDel.lean).
+
+### Proofs
+
+The `equal` claim covers the count update, inlined deletion, status, memory, ABI, termination, concurrency, public trace, timing and effects under the [model assumptions](../models/seen-drop-tail.md). The expected statements apply to [ARM64](../../lean/Requirements/SeenDropTailARM64Equal.lean) and [x86-64](../../lean/Requirements/SeenDropTailX86_64Equal.lean) on Linux, macOS and Windows and to [RISC-V](../../lean/Requirements/SeenDropTailRISCV64Equal.lean) on Linux.
 
 ## Function `libp2p_seen_tail`
 
@@ -1007,7 +1038,7 @@ libp2p_seen_expire()
 
 ### Function does
 
-- Borrows one private aligned output word for the tail offset and reconstructs the entry address only when the offset is nonzero.
+- Reuses a private 32-byte metadata area for the tail offset and the eviction request and reconstructs the entry address only when the offset is nonzero.
 - Drops entries from the tail while their first-seen time + `seen_ttl_ms` is not after now.
 
 ### Function never
@@ -1016,7 +1047,7 @@ libp2p_seen_expire()
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -1501,6 +1532,7 @@ libp2p_pend_status(actions, request) -> status
 
 ### Test vectors
 
+- The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - The [Lean](../../verification/pend-status/ReferenceVectors.lean) and [assembly](../../verification/pend-status/vectors.c) vectors exercise 1,320 combinations of handles, outcomes, offsets, counts and capacities, including exact fits and one-byte shortages.
 
@@ -1698,6 +1730,7 @@ libp2p_promise_drop_peer(state, peer) -> status
 
 ### Test vectors
 
+- The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - [Lean reference vectors](../../verification/promise-drop-peer/ReferenceVectors.lean) exercise three peer values with no matches, all matches, scattered matches and either endpoint alone.
 - [Assembly vectors](../../verification/promise-drop-peer/vectors.c) also check the status, untouched table bytes, input and surrounding guards at five table offsets.
@@ -2469,6 +2502,7 @@ and the [GossipSub specification](https://github.com/libp2p/specs/tree/c750236de
 
 ### Test vectors
 
+- The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - [Lean reference vectors](../../verification/gossip-in-ready/ReferenceVectors.lean) cover 7,560 combinations of stream index, peer index, table placement, flags and prior contents.
 - [Direct assembly vectors](../../verification/gossip-in-ready/vectors.c) check the state, query and status against the expected updates.
@@ -3462,6 +3496,7 @@ the final zero count and preservation of all other state and input bytes.
 
 ### Test vectors
 
+- The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - [Lean reference vectors](../../verification/fanout-clear-topic/ReferenceVectors.lean) check the ordered flag and count writes on all 3,602 layouts and membership patterns.
 - [Direct fanout vectors](../../verification/fanout-clear-topic/vectors.c) use the pinned internal table fields and compare the complete state against independent membership removal.
@@ -4805,6 +4840,7 @@ A peer joined or left a topic.
 
 ## Test vectors
 
+- The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
 - Scenarios of [tests/runner/runner.c](../../tests/runner/runner.c): gossip (6 nodes), gossip_lazy, scoring, secondary, idontwant (fewer duplicates with IDONTWANT, and a node of v1.1 only), partial (the Extensions control message, partial flags, PARTIAL_PEERS, PARTIAL_SEND, full messages routed around partial peers, PARTIAL_GOSSIP, and a node of v1.2 only).
 - gossipsub-interop of libp2p/test-plans ([tests/gossipsub/](../../tests/gossipsub/)): networks shared with go, rust, jvm and nim, and partial message networks shared with go, rust and nim.

@@ -827,3 +827,8 @@ EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS
 .purgem EMIT_ON_TOPIC_PARAMS
+
+/* Keep earlier verified call displacements fixed. */
+EMIT_SEEN_DROP_TAIL
+.purgem EMIT_SEEN_DROP_TAIL
+.purgem IDX_DEL_BODY

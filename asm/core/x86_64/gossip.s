@@ -500,32 +500,28 @@ LOCAL_FUNCTION libp2p_idx_add
     ret
 END_FUNCTION libp2p_idx_add
 
-/* libp2p_idx_del(index, request, entries) -> status.
- * The request holds the slot count, entry number and stride. Probe
- * from the target home, then backshift through the first vacancy.
- * Compute each FNV home with the same 64 reduction rounds as idx_add. */
-LOCAL_FUNCTION libp2p_idx_del
-    UNWIND_END_PROLOGUE
+/* Shared code for index deletion. All operands use the core ABI. */
+.macro IDX_DEL_BODY
     mov     (%rsi), %r8                     /* no hole yet */
     mov     8(%rsi), %r9
 1:  imul    16(%rsi), %r9
     add     %rdx, %r9
     mov     (%r9), %r10
-    add     $8, %r9
-    movabs  $0xCBF29CE484222325, %rax
+    add     $(8), %r9
+    movabs  $(0xCBF29CE484222325), %rax
 2:  test    %r10, %r10
     jz      3f
     movzbl  (%r9), %r11d
     xor     %r11, %rax
-    movabs  $0x100000001B3, %r11
+    movabs  $(0x100000001B3), %r11
     imul    %r11, %rax
     inc     %r9
     dec     %r10
     jmp     2b
 3:  xor     %r9d, %r9d
-    mov     $64, %r10d
+    mov     $(64), %r10d
 4:  mov     %rax, %r11
-    shr     $63, %r11
+    shr     $(63), %r11
     add     %rax, %rax
     lea     (%r11,%r9,2), %r9
     mov     %r9, %r11
@@ -567,9 +563,33 @@ LOCAL_FUNCTION libp2p_idx_del
     jmp     6b
 10: cmp     (%rsi), %r8
     je      11f
-    movl    $0, (%rdi,%r8,4)
+    movl    $(0), (%rdi,%r8,4)
 11: xor     %eax, %eax
     ret
+.endm
+
+.macro EMIT_SEEN_DROP_TAIL
+/* libp2p_seen_drop_tail(index, request, entries, used) -> status.
+ * The caller supplies the oldest entry number. Deletion cannot fail. */
+LOCAL_FUNCTION libp2p_seen_drop_tail
+    UNWIND_END_PROLOGUE
+    mov     (%rcx), %rax
+    test    %rax, %rax
+    jnz     1f
+    ret
+1:  dec     %rax
+    mov     %rax, (%rcx)
+    IDX_DEL_BODY
+END_FUNCTION libp2p_seen_drop_tail
+.endm
+
+/* libp2p_idx_del(index, request, entries) -> status.
+ * The request holds the slot count, entry number and stride. Probe
+ * from the target home, then backshift through the first vacancy.
+ * Compute each FNV home with the same 64 reduction rounds as idx_add. */
+LOCAL_FUNCTION libp2p_idx_del
+    UNWIND_END_PROLOGUE
+    IDX_DEL_BODY
 END_FUNCTION libp2p_idx_del
 
 /* Preserve downstream checked call displacements. */
@@ -595,38 +615,7 @@ END_FUNCTION libp2p_seen_args
 
 /* Keep the checked displacements past the relocated lookup. */
 .p2align 4
-.space 192
-
-/* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. rbx used, rbp tail. */
-LOCAL_FUNCTION libp2p_seen_drop_tail
-    ENTER   32
-    mov     ST_SEEN_USED(%r15), %rbx
-    test    %rbx, %rbx
-    jz      9f
-    mov     ST_SEEN_HEAD(%r15), %rax
-    mov     ST_SEEN_COUNT(%r15), %rcx
-    add     %rcx, %rax                      /* tail = (head - used) mod count */
-    sub     %rbx, %rax
-    xor     %edx, %edx
-    div     %rcx
-    mov     %rdx, %rbp
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    lea     56(%rsp), %r8
-    call    libp2p_seen_args
-    mov     32(%rsp), %rdi
-    lea     40(%rsp), %rsi
-    mov     48(%rsp), %rdx
-    mov     %rbp, 48(%rsp)
-    add     %r15, %rdi
-    add     %r15, %rdx
-    call    libp2p_idx_del
-    dec     %rbx
-    mov     %rbx, ST_SEEN_USED(%r15)
-9:  LEAVE   32
-END_FUNCTION libp2p_seen_drop_tail
+.space 144
 
 /* libp2p_seen_tail(state, entry_offset) -> status. Offset zero denotes an empty ring. */
 LOCAL_FUNCTION libp2p_seen_tail
@@ -650,6 +639,31 @@ LOCAL_FUNCTION libp2p_seen_tail
     ret
 END_FUNCTION libp2p_seen_tail
 
+/* Pack the request after the metadata outputs. The bounded signed
+ * difference head - used needs a single wrap correction. */
+.macro DROP_SEEN_TAIL
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    lea     48(%rsp), %rcx
+    lea     56(%rsp), %r8
+    call    libp2p_seen_args
+    mov     ST_SEEN_HEAD(%r15), %rax
+    sub     ST_SEEN_USED(%r15), %rax
+    mov     %rax, %rcx
+    sar     $(63), %rcx
+    and     ST_SEEN_COUNT(%r15), %rcx
+    add     %rcx, %rax
+    mov     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
+    mov     48(%rsp), %rdx
+    mov     %rax, 48(%rsp)
+    add     %r15, %rdi
+    add     %r15, %rdx
+    lea     ST_SEEN_USED(%r15), %rcx
+    call    libp2p_seen_drop_tail
+.endm
+
 /*
  * libp2p_seen_add(id, n, topic, status) -> the new seen entry, first seen now,
  * with no deliverers. When the ring is full the oldest entry goes first.
@@ -664,7 +678,7 @@ LOCAL_FUNCTION libp2p_seen_add
     mov     ST_SEEN_USED(%r15), %rax
     cmp     ST_SEEN_COUNT(%r15), %rax
     jb      1f
-    call    libp2p_seen_drop_tail
+    DROP_SEEN_TAIL
 1:  mov     ST_SEEN_HEAD(%r15), %rax
     mov     %rax, X23(%rsp)
     imul    $SN_SIZE, %rax, %rax
@@ -724,7 +738,7 @@ END_FUNCTION libp2p_seen_args_keep
 
 /* libp2p_seen_expire(): seen entries older than seen_ttl leave. rbx now, rbp seen_ttl. */
 LOCAL_FUNCTION libp2p_seen_expire
-    ENTER   16
+    ENTER   32
     mov     SC_NOW(%r14), %rbx
     CFG     %rbp, LIBP2P_CFG_SEEN_TTL_MS
 1:  mov     %r15, %rdi
@@ -740,9 +754,9 @@ LOCAL_FUNCTION libp2p_seen_expire
     add     %rbp, %rcx
     cmp     %rbx, %rcx
     ja      9f
-    call    libp2p_seen_drop_tail
+    DROP_SEEN_TAIL
     jmp     1b
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_seen_expire
 
 /* ---------------------------------------------------------------- Message cache */

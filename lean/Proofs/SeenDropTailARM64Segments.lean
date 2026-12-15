@@ -1,0 +1,72 @@
+import Proofs.SeenDropTailARM64Steps
+import Models.SeenDropTailARM64Contract
+
+namespace Libp2p.SeenDropTail.ARM64
+open Arm64
+open PeerRelease.ARM64 (Observation)
+set_option maxRecDepth 6000
+set_option maxHeartbeats 13000000
+set_option linter.unusedSimpArgs false
+
+def roll (b : Word) (s : State) : List (Fin 6) → State
+  | [] => s
+  | i::rest => roll b (scalar b s i.val) rest
+
+def trace (b : Word) (s : State) : List (Fin 6) → List Observation
+  | [] => []
+  | i::rest => (s.pc,accesses s instructions[i.val]) :: trace b (scalar b s i.val) rest
+
+def Located (b : Word) (s : State) : List (Fin 6) → Prop
+  | [] => True
+  | i::rest => s.pc = address b (4*i.val) ∧ s.status = .Running ∧
+      HasImage b s.mem ∧ allowed s i.val ∧ Located b (scalar b s i.val) rest
+
+theorem allowed.grantAt (s : State) (i : Fin 6) (h : allowed s i.val) :
+    grant s instructions[i.val] := by
+  obtain ⟨i,hi⟩ := i
+  change i < 6 at hi
+  have idx : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 := by omega
+  rcases idx with rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp only [Fin.val_mk, instructions, List.getElem_cons_zero, List.getElem_cons_succ] at *
+  all_goals simp [allowed,grant,PeerRelease.ARM64.permitted,instructions,address,r64,extendVal,evalAddrMode,
+    State.readReg64,BitVec.sub_eq_add_neg,BitVec.add_assoc] at h ⊢
+  all_goals first | exact h | exact h.2 | trivial
+
+theorem Located.run {b : Word} {s : State} {xs : List (Fin 6)}
+    (h : Located b s xs) : Segment b s (trace b s xs) (roll b s xs) := by
+  induction xs generalizing s with
+  | nil => exact .stop _
+  | cons i rest ih =>
+    obtain ⟨pc,live,image,allow,tail⟩ := h
+    have fetched := fetch_instruction image ⟨i.val,i.isLt⟩
+    refine .step i pc live (by rw [pc]; exact fetched) (allowed.grantAt s i allow) ?_
+    have step : (program b).evalInst instructions[i.val] s = scalar b s i.val := evalScalar b s i pc allow
+    rw [step]
+    exact ih tail
+
+theorem Segment.append {b : Word} {s t u : State} {xs ys : List Observation}
+    (h : Segment b s xs t) (g : Segment b t ys u) : Segment b s (xs ++ ys) u := by
+  induction h with
+  | stop => exact g
+  | step i pc live fetched grant _ ih => exact .step i pc live fetched grant (ih g)
+
+@[simp] theorem fin0 : (0 : Fin 6).val = 0 := rfl
+@[simp] theorem fin1 : (1 : Fin 6).val = 1 := rfl
+@[simp] theorem fin2 : (2 : Fin 6).val = 2 := rfl
+@[simp] theorem fin3 : (3 : Fin 6).val = 3 := rfl
+@[simp] theorem fin4 : (4 : Fin 6).val = 4 := rfl
+@[simp] theorem fin5 : (5 : Fin 6).val = 5 := rfl
+theorem segment_unique {b : Word} {s t u : State} {xs ys : List Observation}
+    (h : Segment b s xs t) (g : Segment b s ys u) (len : xs.length = ys.length) : t = u := by
+  induction h generalizing u ys with
+  | stop => cases g <;> simp_all
+  | step i pc live fetch grant rest ih =>
+    cases g with
+    | stop => simp at len
+    | step j _ _ fetch' _ rest' =>
+      have same := Option.some.inj (fetch.symm.trans fetch')
+      rw [← same] at rest'
+      exact ih rest' (Nat.succ.inj len)
+
+
+end Libp2p.SeenDropTail.ARM64
