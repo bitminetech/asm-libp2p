@@ -472,7 +472,7 @@ END_FUNCTION libp2p_conn_teardown
  * slot waits in PH_CLOSING for the CLOSED event.
  */
 LOCAL_FUNCTION libp2p_conn_close
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     lwu     t0, C_PHASE(s1)
     li      t1, PH_DIALING
@@ -482,38 +482,48 @@ LOCAL_FUNCTION libp2p_conn_close
     call    libp2p_conn_teardown
     li      t0, PH_CLOSING
     sw      t0, C_PHASE(s1)
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    libp2p_conn_handle
     mv      a0, s1
+    ld      a1, SC_ACTIONS(s10)
+    addi    a2, sp, (FL + 8)
     call    libp2p_conn_send_close
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_conn_close
 
-/*
- * libp2p_conn_send_close(conn): a CLOSE action for the connection, or the
- * flag that asks the drain for one; for QUIC, the flag that asks for the
- * asm-quic CLOSE.
- */
+/* libp2p_conn_send_close(conn, actions, handle) -> status.
+ * Queue a TCP CLOSE if it fits. Otherwise retain the obligation in the
+ * connection, as for a QUIC close handed to the gather pass. */
 LOCAL_FUNCTION libp2p_conn_send_close
-    ENTER   16
-    mv      s1, a0
-    ld      t0, C_FLAGS(s1)
-    andi    t1, t0, CF_QUIC
-    beqz    t1, 0f
-    ori     t0, t0, CF_NEED_CLOSE
-    sd      t0, C_FLAGS(s1)
-    j       9f
-0:  li      a0, LIBP2P_ACTION_CLOSE
-    li      a1, LIBP2P_ACT_CLOSE_SIZE
-    APPEND_ACTION 112
-    ld      t0, C_FLAGS(s1)
-    bnez    a0, 1f
-    ori     t0, t0, CF_NEED_CLOSE
-    sd      t0, C_FLAGS(s1)
-    j       9f
-1:  andi    t0, t0, ~CF_NEED_CLOSE
-    sd      t0, C_FLAGS(s1)
-    mv      s2, a0
-    CONN_HANDLE s1, s2, LIBP2P_ACT_CONN, 112
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    ld      a3, C_FLAGS(a0)
+    andi    a4, a3, CF_QUIC
+    bnez    a4, 7f
+    ld      a4, LIBP2P_BL_SIZE(a1)
+    ld      a5, LIBP2P_BL_OFFSET(a1)
+    ld      a6, LIBP2P_BL_COUNT(a1)
+    add     a5, a5, a6
+    sub     a4, a4, a5
+    li      a7, LIBP2P_ACT_CLOSE_SIZE
+    bltu    a4, a7, 7f
+    add     a5, a5, a1
+    addi    a6, a6, LIBP2P_ACT_CLOSE_SIZE
+    ld      a2, 0(a2)
+    li      a4, LIBP2P_ACTION_CLOSE
+    sd      a6, LIBP2P_BL_COUNT(a1)
+    sd      a7, LIBP2P_ACT_SIZE(a5)
+    sd      a4, LIBP2P_ACT_KIND(a5)
+    sd      a2, LIBP2P_ACT_CONN(a5)
+    andi    a3, a3, -513
+    j       8f
+7:  ori     a3, a3, CF_NEED_CLOSE
+8:  sd      a3, C_FLAGS(a0)
+    li      a0, LIBP2P_OK
+    ret
 END_FUNCTION libp2p_conn_send_close
 
 /* ---------------------------------------------------------------- Shell events */
@@ -558,7 +568,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 16
+.space 96
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL

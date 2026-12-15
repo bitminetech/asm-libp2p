@@ -587,34 +587,71 @@ Gives CLOSE for a connection, or keeps a flag for the drain.
 ### Signature
 
 ```
-libp2p_conn_send_close(conn)
+libp2p_conn_send_close(conn, actions, handle) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `conn` | input/output | One 1,680-byte [Connection](#type-connection) slot |
+| `actions` | input/output | Action list with a 24-byte header |
+| `handle` | input | One eight-byte connection handle |
+
+### Returns
+
+- Returns zero after recording the obligation in the connection or appending a CLOSE action.
+
+### Caller must
+
+- Provide disjoint, eight-byte aligned buffers with nonwrapping extents.
+- Supply the handle of this connection.
+- Give the call exclusive access to the connection and action list.
+- Supply a valid action header with an aligned byte part and an aligned used count within the declared extent.
 
 ### Function does
 
-- TCP: gives CLOSE with the handle of the connection. When the action list has no room, sets a flag; the drain gives CLOSE later.
-- QUIC: sets the flag; `libp2p_quic_gather` writes the asm-quic CLOSE.
+- Sets `CF_NEED_CLOSE` for QUIC so the gather pass can send the close.
+- Sets the same flag for TCP when fewer than 24 bytes remain in the action list.
+- Otherwise appends one 24-byte TCP CLOSE action with the handle and clears the flag.
 
 ### Function never
 
-- Makes an OS call.
+- Drops the close request when the action list is full.
+- Changes the connection generation or phase.
+- Submits an OS operation or retains a borrowed pointer.
+
+### Effects
+
+- Updates the flags at byte eight of the connection.
+- Writes only the count and new record when appending.
+- Leaves delivery to the enclosing operation after commit.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 24 instructions on each ISA.
+- Uses eight bytes for the x86-64 return address and no private stack storage.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_conn_send_close`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`.
+- Role L0.
+- Local core symbol `libp2p_conn_send_close`.
+- Takes pointers in signature order using the core ABI.
+
+### Reference
+
+- [Connection close transition](../../lean/Reference/ConnSendClose.lean) and [entry and outcome requirements](../../lean/Requirements/ConnSendClose.lean).
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/conn-send-close.md).
+- [Reference vectors](../../verification/conn-send-close/ReferenceVectors.lean) and [direct vectors](../../verification/conn-send-close/vectors.c) cover 12,544 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ConnSendClose.ARM64.equal`](../../lean/Proofs/ConnSendCloseARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnSendCloseARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnSendClose.X86_64.equal`](../../lean/Proofs/ConnSendCloseX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnSendCloseX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnSendClose.RISCV64.equal`](../../lean/Proofs/ConnSendCloseRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnSendCloseRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_accepted`
 

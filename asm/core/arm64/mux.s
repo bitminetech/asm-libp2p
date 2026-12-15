@@ -959,7 +959,15 @@ LOCAL_FUNCTION libp2p_drain
     ACTION_ROOM 96
     cmp     x0, #64
     b.lo    8f
+    sub     x3, x19, x27
+    str     x3, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      libp2p_conn_handle
     mov     x0, x19
+    ldr     x1, [x28, #SC_ACTIONS]
+    add     x2, sp, #104
     bl      libp2p_conn_send_close
     b       3f
 2:  CONN_LIVE x19, 96

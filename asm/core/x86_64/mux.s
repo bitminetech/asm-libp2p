@@ -988,7 +988,16 @@ LOCAL_FUNCTION libp2p_drain
     ACTION_ROOM 32
     cmp     $(64), %rax
     jb      8f
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_conn_handle
     mov     %rbx, %rdi
+    mov     SC_ACTIONS(%r14), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_conn_send_close
     jmp     3f
 2:  CONN_LIVE %rbx, 32
