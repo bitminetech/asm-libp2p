@@ -605,11 +605,26 @@ libp2p_der_encode(src, dst, written) -> status
 
 ### Limits
 
-- The stack including nested calls requires 64 bytes on ARM64, 56 on x86-64 including return slots and 48 on RISC-V.
+- Executes at most 576 instructions including both calls. The stack including nested calls requires 64 bytes on ARM64, 56 on x86-64 including return slots and 48 on RISC-V.
 
 ### ABI
 
 - Local L0 symbol `libp2p_der_encode` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/DerEncode.lean) reads the two unsigned scalars with [EthLib ByteOrder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) and calls [EthLib encodeEcdsaSignature](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
+
+### Proofs
+
+- `equal` covers the complete signature and length, both integer calls and their preconditions, preservation, ABI, memory, resource bounds, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/der-encode.md).
+- The [direct](../../verification/der-encode/vectors.c) and [reference](../../verification/der-encode/ReferenceVectors.lean) vectors exercise 8,192 combinations of r and s widths and sign bits. Cases include both scalars zero, maximal length and embedded zero bytes.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.DerEncode.ARM64.equal`](../../lean/Proofs/DerEncodeARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerEncodeARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerEncode.X86_64.equal`](../../lean/Proofs/DerEncodeX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerEncodeX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerEncode.RISCV64.equal`](../../lean/Proofs/DerEncodeRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerEncodeRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_der_get`
 

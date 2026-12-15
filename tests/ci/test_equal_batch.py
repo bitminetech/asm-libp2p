@@ -94,7 +94,8 @@ class Evidence(unittest.TestCase):
         for i in range(BATCH["BATCHES"]):
             names = [item.name for item in BATCH["batch_checks"](i)]
             for provider, dependency in (("copy", "byte-comparison"), ("wake-at", "handle"),
-                                         ("room", "qreason"), ("slot", "peer")):
+                                         ("room", "qreason"), ("slot", "peer"),
+                                         ("der-int", "der-encode")):
                 if provider in names and dependency in names:
                     self.assertLess(names.index(provider), names.index(dependency))
 
@@ -102,7 +103,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 112)
+        self.assertEqual(len(names), 113)
+        self.assertEqual(CHECKS["der-encode"].theorems("linux-arm64"),
+                         ["Libp2p.DerEncode.ARM64.equal"])
         self.assertEqual(CHECKS["der-int"].theorems("linux-arm64"),
                          ["Libp2p.DerInt.ARM64.equal"])
         self.assertEqual(CHECKS["topic-find"].theorems("linux-arm64"),
