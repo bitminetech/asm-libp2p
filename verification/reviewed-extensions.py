@@ -658,6 +658,12 @@ REGISTRATIONS = (
          "verification/alloc-slot/vectors.sh", "verification/alloc-slot/vectors.c"), (),
     ),
     (
+        "TopicFind", "857c1b31afa8230f4b005393384a5ff9861e1254", "e597b1f9b39cc9cef313835b88b64eb739e6012c", None,
+        ("verification/topic-find/ExportImage.lean", "verification/topic-find/ReferenceVectors.lean",
+         "verification/topic-find/check.py", "verification/topic-find/check-linked.py",
+         "verification/topic-find/vectors.sh", "verification/topic-find/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1030,6 +1036,26 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "MsIs": "verification/ms-is/check-linked.py",
         "ByteComparison": "tests/verify/handle_linked_image.py",
     }
+    has_topic_find = (repo / "lean/Reference/TopicFind.lean").is_file()
+    topic_find_tools = "e597b1f9b39cc9cef313835b88b64eb739e6012c"
+    topic_find_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "AllocSlot": "verification/alloc-slot/check-linked.py",
+        "BehaviourPenalty": "verification/behaviour-penalty/check-linked.py",
+        "PartialFlags": "verification/partial-flags/check-linked.py",
+        "Peer": "verification/peer/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1072,7 +1098,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_alloc_slot and leaf in alloc_slot_changes:
+        if has_topic_find and leaf in topic_find_changes:
+            relocated = topic_find_changes[leaf]
+            unchanged(repo, topic_find_tools, revision, [relocated])
+        elif has_alloc_slot and leaf in alloc_slot_changes:
             relocated = alloc_slot_changes[leaf]
             unchanged(repo, alloc_slot_tools, revision, [relocated])
         elif has_promise_keep and leaf in promise_keep_changes:
@@ -1798,7 +1827,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_alloc_slot:
+            if has_topic_find:
+                guard_pin = topic_find_tools
+            elif has_alloc_slot:
                 guard_pin = alloc_slot_tools
             elif has_promise_keep:
                 guard_pin = promise_keep_tools
