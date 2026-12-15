@@ -533,64 +533,77 @@ LOCAL_FUNCTION libp2p_idx_add
     ret
 END_FUNCTION libp2p_idx_add
 
-/*
- * libp2p_idx_del(index, slots, entries, stride, entry): takes entry out of the
- * index and moves later entries of the probe run back, so every lookup
- * still finds its entry.
- * s1 index, s2 slots, s3 entries, s4 stride, s5 hole, s6 position,
- * s7 the slot value at the position, s8 entry + 1.
- */
+/* libp2p_idx_del(index, request, entries) -> status.
+ * The request holds the slot count, entry number and stride. Probe
+ * from the target home, then backshift through the first vacancy.
+ * Compute each FNV home with the same 64 reduction rounds as idx_add. */
 LOCAL_FUNCTION libp2p_idx_del
-    ENTER   16
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    addi    s8, a4, 1                       # find the slot that holds it
-    slli    s8, s8, 32
-    srli    s8, s8, 32
-    mul     t0, a4, s4
-    add     t0, t0, s3
-    HASH_ENTRY t0, 0, 8, FL
-    remu    s5, a0, s2
-1:  slli    t0, s5, 2
-    add     t0, s1, t0
-    lwu     t1, 0(t0)
-    beqz    t1, 9f
-    beq     t1, s8, 2f
-    addi    s5, s5, 1
-    bltu    s5, s2, 1b
-    li      s5, 0
-    j       1b
-2:  mv      s6, s5                          # the hole at s5
-3:  addi    s6, s6, 1
-    bltu    s6, s2, 31f
-    li      s6, 0
-31: slli    t0, s6, 2
-    add     t0, s1, t0
-    lwu     s7, 0(t0)
-    beqz    s7, 8f
-    addi    t0, s7, -1                      # the home slot of the entry at s6
-    mul     t0, t0, s4
-    add     t0, t0, s3
-    HASH_ENTRY t0, 0, 8, FL
-    remu    t0, a0, s2
-    # move it into the hole unless its home lies cyclically in (hole, position]
-    bltu    s6, s5, 4f
-    bgeu    s5, t0, 5f
-    bltu    s6, t0, 5f
-    j       3b
-4:  bltu    s5, t0, 3b
-    bgeu    s6, t0, 3b
-5:  slli    t1, s5, 2
-    add     t1, s1, t1
-    sw      s7, 0(t1)
-    mv      s5, s6
-    j       3b
-8:  slli    t1, s5, 2
-    add     t1, s1, t1
-    sw      zero, 0(t1)
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      a3, 0(a1)
+    ld      a4, 8(a1)
+    ld      a5, 16(a1)
+    mv      a6, a3                          # no hole yet
+    mv      t0, a4
+1:  mul     t1, t0, a5
+    add     t1, t1, a2
+    ld      t2, 0(t1)
+    addi    t1, t1, 8
+    li      t3, 0xCBF29CE484222325
+    li      t4, 0x100000001B3
+2:  beqz    t2, 3f
+    lbu     t5, 0(t1)
+    xor     t3, t3, t5
+    mul     t3, t3, t4
+    addi    t1, t1, 1
+    addi    t2, t2, -1
+    j       2b
+3:  li      t1, 0
+    li      t2, 64
+4:  srli    t4, t3, 63
+    add     t3, t3, t3
+    add     t1, t1, t1
+    add     t1, t1, t4
+    sltu    t4, t1, a3
+    addi    t4, t4, -1
+    and     t4, t4, a3
+    sub     t1, t1, t4
+    addi    t2, t2, -1
+    bnez    t2, 4b
+    bne     a6, a3, 7f
+    mv      a7, t1                          # target home
+5:  slli    t2, a7, 2
+    add     t2, a0, t2
+    lwu     t0, 0(t2)
+    beqz    t0, 10f
+    addi    t0, t0, -1
+    bne     a6, a3, 1b
+    bne     t0, a4, 6f
+    mv      a6, a7
+6:  addi    a7, a7, 1
+    bltu    a7, a3, 5b
+    li      a7, 0
+    j       5b
+7:  bltu    a7, a6, 8f                      # home outside (hole, position]
+    bgeu    a6, t1, 9f
+    bltu    a7, t1, 9f
+    j       6b
+8:  bltu    a6, t1, 6b
+    bgeu    a7, t1, 6b
+9:  addi    t0, t0, 1
+    slli    t2, a6, 2
+    add     t2, a0, t2
+    sw      t0, 0(t2)
+    mv      a6, a7
+    j       6b
+10: beq     a6, a3, 11f
+    slli    t2, a6, 2
+    add     t2, a0, t2
+    sw      zero, 0(t2)
+11: li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_idx_del
 
 /* ---------------------------------------------------------------- Seen cache */
@@ -613,7 +626,7 @@ END_FUNCTION libp2p_seen_args
 
 /* Keep the checked displacements past the relocated lookup. */
 .p2align 4
-.space 176
+.space 128
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
 LOCAL_FUNCTION libp2p_seen_drop_tail
@@ -632,12 +645,11 @@ LOCAL_FUNCTION libp2p_seen_drop_tail
     addi    a4, sp, FL+24
     call    libp2p_seen_args
     ld      a0, FL(sp)
-    ld      a1, FL+8(sp)
+    addi    a1, sp, FL+8
     ld      a2, FL+16(sp)
-    ld      a3, FL+24(sp)
+    sd      s2, FL+16(sp)
     add     a0, s9, a0
     add     a2, s9, a2
-    mv      a4, s2
     call    libp2p_idx_del
     addi    s1, s1, -1
     sd      s1, ST_SEEN_USED(s9)
@@ -856,12 +868,11 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     addi    a4, sp, 136
     call    libp2p_mc_args
     ld      a0, 112(sp)
-    ld      a1, 120(sp)
+    addi    a1, sp, 120
     ld      a2, 128(sp)
-    ld      a3, 136(sp)
-    add     a2, s9, a2
+    sd      s2, 128(sp)
     add     a0, s9, a0
-    mv      a4, s2
+    add     a2, s9, a2
     call    libp2p_idx_del
     ld      t0, ST_MC_USED(s9)
     addi    t0, t0, -1

@@ -136,3 +136,4 @@ score-invalid ScoreInvalid verification/score-invalid/check-linked.py vectors-ru
 peer-topic PeerTopic verification/peer-topic/check-linked.py vectors-runner verification/peer-topic/vectors.sh verification/peer-topic/vectors.c
 topic-get TopicGet verification/topic-get/check-linked.py vectors-runner verification/topic-get/vectors.sh verification/topic-get/vectors.c
 on-topic-params OnTopicParams verification/on-topic-params/check-linked.py vectors-runner verification/on-topic-params/vectors.sh verification/on-topic-params/vectors.c
+idx-del IdxDel verification/idx-del/check-linked.py vectors-runner verification/idx-del/vectors.sh verification/idx-del/vectors.c

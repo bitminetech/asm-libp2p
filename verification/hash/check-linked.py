@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the FNV theorem and argument staging to all seventeen hash calls."""
+"""Bind the FNV theorem and argument staging to all twenty hash calls."""
 
 import argparse
 import hashlib
@@ -42,8 +42,6 @@ EDGES = {
         ("on_unsubscribe", 0x5c, "aa0203e0 910243e1 91002022", "aa1b03e0 910243e1 91044022"),
         ("on_partial_send", 0xd0, "aa0203e0 910203e1 91002022", "aa1b03e0 910203e1 91044022"),
         ("on_partial_score", 0xac, "aa0203e0 9101c3e1 91002022", "aa1b03e0 9101c3e1 91044022"),
-        ("idx_del", 0x44, "91000141 91002140 910183e2", "f94033e0 9ad40809"),
-        ("idx_del", 0xa0, "91000141 91002140 910183e2", "f94033e0 9ad40809"),
         ("seen_add", 0x194, "91000301 91002300 9101c3e2", "f9403be0 f9003be0"),
         ("mc_put", 0x1b8, "91000321 91002320 910183e2", "f94033e0 aa0003e3"),
     ),
@@ -62,8 +60,6 @@ EDGES = {
         ("on_unsubscribe", 0x4d, "4889d7 488d742450 488d5608", "4c89ff 488d742450 488d9610010000"),
         ("on_partial_send", 0xd3, "4889d7 488d742440 488d5608", "4c89ff 488d742440 488d9610010000"),
         ("on_partial_score", 0xa6, "4889d7 488d742430 488d5608", "4c89ff 488d742430 488d9610010000"),
-        ("idx_del", 0x36, "498d30 498d7808 488d542420", "488b442420 31d2"),
-        ("idx_del", 0xae, "488d31 488d7908 488d542420", "488b442420 31d2"),
         ("seen_add", 0x1b5, "488d30 488d7808 488d542438", "488b442438 4889442438"),
         ("mc_put", 0x1ff, "488d30 488d7808 488d542428", "488b442428 4889c1"),
     ),
@@ -82,8 +78,6 @@ EDGES = {
         ("on_unsubscribe", 0x4e, "8532 110c 00858613", "8566 110c 11058613"),
         ("on_partial_send", 0x9c, "8532 090c 00858613", "8566 090c 11058613"),
         ("on_partial_score", 0x7c, "8532 010c 00858613", "8566 010c 11058613"),
-        ("idx_del", 0x3c, "8596 00828513 1890", "7546 03257ab3"),
-        ("idx_del", 0x8c, "8596 00828513 1890", "7546 032572b3"),
         ("seen_add", 0x104, "85da 008b0513 0110", "650a e12a"),
         ("mc_put", 0x118, "85de 008b8513 1890", "7546 86aa"),
     ),
@@ -118,7 +112,6 @@ FRAMES = {
             "f104003f 54000348 f90043e1 910243e2 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb aa0203e0 910203e1 91002022"),
         "on_partial_score": ("a9a77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 0x74,
             "f104003f 54000348 f9003be1 910203e2 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb aa0203e0 9101c3e1 91002022"),
-        "idx_del": ("a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
         "seen_add": ("a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
         "mc_put": ("a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
     },
@@ -149,7 +142,6 @@ FRAMES = {
             "4881fe00010000 7762 4889742440 488d542450 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4889d7 488d742440 488d5608"),
         "on_partial_score": ("53 55 4154 4155 4156 4157 4881ec58010000", 0x75,
             "4881fe00010000 7762 4889742430 488d542440 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4889d7 488d742430 488d5608"),
-        "idx_del": ("53 55 4154 4155 4156 4157 4883ec38", None, ""),
         "seen_add": ("53 55 4154 4155 4156 4157 4881ecc8000000", None, ""),
         "mc_put": ("53 55 4154 4155 4156 4157 4881ece8000000", None, ""),
     },
@@ -180,7 +172,6 @@ FRAMES = {
             "10000293 04b2eb63 e92e 1110 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8532 090c 00858613"),
         "on_partial_score": ("7125 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 0x4e,
             "10000293 04b2eb63 e12e 0910 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8532 010c 00858613"),
-        "idx_del": ("7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
         "seen_add": ("716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
         "mc_put": ("7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
     },
@@ -281,8 +272,8 @@ def check_callers(runner, target, isa, listing, leaf, size, nm):
                 [row[1] for row in listing[at + 1:at + 1 + len(use)]] != use):
             raise ValueError(f"{runner}: {name}+{offset:#x} argument or result use differs")
         edges.append(dict(caller="libp2p_" + name, offset=offset, setup=setup, result=use))
-    if expected or len(edges) != 22:
-        raise ValueError(f"{runner}: expected twenty-two linked hash calls")
+    if expected or len(edges) != 20:
+        raise ValueError(f"{runner}: expected twenty linked hash calls")
     return edges
 
 
