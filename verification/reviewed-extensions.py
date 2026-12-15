@@ -754,6 +754,12 @@ REGISTRATIONS = (
          "verification/conn-out/vectors.sh", "verification/conn-out/vectors.c"), (),
     ),
     (
+        "HeapFree", "b712aa84f1c5ca982553a663a3ad398a69cde5a9", "15948dfea41fbc526dab7296e88caf394834749a", None,
+        ("verification/heap-free/ExportImage.lean", "verification/heap-free/ReferenceVectors.lean",
+         "verification/heap-free/check.py", "verification/heap-free/check-linked.py",
+         "verification/heap-free/vectors.sh", "verification/heap-free/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1232,6 +1238,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "MsIs": "verification/ms-is/check-linked.py",
         "MsPut": "verification/ms-put/check-linked.py",
     }
+    has_heap_free = (repo / "lean/Reference/HeapFree.lean").is_file()
+    heap_free_tools = "15948dfea41fbc526dab7296e88caf394834749a"
+    heap_free_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1274,7 +1287,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_out and leaf in conn_out_changes:
+        if has_heap_free and leaf in heap_free_changes:
+            relocated = heap_free_changes[leaf]
+            unchanged(repo, heap_free_tools, revision, [relocated])
+        elif has_conn_out and leaf in conn_out_changes:
             relocated = conn_out_changes[leaf]
             unchanged(repo, conn_out_tools, revision, [relocated])
         elif has_peer_evict and leaf in peer_evict_changes:
@@ -1920,7 +1936,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(path)
         if has_conn_out and leaf == "McTail":
             link_check = "verification/mc-tail/check-linked.py"
-            unchanged(repo, "140a942021e556115a46043c7db99f1994343388", revision, [link_check])
+            unchanged(repo, heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388", revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_conn_out and leaf in ("SeenArgs", "McArgs", "McTail"):
             adapter = {
@@ -2028,6 +2044,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = peer_evict_tools
             if has_conn_out:
                 pin = "82aedbb1df41fb9cdcd4c263788ab572e3812a3c"
+            if has_heap_free:
+                pin = heap_free_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -2054,7 +2072,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
-            unchanged(repo, mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin), revision, [link_check])
+            unchanged(repo, heap_free_tools if has_heap_free else (mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin)), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
@@ -2103,7 +2121,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_out:
+            if has_heap_free:
+                guard_pin = heap_free_tools
+            elif has_conn_out:
                 guard_pin = conn_out_tools
             elif has_peer_evict:
                 guard_pin = peer_evict_tools
