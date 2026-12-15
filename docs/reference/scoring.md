@@ -224,34 +224,59 @@ Counts an invalid message of a peer in a topic.
 ### Signature
 
 ```
-libp2p_score_invalid(peer, topic)
+libp2p_score_invalid(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
+| `state` | state | Initialized [State](node.md#type-state) including topic and peer-topic tables |
+| `request` | input | Three little-endian u64 words holding the peer index, topic index and constant one |
+
+### Returns
+
+- Zero, including when scoring is disabled or the topic has no parameters.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers. Own the State exclusively and keep the 24-byte request readable throughout the call.
+- Establish the table offsets, extents and slot bounds in the [layout requirements](../../lean/Requirements/ScoreInvalid.lean). Use the default floating-point environment.
 
 ### Function does
 
-- Adds 1 to P4 of the peer in the topic, when the topic has parameters.
+- Checks the scoring switch, the topic's used word and bit 1 of its flags. When all three tests succeed, adds one to the binary64 invalid-message counter at offset 48 of the selected peer-topic record.
 
 ### Function never
 
-- Makes an OS call.
+- Writes another field, modifies the request, allocates memory or invokes the OS.
+
+### Effects
+
+- Rounds to nearest with ties to even, preserving accrued exception flags. A skipped update leaves the flags and State unchanged.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most 40 instructions on ARM64 and x86-64, and 641 on RISC-V. Only x86-64 needs stack space for the eight-byte return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_score_invalid`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`.
+- Role L0. The local symbol `libp2p_score_invalid` takes two pointers in signature order under the core ABI.
+
+### Reference
+
+- The [P4 reference](../../lean/Reference/ScoreInvalid.lean) combines the scoring configuration test, peer-topic layout and binary64 addition. See the [model and source pins](../models/score-invalid.md).
+
+### Proofs
+
+- `equal` covers the update and all skip paths, the ABI, bounds, exclusive ownership, public trace, timing profile, disclosure and effects.
+- [Reference cases](../../verification/score-invalid/ReferenceVectors.lean) check offsets and rounding. [Direct vectors](../../verification/score-invalid/vectors.c) check all State and request bytes and accrued flags.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreInvalid.ARM64.equal`](../../lean/Proofs/ScoreInvalidARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreInvalidARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreInvalid.X86_64.equal`](../../lean/Proofs/ScoreInvalidX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreInvalidX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreInvalid.RISCV64.equal`](../../lean/Proofs/ScoreInvalidRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreInvalidRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_score_delivery`
 

@@ -780,3 +780,8 @@ EMIT_Q_CLOSED
 /* Preserve relative calls in the QUIC dispatch group. */
 EMIT_Q_FIN
 .purgem EMIT_Q_FIN
+
+EMIT_SCORE_INVALID
+.purgem EMIT_SCORE_INVALID
+.purgem ADD_TO_COUNTER
+.purgem COUNT_INVALID

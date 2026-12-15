@@ -1,3 +1,14 @@
+/* Pack the peer, topic and unit increment in the caller's scratch frame. */
+.macro COUNT_INVALID
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    li      t0, 1
+    sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    call    libp2p_score_invalid
+.endm
+
 /*
  * gossipsub input of the RISC-V core: the RPC reader of a peer's stream,
  * subscriptions, messages, control messages, the gossipsub events of the
@@ -565,10 +576,11 @@ LOCAL_FUNCTION libp2p_rpc_msg
     sltu    t0, t0, s5
     or      s8, s8, t0
     beqz    s8, 3f
-    mv      a0, s1                          # invalid
-    mv      a1, s3
-    call    libp2p_score_invalid
-    j       9f
+    j       70f
+    nop
+    nop
+    nop
+    nop
 3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
     beqz    a0, 9f
     mv      s6, a0
@@ -614,12 +626,16 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mv      a0, s9
     addi    a1, sp, FL
     call    libp2p_pend_free
+    j       9f
+70: mv      a0, s1                          # invalid
+    mv      a1, s3
+    COUNT_INVALID
 9:  LEAVE   544
 END_FUNCTION libp2p_rpc_msg
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
-.space 80
+.space 48
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
@@ -2365,7 +2381,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     li      a2, 0
     call    libp2p_score_valid
     j       9f
-1:  call    libp2p_score_invalid
+1:  COUNT_INVALID
 9:  LEAVE   304
 END_FUNCTION libp2p_on_partial_score
 .endm

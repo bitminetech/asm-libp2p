@@ -132,3 +132,4 @@ quic-config QuicConfig verification/quic-config/check-linked.py vectors-runner v
 conn-propose-muxer ConnProposeMuxer verification/conn-propose-muxer/check-linked.py vectors-runner verification/conn-propose-muxer/vectors.sh verification/conn-propose-muxer/vectors.c
 on-connected OnConnected verification/on-connected/check-linked.py vectors-runner verification/on-connected/vectors.sh verification/on-connected/vectors.c
 q-fin QFin verification/q-fin/check-linked.py vectors-runner verification/q-fin/vectors.sh verification/q-fin/vectors.c
+score-invalid ScoreInvalid verification/score-invalid/check-linked.py vectors-runner verification/score-invalid/vectors.sh verification/score-invalid/vectors.c

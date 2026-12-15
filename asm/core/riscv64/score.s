@@ -225,8 +225,7 @@ END_FUNCTION libp2p_score_all
  * nearest-even rounding. The low three bits of an extended significand
  * hold the guard, round and sticky bits. a2 accumulates IEEE exceptions.
  * No floating-point register is modified. */
-LOCAL_FUNCTION libp2p_behaviour_penalty
-    UNWIND_END_PROLOGUE
+.macro ADD_TO_COUNTER
     ld      a1, 0(a1)
     ld      a3, 0(a0)
     li      a2, 0
@@ -234,37 +233,37 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     srli    a4, a4, 1
     srli    a5, a4, 52                  # counter exponent
     li      t0, 2047
-    beq     a5, t0, .Lpenalty_special
-    bnez    a1, .Lpenalty_convert
-    bnez    a4, .Lpenalty_keep          # x + +0 preserves x, except -0
+    beq     a5, t0, .Lpenalty_\@_special
+    bnez    a1, .Lpenalty_\@_convert
+    bnez    a4, .Lpenalty_\@_keep          # x + +0 preserves x, except -0
     li      a3, 0
-    j       .Lpenalty_keep
+    j       .Lpenalty_\@_keep
 
-.Lpenalty_special:
+.Lpenalty_\@_special:
     slli    t0, a4, 12
-    beqz    t0, .Lpenalty_infinite      # signed infinity + finite
+    beqz    t0, .Lpenalty_\@_infinite      # signed infinity + finite
     srli    t0, t0, 63
-    bnez    t0, .Lpenalty_nan
+    bnez    t0, .Lpenalty_\@_nan
     ori     a2, a2, 16                 # NV for signaling NaN
-.Lpenalty_nan:
+.Lpenalty_\@_nan:
     li      a3, 0x7ff8000000000000
-.Lpenalty_infinite:
+.Lpenalty_\@_infinite:
     # Conversion must still record loss of precision independently.
-    beqz    a1, .Lpenalty_keep
+    beqz    a1, .Lpenalty_\@_keep
     li      t6, 1
-    j       .Lpenalty_count
+    j       .Lpenalty_\@_count
 
-.Lpenalty_convert:
+.Lpenalty_\@_convert:
     li      t6, 0
-.Lpenalty_count:
+.Lpenalty_\@_count:
     # Normalize to bit 63. a6 holds the biased exponent.
     li      a6, 1086
-.Lpenalty_count_normalize:
-    bltz    a1, .Lpenalty_count_round
+.Lpenalty_\@_count_normalize:
+    bltz    a1, .Lpenalty_\@_count_round
     slli    a1, a1, 1
     addi    a6, a6, -1
-    j       .Lpenalty_count_normalize
-.Lpenalty_count_round:
+    j       .Lpenalty_\@_count_normalize
+.Lpenalty_\@_count_round:
     srli    a7, a1, 11
     andi    t0, a1, 2047
     snez    t1, t0
@@ -275,29 +274,29 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     srli    t0, t0, 11
     add     a7, a7, t0
     srli    t0, a7, 53
-    beqz    t0, .Lpenalty_count_ready
+    beqz    t0, .Lpenalty_\@_count_ready
     srli    a7, a7, 1
     addi    a6, a6, 1
-.Lpenalty_count_ready:
-    bnez    t6, .Lpenalty_keep
+.Lpenalty_\@_count_ready:
+    bnez    t6, .Lpenalty_\@_keep
     # a5/a6 are the counter/count exponents, t1/a7 their significands.
     srli    t2, a3, 63
     slli    t1, a4, 12
     srli    t1, t1, 12
-    beqz    a5, .Lpenalty_subnormal
+    beqz    a5, .Lpenalty_\@_subnormal
     li      t0, 1
     slli    t0, t0, 52
     or      t1, t1, t0
-    j       .Lpenalty_order
-.Lpenalty_subnormal:
+    j       .Lpenalty_\@_order
+.Lpenalty_\@_subnormal:
     li      a5, 1
-.Lpenalty_order:
+.Lpenalty_\@_order:
     # Sort by absolute value, retaining the larger operand's sign.
     mv      t3, t2
-    bgtu    a5, a6, .Lpenalty_align
-    bltu    a5, a6, .Lpenalty_swap
-    bgeu    t1, a7, .Lpenalty_align
-.Lpenalty_swap:
+    bgtu    a5, a6, .Lpenalty_\@_align
+    bltu    a5, a6, .Lpenalty_\@_swap
+    bgeu    t1, a7, .Lpenalty_\@_align
+.Lpenalty_\@_swap:
     mv      t0, a5
     mv      a5, a6
     mv      a6, t0
@@ -305,45 +304,45 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     mv      t1, a7
     mv      a7, t0
     li      t3, 0
-.Lpenalty_align:
+.Lpenalty_\@_align:
     slli    t1, t1, 3
     slli    a7, a7, 3
     sub     t0, a5, a6
-    beqz    t0, .Lpenalty_add_sub
+    beqz    t0, .Lpenalty_\@_add_sub
     li      t4, 64
-    bgeu    t0, t4, .Lpenalty_far
+    bgeu    t0, t4, .Lpenalty_\@_far
     sub     t4, t4, t0
     sll     t4, a7, t4
     snez    t4, t4
     srl     a7, a7, t0
     or      a7, a7, t4
-    j       .Lpenalty_add_sub
-.Lpenalty_far:
+    j       .Lpenalty_\@_add_sub
+.Lpenalty_\@_far:
     snez    a7, a7
-.Lpenalty_add_sub:
-    bnez    t2, .Lpenalty_subtract
+.Lpenalty_\@_add_sub:
+    bnez    t2, .Lpenalty_\@_subtract
     add     t1, t1, a7
     srli    t0, t1, 56
-    beqz    t0, .Lpenalty_round
+    beqz    t0, .Lpenalty_\@_round
     andi    t0, t1, 1
     srli    t1, t1, 1
     or      t1, t1, t0
     addi    a5, a5, 1
-    j       .Lpenalty_round
-.Lpenalty_subtract:
+    j       .Lpenalty_\@_round
+.Lpenalty_\@_subtract:
     sub     t1, t1, a7
-    beqz    t1, .Lpenalty_positive_zero
-.Lpenalty_sum_normalize:
+    beqz    t1, .Lpenalty_\@_positive_zero
+.Lpenalty_\@_sum_normalize:
     srli    t0, t1, 55
-    bnez    t0, .Lpenalty_round
+    bnez    t0, .Lpenalty_\@_round
     slli    t1, t1, 1
     addi    a5, a5, -1
-    j       .Lpenalty_sum_normalize
-.Lpenalty_positive_zero:
+    j       .Lpenalty_\@_sum_normalize
+.Lpenalty_\@_positive_zero:
     li      a3, 0
-    j       .Lpenalty_keep
+    j       .Lpenalty_\@_keep
 
-.Lpenalty_round:
+.Lpenalty_\@_round:
     andi    t0, t1, 7
     snez    t0, t0
     or      a2, a2, t0
@@ -358,30 +357,57 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     add     a3, a5, t1
     slli    t3, t3, 63
     or      a3, a3, t3
-.Lpenalty_keep:
+.Lpenalty_\@_keep:
     csrs    fflags, a2
     sd      a3, 0(a0)
     li      a0, 0
     ret
+.endm
+
+LOCAL_FUNCTION libp2p_behaviour_penalty
+    UNWIND_END_PROLOGUE
+    ADD_TO_COUNTER
 END_FUNCTION libp2p_behaviour_penalty
 
-/* libp2p_score_invalid(peer index, topic index): an invalid message of the peer in the topic: P4 counter + 1. */
+/* libp2p_score_invalid(state, request) -> status.
+ * The topic must be configured for scoring before updating P4. */
+.macro EMIT_SCORE_INVALID
 LOCAL_FUNCTION libp2p_score_invalid
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, a1
-    TOPIC_PARAMS 112, 9f
-    mv      a0, s1
-    mv      a1, s2
-    PEER_TOPIC_AT 112
-    fld     fa0, PT_INVALID(a0)
-    li      t0, 0x3FF0000000000000          # 1.0
-    fmv.d.x fa1, t0
-    fadd.d  fa0, fa0, fa1
-    fsd     fa0, PT_INVALID(a0)
-9:  LEAVE   32
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      a2, 8(a1)
+    ld      a3, (ST_CONFIG + LIBP2P_CFG_SCORING)(a0)
+    beqz    a3, 5f
+    ld      a3, ST_TOPIC_OFF(a0)
+    li      a4, T_SIZE
+    mul     a4, a2, a4
+    add     a3, a4, a3
+    add     a3, a0, a3
+    ld      a4, T_USED(a3)
+    beqz    a4, 5f
+    ld      a4, T_FLAGS(a3)
+    andi    a4, a4, TF_PARAMS
+    bnez    a4, 6f
+5:  li      a0, 0
+    ret
+6:  ld      a3, 0(a1)
+    ld      a4, ST_TOPIC_COUNT(a0)
+    mul     a3, a3, a4
+    add     a2, a3, a2
+    ld      a3, ST_PT_OFF(a0)
+    li      a4, PT_SIZE
+    mul     a4, a2, a4
+    add     a3, a4, a3
+    add     a0, a0, a3
+    addi    a0, a0, PT_INVALID
+    addi    a1, a1, 16
+    .option pop
+    ADD_TO_COUNTER
 END_FUNCTION libp2p_score_invalid
+.endm
+.p2align 4
+.space 112
 
 /*
  * libp2p_score_delivery(peer index, topic index, first): a valid delivery of
@@ -451,11 +477,11 @@ END_FUNCTION libp2p_score_valid
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
 .macro EMIT_SCORE_REJECTED
 LOCAL_FUNCTION libp2p_score_rejected
-    ENTER   0
+    ENTER   32
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    call    libp2p_score_invalid
+    COUNT_INVALID
     beqz    s3, 9f
     lwu     s4, SN_COUNT(s3)
     addi    s5, s3, SN_PEERS
@@ -463,10 +489,10 @@ LOCAL_FUNCTION libp2p_score_rejected
     lhu     a0, 0(s5)
     addi    s5, s5, 2
     mv      a1, s2
-    call    libp2p_score_invalid
+    COUNT_INVALID
     addi    s4, s4, -1
     j       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_rejected
 .endm
 .p2align 4
@@ -524,7 +550,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
     bne     t0, t1, 9f
     mv      a0, s1
     mv      a1, s3
-    call    libp2p_score_invalid
+    COUNT_INVALID
 9:  LEAVE   32
 END_FUNCTION libp2p_score_duplicate
 

@@ -1,3 +1,13 @@
+/* Pack the peer, topic and unit increment in the caller's scratch frame. */
+.macro COUNT_INVALID
+    stp     x0, x1, [sp, #96]
+    mov     x9, #1
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    bl      libp2p_score_invalid
+.endm
+
 /*
  * gossipsub input of the ARM64 core: the RPC reader of a peer's stream,
  * subscriptions, messages, control messages, the gossipsub events of the
@@ -571,10 +581,10 @@ LOCAL_FUNCTION libp2p_rpc_msg
     cset    x9, hi
     orr     x26, x26, x9
     cbz     x26, 3f
-    mov     x0, x19                         /* invalid */
-    mov     x1, x21
-    bl      libp2p_score_invalid
-    b       9f
+    b       70f
+    nop
+    nop
+    nop
 3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
     cbz     x0, 9f
     mov     x24, x0
@@ -620,12 +630,16 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mov     x0, x27
     add     x1, sp, #96
     bl      libp2p_pend_free
+    b       9f
+70: mov     x0, x19                         /* invalid */
+    mov     x1, x21
+    COUNT_INVALID
 9:  LEAVE   0, 640
 END_FUNCTION libp2p_rpc_msg
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
-.space 112
+.space 80
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
@@ -2306,7 +2320,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     mov     x2, #0
     bl      libp2p_score_valid
     b       9f
-1:  bl      libp2p_score_invalid
+1:  COUNT_INVALID
 9:  LEAVE   304
 END_FUNCTION libp2p_on_partial_score
 .endm

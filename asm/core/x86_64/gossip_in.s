@@ -1,3 +1,13 @@
+/* Pack the peer, topic and unit increment in the caller's scratch frame. */
+.macro COUNT_INVALID
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    movq    $(1), 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_score_invalid
+.endm
+
 /*
  * gossipsub input of the x86-64 core: the RPC reader of a peer's stream,
  * subscriptions, messages, control messages, the gossipsub events of the
@@ -530,7 +540,6 @@ LOCAL_FUNCTION libp2p_rpc_sub
 END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
-.space 48
 
 /*
  * libp2p_rpc_msg(peer index, p, n): one published Message. Only data (2) and
@@ -592,10 +601,8 @@ LOCAL_FUNCTION libp2p_rpc_msg
     movq    $1, X26(%rsp)
 21: cmpq    $0, X26(%rsp)
     je      3f
-    mov     %rbx, %rdi                      /* invalid */
-    mov     %r12, %rsi
-    call    libp2p_score_invalid
-    jmp     9f
+    jmp     70f
+    .fill 11, 1, 0x90
 3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
     test    %rax, %rax
     jz      9f
@@ -652,6 +659,10 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
     call    libp2p_pend_free
+    jmp     9f
+70: mov     %rbx, %rdi                      /* invalid */
+    mov     %r12, %rsi
+    COUNT_INVALID
 9:  LEAVE   544
 END_FUNCTION libp2p_rpc_msg
 
@@ -2442,7 +2453,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     xor     %edx, %edx
     call    libp2p_score_valid
     jmp     9f
-1:  call    libp2p_score_invalid
+1:  COUNT_INVALID
 9:  LEAVE   304
 END_FUNCTION libp2p_on_partial_score
 .endm
