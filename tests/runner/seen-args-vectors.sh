@@ -37,10 +37,10 @@ FUNCTION test_seen_find
     LEAVE   96
 END_FUNCTION test_seen_find
 FUNCTION test_seen_drop_tail
-    ENTER   0
+    ENTER   32
     mov     x27, x0
-    bl      libp2p_seen_drop_tail
-    LEAVE   0
+    DROP_SEEN_TAIL
+    LEAVE   32
 END_FUNCTION test_seen_drop_tail
 ASM
         ;;
@@ -54,10 +54,10 @@ FUNCTION test_seen_find
     LEAVE   96
 END_FUNCTION test_seen_find
 FUNCTION test_seen_drop_tail
-    ENTER   0
+    ENTER   32
     mov     %rdi, %r15
-    call    libp2p_seen_drop_tail
-    LEAVE   0
+    DROP_SEEN_TAIL
+    LEAVE   32
 END_FUNCTION test_seen_drop_tail
 ASM
         ;;
@@ -71,10 +71,10 @@ FUNCTION test_seen_find
     LEAVE   96
 END_FUNCTION test_seen_find
 FUNCTION test_seen_drop_tail
-    ENTER   0
+    ENTER   32
     mv      s9, a0
-    call    libp2p_seen_drop_tail
-    LEAVE   0
+    DROP_SEEN_TAIL
+    LEAVE   32
 END_FUNCTION test_seen_drop_tail
 ASM
         ;;

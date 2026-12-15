@@ -137,3 +137,4 @@ peer-topic PeerTopic verification/peer-topic/check-linked.py vectors-runner veri
 topic-get TopicGet verification/topic-get/check-linked.py vectors-runner verification/topic-get/vectors.sh verification/topic-get/vectors.c
 on-topic-params OnTopicParams verification/on-topic-params/check-linked.py vectors-runner verification/on-topic-params/vectors.sh verification/on-topic-params/vectors.c
 idx-del IdxDel verification/idx-del/check-linked.py vectors-runner verification/idx-del/vectors.sh verification/idx-del/vectors.c
+seen-drop-tail SeenDropTail verification/seen-drop-tail/check-linked.py vectors-runner verification/seen-drop-tail/vectors.sh verification/seen-drop-tail/vectors.c

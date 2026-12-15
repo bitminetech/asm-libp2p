@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the index deletion leaf and both cache eviction adapters."""
+"""Check the index deletion leaf and the cache eviction adapters."""
 
 import argparse
 import hashlib
@@ -22,20 +22,14 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 LENGTHS = {"arm64": 65, "x86_64": 64, "riscv64": 71}
 CALLERS = {
     "arm64": (
-        ("libp2p_seen_drop_tail",
-         "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9430373 b40002d3 f942ff74 f942b375 8b150294 cb130294 9ad50a89 9b15d134 aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4 libp2p_seen_args f94033e0 f9403be2 8b000360 8b020362 f9003bf4 9101a3e1 libp2p_idx_del d1000673 f9030373 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c87bfd d65f03c0"),
         ("libp2p_mc_drop_tail",
          "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa1b03e0 910183e1 libp2p_mc_tail a94653f3 b4000313 8b130373 f9401a60 f90033e0 aa1b03e0 910183e1 libp2p_heap_free f900267f aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4 libp2p_mc_args f94033e0 f9403be2 8b000360 8b020362 f9003bf4 9101a3e1 libp2p_idx_del f9430b69 d1000529 f9030b69 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c87bfd d65f03c0"),
     ),
     "x86_64": (
-        ("libp2p_seen_drop_tail",
-         "53 55 4154 4155 4156 4157 4883ec48 498b9f00060000 4885db 7461 498b87f8050000 498b8f60050000 4801c8 4829d8 31d2 48f7f1 4889d5 4c89ff 488d742420 488d542428 488d4c2430 4c8d442438 libp2p_seen_args 488b7c2420 488d742428 488b542430 48896c2430 4c01ff 4c01fa libp2p_idx_del 48ffcb 49899f00060000 4883c448 415f 415e 415d 415c 5d 5b c3"),
         ("libp2p_mc_drop_tail",
          "53 55 4154 4155 4156 4157 4883ec48 4c89ff 488d742420 libp2p_mc_tail 488b5c2420 4885db 7468 4c01fb 488b6c2428 488b7b30 48897c2440 4c89ff 488d742440 libp2p_heap_free 48c7434800000000 4c89ff 488d742420 488d542428 488d4c2430 4c8d442438 libp2p_mc_args 488b7c2420 488d742428 488b542430 48896c2430 4c01ff 4c01fa libp2p_idx_del 49ff8f10060000 4883c448 415f 415e 415d 415c 5d 5b c3"),
     ),
     "riscv64": (
-        ("libp2p_seen_drop_tail",
-         "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 600cb483 cc85 5f8cb903 560cb983 994e 40990933 03397933 8566 188c 18b0 0114 0138 libp2p_seen_args 7546 18ac 660a e14a 9566 9666 libp2p_idx_del 14fd 609cb023 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6149 8082"),
         ("libp2p_mc_drop_tail",
          "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 8566 188c libp2p_mc_tail 74c6 cc9d 94e6 7966 7888 f4aa 8566 10ac libp2p_heap_free 0404b423 8566 188c 18b0 0114 0138 libp2p_mc_args 7546 18ac 660a e14a 9566 9666 libp2p_idx_del 610cb283 12fd 605cb823 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6149 8082"),
     ),
@@ -68,7 +62,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
             if pin == ENTRY:
                 expected.add(addr)
                 evidence.append(dict(caller=name, offset=addr-start, resume=cursor-start))
-    if len(expected) != 2:
+    if len(expected) != 1:
         raise ValueError(f"{runner}: overlapping entry adapters")
     for addr, _, op in listing:
         branch = BRANCH.match(op)
@@ -128,6 +122,11 @@ def main():
     leaf = linked_address(runner, args.target, len(image), args.nm, ENTRY)
     if text_bytes(runner, leaf, len(image), args.objdump) != image:
         raise ValueError(f"{runner}: linked bytes disagree with {ENTRY}'s reviewed image")
+    # SeenDropTail inlines the checked image after its six-instruction prefix.
+    drop = linked_address(runner, args.target, 1, args.nm, "libp2p_seen_drop_tail")
+    inner = drop + (15 if isa == "x86_64" else 24)
+    if text_bytes(runner, inner, len(image), args.objdump) != image:
+        raise ValueError(f"{runner}: inlined deletion differs in seen eviction")
     check_vector_entry(args.vectors_runner, system, isa, image, args.nm, args.objdump)
     listing = disassembly(runner, args.objdump, isa)
     decoded = tuple(op for address, _, op in listing if leaf <= address < leaf + len(image))
