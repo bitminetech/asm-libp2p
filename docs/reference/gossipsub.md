@@ -723,6 +723,10 @@ Returns zero after the probe. An absent entry leaves the index unchanged.
 
 - The local L0 symbol `libp2p_idx_del` takes pointers to the index, request and entries in that order under the core ABI.
 
+### Proofs
+
+The `equal` claim covers probe order, backward shifting, status, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects. CI checks the expected statements for [ARM64](../../lean/Requirements/IdxDelARM64Equal.lean) and [x86-64](../../lean/Requirements/IdxDelX86_64Equal.lean) on Linux, macOS and Windows and for [RISC-V](../../lean/Requirements/IdxDelRISCV64Equal.lean) on Linux.
+
 ## Function `libp2p_seen_args`
 
 Gives the portable hash index metadata of the seen cache.
@@ -1244,6 +1248,16 @@ libp2p_mc_drop_tail(state, request) -> status
 
 The request contains the payload offset, twice the ring capacity, the oldest slot number, the configured entry stride and the oldest row offset. The caller obtains the slot and offset from [tail lookup](#function-libp2p_mc_tail) and reads the payload offset from byte 48 of that row. The request must be separate from state and call frames.
 
+### Returns
+
+Returns status zero after eviction or when the ring is empty.
+
+### Caller must
+
+- Supply a well-formed state and a readable 40-byte request, each aligned to eight bytes and within its nonwrapping extent. Keep writes separate from code, request and return storage. Exclude interference while the helper owns the cache and heap.
+- Establish the [ring layout](../../lean/Reference/McTail.lean) and bound the count by the configured capacity. On a nonempty ring, supply the live indexed victim at `(head + capacity - used) % capacity`, its exact payload offset and row offset. Satisfy the [heap](node.md#function-libp2p_heap_free) and [index](#function-libp2p_idx_del) input requirements.
+- Treat layout, probe inputs, ring metadata and heap chain decisions as public.
+
 ### Function does
 
 - Returns zero immediately for an empty ring.
@@ -1253,14 +1267,26 @@ The request contains the payload offset, twice the ring capacity, the oldest slo
 
 - Advances the insertion position or makes an OS call.
 
+### Effects
+
+- Updates allocator metadata, the oldest row’s live word, the count and the probe chain. Empty rings leave the state buffer unchanged.
+
 ### Limits
 
-- The caller provides the valid ring layout and stable metadata described by the [model](../models/mc-drop-tail.md). For a nonempty cache, the oldest row must be live, indexed and eligible for release under both callee contracts.
+- Executes at most `960 + 1000 * slots` modeled instructions including both callees, where `slots` is twice the ring capacity.
 - Stack of its own is 64 bytes on x86-64 including the incoming return address, 32 bytes on ARM64 and 32 bytes on RISC-V. Each x86-64 call also pushes its own return address.
 
 ### ABI
 
 - Local L0 symbol `libp2p_mc_drop_tail` uses the core ABI. Pass the state pointer first and the request pointer second.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/McDropTail.lean) composes heap release, cache retirement and index deletion.
+
+### Proofs
+
+The `equal` claim covers both calls, return status, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/mc-drop-tail.md). CI checks the expected statements for [ARM64](../../lean/Requirements/McDropTailARM64Equal.lean) and [x86-64](../../lean/Requirements/McDropTailX86_64Equal.lean) on Linux, macOS and Windows and for [RISC-V](../../lean/Requirements/McDropTailRISCV64Equal.lean) on Linux.
 
 ## Function `libp2p_mc_put`
 
