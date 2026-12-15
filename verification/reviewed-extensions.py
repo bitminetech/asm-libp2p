@@ -680,6 +680,12 @@ REGISTRATIONS = (
          "verification/der-encode/vectors.sh", "verification/der-encode/vectors.c"), (),
     ),
     (
+        "DerGet", "392cd71194ed084ce30449b211cb6afbe7b9aa4b", "378613a1419fe08bea9e2d29cd6a62f3ea803071", None,
+        ("verification/der-get/ExportImage.lean", "verification/der-get/ReferenceVectors.lean",
+         "verification/der-get/check.py", "verification/der-get/check-linked.py",
+         "verification/der-get/vectors.sh", "verification/der-get/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1085,6 +1091,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_der_get = (repo / "lean/Reference/DerGet.lean").is_file()
+    der_get_tools = "378613a1419fe08bea9e2d29cd6a62f3ea803071"
+    der_get_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1127,7 +1139,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_der_encode and leaf in der_encode_changes:
+        if has_der_get and leaf in der_get_changes:
+            relocated = der_get_changes[leaf]
+            unchanged(repo, der_get_tools, revision, [relocated])
+        elif has_der_encode and leaf in der_encode_changes:
             relocated = der_encode_changes[leaf]
             unchanged(repo, der_encode_tools, revision, [relocated])
         elif has_der_int and leaf in der_int_changes:
@@ -1787,6 +1802,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = peer_release_tools
             if has_alloc_slot:
                 pin = alloc_slot_tools
+            if has_der_get:
+                pin = der_get_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -1862,7 +1879,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_der_encode:
+            if has_der_get:
+                guard_pin = der_get_tools
+            elif has_der_encode:
                 guard_pin = der_encode_tools
             elif has_der_int:
                 guard_pin = der_int_tools
