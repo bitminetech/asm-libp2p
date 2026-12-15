@@ -2571,13 +2571,20 @@ libp2p_peer_topic(actions, topic, request) -> status
 - Zero after appending one [PeerTopicAction](#type-peertopicaction).
 - One if there is too little room. All buffers remain unchanged.
 
-### Requirements and effects
+### Caller must
 
-- The caller supplies disjoint aligned buffers for one subscription change. It packs the current generation in the high 32 bits of the handle and the slot index in the low 32 bits. A flag of one means joined and zero means left.
+- Supply disjoint eight-byte-aligned buffers for one subscription change. Pack the current generation in the high 32 bits of the handle and the slot index in the low 32 bits. A flag of one means joined and zero means left.
 - The list header holds its extent, data offset and occupied byte count. The offset is at least 24. The offset and count are multiples of eight and their sum fits in the extent.
-- The topic name starts at byte 32 and its length at byte 16 is at most 256. The action stores the exact name and zeroes any padding through the next multiple of eight bytes.
-- Only the list count and the new record may change. The caller owns the list until publication and serializes access. The call makes no OS calls and retains no pointers.
-- All arguments and the notification are public. The caller must avoid using confidential data for call selection, allocation or publication timing.
+- Store the topic name at byte 32 with its length of at most 256 at byte 16. Own the list until publication and serialize access.
+- Treat all arguments and the notification as public. Keep confidential data out of call selection, allocation and publication timing.
+
+### Function does
+
+- Check capacity before writing. On success, append the peer handle, subscription bit and exact name. Zero the padding through the next multiple of eight bytes and update the occupied count.
+
+### Function never
+
+- Modify memory outside the list count and appended record, make OS calls or retain pointers.
 
 ### Limits
 
@@ -2589,6 +2596,8 @@ libp2p_peer_topic(actions, topic, request) -> status
 - The two `libp2p_rpc_sub` sites prepare the peer handle and flag. A full action list still suppresses the notification without reversing the subscription change.
 
 ### Reference and proofs
+
+- `equal` covers both statuses, the exact list update, memory permissions and ownership, ABI, termination, public trace and effects.
 
 The [reference](../../lean/Reference/PeerTopic.lean) uses the shared handle encoding and action reservation semantics. The [model notes](../models/peer-topic.md) describe the proof boundary, source pins and linked-image checks. The [reference cases](../../verification/peer-topic/ReferenceVectors.lean) and [direct vectors](../../verification/peer-topic/vectors.c) cover every valid name length and both flags.
 
