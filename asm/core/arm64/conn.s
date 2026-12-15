@@ -1324,7 +1324,16 @@ LOCAL_FUNCTION libp2p_peer_bind
 4:  ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mov     x20, x0
     cbnz    x20, 41f
+    ldr     x9, [x27, #ST_TOPIC_COUNT]
+    lsl     x9, x9, #3
+    ldr     x10, [x27, #ST_PEER_COUNT]
+    stp     x9, x10, [sp, #96]
+    add     x0, sp, #96
+    TABLE   x1, ST_PT_OFF
+    TABLE   x2, ST_PEER_OFF
+    add     x3, sp, #112
     bl      libp2p_peer_evict
+    ldr     x0, [sp, #112]
     cbz     x0, 83f
     ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mov     x20, x0
@@ -1443,34 +1452,51 @@ END_FUNCTION libp2p_peer_bind
     bl      libp2p_peer_release
 .endm
 
-/*
- * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
- * first, 0 when no peer is retained.
- */
+/* libp2p_peer_evict(shape, rows, peers, released) -> status.
+ * Search backwards, replacing ties so the first retained minimum wins.
+ * The output is the one-based slot, or zero. Pass the selected peer and
+ * its topic row to peer_release for clearing. */
 LOCAL_FUNCTION libp2p_peer_evict
-    ENTER   16
-    TABLE   x19, ST_PEER_OFF
-    ldr     x20, [x27, #ST_PEER_COUNT]
-    mov     x21, #0
-    mov     x22, #NONE
-1:  cbz     x20, 2f
-    ldr     w9, [x19, #P_STATE]
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x0, #8]
+    mov     x5, #0
+    mov     x6, #-1
+    mov     x7, #P_SIZE
+1:  cbz     x4, 3f
+    sub     x4, x4, #1
+    madd    x8, x4, x7, x2
+    ldr     w9, [x8, #P_STATE]
     cmp     w9, #PS_RETAINED
-    b.ne    11f
-    ldr     x9, [x19, #P_EXPIRE]
-    cmp     x9, x22
-    b.hs    11f
-    mov     x22, x9
-    mov     x21, x19
-11: add     x19, x19, #P_SIZE
-    sub     x20, x20, #1
+    b.ne    1b
+    ldr     x9, [x8, #P_EXPIRE]
+    cmp     x9, x6
+    b.hi    1b
+    mov     x6, x9
+    add     x5, x4, #1
     b       1b
-2:  mov     x0, #0
-    cbz     x21, 9f
-    RELEASE_PEER x21
-    mov     x0, #1
-9:  LEAVE   16
+3:  str     x5, [x3]
+    cbz     x5, 4f
+    sub     x5, x5, #1
+    madd    x2, x5, x7, x2
+    ldr     x4, [x0]
+    mul     x4, x4, x5
+    add     x1, x1, x4, lsl #3
+    bl      libp2p_peer_release
+4:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer_evict
+
+/* Preserve the layout of the following helpers. */
+.p2align 4
+.space 80
 
 /* libp2p_peer_release(words, row, peer) -> status.
  * Clear the peer state field and every word of this peer's topic row. */

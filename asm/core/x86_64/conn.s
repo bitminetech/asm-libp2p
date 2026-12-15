@@ -1327,7 +1327,17 @@ LOCAL_FUNCTION libp2p_peer_bind
     mov     %rax, %rbp
     test    %rbp, %rbp
     jnz     41f
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    shl     $(3), %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_PEER_COUNT(%r15), %rax
+    mov     %rax, 40(%rsp)
+    lea     32(%rsp), %rdi
+    TABLE   %rsi, ST_PT_OFF
+    TABLE   %rdx, ST_PEER_OFF
+    lea     48(%rsp), %rcx
     call    libp2p_peer_evict
+    mov     48(%rsp), %rax
     test    %rax, %rax
     jz      83f
     ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
@@ -1452,36 +1462,50 @@ END_FUNCTION libp2p_peer_bind
     call    libp2p_peer_release
 .endm
 
-/*
- * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
- * first, 0 when no peer is retained.
- * rbx peer, rbp peers left, r12 the one found, r13 its expiry.
- */
+/* libp2p_peer_evict(shape, rows, peers, released) -> status.
+ * Search backwards, replacing ties so the first retained minimum wins.
+ * The output is the one-based slot, or zero. Pass the selected peer and
+ * its topic row to peer_release for clearing. */
 LOCAL_FUNCTION libp2p_peer_evict
-    ENTER   16
-    TABLE   %rbx, ST_PEER_OFF
-    mov     ST_PEER_COUNT(%r15), %rbp
-    xor     %r12d, %r12d
-    mov     $NONE, %r13
-1:  test    %rbp, %rbp
-    jz      2f
-    cmpl    $PS_RETAINED, P_STATE(%rbx)
-    jne     11f
-    mov     P_EXPIRE(%rbx), %rax
-    cmp     %r13, %rax
-    jae     11f
-    mov     %rax, %r13
-    mov     %rbx, %r12
-11: add     $P_SIZE, %rbx
-    dec     %rbp
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     8(%rdi), %r8
+    mov     $0, %r9d
+    mov     $-1, %r10
+1:  cmp     $0, %r8
+    je      3f
+    sub     $1, %r8
+    imul    $P_SIZE, %r8, %r11
+    add     %rdx, %r11
+    cmpl    $PS_RETAINED, P_STATE(%r11)
+    jne     1b
+    mov     P_EXPIRE(%r11), %rax
+    cmp     %r10, %rax
+    ja      1b
+    mov     %rax, %r10
+    lea     1(%r8), %r9
     jmp     1b
-2:  xor     %eax, %eax
-    test    %r12, %r12
-    jz      9f
-    RELEASE_PEER %r12
-    mov     $1, %eax
-9:  LEAVE   16
+3:  mov     %r9, (%rcx)
+    cmp     $0, %r9
+    je      4f
+    sub     $1, %r9
+    imul    $P_SIZE, %r9, %rax
+    add     %rax, %rdx
+    imul    (%rdi), %r9
+    lea     (%rsi,%r9,8), %rsi
+    call    libp2p_peer_release
+4:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer_evict
+
+/* Preserve the layout of the following helpers. */
+.p2align 4
+.space 80
 
 /* libp2p_peer_release(words, row, peer) -> status.
  * Clear the peer state field and every word of this peer's topic row. */

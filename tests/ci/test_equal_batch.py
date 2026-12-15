@@ -75,8 +75,14 @@ class Evidence(unittest.TestCase):
         self.assertFalse(BATCH["checked_targets"](*args))
 
     def test_cache_callers_require_index_receipt(self):
+        self.check_callee_receipts(("seen-find", "mc-find"), "idx-find")
+
+    def test_eviction_requires_release_receipt(self):
+        self.check_callee_receipts(("peer-evict",), "peer-release")
+
+    def check_callee_receipts(self, callers, callee):
         args = (Path("receipts"), COMMIT, REVISION, Path("writer"))
-        for key in ("seen-find", "mc-find", "idx-find"):
+        for key in (*callers, callee):
             item = CHECKS[key]
             folder = Path("receipts", key)
             folder.mkdir()
@@ -89,10 +95,10 @@ class Evidence(unittest.TestCase):
                          vectors_sha256=BATCH["digest"](vector))
             data = BATCH["receipt"](item, TARGET, folder, COMMIT, REVISION, json.dumps(image))
             (folder / (TARGET + ".receipt")).write_text(json.dumps(data))
-            if key != "idx-find":
+            if key != callee:
                 self.assertFalse(BATCH["checked_targets"](*args))
         self.assertEqual(BATCH["checked_targets"](*args), {
-            (CHECKS[key].function, "linux", "arm64") for key in ("idx-find", "seen-find", "mc-find")})
+            (CHECKS[key].function, "linux", "arm64") for key in (*callers, callee)})
 
     def test_vector_link_maps(self):
         for check in CHECKS.values():
@@ -131,7 +137,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 119)
+        self.assertEqual(len(names), 120)
+        self.assertEqual(CHECKS["peer-evict"].theorems("linux-arm64"),
+                         ["Libp2p.PeerEvict.ARM64.equal"])
         self.assertEqual(CHECKS["mc-find"].theorems("linux-arm64"),
                          ["Libp2p.McFind.ARM64.equal"])
         self.assertEqual(CHECKS["seen-find"].theorems("linux-arm64"),

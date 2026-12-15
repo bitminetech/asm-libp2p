@@ -118,3 +118,4 @@ low-s LowS verification/low-s/check-linked.py vectors-runner verification/low-s/
 idx-find IdxFind verification/idx-find/check-linked.py vectors-runner verification/idx-find/vectors.sh verification/idx-find/vectors.c
 seen-find SeenFind verification/seen-find/check-linked.py vectors-runner verification/seen-find/vectors.sh verification/seen-find/vectors.c
 mc-find McFind verification/mc-find/check-linked.py vectors-runner verification/mc-find/vectors.sh verification/mc-find/vectors.c
+peer-evict PeerEvict verification/peer-evict/check-linked.py vectors-runner verification/peer-evict/vectors.sh verification/peer-evict/vectors.c
