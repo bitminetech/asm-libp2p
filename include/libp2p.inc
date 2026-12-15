@@ -38,6 +38,7 @@
 /* L0 libp2p_peer_id: docs/reference/peer-ids.md#function-libp2p_peer_id */
 /* L0 libp2p_key_proto: docs/reference/peer-ids.md#function-libp2p_key_proto */
 /* L0 libp2p_peer_release: docs/reference/connections.md#function-libp2p_peer_release */
+/* L0 libp2p_promise_add: docs/reference/gossipsub.md#function-libp2p_promise_add */
 /* L0 libp2p_pend_status: docs/reference/gossipsub.md#function-libp2p_pend_status */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */
