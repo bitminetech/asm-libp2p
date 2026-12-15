@@ -844,6 +844,12 @@ REGISTRATIONS = (
          "verification/topic-get/vectors.sh", "verification/topic-get/vectors.c"), (),
     ),
     (
+        "OnTopicParams", "1289d6237cd74c44c05da2679a70b74b7bfddc5e", "4c3f0fe14e35abf85f55e74c9b25782a7804d7a0", None,
+        ("verification/on-topic-params/ExportImage.lean", "verification/on-topic-params/ReferenceVectors.lean",
+         "verification/on-topic-params/check.py", "verification/on-topic-params/check-linked.py",
+         "verification/on-topic-params/vectors.sh", "verification/on-topic-params/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1490,6 +1496,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SendsPartial": "verification/sends-partial/check-linked.py",
         "WantsPartial": "verification/wants-partial/check-linked.py",
     }
+    has_on_topic_params = (repo / "lean/Reference/OnTopicParams.lean").is_file()
+    on_topic_params_tools = "4c3f0fe14e35abf85f55e74c9b25782a7804d7a0"
+    on_topic_params_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "TopicGet": "verification/topic-get/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1532,7 +1547,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_topic_get and leaf in topic_get_changes:
+        if has_on_topic_params and leaf in on_topic_params_changes:
+            relocated = on_topic_params_changes[leaf]
+            unchanged(repo, on_topic_params_tools, revision, [relocated])
+        elif has_topic_get and leaf in topic_get_changes:
             relocated = topic_get_changes[leaf]
             unchanged(repo, topic_get_tools, revision, [relocated])
         elif has_peer_topic and leaf in peer_topic_changes:
@@ -2421,7 +2439,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_topic_get:
+            if has_on_topic_params:
+                guard_pin = on_topic_params_tools
+            elif has_topic_get:
                 guard_pin = topic_get_tools
             elif has_peer_topic:
                 guard_pin = peer_topic_tools
