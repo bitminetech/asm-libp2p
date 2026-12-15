@@ -224,6 +224,7 @@ def validate(args):
         ("ConnSendClose", "094a967fb8d3dd341f4591e88521cc4b0a64f4d7", "fe81687abf9d62cc1a43290ff216b6a2e9d45109"),
         ("QuicConfig", "75b7d82c8cfb28e58f8b4b99fc6191e4a7089543", "3f7cf784292f590deda48b3cc200b292afb49939"),
         ("ConnProposeMuxer", "325bdbf789ce73008bee81304f01820bea4856a1", "85063c1fd23836dfdb085d416d73ab091d1b6886"),
+        ("OnConnected", "43146f6924cc01ba71c4a1e340674389da03c922", "97ca5e217c125f65ac9482a919859ae1e931270e"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
