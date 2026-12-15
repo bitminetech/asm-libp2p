@@ -201,6 +201,7 @@ def validate(args):
         ("KeyProto", "719d5c6ae1990876e570dfddd21401391e904eb9", "7f0462419ca315010f2dbc1e50b38682a4687bad"),
         ("PeerRelease", "0dfa79588c64af34e1bbced57eb9b69db4d145a1", "e44a86cd5e28593a41022bb865e64059ae06ee29"),
         ("PromiseAdd", "13699494f73d68e8582b6ecbe35e66a43100e517", "113f32a7ee7d46439754e4a62ade640192409143"),
+        ("PromiseKeep", "62bf576a3181a96d2c259177940efd66807d4f63", "627683becc062880322ff4a331c69ee3ca65f884"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),

@@ -138,6 +138,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("KeyProto", "66c491409940465a7b3deb0568855198f4de60cd", "7f0462419ca315010f2dbc1e50b38682a4687bad"),
         ("PeerRelease", "85ce5f11f6b52c8bf17b50380dd664b523b8a160", "e44a86cd5e28593a41022bb865e64059ae06ee29"),
         ("PromiseAdd", "a00b64b2b410d10dff8ee304d9e58bd37d6a2d6c", "113f32a7ee7d46439754e4a62ade640192409143"),
+        ("PromiseKeep", "5d553aa32f2ab4f256ea814d205add9ecd91382d", "627683becc062880322ff4a331c69ee3ca65f884"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
