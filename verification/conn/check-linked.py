@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact linked Conn wrapper, Slot callee, and seven incoming calls."""
+"""Check the exact linked Conn wrapper, Slot callee, and six incoming calls."""
 
 import argparse
 import hashlib
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HANDLE = runpy.run_path(str(ROOT / "tests/verify/handle_linked_image.py"))
 RELOCATION = runpy.run_path(str(ROOT / "verification/mplex-header/check-linked.py"))
 SYMBOL = "libp2p_conn"
-CALLERS = ("on_connected", "on_dial_failed", "on_closed", "on_sent", "on_received",
+CALLERS = ("on_dial_failed", "on_closed", "on_sent", "on_received",
            "q_connected", "q_dial_failed")
 LARGE_FRAMES = {"on_received", "q_connected"}
 
@@ -19,17 +19,17 @@ LARGE_FRAMES = {"on_received", "q_connected"}
 SITES = {
     "x86_64": ("48897c2428 4c89ff 488d742428 488d542430",
                "488b442430 4d8d0407 4885c0 490f45c0", 40,
-               ("4883ec38", "4881ecc8000000"), (0x24, 0x24, 0x24, 0x27, 0x32, 0x2f, 0x27)),
+               ("4883ec38", "4881ecc8000000"), (0x24, 0x24, 0x27, 0x32, 0x2f, 0x27)),
     "arm64": ("f90033e0 aa1b03e0 910183e1 9101a3e2",
               "f94037e0 8b000364 f100001f 9a9f1080", 96,
-              ("a9b97bfd", "a9b07bfd"), (0x30, 0x30, 0x30, 0x34, 0x3c, 0x38, 0x34)),
+              ("a9b97bfd", "a9b07bfd"), (0x30, 0x30, 0x34, 0x3c, 0x38, 0x34)),
     "riscv64": ("f8aa 8566 188c 18b0", "7566 c111 9566", 112,
-                ("7119", "716d"), (0x26, 0x26, 0x26, 0x28, 0x30, 0x2a, 0x28)),
+                ("7119", "716d"), (0x26, 0x26, 0x28, 0x30, 0x2a, 0x28)),
 }
 
 
 # OnSent now borrows the connection word directly from event+16. Its private
-# result slot and the hit/miss check are distinct from the other six callers.
+# result slot and the hit/miss check are distinct from the other five callers.
 ON_SENT = {
     "x86_64": (23, 16, 48, "4883ec38 48897c2420 4889742428 488d7610 488d542430",
                "488b442430 4885c0 742a"),

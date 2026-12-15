@@ -734,34 +734,65 @@ Starts the upgrade of a dial that connected.
 ### Signature
 
 ```
-libp2p_on_connected(event)
+libp2p_on_connected(state, proposal, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`ConnectedEvent`](#type-connectedevent) |
+| `state` | state | Initialized [State](node.md#type-state) with its connection slots |
+| `proposal` | input | 32 bytes containing both framed protocol names and four unused bytes |
+| `event` | input | [ConnectedEvent](#type-connectedevent) with at least 24 accessible bytes |
+
+### Returns
+
+- Returns zero when the event is ignored or the upgrade starts.
+- Returns `LIBP2P_BUFFER_TOO_SMALL` (1) without changing state if a matching dialing TCP connection has fewer than 28 free queue bytes.
+
+### Caller must
+
+- Pass separate eight-byte-aligned buffers with exclusive write access to state.
+- Establish connection geometry and accessible state extent independently of the event handle. Live connections have at most 768 queued bytes and dialing TCP connections have no active Noise transport.
+- Provide both complete multistream frames in the checked order. The event dispatcher supplies the linked proposal and the checked event.
 
 ### Function does
 
-- For a dialing TCP connection: sets phase SECURITY and queues the multistream header and "/noise".
-- Does nothing for a stale handle, a QUIC connection or another phase.
+- Checks the slot index, generation, phase and QUIC flag. Ignores stale handles, other phases and QUIC connections.
+- Starts an eligible TCP upgrade by appending the multistream header and `/noise`, setting the phase to SECURITY and marking the header sent.
 
 ### Function never
 
-- Makes an OS call.
+- Queues a partial proposal, consumes previously queued bytes or makes an OS call.
+
+### Effects
+
+- On success for a matching dial, increases the queued length by 28, sets the raw prefix length to that new length and updates only the phase, sent flag and appended payload.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 260 instructions. No private stack is needed. The x86-64 return address occupies eight bytes.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_connected`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- Role L0.
+- Local core symbol `libp2p_on_connected` takes three pointers in signature order using the core ABI.
+
+### Reference
+
+- The [CONNECTED reference](../../lean/Reference/OnConnected.lean) uses [connection geometry](../../lean/Reference/Conn.lean) and [multistream framing](../../lean/Reference/MsPut.lean) with the [pinned EthLib encoder](../../lean/Imports/ethlib/README.md).
+- The [requirements](../../lean/Requirements/OnConnected.lean) specify valid state and the outcome of a capacity check.
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/on-connected.md).
+- [Reference vectors](../../verification/on-connected/ReferenceVectors.lean) and [direct vectors](../../verification/on-connected/vectors.c) cover 18,456 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnConnected.ARM64.equal`](../../lean/Proofs/OnConnectedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnConnectedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnConnected.X86_64.equal`](../../lean/Proofs/OnConnectedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnConnectedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnConnected.RISCV64.equal`](../../lean/Proofs/OnConnectedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnConnectedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_dial_failed`
 

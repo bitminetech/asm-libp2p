@@ -1,0 +1,49 @@
+import Proofs.OnConnectedX86_64Memory
+namespace Libp2p.OnConnected.X86_64
+open X86 hiding Region
+open PeerRelease.X86_64 (Rights)
+open VarintPut.X86_64 (Observation Region)
+open PeerEvict.X86_64 (Stable asRegion readStored)
+open SeenFind (subrange AtByte)
+set_option maxRecDepth 20000
+set_option maxHeartbeats 5200000
+set_option linter.unusedSimpArgs false
+
+variable {r : Rights} {b : Val} {s t u : Cpu} {q : Request}
+
+theorem quic (e : Boundary r b s q) (hi : inTable q) (hd : dialing q) (ht : ¬tcp q) :
+    ∃ u, Segment r b s (start b s q) u ∧ Preserved s u ∧ u.regs.rax = 0 ∧ u.mem = s.mem := by
+  let path : List (Fin 41) := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 39, 40]
+  obtain ⟨ha,coff,soff,fields,_⟩ := e.fields
+  have gh := e.handle
+  have gc := e.count
+  have testI : (Slot.low32 q.handle < word q.geom.count) ↔ True := by
+    simpa only [iff_true,iff_false] using hi
+  obtain ⟨he,fl,us⟩ := fields hi
+  have gs := e.startField
+  have gr := e.header hi
+  have testD : (q.header = Slot.high32 q.handle ||| 4294967296) ↔ True := by
+    simpa only [iff_true,iff_false] using hd
+  have gf := e.flags hi
+  have testT : (q.flags &&& 1024#64 = 0#64) ↔ False := by
+    simpa only [iff_true,iff_false] using ht
+  have below : (q.geom.count % 18446744073709551616 ≤ (Slot.low32 q.handle).toNat) ↔ False := by
+    simpa [BitVec.lt_def,word] using (not_congr testI)
+  have jump := e.c165
+  have fail := e.c159
+  have can := e.canonicalRet
+  simp [read,write,ret,BitVec.add_assoc,word,BitVec.ofNat_add,dest,record,offset,index,updated,security,booked,book] at ha coff soff gh gc testI he fl us gs gr testD gf testT jump fail can
+  have all : Located b s path ∧ trace s path = start b s q ∧
+      (∀ o ∈ start b s q, permits r o) ∧
+      Preserved s (roll s path) ∧ (roll s path).regs.rax = 0 ∧ (roll s path).mem = s.mem := by
+    simp [start,finish,path,Cursor,word,BitVec.ofNat_add,dest,record,offset,index,updated,security,booked,book,Preserved,Kept,trace,Located,roll,effect,effectWith,load,store,mark,test,plus,combine,shiftLeft,OnStreamClose.X86_64.shiftRight32,OnStreamClose.X86_64.advanced,ShellSize.X86_64.multiplied,permits,
+      observationAt,instructions,sites,offsets,OnStreamClose.X86_64.branch,OnStreamClose.X86_64.cmp,
+      OnStreamClose.X86_64.zero,Cpu.setReg,Regs.set,Regs.get,Cpu.setFlags,Cpu.setRip,Cpu.setRipChecked,
+      Value.uval,Value.isZero,Cpu.undefBit,Value.writeView,ret,read,write,BitVec.add_assoc,e.codeImage,e.entry,e.live,e.readReturn,
+      e.c139,e.c159,e.c165,OnStreamClose.X86_64.aeFlag,OnStreamClose.X86_64.neFlag,OnStreamClose.X86_64.logic_ne,Slot.X86_64.trunc_double,OnStreamClose.X86_64.twice,logicTest,OnStreamClose.X86_64.logic_e,OnStreamClose.X86_64.eqFlag,
+      ShellSize.X86_64.trunc_quad,(show Value.trunc .d 0#64 = 0#64 by decide),
+      (show Value.trunc .d 1#64 = 1#64 by decide),(show Value.trunc .d 28#64 = 28#64 by decide),
+      hi,hd,ht,ha,coff,soff,gh,gc,testI,he,fl,us,gs,gr,testD,gf,testT,below,jump,fail,can]
+  exact ⟨_,all.2.1 ▸ all.1.run e.code (all.2.1.symm ▸ all.2.2.1),all.2.2.2⟩
+
+end Libp2p.OnConnected.X86_64

@@ -24,10 +24,6 @@ literal_address = runpy.run_path(str(ROOT / "verification/ms-is/check-linked.py"
 # Call offset, three preceding instructions, first instruction after the call, slice length.
 PATHS = {
     "arm64": {
-        "libp2p_on_connected": [
-            (132, "aa1303e0 10ff90e1 10ffa402", "aa1303e0", 19),
-            (148, "aa1303e0 10ff9161 10ffa402", "a94573fb", 7),
-        ],
         "libp2p_conn_ms": [
             (120, "aa1303e0 10ff4441 10ff5762", "1400007a", 19),
             (192, "aa1303e0 10ff4301 10ff55a2", "14000026", 7),
@@ -37,10 +33,6 @@ PATHS = {
         ],
     },
     "x86_64": {
-        "libp2p_on_connected": [
-            (110, "4889df 488d35a1f1ffff 488d1512f4ffff", "4889df", 19),
-            (132, "4889df 488d35abf1ffff 488d150cf4ffff", "4883c438", 7),
-        ],
         "libp2p_conn_ms": [
             (132, "4889df 488d357be8ffff 488d15eceaffff", "e982020000", 19),
             (230, "4889df 488d3539e8ffff 488d159aeaffff", "e9d0000000", 7),
@@ -50,10 +42,6 @@ PATHS = {
         ],
     },
     "riscv64": {
-        "libp2p_on_connected": [
-            (110, "57a58593 fffff617 72a60613", "8526", 19),
-            (132, "58458593 fffff617 72460613", "6082", 7),
-        ],
         "libp2p_conn_ms": [
             (118, "df258593 fffff617 fa260613", "aa65", 19),
             (186, "dce58593 fffff617 f6e60613", "a069", 7),
