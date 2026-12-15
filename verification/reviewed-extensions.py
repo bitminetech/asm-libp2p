@@ -664,6 +664,16 @@ REGISTRATIONS = (
          "verification/topic-find/vectors.sh", "verification/topic-find/vectors.c"), (),
     ),
     (
+        "DerInt", "87b6b0991fe7fe0b9aaa02cc017a2d07d7a73396", "8ab962c0b2930f511b94b28caa0e79be9c7ba10a", None,
+        ("verification/der-int/ExportImage.lean", "verification/der-int/ReferenceVectors.lean",
+         "verification/der-int/check.py", "verification/der-int/check-linked.py",
+         "verification/der-int/vectors.sh", "verification/der-int/vectors.c",
+         "verification/der-int/lean/Imports/EthLib/Base/ByteOrder.lean",
+         "verification/der-int/lean/Imports/EthLib/Serialization/Der.lean",
+         "verification/der-int/lean/Imports/ethlib.lock.json",
+         "verification/der-int/lean/Imports/LICENSE"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1056,6 +1066,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteComparison": "tests/verify/handle_linked_image.py",
         "PeerTopicAt": "tests/verify/pt_linked_image.py",
     }
+    has_der_int = (repo / "lean/Reference/DerInt.lean").is_file()
+    der_int_tools = "8ab962c0b2930f511b94b28caa0e79be9c7ba10a"
+    der_int_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "BehaviourPenalty": "verification/behaviour-penalty/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1098,7 +1115,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_topic_find and leaf in topic_find_changes:
+        if has_der_int and leaf in der_int_changes:
+            relocated = der_int_changes[leaf]
+            unchanged(repo, der_int_tools, revision, [relocated])
+        elif has_topic_find and leaf in topic_find_changes:
             relocated = topic_find_changes[leaf]
             unchanged(repo, topic_find_tools, revision, [relocated])
         elif has_alloc_slot and leaf in alloc_slot_changes:
@@ -1827,7 +1847,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_topic_find:
+            if has_der_int:
+                guard_pin = der_int_tools
+            elif has_topic_find:
                 guard_pin = topic_find_tools
             elif has_alloc_slot:
                 guard_pin = alloc_slot_tools
