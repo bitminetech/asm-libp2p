@@ -975,6 +975,9 @@ LOCAL_FUNCTION libp2p_free_kept
     add     t0, s9, s1
     ld      s2, (HB_NEXT - HB_HEADER)(t0)
     mv      a0, s1
+    sd      a0, 24(sp)
+    mv      a0, s9
+    addi    a1, sp, 24
     call    libp2p_heap_free
     mv      s1, s2
     j       1b

@@ -503,7 +503,7 @@ libp2p_free_kept()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 48 bytes on ARM64, 32 bytes on RISC-V.
 
 ### ABI
 
@@ -811,40 +811,66 @@ libp2p_heap_alloc(n) -> offset
 
 ## Function `libp2p_heap_free`
 
-Gives back a block that `libp2p_heap_alloc` took.
+Returns one allocation to the state heap and coalesces free buddies.
 
 ### Signature
 
 ```
-libp2p_heap_free(offset)
+libp2p_heap_free(state, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `offset` | input | u64: a state offset from `libp2p_heap_alloc`, or 0 |
+| `state` | input/output | Exclusive node state with a live heap |
+| `offset` | input | Separate aligned u64 buffer containing zero or the state-relative payload offset returned by `libp2p_heap_alloc` |
+
+### Returns
+
+- Returns 0 on every valid call.
+
+### Caller must
+
+- Supply aligned, independently sized storage through the end of the heap and a readable offset word. Keep writable state separate from the offset buffer, code, return address and return slot.
+- Supply a consistent allocator. The heap starts at an eight-byte boundary after the fixed state fields. Its size is a power of two from 64 KiB to 1 TiB. Each block is aligned relative to the heap at its own order, at least 6. The low 32 bits of its tag contain the order. The high 32 bits are 1 for a free block and 0 for an allocated block.
+- For a nonzero offset, transfer a live allocation with a 16-byte header and sufficient accounted usage. End outstanding accesses before release. Supply valid reciprocal free-list links with the all-ones sentinel and disjoint metadata for later orders as specified by [the layout requirements](../../lean/Requirements/HeapFree.lean).
+- Keep the heap exclusive throughout. Treat the offset, usage and allocator metadata as public. Protect payloads and any residual bytes in unused space. Use only public information to choose when to call.
 
 ### Function does
 
-- Does nothing for offset 0.
-- Joins the block with its free buddy while there is one, then puts it on the free list of its order.
+- Leaves memory unchanged for zero. Otherwise subtracts the original block size once.
+- Unlinks each consecutive equal-order free buddy, repairs its neighbors or list head, clears its free flag and selects the lower address for the parent.
+- Inserts the maximal coalesced block at the front of its order list. Updates the former head's back link when present.
 
 ### Function never
 
-- Writes outside the heap and the free lists of the state.
-- Makes an OS call.
+- Reads the private contents of an allocated payload or changes bytes outside the reference edits.
+- Allocates memory, calls another routine or invokes a callback.
+
+### Effects
+
+- Releases ownership of the allocation and updates heap metadata. No OS effects. Released storage may retain old bytes.
 
 ### Limits
 
+- At most 34 merges and 108 word stores. At most 922 modeled instructions on ARM64 and 930 on x86-64 or RISC-V.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_heap_free`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `offset`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `offset`.
+
+### Reference
+
+- [Allocator reference](../../lean/Reference/HeapFree.lean) and [model assumptions](../models/heap-free.md).
+
+### Proofs
+
+- `equal` for [x86-64](../../lean/Proofs/HeapFreeX86_64Equal.lean), [ARM64](../../lean/Proofs/HeapFreeARM64Equal.lean) and [RISC-V](../../lean/Proofs/HeapFreeRISCV64Equal.lean).
 
 ## Function `libp2p_random`
 

@@ -227,76 +227,73 @@ LOCAL_FUNCTION libp2p_heap_alloc
 9:  ret
 END_FUNCTION libp2p_heap_alloc
 
-/*
- * libp2p_heap_free(offset): returns a block from libp2p_heap_alloc, joining it with
- * its free buddies. Offset 0 does nothing. A leaf.
- * a7 heap base, t0 order, t1 top order, t3 block, t4 lists, t5 address,
- * t6 buddy, a6 its address.
- */
+/* libp2p_heap_free(state, offset) -> status.
+ * The input word gives the state-relative payload offset. Zero is a no-op.
+ * A free tag packs the order in the low word and 1 in the high word.
+ * Unlink equal-size free buddies before inserting the joined block. */
 LOCAL_FUNCTION libp2p_heap_free
     UNWIND_END_PROLOGUE
-    beqz    a0, 9f
-    ld      a7, ST_HEAP_OFF(s9)
-    sub     t3, a0, a7
-    addi    t3, t3, -HB_HEADER
-    add     a7, s9, a7
-    ld      t6, ST_HEAP_SIZE(s9)
-    li      t1, 0
-1:  andi    a6, t6, 1
-    bnez    a6, 2f
-    srli    t6, t6, 1
-    addi    t1, t1, 1
+    .option push
+    .option norvc
+    ld      a3, 0(a1)
+    beqz    a3, 9f
+    ld      a2, ST_HEAP_OFF(a0)
+    sub     a3, a3, a2
+    addi    a3, a3, -HB_HEADER
+    add     a2, a0, a2
+    add     t1, a2, a3
+    ld      a6, HB_ORDER(t1)
+    .option rvc
+    li      a4, 1
+    .option norvc
+    sll     a4, a4, a6
+    ld      t2, ST_HEAP_USED(a0)
+    sub     t2, t2, a4
+    sd      t2, ST_HEAP_USED(a0)
+    ld      a5, ST_HEAP_SIZE(a0)
+    addi    a7, a0, ST_HEAP_FREE
+    slli    t1, a6, 3
+    add     a7, a7, t1
+    .option rvc
+    li      a1, 1
+    .option norvc
+    slli    a1, a1, 32
+    li      t5, NONE
+1:  add     t4, a1, a6
+    beq     a4, a5, 3f
+    xor     t0, a3, a4
+    add     t1, a2, t0
+    ld      t2, HB_ORDER(t1)
+    bne     t2, t4, 3f
+    ld      t2, HB_NEXT(t1)
+    ld      t3, HB_PREV(t1)
+    sd      a6, HB_ORDER(t1)
+    beq     t3, t5, 11f
+    add     t1, a2, t3
+    sd      t2, HB_NEXT(t1)
+    j       12f
+11: sd      t2, 0(a7)
+12: beq     t2, t5, 13f
+    add     t1, a2, t2
+    sd      t3, HB_PREV(t1)
+13: bgeu    t0, a3, 14f
+    mv      a3, t0
+14: add     a4, a4, a4
+    addi    a6, a6, 1
+    addi    a7, a7, 8
     j       1b
-2:  addi    t4, s9, ST_HEAP_FREE
-    add     t5, a7, t3
-    lwu     t0, HB_ORDER(t5)
-    li      t6, 1
-    sll     t6, t6, t0
-    ld      a6, ST_HEAP_USED(s9)
-    sub     a6, a6, t6
-    sd      a6, ST_HEAP_USED(s9)
-3:  bgeu    t0, t1, 5f
-    li      t6, 1
-    sll     t6, t6, t0
-    xor     t6, t3, t6                      # the buddy
-    add     a6, a7, t6
-    lwu     a5, HB_FREE(a6)
-    beqz    a5, 5f
-    lwu     a5, HB_ORDER(a6)
-    bne     a5, t0, 5f
-    ld      a1, HB_NEXT(a6)                 # take the buddy off its list
-    ld      a2, HB_PREV(a6)
-    li      a4, NONE
-    beq     a2, a4, 31f
-    add     a3, a7, a2
-    sd      a1, HB_NEXT(a3)
-    j       32f
-31: slli    a3, t0, 3
-    add     a3, t4, a3
-    sd      a1, 0(a3)
-32: beq     a1, a4, 33f
-    add     a3, a7, a1
-    sd      a2, HB_PREV(a3)
-33: sw      zero, HB_FREE(a6)
-    bgeu    t6, t3, 34f
-    mv      t3, t6
-34: addi    t0, t0, 1
-    j       3b
-5:  add     t5, a7, t3                      # push the joined block
-    sw      t0, HB_ORDER(t5)
-    li      a5, 1
-    sw      a5, HB_FREE(t5)
-    slli    a3, t0, 3
-    add     a3, t4, a3
-    ld      a5, 0(a3)
-    sd      a5, HB_NEXT(t5)
-    li      a1, NONE
-    sd      a1, HB_PREV(t5)
-    beq     a5, a1, 6f
-    add     a1, a7, a5
-    sd      t3, HB_PREV(a1)
-6:  sd      t3, 0(a3)
-9:  ret
+3:  add     t1, a2, a3
+    ld      t2, 0(a7)
+    sd      t4, HB_ORDER(t1)
+    sd      t2, HB_NEXT(t1)
+    sd      t5, HB_PREV(t1)
+    beq     t2, t5, 4f
+    add     t1, a2, t2
+    sd      a3, HB_PREV(t1)
+4:  sd      a3, 0(a7)
+    .option pop
+9:  li      a0, 0
+    ret
 END_FUNCTION libp2p_heap_free
 
 /* ---------------------------------------------------------------- Random bytes */

@@ -982,6 +982,9 @@ LOCAL_FUNCTION libp2p_free_kept
     jz      9f
     mov     (HB_NEXT - HB_HEADER)(%r15,%rbx), %rbp
     mov     %rbx, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_heap_free
     mov     %rbp, %rbx
     jmp     1b

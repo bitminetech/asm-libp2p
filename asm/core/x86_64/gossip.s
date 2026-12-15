@@ -761,6 +761,9 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     add     %r15, %rbx
     mov     40(%rsp), %rbp
     mov     MC_DATA(%rbx), %rdi
+    mov     %rdi, 64(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_heap_free
     movq    $0, MC_USED(%rbx)
     mov     %r15, %rdi
@@ -920,6 +923,9 @@ LOCAL_FUNCTION libp2p_pend_free
     ENTER   0
     mov     %rdi, %rbx
     mov     PD_DATA(%rbx), %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_heap_free
     movq    $(0), PD_DATA(%rbx)
     movl    $(0), PD_STATE(%rbx)
@@ -1082,7 +1088,7 @@ END_FUNCTION libp2p_promise_keep
 
 /* Preserve reviewed call targets from GossipInReady. */
 .p2align 4
-.space 160
+.space 144
 
 /** Clear the departed peer's promise records.
  * Arguments: writable aligned state; aligned read-only u64 peer index.
@@ -1229,6 +1235,9 @@ LOCAL_FUNCTION libp2p_gs_push
     mov     $1, %eax
     jmp     9f
 8:  mov     %rbp, %rdi
+    mov     %rdi, 64(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_heap_free
     xor     %eax, %eax
 9:  LEAVE   32

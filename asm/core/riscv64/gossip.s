@@ -729,7 +729,7 @@ END_FUNCTION libp2p_mc_find
 
 /* Keep the checked distances to later cache helpers. */
 .p2align 4
-.space 112
+.space 96
 
 /* libp2p_mc_tail(state, result): writes the oldest entry offset and index. */
 LOCAL_FUNCTION libp2p_mc_tail
@@ -767,6 +767,9 @@ LOCAL_FUNCTION libp2p_mc_drop_tail
     add     s1, s9, s1
     ld      s2, 120(sp)
     ld      a0, MC_DATA(s1)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     sd      zero, MC_USED(s1)
     mv      a0, s9
@@ -921,6 +924,9 @@ LOCAL_FUNCTION libp2p_pend_free
     ENTER   0
     mv      s1, a0
     ld      a0, PD_DATA(s1)
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     sd      zero, PD_DATA(s1)
     sw      zero, PD_STATE(s1)
@@ -1233,6 +1239,9 @@ LOCAL_FUNCTION libp2p_gs_push
     li      a0, 1
     j       9f
 8:  mv      a0, s2
+    sd      a0, 104(sp)
+    mv      a0, s9
+    addi    a1, sp, 104
     call    libp2p_heap_free
     li      a0, 0
 9:  LEAVE   32

@@ -265,6 +265,9 @@ LOCAL_FUNCTION libp2p_gossip_rx
     str     x25, [x27, #ST_KEPT_RPC]
     b       1b
 5:  mov     x0, x25
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     b       1b
 8:  mov     x0, x19

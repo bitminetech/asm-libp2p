@@ -231,71 +231,69 @@ LOCAL_FUNCTION libp2p_heap_alloc
 9:  ret
 END_FUNCTION libp2p_heap_alloc
 
-/*
- * libp2p_heap_free(offset): returns a block from libp2p_heap_alloc, joining it with
- * its free buddies. Offset 0 does nothing. A leaf.
- * x8 heap base, x9 order, x10 top order, x12 block, x13 lists.
- */
+/* libp2p_heap_free(state, offset) -> status.
+ * The input word gives the state-relative payload offset. Zero is a no-op.
+ * A free tag packs the order in the low word and 1 in the high word.
+ * Unlink equal-size free buddies before inserting the joined block. */
 LOCAL_FUNCTION libp2p_heap_free
     UNWIND_END_PROLOGUE
-    cbz     x0, 9f
-    ldr     x8, [x27, #ST_HEAP_OFF]
-    sub     x12, x0, x8
-    sub     x12, x12, #HB_HEADER
-    add     x8, x27, x8
-    ldr     x10, [x27, #ST_HEAP_SIZE]
-    rbit    x10, x10
-    clz     x10, x10
-    add     x13, x27, #ST_HEAP_FREE
-    add     x14, x8, x12
-    ldr     w9, [x14, #HB_ORDER]
-    mov     x15, #1
-    lsl     x15, x15, x9
-    ldr     x16, [x27, #ST_HEAP_USED]
-    sub     x16, x16, x15
-    str     x16, [x27, #ST_HEAP_USED]
-1:  cmp     x9, x10
-    b.hs    3f
-    mov     x15, #1
-    lsl     x15, x15, x9
-    eor     x15, x12, x15                   /* the buddy */
-    add     x16, x8, x15
-    ldr     w17, [x16, #HB_FREE]
-    cbz     w17, 3f
-    ldr     w17, [x16, #HB_ORDER]
-    cmp     x17, x9
+    ldr     x3, [x1]
+    cbz     x3, 9f
+    ldr     x2, [x0, #ST_HEAP_OFF]
+    sub     x3, x3, x2
+    sub     x3, x3, #HB_HEADER
+    add     x2, x0, x2
+    add     x9, x2, x3
+    ldr     x6, [x9, #HB_ORDER]
+    mov     x4, #1
+    lsl     x4, x4, x6
+    ldr     x10, [x0, #ST_HEAP_USED]
+    sub     x10, x10, x4
+    str     x10, [x0, #ST_HEAP_USED]
+    ldr     x5, [x0, #ST_HEAP_SIZE]
+    add     x7, x0, #ST_HEAP_FREE
+    add     x7, x7, x6, lsl #3
+    mov     x12, #0x100000000
+1:  add     x13, x12, x6
+    cmp     x4, x5
+    b.eq    3f
+    eor     x8, x3, x4
+    add     x9, x2, x8
+    ldr     x10, [x9, #HB_ORDER]
+    cmp     x10, x13
     b.ne    3f
-    ldr     x1, [x16, #HB_NEXT]             /* take the buddy off its list */
-    ldr     x2, [x16, #HB_PREV]
-    cmn     x2, #1
+    ldr     x10, [x9, #HB_NEXT]
+    ldr     x11, [x9, #HB_PREV]
+    str     x6, [x9, #HB_ORDER]
+    cmn     x11, #1
     b.eq    11f
-    add     x3, x8, x2
-    str     x1, [x3, #HB_NEXT]
+    add     x9, x2, x11
+    str     x10, [x9, #HB_NEXT]
     b       12f
-11: str     x1, [x13, x9, lsl #3]
-12: cmn     x1, #1
+11: str     x10, [x7]
+12: cmn     x10, #1
     b.eq    13f
-    add     x3, x8, x1
-    str     x2, [x3, #HB_PREV]
-13: str     wzr, [x16, #HB_FREE]
-    cmp     x15, x12
-    csel    x12, x15, x12, lo
-    add     x9, x9, #1
+    add     x9, x2, x10
+    str     x11, [x9, #HB_PREV]
+13: cmp     x8, x3
+    csel    x3, x8, x3, lo
+    add     x4, x4, x4
+    add     x6, x6, #1
+    add     x7, x7, #8
     b       1b
-3:  add     x14, x8, x12                    /* push the joined block */
-    str     w9, [x14, #HB_ORDER]
-    mov     w17, #1
-    str     w17, [x14, #HB_FREE]
-    ldr     x17, [x13, x9, lsl #3]
-    str     x17, [x14, #HB_NEXT]
-    mov     x1, #NONE
-    str     x1, [x14, #HB_PREV]
-    cmn     x17, #1
+3:  add     x9, x2, x3
+    ldr     x10, [x7]
+    str     x13, [x9, #HB_ORDER]
+    str     x10, [x9, #HB_NEXT]
+    mov     x11, #NONE
+    str     x11, [x9, #HB_PREV]
+    cmn     x10, #1
     b.eq    4f
-    add     x1, x8, x17
-    str     x12, [x1, #HB_PREV]
-4:  str     x12, [x13, x9, lsl #3]
-9:  ret
+    add     x9, x2, x10
+    str     x3, [x9, #HB_PREV]
+4:  str     x3, [x7]
+9:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_heap_free
 
 /* ---------------------------------------------------------------- Random bytes */

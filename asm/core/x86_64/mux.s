@@ -553,7 +553,6 @@ END_FUNCTION libp2p_mplex_header
 LOCAL_FUNCTION libp2p_chunk_take
     ENTER   160
     mov     %rdi, %rbx
-    mov     %rsi, %rbp
     mov     S_Q_HEAD(%rbx), %r12
     lea     -HB_HEADER(%r15,%r12), %r13
     mov     CH_LEN(%r13), %rax
@@ -562,7 +561,7 @@ LOCAL_FUNCTION libp2p_chunk_take
     cmp     %rax, %rdx
     cmova   %rax, %rdx
     mov     %rdx, X23(%rsp)
-    mov     %rbp, %rdi
+    mov     %rsi, %rdi
     lea     CH_DATA(%r13,%rcx), %rsi
     COPY_PACKED 40
     mov     X23(%rsp), %rax
@@ -576,7 +575,9 @@ LOCAL_FUNCTION libp2p_chunk_take
     cmp     $NONE, %rcx
     jne     1f
     mov     %rcx, S_Q_TAIL(%rbx)
-1:  mov     %r12, %rdi
+1:  mov     %r12, X24(%rsp)
+    mov     %r15, %rdi
+    lea     X24(%rsp), %rsi
     call    libp2p_heap_free
 9:  mov     X23(%rsp), %rax
     LEAVE   160

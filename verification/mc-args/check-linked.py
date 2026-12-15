@@ -33,7 +33,7 @@ X86 = (
 # the uses of the returned values through the consumer or entry access.
 CALLERS = {
     "x86_64": {
-        "libp2p_mc_drop_tail": (72, 32, 85,
+        "libp2p_mc_drop_tail": (72, 32, 98,
             "53 55 4154 4155 4156 4157 4883ec48",
             "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
             "488b7c2420 488b742428 488b542430 488b4c2438 4c01fa 4c01ff 4989e8",
@@ -50,7 +50,7 @@ CALLERS = {
             None),
     },
     "arm64": {
-        "libp2p_mc_drop_tail": (128, 96, 84,
+        "libp2p_mc_drop_tail": (128, 96, 96,
             "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
             "a94607e0 a9470fe2 8b020362 8b000360 aa1403e4",
@@ -67,7 +67,7 @@ CALLERS = {
             None),
     },
     "riscv64": {
-        "libp2p_mc_drop_tail": (144, 112, 64,
+        "libp2p_mc_drop_tail": (144, 112, 70,
             "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "8566 188c 18b0 0114 0138",
             "7546 75e6 660a 66aa 9666 9566 874a",

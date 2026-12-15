@@ -293,17 +293,31 @@ END_FUNCTION libp2p_conn_handle
 
 /* libp2p_conn_free(conn): the slot becomes free. */
 LOCAL_FUNCTION libp2p_conn_free
-    ENTER   0
-    mov     x19, x0
-    ldr     x0, [x19, #C_RX]
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x9, [x0, #C_RX]
+    str     x9, [sp, #24]
+    mov     x0, x27
+    add     x1, sp, #24
     bl      libp2p_heap_free
-    str     xzr, [x19, #C_RX]
-    str     wzr, [x19, #C_PHASE]
+    ldr     x1, [sp, #16]
+    str     xzr, [x1, #C_RX]
+    str     wzr, [x1, #C_PHASE]
     ldr     x9, [x27, #ST_CONN_LIVE]
     sub     x9, x9, #1
     str     x9, [x27, #ST_CONN_LIVE]
-    LEAVE   0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_free
+.p2align 4
+.space 32
 
 /* libp2p_conn_out(conn, source, slice) -> status.
  * Stage the complete frame on the stack. Reserve before changing any payload
@@ -345,7 +359,7 @@ END_FUNCTION libp2p_conn_out
 
 /* Keep existing checked downstream call displacements. */
 .p2align 4
-.space 32
+.space 16
 
 /*
  * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
@@ -422,6 +436,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     str     x9, [x0, #LIBP2P_ACT_TAG]
     str     x20, [x0, #LIBP2P_ACT_REASON]
 4:  ldr     x0, [x19, #C_RX]
+    str     x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_heap_free
     str     xzr, [x19, #C_RX]
     str     xzr, [x19, #C_RX_LEN]
