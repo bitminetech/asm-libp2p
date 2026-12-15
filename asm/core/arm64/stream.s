@@ -564,34 +564,48 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
 9:  LEAVE   48
 END_FUNCTION libp2p_stream_is_proposal
 
-/* libp2p_stream_find_proto(stream) -> the index of the application protocol the message names, or NONE. */
+/* libp2p_stream_find_proto(state, message, result) -> status.
+ * Search configured IDs in order. Skip the length prefix and final newline. */
 LOCAL_FUNCTION libp2p_stream_find_proto
-    ENTER   64
-    ldr     x9, [x0, #S_MS_NEED]
-    ldr     x10, [x0, #S_MS_LEN]
-    sub     x20, x10, x9
-    sub     x20, x20, #1                    /* without the newline */
-    str     x9, [sp, #104]
-    add     x19, x0, #S_MS_BUF
-    TABLE   x21, ST_PROTO_OFF
-    ldr     x22, [x27, #ST_PROTO_COUNT]
-    mov     x23, #0
-1:  cmp     x23, x22
-    b.hs    8f
-    mov     x0, x19
-    mov     x1, x20
-    add     x2, x21, #LIBP2P_PROTO_BYTES
-    ldr     x3, [x21, #LIBP2P_PROTO_LEN]
-    COMPARE_BYTES 96, 136, 128, 0, 1
-    cbnz    x0, 2f
-    add     x21, x21, #LIBP2P_PROTO_SIZE
-    add     x23, x23, #1
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0, #ST_PROTO_OFF]
+    add     x3, x0, x3
+    ldr     x4, [x0, #ST_PROTO_COUNT]
+    ldr     x5, [x1]
+    ldr     x6, [x1, #8]
+    sub     x5, x5, x6
+    sub     x5, x5, #1
+    add     x6, x1, x6
+    add     x6, x6, #16
+    mov     x7, #0
+1:  cmp     x7, x4
+    b.eq    8f
+    ldr     x8, [x3, #LIBP2P_PROTO_LEN]
+    cmp     x8, x5
+    b.ne    3f
+    mov     x9, #0
+2:  cmp     x9, x5
+    b.eq    9f
+    add     x10, x6, x9
+    add     x11, x3, x9
+    ldrb    w10, [x10]
+    ldrb    w11, [x11, #LIBP2P_PROTO_BYTES]
+    cmp     x10, x11
+    b.ne    3f
+    add     x9, x9, #1
+    b       2b
+3:  add     x3, x3, #LIBP2P_PROTO_SIZE
+    add     x7, x7, #1
     b       1b
-2:  mov     x0, x23
-    b       9f
-8:  mov     x0, #NONE
-9:  LEAVE   64
+8:  mov     x7, #NONE
+9:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_stream_find_proto
+
+/* Retain downstream placement for the reviewed stream call sites. */
+.p2align 4
+.space 48
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -867,17 +881,17 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     x0, x19
     bl      libp2p_identify
     b       99f
-51: mov     x0, x19
+51: mov     x0, x27
+    add     x1, x19, #S_MS_LEN
+    add     x2, sp, #96
     bl      libp2p_stream_find_proto
-    cmn     x0, #1
+    ldr     x21, [sp, #96]
+    cmn     x21, #1
     b.eq    60f
-    mov     x21, x0
-    ldr     x9, [x19, #S_MS_NEED]           /* echo the message */
+    ldp     x10, x9, [x19, #S_MS_LEN]      /* echo the message */
+    sub     x2, x10, x9
     add     x9, x9, #S_MS_BUF
     add     x1, x19, x9
-    ldr     x10, [x19, #S_MS_LEN]
-    ldr     x11, [x19, #S_MS_NEED]
-    sub     x2, x10, x11
     mov     x0, x19
     bl      libp2p_stream_ms_out
     str     xzr, [x19, #S_MS_LEN]

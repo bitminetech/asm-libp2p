@@ -565,40 +565,44 @@ LOCAL_FUNCTION libp2p_stream_is_proposal
 9:  LEAVE   48
 END_FUNCTION libp2p_stream_is_proposal
 
-/*
- * libp2p_stream_find_proto(stream) -> the index of the application protocol the
- * message names, or NONE. rbx the message, rbp its length, r12 protocol,
- * r13 count, X23 index.
- */
+/* libp2p_stream_find_proto(state, message, result) -> status.
+ * Search configured IDs in order. Skip the length prefix and final newline. */
 LOCAL_FUNCTION libp2p_stream_find_proto
-    ENTER   64
-    mov     S_MS_NEED(%rdi), %rax
-    mov     S_MS_LEN(%rdi), %rbp
-    sub     %rax, %rbp
-    dec     %rbp                            /* without the newline */
-    mov     %rax, 40(%rsp)
-    lea     S_MS_BUF(%rdi), %rbx
-    TABLE   %r12, ST_PROTO_OFF
-    mov     ST_PROTO_COUNT(%r15), %r13
-    movq    $0, X23(%rsp)
-1:  mov     X23(%rsp), %rax
-    cmp     %r13, %rax
-    jae     8f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    lea     LIBP2P_PROTO_BYTES(%r12), %rdx
-    mov     LIBP2P_PROTO_LEN(%r12), %rcx
-    COMPARE_BYTES 32, 136, 128, 0, 1
-    test    %rax, %rax
-    jnz     2f
-    add     $LIBP2P_PROTO_SIZE, %r12
-    incq    X23(%rsp)
+    UNWIND_END_PROLOGUE
+    mov     ST_PROTO_OFF(%rdi), %r8
+    add     %rdi, %r8
+    mov     ST_PROTO_COUNT(%rdi), %r9
+    mov     (%rsi), %r10
+    mov     8(%rsi), %rdi
+    sub     %rdi, %r10
+    dec     %r10
+    lea     16(%rsi,%rdi), %rsi
+    xor     %edi, %edi
+1:  cmp     %r9, %rdi
+    je      8f
+    cmp     %r10, LIBP2P_PROTO_LEN(%r8)
+    jne     3f
+    xor     %ecx, %ecx
+2:  cmp     %r10, %rcx
+    je      9f
+    movzbl  (%rsi,%rcx), %eax
+    movzbl  LIBP2P_PROTO_BYTES(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     3f
+    inc     %rcx
+    jmp     2b
+3:  add     $LIBP2P_PROTO_SIZE, %r8
+    inc     %rdi
     jmp     1b
-2:  mov     X23(%rsp), %rax
-    jmp     9f
-8:  mov     $NONE, %rax
-9:  LEAVE   64
+8:  mov     $NONE, %rdi
+9:  mov     %rdi, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_stream_find_proto
+
+/* Retain downstream placement for the reviewed stream call sites. */
+.p2align 4
+.space 112
 
 /* ---------------------------------------------------------------- Stream input */
 
@@ -903,19 +907,24 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     %rbx, %rdi
     call    libp2p_identify
     jmp     99f
-51: mov     %rbx, %rdi
+51: mov     %r15, %rdi
+    lea     S_MS_LEN(%rbx), %r13
+    mov     %r13, %rsi
+    mov     %rsp, %rdx
     call    libp2p_stream_find_proto
-    cmp     $NONE, %rax
+    mov     (%rsp), %r12
+    cmp     $NONE, %r12
     je      60f
-    mov     %rax, %r12
-    mov     S_MS_NEED(%rbx), %rax           /* echo the message */
-    lea     S_MS_BUF(%rbx,%rax), %rsi
-    mov     S_MS_LEN(%rbx), %rdx
-    sub     %rax, %rdx
+    mov     8(%r13), %rax           /* echo the message */
+    lea     16(%r13,%rax), %rsi
+    mov     (%r13), %rdx
+    sub     %eax, %edx
     mov     %rbx, %rdi
     call    libp2p_stream_ms_out
-    movq    $0, S_MS_LEN(%rbx)
-    movq    $SK_APP, S_KIND(%rbx)
+    xor     %eax, %eax
+    mov     %rax, S_MS_LEN(%rbx)
+    mov     $SK_APP, %al
+    mov     %rax, S_KIND(%rbx)
     mov     %r12, S_PROTO(%rbx)
     or      $SF_REPORTED, %rbp
     mov     %rbp, S_FLAGS(%rbx)

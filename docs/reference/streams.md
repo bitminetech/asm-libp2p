@@ -695,38 +695,69 @@ libp2p_stream_is_proposal(stream) -> 1 or 0
 
 ## Function `libp2p_stream_find_proto`
 
-Finds the protocol of the config that a message names.
+Finds the first configured application protocol named by a complete multistream message.
 
 ### Signature
 
 ```
-libp2p_stream_find_proto(stream) -> index
+libp2p_stream_find_proto(state, message, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `state` | input | Initialized node state with its configured [protocol entries](node.md#type-protocolentry) |
+| `message` | input | 152 bytes starting at `S_MS_LEN` in the [stream slot](#type-stream) |
+| `result` | output | One little-endian u64 index or `NONE` |
+
+### Returns
+
+- Status 0, including when the table is empty or there is no match.
+
+### Caller must
+
+- Supply eight-byte aligned buffers with nonwrapping extents. The message may be inside state. Keep both inputs stable and give the function exclusive access to the result, disjoint from both inputs, code and return storage.
+- Supply a validated protocol table. Its aligned state-relative offset and entry count are at bytes 1448 and 1456. At most 64 entries of 136 bytes each fit within state. The first word of each entry gives the length of its ID in bytes, from 1 to 128.
+- Provide a complete message with its held byte count at offset 0, prefix length at offset 8 and 136-byte buffer at offset 16. The held count exceeds the prefix length, is at most 136 and includes the trailing newline.
 
 ### Function does
 
-- Gives the index in the protocol list of the config of the protocol the message names, without its newline, or `NONE`.
+- Compares the bytes after the prefix and before the newline with each configured ID in order. A match requires equal lengths and equal bytes.
+- Writes the zero-based index of the first match. Writes `NONE` if no entry matches.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the inputs, reads the unused byte capacity to decide a match, calls a callee or performs I/O.
+
+### Effects
+
+- Overwrites all eight bytes of `result`. The caller uses the index for the accepted protocol or sends the multistream rejection on a miss.
+- Addresses, table geometry, prefix length and the proposed and configured IDs with their lengths are public. Prefix contents, padding and unrelated state are outside the comparison.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- For `n` configured entries and `m` proposed ID bytes, at most `(10m + 11)n + 16` instructions on ARM64, `(8m + 10)n + 15` on x86-64 and `(8m + 8)n + 15` on RISC-V.
+- The return address uses eight stack bytes on x86-64. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_stream_find_proto`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the index or NONE, not a status.
-- Argument order: `stream`.
+- L0 local symbol `libp2p_stream_find_proto` uses the Section 6 core ABI. Argument order is `state`, `message`, `result`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/StreamFindProto.lean) uses [EthLib byte slices](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Base/Bytes.lean), the [pinned lookup requirement](https://github.com/bitminetech/asm-libp2p/blob/269a4a32ae691398be066171b57fef73e7294eee/docs/reference/streams.md#function-libp2p_stream_find_proto) and [protocol entry layout](https://github.com/bitminetech/asm-libp2p/blob/269a4a32ae691398be066171b57fef73e7294eee/docs/reference/node.md#type-protocolentry).
+
+### Proofs
+
+- `equal` covers first-match lookup, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/stream-find-proto.md).
+- The [reference](../../verification/stream-find-proto/ReferenceVectors.lean) and [direct vectors](../../verification/stream-find-proto/vectors.c) cover 8,544 cases with variable prefixes, lengths, table sizes, mismatches and duplicate IDs.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamFindProto.ARM64.equal`](../../lean/Proofs/StreamFindProtoARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamFindProtoARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamFindProto.X86_64.equal`](../../lean/Proofs/StreamFindProtoX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamFindProtoX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamFindProto.RISCV64.equal`](../../lean/Proofs/StreamFindProtoRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamFindProtoRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_stream_data`
 
