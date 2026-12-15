@@ -380,7 +380,8 @@ libp2p_topic_find(state, key, index) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_topic_find` uses the Section 6 core ABI. Pass state, key and index pointers in that order.
+- Role: L0.
+- Local symbol `libp2p_topic_find` uses the Section 6 core ABI. Pass state, key and index pointers in that order.
 
 ### Reference
 
@@ -558,7 +559,8 @@ The request words give the index offset, slot count, entry table offset, entry s
 
 ### ABI
 
-- Local L0 symbol `libp2p_idx_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
+- Role: L0.
+- Local symbol `libp2p_idx_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
 
 ### Reference
 
@@ -629,7 +631,8 @@ One four-byte state update. The status and the updated index are public. There i
 
 ### ABI
 
-Local L0 core leaf. The index and request pointers occupy the first and second core argument registers. The normal core status register returns zero.
+- Role: L0.
+- Local core leaf. The index and request pointers occupy the first and second core argument registers. The normal core status register returns zero.
 
 ### Reference
 
@@ -777,7 +780,8 @@ The request words give the index offset, slot count, entry table offset, entry s
 
 ### ABI
 
-- Local L0 symbol `libp2p_seen_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
+- Role: L0.
+- Local symbol `libp2p_seen_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
 
 ### Reference
 
@@ -1073,7 +1077,8 @@ The request words give the index offset, slot count, entry table offset, entry s
 
 ### ABI
 
-- Local L0 symbol `libp2p_mc_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
+- Role: L0.
+- Local symbol `libp2p_mc_find` uses the Section 6 core ABI. Pass the state, request and result pointers in that order.
 
 ### Reference
 
@@ -1419,7 +1424,8 @@ libp2p_pend_status(actions, request) -> status
 
 ### ABI
 
-- The L0 symbol `libp2p_pend_status` is local to the core object. Pass pointers to `actions` and `request` in that order and return a u64 status under the section 6 core ABI.
+- Role: L0.
+- The symbol `libp2p_pend_status` is local to the core object. Pass pointers to `actions` and `request` in that order and return a u64 status under the section 6 core ABI.
 
 ### Reference
 
@@ -1435,25 +1441,6 @@ libp2p_pend_status(actions, request) -> status
 ### Test vectors
 
 - The [Lean](../../verification/pend-status/ReferenceVectors.lean) and [assembly](../../verification/pend-status/vectors.c) vectors exercise 1,320 combinations of handles, outcomes, offsets, counts and capacities, including exact fits and one-byte shortages.
-
-## Function does
-
-- Gives MESSAGE_STATUS with the handle of the message and the status.
-
-### Function never
-
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
-
-### ABI
-
-- Role: L0.
-- Symbol: `libp2p_pend_status`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `pending`, `status`.
 
 ## Function `libp2p_promise_add`
 
@@ -1505,7 +1492,8 @@ The request holds little-endian u64 words for the peer index at offset 0, curren
 
 ### ABI
 
-- Local L0 symbol `libp2p_promise_add` uses the Section 6 core ABI. Pass the request first and the table second.
+- Role: L0.
+- Local symbol `libp2p_promise_add` uses the Section 6 core ABI. Pass the request first and the table second.
 
 ### Reference
 
@@ -1569,7 +1557,8 @@ libp2p_promise_keep(message, table) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_promise_keep` uses the Section 6 core ABI. Pass the message first and the table second.
+- Role: L0.
+- Local symbol `libp2p_promise_keep` uses the Section 6 core ABI. Pass the message first and the table second.
 
 ### Reference
 

@@ -29,12 +29,12 @@ ASM
     case "$isa" in
         arm64) cat >> "$out/mc-tail-test.s" <<'ASM'
 FUNCTION test_mc_find
-    ENTER   0
+    ENTER   96
     mov     x27, x0
     mov     x0, x1
     mov     x1, x2
-    bl      libp2p_mc_find
-    LEAVE   0
+    FIND_CACHE 96, libp2p_mc_args, libp2p_mc_find
+    LEAVE   96
 END_FUNCTION test_mc_find
 FUNCTION test_mc_drop_tail
     ENTER   0
@@ -63,12 +63,12 @@ ASM
         ;;
         x86_64) cat >> "$out/mc-tail-test.s" <<'ASM'
 FUNCTION test_mc_find
-    ENTER   0
+    ENTER   96
     mov     %rdi, %r15
     mov     %rsi, %rdi
     mov     %rdx, %rsi
-    call    libp2p_mc_find
-    LEAVE   0
+    FIND_CACHE 32, libp2p_mc_args, libp2p_mc_find
+    LEAVE   96
 END_FUNCTION test_mc_find
 FUNCTION test_mc_drop_tail
     ENTER   0
@@ -97,12 +97,12 @@ ASM
         ;;
         riscv64) cat >> "$out/mc-tail-test.s" <<'ASM'
 FUNCTION test_mc_find
-    ENTER   0
+    ENTER   96
     mv      s9, a0
     mv      a0, a1
     mv      a1, a2
-    call    libp2p_mc_find
-    LEAVE   0
+    FIND_CACHE 112, libp2p_mc_args, libp2p_mc_find
+    LEAVE   96
 END_FUNCTION test_mc_find
 FUNCTION test_mc_drop_tail
     ENTER   0

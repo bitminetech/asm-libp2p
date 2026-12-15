@@ -209,7 +209,8 @@ libp2p_mux_find(state, query, result) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_mux_find` uses the Section 6 core ABI. Argument order is `state`, `query`, `result`.
+- Role: L0.
+- Local symbol `libp2p_mux_find` uses the Section 6 core ABI. Argument order is `state`, `query`, `result`.
 
 ### Reference
 
@@ -953,7 +954,8 @@ libp2p_out_drop(count, output) -> status
 
 ### ABI
 
-- The function has role L0 and object-local symbol `libp2p_out_drop`.
+- Role: L0.
+- The object-local symbol is `libp2p_out_drop`.
 - The core ABI takes `count` followed by `output` and returns a word status.
 
 ### Reference
@@ -1013,7 +1015,8 @@ libp2p_conn_pending(state, conn, result) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_conn_pending` uses the Section 6 core ABI. Argument order is `state`, `conn`, `result`.
+- Role: L0.
+- Local symbol `libp2p_conn_pending` uses the Section 6 core ABI. Argument order is `state`, `conn`, `result`.
 
 ### Reference
 

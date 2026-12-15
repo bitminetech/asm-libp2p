@@ -126,7 +126,8 @@ libp2p_ms_put(slice, source, encoded) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_ms_put` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+- Role: L0.
+- Local symbol `libp2p_ms_put` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
 
 ### Reference
 
@@ -188,7 +189,8 @@ libp2p_ms_put_proto(slice, source, encoded) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_ms_put_proto` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+- Role: L0.
+- Local symbol `libp2p_ms_put_proto` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
 
 ### Reference
 
@@ -201,26 +203,6 @@ libp2p_ms_put_proto(slice, source, encoded) -> status
 - [`Libp2p.MsProtoPut.RISCV64.equal`](../../lean/Proofs/MsProtoPutRISCV64Equal.lean) establishes the [full RISCV64 statement](../../lean/Requirements/MsProtoPutRISCV64Equal.lean) for Linux.
 - The [linked check](../../verification/ms-put-proto/check-linked.py) binds the production stream caller, the direct vector entry and the leaf image. Caller preconditions remain obligations of the containing functions. The RISC-V proof assumes the documented Linux user-mode mapping and ordinary RAM grants, including the fetch window at the return.
 - [Reference cases](../../verification/ms-put-proto/ReferenceVectors.lean) and [direct cases](../../verification/ms-put-proto/vectors.c) cover all lengths and offsets with four payload patterns and check preservation of the unused tail.
-
-## Function does
-
-- Writes the varint n + 1, the bytes, then a newline.
-
-### Function never
-
-- Writes more than the message.
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
-
-### ABI
-
-- Role: L0.
-- Symbol: `libp2p_ms_put_proto`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the message, not a status.
-- Argument order: `dst`, `bytes`, `n`.
 
 ## Function `libp2p_ms_take`
 
@@ -477,7 +459,8 @@ libp2p_conn_out(conn, source, slice) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_conn_out` uses the Section 6 core ABI. Argument order is `conn`, `source`, `slice`.
+- Role: L0.
+- Local symbol `libp2p_conn_out` uses the Section 6 core ABI. Argument order is `conn`, `source`, `slice`.
 
 ### Reference
 
@@ -843,7 +826,8 @@ libp2p_on_sent(state, event) -> status
 
 ### ABI
 
-- The function has role L0 and object-local symbol `libp2p_on_sent`.
+- Role: L0.
+- The object-local symbol is `libp2p_on_sent`.
 - The core ABI takes `state` followed by `event` and returns a word status.
 
 ### Reference
@@ -1441,7 +1425,8 @@ libp2p_peer_evict(shape, rows, peers, released) -> status
 
 ### ABI
 
-- Local L0 helper using the Section 6 core ABI with four buffer pointers in signature order.
+- Role: L0.
+- Local helper using the Section 6 core ABI with four buffer pointers in signature order.
 
 ### Reference
 
@@ -1508,7 +1493,8 @@ libp2p_peer_release(words, row, peer) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_peer_release` uses the Section 6 core ABI. Argument order is `words`, `row`, `peer`.
+- Role: L0.
+- Local symbol `libp2p_peer_release` uses the Section 6 core ABI. Argument order is `words`, `row`, `peer`.
 
 ### Reference
 

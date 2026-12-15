@@ -428,7 +428,8 @@ libp2p_key_proto(slice, source, encoded) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_key_proto` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+- Role: L0.
+- Local symbol `libp2p_key_proto` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
 
 ### Reference
 
@@ -493,7 +494,8 @@ libp2p_peer_id(slice, source, encoded) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_peer_id` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+- Role: L0.
+- Local symbol `libp2p_peer_id` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
 
 ### Reference
 
@@ -551,7 +553,8 @@ libp2p_der_int(src, dst, written) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_der_int` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
+- Role: L0.
+- Local symbol `libp2p_der_int` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
 
 ### Reference
 
@@ -609,7 +612,8 @@ libp2p_der_encode(src, dst, written) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_der_encode` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
+- Role: L0.
+- Local symbol `libp2p_der_encode` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
 
 ### Reference
 
@@ -671,7 +675,8 @@ libp2p_der_get(input, bounds, next, magnitude) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_der_get` takes input, bounds, next and magnitude pointers in that order under the Section 6 core ABI.
+- Role: L0.
+- Local symbol `libp2p_der_get` takes input, bounds, next and magnitude pointers in that order under the Section 6 core ABI.
 
 ### Reference
 
@@ -731,7 +736,8 @@ libp2p_der_decode(input, bounds, found, signature) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_der_decode` takes input, bounds, found and signature pointers in that order under the Section 6 core ABI.
+- Role: L0.
+- Local symbol `libp2p_der_decode` takes input, bounds, found and signature pointers in that order under the Section 6 core ABI.
 
 ### Reference
 

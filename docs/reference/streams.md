@@ -219,25 +219,6 @@ libp2p_stream_handle(state, stream_offset, handle_out) -> status
 - Convention: the explicit-buffer core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `stream_offset`, `handle_out`.
 
-## Function does
-
-- Gives the index and generation of the slot as a [`Handle`](node.md#type-handle).
-
-### Function never
-
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
-
-### ABI
-
-- Role: L0.
-- Symbol: `libp2p_stream_handle`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the handle, not a status.
-- Argument order: `stream`.
-
 ## Function `libp2p_stream_new`
 
 Takes a stream slot on a connection.
@@ -403,7 +384,8 @@ libp2p_stream_failed(actions, request) -> status
 
 ### ABI
 
-- The L0 symbol `libp2p_stream_failed` is local to the core object. Pass pointers to `actions` and `request` in that order and return a u64 status under the section 6 core ABI.
+- Role: L0.
+- The symbol `libp2p_stream_failed` is local to the core object. Pass pointers to `actions` and `request` in that order and return a u64 status under the section 6 core ABI.
 
 ### Reference
 
@@ -706,7 +688,8 @@ libp2p_stream_is_proposal(expected, message, result) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_stream_is_proposal` uses the Section 6 core ABI. Argument order is `expected`, `message`, `result`.
+- Role: L0.
+- Local symbol `libp2p_stream_is_proposal` uses the Section 6 core ABI. Argument order is `expected`, `message`, `result`.
 
 ### Reference
 
@@ -772,7 +755,8 @@ libp2p_stream_find_proto(state, message, result) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_stream_find_proto` uses the Section 6 core ABI. Argument order is `state`, `message`, `result`.
+- Role: L0.
+- Local symbol `libp2p_stream_find_proto` uses the Section 6 core ABI. Argument order is `state`, `message`, `result`.
 
 ### Reference
 
@@ -1174,7 +1158,8 @@ libp2p_on_stream_close(state, event) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_on_stream_close` uses the Section 6 core ABI. Argument order is `state`, `event`.
+- Role: L0.
+- Local symbol `libp2p_on_stream_close` uses the Section 6 core ABI. Argument order is `state`, `event`.
 
 ### Reference
 

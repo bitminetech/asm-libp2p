@@ -695,7 +695,8 @@ No separate outputs. The caller lends exclusive read and write access to the sca
 
 ### ABI
 
-- Local L0 symbol `libp2p_low_s` takes one state pointer under the Section 6 core ABI.
+- Role: L0.
+- Local symbol `libp2p_low_s` takes one state pointer under the Section 6 core ABI.
 
 ### Reference
 

@@ -456,7 +456,8 @@ libp2p_on_datagram(events, event) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_on_datagram` uses the core ABI in section 6 on all supported OSes. Pointers arrive in RDI and RSI, X0 and X1, or a0 and a1. The unsigned status returns in RAX, X0 or a0 respectively.
+- Role: L0.
+- Local symbol `libp2p_on_datagram` uses the core ABI in section 6 on all supported OSes. Pointers arrive in RDI and RSI, X0 and X1, or a0 and a1. The unsigned status returns in RAX, X0 or a0 respectively.
 
 ### Reference
 
@@ -886,7 +887,8 @@ libp2p_q_send(actions, action) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_q_send` uses the core ABI in section 6 on all supported OSes. Pointers arrive in RDI and RSI, X0 and X1, or a0 and a1. The unsigned status returns in RAX, X0 or a0 respectively.
+- Role: L0.
+- Local symbol `libp2p_q_send` uses the core ABI in section 6 on all supported OSes. Pointers arrive in RDI and RSI, X0 and X1, or a0 and a1. The unsigned status returns in RAX, X0 or a0 respectively.
 
 ### Reference
 

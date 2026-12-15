@@ -703,7 +703,8 @@ libp2p_shell_event(events, request) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_shell_event` uses the section 6 core ABI. The pointers are passed in the order `events`, `request`.
+- Role: L0.
+- The local symbol `libp2p_shell_event` uses the section 6 core ABI. The pointers are passed in the order `events`, `request`.
 
 ### Reference
 
@@ -816,7 +817,8 @@ libp2p_shell_conn_event(events, request) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_shell_conn_event` uses the section 6 core ABI. The pointers are passed in the order `events`, `request`.
+- Role: L0.
+- The local symbol `libp2p_shell_conn_event` uses the section 6 core ABI. The pointers are passed in the order `events`, `request`.
 
 ### Reference
 

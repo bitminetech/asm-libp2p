@@ -148,7 +148,8 @@ libp2p_ip_count(state, address, count) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_ip_count` follows the core ABI in section 6 of ARCHITECTURE.md.
+- Role: L0.
+- Local symbol `libp2p_ip_count` follows the core ABI in section 6 of ARCHITECTURE.md.
 - The argument order is `state`, `address`, `count`. The caller `libp2p_score` supplies a private result word beside the saved floating-point total.
 
 ## Function `libp2p_score_all`
