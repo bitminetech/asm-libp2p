@@ -1017,30 +1017,45 @@ END_FUNCTION libp2p_rpc_control
 .p2align 4
 .space 112
 
-/* libp2p_promise_keep(id, n): the message came: every promise of it is kept. rbx id, rbp n, r12 promise, r13 left. */
+/* libp2p_promise_keep(message, table) -> status.
+ * Compare exactly the declared ID bytes, accumulating all differences.
+ * Clear every matching peer field, leaving all other bytes intact. */
 LOCAL_FUNCTION libp2p_promise_keep
-    ENTER   96
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    TABLE   %r12, ST_PROMISE_OFF
-    mov     $LIBP2P_PROMISES, %r13d
-1:  test    %r13, %r13
-    jz      9f
-    cmpq    $NONE, PR_PEER(%r12)
-    je      2f
-    lea     PR_ID(%r12), %rdi
-    mov     PR_ID_LEN(%r12), %rsi
-    mov     %rbx, %rdx
-    mov     %rbp, %rcx
-    COMPARE_BYTES 32, 32, 32, 1, 0
-    test    %rax, %rax
-    jz      2f
-    movq    $NONE, PR_PEER(%r12)
-2:  add     $PR_SIZE, %r12
-    dec     %r13
+    UNWIND_END_PROLOGUE
+    mov     $LIBP2P_PROMISES, %ecx
+    mov     $NONE, %r8
+    mov     (%rdi), %rdx
+1:  cmp     $0, %rcx
+    je      9f
+    mov     (%rsi), %rax
+    cmp     %r8, %rax
+    je      5f
+    mov     PR_ID_LEN(%rsi), %rax
+    cmp     %rdx, %rax
+    jne     5f
+    mov     $0, %r9d
+    mov     $0, %r10d
+2:  cmp     %rdx, %r9
+    je      4f
+    movzbl  8(%rdi,%r9), %eax
+    movzbl  PR_ID(%rsi,%r9), %r11d
+    xor     %r11, %rax
+    or      %rax, %r10
+    add     $1, %r9
+    jmp     2b
+4:  cmp     $0, %r10
+    jne     5f
+    mov     %r8, (%rsi)
+5:  add     $PR_SIZE, %rsi
+    sub     $1, %rcx
     jmp     1b
-9:  LEAVE   96
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_promise_keep
+
+/* Preserve reviewed call targets from GossipInReady. */
+.p2align 4
+.space 160
 
 /** Clear the departed peer's promise records.
  * Arguments: writable aligned state; aligned read-only u64 peer index.

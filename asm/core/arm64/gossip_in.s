@@ -1746,8 +1746,8 @@ LOCAL_FUNCTION libp2p_on_message_id
     add     x1, x19, #LIBP2P_EV_MSG_ID
     mov     x2, x9
     COPY_PACKED 96
-    add     x0, x20, #PD_ID
-    ldr     x1, [x20, #PD_ID_LEN]
+    add     x0, x20, #PD_ID_LEN
+    TABLE   x1, ST_PROMISE_OFF
     bl      libp2p_promise_keep
     add     x0, x20, #PD_ID
     ldr     x1, [x20, #PD_ID_LEN]

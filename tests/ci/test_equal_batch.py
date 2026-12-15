@@ -102,7 +102,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 108)
+        self.assertEqual(len(names), 109)
+        self.assertEqual(CHECKS["promise-keep"].theorems("linux-arm64"),
+                         ["Libp2p.PromiseKeep.ARM64.equal"])
         self.assertEqual(CHECKS["promise-add"].theorems("linux-arm64"),
                          ["Libp2p.PromiseAdd.ARM64.equal"])
         self.assertEqual(CHECKS["peer-release"].theorems("linux-arm64"),

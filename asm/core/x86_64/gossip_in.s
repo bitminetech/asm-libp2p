@@ -1843,8 +1843,8 @@ LOCAL_FUNCTION libp2p_on_message_id
     lea     PD_ID(%rbp), %rdi
     lea     LIBP2P_EV_MSG_ID(%rbx), %rsi
     COPY_PACKED 40
-    lea     PD_ID(%rbp), %rdi
-    mov     PD_ID_LEN(%rbp), %rsi
+    lea     PD_ID_LEN(%rbp), %rdi
+    TABLE   %rsi, ST_PROMISE_OFF
     call    libp2p_promise_keep
     lea     PD_ID(%rbp), %rdi
     mov     PD_ID_LEN(%rbp), %rsi

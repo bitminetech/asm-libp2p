@@ -1764,8 +1764,8 @@ LOCAL_FUNCTION libp2p_on_message_id
     addi    a0, s2, PD_ID
     addi    a1, s1, LIBP2P_EV_MSG_ID
     COPY_PACKED FL
-    addi    a0, s2, PD_ID
-    ld      a1, PD_ID_LEN(s2)
+    addi    a0, s2, PD_ID_LEN
+    TABLE   a1, ST_PROMISE_OFF
     call    libp2p_promise_keep
     addi    a0, s2, PD_ID
     ld      a1, PD_ID_LEN(s2)
@@ -1986,7 +1986,7 @@ END_FUNCTION libp2p_on_app_score
 
 /* Keep the checked TopicAt call displacements in SendsPartial and WantsPartial. */
 .p2align 4
-.space 64
+.space 48
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
 LOCAL_FUNCTION libp2p_on_topic_params
