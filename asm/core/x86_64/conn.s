@@ -116,7 +116,19 @@ END_FUNCTION libp2p_ms_put_proto
 441: .quad 7, 0
 442: .quad 13, 0
 443: .quad 3, 0
-.space 288
+/* Preframed multistream header and muxer proposals, 40-byte stride. */
+444:
+    .byte 19
+    .ascii "/multistream/1.0.0\n"
+    .byte 13
+    .ascii "/yamux/1.0.0\n"
+    .space 6
+    .byte 19
+    .ascii "/multistream/1.0.0\n"
+    .byte 13
+    .ascii "/mplex/6.7.0\n"
+    .space 6
+.space 208
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> rax the bytes taken from src, rdx the
@@ -892,7 +904,11 @@ LOCAL_FUNCTION libp2p_conn_process
     test    $CF_OUTBOUND, %rax
     jz      1b
     mov     %rbx, %rdi
+    lea     444b(%rip), %rsi
+    lea     (ST_CONFIG + LIBP2P_CFG_MUXERS)(%r15), %rdx
     call    libp2p_conn_propose_muxer
+    test    %rax, %rax
+    jnz     90f
     jmp     1b
 3:  mov     %rbx, %rdi
     lea     2(%rcx), %rsi
@@ -970,28 +986,38 @@ LOCAL_FUNCTION libp2p_conn_plain
 9:  LEAVE   0
 END_FUNCTION libp2p_conn_plain
 
-/* libp2p_conn_propose_muxer(conn): the dialer's multistream header and first muxer: yamux when it is on, else mplex. */
+/* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
+ * Reserve the whole pair before publishing either transport frame. */
 LOCAL_FUNCTION libp2p_conn_propose_muxer
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     C_FLAGS(%rbx), %rax
+    UNWIND_END_PROLOGUE
+    mov     C_OUT_LEN(%rdi), %r8
+    cmp     $(C_OUT_CAP - 34), %r8
+    ja      8f
+    mov     C_FLAGS(%rdi), %rax
     or      $CF_SENT_HEADER, %rax
-    testq   $1, (ST_CONFIG + LIBP2P_CFG_MUXERS)(%r15)
-    jnz     1f
+    mov     (%rdx), %rcx
+    test    $1, %ecx
+    jnz     2f
     or      $CF_MPLEX_TRIED, %rax
-1:  mov     %rax, C_FLAGS(%rbx)
-    mov     %rbx, %rdi
-    lea     430b(%rip), %rsi
-    lea     440b(%rip), %rdx
-    call    libp2p_conn_out
-    lea     433b(%rip), %rsi
-    lea     434b(%rip), %rcx
-    testq   $CF_MPLEX_TRIED, C_FLAGS(%rbx)
-    cmovnz  %rcx, %rsi
-    mov     %rbx, %rdi
-    lea     442b(%rip), %rdx
-    call    libp2p_conn_out
-    LEAVE   0
+2:  test    $CF_MPLEX_TRIED, %rax
+    jz      3f
+    add     $40, %rsi
+3:  mov     %rax, C_FLAGS(%rdi)
+    lea     34(%r8), %rcx
+    mov     %rcx, C_OUT_LEN(%rdi)
+    lea     C_OUT(%rdi,%r8), %r9
+    mov     $34, %ecx
+    xor     %edx, %edx
+1:  cmp     %rcx, %rdx
+    je      9f
+    movzbq  (%rsi,%rdx), %r8
+    mov     %r8b, (%r9,%rdx)
+    add     $1, %rdx
+    jmp     1b
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+    ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_conn_propose_muxer
 
 /*
