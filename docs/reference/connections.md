@@ -1029,7 +1029,7 @@ libp2p_conn_process(conn)
 ### Function does
 
 - SECURITY: multistream messages, with `libp2p_conn_ms`.
-- NOISE: handshake messages, each with a 2-byte length, with `libp2p_noise_message`; after the last, phase MUXER, and the dialer proposes a muxer.
+- NOISE: handshake messages, each with a 2-byte length, with `libp2p_noise_message`; after the last, phase MUXER, and the dialer proposes a muxer. If the complete proposal does not fit, the dialer takes the handshake failure path.
 - MUXER and OPEN: transport messages, opened with `libp2p_noise_open` and passed to `libp2p_conn_plain`.
 - Moves the bytes of an unfinished message to the front.
 - Closes the connection when a message fails: HANDSHAKE in the upgrade, CLOSED when open, PEER_ID when a dial reached another peer.
@@ -1095,33 +1095,67 @@ Queues the dialer's multistream header and first muxer.
 ### Signature
 
 ```
-libp2p_conn_propose_muxer(conn)
+libp2p_conn_propose_muxer(conn, proposals, muxers) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `conn` | state | One 1,680-byte [Connection](#type-connection) slot |
+| `proposals` | input | Two 40-byte records with the framed header and protocol name |
+| `muxers` | input | Eight-byte muxer configuration word |
+
+### Returns
+
+- Returns zero after queueing the complete proposal.
+- Returns `LIBP2P_BUFFER_TOO_SMALL` (1) without changing any connection byte when fewer than 34 bytes remain.
+
+### Caller must
+
+- Pass separate eight-byte-aligned buffers and an established Noise transport.
+- Supply a valid connection with at most 768 queued bytes.
+- Supply the exact two proposal literals checked in the linked caller. Each starts with the framed multistream header. The first contains the framed yamux name and the second contains the framed mplex name.
 
 ### Function does
 
-- Proposes "/yamux/1.0.0" when yamux is on in the config, else "/mplex/6.7.0".
+- Appends the header and `/yamux/1.0.0` if the low muxer bit is set and `CF_MPLEX_TRIED` is clear.
+- Otherwise appends the header and `/mplex/6.7.0` and sets `CF_MPLEX_TRIED`.
+- Sets `CF_SENT_HEADER` on success.
 
 ### Function never
 
-- Makes an OS call.
+- Queues a partial frame, changes the raw prefix length, or makes an OS call.
+
+### Effects
+
+- On success, updates the flags, adds 34 to the queued count and writes exactly 34 payload bytes starting at the old end.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 260 instructions. The x86-64 return address occupies eight bytes. No private stack is needed.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_conn_propose_muxer`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`.
+- Role L0.
+- Local core symbol `libp2p_conn_propose_muxer`.
+- Takes pointers in signature order using the core ABI.
+
+### Reference
+
+- The [proposal reference](../../lean/Reference/ConnProposeMuxer.lean) uses [multistream framing](../../lean/Reference/MsPut.lean) with the [pinned EthLib encoder](../../lean/Imports/ethlib/README.md).
+- The [requirements](../../lean/Requirements/ConnProposeMuxer.lean) specify transport state and available space.
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/conn-propose-muxer.md).
+- [Reference vectors](../../verification/conn-propose-muxer/ReferenceVectors.lean) and [direct vectors](../../verification/conn-propose-muxer/vectors.c) cover 18,456 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ConnProposeMuxer.ARM64.equal`](../../lean/Proofs/ConnProposeMuxerARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnProposeMuxerARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnProposeMuxer.X86_64.equal`](../../lean/Proofs/ConnProposeMuxerX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnProposeMuxerX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnProposeMuxer.RISCV64.equal`](../../lean/Proofs/ConnProposeMuxerRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnProposeMuxerRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_conn_ms`
 

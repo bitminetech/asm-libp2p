@@ -36,15 +36,15 @@ FRAMES = {
 # Stack allocation, phase slot, allocation instruction and original call edges.
 CALLERS = {
     "arm64": {
-        "libp2p_conn_process": (256, 96, "a9b07bfd", {52: "b4001360", 352: "b4000a00"}),
+        "libp2p_conn_process": (256, 96, "a9b07bfd", {52: "b40013c0", 364: "b4000a00"}),
         "libp2p_drain": (112, 96, "a9b97bfd", {160: "b40000e0"}),
     },
     "riscv64": {
-        "libp2p_conn_process": (272, 112, "716d", {42: "1a050063", 274: "cd45"}),
+        "libp2p_conn_process": (272, 112, "716d", {42: "1a050763", 288: "cd45"}),
         "libp2p_drain": (128, 112, "7119", {134: "c911"}),
     },
     "x86_64": {
-        "libp2p_conn_process": (200, 32, "4881ecc8000000", {40: "0f8495020000", 371: "0f844a010000"}),
+        "libp2p_conn_process": (200, 32, "4881ecc8000000", {40: "0f84ac020000", 394: "0f844a010000"}),
         "libp2p_drain": (56, 32, "4883ec38", {169: "7414"}),
     },
 }

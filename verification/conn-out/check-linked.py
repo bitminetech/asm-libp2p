@@ -28,10 +28,6 @@ PATHS = {
             (132, "aa1303e0 10ff90e1 10ffa402", "aa1303e0", 19),
             (148, "aa1303e0 10ff9161 10ffa402", "a94573fb", 7),
         ],
-        "libp2p_conn_propose_muxer": [
-            (72, "aa1303e0 10ff4a41 10ff5d62", "f9400669", 19),
-            (104, "9a811141 aa1303e0 10ff5d62", "a94573fb", 13),
-        ],
         "libp2p_conn_ms": [
             (120, "aa1303e0 10ff4441 10ff5762", "1400007a", 19),
             (192, "aa1303e0 10ff4301 10ff55a2", "14000026", 7),
@@ -45,10 +41,6 @@ PATHS = {
             (110, "4889df 488d35a1f1ffff 488d1512f4ffff", "4889df", 19),
             (132, "4889df 488d35abf1ffff 488d150cf4ffff", "4883c438", 7),
         ],
-        "libp2p_conn_propose_muxer": [
-            (65, "4889df 488d353ee9ffff 488d15afebffff", "488d3553e9ffff", 19),
-            (106, "480f45f1 4889df 488d15a6ebffff", "4883c428", 13),
-        ],
         "libp2p_conn_ms": [
             (132, "4889df 488d357be8ffff 488d15eceaffff", "e982020000", 19),
             (230, "4889df 488d3539e8ffff 488d159aeaffff", "e9d0000000", 7),
@@ -61,10 +53,6 @@ PATHS = {
         "libp2p_on_connected": [
             (110, "57a58593 fffff617 72a60613", "8526", 19),
             (132, "58458593 fffff617 72460613", "6082", 7),
-        ],
-        "libp2p_conn_propose_muxer": [
-            (76, "ebc58593 fffff617 06c60613", "0084b283", 19),
-            (118, "8526 fffff617 06260613", "6082", 13),
         ],
         "libp2p_conn_ms": [
             (118, "df258593 fffff617 fa260613", "aa65", 19),

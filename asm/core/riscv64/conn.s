@@ -119,7 +119,19 @@ END_FUNCTION libp2p_ms_put_proto
 441: .quad 7, 0
 442: .quad 13, 0
 443: .quad 3, 0
-.space 112
+/* Preframed multistream header and muxer proposals, 40-byte stride. */
+444:
+    .byte 19
+    .ascii "/multistream/1.0.0\n"
+    .byte 13
+    .ascii "/yamux/1.0.0\n"
+    .space 6
+    .byte 19
+    .ascii "/multistream/1.0.0\n"
+    .byte 13
+    .ascii "/mplex/6.7.0\n"
+    .space 6
+.space 32
 
 /*
  * libp2p_ms_take(ms, cap, src, n) -> a0 the bytes taken from src, a1 the
@@ -913,7 +925,10 @@ LOCAL_FUNCTION libp2p_conn_process
     andi    t0, t0, CF_OUTBOUND
     beqz    t0, 1b
     mv      a0, s1
+    lla     a1, 444b
+    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_MUXERS)
     call    libp2p_conn_propose_muxer
+    bnez    a0, 90f
     j       1b
 3:  mv      a0, s1
     addi    a1, s6, 2
@@ -990,31 +1005,45 @@ LOCAL_FUNCTION libp2p_conn_plain
 9:  LEAVE   0
 END_FUNCTION libp2p_conn_plain
 
-/* libp2p_conn_propose_muxer(conn): the dialer's multistream header and first muxer: yamux when it is on, else mplex. */
+/* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
+ * Reserve the whole pair before publishing either transport frame. */
 LOCAL_FUNCTION libp2p_conn_propose_muxer
-    ENTER   0
-    mv      s1, a0
-    ld      t0, C_FLAGS(s1)
-    ori     t0, t0, CF_SENT_HEADER
-    CFG     t1, LIBP2P_CFG_MUXERS
-    andi    t1, t1, 1
-    bnez    t1, 1f
-    ori     t0, t0, CF_MPLEX_TRIED
-1:  sd      t0, C_FLAGS(s1)
-    mv      a0, s1
-    lla     a1, 430b
-    lla     a2, 440b
-    call    libp2p_conn_out
-    ld      t0, C_FLAGS(s1)
-    andi    t0, t0, CF_MPLEX_TRIED
-    lla     a1, 433b
-    beqz    t0, 2f
-    lla     a1, 434b
-2:  mv      a0, s1
-    lla     a2, 442b
-    call    libp2p_conn_out
-    LEAVE   0
+    .option push
+    .option norvc
+    UNWIND_END_PROLOGUE
+    ld      a5, C_OUT_LEN(a0)
+    li      a3, (C_OUT_CAP - 34)
+    bltu    a3, a5, 8f
+    ld      a6, C_FLAGS(a0)
+    ori     a6, a6, CF_SENT_HEADER
+    ld      a7, 0(a2)
+    andi    a7, a7, 1
+    bnez    a7, 2f
+    ori     a6, a6, CF_MPLEX_TRIED
+2:  andi    a7, a6, CF_MPLEX_TRIED
+    beqz    a7, 3f
+    addi    a1, a1, 40
+3:  sd      a6, C_FLAGS(a0)
+    addi    a7, a5, 34
+    sd      a7, C_OUT_LEN(a0)
+    addi    a4, a0, C_OUT
+    add     a5, a4, a5
+    li      a3, 34
+    li      a2, 0
+1:  beq     a2, a3, 9f
+    add     a7, a1, a2
+    lbu     a7, 0(a7)
+    add     a6, a5, a2
+    sb      a7, 0(a6)
+    addi    a2, a2, 1
+    j       1b
+8:  li      a0, LIBP2P_BUFFER_TOO_SMALL
+    ret
+9:  li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_conn_propose_muxer
+.space 16
 
 /*
  * libp2p_conn_ms(conn): one multistream message of the connection, before Noise
