@@ -1851,39 +1851,63 @@ libp2p_dontwant(peer, id, n) -> 1 or 0
 
 ## Function `libp2p_gs_alloc`
 
-Takes a send chunk for n bytes.
+Reserves and initializes a [send chunk](muxers.md#type-chunk).
 
 ### Signature
 
 ```
-libp2p_gs_alloc(n) -> place, chunk
+libp2p_gs_alloc(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `n` | input | u64 |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Aligned pair of u64 words holding the output chunk offset followed by the requested data length |
+
+### Returns
+
+- Returns status 0. The first request word receives zero if allocation fails.
+
+### Caller must
+
+- Establish the [heap allocation invariants](node.md#function-libp2p_heap_alloc) and the [entry conditions](../../lean/Requirements/GSAlloc.lean). Keep the request separate from state, code and return storage. Hold exclusive access and supply the full 16-byte request.
+- Treat request size, addresses and allocator metadata as public. Initialize the data before sending it. Retain ownership until queueing or releasing the chunk.
 
 ### Function does
 
-- Takes a heap block with a [`Chunk`](muxers.md#type-chunk) header of length n.
-- Gives the place of the bytes and the chunk, or place 0 when the heap is full.
+- Selects the smallest fitting block order for the requested bytes, 16 bytes of allocation header and 24 bytes of chunk metadata. Uses the first available order at least this large, splits as needed and accounts for the block.
+- On success writes the state-relative chunk offset. Initializes its next link to the all-ones sentinel, length to the request size and progress to zero. The data area begins 24 bytes past the returned offset.
+- On failure writes zero and leaves state unchanged, including when the requested size would overflow after adding the headers.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the requested length, writes outside the result and specified metadata, reads a live payload, calls another function or makes an OS call.
+
+### Effects
+
+- Reserves one chunk on success. The data area may retain old bytes.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- At most 34 splits and 2600 modeled instructions.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gs_alloc`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the place in x0, rax or a0 and the chunk in x1, rdx or a1.
-- Argument order: `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`.
+
+### Reference
+
+- [Chunk allocation](../../lean/Reference/GSAlloc.lean) and [model assumptions](../models/gs-alloc.md).
+
+### Proofs
+
+- `equal` for [x86-64](../../lean/Proofs/GSAllocX86_64Equal.lean), [ARM64](../../lean/Proofs/GSAllocARM64Equal.lean) and [RISC-V](../../lean/Proofs/GSAllocRISCV64Equal.lean).
 
 ## Function `libp2p_gs_push`
 

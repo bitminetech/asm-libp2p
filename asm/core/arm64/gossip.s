@@ -1306,30 +1306,16 @@ END_FUNCTION libp2p_dontwant
 
 /* ---------------------------------------------------------------- RPCs out */
 
-/*
- * libp2p_gs_alloc(n) -> x0 the place for n bytes of a send chunk, x1 the
- * chunk (a state offset, for libp2p_gs_push); x0 = 0 when the heap is full.
- */
+/* libp2p_gs_alloc(state, request) -> status. The request holds the
+ * output chunk offset followed by the input byte count. */
 .macro EMIT_GS_ALLOC
 LOCAL_FUNCTION libp2p_gs_alloc
-    ENTER   16
-    mov     x19, x0
-    add     x0, x0, #(CH_DATA - HB_HEADER)
-    HEAP_ALLOC
-    cbz     x0, 9f
-    mov     x1, x0
-    sub     x9, x0, #HB_HEADER
-    add     x9, x27, x9
-    mov     x10, #NONE
-    str     x10, [x9, #CH_NEXT]
-    str     x19, [x9, #CH_LEN]
-    str     xzr, [x9, #CH_DONE]
-    add     x0, x9, #CH_DATA
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    ALLOC_BODY 1
 END_FUNCTION libp2p_gs_alloc
 .endm
 .p2align 4
-.space 112
+.space 96
 
 /*
  * libp2p_gs_push(peer, chunk) -> 1 when the chunk is queued on our gossipsub
@@ -1405,8 +1391,14 @@ LOCAL_FUNCTION libp2p_gs_rpc
     bl      libp2p_varint_len
     ldr     x0, [sp, #104]
     add     x0, x0, x23
+    str     x0, [sp, #104]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_gs_alloc
-    cbz     x0, 9f
+    ldr     x1, [sp, #96]
+    cbz     x1, 9f
+    add     x0, x27, x1
+    add     x0, x0, #(CH_DATA - HB_HEADER)
     mov     x24, x1
     mov     x1, x23
     VARINT_PUT 112

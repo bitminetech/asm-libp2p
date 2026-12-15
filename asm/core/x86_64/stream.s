@@ -1333,9 +1333,14 @@ LOCAL_FUNCTION libp2p_identify
     call    libp2p_varint_len
     mov     120(%rsp), %rax
     lea     (%rax,%rbp), %rdi
+    mov     %rdi, 120(%rsp)
+    mov     %r15, %rdi
+    lea     112(%rsp), %rsi
     call    libp2p_gs_alloc
-    test    %rax, %rax
+    mov     112(%rsp), %rdx
+    test    %rdx, %rdx
     jz      9f
+    lea     (CH_DATA - HB_HEADER)(%r15,%rdx), %rax
     mov     %rdx, X24(%rsp)
     mov     %rax, %rdi
     mov     %rbp, %rsi

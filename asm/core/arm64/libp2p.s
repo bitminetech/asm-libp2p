@@ -170,17 +170,24 @@ END_FUNCTION libp2p_hash
     ldr     x0, [sp, #104]
 .endm
 
-.macro EMIT_HEAP_ALLOC
-LOCAL_FUNCTION libp2p_heap_alloc
-    UNWIND_END_PROLOGUE
+.macro ALLOC_BODY chunk
+    .if \chunk
+    mov     x2, x1
+    ldr     x1, [x1, #8]
+    .else
     ldr     x1, [x1]
+    .endif
     mov     x3, #HEAP_MIN_ORDER
     mov     x4, #64
     add     x5, x0, #(ST_HEAP_FREE + 8 * HEAP_MIN_ORDER)
     ldr     x6, [x0, #ST_HEAP_SIZE]
 1:  cmp     x4, x6
     b.hi    8f
+    .if \chunk
+    sub     x7, x4, #CH_DATA
+    .else
     sub     x7, x4, #HB_HEADER
+    .endif
     cmp     x7, x1
     b.hs    2f
     add     x3, x3, #1
@@ -210,7 +217,15 @@ LOCAL_FUNCTION libp2p_heap_alloc
     add     x9, x8, x9
     mov     x10, #NONE
     str     x10, [x9, #HB_PREV]
-5:  cmp     x4, x1
+5:
+    .if \chunk
+    ldr     x9, [x2, #8]
+    mov     x10, #NONE
+    str     x10, [x8, #CH_NEXT]
+    str     x9, [x8, #CH_LEN]
+    str     xzr, [x8, #CH_DONE]
+    .endif
+7:  cmp     x4, x1
     b.eq    6f
     sub     x3, x3, #1
     lsr     x4, x4, #1
@@ -224,7 +239,7 @@ LOCAL_FUNCTION libp2p_heap_alloc
     mov     x10, #NONE
     str     x10, [x9, #HB_NEXT]
     str     x10, [x9, #HB_PREV]
-    b       5b
+    b       7b
 6:  str     x3, [x8, #HB_ORDER]
     ldr     x9, [x0, #ST_HEAP_USED]
     add     x9, x9, x4
@@ -234,6 +249,12 @@ LOCAL_FUNCTION libp2p_heap_alloc
 8:  str     xzr, [x2]
     mov     x0, #0
     ret
+.endm
+
+.macro EMIT_HEAP_ALLOC
+LOCAL_FUNCTION libp2p_heap_alloc
+    UNWIND_END_PROLOGUE
+    ALLOC_BODY 0
 END_FUNCTION libp2p_heap_alloc
 .endm
 .p2align 4
@@ -817,11 +838,10 @@ EMIT_MC_SHIFT
 .purgem EMIT_MC_SHIFT
 
 /* Keep the checked displacements of surrounding leaves fixed. */
-EMIT_IDENTIFY
-.purgem EMIT_IDENTIFY
+.p2align 4
+.space 1296
 EMIT_GS_SEND_PARTIAL
 .purgem EMIT_GS_SEND_PARTIAL
-.purgem PB_BYTES_CALL
 
 /* Emit the allocation family together to retain existing relative call sites. */
 EMIT_HEAP_ALLOC
@@ -832,8 +852,8 @@ EMIT_STREAM_QUEUE
 .purgem EMIT_STREAM_QUEUE
 EMIT_ON_OPEN_STREAM
 .purgem EMIT_ON_OPEN_STREAM
-EMIT_GS_ALLOC
-.purgem EMIT_GS_ALLOC
+.p2align 4
+.space 128
 EMIT_GOSSIP_RX
 .purgem EMIT_GOSSIP_RX
 EMIT_RPC_MSG
@@ -843,3 +863,10 @@ EMIT_ON_PUBLISH
 .purgem GET_TOPIC
 .purgem COUNT_INVALID
 .purgem HEAP_ALLOC
+
+EMIT_GS_ALLOC
+.purgem EMIT_GS_ALLOC
+.purgem ALLOC_BODY
+EMIT_IDENTIFY
+.purgem EMIT_IDENTIFY
+.purgem PB_BYTES_CALL
