@@ -387,9 +387,40 @@ LOCAL_FUNCTION libp2p_idx_find
     ret
 END_FUNCTION libp2p_idx_find
 
+/* libp2p_seen_find(state, request, offset) -> status.
+ * Convert the first matching index to a state-relative offset. */
+LOCAL_FUNCTION libp2p_seen_find
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a1, 8(sp)
+    sd      a2, 16(sp)
+    call    libp2p_idx_find
+    ld      a1, 8(sp)
+    ld      a2, 16(sp)
+    ld      t0, 0(a2)
+    ld      t1, 24(a1)
+    mul     t1, t1, t0
+    ld      t2, 16(a1)
+    add     t1, t1, t2
+    addi    t0, t0, 1
+    snez    t0, t0
+    mul     t1, t1, t0
+    sd      t1, 0(a2)
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_seen_find
+
 /* Preserve checked displacements across the cache helpers. */
 .p2align 4
-.space 80
+.space 16
 
 /* libp2p_idx_add(index, request) -> status. The three u64 request words
  * are the slot count, full ID hash and zero-based entry number. */
@@ -503,52 +534,9 @@ LOCAL_FUNCTION libp2p_seen_args
     ret
 END_FUNCTION libp2p_seen_args
 
-/* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
-LOCAL_FUNCTION libp2p_seen_find
-    ENTER   96
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, FL+8
-    addi    a3, sp, FL+16
-    addi    a4, sp, FL+24
-    call    libp2p_seen_args
-    li      t0, LIBP2P_MAX_MSG_ID
-    bgtu    s2, t0, 8f
-    sd      s2, 152(sp)
-    addi    a0, sp, 160
-    li      t0, 0
-1:  bgeu    t0, s2, 2f
-    add     t1, s1, t0
-    lbu     t1, 0(t1)
-    add     t2, a0, t0
-    sb      t1, 0(t2)
-    addi    t0, t0, 1
-    j       1b
-2:  addi    a1, sp, 152
-    addi    a2, sp, 144
-    call    libp2p_hash
-    ld      t0, 144(sp)
-    ld      t1, 120(sp)
-    remu    t0, t0, t1
-    sd      t0, 144(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 192
-    call    libp2p_idx_find
-    ld      a0, 192(sp)
-    li      t0, NONE
-    beq     a0, t0, 8f
-    ld      t0, 136(sp)
-    ld      t1, 128(sp)
-    mul     a0, a0, t0
-    add     a0, a0, t1
-    add     a0, a0, s9
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   96
-END_FUNCTION libp2p_seen_find
+/* Keep the checked displacements past the relocated lookup. */
+.p2align 4
+.space 176
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
 LOCAL_FUNCTION libp2p_seen_drop_tail

@@ -5,7 +5,7 @@
 - The [lookup requirements](../reference/gossipsub.md#function-libp2p_idx_find) specify the index layout, exact matching and miss value.
 
 - The [ARM64](../../lean/Models/IdxFindARM64.lean), [x86-64](../../lean/Models/IdxFindX86_64.lean) and [RV64](../../lean/Models/IdxFindRISCV64.lean) programs model the entire leaf through its return.
-- The [artifact checker](../../verification/idx-find/check-linked.py) compares the reviewed images to linked code and checks argument setup, the call and index conversion in both callers, including the calls to the metadata and hash helpers.
+- The [artifact checker](../../verification/idx-find/check-linked.py) compares the reviewed images to linked code and checks the index calls in the cache lookup routines. The respective cache checks also bind the surrounding preparation and conversion instructions.
 
 ## Assumptions
 

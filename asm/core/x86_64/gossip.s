@@ -370,9 +370,34 @@ LOCAL_FUNCTION libp2p_idx_find
     ret
 END_FUNCTION libp2p_idx_find
 
+/* libp2p_seen_find(state, request, offset) -> status.
+ * Convert the first matching index to a state-relative offset. */
+LOCAL_FUNCTION libp2p_seen_find
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rsi, (%rsp)
+    mov     %rdx, 8(%rsp)
+    call    libp2p_idx_find
+    mov     (%rsp), %rsi
+    mov     8(%rsp), %rdx
+    mov     (%rdx), %rcx
+    mov     24(%rsi), %r8
+    imul    %rcx, %r8
+    add     16(%rsi), %r8
+    cmp     $NONE, %rcx
+    cmove   %rax, %r8
+    mov     %r8, (%rdx)
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_seen_find
+
 /* Preserve checked displacements across the cache helpers. */
 .p2align 4
-.space 160
+.space 96
 
 /* libp2p_idx_add(index, request) -> status. The three u64 request words
  * are the slot count, full ID hash and zero-based entry number. */
@@ -499,49 +524,9 @@ LOCAL_FUNCTION libp2p_seen_args
     ret
 END_FUNCTION libp2p_seen_args
 
-/* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
-LOCAL_FUNCTION libp2p_seen_find
-    ENTER   96
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    lea     56(%rsp), %r8
-    call    libp2p_seen_args
-    cmp     $LIBP2P_MAX_MSG_ID, %rbp
-    ja      8f
-    mov     %rbp, 72(%rsp)
-    lea     80(%rsp), %rdi
-    xor     %ecx, %ecx
-1:  cmp     %rbp, %rcx
-    jae     2f
-    mov     (%rbx,%rcx), %al
-    mov     %al, (%rdi,%rcx)
-    inc     %rcx
-    jmp     1b
-2:  lea     72(%rsp), %rsi
-    lea     64(%rsp), %rdx
-    call    libp2p_hash
-    mov     64(%rsp), %rax
-    xor     %edx, %edx
-    divq    40(%rsp)
-    mov     %rdx, 64(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     112(%rsp), %rdx
-    call    libp2p_idx_find
-    mov     112(%rsp), %rax
-    cmp     $NONE, %rax
-    je      8f
-    imul    56(%rsp), %rax
-    add     48(%rsp), %rax
-    add     %r15, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   96
-END_FUNCTION libp2p_seen_find
+/* Keep the checked displacements past the relocated lookup. */
+.p2align 4
+.space 192
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. rbx used, rbp tail. */
 LOCAL_FUNCTION libp2p_seen_drop_tail

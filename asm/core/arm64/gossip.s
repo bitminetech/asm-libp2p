@@ -387,9 +387,30 @@ LOCAL_FUNCTION libp2p_idx_find
     ret
 END_FUNCTION libp2p_idx_find
 
-/* Preserve checked displacements across the cache helpers. */
-.p2align 4
-.space 64
+/* libp2p_seen_find(state, request, offset) -> status.
+ * Convert the first matching index to a state-relative offset. */
+LOCAL_FUNCTION libp2p_seen_find
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x1, x2, [sp, #16]
+    bl      libp2p_idx_find
+    ldp     x1, x2, [sp, #16]
+    ldr     x9, [x2]
+    ldr     x10, [x1, #16]
+    ldr     x11, [x1, #24]
+    cmn     x9, #1
+    madd    x9, x9, x11, x10
+    csel    x9, xzr, x9, eq
+    str     x9, [x2]
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_seen_find
 
 /* libp2p_idx_add(index, request) -> status. The three u64 request words
  * are the slot count, full ID hash and zero-based entry number. */
@@ -494,50 +515,9 @@ LOCAL_FUNCTION libp2p_seen_args
     ret
 END_FUNCTION libp2p_seen_args
 
-/* libp2p_seen_find(id, n) -> the seen entry of the message ID, or 0. */
-LOCAL_FUNCTION libp2p_seen_find
-    ENTER   96
-    mov     x19, x0
-    mov     x20, x1
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #104
-    add     x3, sp, #112
-    add     x4, sp, #120
-    bl      libp2p_seen_args
-    cmp     x20, #LIBP2P_MAX_MSG_ID
-    b.hi    8f
-    str     x20, [sp, #136]
-    add     x0, sp, #144
-    mov     x9, #0
-1:  cmp     x9, x20
-    b.hs    2f
-    ldrb    w10, [x19, x9]
-    strb    w10, [x0, x9]
-    add     x9, x9, #1
-    b       1b
-2:  add     x1, sp, #136
-    add     x2, sp, #128
-    bl      libp2p_hash
-    ldr     x9, [sp, #128]
-    ldr     x10, [sp, #104]
-    udiv    x11, x9, x10
-    msub    x9, x11, x10, x9
-    str     x9, [sp, #128]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #176
-    bl      libp2p_idx_find
-    ldr     x0, [sp, #176]
-    cmn     x0, #1
-    b.eq    8f
-    ldp     x9, x10, [sp, #112]
-    madd    x0, x0, x10, x9
-    add     x0, x27, x0
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   96
-END_FUNCTION libp2p_seen_find
+/* Keep the checked displacements past the relocated lookup. */
+.p2align 4
+.space 224
 
 /* libp2p_seen_drop_tail(): the oldest seen entry leaves the ring and the index. */
 LOCAL_FUNCTION libp2p_seen_drop_tail

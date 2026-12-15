@@ -25,25 +25,25 @@ LENGTHS = {"arm64": 22, "x86_64": 22, "riscv64": 21}
 # each message status and both pointers at all three production calls.
 CALLS = {
     "arm64": (
-        ("libp2p_on_message_id", 256, 96, 432, "a9b07bfd",
+        ("libp2p_on_message_id", 256, 96, 568, "a9b07bfd",
          "f9400a60 d2800229 a90603e9 d2800049 f9003be9 f9400780 910183e1", "aa1403e0"),
-        ("libp2p_on_message_id", 256, 96, 536, "a9b07bfd",
+        ("libp2p_on_message_id", 256, 96, 672, "a9b07bfd",
          "f9400a60 d2800229 a90603e9 d2800029 f9003be9 f9400780 910183e1", "a94573fb"),
         ("libp2p_gossip_timers", 128, 96, 176, "a9b87bfd",
          "f9403fe0 d2800229 a90603e9 d2800069 f9003be9 f9400780 910183e1", "aa1303e0"),
     ),
     "x86_64": (
-        ("libp2p_on_message_id", 200, 32, 450, "4881ecc8000000",
+        ("libp2p_on_message_id", 200, 32, 589, "4881ecc8000000",
          "488b4310 48c744242011000000 4889442428 48c744243002000000 498b7e08 488d742420", "4889ef"),
-        ("libp2p_on_message_id", 200, 32, 562, "4881ecc8000000",
+        ("libp2p_on_message_id", 200, 32, 701, "4881ecc8000000",
          "488b4310 48c744242011000000 4889442428 48c744243001000000 498b7e08 488d742420", "4881c4c8000000"),
         ("libp2p_gossip_timers", 72, 32, 200, "4883ec48",
          "488b442438 48c744242011000000 4889442428 48c744243003000000 498b7e08 488d742420", "4889df"),
     ),
     "riscv64": (
-        ("libp2p_on_message_id", 272, 112, 270, "716d",
+        ("libp2p_on_message_id", 272, 112, 358, "716d",
          "6888 42c5 f896 fcaa 4289 e116 008d3503 188c", "854a"),
-        ("libp2p_on_message_id", 272, 112, 352, "716d",
+        ("libp2p_on_message_id", 272, 112, 440, "716d",
          "6888 42c5 f896 fcaa 4285 e116 008d3503 188c", "6082"),
         ("libp2p_gossip_timers", 144, 112, 146, "7175",
          "652a 42c5 f896 fcaa 428d e116 008d3503 188c", "8526"),

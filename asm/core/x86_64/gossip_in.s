@@ -1035,6 +1035,46 @@ LOCAL_FUNCTION libp2p_ctl_prune
 9:  LEAVE   336
 END_FUNCTION libp2p_ctl_prune
 
+/* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
+.macro FIND_SEEN off
+    cmp     $LIBP2P_MAX_MSG_ID, %rsi
+    ja      73f
+    mov     %rsi, (\off + 40)(%rsp)
+    lea     (\off + 48)(%rsp), %rdx
+    xor     %ecx, %ecx
+71: cmp     %rsi, %rcx
+    jae     72f
+    mov     (%rdi,%rcx), %al
+    mov     %al, (%rdx,%rcx)
+    inc     %rcx
+    jmp     71b
+72: mov     %r15, %rdi
+    lea     \off(%rsp), %rsi
+    lea     (\off + 8)(%rsp), %rdx
+    lea     (\off + 16)(%rsp), %rcx
+    lea     (\off + 24)(%rsp), %r8
+    call    libp2p_seen_args
+    lea     (\off + 48)(%rsp), %rdi
+    lea     (\off + 40)(%rsp), %rsi
+    lea     (\off + 32)(%rsp), %rdx
+    call    libp2p_hash
+    mov     (\off + 32)(%rsp), %rax
+    xor     %edx, %edx
+    divq    (\off + 8)(%rsp)
+    mov     %rdx, (\off + 32)(%rsp)
+    mov     %r15, %rdi
+    lea     \off(%rsp), %rsi
+    lea     (\off + 80)(%rsp), %rdx
+    call    libp2p_seen_find
+    mov     (\off + 80)(%rsp), %rax
+    test    %rax, %rax
+    jz      74f
+    add     %r15, %rax
+    jmp     74f
+73: xor     %eax, %eax
+74:
+.endm
+
 /*
  * libp2p_ctl_ihave(peer index, p, n): an IHAVE. Heard only from a peer at or
  * above gossip_threshold, at most max_ihave_messages times and
@@ -1106,7 +1146,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mov     %rdi, %rax
     mov     %rsi, %rdi
     mov     %rax, %rsi
-    call    libp2p_seen_find
+    FIND_SEEN 96
     test    %rax, %rax
     jnz     1b
     mov     X24(%rsp), %rax
@@ -1165,6 +1205,7 @@ END_FUNCTION libp2p_ctl_ihave
  * retransmission times, unless the peer sent IDONTWANT for it.
  * rbx peer index, rbp p, r12 end, r13 peer, X23 entry.
  */
+.macro EMIT_CTL_IWANT
 LOCAL_FUNCTION libp2p_ctl_iwant
     ENTER   32
     mov     %rdi, %rbx
@@ -1180,12 +1221,12 @@ LOCAL_FUNCTION libp2p_ctl_iwant
 1:  mov     %rbp, %rdi
     mov     %r12, %rsi
     call    libp2p_pb_next
-    cmp     $1, %rax
+    cmp     $(1), %rax
     jne     9f
     mov     %r8, %rbp
-    cmp     $1, %rdx
+    cmp     $(1), %rdx
     jne     1b
-    cmp     $2, %rcx
+    cmp     $(2), %rcx
     jne     1b
     mov     %rdi, %rax
     mov     %rsi, %rdi
@@ -1207,7 +1248,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     lea     32(%rsp), %rsi
     lea     48(%rsp), %rdx
     call    libp2p_mc_sent
-    cmpq    $0, 48(%rsp)
+    cmpq    $(0), 48(%rsp)
     je      1b
     mov     X23(%rsp), %rax
     mov     MC_TOPIC(%rax), %rdi
@@ -1222,6 +1263,9 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     jmp     1b
 9:  LEAVE   32
 END_FUNCTION libp2p_ctl_iwant
+.endm
+.p2align 4
+.space 176
 
 /*
  * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to
@@ -1667,7 +1711,7 @@ LOCAL_FUNCTION libp2p_on_publish
     movq    $0, X23(%rsp)
     lea     LIBP2P_EV_PUB_ID(%rbx), %rdi
     mov     LIBP2P_EV_PUB_ID_LEN(%rbx), %rsi
-    call    libp2p_seen_find
+    FIND_SEEN 48
     test    %rax, %rax
     jnz     8f
     lea     LIBP2P_EV_PUB_TOPIC(%rbx), %rdi
@@ -1829,6 +1873,7 @@ END_FUNCTION libp2p_fanout_list
  * VALIDATION.
  * rbx event, rbp pending, r12 seen.
  */
+.macro EMIT_ON_MESSAGE_ID
 LOCAL_FUNCTION libp2p_on_message_id
     ENTER   160
     mov     %rdi, %rbx
@@ -1849,7 +1894,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     call    libp2p_promise_keep
     lea     PD_ID(%rbp), %rdi
     mov     PD_ID_LEN(%rbp), %rsi
-    call    libp2p_seen_find
+    FIND_SEEN 48
     test    %rax, %rax
     jz      1f
     mov     %rax, %r12                      /* a duplicate */
@@ -1889,6 +1934,9 @@ LOCAL_FUNCTION libp2p_on_message_id
     call    libp2p_pend_status
 9:  LEAVE   160
 END_FUNCTION libp2p_on_message_id
+.endm
+.p2align 4
+.space 448
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
