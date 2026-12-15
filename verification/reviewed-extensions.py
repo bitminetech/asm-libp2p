@@ -692,6 +692,38 @@ REGISTRATIONS = (
          "verification/der-decode/vectors.sh", "verification/der-decode/vectors.c"), (),
     ),
     (
+        "LowS", "38317fe40c50d57fe789ad270d7bc0973ad5bcfe", "7be08e5b7909ebc44483741c5cf8d85108f75a86", None,
+        ("verification/low-s/ExportImage.lean", "verification/low-s/ReferenceVectors.lean",
+         "verification/low-s/check.py", "verification/low-s/check-linked.py",
+         "verification/low-s/vectors.sh", "verification/low-s/vectors.c",
+         "verification/low-s/lean/Imports/EthLib/Base/Hex.lean",
+         "verification/low-s/lean/Imports/EthLib/Base/Pow.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Ecdsa/Curve.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Hash/Hmac.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Hash/Padding.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Hash/Sha256.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Hash/Sha512.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Inverse.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Jacobian.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Rfc6979.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/SafeGcd.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/ScalarProduct.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Sec1.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Curve.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Ecdsa.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Encoding.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Errors.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Field.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Inverse.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Montgomery.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/MulAdd.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Secp256k1/Sqrt.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/ShortWeierstrass.lean",
+         "verification/low-s/lean/Imports/EthLib/Cryptography/Word64.lean",
+         "verification/low-s/lean/Imports/LICENSE",
+         "verification/low-s/lean/Imports/ethlib.lock.json"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1109,6 +1141,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
+    has_low_s = (repo / "lean/Reference/LowS.lean").is_file()
+    low_s_tools = "7be08e5b7909ebc44483741c5cf8d85108f75a86"
+    low_s_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "DerDecode": "verification/der-decode/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1151,7 +1190,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_der_decode and leaf in der_decode_changes:
+        if has_low_s and leaf in low_s_changes:
+            relocated = low_s_changes[leaf]
+            unchanged(repo, low_s_tools, revision, [relocated])
+        elif has_der_decode and leaf in der_decode_changes:
             relocated = der_decode_changes[leaf]
             unchanged(repo, der_decode_tools, revision, [relocated])
         elif has_der_get and leaf in der_get_changes:
@@ -1819,6 +1861,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = alloc_slot_tools
             if has_der_get:
                 pin = der_get_tools
+            if has_low_s:
+                pin = low_s_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -1894,7 +1938,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_der_decode:
+            if has_low_s:
+                guard_pin = low_s_tools
+            elif has_der_decode:
                 guard_pin = der_decode_tools
             elif has_der_get:
                 guard_pin = der_get_tools
