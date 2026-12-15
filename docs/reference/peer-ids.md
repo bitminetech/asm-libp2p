@@ -382,42 +382,68 @@ if the sum exceeds the result range. The key argument is computed modulo
 
 ## Function `libp2p_key_proto`
 
-Writes the PublicKey protobuf of the peer-ids spec.
+Writes the PublicKey protobuf for a validated key.
 
 ### Signature
 
 ```
-libp2p_key_proto(dst, type, key, n) -> dst after the message
+libp2p_key_proto(slice, source, encoded) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | the message bytes |
-| `type` | input | u64: `LIBP2P_KEY_ED25519` or `LIBP2P_KEY_SECP256K1` |
-| `key` | input | n bytes |
-| `n` | input | u64: 32 or 33 |
+| `slice` | input | Two little-endian u64 words giving the key byte count and start displacement |
+| `source` | input | Aligned backing storage for the key |
+| `encoded` | output | A u64 length followed by 40 byte slots |
+
+### Returns
+
+- Status 0 after writing the length and PublicKey protobuf.
+
+### Caller must
+
+- Supply a verified Ed25519 key of 32 bytes or a compressed secp256k1 key of 33 bytes. The count identifies the algorithm for these two encodings. The signing and Identify callers use the key and length derived by initialization.
+- Use a displacement from 0 to 7. Provide at least displacement plus count readable bytes of source and 16 readable bytes of slice. Align each buffer to eight bytes and ensure that each extent fits without address wrap.
+- Keep the inputs stable and own the 48-byte output exclusively, disjoint from both inputs, code and return storage.
 
 ### Function does
 
-- Writes Type (field 1, a varint), then Data (field 2, the key bytes).
+- Encodes the PublicKey Type and Data fields in that order. The Type is 1 for Ed25519 and 2 for secp256k1.
+- Writes the protobuf starting at byte 8. Reports 36 or 37 bytes in the first word.
 
 ### Function never
 
-- Writes more than the message.
-- Makes an OS call.
+- Changes inputs, writes beyond the reported bytes and length word, calls another routine or performs I/O.
+
+### Effects
+
+- Replaces the length word and used message bytes. The remaining slots retain their original bytes and the caller must exclude them from disclosure.
+- Key bytes, type, count, displacement and addresses are public. The caller controls invocation timing and uses only the reported bytes.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most 300 modeled instructions. The return address takes eight stack bytes on x86-64. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_key_proto`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the message, not a status.
-- Argument order: `dst`, `type`, `key`, `n`.
+- Local L0 symbol `libp2p_key_proto` uses the Section 6 core ABI. Argument order is `slice`, `source`, `encoded`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/KeyProto.lean) uses the [pinned EthLib protobuf encoder](../../verification/pb-varint/lean/Imports/PROTOBUF-PIN.md) and [Varint](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Networking/Encoding/Varint.lean) for the [PublicKey message](https://github.com/bitminetech/asm-libp2p/blob/719d5c6ae1990876e570dfddd21401391e904eb9/docs/reference/peer-ids.md#function-libp2p_key_proto).
+
+### Proofs
+
+- `equal` covers the exact length and encoded bytes, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/key-proto.md).
+- The [reference](../../verification/key-proto/ReferenceVectors.lean) and [direct vectors](../../verification/key-proto/vectors.c) cover 4,096 cases across both supported lengths, all eight displacements and 256 byte patterns.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.KeyProto.ARM64.equal`](../../lean/Proofs/KeyProtoARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/KeyProtoARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.KeyProto.X86_64.equal`](../../lean/Proofs/KeyProtoX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/KeyProtoX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.KeyProto.RISCV64.equal`](../../lean/Proofs/KeyProtoRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/KeyProtoRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_peer_id`
 

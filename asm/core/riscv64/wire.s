@@ -185,27 +185,37 @@ END_FUNCTION libp2p_pb_bytes
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
-/*
- * libp2p_key_proto(dst, type, key, n) -> dst after the PublicKey protobuf of
- * peer-ids: Type (field 1), then Data (field 2).
- */
+/* libp2p_key_proto(slice, source, encoded) -> status.
+ * Encode the validated key type and bytes in protobuf field order. */
 LOCAL_FUNCTION libp2p_key_proto
-    ENTER   80
-    mv      s1, a2
-    mv      s2, a3
-    mv      a2, a1
-    li      a1, 1
-    PB_VARINT_CALL 112
-    li      a1, 2
-    mv      a2, s1
-    mv      a3, s2
-    call    libp2p_pb_bytes
-    LEAVE   80
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    add     a1, a1, a4
+    li      a6, 8
+    sb      a6, 8(a2)
+    addi    a4, a3, -31
+    sb      a4, 9(a2)
+    li      a6, 18
+    sb      a6, 10(a2)
+    sb      a3, 11(a2)
+    addi    a4, a3, 4
+    sd      a4, 0(a2)
+    addi    a5, a2, 12
+    li      a2, 0
+2:  beq     a2, a3, 3f
+    add     a7, a1, a2
+    lbu     a7, 0(a7)
+    add     a6, a5, a2
+    sb      a7, 0(a6)
+    addi    a2, a2, 1
+    j       2b
+3:  li      a0, 0
+    ret
 END_FUNCTION libp2p_key_proto
 
-/* Keep the already-proved Mplex-to-writer call displacements fixed after
- * retain the reviewed instruction image across the getter and size migrations. */
-.space 284
+/* Preserve the reviewed Mplex writer call displacements. */
+.space 348
 
 /* libp2p_peer_id(slice, source, encoded) -> status.
  * A verified key has 32 Ed25519 bytes or 33 compressed secp256k1 bytes.
@@ -423,17 +433,19 @@ LOCAL_FUNCTION libp2p_sign_static
     addi    a1, s1, SS_SIG
     call    libp2p_der_encode
     sd      a0, ST_NOISE_SIG_LEN(s9)
-2:  addi    s2, s9, ST_PAYLOAD              # NoiseHandshakePayload: identity_key, identity_sig
-    addi    a0, s2, 2                       # the PublicKey protobuf at payload + 2
-    ld      a1, ST_KEY_TYPE(s9)
-    addi    a2, s9, ST_PUBLIC_KEY
-    ld      a3, ST_PUBLIC_LEN(s9)
+2:  addi    s2, s9, ST_PAYLOAD
+    ld      t0, ST_PUBLIC_LEN(s9)
+    sd      t0, 48(s1)
+    sd      zero, 56(s1)
+    addi    a0, s1, 48
+    addi    a1, s9, ST_PUBLIC_KEY
+    mv      a2, s1
     call    libp2p_key_proto
-    sub     t0, a0, s2
-    addi    t0, t0, -2
-    li      t1, 0x0A
-    sb      t1, 0(s2)
-    sb      t0, 1(s2)
+    mv      a0, s2
+    li      a1, 1
+    addi    a2, s1, 8
+    ld      a3, 0(s1)
+    call    libp2p_pb_bytes
     li      a1, 2
     addi    a2, s9, ST_NOISE_SIG
     ld      a3, ST_NOISE_SIG_LEN(s9)

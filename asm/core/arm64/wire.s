@@ -143,22 +143,32 @@ END_FUNCTION libp2p_pb_bytes
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
-/*
- * libp2p_key_proto(dst, type, key, n) -> dst after the PublicKey protobuf of
- * peer-ids: Type (field 1), then Data (field 2).
- */
+/* libp2p_key_proto(slice, source, encoded) -> status.
+ * Encode the validated key type and bytes in protobuf field order. */
 LOCAL_FUNCTION libp2p_key_proto
-    ENTER   80
-    mov     x19, x2
-    mov     x20, x3
-    mov     x2, x1
-    mov     x1, #1
-    PB_VARINT_CALL 96
-    mov     x1, #2
-    mov     x2, x19
-    mov     x3, x20
-    bl      libp2p_pb_bytes
-    LEAVE   80
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0]
+    ldr     x4, [x0, #8]
+    add     x1, x1, x4
+    mov     x6, #8
+    strb    w6, [x2, #8]
+    sub     x4, x3, #31
+    strb    w4, [x2, #9]
+    mov     x6, #18
+    strb    w6, [x2, #10]
+    strb    w3, [x2, #11]
+    add     x4, x3, #4
+    str     x4, [x2]
+    add     x5, x2, #12
+    mov     x2, #0
+2:  cmp     x2, x3
+    b.eq    3f
+    ldrb    w6, [x1, x2]
+    strb    w6, [x5, x2]
+    add     x2, x2, #1
+    b       2b
+3:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_key_proto
 
 /* libp2p_peer_id(slice, source, encoded) -> status.
@@ -193,9 +203,8 @@ LOCAL_FUNCTION libp2p_peer_id
     ret
 END_FUNCTION libp2p_peer_id
 
-/* Preserve the reviewed Mplex writer call displacements. Keep the padding
- * outside the Protobuf key adapter’s linked scan range. */
-.space 304
+/* Preserve the reviewed Mplex writer call displacements. */
+.space 384
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
 
@@ -381,18 +390,18 @@ LOCAL_FUNCTION libp2p_sign_static
     add     x1, x19, #SS_SIG
     bl      libp2p_der_encode
     str     x0, [x27, #ST_NOISE_SIG_LEN]
-2:  add     x0, x27, #ST_PAYLOAD            /* NoiseHandshakePayload: identity_key, identity_sig */
-    mov     x20, x0
-    add     x0, x0, #2                      /* the PublicKey protobuf at payload + 2 */
-    ldr     x1, [x27, #ST_KEY_TYPE]
-    add     x2, x27, #ST_PUBLIC_KEY
-    ldr     x3, [x27, #ST_PUBLIC_LEN]
+2:  add     x20, x27, #ST_PAYLOAD
+    ldr     x9, [x27, #ST_PUBLIC_LEN]
+    stp     x9, xzr, [x19, #48]
+    add     x0, x19, #48
+    add     x1, x27, #ST_PUBLIC_KEY
+    mov     x2, x19
     bl      libp2p_key_proto
-    sub     x9, x0, x20
-    sub     x9, x9, #2
-    mov     w10, #0x0A
-    strb    w10, [x20]
-    strb    w9, [x20, #1]
+    mov     x0, x20
+    mov     x1, #1
+    add     x2, x19, #8
+    ldr     x3, [x19]
+    bl      libp2p_pb_bytes
     mov     x1, #2
     add     x2, x27, #ST_NOISE_SIG
     ldr     x3, [x27, #ST_NOISE_SIG_LEN]

@@ -147,28 +147,34 @@ END_FUNCTION libp2p_pb_bytes
 
 /* ---------------------------------------------------------------- Keys and peer IDs */
 
-/*
- * libp2p_key_proto(dst, type, key, n) -> dst after the PublicKey protobuf of
- * peer-ids: Type (field 1), then Data (field 2).
- */
+/* libp2p_key_proto(slice, source, encoded) -> status.
+ * Encode the validated key type and bytes in protobuf field order. */
 LOCAL_FUNCTION libp2p_key_proto
-    ENTER   80
-    mov     %rdx, %rbx
-    mov     %rcx, %rbp
-    mov     %rsi, %rdx
-    mov     $1, %esi
-    PB_VARINT_CALL 32
-    mov     %rax, %rdi
-    mov     $2, %esi
-    mov     %rbx, %rdx
-    mov     %rbp, %rcx
-    call    libp2p_pb_bytes
-    LEAVE   80
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rcx
+    mov     8(%rdi), %r8
+    add     %r8, %rsi
+    movb    $8, 8(%rdx)
+    lea     -31(%rcx), %r8
+    mov     %r8b, 9(%rdx)
+    movb    $18, 10(%rdx)
+    mov     %cl, 11(%rdx)
+    lea     4(%rcx), %r8
+    mov     %r8, (%rdx)
+    lea     12(%rdx), %r9
+    mov     $0, %eax
+2:  cmp     %rcx, %rax
+    je      3f
+    movzbq  (%rsi,%rax), %r8
+    mov     %r8b, (%r9,%rax)
+    add     $1, %rax
+    jmp     2b
+3:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_key_proto
 
-/* Keep the already-proved Mplex-to-writer call displacements fixed after
- * retain the reviewed instruction image across the getter and size migrations. */
-.space 116
+/* Preserve the reviewed Mplex writer call displacements. */
+.space 164
 
 /* libp2p_peer_id(slice, source, encoded) -> status.
  * A verified key has 32 Ed25519 bytes or 33 compressed secp256k1 bytes.
@@ -383,17 +389,19 @@ LOCAL_FUNCTION libp2p_sign_static
     lea     SS_SIG(%rbx), %rsi
     call    libp2p_der_encode
     mov     %rax, ST_NOISE_SIG_LEN(%r15)
-2:  lea     ST_PAYLOAD(%r15), %rbp          /* NoiseHandshakePayload: identity_key, identity_sig */
-    lea     2(%rbp), %rdi                   /* the PublicKey protobuf at payload + 2 */
-    mov     ST_KEY_TYPE(%r15), %rsi
-    lea     ST_PUBLIC_KEY(%r15), %rdx
-    mov     ST_PUBLIC_LEN(%r15), %rcx
+2:  lea     ST_PAYLOAD(%r15), %rbp
+    mov     ST_PUBLIC_LEN(%r15), %rax
+    mov     %rax, 48(%rbx)
+    movq    $0, 56(%rbx)
+    lea     48(%rbx), %rdi
+    lea     ST_PUBLIC_KEY(%r15), %rsi
+    mov     %rbx, %rdx
     call    libp2p_key_proto
-    mov     %rax, %rcx
-    sub     %rbp, %rcx
-    sub     $2, %rcx
-    movb    $0x0A, (%rbp)
-    movb    %cl, 1(%rbp)
+    mov     %rbp, %rdi
+    mov     $1, %esi
+    lea     8(%rbx), %rdx
+    mov     (%rbx), %rcx
+    call    libp2p_pb_bytes
     mov     %rax, %rdi
     mov     $2, %esi
     lea     ST_NOISE_SIG(%r15), %rdx

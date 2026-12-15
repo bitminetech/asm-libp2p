@@ -1236,13 +1236,14 @@ END_FUNCTION libp2p_observed
 LOCAL_FUNCTION libp2p_identify
     ENTER   128, 80
     mv      s1, a0
-    addi    a0, sp, FL
-    ld      a1, ST_KEY_TYPE(s9)
-    addi    a2, s9, ST_PUBLIC_KEY
-    ld      a3, ST_PUBLIC_LEN(s9)
+    ld      t0, ST_PUBLIC_LEN(s9)
+    sd      t0, (FL + 48)(sp)
+    sd      zero, (FL + 56)(sp)
+    addi    a0, sp, (FL + 48)
+    addi    a1, s9, ST_PUBLIC_KEY
+    addi    a2, sp, FL
     call    libp2p_key_proto
-    addi    t0, sp, FL
-    sub     s3, a0, t0
+    ld      s3, FL(sp)
     mv      a0, s1
     STREAM_CONNECTION 288
     ld      a3, C_FLAGS(a0)
@@ -1304,7 +1305,7 @@ LOCAL_FUNCTION libp2p_identify
     mv      a1, s2
     VARINT_PUT 208
     li      a1, 1
-    addi    a2, sp, FL
+    addi    a2, sp, (FL + 8)
     mv      a3, s3
     call    libp2p_pb_bytes
     li      a1, 4
