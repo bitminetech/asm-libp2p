@@ -512,78 +512,104 @@ libp2p_peer_id(slice, source, encoded) -> status
 
 ## Function `libp2p_der_int`
 
-Writes a 256-bit number as a DER INTEGER.
+Writes an unsigned 256-bit number as a minimal DER INTEGER.
 
 ### Signature
 
 ```
-libp2p_der_int(dst, src) -> dst after the INTEGER
+libp2p_der_int(src, dst, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | up to 35 bytes |
-| `src` | input | 32 bytes: the number, big endian |
+| `src` | input | 32 big-endian bytes |
+| `dst` | output | 35 bytes of capacity |
+| `written` | output | One little-endian u64 |
+
+### Returns
+
+- Returns status 0 and records the encoded size, from 3 through 35 bytes.
+
+### Caller must
+
+- Supply the indicated accessible, non-wrapping regions. Align `written` to eight bytes. Keep the input stable and the outputs exclusive and separate from each other, input, stack, code and return storage.
+- Permit disclosure of the encoding, leading-zero count and sign padding. Addresses and layout are public. The caller controls invocation time and must expose only the written prefix.
 
 ### Function does
 
-- Drops leading zero bytes, keeps at least one byte, and puts 0x00 first when the top bit is set: the minimal positive form.
-- Writes tag 0x02, the length, then the bytes.
+- Removes leading zero bytes while keeping one byte for zero. Prepends a zero if the first remaining byte has its high bit set. Writes tag 0x02, the content length and the resulting bytes, then reports the total length.
 
 ### Function never
 
-- Writes more than the INTEGER.
-- Makes an OS call.
+- Changes the source or unused capacity, retains pointers, invokes a callee or performs an OS action.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 273 instructions on x86-64 and 272 on ARM64 and RISC-V. Uses eight bytes for the x86-64 return address and no stack on the other ISAs.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_der_int`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the INTEGER, not a status.
-- Argument order: `dst`, `src`.
+- Local L0 symbol `libp2p_der_int` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/DerInt.lean) reads the unsigned scalar with [EthLib ByteOrder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) and applies [EthLib ecdsaInteger](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
+
+### Proofs
+
+- `equal` establishes exact output and length, independence from prior contents, ABI, memory and resource bounds, termination, concurrency, timing, disclosure and effects under the [model assumptions](../models/der-int.md).
+- The [direct](../../verification/der-int/vectors.c) and [reference](../../verification/der-int/ReferenceVectors.lean) vectors cover 8,192 combinations of zero prefix, first byte and deterministic suffix, including zero and both sign-padding cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.DerInt.ARM64.equal`](../../lean/Proofs/DerIntARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerIntARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerInt.X86_64.equal`](../../lean/Proofs/DerIntX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerIntX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.DerInt.RISCV64.equal`](../../lean/Proofs/DerIntRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DerIntRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_der_encode`
 
-Writes an ECDSA signature as a DER SEQUENCE of r and s.
+Writes an ECDSA signature as a DER SEQUENCE of two INTEGERs.
 
 ### Signature
 
 ```
-libp2p_der_encode(dst, sig) -> length
+libp2p_der_encode(src, dst, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | up to 72 bytes |
-| `sig` | input | 64 bytes: r then s, big endian |
+| `src` | input | Two 32-byte big-endian unsigned numbers, r then s |
+| `dst` | output | 72 bytes of capacity |
+| `written` | output | One little-endian u64 |
+
+### Returns
+
+- Returns status 0 and records the total length, from 8 through 72 bytes.
+
+### Caller must
+
+- Supply the indicated non-wrapping regions, keep the input stable and align `written` to eight bytes. Keep outputs exclusive and separate from each other, input, stack, code and return storage.
+- Permit disclosure of the encoded signature, leading-zero counts and sign padding. Addresses and layout are public. The caller controls invocation time and exposes only the written prefix.
 
 ### Function does
 
-- Writes tag 0x30, the length, then r and s with `libp2p_der_int`.
+- Encodes r and s with `libp2p_der_int` and prefixes the pair with tag 0x30 and the length of the two INTEGERs.
 
 ### Function never
 
-- Writes more than 72 bytes.
-- Makes an OS call.
+- Writes beyond the encoded length, retains pointers or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The stack including nested calls requires 64 bytes on ARM64, 56 on x86-64 including return slots and 48 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_der_encode`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the length, not a status.
-- Argument order: `dst`, `sig`.
+- Local L0 symbol `libp2p_der_encode` takes source, destination and written-length pointers in that order under the Section 6 core ABI.
 
 ## Function `libp2p_der_get`
 

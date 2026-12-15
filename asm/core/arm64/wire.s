@@ -208,51 +208,82 @@ END_FUNCTION libp2p_peer_id
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
 
-/* libp2p_der_int(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
+/* libp2p_der_int(src, dst, written) -> status. Write one unsigned 32-byte scalar. */
 LOCAL_FUNCTION libp2p_der_int
-    ENTER   160
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, #32
-1:  cmp     x21, #1                         /* drop leading zero bytes, keep one */
-    b.ls    2f
-    ldrb    w9, [x20]
-    cbnz    w9, 2f
-    add     x20, x20, #1
-    sub     x21, x21, #1
+    UNWIND_END_PROLOGUE
+    mov     x3, #32
+1:  ldrb    w4, [x0]
+    cmp     x3, #1
+    b.eq    2f
+    cbnz    w4, 2f
+    add     x0, x0, #1
+    sub     x3, x3, #1
     b       1b
-2:  ldrb    w9, [x20]
-    lsr     w10, w9, #7                     /* a 0x00 byte keeps the number positive */
-    mov     w11, #2
-    strb    w11, [x19]
-    add     w12, w21, w10
-    strb    w12, [x19, #1]
-    add     x0, x19, #2
-    cbz     w10, 3f
-    strb    wzr, [x0], #1
-3:  mov     x1, x20
-    mov     x2, x21
-    COPY_PACKED 96
-    LEAVE   160
+2:  mov     w5, #2
+    strb    w5, [x1]
+    mov     x5, x3
+    cmp     w4, #128
+    b.lo    3f
+    strb    wzr, [x1, #2]
+    add     x5, x5, #1
+    strb    w5, [x1, #1]
+    add     x1, x1, #3
+    b       4f
+3:  strb    w5, [x1, #1]
+    add     x1, x1, #2
+4:  add     x5, x5, #2
+    str     x5, [x2]
+5:  ldrb    w4, [x0]
+    strb    w4, [x1]
+    add     x0, x0, #1
+    add     x1, x1, #1
+    sub     x3, x3, #1
+    cbnz    x3, 5b
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_der_int
 
-/* libp2p_der_encode(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
+/* libp2p_der_encode(src, dst, written) -> status. Encode both scalars and write the byte count. */
 LOCAL_FUNCTION libp2p_der_encode
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    add     x0, x19, #2
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    add     x1, x1, #2
+    add     x2, sp, #40
     bl      libp2p_der_int
-    add     x1, x20, #32
+    ldr     x0, [sp, #16]
+    add     x0, x0, #32
+    ldr     x1, [sp, #24]
+    ldr     x3, [sp, #40]
+    add     x1, x1, #2
+    add     x1, x1, x3
+    add     x2, sp, #48
     bl      libp2p_der_int
-    sub     x9, x0, x19
-    mov     w10, #0x30
-    strb    w10, [x19]
-    sub     w11, w9, #2
-    strb    w11, [x19, #1]
-    mov     x0, x9
-    LEAVE   0
+    ldr     x0, [sp, #40]
+    ldr     x3, [sp, #48]
+    add     x0, x0, x3
+    ldr     x1, [sp, #24]
+    mov     w3, #0x30
+    strb    w3, [x1, #0]
+    strb    w0, [x1, #1]
+    add     x0, x0, #2
+    ldr     x2, [sp, #32]
+    str     x0, [x2]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_der_encode
+
+/* Keep the reviewed cross-section call displacements stable. */
+.p2align 4
+.space 256
 
 /*
  * libp2p_der_get(dst, p, end) -> the position after a DER INTEGER at p, its
@@ -386,10 +417,10 @@ LOCAL_FUNCTION libp2p_sign_static
     add     x1, x19, #SS_HASH
     add     x2, x19, #SS_SIG
     CALL_GLOBAL crypto_secp256k1_sign
-    add     x0, x27, #ST_NOISE_SIG
-    add     x1, x19, #SS_SIG
+    add     x0, x19, #SS_SIG
+    add     x1, x27, #ST_NOISE_SIG
+    add     x2, x27, #ST_NOISE_SIG_LEN
     bl      libp2p_der_encode
-    str     x0, [x27, #ST_NOISE_SIG_LEN]
 2:  add     x20, x27, #ST_PAYLOAD
     ldr     x9, [x27, #ST_PUBLIC_LEN]
     stp     x9, xzr, [x19, #48]
