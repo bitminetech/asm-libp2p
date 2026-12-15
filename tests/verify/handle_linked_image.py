@@ -176,7 +176,7 @@ PORTABLE_STREAM_MS = {
 
 # MsIs uses the same saved registers and Handle descriptor frame. Its
 # additional input/result setup moves this later Handle call.
-MS_IS_STREAM_MS = {"x86_64": 1080, "arm64": 880, "riscv64": 734}
+MS_IS_STREAM_MS = {"x86_64": 1164, "arm64": 944, "riscv64": 788}
 
 PORTABLE_WRAPPERS = {
     "libp2p_conn_handle": PORTABLE_CONNECTION,

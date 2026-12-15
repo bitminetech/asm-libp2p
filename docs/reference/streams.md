@@ -601,8 +601,8 @@ libp2p_gs_proposal(config: *Config, index: *u64, proposal: *[16]u8) -> status
 
 - Selects `/meshsub/1.3.0` when enabled, then `/meshsub/1.2.0` when enabled, then `/meshsub/1.1.0`, starting at index zero. Indexes past the enabled list also select `/meshsub/1.1.0`.
 - Requires the validated flag pairs (0,0), (1,0), or (1,1) for v1.2 and v1.3. The flag words are at byte offsets 640 and 688. Every unsigned 64-bit index is accepted.
-- Writes the 14 UTF-8 protocol-ID bytes, a newline, and one zero padding byte. The proposal queue and comparison use the first 15 bytes. The caller supplies the multistream-select length prefix.
-- Both `libp2p_stream_propose` and `libp2p_stream_is_proposal` pass the node configuration and stream index with a private stack output buffer.
+- Writes the 14 UTF-8 protocol-ID bytes, a newline, and one zero padding byte. The proposal queue uses the first 15 bytes. The reply comparison checks the 14-byte ID after the stream decoder has validated the newline. The caller supplies the multistream-select length prefix.
+- Both `libp2p_stream_propose` and `libp2p_stream_ms` pass the node configuration and stream index with a private stack output buffer.
 
 The checked reference uses the pinned leanp2p v1.1 ID and the pinned libp2p v1.2 and v1.3 IDs. The consensus protocol negotiation requirement provides exact matching and supports preferring newer versions. The pinned local configuration and stream contracts define the flag dependency, proposal ordering, and v1.1 fallback. [leanp2p v1.1 ID](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Constants.lean#L29-L30) · [GossipSub v1.2 ID](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.2.md#protocol-id) · [GossipSub v1.3 ID](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.3.md#protocol-id) · [Multistream-select framing](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/connections/README.md#multistream-select) · [Consensus protocol negotiation](https://github.com/ethereum/consensus-specs/blob/313cbfe561517a81eb11607fea7c6985e562eaa9/specs/phase0/p2p-interface.md#protocol-negotiation) · [Local proposal contract](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/docs/reference/streams.md#function-libp2p_gs_proposal) · [Local flag layout](https://github.com/bitminetech/asm-libp2p/blob/b87402288ebcf808e6df3568079d453a60935f40/docs/reference/node.md#L1459-L1470)
 
@@ -660,38 +660,68 @@ libp2p_stream_propose(stream) -> 1 or 0
 
 ## Function `libp2p_stream_is_proposal`
 
-Tells whether the message of a stream echoes its current proposal.
+Checks whether a framed reply echoes the stream's current protocol ID.
 
 ### Signature
 
 ```
-libp2p_stream_is_proposal(stream) -> 1 or 0
+libp2p_stream_is_proposal(expected, message, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `expected` | input | Protocol ID record with a little-endian u64 length and a fixed 16-byte or 128-byte payload |
+| `message` | input | 152 bytes beginning at `S_MS_LEN` in a [stream slot](#type-stream) |
+| `result` | output | One little-endian u64 boolean |
+
+### Returns
+
+- Returns status 0 for both matches and mismatches.
+
+### Caller must
+
+- Keep both inputs stable and readable. Provide exclusive write access to the result, disjoint from both inputs, return storage and code. Align each buffer to eight bytes and ensure each extent fits without wrap.
+- Select the current [application entry](node.md#type-protocolentry) or prepare the current [Gossipsub ID](#function-libp2p_gs_proposal) in the compact record. The length excludes the newline and is between one and the payload capacity. The compact record holds the 14-byte ID followed by the newline and padding.
+- Supply a complete message with a u64 held byte count at offset 0, u64 prefix length at offset 8 and 136 bytes at offset 16. The held count exceeds the prefix length, is at most 136 and includes the validated final newline.
 
 ### Function does
 
-- Gives 1 when the message held is the proposal and a newline, else 0.
+- Writes 1 exactly when the bytes between the prefix and newline equal the expected ID in length and content. Writes 0 otherwise.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies either input, inspects unused room, calls another function or performs I/O.
+
+### Effects
+
+- Overwrites the full result. The caller uses it to accept the protocol or process a rejection.
+- Addresses, lengths and compared protocol IDs are public. The comparison is independent of the prefix contents, padding and unrelated state.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- With `m` bytes between prefix and newline, at most `10m + 24` instructions per ISA.
+- The return address uses eight stack bytes on x86-64. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_stream_is_proposal`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `stream`.
+- L0 local symbol `libp2p_stream_is_proposal` uses the Section 6 core ABI. Argument order is `expected`, `message`, `result`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/StreamIsProposal.lean) uses [EthLib byte slices](https://github.com/ethereum/EthLib/blob/1db5572e8a2fe0b0404741f619511cb9f2a496ef/EthLib/Base/Bytes.lean), the [pinned proposal requirement](https://github.com/bitminetech/asm-libp2p/blob/c2c14de04057f3fb53b67b9bfd1f142461e1371d/docs/reference/streams.md#function-libp2p_stream_is_proposal) and [protocol entry layout](https://github.com/bitminetech/asm-libp2p/blob/c2c14de04057f3fb53b67b9bfd1f142461e1371d/docs/reference/node.md#type-protocolentry).
+
+### Proofs
+
+- `equal` covers exact echo comparison, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/stream-is-proposal.md).
+- The [reference](../../verification/stream-is-proposal/ReferenceVectors.lean) and [direct vectors](../../verification/stream-is-proposal/vectors.c) cover 4,272 cases across both record capacities, four prefix lengths, every fitting reply length and first, middle and final byte mismatches.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamIsProposal.ARM64.equal`](../../lean/Proofs/StreamIsProposalARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamIsProposalARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamIsProposal.X86_64.equal`](../../lean/Proofs/StreamIsProposalX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamIsProposalX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamIsProposal.RISCV64.equal`](../../lean/Proofs/StreamIsProposalRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamIsProposalRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_stream_find_proto`
 
