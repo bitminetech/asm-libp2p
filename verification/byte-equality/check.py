@@ -209,6 +209,7 @@ def validate(args):
         ("DerGet", "43b496976d250eb833456b2822992262bb8c6a01", "1dbd6fb683f383b7d0a43619026369c60493bf5e"),
         ("DerDecode", "daf568714453ba85ee6a80b7753a26930267473b", "74efabdfcc04c475ee743413fdc73c4b7405f448"),
         ("LowS", "8f1ece0a8f69a3dd33fcfdf0707bfe86adaf891c", "e53f23d4d50536b47632e458e55595a4f7955ce2"),
+        ("IdxFind", "754470340dd0b8909363665e27a853f3e879b6d8", "b9fdbdc09f64cb8fa93d7ad14bbc8e7407c8aa57"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
