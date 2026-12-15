@@ -188,6 +188,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("IdxDel", "dbcb9e362f34fe71a33b18ee25e3665f75077b86", "4d23b25f12151ffc234f90b5476b29d7092c3564"),
         ("SeenDropTail", "ccfaa94b81abf4d458a84a1fec57e8c3d13bc9eb", "a511e704d65d64ac3caaf5e8f69bec1406c0433d"),
         ("McDropTail", "0f51aafc98c2020d17c3679814b2b13ae61e015d", "37ee7faa1a255c8b6aa31540a81ee939bae681d2"),
+        ("PBBytes", "80e8885e2803c0dfc4f9177d4b16375e6c8bdc65", "aa5cd8a6967b20a6f42cbf140c8d23fa03a2030b"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),

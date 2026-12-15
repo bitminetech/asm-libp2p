@@ -233,6 +233,7 @@ def validate(args):
         ("IdxDel", "e207f4eb77225adca8fe1f3f5fb6e68d2664b8fc", "4d23b25f12151ffc234f90b5476b29d7092c3564"),
         ("SeenDropTail", "16477d3b892c4cb681bde29d72d03886e4394f59", "a511e704d65d64ac3caaf5e8f69bec1406c0433d"),
         ("McDropTail", "f1e9a4fcef7202be0ff674e51745c76fab9f08c0", "37ee7faa1a255c8b6aa31540a81ee939bae681d2"),
+        ("PBBytes", "a40aabafe6f6d6d62d51eadece5543ce78e9671e", "aa5cd8a6967b20a6f42cbf140c8d23fa03a2030b"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
