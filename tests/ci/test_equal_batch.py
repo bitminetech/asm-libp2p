@@ -74,6 +74,34 @@ class Evidence(unittest.TestCase):
         (self.runner.parent / "calls.txt").write_text("libp2p_event_room libp2p_slot\n")
         self.assertFalse(BATCH["checked_targets"](*args))
 
+    def test_cache_callers_require_index_receipt(self):
+        args = (Path("receipts"), COMMIT, REVISION, Path("writer"))
+        for key in ("seen-find", "mc-find", "idx-find"):
+            item = CHECKS[key]
+            folder = Path("receipts", key)
+            folder.mkdir()
+            vector = BATCH["exe"](TARGET, key + "-test")
+            vector.write_bytes(key.encode())
+            (folder / "shared.json").write_text("{}")
+            (folder / "shared.log").write_text(
+                self.log.read_text().replace(self.proof, item.theorems(TARGET)[0]))
+            image = dict(target=TARGET, entry=item.function, runner_sha256=BATCH["digest"](self.runner),
+                         vectors_sha256=BATCH["digest"](vector))
+            data = BATCH["receipt"](item, TARGET, folder, COMMIT, REVISION, json.dumps(image))
+            (folder / (TARGET + ".receipt")).write_text(json.dumps(data))
+            if key != "idx-find":
+                self.assertFalse(BATCH["checked_targets"](*args))
+        self.assertEqual(BATCH["checked_targets"](*args), {
+            (CHECKS[key].function, "linux", "arm64") for key in ("idx-find", "seen-find", "mc-find")})
+
+    def test_vector_link_maps(self):
+        for check in CHECKS.values():
+            if not check.direct:
+                continue
+            root = BATCH["ROOT"]
+            if 'runner.with_suffix(".map")' in (root / check.checker).read_text():
+                self.assertIn("-map", (root / check.script).read_text(), check.name)
+
     def test_noise_requirement_boundary(self):
         checker = runpy.run_path(str(BATCH["ROOT"] / "verification/noise-out/check.py"))
         compare = checker["requirement_bytes"]
@@ -103,7 +131,13 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 116)
+        self.assertEqual(len(names), 119)
+        self.assertEqual(CHECKS["mc-find"].theorems("linux-arm64"),
+                         ["Libp2p.McFind.ARM64.equal"])
+        self.assertEqual(CHECKS["seen-find"].theorems("linux-arm64"),
+                         ["Libp2p.SeenFind.ARM64.equal"])
+        self.assertEqual(CHECKS["idx-find"].theorems("linux-arm64"),
+                         ["Libp2p.IdxFind.ARM64.equal"])
         self.assertEqual(CHECKS["low-s"].theorems("linux-arm64"),
                          ["Libp2p.LowS.ARM64.equal"])
         self.assertEqual(CHECKS["der-decode"].theorems("linux-arm64"),
