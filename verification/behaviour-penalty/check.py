@@ -165,7 +165,7 @@ def validate(args):
         raise SystemExit("candidate provider source exists in the reviewed checkout")
     relocated = set(SHARED["p7_relocated_providers"](args.candidate, args.revision, args.commit))
     unchanged_prior = [path for path in prior if path not in relocated]
-    run(["git", "-C", str(args.candidate), "diff", "--exit-code", prior_candidate, args.commit, "--", *unchanged_prior])
+    SHARED["check_prior_providers"](args.candidate, prior_candidate, args.commit, unchanged_prior)
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
     excluded.extend(SHARED["later_provider_exclusions"](args.candidate, args.revision, args.commit))
     run(["git", "-C", str(args.candidate), "diff", "--exit-code", args.revision,

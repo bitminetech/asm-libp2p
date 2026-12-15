@@ -334,6 +334,8 @@ def later_extensions(repo, revision, submission):
                             if name == "SendsPartial" and has_wants else pin)
             if name in ("SendsPartial", "WantsPartial") and has_wants and has_p7:
                 reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
+            if name in ("BehaviourPenalty", "Decay"):
+                reviewed_pin = SHARED["CONTROL_REQUIREMENTS"]
             SHARED["unchanged"](repo, reviewed_pin, revision, reviewed)
             SHARED["later_provider_exclusions"](repo, revision, submission)
         else:
