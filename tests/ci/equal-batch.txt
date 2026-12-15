@@ -124,3 +124,4 @@ heap-free HeapFree verification/heap-free/check-linked.py vectors-runner verific
 pend-free PendFree verification/pend-free/check-linked.py vectors-runner verification/pend-free/vectors.sh verification/pend-free/vectors.c
 conn-free ConnFree verification/conn-free/check-linked.py vectors-runner verification/conn-free/vectors.sh verification/conn-free/vectors.c
 free-kept FreeKept verification/free-kept/check-linked.py vectors-runner verification/free-kept/vectors.sh verification/free-kept/vectors.c
+stream-reset StreamReset verification/stream-reset/check-linked.py vectors-runner verification/stream-reset/vectors.sh verification/stream-reset/vectors.c

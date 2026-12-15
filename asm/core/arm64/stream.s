@@ -704,34 +704,52 @@ LOCAL_FUNCTION libp2p_stream_abort
     add     x1, sp, #96
     bl      libp2p_stream_failed
 3:  mov     x0, x19
+    sub     x9, x0, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_stream_reset
     LEAVE   32
 END_FUNCTION libp2p_stream_abort
 
-/* libp2p_stream_reset(stream): RST goes out with the next drain, then the slot is free; the queue is dropped. */
+/* libp2p_stream_reset(state, request) -> status. The request holds the
+ * state-relative stream offset. Detach chunks before releasing them. */
 LOCAL_FUNCTION libp2p_stream_reset
-    ENTER   16
-    mov     x19, x0
-1:  ldr     x0, [x19, #S_Q_HEAD]
-    cmn     x0, #1
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x12, [x1]
+    add     x12, x0, x12
+    str     x12, [sp, #32]
+1:  ldr     x9, [x12, #S_Q_HEAD]
+    cmn     x9, #1
     b.eq    2f
-    sub     x9, x0, #HB_HEADER
-    add     x9, x27, x9
-    ldr     x20, [x9, #CH_NEXT]
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+    add     x10, x0, x9
+    ldr     x11, [x10, #(CH_NEXT - HB_HEADER)]
+    str     x11, [x12, #S_Q_HEAD]
+    str     x9, [sp, #24]
+    add     x1, sp, #24
     bl      libp2p_heap_free
-    str     x20, [x19, #S_Q_HEAD]
+    ldr     x0, [sp, #16]
+    ldr     x12, [sp, #32]
     b       1b
-2:  mov     x9, #NONE
-    str     x9, [x19, #S_Q_TAIL]
-    str     xzr, [x19, #S_Q_BYTES]
-    ldr     x9, [x19, #S_FLAGS]
-    orr     x9, x9, #SF_RST
-    and     x9, x9, #~SF_REPORTED
-    str     x9, [x19, #S_FLAGS]
-    LEAVE   16
+2:  str     x9, [x12, #S_Q_TAIL]
+    str     xzr, [x12, #S_Q_BYTES]
+    ldr     x9, [x12, #S_FLAGS]
+    mov     x10, #SF_RST
+    orr     x9, x9, x10
+    mov     x10, #~SF_REPORTED
+    and     x9, x9, x10
+    str     x9, [x12, #S_FLAGS]
+    mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_reset
 
 /*
@@ -1132,7 +1150,8 @@ LOCAL_FUNCTION libp2p_on_stream_reset
     bl      libp2p_app_stream
     ldr     x0, [sp, #96]
     cbz     x0, 9f
-    add     x0, x27, x0
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_stream_reset
 9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_reset
