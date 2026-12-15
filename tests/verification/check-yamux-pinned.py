@@ -183,6 +183,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("QFin", "4829fc5db02f9e37669bb2082d81d1556eec3117", "0dc8110c22f406f6322df6aa842fa26c5fc3872c"),
         ("ScoreInvalid", "97f6bd05491250e0cd54a800e6b5d72dd8069651", "f11d99698f7c3b3158abe5106d451c10dcb77d7e"),
         ("PeerTopic", "73c529044a5cadcceae6b966e546867ffde9a674", "7891faa38e9a17f9d1bb927a41e659f5a58f4227"),
+        ("TopicGet", "ec2e272e27e5aebdcca87febb602e622e705498b", "51926df8ada377f1b60493707bdad0986ec655a8"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
