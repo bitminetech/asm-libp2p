@@ -150,82 +150,83 @@ END_FUNCTION libp2p_hash
 
 /* ---------------------------------------------------------------- Heap: a buddy allocator over the heap part */
 
-/*
- * libp2p_heap_alloc(n) -> the state offset of n usable bytes, or 0 when no
- * block is free. Blocks are 2^order bytes with a 16-byte header; free
- * blocks sit on one doubly linked list for each order. A leaf.
- * a7 heap base, t0 order, t1 top order, t2 order found, t3 block, t4
- * lists, t5 the block's address, t6 a6 a5 a1 temporaries.
- */
+/* The caller supplies an aligned size word and receives a state-relative
+ * offset or zero. Allocation scans upward, then splits downward through
+ * orders whose free lists the scan proved empty. */
+.macro HEAP_ALLOC
+    sd      a0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    libp2p_heap_alloc
+    ld      a0, (FL + 8)(sp)
+.endm
+
+.macro EMIT_HEAP_ALLOC
 LOCAL_FUNCTION libp2p_heap_alloc
     UNWIND_END_PROLOGUE
-    ld      a7, ST_HEAP_OFF(s9)
-    add     a7, s9, a7
-    ld      t6, ST_HEAP_SIZE(s9)            # the top order: the size is a power of 2
-    li      t1, 0
-1:  andi    a6, t6, 1
-    bnez    a6, 2f
-    srli    t6, t6, 1
-    addi    t1, t1, 1
+    .option push
+    .option norvc
+    ld      a1, 0(a1)
+    li      a3, HEAP_MIN_ORDER
+    li      a4, 64
+    addi    a5, a0, (ST_HEAP_FREE + 8 * HEAP_MIN_ORDER)
+    ld      a6, ST_HEAP_SIZE(a0)
+1:  bltu    a6, a4, 8f
+    addi    a7, a4, -HB_HEADER
+    bgeu    a7, a1, 2f
+    addi    a3, a3, 1
+    add     a4, a4, a4
+    addi    a5, a5, 8
     j       1b
-2:  addi    t6, a0, (HB_HEADER - 1)         # the order that holds n + 16: the bit length of n + 15
-    li      t0, 0
-3:  beqz    t6, 4f
-    srli    t6, t6, 1
-    addi    t0, t0, 1
+2:  mv      a1, a4
+    li      t2, NONE
+3:  ld      a7, 0(a5)
+    bne     a7, t2, 4f
+    beq     a4, a6, 8f
+    addi    a3, a3, 1
+    add     a4, a4, a4
+    addi    a5, a5, 8
     j       3b
-4:  li      a6, HEAP_MIN_ORDER
-    bgeu    t0, a6, 5f
-    mv      t0, a6
-5:  li      a0, 0
-    bltu    t1, t0, 9f
-    mv      t2, t0
-    addi    t4, s9, ST_HEAP_FREE
-6:  bltu    t1, t2, 9f
-    slli    a6, t2, 3
-    add     a6, t4, a6
-    ld      t3, 0(a6)
-    li      a5, NONE
-    bne     t3, a5, 7f
-    addi    t2, t2, 1
-    j       6b
-7:  add     t5, a7, t3                      # take the block off its list
-    ld      t6, HB_NEXT(t5)
-    sd      t6, 0(a6)
-    beq     t6, a5, 8f
-    add     a6, a7, t6
-    sd      a5, HB_PREV(a6)
-8:  bgeu    t0, t2, 10f                     # split down to the order asked for
-    addi    t2, t2, -1
-    li      t6, 1
-    sll     t6, t6, t2
-    add     t6, t3, t6                      # the upper half becomes free
-    add     a6, a7, t6
-    sw      t2, HB_ORDER(a6)
-    li      a5, 1
-    sw      a5, HB_FREE(a6)
-    slli    a1, t2, 3
-    add     a1, t4, a1
-    ld      a5, 0(a1)
-    sd      a5, HB_NEXT(a6)
-    li      a0, NONE
-    sd      a0, HB_PREV(a6)
-    beq     a5, a0, 81f
-    add     a5, a7, a5
-    sd      t6, HB_PREV(a5)
-81: sd      t6, 0(a1)
-    j       8b
-10: sw      t0, HB_ORDER(t5)
-    sw      zero, HB_FREE(t5)
-    li      t6, 1
-    sll     t6, t6, t0
-    ld      a6, ST_HEAP_USED(s9)
-    add     a6, a6, t6
-    sd      a6, ST_HEAP_USED(s9)
-    sub     a0, t5, s9
-    addi    a0, a0, HB_HEADER
-9:  ret
+4:  ld      t0, ST_HEAP_OFF(a0)
+    add     t0, t0, a7
+    addi    t1, t0, HB_HEADER
+    sd      t1, 0(a2)
+    add     t0, a0, t0
+    ld      t1, HB_NEXT(t0)
+    sd      t1, 0(a5)
+    beq     t1, t2, 5f
+    sub     t1, t1, a7
+    add     t1, t0, t1
+    sd      t2, HB_PREV(t1)
+5:  beq     a4, a1, 6f
+    addi    a3, a3, -1
+    srli    a4, a4, 1
+    addi    a5, a5, -8
+    add     t1, a7, a4
+    sd      t1, 0(a5)
+    add     t1, t0, a4
+    li      a2, 1
+    slli    a2, a2, 32
+    add     a2, a2, a3
+    sd      a2, HB_ORDER(t1)
+    sd      t2, HB_NEXT(t1)
+    sd      t2, HB_PREV(t1)
+    j       5b
+6:  sd      a3, HB_ORDER(t0)
+    ld      t1, ST_HEAP_USED(a0)
+    add     t1, t1, a4
+    sd      t1, ST_HEAP_USED(a0)
+    li      a0, 0
+    ret
+8:  sd      zero, 0(a2)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_heap_alloc
+.endm
+.p2align 4
+.space 208
 
 /* libp2p_heap_free(state, offset) -> status.
  * The input word gives the state-relative payload offset. Zero is a no-op.
@@ -811,18 +812,16 @@ EMIT_Q_FIN
 EMIT_SCORE_INVALID
 .purgem EMIT_SCORE_INVALID
 .purgem ADD_TO_COUNTER
-.purgem COUNT_INVALID
 
 EMIT_RPC_SUB
 .purgem EMIT_RPC_SUB
 .purgem NOTIFY_PEER_TOPIC
 EMIT_SUBSCRIBE
 .purgem EMIT_SUBSCRIBE
-EMIT_ON_PUBLISH
-.purgem EMIT_ON_PUBLISH
+.p2align 4
+.space 896
 EMIT_ON_PARTIAL_PEERS
 .purgem EMIT_ON_PARTIAL_PEERS
-.purgem GET_TOPIC
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS
@@ -842,3 +841,24 @@ EMIT_IDENTIFY
 EMIT_GS_SEND_PARTIAL
 .purgem EMIT_GS_SEND_PARTIAL
 .purgem PB_BYTES_CALL
+
+/* Emit the allocation family together to retain existing relative call sites. */
+EMIT_HEAP_ALLOC
+.purgem EMIT_HEAP_ALLOC
+EMIT_CONN_NEW
+.purgem EMIT_CONN_NEW
+EMIT_STREAM_QUEUE
+.purgem EMIT_STREAM_QUEUE
+EMIT_ON_OPEN_STREAM
+.purgem EMIT_ON_OPEN_STREAM
+EMIT_GS_ALLOC
+.purgem EMIT_GS_ALLOC
+EMIT_GOSSIP_RX
+.purgem EMIT_GOSSIP_RX
+EMIT_RPC_MSG
+.purgem EMIT_RPC_MSG
+EMIT_ON_PUBLISH
+.purgem EMIT_ON_PUBLISH
+.purgem GET_TOPIC
+.purgem COUNT_INVALID
+.purgem HEAP_ALLOC

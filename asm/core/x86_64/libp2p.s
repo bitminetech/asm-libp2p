@@ -158,70 +158,87 @@ END_FUNCTION libp2p_hash
 
 /* ---------------------------------------------------------------- Heap: a buddy allocator over the heap part */
 
-/*
- * libp2p_heap_alloc(n) -> the state offset of n usable bytes, or 0 when no
- * block is free. Blocks are 2^order bytes with a 16-byte header; free
- * blocks sit on one doubly linked list for each order. A leaf.
- * r8 heap base, r9 order, r10 top order, r11 order found, rdx block,
- * rsi lists, rdi the block's address.
- */
+/* The caller supplies an aligned size word and receives a state-relative
+ * offset or zero. Allocation scans upward, then splits downward through
+ * orders whose free lists the scan proved empty. */
+.macro HEAP_ALLOC
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_heap_alloc
+    mov     40(%rsp), %rax
+.endm
+
+.macro EMIT_HEAP_ALLOC
 LOCAL_FUNCTION libp2p_heap_alloc
     UNWIND_END_PROLOGUE
-    mov     ST_HEAP_OFF(%r15), %r8
-    add     %r15, %r8
-    bsf     ST_HEAP_SIZE(%r15), %r10        /* the top order */
-    lea     (HB_HEADER - 1)(%rdi), %rcx
-    bsr     %rcx, %r9
-    inc     %r9                             /* the order that holds n + 16 */
+    mov     (%rsi), %rsi
     mov     $HEAP_MIN_ORDER, %ecx
-    cmp     %rcx, %r9
-    cmovb   %rcx, %r9
-    xor     %eax, %eax
-    cmp     %r10, %r9
-    ja      9f
-    mov     %r9, %r11
-    lea     ST_HEAP_FREE(%r15), %rsi
-1:  cmp     %r10, %r11
-    ja      9f
-    mov     (%rsi,%r11,8), %rdx
-    cmp     $NONE, %rdx
-    jne     2f
-    inc     %r11
+    mov     $(64), %r8d
+    lea     (ST_HEAP_FREE + 8 * HEAP_MIN_ORDER)(%rdi), %r9
+1:  cmp     ST_HEAP_SIZE(%rdi), %r8
+    ja      8f
+    mov     %r8, %rax
+    sub     $HB_HEADER, %rax
+    cmp     %rsi, %rax
+    jae     2f
+    inc     %rcx
+    add     %r8, %r8
+    add     $(8), %r9
     jmp     1b
-2:  lea     (%r8,%rdx), %rdi                /* take the block off its list */
-    mov     HB_NEXT(%rdi), %rcx
-    mov     %rcx, (%rsi,%r11,8)
-    cmp     $NONE, %rcx
-    je      3f
-    movq    $NONE, HB_PREV(%r8,%rcx)
-3:  cmp     %r9, %r11                       /* split down to the order asked for */
-    jbe     4f
-    dec     %r11
-    mov     %r11, %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    add     %rdx, %rax                      /* the upper half becomes free */
-    movl    %r11d, HB_ORDER(%r8,%rax)
-    movl    $1, HB_FREE(%r8,%rax)
-    mov     (%rsi,%r11,8), %rcx
-    mov     %rcx, HB_NEXT(%r8,%rax)
-    movq    $NONE, HB_PREV(%r8,%rax)
-    cmp     $NONE, %rcx
-    je      31f
-    mov     %rax, HB_PREV(%r8,%rcx)
-31: mov     %rax, (%rsi,%r11,8)
+2:  mov     %r8, %rsi
+3:  mov     (%r9), %r10
+    cmp     $NONE, %r10
+    jne     4f
+    cmp     ST_HEAP_SIZE(%rdi), %r8
+    je      8f
+    inc     %rcx
+    add     %r8, %r8
+    add     $(8), %r9
     jmp     3b
-4:  movl    %r9d, HB_ORDER(%rdi)
-    movl    $0, HB_FREE(%rdi)
-    mov     %r9, %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    add     %rax, ST_HEAP_USED(%r15)
-    mov     %rdi, %rax
-    sub     %r15, %rax
+4:  mov     ST_HEAP_OFF(%rdi), %r11
+    add     %r10, %r11
+    mov     %r11, %rax
     add     $HB_HEADER, %rax
-9:  ret
+    mov     %rax, (%rdx)
+    add     %rdi, %r11
+    mov     HB_NEXT(%r11), %rax
+    mov     %rax, (%r9)
+    cmp     $NONE, %rax
+    je      5f
+    sub     %r10, %rax
+    add     %r11, %rax
+    movq    $NONE, HB_PREV(%rax)
+5:  cmp     %rsi, %r8
+    je      6f
+    dec     %rcx
+    shr     $(1), %r8
+    sub     $(8), %r9
+    mov     %r10, %rax
+    add     %r8, %rax
+    mov     %rax, (%r9)
+    mov     %r11, %rax
+    add     %r8, %rax
+    movabs  $(0x100000000), %rdx
+    add     %rcx, %rdx
+    mov     %rdx, HB_ORDER(%rax)
+    movq    $NONE, HB_NEXT(%rax)
+    movq    $NONE, HB_PREV(%rax)
+    jmp     5b
+6:  mov     %rcx, HB_ORDER(%r11)
+    mov     ST_HEAP_USED(%rdi), %rax
+    add     %r8, %rax
+    mov     %rax, ST_HEAP_USED(%rdi)
+    xor     %eax, %eax
+    ret
+8:  movq    $(0), (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_heap_alloc
+.endm
+.p2align 4
+.space 224
 
 /* libp2p_heap_free(state, offset) -> status.
  * The input word gives the state-relative payload offset. Zero is a no-op.
@@ -778,18 +795,16 @@ EMIT_Q_FIN
 EMIT_SCORE_INVALID
 .purgem EMIT_SCORE_INVALID
 .purgem ADD_TO_COUNTER
-.purgem COUNT_INVALID
 
 EMIT_RPC_SUB
 .purgem EMIT_RPC_SUB
 .purgem NOTIFY_PEER_TOPIC
 EMIT_SUBSCRIBE
 .purgem EMIT_SUBSCRIBE
-EMIT_ON_PUBLISH
-.purgem EMIT_ON_PUBLISH
+.p2align 4
+.space 1552
 EMIT_ON_PARTIAL_PEERS
 .purgem EMIT_ON_PARTIAL_PEERS
-.purgem GET_TOPIC
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS
@@ -809,3 +824,24 @@ EMIT_IDENTIFY
 EMIT_GS_SEND_PARTIAL
 .purgem EMIT_GS_SEND_PARTIAL
 .purgem PB_BYTES_CALL
+
+/* Emit the allocation family together to retain existing relative call sites. */
+EMIT_HEAP_ALLOC
+.purgem EMIT_HEAP_ALLOC
+EMIT_CONN_NEW
+.purgem EMIT_CONN_NEW
+EMIT_STREAM_QUEUE
+.purgem EMIT_STREAM_QUEUE
+EMIT_ON_OPEN_STREAM
+.purgem EMIT_ON_OPEN_STREAM
+EMIT_GS_ALLOC
+.purgem EMIT_GS_ALLOC
+EMIT_GOSSIP_RX
+.purgem EMIT_GOSSIP_RX
+EMIT_RPC_MSG
+.purgem EMIT_RPC_MSG
+EMIT_ON_PUBLISH
+.purgem EMIT_ON_PUBLISH
+.purgem GET_TOPIC
+.purgem COUNT_INVALID
+.purgem HEAP_ALLOC

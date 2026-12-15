@@ -805,41 +805,66 @@ Each buffer starts at an address divisible by eight. The result's accessible ext
 
 ## Function `libp2p_heap_alloc`
 
-Takes a block of the state heap for n bytes.
+Reserves a block of the state heap and reports its payload offset.
 
 ### Signature
 
 ```
-libp2p_heap_alloc(n) -> offset
+libp2p_heap_alloc(state, size, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `n` | input | u64 |
+| `state` | input/output | Exclusive node state through the end of the live heap |
+| `size` | input | Separate aligned u64 buffer containing the requested payload size in bytes |
+| `offset` | output | Separate aligned u64 buffer for the state-relative payload offset or zero |
+
+### Returns
+
+- Returns status 0 on every valid call. A zero output means allocation failed.
+
+### Caller must
+
+- Supply aligned readable and writable state and independent size and output buffers. Separate writable storage from the code, return address and return slot. Hold exclusive ownership of the allocator and output until return.
+- Supply a consistent [heap](../../include/state.inc) beginning at an eight-byte boundary at or after byte 1992. The heap has power-of-two capacity from 64 KiB to 1 TiB. The usage count includes allocated headers. Free blocks of order k occupy 2^k bytes and align to that size relative to the heap. Each order list uses reciprocal links with the all-ones sentinel. The low 32 tag bits contain the order and the high 32 bits contain 1 for free blocks or 0 for allocated blocks.
+- Meet the [bounds on every candidate and successor](../../lean/Requirements/HeapAlloc.lean). Treat the request, allocator metadata and addresses as public. Initialize newly acquired storage before exposing its contents.
 
 ### Function does
 
-- Takes the smallest free block of 2^order bytes that holds n + 16 bytes, at least 64, and splits larger blocks in halves to get it.
-- Gives the state offset of the usable bytes, after the 16-byte [`HeapBlock`](#type-heapblock) header, or 0 when no block is free.
-- Adds the block size to the heap bytes in use.
+- Selects the least order of at least 6 with space for the requested payload and its 16-byte header. The comparison works for every u64 request, including sizes whose sum with 16 exceeds a word.
+- Removes the head of the first available list at that order or higher and clears the successor's backward link if present. Splits larger blocks in half and puts each upper half on the corresponding empty list.
+- Marks the lower block allocated, adds its full size to usage and writes the offset just beyond its header. If no block qualifies, writes zero and leaves state unchanged.
 
 ### Function never
 
-- Writes outside the heap and the free lists of the state.
-- Makes an OS call.
+- Accesses an existing live payload, modifies the size buffer or writes outside the specified metadata edits and the separate offset word.
+- Calls a routine, invokes a callback or makes an OS call.
+
+### Effects
+
+- A nonzero result transfers a block to the caller. The payload may contain stale data. Release it with [heap free](#function-libp2p_heap_free) after its last use.
 
 ### Limits
 
+- At most 34 splits and 2600 modeled instructions.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_heap_alloc`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the state offset or 0, not a status.
-- Argument order: `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `size`, `offset`.
+
+### Reference
+
+- [Allocator reference](../../lean/Reference/HeapAlloc.lean) and [model assumptions](../models/heap-alloc.md).
+
+### Proofs
+
+- `equal` for [x86-64](../../lean/Proofs/HeapAllocX86_64Equal.lean), [ARM64](../../lean/Proofs/HeapAllocARM64Equal.lean) and [RISC-V](../../lean/Proofs/HeapAllocRISCV64Equal.lean).
 
 ## Function `libp2p_heap_free`
 

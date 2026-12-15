@@ -334,23 +334,24 @@ END_FUNCTION libp2p_stream_failed
  * stream (one heap chunk), 0 when the heap has no block for them.
  * rbx stream, rbp src, r12 n, r13 the chunk (a state offset of its payload).
  */
+.macro EMIT_STREAM_QUEUE
 LOCAL_FUNCTION libp2p_stream_queue
     ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    mov     $1, %eax
+    mov     $(1), %eax
     test    %r12, %r12
     jz      9f
     lea     (CH_DATA - HB_HEADER)(%r12), %rdi
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     test    %rax, %rax
     jz      9f
     mov     %rax, %r13
     lea     -HB_HEADER(%r15,%r13), %rax     /* the block */
     movq    $NONE, CH_NEXT(%rax)
     mov     %r12, CH_LEN(%rax)
-    movq    $0, CH_DONE(%rax)
+    movq    $(0), CH_DONE(%rax)
     lea     CH_DATA(%rax), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
@@ -363,9 +364,12 @@ LOCAL_FUNCTION libp2p_stream_queue
 1:  mov     %r13, (CH_NEXT - HB_HEADER)(%r15,%rax)
 2:  mov     %r13, S_Q_TAIL(%rbx)
     add     %r12, S_Q_BYTES(%rbx)
-    mov     $1, %eax
+    mov     $(1), %eax
 9:  LEAVE   160
 END_FUNCTION libp2p_stream_queue
+.endm
+.p2align 4
+.space 416
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
 LOCAL_FUNCTION libp2p_stream_ms_out
@@ -1056,6 +1060,7 @@ END_FUNCTION libp2p_stream_remote_fin
  * not connected or no slot or heap block is free.
  * rbx event, rbp conn, r12 reason, r13 count, X23 the proposals.
  */
+.macro EMIT_ON_OPEN_STREAM
 LOCAL_FUNCTION libp2p_on_open_stream
     ENTER   176
     mov     %rdi, %rbx
@@ -1072,7 +1077,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     mov     $LIBP2P_REASON_LIMIT, %r12d
     mov     LIBP2P_EV_OPEN_COUNT(%rbx), %r13
     imul    $LIBP2P_PROTO_SIZE, %r13, %rdi
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     test    %rax, %rax
     jz      8f
     mov     %rax, X23(%rsp)
@@ -1098,6 +1103,9 @@ LOCAL_FUNCTION libp2p_on_open_stream
     mov     %r12, LIBP2P_ACT_REASON(%rax)
 9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
+.endm
+.p2align 4
+.space 560
 
 /* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream

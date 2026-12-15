@@ -207,6 +207,7 @@ END_FUNCTION libp2p_gossip_in_ready
  * the ST_KEPT_RPC list, until the next step.
  * x19 stream, x20 p, x21 bytes left.
  */
+.macro EMIT_GOSSIP_RX
 LOCAL_FUNCTION libp2p_gossip_rx
     ENTER   160
     mov     x19, x0
@@ -239,7 +240,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
     str     x10, [x19, #S_RPC_LEN]
     str     xzr, [x19, #S_RPC_GOT]
     mov     x0, x10
-    bl      libp2p_heap_alloc
+    HEAP_ALLOC
     str     x0, [x19, #S_RPC_BUF]           /* 0: the bytes are skipped */
     b       1b
 3:  ldr     x23, [x19, #S_RPC_GOT]          /* the body */
@@ -285,6 +286,9 @@ LOCAL_FUNCTION libp2p_gossip_rx
     bl      libp2p_stream_abort
 9:  LEAVE   160
 END_FUNCTION libp2p_gossip_rx
+.endm
+.p2align 4
+.space 592
 
 /*
  * libp2p_rpc_handle(peer index, p, n) -> 1 when a PARTIAL action refers to
@@ -567,6 +571,7 @@ END_FUNCTION libp2p_rpc_sub
  * x19 peer index, x20 p, x21 end, x22 data, x23 data length, x24 topic
  * name, x25 its length, x26 1 when a signing field is there.
  */
+.macro EMIT_RPC_MSG
 LOCAL_FUNCTION libp2p_rpc_msg
     ENTER   0, 640
     mov     x19, x0
@@ -622,7 +627,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     cbz     x0, 9f
     mov     x24, x0
     mov     x0, x23
-    bl      libp2p_heap_alloc
+    HEAP_ALLOC
     cbz     x0, 8f
     str     x0, [x24, #PD_DATA]
     add     x0, x27, x0
@@ -669,6 +674,9 @@ LOCAL_FUNCTION libp2p_rpc_msg
     COUNT_INVALID
 9:  LEAVE   0, 640
 END_FUNCTION libp2p_rpc_msg
+.endm
+.p2align 4
+.space 1312
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
@@ -1692,7 +1700,7 @@ LOCAL_FUNCTION libp2p_on_publish
     TOPIC_IDX 128
     mov     x21, x0
     ldr     x0, [x19, #LIBP2P_EV_PUB_DATA_LEN]
-    bl      libp2p_heap_alloc
+    HEAP_ALLOC
     cbz     x0, 8f
     mov     x22, x0
     ldr     x9, [x19, #LIBP2P_EV_PUB_TOPIC_LEN] /* the data follows the topic, at a multiple of 8 */

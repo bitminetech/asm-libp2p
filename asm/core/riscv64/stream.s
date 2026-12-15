@@ -339,6 +339,7 @@ END_FUNCTION libp2p_stream_failed
  * libp2p_stream_queue(stream, src, n) -> 1 when the n bytes are queued on the
  * stream (one heap chunk), 0 when the heap has no block for them.
  */
+.macro EMIT_STREAM_QUEUE
 LOCAL_FUNCTION libp2p_stream_queue
     ENTER   160
     mv      s1, a0
@@ -347,7 +348,7 @@ LOCAL_FUNCTION libp2p_stream_queue
     li      a0, 1
     beqz    s3, 9f
     addi    a0, s3, (CH_DATA - HB_HEADER)
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     beqz    a0, 9f
     mv      s4, a0                          # the chunk, as a state offset of its payload
     addi    s5, s4, -HB_HEADER
@@ -375,6 +376,9 @@ LOCAL_FUNCTION libp2p_stream_queue
     li      a0, 1
 9:  LEAVE   160
 END_FUNCTION libp2p_stream_queue
+.endm
+.p2align 4
+.space 288
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
 LOCAL_FUNCTION libp2p_stream_ms_out
@@ -1067,6 +1071,7 @@ END_FUNCTION libp2p_stream_remote_fin
  * not connected or no slot or heap block is free.
  * s1 event, s2 conn, s3 reason, s4 count, s5 proposals.
  */
+.macro EMIT_ON_OPEN_STREAM
 LOCAL_FUNCTION libp2p_on_open_stream
     ENTER   176
     mv      s1, a0
@@ -1086,7 +1091,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
     ld      s4, LIBP2P_EV_OPEN_COUNT(s1)
     li      t0, LIBP2P_PROTO_SIZE
     mul     a0, s4, t0
-    call    libp2p_heap_alloc
+    HEAP_ALLOC
     beqz    a0, 8f
     mv      s5, a0
     add     a0, s9, s5
@@ -1110,6 +1115,9 @@ LOCAL_FUNCTION libp2p_on_open_stream
     sd      s3, LIBP2P_ACT_REASON(a0)
 9:  LEAVE   176
 END_FUNCTION libp2p_on_open_stream
+.endm
+.p2align 4
+.space 368
 
 /* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream

@@ -1310,11 +1310,12 @@ END_FUNCTION libp2p_dontwant
  * libp2p_gs_alloc(n) -> x0 the place for n bytes of a send chunk, x1 the
  * chunk (a state offset, for libp2p_gs_push); x0 = 0 when the heap is full.
  */
+.macro EMIT_GS_ALLOC
 LOCAL_FUNCTION libp2p_gs_alloc
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     add     x0, x0, #(CH_DATA - HB_HEADER)
-    bl      libp2p_heap_alloc
+    HEAP_ALLOC
     cbz     x0, 9f
     mov     x1, x0
     sub     x9, x0, #HB_HEADER
@@ -1324,8 +1325,11 @@ LOCAL_FUNCTION libp2p_gs_alloc
     str     x19, [x9, #CH_LEN]
     str     xzr, [x9, #CH_DONE]
     add     x0, x9, #CH_DATA
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_alloc
+.endm
+.p2align 4
+.space 112
 
 /*
  * libp2p_gs_push(peer, chunk) -> 1 when the chunk is queued on our gossipsub

@@ -1,0 +1,65 @@
+import Proofs.HeapAllocX86_64Back
+namespace Libp2p.HeapAlloc.X86_64
+open X86 hiding Region
+open PeerRelease.X86_64 (Rights)
+open VarintPut.X86_64 (Observation Region)
+open PeerEvict.X86_64 (Stable asRegion readStored)
+open SeenFind (subrange AtByte)
+set_option maxRecDepth 45000
+set_option maxHeartbeats 6500000
+set_option linter.unusedSimpArgs false
+
+variable {r : Rights} {b : Val} {s t u : Cpu} {q : Request}
+
+
+variable {m n : Mem}
+
+variable {k j pos : Nat}
+
+theorem runTake (e : Boundary r b s q) (lo : 6 ≤ j) (le : j ≤ k) (hi : k ≤ q.top) (found : q.first k = some pos)
+    (next : q.next pos = none) (start : Seeking b s t q j k) :
+    ∃ u, Segment r b t (record b s q (.take k pos)) u ∧ Splitting b s u q j k pos ∧
+      u.mem = applyEdits write (ptr s) (out s) t.mem (edits q (.take k pos)) := by
+  let path : List (Fin 62) := [15, 16, 17, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33]
+  obtain ⟨⟨⟨pc,live,keep,sp⟩,state,size,order,width,hd⟩,dst,mem0⟩ := start
+  have low := Nat.le_trans lo le
+  have free := e.valid.free _ low hi _ found
+  have sl := headSlot e.valid hi
+  have hdr := blockSlots e.valid free.1
+  have hd0 := e.fields.first _ low hi
+  rw [found] at hd0
+  change _ = word pos at hd0
+  have nz : word pos ≠ -1#64 := notNil e.valid (header free.1)
+  have st := e.fields.start
+  have hr := (e.slotRights _ sl).1
+  have sr := (e.slotRights _ (offSlot e.valid)).1
+  have ow := e.writeOut
+  have w1 := afterOut e (word (q.start+pos+16))
+  have im1 := loaded e w1.1
+  have rd := (outputRead e hdr.2.1 (word (q.start+pos+16))).trans (e.fields.next _ low hi _ found)
+  rw [next] at rd
+  change _ = -1#64 at rd
+  have w2 := Before.store e.valid w1 sl (Nat.ne_of_lt (headBelow e.valid hi)) (-1#64)
+  have im2 := loaded e w2.1
+  have nr := (e.slotRights _ hdr.2.1).1
+  have hw := (e.slotRights _ sl).2
+  have swap : word q.start + (word pos + ptr s) = ptr s + (word q.start + word pos) := by bv_omega
+  have c95 : canonical (b+95#64) = true := e.c95
+  have c145 : canonical (b+145#64) = true := e.c145
+  simp [-Nat.not_lt,-Nat.not_le,-not_and,ptr,arg,out,word,Kept,read,write,ret,BitVec.ofNat_add,BitVec.add_assoc,freeTag,HeapFree.freeTag,HeapFree.flag] at pc live keep sp state size order width hd dst mem0 hd0 nz st hr sr ow im1 rd im2 nr hw swap c95 c145
+  have all : Located b t path ∧ trace t path = record b s q (.take k pos) ∧
+      (∀ o ∈ record b s q (.take k pos), permits r o) ∧
+      (Loop s (roll t path) q (b+145) k (word (2^j)) ∧ (roll t path).regs.r10 = word pos ∧ (roll t path).regs.r11 = ptr s+word (q.start+pos)) ∧ (roll t path).mem = write (write s.mem (out s) (word (q.start+pos+16))) (ptr s+word (head k)) (-1#64) := by
+    simp [path,record,Loop,Frame,Seeking,Sizing,word,Preserved,Kept,trace,Located,roll,ptr,arg,out,
+      effect,effectWith,load,shiftRight,cmp,permits,observationAt,instructions,sites,offsets,
+      Cpu.setReg,Regs.set,Regs.get,Cpu.setFlags,Cpu.setRip,Cpu.setRipChecked,Value.uval,Value.isZero,
+      Cpu.undefBit,Value.writeView,ret,read,write,e.codeImage,e.entry,e.live,
+      e.c21,e.c58,e.c61,e.c95,e.c145,e.c209,e.c232,geFlag,aboveFlag,OnStreamClose.X86_64.eqFlag,
+      OnStreamClose.X86_64.neFlag,ShellSize.X86_64.trunc_quad,
+      BitVec.add_assoc,next,BitVec.ofNat_add,store,pc,live,keep,sp,state,size,order,width,hd,dst,mem0,hd0,nz,st,hr,sr,ow,im1,rd,im2,nr,hw,swap,c95,c145]
+  obtain ⟨loc,tr,ok,held,mem⟩ := all
+  refine ⟨_,tr ▸ loc.run e.code (tr.symm ▸ ok),⟨held.1,held.2.1,held.2.2,by rw [mem]; exact w2⟩,?_⟩
+  rw [mem,mem0,edits,next]
+  rfl
+
+end Libp2p.HeapAlloc.X86_64

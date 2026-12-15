@@ -236,6 +236,7 @@ END_FUNCTION libp2p_ms_is
  * A TCP connection gets its receive buffer; asm-quic holds the bytes of a
  * QUIC one.
  */
+.macro EMIT_CONN_NEW
 LOCAL_FUNCTION libp2p_conn_new
     ENTER   32
     mov     x19, x0
@@ -245,7 +246,7 @@ LOCAL_FUNCTION libp2p_conn_new
     tst     x19, #2
     b.ne    1f
     MOV64   x0, LIBP2P_RX_SIZE
-    bl      libp2p_heap_alloc
+    HEAP_ALLOC
     cbnz    x0, 11f
     str     wzr, [x20, #C_PHASE]
     mov     x0, #0
@@ -273,6 +274,9 @@ LOCAL_FUNCTION libp2p_conn_new
     mov     x0, x20
 9:  LEAVE   32
 END_FUNCTION libp2p_conn_new
+.endm
+.p2align 4
+.space 256
 
 /* Pack the handle for an existing State-relative connection record. */
 LOCAL_FUNCTION libp2p_conn_handle
