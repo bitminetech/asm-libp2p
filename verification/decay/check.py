@@ -2,6 +2,7 @@
 """Check the binary64 scoring decay equal theorems against an independently pinned closure."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -125,7 +126,7 @@ def check(args, root):
         return args.docker + [
             "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=1777",
             "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            *mounts, image, "env", f"LEAN_PATH={lean_path}", f"PATH={lean.parent}:/usr/bin:/bin",
+            *mounts, image, "env", "LEAN_NUM_THREADS=2", f"LEAN_PATH={lean_path}", f"PATH={lean.parent}:/usr/bin:/bin",
         ]
 
     # Lean resolves module prefixes through the first matching project directory.
@@ -145,8 +146,30 @@ def check(args, root):
         run(compiler + [f"--root={source_root}", "-o", str(modules / f"{module}.olean"),
                         str(source_root / f"{module}.lean")])
 
-    for module in EXPECTED_MODULES:
-        compile_reviewed(module)
+    def per_isa(names, compile_one):
+        def lane(name):
+            return next((isa for isa in ARCHITECTURES if isa in name), None)
+
+        for name in names:
+            if lane(name) is None:
+                compile_one(name)
+
+        def build(isa, prerequisite=None):
+            for name in names:
+                if lane(name) != isa:
+                    continue
+                if prerequisite and name == "DecayX86_64Encoding":
+                    prerequisite.result()
+                compile_one(name)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            arm = pool.submit(build, "ARM64")
+            x86 = pool.submit(build, "X86_64", arm)
+            rv = pool.submit(build, "RISCV64")
+            for job in (arm, x86, rv):
+                job.result()
+
+    per_isa(EXPECTED_MODULES, compile_reviewed)
     expected_roots = [module.replace("/", ".") for module in EXPECTED_MODULES]
     audit = [str(lean), "--tstack=400000"]
     reviewed = sandbox(module_path) + audit
@@ -166,7 +189,8 @@ def check(args, root):
                     str(args.trusted / "verification/riscv64-fflags/CheckBinding.lean")])
     exported = output(reviewed + ["--run", str(export_source)])
     args.export.write_text(json.dumps(json.loads(exported), sort_keys=True) + "\n")
-    for filename in PROVIDERS:
+
+    def compile_provider(filename):
         candidate = staged_source / "Proofs" / f"{filename}.lean"
         candidate.parent.mkdir(parents=True, exist_ok=True)
         path = f"lean/Proofs/{filename}.lean"
@@ -181,7 +205,10 @@ def check(args, root):
         if set(emitted.iterdir()) != {artifact} or not stat.S_ISREG(artifact.lstat().st_mode):
             raise SystemExit(f"unexpected candidate artifact from {filename}")
         shutil.copyfile(artifact, modules / "Proofs" / artifact.name)
-    for isa in ARCHITECTURES:
+
+    per_isa(PROVIDERS, compile_provider)
+
+    def audit_isa(isa):
         filename = f"Decay{isa}Equal"
         prefix = f"Libp2p.Decay.{isa}"
         theorem = f"{prefix}.equal"
@@ -194,6 +221,8 @@ def check(args, root):
         print(next(line for line in check.splitlines() if line.startswith("AXIOMS PASS ")), flush=True)
         run(reviewed + ["--run", str(args.trusted / CHECKS / "lean/ReplayPreliminary.lean"),
                         proof_module, theorem])
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(audit_isa, ARCHITECTURES))
     print(f"candidate {args.commit}\nexpected {args.revision}", flush=True)
 
 
