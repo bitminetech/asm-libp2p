@@ -54,7 +54,7 @@ FRAMES = {
 # Owner frame extent, input slot, allocation encoding and resolved call offsets.
 CALLERS = {
     "x86_64": {
-        "libp2p_rpc_sub": (376, 32, "4881ec78010000", (254, 554)),
+        "libp2p_rpc_sub": (376, 32, "4881ec78010000", (254, 598)),
         "libp2p_rpc_msg": (584, 112, "4881ec48020000", (326,)),
         "libp2p_rpc_partial": (616, 144, "4881ec68020000", (518,)),
         "libp2p_ctl_graft": (408, 64, "4881ec98010000", (214,)),
@@ -67,7 +67,7 @@ CALLERS = {
         "libp2p_on_partial_score": (344, 32, "4881ec58010000", (255,)),
     },
     "arm64": {
-        "libp2p_rpc_sub": (432, 96, "a9a57bfd", (236, 508)),
+        "libp2p_rpc_sub": (432, 96, "a9a57bfd", (236, 544)),
         "libp2p_rpc_msg": (736, 176, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", (312,)),
         "libp2p_rpc_partial": (768, 208, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff", (412,)),
         "libp2p_ctl_graft": (464, 128, "a9a37bfd", (216,)),
@@ -80,7 +80,7 @@ CALLERS = {
         "libp2p_on_partial_score": (400, 96, "a9a77bfd", (252,)),
     },
     "riscv64": {
-        "libp2p_rpc_sub": (448, 112, "7121", (164, 364)),
+        "libp2p_rpc_sub": (448, 112, "7121", (164, 400)),
         "libp2p_rpc_msg": (656, 192, "d7010113", (234,)),
         "libp2p_rpc_partial": (688, 224, "d5010113", (312,)),
         "libp2p_ctl_graft": (480, 144, "7105", (166,)),

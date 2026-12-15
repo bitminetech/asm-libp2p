@@ -2555,35 +2555,48 @@ Gives PEER_TOPIC for a subscription change of a peer.
 ### Signature
 
 ```
-libp2p_peer_topic(peer, topic, subscribed)
+libp2p_peer_topic(actions, topic, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot |
-| `subscribed` | input | u64: 1 or 0 |
+| `actions` | state | Initialized action list with an exclusive writable append area |
+| `topic` | input | A 456-byte [Topic](#type-topic) slot |
+| `request` | input | Two little-endian u64 words holding the [peer handle](node.md#type-handle) and subscription bit |
 
-### Function does
+### Returns
 
-- Gives PEER_TOPIC with the handle of the peer, the flag and the topic name.
+- Zero after appending one [PeerTopicAction](#type-peertopicaction).
+- One if there is too little room. All buffers remain unchanged.
 
-### Function never
+### Requirements and effects
 
-- Makes an OS call.
+- The caller supplies disjoint aligned buffers for one subscription change. It packs the current generation in the high 32 bits of the handle and the slot index in the low 32 bits. A flag of one means joined and zero means left.
+- The list header holds its extent, data offset and occupied byte count. The offset is at least 24. The offset and count are multiples of eight and their sum fits in the extent.
+- The topic name starts at byte 32 and its length at byte 16 is at most 256. The action stores the exact name and zeroes any padding through the next multiple of eight bytes.
+- Only the list count and the new record may change. The caller owns the list until publication and serializes access. The call makes no OS calls and retains no pointers.
+- All arguments and the notification are public. The caller must avoid using confidential data for call selection, allocation or publication timing.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The leaf executes at most 40 plus seven instructions per name byte. Its only stack use is the eight-byte return address on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_peer_topic`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `subscribed`.
+- Role L0. The local symbol `libp2p_peer_topic` takes three buffer pointers in signature order under the core ABI.
+- The two `libp2p_rpc_sub` sites prepare the peer handle and flag. A full action list still suppresses the notification without reversing the subscription change.
+
+### Reference and proofs
+
+The [reference](../../lean/Reference/PeerTopic.lean) uses the shared handle encoding and action reservation semantics. The [model notes](../models/peer-topic.md) describe the proof boundary, source pins and linked-image checks. The [reference cases](../../verification/peer-topic/ReferenceVectors.lean) and [direct vectors](../../verification/peer-topic/vectors.c) cover every valid name length and both flags.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerTopic.ARM64.equal`](../../lean/Proofs/PeerTopicARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerTopicARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerTopic.X86_64.equal`](../../lean/Proofs/PeerTopicX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerTopicX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerTopic.RISCV64.equal`](../../lean/Proofs/PeerTopicRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerTopicRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_rpc_sub`
 

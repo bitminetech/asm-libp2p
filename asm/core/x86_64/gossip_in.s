@@ -383,32 +383,65 @@ END_FUNCTION libp2p_field_bytes
 .p2align 4
 .space 16
 
-/* libp2p_peer_topic(peer index, topic, subscribed): PEER_TOPIC for the application. */
+/* Append a PEER_TOPIC action. The request holds the handle and subscription bit.
+ * Clear the final aligned word before writing the name and its length. */
 LOCAL_FUNCTION libp2p_peer_topic
-    ENTER   224
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     T_LEN(%rbp), %rsi
-    add     $(LIBP2P_ACT_PT_TOPIC + 7), %rsi
-    and     $-8, %rsi
-    mov     $LIBP2P_ACTION_PEER_TOPIC, %edi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %r13
-    mov     %rbx, %rdi
-    PEER_AT (32 + 32)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rax, 32
-    mov     %rax, LIBP2P_ACT_PEER(%r13)
-    mov     %r12, LIBP2P_ACT_PT_SUBSCRIBED(%r13)
-    mov     T_LEN(%rbp), %rdx
-    mov     %rdx, LIBP2P_ACT_PT_TOPIC_LEN(%r13)
-    lea     LIBP2P_ACT_PT_TOPIC(%r13), %rdi
-    lea     T_NAME(%rbp), %rsi
-    COPY_PACKED (40 + 64)
-9:  LEAVE   224
+    UNWIND_END_PROLOGUE
+    mov     T_LEN(%rsi), %rcx
+    mov     %rcx, %rax
+    add     $(LIBP2P_ACT_PT_TOPIC + 7), %rax
+    and     $-8, %rax
+    mov     8(%rdi), %r9
+    mov     16(%rdi), %r10
+    add     %r10, %r9
+    mov     (%rdi), %r11
+    sub     %r9, %r11
+    cmp     %rax, %r11
+    jb      8f
+    add     %rdi, %r9
+    mov     (%rdx), %r8
+    mov     8(%rdx), %r11
+    add     %rax, %r10
+    mov     %r10, 16(%rdi)
+    mov     %rax, (%r9)
+    mov     $LIBP2P_ACTION_PEER_TOPIC, %r10d
+    mov     %r10, 8(%r9)
+    mov     %r8, 16(%r9)
+    mov     %r11, 24(%r9)
+    xor     %edx, %edx
+    mov     %rdx, -8(%r9,%rax)
+    mov     %rcx, 32(%r9)
+    add     $T_NAME, %rsi
+    add     $LIBP2P_ACT_PT_TOPIC, %r9
+    mov     $0, %eax
+1:  cmp     %rcx, %rax
+    je      2f
+    movzbq  (%rsi,%rax), %r8
+    mov     %r8b, (%r9,%rax)
+    add     $1, %rax
+    jmp     1b
+2:  xor     %eax, %eax
+    ret
+8:  mov     $1, %eax
+    ret
 END_FUNCTION libp2p_peer_topic
+
+/* Preserve downstream verified code locations. */
+.p2align 4
+.space 480
+
+.macro NOTIFY_PEER_TOPIC
+    imul    $(P_SIZE), %rdi, %rax
+    add     ST_PEER_OFF(%r15), %rax
+    mov     P_GEN(%r15,%rax), %eax
+    shl     $(32), %rax
+    or      %rdi, %rax
+    mov     %rax, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     32(%rsp), %rdx
+    call    libp2p_peer_topic
+.endm
 
 /*
  * libp2p_rpc_sub(peer index, p, n): one SubOpts: subscribe (field 1), topicid
@@ -497,7 +530,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     mov     %rbx, %rdi
     mov     %rax, %rsi
     mov     $(1), %edx
-    call    libp2p_peer_topic
+    NOTIFY_PEER_TOPIC
     jmp     9f
 5:  mov     %rax, %rdi                      /* unsubscribe */
     mov     %rcx, %rsi
@@ -533,7 +566,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     mov     %rbx, %rdi
     mov     %rax, %rsi
     xor     %edx, %edx
-    call    libp2p_peer_topic
+    NOTIFY_PEER_TOPIC
     mov     X25(%rsp), %rdi
     call    libp2p_topic_tidy
 9:  LEAVE   336
