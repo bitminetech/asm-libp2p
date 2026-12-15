@@ -227,6 +227,7 @@ def validate(args):
         ("OnConnected", "43146f6924cc01ba71c4a1e340674389da03c922", "97ca5e217c125f65ac9482a919859ae1e931270e"),
         ("QFin", "1be0936dc38a515c4c93e84c6eef88df0b71122c", "0dc8110c22f406f6322df6aa842fa26c5fc3872c"),
         ("ScoreInvalid", "5f746b432b2118cd1e7fd33ccfe51b70205db255", "f11d99698f7c3b3158abe5106d451c10dcb77d7e"),
+        ("PeerTopic", "e1e9922ba688c54619ee35258191808089ed457a", "7891faa38e9a17f9d1bb927a41e659f5a58f4227"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
