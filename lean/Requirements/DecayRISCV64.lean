@@ -34,7 +34,22 @@ structure Kept (s t : Machine) : Prop where
   cycles : t.cycleCount = s.cycleCount
   choices : t.choiceState = s.choiceState
 
-def Stable (p : Placement) (s t : Machine) : Prop := Kept s t ∧ RAMFrame p.ordinary s t
+-- The flag instruction may update these CSRs, but cannot erase them or select
+-- an arbitrary privilege/translation mode between memory accesses.
+inductive Control : Option (BitVec 32) → Option (BitVec 64) →
+    Option (BitVec 32) → Option (BitVec 64) → Prop where
+  | same (f m) : Control f m f m
+  | flags {f m ctl status} (prior : Control f m (some ctl) (some status)) (bits : BitVec 5) :
+      Control f m (some (Sail.BitVec.updateSubrange
+        (Sail.BitVec.updateSubrange ctl 7 5 (_get_Fcsr_FRM ctl)) 4 0 bits))
+        (some (Sail.BitVec.updateSubrange
+          (Sail.BitVec.updateSubrange status 14 13 3#2) 63 63 1#1))
+
+structure Stable (p : Placement) (s t : Machine) : Prop where
+  kept : Kept s t
+  ram : RAMFrame p.ordinary s t
+  control : Control (s.regs.get? .fcsr) (s.regs.get? .mstatus)
+    (t.regs.get? .fcsr) (t.regs.get? .mstatus)
 
 structure Profile (s : Machine) : Prop where
   compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s
