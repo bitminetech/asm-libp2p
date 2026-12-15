@@ -195,46 +195,87 @@ END_FUNCTION libp2p_pt
     ld      a0, \result(sp)
 .endm
 
-/*
- * libp2p_topic_find(name, n) -> the topic slot with the name, or 0.
- * s1 name, s2 n, s3 hash, s4 slot, s5 slots left.
- */
+/* libp2p_topic_find(state, key, index) -> status.
+ * The key holds the byte count, cached hash and name. Inactive slots
+ * have comparison width zero. Each live key includes its eight hash bytes. */
 LOCAL_FUNCTION libp2p_topic_find
-    ENTER   320
-    mv      s1, a0
-    mv      s2, a1
-    li      t0, LIBP2P_MAX_TOPIC
-    bltu    t0, a1, 8f
-    HASH_PACKED 112
-    mv      s3, a0
-    TABLE   s4, ST_TOPIC_OFF
-    ld      s5, ST_TOPIC_COUNT(s9)
-1:  beqz    s5, 8f
-    ld      t0, T_USED(s4)
-    beqz    t0, 2f
-    ld      t0, T_HASH(s4)
-    bne     t0, s3, 2f
-    addi    a0, s4, T_NAME
-    ld      a1, T_LEN(s4)
-    mv      a2, s1
-    mv      a3, s2
-    COMPARE_BYTES 112, 256, 256, 1, 0
-    beqz    a0, 2f
-    mv      a0, s4
-    j       9f
-2:  addi    s4, s4, T_SIZE
-    addi    s5, s5, -1
+    UNWIND_END_PROLOGUE
+    ld      a3, ST_TOPIC_OFF(a0)
+    add     a3, a0, a3
+    ld      a4, ST_TOPIC_COUNT(a0)
+    ld      a5, 0(a1)
+    addi    a5, a5, 8
+    addi    a6, a1, 8
+    li      a7, 0
+1:  beq     a7, a4, 8f
+    ld      t0, T_LEN(a3)
+    ld      t1, T_USED(a3)
+    addi    t0, t0, 8
+    mul     t0, t0, t1
+    bne     t0, a5, 3f
+    li      t1, 0
+2:  beq     t1, a5, 9f
+    add     t2, a6, t1
+    add     t3, a3, t1
+    lbu     t2, 0(t2)
+    lbu     t3, T_HASH(t3)
+    bne     t2, t3, 3f
+    addi    t1, t1, 1
+    j       2b
+3:  addi    a3, a3, T_SIZE
+    addi    a7, a7, 1
     j       1b
-8:  li      a0, 0
-9:  LEAVE   320
+8:  li      a7, NONE
+9:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_topic_find
+
+/* Stage a possibly unaligned name in private storage, hash it, and
+ * convert the returned table index to a transient slot pointer. */
+.macro FIND_TOPIC work
+    li      t0, LIBP2P_MAX_TOPIC
+    bltu    t0, a1, 9073f
+    sd      a1, \work(sp)
+    addi    a2, sp, (\work + 16)
+    li      t0, 0
+9070:
+    bgeu    t0, a1, 9071f
+    add     t1, a0, t0
+    lbu     t1, 0(t1)
+    add     t2, a2, t0
+    sb      t1, 0(t2)
+    addi    t0, t0, 1
+    j       9070b
+9071:
+    mv      a0, a2
+    addi    a1, sp, \work
+    addi    a2, a1, 8
+    call    libp2p_hash
+    mv      a0, s9
+    addi    a1, sp, \work
+    addi    a2, a1, 272
+    call    libp2p_topic_find
+    ld      t0, (\work + 272)(sp)
+    li      t1, NONE
+    beq     t0, t1, 9073f
+    ld      t1, ST_TOPIC_OFF(s9)
+    add     t1, s9, t1
+    li      t2, T_SIZE
+    mul     t0, t0, t2
+    add     a0, t1, t0
+    j       9074f
+9073:
+    li      a0, 0
+9074:
+.endm
 
 /* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
 LOCAL_FUNCTION libp2p_topic_get
-    ENTER   160
+    ENTER   448
     mv      s1, a0
     mv      s2, a1
-    call    libp2p_topic_find
+    FIND_TOPIC 272
     bnez    a0, 9f
     TABLE   s4, ST_TOPIC_OFF
     ld      s5, ST_TOPIC_COUNT(s9)
@@ -259,8 +300,12 @@ LOCAL_FUNCTION libp2p_topic_get
     mv      a0, s4
     j       9f
 8:  li      a0, 0
-9:  LEAVE   160
+9:  LEAVE   448
 END_FUNCTION libp2p_topic_get
+
+/* Keep the reviewed relative calls to the table helpers in range at their pinned offsets. */
+.p2align 4
+.space 96
 
 /* Clear used when all retaining topic fields are zero, then return status. */
 LOCAL_FUNCTION libp2p_topic_tidy

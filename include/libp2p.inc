@@ -41,6 +41,7 @@
 /* L0 libp2p_promise_add: docs/reference/gossipsub.md#function-libp2p_promise_add */
 /* L0 libp2p_promise_keep: docs/reference/gossipsub.md#function-libp2p_promise_keep */
 /* L0 libp2p_alloc_slot: docs/reference/node.md#function-libp2p_alloc_slot */
+/* L0 libp2p_topic_find: docs/reference/gossipsub.md#function-libp2p_topic_find */
 /* L0 libp2p_pend_status: docs/reference/gossipsub.md#function-libp2p_pend_status */
 /* L0 libp2p_action: docs/reference/node.md#function-libp2p_action */
 /* libp2p_room: docs/reference/node.md#function-libp2p_room */

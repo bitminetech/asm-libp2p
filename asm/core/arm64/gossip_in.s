@@ -399,8 +399,9 @@ END_FUNCTION libp2p_peer_topic
  * x19 peer index, x20 p, x21 end, x22 subscribe, x23 topic name, x24 length,
  * x25 topic, x26 partial flags (LIBP2P_PARTIAL_*).
  */
+.macro EMIT_RPC_SUB
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   48
+    ENTER   336
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -470,7 +471,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     b       9f
 5:  mov     x0, x23                         /* unsubscribe */
     mov     x1, x24
-    bl      libp2p_topic_find
+    FIND_TOPIC 144
     cbz     x0, 9f
     mov     x25, x0
     TOPIC_IDX 96
@@ -505,8 +506,11 @@ LOCAL_FUNCTION libp2p_rpc_sub
     bl      libp2p_peer_topic
     mov     x0, x25
     bl      libp2p_topic_tidy
-9:  LEAVE   48
+9:  LEAVE   336
 END_FUNCTION libp2p_rpc_sub
+.endm
+.p2align 4
+.space 64
 
 /*
  * libp2p_rpc_msg(peer index, p, n): one published Message. Only data (2) and
@@ -518,7 +522,7 @@ END_FUNCTION libp2p_rpc_sub
  * name, x25 its length, x26 1 when a signing field is there.
  */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   256
+    ENTER   0, 640
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -551,7 +555,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     cbz     x24, 9f
     mov     x0, x24
     mov     x1, x25
-    bl      libp2p_topic_find
+    FIND_TOPIC 352
     cbz     x0, 9f
     ldr     x9, [x0, #T_FLAGS]
     tst     x9, #TF_SUBSCRIBED
@@ -610,7 +614,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     b       9f
 8:  mov     x0, x24
     bl      libp2p_pend_free
-9:  LEAVE   256
+9:  LEAVE   0, 640
 END_FUNCTION libp2p_rpc_msg
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
@@ -674,7 +678,7 @@ END_FUNCTION libp2p_ctl_extensions
  * and length each); sp + 128: the peer's flags; sp + 136: our topic flags.
  */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   288
+    ENTER   0, 672
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -726,7 +730,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     stp     xzr, xzr, [sp, #128]            /* the peer's flags, our topic flags */
     mov     x0, x22
     mov     x1, x23
-    bl      libp2p_topic_find
+    FIND_TOPIC 384
     cbz     x0, 21f
     ldr     x9, [x0, #T_FLAGS]
     str     x9, [sp, #136]
@@ -777,7 +781,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     COPY_PACKED (96 + 128)
     mov     x26, #1
 9:  mov     x0, x26
-    LEAVE   288
+    LEAVE   0, 672
 END_FUNCTION libp2p_rpc_partial
 
 /*
@@ -847,7 +851,7 @@ END_FUNCTION libp2p_prune_to
  * x19 peer index, x20 topic, x21 topic index, x22 entry, x23 now.
  */
 LOCAL_FUNCTION libp2p_ctl_graft
-    ENTER   80
+    ENTER   368
     mov     x19, x0
     add     x1, x1, x2
     mov     x9, x1
@@ -857,7 +861,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mov     x2, #1
     bl      libp2p_field_bytes
     cbz     x0, 9f
-    bl      libp2p_topic_find
+    FIND_TOPIC 176
     cbz     x0, 9f
     mov     x20, x0
     ldr     x9, [x20, #T_FLAGS]
@@ -915,7 +919,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     mov     x1, x21
     CFG     x2, LIBP2P_CFG_PRUNE_BACKOFF_MS
     bl      libp2p_prune_to
-9:  LEAVE   80
+9:  LEAVE   368
 END_FUNCTION libp2p_ctl_graft
 
 /*
@@ -925,7 +929,7 @@ END_FUNCTION libp2p_ctl_graft
  * x19 peer index, x20 p, x21 end, x22 topic name, x23 length, x24 backoff ms.
  */
 LOCAL_FUNCTION libp2p_ctl_prune
-    ENTER   48
+    ENTER   336
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -957,7 +961,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
 2:  cbz     x22, 9f
     mov     x0, x22
     mov     x1, x23
-    bl      libp2p_topic_find
+    FIND_TOPIC 144
     cbz     x0, 9f
     TOPIC_IDX 96
     mov     x21, x0
@@ -977,7 +981,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
     cmp     x10, x9
     csel    x9, x10, x9, hi
     str     x9, [x20, #PT_BACKOFF]
-9:  LEAVE   48
+9:  LEAVE   336
 END_FUNCTION libp2p_ctl_prune
 
 /*
@@ -989,7 +993,7 @@ END_FUNCTION libp2p_ctl_prune
  * x19 peer index, x20 p, x21 end, x22 peer, x23 list, x24 count, x25 room.
  */
 LOCAL_FUNCTION libp2p_ctl_ihave
-    ENTER   64
+    ENTER   352
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -1015,7 +1019,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mov     x2, #1
     bl      libp2p_field_bytes
     cbz     x0, 9f
-    bl      libp2p_topic_find
+    FIND_TOPIC 160
     cbz     x0, 9f
     mov     x26, x0
     ldr     x9, [x26, #T_FLAGS]
@@ -1082,7 +1086,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     add     x0, sp, #96
     TABLE   x1, ST_PROMISE_OFF
     bl      libp2p_promise_add
-9:  LEAVE   64
+9:  LEAVE   352
 END_FUNCTION libp2p_ctl_ihave
 
 /*
@@ -1514,10 +1518,10 @@ END_FUNCTION libp2p_fanout_clear_topic
  */
 .macro EMIT_ON_UNSUBSCRIBE
 LOCAL_FUNCTION libp2p_on_unsubscribe
-    ENTER   48
+    ENTER   336
     add     x0, x0, #LIBP2P_EV_TOPIC
     ldr     x1, [x0, #(LIBP2P_EV_TOPIC_LEN - LIBP2P_EV_TOPIC)]
-    bl      libp2p_topic_find
+    FIND_TOPIC 144
     cbz     x0, 9f
     mov     x19, x0
     ldr     x9, [x19, #T_FLAGS]
@@ -1552,7 +1556,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     bl      libp2p_gs_announce
     mov     x0, x19
     bl      libp2p_topic_tidy
-9:  LEAVE   48
+9:  LEAVE   336
 END_FUNCTION libp2p_on_unsubscribe
 .endm
 EMIT_FIELD_BYTES
@@ -2179,7 +2183,7 @@ END_FUNCTION libp2p_on_partial_peers
  * x19 event, x20 peer, x21 with message, x22 peer index.
  */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   32
+    ENTER   320
     mov     x19, x0
     CFG     x9, LIBP2P_CFG_PARTIAL_MESSAGES
     cbz     x9, 9f
@@ -2197,7 +2201,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     cbz     x9, 1f
     add     x0, x19, #LIBP2P_EV_PSEND_BYTES
     ldr     x1, [x19, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    bl      libp2p_topic_find
+    FIND_TOPIC 128
     cbz     x0, 1f
     TOPIC_IDX 96
     mov     x1, x0
@@ -2211,7 +2215,7 @@ LOCAL_FUNCTION libp2p_on_partial_send
     mov     x1, x19
     mov     x2, x21
     bl      libp2p_gs_send_partial
-9:  LEAVE   32
+9:  LEAVE   320
 END_FUNCTION libp2p_on_partial_send
 
 /*
@@ -2220,8 +2224,9 @@ END_FUNCTION libp2p_on_partial_send
  * invalid message.
  * x19 event, x20 peer index.
  */
+.macro EMIT_ON_PARTIAL_SCORE
 LOCAL_FUNCTION libp2p_on_partial_score
-    ENTER   16
+    ENTER   304
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_PSCORE_PEER]
     LIVE_SLOT_LOOKUP libp2p_peer, 96
@@ -2230,7 +2235,7 @@ LOCAL_FUNCTION libp2p_on_partial_score
     mov     x20, x0
     add     x0, x19, #LIBP2P_EV_PSCORE_TOPIC
     ldr     x1, [x19, #LIBP2P_EV_PSCORE_TOPIC_LEN]
-    bl      libp2p_topic_find
+    FIND_TOPIC 112
     cbz     x0, 9f
     TOPIC_IDX 96
     mov     x1, x0
@@ -2242,5 +2247,8 @@ LOCAL_FUNCTION libp2p_on_partial_score
     bl      libp2p_score_valid
     b       9f
 1:  bl      libp2p_score_invalid
-9:  LEAVE   16
+9:  LEAVE   304
 END_FUNCTION libp2p_on_partial_score
+.endm
+.p2align 4
+.space 112
