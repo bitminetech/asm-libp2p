@@ -105,3 +105,4 @@ stream-find-proto StreamFindProto verification/stream-find-proto/check-linked.py
 stream-is-proposal StreamIsProposal verification/stream-is-proposal/check-linked.py vectors-runner verification/stream-is-proposal/vectors.sh verification/stream-is-proposal/vectors.c
 peer-id PeerId verification/peer-id/check-linked.py vectors-runner verification/peer-id/vectors.sh verification/peer-id/vectors.c
 key-proto KeyProto verification/key-proto/check-linked.py vectors-runner verification/key-proto/vectors.sh verification/key-proto/vectors.c
+peer-release PeerRelease verification/peer-release/check-linked.py vectors-runner verification/peer-release/vectors.sh verification/peer-release/vectors.c

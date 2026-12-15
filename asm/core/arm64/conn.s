@@ -1432,14 +1432,32 @@ END_FUNCTION libp2p_peer_bind
 
 /* Preserve the independently verified Mplex jump displacement. */
 .p2align 4
-.space 0x1c0
+.space 0x1b0
+
+/* A released peer owns one contiguous row of 64-byte topic entries.
+ * Marshal the row length in u64 words in the caller's first local slot. */
+.macro RELEASE_PEER peer
+    TABLE   x9, ST_PEER_OFF
+    sub     x9, \peer, x9
+    mov     x10, #P_SIZE
+    udiv    x9, x9, x10
+    ldr     x10, [x27, #ST_TOPIC_COUNT]
+    lsl     x10, x10, #3
+    mul     x9, x9, x10
+    TABLE   x1, ST_PT_OFF
+    add     x1, x1, x9, lsl #3
+    str     x10, [sp, #96]
+    add     x0, sp, #96
+    mov     x2, \peer
+    bl      libp2p_peer_release
+.endm
 
 /*
  * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
  * first, 0 when no peer is retained.
  */
 LOCAL_FUNCTION libp2p_peer_evict
-    ENTER   0
+    ENTER   16
     TABLE   x19, ST_PEER_OFF
     ldr     x20, [x27, #ST_PEER_COUNT]
     mov     x21, #0
@@ -1458,30 +1476,26 @@ LOCAL_FUNCTION libp2p_peer_evict
     b       1b
 2:  mov     x0, #0
     cbz     x21, 9f
-    mov     x0, x21
-    bl      libp2p_peer_release
+    RELEASE_PEER x21
     mov     x0, #1
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_peer_evict
 
-/* libp2p_peer_release(peer): the slot becomes free, and so do its peer x topic entries. */
+/* libp2p_peer_release(words, row, peer) -> status.
+ * Clear the peer state field and every word of this peer's topic row. */
 LOCAL_FUNCTION libp2p_peer_release
-    ENTER   32
-    mov     x19, x0
-    str     wzr, [x19, #P_STATE]
-    TABLE   x9, ST_PEER_OFF
-    sub     x9, x19, x9
-    mov     x10, #P_SIZE
-    udiv    x9, x9, x10
-    ldr     x10, [x27, #ST_TOPIC_COUNT]
-    mul     x9, x9, x10
-    mov     x11, #PT_SIZE
-    mul     x9, x9, x11
-    TABLE   x0, ST_PT_OFF
-    add     x0, x0, x9
-    mul     x1, x10, x11
-    ZERO_FULL 96
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0]
+    str     wzr, [x2, #P_STATE]
+    mov     x2, #0
+1:  cmp     x2, x3
+    b.eq    2f
+    str     xzr, [x1]
+    add     x1, x1, #8
+    add     x2, x2, #1
+    b       1b
+2:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_peer_release
 
 /*
@@ -1521,7 +1535,6 @@ LOCAL_FUNCTION libp2p_peer_down
     add     w9, w9, #1
     str     w9, [x19, #P_GEN]
     b       9f
-2:  mov     x0, x19
-    bl      libp2p_peer_release
+2:  RELEASE_PEER x19
 9:  LEAVE   192
 END_FUNCTION libp2p_peer_down

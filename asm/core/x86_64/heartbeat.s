@@ -54,8 +54,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     mov     P_EXPIRE(%rbx), %rdi
     cmp     %rdi, %r12
     jb      42f
-    mov     %rbx, %rdi
-    call    libp2p_peer_release
+    RELEASE_PEER %rbx
     jmp     41f
 42: WAKE_AT 32
 41: add     $P_SIZE, %rbx
