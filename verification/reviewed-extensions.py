@@ -1918,6 +1918,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                         output, option + output):
                     raise SystemExit(f"unexpected macOS vector link change in {path}")
                 tools_at_checkpoint.remove(path)
+        if has_conn_out and leaf == "McTail":
+            link_check = "verification/mc-tail/check-linked.py"
+            unchanged(repo, "140a942021e556115a46043c7db99f1994343388", revision, [link_check])
+            tools_at_checkpoint.remove(link_check)
         if has_conn_out and leaf in ("SeenArgs", "McArgs", "McTail"):
             adapter = {
                 "SeenArgs": "tests/runner/seen-args-vectors.sh",
