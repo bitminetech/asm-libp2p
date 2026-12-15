@@ -213,6 +213,7 @@ def validate(args):
         ("SeenFind", "4ee5a4bd159d4da5553cd6de361ef7c1b8dd70d7", "cfc8d0e0aac2ff8d820aa8c7d4d067ad12a23459"),
         ("McFind", "acc8c7cdb8e93ab049045b281cf57857c9bc3cce", "1f7d520facc5f179921e7ee23697e3839d5aedd0"),
         ("PeerEvict", "8ba003d67d594cb569b5bba76705944f47976291", "b7e892804e776530f181eba0ce11c9249e962d4f"),
+        ("ConnOut", "6ebb717a325197760481987ce2c3b62b5f32ca90", "56bf12188f99177e7bdd20e4898af954b2b10d98"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
