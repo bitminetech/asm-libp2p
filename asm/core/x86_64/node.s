@@ -865,120 +865,166 @@ FUNCTION libp2p_step
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
+.macro EMIT_TOPIC_EVENT
 LOCAL_FUNCTION libp2p_event
     FRAME
     mov     LIBP2P_EV_KIND(%rdi), %rax
-    cmp     $1, %rax
+    cmp     $(1), %rax
     jne     1f
     call    libp2p_on_accepted
     jmp     90f
-1:  cmp     $2, %rax
+1:  cmp     $(2), %rax
     jne     2f
     mov     %rdi, %rdx
     mov     %r15, %rdi
-    lea     445f(%rip), %rsi
+    lea     445b(%rip), %rsi
     call    libp2p_on_connected
     jmp     90f
-2:  cmp     $3, %rax
+2:  cmp     $(3), %rax
     jne     3f
     call    libp2p_on_dial_failed
     jmp     90f
-3:  cmp     $4, %rax
+3:  cmp     $(4), %rax
     jne     4f
     call    libp2p_on_received
     jmp     90f
-4:  cmp     $5, %rax
+4:  cmp     $(5), %rax
     jne     5f
     mov     %rdi, %rsi
     mov     %r15, %rdi
     call    libp2p_on_sent
     /* Share a nearby exit so the first four arms use short jumps. */
 90: jmp     99f
-5:  cmp     $6, %rax
+5:  cmp     $(6), %rax
     jne     6f
     call    libp2p_on_closed
     jmp     90b
-6:  cmp     $7, %rax
+6:  cmp     $(7), %rax
     jne     7f
     call    libp2p_on_dial
     jmp     90b
-7:  cmp     $8, %rax
+7:  cmp     $(8), %rax
     jne     8f
     call    libp2p_on_disconnect
     jmp     90b
-8:  cmp     $9, %rax
+8:  cmp     $(9), %rax
     jne     9f
     call    libp2p_on_open_stream
     jmp     90b
-9:  cmp     $10, %rax
+9:  cmp     $(10), %rax
     jne     10f
     call    libp2p_on_stream_write
     jmp     90b
-10: cmp     $11, %rax
+10: cmp     $(11), %rax
     jne     11f
     mov     %rdi, %rsi
     mov     %r15, %rdi
     call    libp2p_on_stream_close
     jmp     99f
-11: cmp     $12, %rax
+11: cmp     $(12), %rax
     jne     12f
     mov     %rdi, %rsi
     mov     %r15, %rdi
     call    libp2p_on_stream_reset
     jmp     99f
-12: cmp     $13, %rax
+12: cmp     $(13), %rax
     jne     13f
     call    libp2p_on_subscribe
     jmp     99f
-13: cmp     $14, %rax
+13: cmp     $(14), %rax
     jne     14f
     call    libp2p_on_unsubscribe
     jmp     99f
-14: cmp     $15, %rax
+14: cmp     $(15), %rax
     jne     15f
     call    libp2p_on_publish
     jmp     99f
-15: cmp     $16, %rax
+15: cmp     $(16), %rax
     jne     16f
     call    libp2p_on_message_id
     jmp     99f
-16: cmp     $17, %rax
+16: cmp     $(17), %rax
     jne     17f
     call    libp2p_on_validation
     jmp     99f
-17: cmp     $18, %rax
+17: cmp     $(18), %rax
     jne     18f
     lea     LIBP2P_EV_PEER(%rdi), %rsi
     mov     %r15, %rdi
     call    libp2p_on_app_score
     jmp     99f
-18: cmp     $19, %rax
+18: cmp     $(19), %rax
     jne     19f
-    call    libp2p_on_topic_params
+    nop
+    nop
+    nop
+    jmp     991f
     jmp     99f
-19: cmp     $20, %rax
+19: cmp     $(20), %rax
     jne     20f
     call    libp2p_on_partial_subscribe
     jmp     99f
-20: cmp     $21, %rax
+20: cmp     $(21), %rax
     jne     21f
     call    libp2p_on_partial_peers
     jmp     99f
-21: cmp     $22, %rax
+21: cmp     $(22), %rax
     jne     22f
     call    libp2p_on_partial_send
     jmp     99f
-22: cmp     $23, %rax
+22: cmp     $(23), %rax
     jne     23f
     call    libp2p_on_partial_score
     jmp     99f
-23: cmp     $24, %rax
+23: cmp     $(24), %rax
     jne     99f
     mov     %rdi, %rsi
     TABLE   %rdi, ST_QEV_OFF
     call    libp2p_on_datagram
 99: UNFRAME
+/* Pack a parameter template in the private work area of this step. */
+991:
+    mov     LIBP2P_EV_TP_TOPIC_LEN(%rdi), %rsi
+    cmp     $LIBP2P_MAX_TOPIC, %rsi
+    ja      99b
+    lea     SC_WORK(%r14), %r8
+    mov     %rsi, (%r8)
+    mov     $(16), %ecx
+    xor     %eax, %eax
+992:
+    mov     %rax, (%r8,%rcx)
+    add     $(8), %rcx
+    cmp     $(304), %rcx
+    jne     992b
+    xor     %ecx, %ecx
+993:
+    mov     LIBP2P_EV_TP_PARAMS(%rdi,%rcx), %rax
+    mov     %rax, 304(%r8,%rcx)
+    add     $(8), %rcx
+    cmp     $(136), %rcx
+    jne     993b
+    xor     %ecx, %ecx
+994:
+    cmp     %rsi, %rcx
+    jae     995f
+    movb    LIBP2P_EV_TP_TOPIC(%rdi,%rcx), %al
+    movb    %al, 16(%r8,%rcx)
+    inc     %rcx
+    jmp     994b
+995:
+    lea     16(%r8), %rdi
+    mov     %r8, %rsi
+    lea     8(%r8), %rdx
+    call    libp2p_hash
+    mov     %r15, %rdi
+    lea     SC_WORK(%r14), %rsi
+    lea     440(%rsi), %rdx
+    call    libp2p_on_topic_params
+    jmp     99b
 END_FUNCTION libp2p_event
+.endm
+.p2align 4
+.space 400
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */

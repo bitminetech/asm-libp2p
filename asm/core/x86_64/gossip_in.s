@@ -2183,23 +2183,72 @@ END_FUNCTION libp2p_on_app_score
 .p2align 4
 .space 32
 
-/* libp2p_on_topic_params(event): the score parameters of a topic. */
+/* Install a complete template for a new topic. For a hit, replace only
+ * the parameters and set their presence bit. */
 .macro EMIT_ON_TOPIC_PARAMS
 LOCAL_FUNCTION libp2p_on_topic_params
-    ENTER   544
-    mov     %rdi, %rbx
-    lea     LIBP2P_EV_TP_TOPIC(%rbx), %rdi
-    mov     LIBP2P_EV_TP_TOPIC_LEN(%rbx), %rsi
-    GET_TOPIC 80
+    UNWIND_END_PROLOGUE
+    mov     ST_TOPIC_OFF(%rdi), %r8
+    add     %rdi, %r8
+    mov     ST_TOPIC_COUNT(%rdi), %r9
+    mov     (%rsi), %r10
+    add     $(8), %r10
+    xor     %edi, %edi
+1:  cmp     %r9, %rdi
+    je      8f
+    mov     T_LEN(%r8), %rax
+    add     $(8), %rax
+    imul    T_USED(%r8), %rax
+    cmp     %r10, %rax
+    jne     3f
+    xor     %ecx, %ecx
+2:  cmp     %r10, %rcx
+    je      9f
+    movzbl  8(%rsi,%rcx), %eax
+    movzbl  T_HASH(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     3f
+    inc     %rcx
+    jmp     2b
+3:  add     $T_SIZE, %r8
+    inc     %rdi
+    jmp     1b
+8:  mov     $NONE, %rdi
+9:  cmp     $NONE, %rdi
+    jne     10f
+    imul    $T_SIZE, %r9, %rax
+    sub     %rax, %r8
+    xor     %edi, %edi
+4:  cmp     %r9, %rdi
+    je      8f
+    mov     (%r8), %rax
     test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbp
-    lea     T_PARAMS(%rbp), %rdi
-    lea     LIBP2P_EV_TP_PARAMS(%rbx), %rsi
-    mov     $LIBP2P_TP_SIZE, %edx
-    COPY_PACKED 40
-    orq     $TF_PARAMS, T_FLAGS(%rbp)
-9:  LEAVE   544
+    je      5f
+    add     $T_SIZE, %r8
+    inc     %rdi
+    jmp     4b
+8:  mov     $NONE, %rdi
+    jmp     7f
+5:  mov     $(1), %eax
+    mov     %rax, (%r8)
+    mov     $TF_PARAMS, %eax
+    mov     %rax, 8(%r8)
+    add     $(16), %r8
+    xor     %ecx, %ecx
+6:  mov     (%rsi,%rcx), %rax
+    mov     %rax, (%r8,%rcx)
+    add     $(8), %rcx
+    cmp     $(440), %rcx
+    jne     6b
+7:  mov     %rdi, (%rdx)
+    xor     %eax, %eax
+    ret
+10: mov     T_FLAGS(%r8), %rax
+    or      $TF_PARAMS, %rax
+    mov     %rax, T_FLAGS(%r8)
+    add     $(16), %r8
+    mov     $(T_PARAMS - 16), %ecx
+    jmp     6b
 END_FUNCTION libp2p_on_topic_params
 .endm
 .p2align 4

@@ -855,6 +855,7 @@ FUNCTION libp2p_step
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
+.macro EMIT_TOPIC_EVENT
 LOCAL_FUNCTION libp2p_event
     ENTER   0
     ldr     x9, [x0, #LIBP2P_EV_KIND]
@@ -867,7 +868,7 @@ LOCAL_FUNCTION libp2p_event
     b.ne    2f
     mov     x2, x0
     mov     x0, x27
-    adr     x1, 445f
+    adr     x1, 445b
     bl      libp2p_on_connected
     b       99f
 2:
@@ -961,7 +962,7 @@ LOCAL_FUNCTION libp2p_event
 18:
     cmp     x9, #19
     b.ne    19f
-    bl      libp2p_on_topic_params
+    b       991f
     b       99f
 19:
     cmp     x9, #20
@@ -991,7 +992,51 @@ LOCAL_FUNCTION libp2p_event
     bl      libp2p_on_datagram
 24:
 99: LEAVE   0
+/* Pack a parameter template in the private work area of this step. */
+991:
+    ldr     x1, [x0, #LIBP2P_EV_TP_TOPIC_LEN]
+    cmp     x1, #LIBP2P_MAX_TOPIC
+    b.hi    99b
+    add     x5, x28, #SC_WORK
+    str     x1, [x5]
+    mov     x3, #16
+992:
+    str     xzr, [x5, x3]
+    add     x3, x3, #8
+    cmp     x3, #304
+    b.ne    992b
+    add     x6, x0, #LIBP2P_EV_TP_PARAMS
+    add     x7, x5, #304
+    mov     x3, #0
+993:
+    ldr     x4, [x6, x3]
+    str     x4, [x7, x3]
+    add     x3, x3, #8
+    cmp     x3, #136
+    b.ne    993b
+    add     x6, x0, #LIBP2P_EV_TP_TOPIC
+    add     x0, x5, #16
+    mov     x3, #0
+994:
+    cmp     x3, x1
+    b.hs    995f
+    ldrb    w4, [x6, x3]
+    strb    w4, [x0, x3]
+    add     x3, x3, #1
+    b       994b
+995:
+    mov     x1, x5
+    add     x2, x5, #8
+    bl      libp2p_hash
+    mov     x0, x27
+    add     x1, x28, #SC_WORK
+    add     x2, x1, #440
+    bl      libp2p_on_topic_params
+    b       99b
 END_FUNCTION libp2p_event
+.endm
+.p2align 4
+.space 496
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */
