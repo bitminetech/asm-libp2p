@@ -784,6 +784,12 @@ REGISTRATIONS = (
          "verification/stream-reset/vectors.sh", "verification/stream-reset/vectors.c"), (),
     ),
     (
+        "OnStreamReset", "35f194d90ce4a7aeeb42a8ebefed3edf7a37e5bb", "e869336d18d94f9b269bb32cc139ebe7773e93ce", None,
+        ("verification/on-stream-reset/ExportImage.lean", "verification/on-stream-reset/ReferenceVectors.lean",
+         "verification/on-stream-reset/check.py", "verification/on-stream-reset/check-linked.py",
+         "verification/on-stream-reset/vectors.sh", "verification/on-stream-reset/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1301,6 +1307,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "HeapFree": "verification/heap-free/check-linked.py",
     }
+    has_on_stream_reset = (repo / "lean/Reference/OnStreamReset.lean").is_file()
+    on_stream_reset_tools = "e869336d18d94f9b269bb32cc139ebe7773e93ce"
+    on_stream_reset_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "AppStream": "verification/app-stream/check-linked.py",
+        "StreamReset": "verification/stream-reset/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1343,7 +1360,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_reset and leaf in stream_reset_changes:
+        if has_on_stream_reset and leaf in on_stream_reset_changes:
+            relocated = on_stream_reset_changes[leaf]
+            unchanged(repo, on_stream_reset_tools, revision, [relocated])
+        elif has_stream_reset and leaf in stream_reset_changes:
             relocated = stream_reset_changes[leaf]
             unchanged(repo, stream_reset_tools, revision, [relocated])
         elif has_free_kept and leaf in free_kept_changes:
@@ -2020,7 +2040,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
-            unchanged(repo, stream_reset_tools if has_stream_reset else on_stream_close_tools, revision, [callers])
+            unchanged(repo, on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools), revision, [callers])
             tools_at_checkpoint.remove(callers)
         if has_out_drop and leaf == "ActionShrink":
             guard = "verification/action-shrink/check.py"
@@ -2191,7 +2211,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_reset:
+            if has_on_stream_reset:
+                guard_pin = on_stream_reset_tools
+            elif has_stream_reset:
                 guard_pin = stream_reset_tools
             elif has_free_kept:
                 guard_pin = free_kept_tools
