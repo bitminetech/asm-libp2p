@@ -1517,9 +1517,6 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "Hash": "verification/hash/check-linked.py",
-        "McArgs": "verification/mc-args/check-linked.py",
-        "McTail": "verification/mc-tail/check-linked.py",
-        "SeenArgs": "verification/seen-args/check-linked.py",
     }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
@@ -2261,7 +2258,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(path)
         if has_conn_out and leaf == "McTail":
             link_check = "verification/mc-tail/check-linked.py"
-            unchanged(repo, heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388", revision, [link_check])
+            unchanged(repo, idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388"), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_conn_out and leaf in ("SeenArgs", "McArgs", "McTail"):
             adapter = {
@@ -2273,7 +2270,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(adapter)
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
-            unchanged(repo, seen_find_tools if has_seen_find else idx_find_tools, revision, [link_check])
+            unchanged(repo, idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
@@ -2409,7 +2406,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
-            unchanged(repo, heap_free_tools if has_heap_free else (mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin)), revision, [link_check])
+            unchanged(repo, idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else (mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin))), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
