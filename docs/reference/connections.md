@@ -1372,31 +1372,68 @@ libp2p_peer_bind(conn)
 
 ## Function `libp2p_peer_evict`
 
-Frees the retained peer whose score ends first.
+Frees the retained peer with the earliest score expiry.
 
 ### Signature
 
 ```
-libp2p_peer_evict() -> 1 or 0
+libp2p_peer_evict(shape, rows, peers, released) -> status
 ```
+
+### Arguments
+
+- `shape` points to two little-endian u64 inputs. The first gives the number of u64 words in one topic row and the second gives the peer capacity.
+- `rows` and `peers` point to exclusive state buffers. Each peer has one topic row at the same index.
+- `released` points to a writable u64 output.
+
+### Returns
+
+- Status zero. The output is the one-based index of the released slot, or zero if no slot qualifies.
+
+### Caller must
+
+- Supply 8-byte aligned, disjoint buffers and keep them live for the call. The shape occupies 16 bytes and the output occupies 8 bytes.
+- Establish the table extents independently. For capacity `n` from 0 through 65,535 and topic capacity `t` from 1 through 4,096, supply `8*t` words per row, `64*t*n` row bytes and `184*n` peer bytes.
+- Permit reads of each state and expiry, writes of the selected state and row, and exclusive use of the call frame. Treat the addresses, dimensions, states and expiries as public.
+- Establish the [machine and ownership conditions](../models/peer-evict.md).
 
 ### Function does
 
-- Gives 1 after it frees the retained peer with the earliest expiry, or 0 when no peer is retained.
+- Scans for state 2 and takes the least unsigned u64 expiry, including the maximum u64. Equal expiries select the lowest slot index.
+- On a hit, calls [peer release](#function-libp2p_peer_release) once to clear the selected state and the whole corresponding topic row. A miss preserves both tables.
 
 ### Function never
 
-- Makes an OS call.
+- Changes any generation, peer payload or other row.
+- Issues an OS operation, queues work, retains a pointer or reads the initial output.
+
+### Effects
+
+- Writes the result and the selected state described above. All accesses finish before return.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- At most `13*n + 6*(8*t) + 32` modeled instructions including peer release.
+- Stack use including the nested call is at most 24 bytes on x86-64 including both return addresses, and 16 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_peer_evict`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
+- Local L0 helper using the Section 6 core ABI with four buffer pointers in signature order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PeerEvict.lean) follows the [pinned eviction rule](https://github.com/bitminetech/asm-libp2p/blob/2889967fd3132a0fbeec5a90cee0eff7d41771ca/docs/reference/connections.md#function-libp2p_peer_evict) and [peer layout](https://github.com/bitminetech/asm-libp2p/blob/2889967fd3132a0fbeec5a90cee0eff7d41771ca/include/state.inc). The lowest-index tie rule preserves the original forward scan.
+
+### Proofs
+
+- `equal` covers selection, return status, output, state writes, nested call, machine frame, memory access, termination and disclosure under the [model assumptions](../models/peer-evict.md).
+- [Lean](../../verification/peer-evict/ReferenceVectors.lean) and [direct](../../verification/peer-evict/vectors.c) vectors exercise full-width expiries, ties, misses, mixed states, empty tables and both capacity limits.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerEvict.ARM64.equal`](../../lean/Proofs/PeerEvictARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerEvictARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerEvict.X86_64.equal`](../../lean/Proofs/PeerEvictX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerEvictX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerEvict.RISCV64.equal`](../../lean/Proofs/PeerEvictRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerEvictRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_peer_release`
 

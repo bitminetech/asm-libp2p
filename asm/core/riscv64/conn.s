@@ -1338,7 +1338,17 @@ LOCAL_FUNCTION libp2p_peer_bind
 4:  ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mv      s2, a0
     bnez    s2, 41f
+    ld      t0, ST_TOPIC_COUNT(s9)
+    slli    t0, t0, 3
+    sd      t0, FL(sp)
+    ld      t0, ST_PEER_COUNT(s9)
+    sd      t0, (FL + 8)(sp)
+    addi    a0, sp, FL
+    TABLE   a1, ST_PT_OFF
+    TABLE   a2, ST_PEER_OFF
+    addi    a3, sp, (FL + 16)
     call    libp2p_peer_evict
+    ld      a0, (FL + 16)(sp)
     beqz    a0, 83f
     ALLOC_SLOT ST_PEER_OFF, ST_PEER_COUNT, P_SIZE
     mv      s2, a0
@@ -1460,33 +1470,58 @@ END_FUNCTION libp2p_peer_bind
     call    libp2p_peer_release
 .endm
 
-/*
- * libp2p_peer_evict() -> 1 when it freed the retained peer whose score ends
- * first, 0 when no peer is retained.
- */
+/* libp2p_peer_evict(shape, rows, peers, released) -> status.
+ * Search backwards, replacing ties so the first retained minimum wins.
+ * The output is the one-based slot, or zero. Pass the selected peer and
+ * its topic row to peer_release for clearing. */
 LOCAL_FUNCTION libp2p_peer_evict
-    ENTER   16
-    TABLE   s1, ST_PEER_OFF
-    ld      s2, ST_PEER_COUNT(s9)
-    li      s3, 0
-    li      s4, NONE
-1:  beqz    s2, 2f
-    lwu     t0, P_STATE(s1)
-    li      t1, PS_RETAINED
-    bne     t0, t1, 11f
-    ld      t0, P_EXPIRE(s1)
-    bgeu    t0, s4, 11f
-    mv      s4, t0
-    mv      s3, s1
-11: addi    s1, s1, P_SIZE
-    addi    s2, s2, -1
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      a4, 8(a0)
+    li      a5, 0
+    li      a6, -1
+    li      a7, P_SIZE
+    li      t0, PS_RETAINED
+1:  beqz    a4, 3f
+    addi    a4, a4, -1
+    mul     t1, a4, a7
+    add     t1, a2, t1
+    lwu     t2, P_STATE(t1)
+    bne     t2, t0, 1b
+    ld      t2, P_EXPIRE(t1)
+    bltu    a6, t2, 1b
+    mv      a6, t2
+    addi    a5, a4, 1
     j       1b
-2:  li      a0, 0
-    beqz    s3, 9f
-    RELEASE_PEER s3
-    li      a0, 1
-9:  LEAVE   16
+3:  sd      a5, 0(a3)
+    beqz    a5, 4f
+    addi    a5, a5, -1
+    mul     t1, a5, a7
+    add     a2, a2, t1
+    ld      a4, 0(a0)
+    mul     a4, a4, a5
+    slli    a4, a4, 3
+    add     a1, a1, a4
+    call    libp2p_peer_release
+4:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_peer_evict
+
+/* Preserve the layout of the following helpers. */
+.p2align 4
+.space 48
 
 /* libp2p_peer_release(words, row, peer) -> status.
  * Clear the peer state field and every word of this peer's topic row. */
