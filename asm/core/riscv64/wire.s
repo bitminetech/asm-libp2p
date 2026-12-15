@@ -207,22 +207,37 @@ END_FUNCTION libp2p_key_proto
  * retain the reviewed instruction image across the getter and size migrations. */
 .space 284
 
-/*
- * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
- * the identity multihash (0x00, length, the PublicKey protobuf). The
- * protobuf of a secp256k1 or Ed25519 key is at most 42 bytes.
- */
+/* libp2p_peer_id(slice, source, encoded) -> status.
+ * A verified key has 32 Ed25519 bytes or 33 compressed secp256k1 bytes.
+ * Encode the identity multihash and its two PublicKey protobuf fields. */
 LOCAL_FUNCTION libp2p_peer_id
-    ENTER   0
-    mv      s1, a0
-    addi    a0, a0, 2
-    call    libp2p_key_proto
-    sub     t0, a0, s1
-    addi    t0, t0, -2
-    sb      zero, 0(s1)
-    sb      t0, 1(s1)
-    sub     a0, a0, s1
-    LEAVE   0
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a0)
+    ld      a4, 8(a0)
+    add     a1, a1, a4
+    sb      zero, 8(a2)
+    addi    a4, a3, 4
+    sb      a4, 9(a2)
+    li      a6, 8
+    sb      a6, 10(a2)
+    addi    a4, a3, -31
+    sb      a4, 11(a2)
+    li      a6, 18
+    sb      a6, 12(a2)
+    sb      a3, 13(a2)
+    addi    a4, a3, 6
+    sd      a4, 0(a2)
+    addi    a5, a2, 14
+    li      a2, 0
+2:  beq     a2, a3, 3f
+    add     a7, a1, a2
+    lbu     a7, 0(a7)
+    add     a6, a5, a2
+    sb      a7, 0(a6)
+    addi    a2, a2, 1
+    j       2b
+3:  li      a0, 0
+    ret
 END_FUNCTION libp2p_peer_id
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */

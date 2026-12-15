@@ -458,12 +458,13 @@ LOCAL_FUNCTION libp2p_noise_payload
     beqz    a0, 8f
     ld      a1, FL(sp)
     sd      a1, C_KEY_TYPE(s1)
-    addi    a0, s1, C_RID
-    mv      a2, s5
-    mv      a3, s6
+    andi    t0, s5, 7
+    sd      s6, FL(sp)
+    sd      t0, (FL + 8)(sp)
+    addi    a0, sp, FL
+    andi    a1, s5, -8
+    addi    a2, s1, C_RID_LEN
     call    libp2p_peer_id
-    sd      a0, C_RID_LEN(s1)
-    li      a0, 0
     j       9f
 8:  li      a0, 1
 9:  LEAVE   16

@@ -161,27 +161,41 @@ LOCAL_FUNCTION libp2p_key_proto
     LEAVE   80
 END_FUNCTION libp2p_key_proto
 
-/*
- * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
- * the identity multihash (0x00, length, the PublicKey protobuf). The
- * protobuf of a secp256k1 or Ed25519 key is at most 42 bytes.
- */
+/* libp2p_peer_id(slice, source, encoded) -> status.
+ * A verified key has 32 Ed25519 bytes or 33 compressed secp256k1 bytes.
+ * Encode the identity multihash and its two PublicKey protobuf fields. */
 LOCAL_FUNCTION libp2p_peer_id
-    ENTER   0
-    mov     x19, x0
-    add     x0, x0, #2
-    bl      libp2p_key_proto
-    sub     x9, x0, x19
-    sub     x9, x9, #2
-    strb    wzr, [x19]
-    strb    w9, [x19, #1]
-    sub     x0, x0, x19
-    LEAVE   0
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0]
+    ldr     x4, [x0, #8]
+    add     x1, x1, x4
+    strb    wzr, [x2, #8]
+    add     x4, x3, #4
+    strb    w4, [x2, #9]
+    mov     x6, #8
+    strb    w6, [x2, #10]
+    sub     x4, x3, #31
+    strb    w4, [x2, #11]
+    mov     x6, #18
+    strb    w6, [x2, #12]
+    strb    w3, [x2, #13]
+    add     x4, x3, #6
+    str     x4, [x2]
+    add     x5, x2, #14
+    mov     x2, #0
+2:  cmp     x2, x3
+    b.eq    3f
+    ldrb    w6, [x1, x2]
+    strb    w6, [x5, x2]
+    add     x2, x2, #1
+    b       2b
+3:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_peer_id
 
 /* Preserve the reviewed Mplex writer call displacements. Keep the padding
  * outside the Protobuf key adapter’s linked scan range. */
-.space 320
+.space 304
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
 

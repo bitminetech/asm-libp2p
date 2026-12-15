@@ -390,12 +390,12 @@ FUNCTION libp2p_init
     mov     %r13, %rdx
     COPY_PACKED (40 + IN_FRAME)
     mov     %r13, ST_PUBLIC_LEN(%rbp)
-    lea     ST_PEER_ID(%rbp), %rdi
-    mov     ST_KEY_TYPE(%rbp), %rsi
-    lea     ST_PUBLIC_KEY(%rbp), %rdx
-    mov     %r13, %rcx
+    lea     32(%rsp), %rdi                     /* copied table scratch now holds the slice */
+    mov     %r13, (%rdi)
+    movq    $0, 8(%rdi)
+    lea     ST_PUBLIC_KEY(%rbp), %rsi
+    lea     ST_PEER_ID_LEN(%rbp), %rdx
     call    libp2p_peer_id
-    mov     %rax, ST_PEER_ID_LEN(%rbp)
     lea     ST_NOISE_PRIV(%rbp), %rdi           /* the static Noise key */
     mov     $32, %esi
     call    libp2p_random

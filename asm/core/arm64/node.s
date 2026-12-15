@@ -380,12 +380,11 @@ FUNCTION libp2p_init
     mov     x2, x22
     COPY_PACKED (96 + IN_FRAME)
     str     x22, [x20, #ST_PUBLIC_LEN]
-    add     x0, x20, #ST_PEER_ID
-    ldr     x1, [x20, #ST_KEY_TYPE]
-    add     x2, x20, #ST_PUBLIC_KEY
-    mov     x3, x22
+    stp     x22, xzr, [sp]                     /* copied table scratch now holds the slice */
+    mov     x0, sp
+    add     x1, x20, #ST_PUBLIC_KEY
+    add     x2, x20, #ST_PEER_ID_LEN
     bl      libp2p_peer_id
-    str     x0, [x20, #ST_PEER_ID_LEN]
     add     x0, x20, #ST_NOISE_PRIV             /* the static Noise key */
     mov     x1, #32
     bl      libp2p_random

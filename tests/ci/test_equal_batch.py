@@ -102,7 +102,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 104)
+        self.assertEqual(len(names), 105)
+        self.assertEqual(CHECKS["peer-id"].theorems("linux-arm64"),
+                         ["Libp2p.PeerId.ARM64.equal"])
         self.assertEqual(CHECKS["stream-is-proposal"].theorems("linux-arm64"),
                          ["Libp2p.StreamIsProposal.ARM64.equal"])
         self.assertEqual(CHECKS["stream-find-proto"].theorems("linux-arm64"),

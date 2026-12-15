@@ -441,12 +441,16 @@ LOCAL_FUNCTION libp2p_noise_payload
     jz      8f
     mov     32(%rsp), %rsi
     mov     %rsi, C_KEY_TYPE(%rbx)
-    lea     C_RID(%rbx), %rdi
-    mov     X23(%rsp), %rdx
-    mov     X24(%rsp), %rcx
+    mov     X24(%rsp), %rax
+    mov     %rax, 32(%rsp)
+    mov     X23(%rsp), %rsi
+    mov     %rsi, %rax
+    and     $7, %eax
+    mov     %rax, 40(%rsp)
+    and     $-8, %rsi
+    lea     32(%rsp), %rdi
+    lea     C_RID_LEN(%rbx), %rdx
     call    libp2p_peer_id
-    mov     %rax, C_RID_LEN(%rbx)
-    xor     %eax, %eax
     jmp     9f
 8:  mov     $1, %eax
 9:  LEAVE   16

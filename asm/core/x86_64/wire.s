@@ -168,25 +168,36 @@ END_FUNCTION libp2p_key_proto
 
 /* Keep the already-proved Mplex-to-writer call displacements fixed after
  * retain the reviewed instruction image across the getter and size migrations. */
-.space 148
+.space 116
 
-/*
- * libp2p_peer_id(dst, type, key, n) -> the length of the peer ID written at dst:
- * the identity multihash (0x00, length, the PublicKey protobuf). The
- * protobuf of a secp256k1 or Ed25519 key is at most 42 bytes.
- */
+/* libp2p_peer_id(slice, source, encoded) -> status.
+ * A verified key has 32 Ed25519 bytes or 33 compressed secp256k1 bytes.
+ * Encode the identity multihash and its two PublicKey protobuf fields. */
 LOCAL_FUNCTION libp2p_peer_id
-    ENTER   0
-    mov     %rdi, %rbx
-    add     $2, %rdi
-    call    libp2p_key_proto
-    mov     %rax, %rcx
-    sub     %rbx, %rcx
-    sub     $2, %rcx
-    movb    $0, (%rbx)
-    movb    %cl, 1(%rbx)
-    sub     %rbx, %rax
-    LEAVE   0
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rcx
+    mov     8(%rdi), %r8
+    add     %r8, %rsi
+    movb    $0, 8(%rdx)
+    lea     4(%rcx), %r8
+    mov     %r8b, 9(%rdx)
+    movb    $8, 10(%rdx)
+    lea     -31(%rcx), %r8
+    mov     %r8b, 11(%rdx)
+    movb    $18, 12(%rdx)
+    mov     %cl, 13(%rdx)
+    lea     6(%rcx), %r8
+    mov     %r8, (%rdx)
+    lea     14(%rdx), %r9
+    mov     $0, %eax
+2:  cmp     %rcx, %rax
+    je      3f
+    movzbq  (%rsi,%rax), %r8
+    mov     %r8b, (%r9,%rax)
+    add     $1, %rax
+    jmp     2b
+3:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_peer_id
 
 /* ---------------------------------------------------------------- DER signatures (secp256k1) */
