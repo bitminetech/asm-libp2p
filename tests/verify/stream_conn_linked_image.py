@@ -38,10 +38,10 @@ CALLERS = {'arm64': {'libp2p_stream_free': (128, 96, 'a9b87bfd', (52,)),
            'libp2p_identify': (304, 272, 'a9b27bfd', (88,)),
            'libp2p_q_opened': (128, 96, 'a9b87bfd', (84,))},
  'x86_64': {'libp2p_stream_free': (72, 32, '4883ec48', (48,)),
-            'libp2p_identify': (216, 176, '4881ecd8000000', (105,)),
+            'libp2p_identify': (216, 176, '4881ecd8000000', (111,)),
             'libp2p_q_opened': (72, 32, '4883ec48', (96,))},
  'riscv64': {'libp2p_stream_free': (144, 112, '7175', (42,)),
-             'libp2p_identify': (320, 288, '7129', (70,)),
+             'libp2p_identify': (320, 288, '7129', (66,)),
              'libp2p_q_opened': (144, 112, '7175', (68,))}}
 
 

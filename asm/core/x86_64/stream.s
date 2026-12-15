@@ -1101,9 +1101,9 @@ LOCAL_FUNCTION libp2p_on_stream_write
 9:  LEAVE   16
 END_FUNCTION libp2p_on_stream_write
 
-/* Keep the following event handlers at their reviewed addresses. */
+/* Offset the longer Identify argument setup before the Mplex writer. */
 .p2align 4
-.space 48
+.space 32
 
 /* libp2p_on_stream_reset(event): the application resets a stream: RST goes out, nothing comes back. */
 LOCAL_FUNCTION libp2p_on_stream_reset
@@ -1210,14 +1210,14 @@ END_FUNCTION libp2p_observed
 LOCAL_FUNCTION libp2p_identify
     ENTER   96, 80
     mov     %rdi, %rbx
-    lea     32(%rsp), %rdi
-    mov     ST_KEY_TYPE(%r15), %rsi
-    lea     ST_PUBLIC_KEY(%r15), %rdx
-    mov     ST_PUBLIC_LEN(%r15), %rcx
+    mov     ST_PUBLIC_LEN(%r15), %rax
+    lea     80(%rsp), %rdi
+    mov     %rax, (%rdi)
+    movq    $0, 8(%rdi)
+    lea     ST_PUBLIC_KEY(%r15), %rsi
+    lea     32(%rsp), %rdx
     call    libp2p_key_proto
-    lea     32(%rsp), %rcx
-    sub     %rcx, %rax
-    mov     %rax, %r12
+    mov     32(%rsp), %r12
     mov     %rbx, %rdi
     STREAM_CONNECTION 176
     mov     C_FLAGS(%rax), %rdx
@@ -1287,7 +1287,7 @@ LOCAL_FUNCTION libp2p_identify
     VARINT_PUT 128
     mov     %rax, %rdi
     mov     $1, %esi
-    lea     32(%rsp), %rdx
+    lea     40(%rsp), %rdx
     mov     %r12, %rcx
     call    libp2p_pb_bytes
     mov     %rax, %rdi

@@ -24,9 +24,9 @@ mapping conditions of the corresponding Mplex proof. The original
 `equal` theorem specializes it at the reviewed fixed placement.
 The [linked verifier](../../verification/pb-varint/check-linked.py)
 checks both names, the complete relocated wrapper image and both resolved
-writer destinations, plus the key-preparation
-instruction sequences and their call destinations in `libp2p_key_proto`
-and `libp2p_gs_send_prune`. Each receipt identifies the linked runner
+writer destinations. It checks the key preparation and direct call in
+`libp2p_gs_send_prune` and the complete call-free image of
+[the inline PublicKey encoder](key-proto.md). Each receipt identifies the linked runner
 and the immutable candidate and expected revisions. The macOS linker
 reports a zero extent for the alias. The other name supplies the owning
 text extent, and both map entries must identify the same archive member.

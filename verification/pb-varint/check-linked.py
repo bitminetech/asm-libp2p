@@ -22,16 +22,19 @@ MPLEX = 'libp2p_mplex_header'
 # Each signature shifts the raw field by three, writes the two aligned input
 # words, saves the wire cursor and passes the input and output addresses.
 CALLERS = {
-    'libp2p_key_proto': ('libp2p_peer_id', {
-        'x86_64': '48c1e603 4889742420 4889542428 48897c2460 488d7c2420 488d742430',
-        'arm64': '21f07dd3 e10b06a9 e05300f9 e0830191 e1c30191',
-        'riscv64': '8e05 aef8 b2fc 2af9 8818 0c01',
-    }),
     'libp2p_gs_send_prune': ('libp2p_gs_send_ids', {
         'x86_64': '48c1e603 4889742430 4889542438 48897c2470 488d7c2430 488d742440',
         'arm64': '21f07dd3 e10b07a9 e05b00f9 e0c30191 e1030291',
         'riscv64': '8e05 2ee1 32e5 aae1 0801 0c09',
     }),
+}
+
+
+# KeyProto now encodes both fields inline. Bind the entire call-free image.
+KEY_PROTO = {
+    'arm64': '030040f9040440f92100048b060180d246200039647c00d144240039460280d246280039432c003964100091440000f945300091020080d25f0003eba000005426686238a668223842040091fbffff17000080d2c0035fd6',
+    'x86_64': '488b0f4c8b47084c01c6c64208084c8d41e144884209c6420a12884a0b4c8d41044c89024c8d4a0cb8000000004839c8740f4c0fb60406458804014883c001ebec31c0c3',
+    'riscv64': '14611865ba95214823040601138716fea304e600494823050601a305d6001387460018e29307c6000146630cd600b388c50083c808003388c700230018010506edb701458280',
 }
 
 
@@ -72,6 +75,10 @@ def verify(target, build, model, objdump, nm):
     if alias != address:
         raise ValueError('the protobuf name must have the proved paired writer entry address')
     width = 5 if isa == 'x86_64' else 4
+    inline = bytes.fromhex(KEY_PROTO[isa])
+    key = symbol(runner, target, 'libp2p_key_proto', nm)
+    if TEXT(runner, key, len(inline), objdump) != inline:
+        raise ValueError('unexpected PublicKey encoder or call to the paired writer')
     edges = {}
     for name, (following, signatures) in CALLERS.items():
         start = symbol(runner, target, name, nm)
