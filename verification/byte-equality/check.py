@@ -215,6 +215,7 @@ def validate(args):
         ("PeerEvict", "8ba003d67d594cb569b5bba76705944f47976291", "b7e892804e776530f181eba0ce11c9249e962d4f"),
         ("ConnOut", "6ebb717a325197760481987ce2c3b62b5f32ca90", "56bf12188f99177e7bdd20e4898af954b2b10d98"),
         ("HeapFree", "2f17b978129d082f271d50f902b6d166d3fa3aae", "4eb9f46c68db7297c2cc7cf650b6440c824d7dee"),
+        ("PendFree", "fba715387caa393cfb124aa450f5f125171891b0", "3ef59c4fc901bff500de54e338b2ae84bd5003e4"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
