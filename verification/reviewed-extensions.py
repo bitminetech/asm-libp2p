@@ -621,6 +621,12 @@ REGISTRATIONS = (
          "verification/stream-is-proposal/vectors.sh", "verification/stream-is-proposal/vectors.c"), (),
     ),
     (
+        "PeerId", "abfb619ac12cee06e5d423466076619869571b3e", "b3a1276edf7dd978c3e118638d6cbb1b40771fc3", None,
+        ("verification/peer-id/ExportImage.lean", "verification/peer-id/ReferenceVectors.lean",
+         "verification/peer-id/check.py", "verification/peer-id/check-linked.py",
+         "verification/peer-id/vectors.sh", "verification/peer-id/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -943,6 +949,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Handle": "tests/verify/handle_linked_image.py",
         "GossipInReady": "tests/verify/gossip_in_ready_linked_image.py",
     }
+    has_peer_id = (repo / "lean/Reference/PeerId.lean").is_file()
+    peer_id_tools = "b3a1276edf7dd978c3e118638d6cbb1b40771fc3"
+    peer_id_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -985,7 +997,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_is_proposal and leaf in stream_is_proposal_changes:
+        if has_peer_id and leaf in peer_id_changes:
+            relocated = peer_id_changes[leaf]
+            unchanged(repo, peer_id_tools, revision, [relocated])
+        elif has_stream_is_proposal and leaf in stream_is_proposal_changes:
             relocated = stream_is_proposal_changes[leaf]
             unchanged(repo, stream_is_proposal_tools, revision, [relocated])
         elif has_stream_find_proto and leaf in stream_find_proto_changes:
@@ -1689,7 +1704,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_is_proposal:
+            if has_peer_id:
+                guard_pin = peer_id_tools
+            elif has_stream_is_proposal:
                 guard_pin = stream_is_proposal_tools
             elif has_stream_find_proto:
                 guard_pin = stream_find_proto_tools
