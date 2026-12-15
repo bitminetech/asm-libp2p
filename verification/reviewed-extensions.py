@@ -796,6 +796,12 @@ REGISTRATIONS = (
          "verification/stream-remote-fin/vectors.sh", "verification/stream-remote-fin/vectors.c"), (),
     ),
     (
+        "ConnSendClose", "12d60b55fa449095fd9a8d454e56afaad0360c27", "5be2b0cf6ded5c8a4e13c98af0490a6f5b9eb687", None,
+        ("verification/conn-send-close/ExportImage.lean", "verification/conn-send-close/ReferenceVectors.lean",
+         "verification/conn-send-close/check.py", "verification/conn-send-close/check-linked.py",
+         "verification/conn-send-close/vectors.sh", "verification/conn-send-close/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1333,6 +1339,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamHandle": "verification/stream-handle/check-linked.py",
         "StreamAt": "tests/verify/stream_at_linked_image.py",
     }
+    has_conn_send_close = (repo / "lean/Reference/ConnSendClose.lean").is_file()
+    conn_send_close_tools = "5be2b0cf6ded5c8a4e13c98af0490a6f5b9eb687"
+    conn_send_close_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "ConnHandle": "verification/conn-handle/check-linked.py",
+        "WakeAt": "tests/verify/wake_at_linked_image.py",
+        "Room": "tests/verify/room_linked_image.py",
+        "ConnLive": "tests/verify/conn_live_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1375,7 +1392,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_remote_fin and leaf in stream_remote_fin_changes:
+        if has_conn_send_close and leaf in conn_send_close_changes:
+            relocated = conn_send_close_changes[leaf]
+            unchanged(repo, conn_send_close_tools, revision, [relocated])
+        elif has_stream_remote_fin and leaf in stream_remote_fin_changes:
             relocated = stream_remote_fin_changes[leaf]
             unchanged(repo, stream_remote_fin_tools, revision, [relocated])
         elif has_on_stream_reset and leaf in on_stream_reset_changes:
@@ -2154,6 +2174,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = heap_free_tools
             if has_conn_free:
                 pin = conn_free_tools
+            if has_conn_send_close:
+                pin = conn_send_close_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -2231,7 +2253,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_remote_fin:
+            if has_conn_send_close:
+                guard_pin = conn_send_close_tools
+            elif has_stream_remote_fin:
                 guard_pin = stream_remote_fin_tools
             elif has_on_stream_reset:
                 guard_pin = on_stream_reset_tools
