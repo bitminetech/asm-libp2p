@@ -742,6 +742,12 @@ REGISTRATIONS = (
          "verification/mc-find/vectors.sh", "verification/mc-find/vectors.c"), (),
     ),
     (
+        "PeerEvict", "d3f16a55accc9f617f00b9dbd009a4dba8a5f477", "8d5629d24e3bbb6e1ccb3ba8ba0724a4e02fd324", None,
+        ("verification/peer-evict/ExportImage.lean", "verification/peer-evict/ReferenceVectors.lean",
+         "verification/peer-evict/check.py", "verification/peer-evict/check-linked.py",
+         "verification/peer-evict/vectors.sh", "verification/peer-evict/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1198,6 +1204,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "TopicAt": "tests/verify/topic_at_linked_image.py",
         "McSent": "verification/mc-sent/check-linked.py",
     }
+    has_peer_evict = (repo / "lean/Reference/PeerEvict.lean").is_file()
+    peer_evict_tools = "8d5629d24e3bbb6e1ccb3ba8ba0724a4e02fd324"
+    peer_evict_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "PeerConns": "tests/verify/peer_conns_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "IdLess": "verification/id-less/check-linked.py",
+        "AllocSlot": "verification/alloc-slot/check-linked.py",
+        "PeerRelease": "verification/peer-release/check-linked.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1240,7 +1259,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mc_find and leaf in mc_find_changes:
+        if has_peer_evict and leaf in peer_evict_changes:
+            relocated = peer_evict_changes[leaf]
+            unchanged(repo, peer_evict_tools, revision, [relocated])
+        elif has_mc_find and leaf in mc_find_changes:
             relocated = mc_find_changes[leaf]
             unchanged(repo, mc_find_tools, revision, [relocated])
         elif has_seen_find and leaf in seen_find_changes:
@@ -1972,6 +1994,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = der_get_tools
             if has_low_s:
                 pin = low_s_tools
+            if has_peer_evict:
+                pin = peer_evict_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -2047,7 +2071,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mc_find:
+            if has_peer_evict:
+                guard_pin = peer_evict_tools
+            elif has_mc_find:
                 guard_pin = mc_find_tools
             elif has_seen_find:
                 guard_pin = seen_find_tools
