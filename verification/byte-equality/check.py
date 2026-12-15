@@ -206,6 +206,7 @@ def validate(args):
         ("TopicFind", "98d328d27582e5f912cabe826e09160728c254dc", "89d3158eb15b95302687d8ffa8ff28d7b1b5f962"),
         ("DerInt", "78f8bb85be52497bd5159fdb606cc754ea42d8ea", "911f42dee2103d17231a10b53405a62c7272b558"),
         ("DerEncode", "b5b561c062b748001996c652ac13d82b6864bc26", "e4ec1052100ecaeafb9ee723e6472ca462b9d92d"),
+        ("DerGet", "43b496976d250eb833456b2822992262bb8c6a01", "1dbd6fb683f383b7d0a43619026369c60493bf5e"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
