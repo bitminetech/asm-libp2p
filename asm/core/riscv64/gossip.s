@@ -1460,7 +1460,7 @@ END_FUNCTION libp2p_gs_rpc
  * s1 peer, s2 topic, s3 subscribe, s4 inner size, s5 chunk, s6 flags.
  */
 LOCAL_FUNCTION libp2p_gs_send_sub
-    ENTER   32
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -1492,7 +1492,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     li      a1, 2
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     li      t1, 1
     andi    t0, s6, 1
     beqz    t0, 2f
@@ -1508,7 +1508,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
 3:  mv      a0, s1
     mv      a1, s5
     call    libp2p_gs_push
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_sub
 
 /*
@@ -1550,8 +1550,9 @@ END_FUNCTION libp2p_gs_send_ext
  * s1 peer, s2 event, s3 with message, s4 inner size, s5 chunk,
  * s6 topic, s7 group, s8 metadata.
  */
+.macro EMIT_GS_SEND_PARTIAL
 LOCAL_FUNCTION libp2p_gs_send_partial
-    ENTER   32
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -1594,11 +1595,11 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     li      a1, 1
     mv      a2, s6
     ld      a3, LIBP2P_EV_PSEND_TOPIC_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     li      a1, 2
     mv      a2, s7
     ld      a3, LIBP2P_EV_PSEND_GROUP_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     beqz    s3, 4f
     ld      t0, LIBP2P_EV_PSEND_META_LEN(s2)
     addi    t0, t0, 7
@@ -1606,21 +1607,24 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     add     a2, s8, t0                      # the message
     li      a1, 3
     ld      a3, LIBP2P_EV_PSEND_MSG_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
 4:  ld      a3, LIBP2P_EV_PSEND_META_LEN(s2)
     beqz    a3, 5f
     li      a1, 4
     mv      a2, s8
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
 5:  mv      a0, s1
     mv      a1, s5
     call    libp2p_gs_push
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_partial
+.endm
+.p2align 4
+.space 128
 
 /* libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message: data (field 2) and topic (field 4). */
 LOCAL_FUNCTION libp2p_gs_send_msg
-    ENTER   32
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -1643,15 +1647,15 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     li      a1, 2
     mv      a2, s3
     mv      a3, s4
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     li      a1, 4
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     mv      a0, s1
     mv      a1, s6
     call    libp2p_gs_push
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_msg
 
 /* libp2p_gs_send_graft(peer, topic): control with one GRAFT. */
@@ -1678,7 +1682,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     li      a1, 1
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     mv      a0, s1
     mv      a1, s4
     call    libp2p_gs_push
@@ -1718,7 +1722,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     li      a1, 1
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 112
     li      a1, 3
     mv      a2, s5
     PB_VARINT_CALL 128
@@ -1781,7 +1785,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     li      a1, 1
     addi    a2, s2, T_NAME
     ld      a3, T_LEN(s2)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 128
 4:  li      s7, 0
 5:  bgeu    s7, s4, 6f
     slli    t0, s7, 4
@@ -1792,7 +1796,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     li      t1, 1
     bne     s5, t1, 51f
     li      a1, 2
-51: call    libp2p_pb_bytes
+51: PB_BYTES_CALL 128
     addi    s7, s7, 1
     j       5b
 6:  mv      a0, s1

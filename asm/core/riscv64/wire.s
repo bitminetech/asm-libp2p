@@ -103,21 +103,73 @@ END_FUNCTION libp2p_varint_len
 
 /* ---------------------------------------------------------------- Protobuf */
 
-/* libp2p_pb_bytes(dst, field, src, n) -> dst after: the key of field with type 2, the length, the bytes. */
+/* Encode one unsigned word at the wire cursor. */
+.macro PUT_WIRE_WORD
+1:  bltu    a5, a7, 2f
+    ori     a6, a5, 128
+    sb      a6, 0(a4)
+    addi    a4, a4, 1
+    srli    a5, a5, 7
+    j       1b
+2:  sb      a5, 0(a4)
+    addi    a4, a4, 1
+.endm
+
+/* libp2p_pb_bytes(request, source, destination, written) -> status.
+ * Four request words describe the field, byte count and two slice offsets. */
 LOCAL_FUNCTION libp2p_pb_bytes
-    ENTER   208
-    mv      s1, a2
-    mv      s2, a3
-    slli    a1, a1, 3
-    ori     a1, a1, 2
-    VARINT_PUT 112
-    mv      a1, s2
-    VARINT_PUT 112
-    mv      a1, s1
-    mv      a2, s2
-    COPY_PACKED (FL + 48)
-    LEAVE   208
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      a4, 16(a0)
+    add     a1, a1, a4
+    ld      a4, 24(a0)
+    add     a2, a2, a4
+    mv      a4, a2
+    ld      a5, 0(a0)
+    slli    a5, a5, 3
+    addi    a5, a5, 2
+    li      a7, 128
+    PUT_WIRE_WORD
+    ld      a5, 8(a0)
+    PUT_WIRE_WORD
+    ld      a5, 8(a0)
+1:  beqz    a5, 2f
+    lbu     a6, 0(a1)
+    sb      a6, 0(a4)
+    addi    a1, a1, 1
+    addi    a4, a4, 1
+    addi    a5, a5, -1
+    j       1b
+2:  sub     a4, a4, a2
+    sd      a4, 0(a3)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_pb_bytes
+.purgem PUT_WIRE_WORD
+.p2align 4
+.space 48
+
+/* The caller owns the cursor. Keep it outside the four portable words
+ * and append only the returned count to the existing wire position. */
+.macro PB_BYTES_CALL off
+    sd      a0, (\off + 40)(sp)
+    sd      a1, (\off)(sp)
+    sd      a3, (\off + 8)(sp)
+    andi    a4, a2, 7
+    sd      a4, (\off + 16)(sp)
+    andi    a4, a0, 7
+    sd      a4, (\off + 24)(sp)
+    andi    a1, a2, -8
+    andi    a2, a0, -8
+    addi    a0, sp, (\off)
+    addi    a3, a0, 32
+    call    libp2p_pb_bytes
+    ld      a0, (\off + 40)(sp)
+    ld      a1, (\off + 32)(sp)
+    add     a0, a0, a1
+.endm
 
 /* Declare this sibling before the owning function so COFF names the
  * typed Mplex owner when unwinding the shared entry. */
@@ -536,11 +588,11 @@ LOCAL_FUNCTION libp2p_sign_static
     li      a1, 1
     addi    a2, s1, 8
     ld      a3, 0(s1)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 304
     li      a1, 2
     addi    a2, s9, ST_NOISE_SIG
     ld      a3, ST_NOISE_SIG_LEN(s9)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 304
     sub     a0, a0, s2
     sd      a0, ST_PAYLOAD_LEN(s9)
     LEAVE   160, 192

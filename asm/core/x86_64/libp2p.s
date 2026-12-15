@@ -802,3 +802,10 @@ EMIT_SEEN_DROP_TAIL
 
 EMIT_MC_SHIFT
 .purgem EMIT_MC_SHIFT
+
+/* Keep the checked displacements of surrounding leaves fixed. */
+EMIT_IDENTIFY
+.purgem EMIT_IDENTIFY
+EMIT_GS_SEND_PARTIAL
+.purgem EMIT_GS_SEND_PARTIAL
+.purgem PB_BYTES_CALL

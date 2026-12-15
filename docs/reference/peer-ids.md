@@ -255,42 +255,65 @@ libp2p_pb_next(p, end) -> found, field, type, value, length, next
 
 ## Function `libp2p_pb_bytes`
 
-Writes a protobuf field of wire type 2.
+Writes one length-delimited protobuf field.
 
 ### Signature
 
 ```
-libp2p_pb_bytes(dst, field, src, n) -> dst after the field
+libp2p_pb_bytes(request, source, destination, written) -> status
 ```
 
 ### Arguments
 
-| Name | Role | Type |
+| Name | Role | Buffer |
 |---|---|---|
-| `dst` | output | the field bytes |
-| `field` | input | u64: the field number |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `request` | input | Four little-endian u64 words holding the field number, payload byte count, source offset and destination offset |
+| `source` | input | Aligned base of the borrowed payload slice |
+| `destination` | output | Aligned base of the encoded field slice |
+| `written` | output | One little-endian u64 byte count |
+
+### Returns
+
+Returns status zero on completion. The caller advances its cursor by the count in `written`.
+
+### Caller must
+
+- Align each base to eight bytes. Both slice offsets are in the range 0 through 7.
+- Supply a readable 32-byte request and the requested number of readable bytes starting at the source offset. The source slice may be empty.
+- Provide space at the destination offset for the key varint, length varint and payload. The exact size is the sum of their lengths. All extents and the sum must fit without address wrap.
+- Lend the two output slices exclusively. Keep them separate from one another, the input slices, code and return state. Keep the inputs stable through return. Concurrent calls may share immutable inputs.
+- Select a field number permitted by the enclosing protocol. The encoder implements the full u64 key calculation.
 
 ### Function does
 
-- Writes the key (field << 3 | 2), the varint length, then the bytes.
+Writes the canonical unsigned varint for eight times the field number plus two modulo 2^64, then the canonical length varint, then an exact copy of the payload. Stores the total size at `written`. The addresses, field number, offsets and length are public. Payload bytes may be secret and are disclosed only as the prescribed payload in the output field. The encoded length depends only on public inputs.
 
 ### Function never
 
-- Writes more than the field.
-- Makes an OS call.
+- Changes either input, writes outside the specified outputs or retains a pointer.
+- Makes a call, accesses the OS or branches on a payload byte.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+Each varint takes at most ten bytes. The instruction bound is 200 plus eight times the payload length. The leaf allocates no stack space. On x86-64 it reads and consumes the eight-byte return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_pb_bytes`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the address after the field, not a status.
-- Argument order: `dst`, `field`, `src`, `n`.
+Local L0 core function using the section 6 calling convention in signature order. It returns an unsigned eight-byte status.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/PBBytes.lean) uses EthLib's protobuf encoder. The [model notes](../models/pb-bytes.md) describe the entry assumptions, linked images and checks.
+
+### Proofs
+
+Each statement covers the encoded bytes, count, status, register preservation, memory, termination, concurrency, public trace, disclosure, timing and effects.
+
+| Proof | Expected statement | Systems |
+|---|---|---|
+| [Libp2p.PBBytes.ARM64.equal](../../lean/Proofs/PBBytesARM64Equal.lean) | [Equal requirements](../../lean/Requirements/PBBytesARM64Equal.lean) | Linux, Windows, macOS |
+| [Libp2p.PBBytes.X86_64.equal](../../lean/Proofs/PBBytesX86_64Equal.lean) | [Equal requirements](../../lean/Requirements/PBBytesX86_64Equal.lean) | Linux, Windows, macOS |
+| [Libp2p.PBBytes.RISCV64.equal](../../lean/Proofs/PBBytesRISCV64Equal.lean) | [Equal requirements](../../lean/Requirements/PBBytesRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_pb_varint`
 

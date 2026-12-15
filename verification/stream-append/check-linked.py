@@ -18,11 +18,11 @@ disassembly = COMMON["disassembly"]
 ENTRY = "libp2p_stream_append"
 CALLER = "libp2p_identify"
 PINS = {
-    "x86_64": (53, 0x44a, 216, 32, "4881ecd8000000",
+    "x86_64": (53, 0x74e, 216, 32, "4881ecd8000000",
                "4889d8 4c29f8 488b4c2408 4889442420 48894c2428 4c89ff 488d742420", "48834b1808"),
-    "arm64": (72, 0x2e0, 304, 0, "a9b27bfd", "cb1b0269 a90063e9 aa1b03e0 910003e1",
+    "arm64": (72, 0x4d8, 304, 0, "a9b27bfd", "cb1b0269 a90063e9 aa1b03e0 910003e1",
               "f9400e69 b27d0129 f9000e69"),
-    "riscv64": (44, 0x224, 320, 112, "7129", "419482b3 f896 fcda 8566 188c",
+    "riscv64": (44, 0x37a, 320, 112, "7129", "419482b3 f896 fcda 8566 188c",
                 "0184b283 0082e293 0054bc23"),
 }
 CALL = re.compile(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)")

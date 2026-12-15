@@ -1308,6 +1308,7 @@ END_FUNCTION libp2p_observed
  * s1 stream, s2 size, s3 key length, s4 observed length, s6 chunk,
  * s7 protocol, s8 protocols left. Key at sp + FL, observed at sp + FL + 48.
  */
+.macro EMIT_IDENTIFY
 LOCAL_FUNCTION libp2p_identify
     ENTER   128, 80
     mv      s1, a0
@@ -1382,38 +1383,38 @@ LOCAL_FUNCTION libp2p_identify
     li      a1, 1
     addi    a2, sp, (FL + 8)
     mv      a3, s3
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
     li      a1, 4
     addi    a2, sp, (FL + 56)
     mv      a3, s4
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
     li      a1, 3
     lla     a2, 436b
     li      a3, 14
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
     CFG     t0, LIBP2P_CFG_GOSSIPSUB_V13
     beqz    t0, 40f
     li      a1, 3
     lla     a2, .Llibp2p_ms_meshsub_v13
     li      a3, 14
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
 40: CFG     t0, LIBP2P_CFG_GOSSIPSUB_V12
     beqz    t0, 41f
     li      a1, 3
     lla     a2, 437b
     li      a3, 14
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
 41: li      a1, 3
     lla     a2, 435b
     li      a3, 14
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
     TABLE   s7, ST_PROTO_OFF
     ld      s8, ST_PROTO_COUNT(s9)
 5:  beqz    s8, 6f
     li      a1, 3
     addi    a2, s7, LIBP2P_PROTO_BYTES
     ld      a3, LIBP2P_PROTO_LEN(s7)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
     addi    s7, s7, LIBP2P_PROTO_SIZE
     addi    s8, s8, -1
     j       5b
@@ -1421,12 +1422,12 @@ LOCAL_FUNCTION libp2p_identify
     beqz    a3, 7f
     li      a1, 5
     addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_PV)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
 7:  CFG     a3, LIBP2P_CFG_AGENT_LEN
     beqz    a3, 8f
     li      a1, 6
     addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_AGENT)
-    call    libp2p_pb_bytes
+    PB_BYTES_CALL 192
 8:  sub     t0, s1, s9
     sd      t0, FL(sp)
     sd      s6, (FL + 8)(sp)
@@ -1438,3 +1439,6 @@ LOCAL_FUNCTION libp2p_identify
     sd      t0, S_FLAGS(s1)
     LEAVE   128, 80
 END_FUNCTION libp2p_identify
+.endm
+.p2align 4
+.space 608
