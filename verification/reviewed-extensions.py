@@ -1457,6 +1457,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerTopicAt": "tests/verify/pt_linked_image.py",
         "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Handle": "tests/verify/handle_linked_image.py",
         "Hash": "verification/hash/check-linked.py",
         "ActionReserve": "verification/action/check-linked.py",
