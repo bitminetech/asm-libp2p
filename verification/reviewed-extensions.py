@@ -760,6 +760,12 @@ REGISTRATIONS = (
          "verification/heap-free/vectors.sh", "verification/heap-free/vectors.c"), (),
     ),
     (
+        "PendFree", "b8d288de3f16b625d34a52421da9e18110cbc4ef", "3885794dfc2936a3c5c30eedb1e92f2a58d7a9c9", None,
+        ("verification/pend-free/ExportImage.lean", "verification/pend-free/ReferenceVectors.lean",
+         "verification/pend-free/check.py", "verification/pend-free/check-linked.py",
+         "verification/pend-free/vectors.sh", "verification/pend-free/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1245,6 +1251,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "ByteEquality": "verification/byte-equality/check.py",
         "MsIs": "verification/ms-is/check-linked.py",
     }
+    has_pend_free = (repo / "lean/Reference/PendFree.lean").is_file()
+    pend_free_tools = "3885794dfc2936a3c5c30eedb1e92f2a58d7a9c9"
+    pend_free_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "PeerRelease": "verification/peer-release/check-linked.py",
+        "PendStatus": "verification/pend-status/check-linked.py",
+        "WakeAt": "tests/verify/wake_at_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1287,7 +1303,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_heap_free and leaf in heap_free_changes:
+        if has_pend_free and leaf in pend_free_changes:
+            relocated = pend_free_changes[leaf]
+            unchanged(repo, pend_free_tools, revision, [relocated])
+        elif has_heap_free and leaf in heap_free_changes:
             relocated = heap_free_changes[leaf]
             unchanged(repo, heap_free_tools, revision, [relocated])
         elif has_conn_out and leaf in conn_out_changes:
@@ -2121,7 +2140,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_heap_free:
+            if has_pend_free:
+                guard_pin = pend_free_tools
+            elif has_heap_free:
                 guard_pin = heap_free_tools
             elif has_conn_out:
                 guard_pin = conn_out_tools
