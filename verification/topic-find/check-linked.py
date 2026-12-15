@@ -24,10 +24,7 @@ LENGTHS = {"arm64": 33, "x86_64": 29, "riscv64": 29}
 # Each row pins the caller frame, call offset, argument setup and continuation.
 CALLS = {
     "arm64": (
-        ("libp2p_topic_get", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10883ff", 112,
-         "aa1b03e0 910403e1 91044022",
-         "f9410be9 b100053f 540000c0 f942a36a 8b0a036a d280390b 9b0b2920 14000002 d2800000"),
-        ("libp2p_rpc_sub", "a9a57bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 476,
+        ("libp2p_rpc_sub", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10983ff", 608,
          "aa1b03e0 910243e1 91044022",
          "f940d3e9 b100053f 540000c0 f942a36a 8b0a036a d280390b 9b0b2920 14000002 d2800000"),
         ("libp2p_rpc_msg", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", 232,
@@ -56,10 +53,7 @@ CALLS = {
          "f940c3e9 b100053f 540000c0 f942a36a 8b0a036a d280390b 9b0b2920 14000002 d2800000"),
     ),
     "x86_64": (
-        ("libp2p_topic_get", "53 55 4154 4155 4156 4157 4881ece8010000", 104,
-         "4c89ff 488db424c0000000 488d9610010000",
-         "488b8424d0010000 4883f8ff 7413 4869c0c8010000 49038740050000 4c01f8 eb02 31c0"),
-        ("libp2p_rpc_sub", "53 55 4154 4155 4156 4157 4881ec78010000", 520,
+        ("libp2p_rpc_sub", "53 55 4154 4155 4156 4157 4881ec48020000", 646,
          "4c89ff 488d742450 488d9610010000",
          "488b842460010000 4883f8ff 7413 4869c0c8010000 49038740050000 4c01f8 eb02 31c0"),
         ("libp2p_rpc_msg", "53 55 4154 4155 4156 4157 4881ec48020000", 236,
@@ -88,10 +82,7 @@ CALLS = {
          "488b842440010000 4883f8ff 7413 4869c0c8010000 49038740050000 4c01f8 eb02 31c0"),
     ),
     "riscv64": (
-        ("libp2p_topic_get", "dd010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 92,
-         "8566 0a0c 11058613",
-         "22013283 537d 00628c63 540cb303 9366 1c800393 027282b3 00530533 a011 4501"),
-        ("libp2p_rpc_sub", "7121 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 350,
+        ("libp2p_rpc_sub", "d7010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 462,
          "8566 110c 11058613",
          "72da 537d 00628c63 540cb303 9366 1c800393 027282b3 00530533 a011 4501"),
         ("libp2p_rpc_msg", "d7010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 168,

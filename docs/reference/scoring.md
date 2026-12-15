@@ -633,7 +633,7 @@ libp2p_on_topic_params(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
 
 ### ABI
 

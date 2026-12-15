@@ -137,11 +137,13 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 135)
+        self.assertEqual(len(names), 136)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),
                          ["Libp2p.PeerTopic.ARM64.equal"])
+        self.assertEqual(CHECKS["topic-get"].theorems("linux-arm64"),
+                         ["Libp2p.TopicGet.ARM64.equal"])
         self.assertEqual(CHECKS["score-invalid"].theorems("linux-arm64"),
                          ["Libp2p.ScoreInvalid.ARM64.equal"])
         self.assertEqual(CHECKS["on-connected"].theorems("linux-arm64"),

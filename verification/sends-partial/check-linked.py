@@ -29,7 +29,7 @@ CALLERS = {
         "libp2p_gs_idontwant": (160, 32, 72, "4883ec48",
             "488b7310 48897c2420 4889742428 4c89ff 488d742420 488d542430",
             "488b442430 4885c0"),
-        "libp2p_on_partial_peers": (322, 208, 280, "4881ec18010000",
+        "libp2p_on_partial_peers": (491, 208, 584, "4881ec48020000",
             "4c89e6 4889bc24d0000000 4889b424d8000000 4c89ff 488db424d0000000 488d9424e0000000",
             "488b8424e0000000 480b442418 4885c0"),
     },
@@ -37,14 +37,14 @@ CALLERS = {
         "libp2p_gs_idontwant": (188, 96, 128, "a9b87bfd",
             "f9400a61 f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2",
             "f9403be0"),
-        "libp2p_on_partial_peers": (280, 272, 336, "a9ab7bfd",
+        "libp2p_on_partial_peers": (436, 272, 608, "a9ba7bfd",
             "aa1503e1 f9008be0 f9008fe1 aa1b03e0 910443e1 910483e2",
             "f94093e0 aa1a0000"),
     },
     "riscv64": {
         "libp2p_gs_idontwant": (138, 112, 144, "7175",
             "688c f8aa fcae 8566 188c 0110", "650a"),
-        "libp2p_on_partial_peers": (212, 288, 352, "710d",
+        "libp2p_on_partial_peers": (336, 288, 656, "d7010113",
             "85ce f22a f62e 8566 120c 1a10", "7552 01856533"),
     },
 }
@@ -57,7 +57,7 @@ RELOCATED_NESTED = {
     "arm64": {"flags": (20, 24, -192), "topic": (36, 40, -21936)},
     "riscv64": {"flags": (12, 16, -176), "topic": (24, 28, -16432)},
 }
-RELOCATED_PEERS = {"x86_64": 365, "arm64": 304, "riscv64": 224}
+RELOCATED_PEERS = {"arm64": 436, "x86_64": 491, "riscv64": 336}
 
 
 def check_callers(runner, target, isa, body, size, listing, nm):

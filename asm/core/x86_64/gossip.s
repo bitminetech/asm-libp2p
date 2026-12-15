@@ -262,39 +262,108 @@ END_FUNCTION libp2p_topic_find
 9074:
 .endm
 
-/* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
+/* The input holds the length, hash, 256 name bytes and 168 zero bytes. */
 LOCAL_FUNCTION libp2p_topic_get
-    ENTER   448
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    FIND_TOPIC 192
-    test    %rax, %rax
-    jnz     9f
-    TABLE   %r13, ST_TOPIC_OFF
-    mov     ST_TOPIC_COUNT(%r15), %r12
-1:  test    %r12, %r12
-    jz      8f
-    cmpq    $0, T_USED(%r13)
-    je      2f
-    add     $T_SIZE, %r13
-    dec     %r12
+    UNWIND_END_PROLOGUE
+    mov     ST_TOPIC_OFF(%rdi), %r8
+    add     %rdi, %r8
+    mov     ST_TOPIC_COUNT(%rdi), %r9
+    mov     (%rsi), %r10
+    add     $8, %r10
+    xor     %edi, %edi
+1:  cmp     %r9, %rdi
+    je      8f
+    mov     T_LEN(%r8), %rax
+    add     $8, %rax
+    imul    T_USED(%r8), %rax
+    cmp     %r10, %rax
+    jne     3f
+    xor     %ecx, %ecx
+2:  cmp     %r10, %rcx
+    je      9f
+    movzbl  8(%rsi,%rcx), %eax
+    movzbl  T_HASH(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     3f
+    inc     %rcx
+    jmp     2b
+3:  add     $T_SIZE, %r8
+    inc     %rdi
     jmp     1b
-2:  mov     %r13, %rdi
-    mov     $T_SIZE, %esi
-    ZERO_FULL 40
-    movq    $1, T_USED(%r13)
-    mov     %rbp, T_LEN(%r13)
-    lea     T_NAME(%r13), %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    COPY_PACKED 40
-    HASH_ENTRY %r13, T_LEN, T_NAME, 40
-    mov     %rax, T_HASH(%r13)
-    mov     %r13, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   448
+8:  mov     $NONE, %rdi
+9:  cmp     $NONE, %rdi
+    jne     7f
+    imul    $T_SIZE, %r9, %rax
+    sub     %rax, %r8
+    xor     %edi, %edi
+4:  cmp     %r9, %rdi
+    je      8f
+    mov     (%r8), %rax
+    test    %rax, %rax
+    je      5f
+    add     $T_SIZE, %r8
+    inc     %rdi
+    jmp     4b
+8:  mov     $NONE, %rdi
+    jmp     7f
+5:  mov     $1, %eax
+    mov     %rax, (%r8)
+    xor     %eax, %eax
+    mov     %rax, 8(%r8)
+    add     $16, %r8
+    xor     %ecx, %ecx
+6:  mov     (%rsi,%rcx), %rax
+    mov     %rax, (%r8,%rcx)
+    add     $8, %rcx
+    cmp     $440, %rcx
+    jne     6b
+7:  mov     %rdi, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_topic_get
+.p2align 4
+.space 368
+
+.macro GET_TOPIC work
+    cmp     $LIBP2P_MAX_TOPIC, %rsi
+    ja      9073f
+    lea     (\work + 16)(%rsp), %rdx
+    mov     $(424), %ecx
+    xor     %eax, %eax
+9069:
+    sub     $(8), %rcx
+    mov     %rax, (%rdx,%rcx)
+    jne     9069b
+    mov     %rsi, \work(%rsp)
+    lea     (\work + 16)(%rsp), %rdx
+    xor     %ecx, %ecx
+9070:
+    cmp     %rsi, %rcx
+    jae     9071f
+    movb    (%rdi,%rcx), %al
+    movb    %al, (%rdx,%rcx)
+    inc     %rcx
+    jmp     9070b
+9071:
+    mov     %rdx, %rdi
+    lea     \work(%rsp), %rsi
+    lea     8(%rsi), %rdx
+    call    libp2p_hash
+    mov     %r15, %rdi
+    lea     \work(%rsp), %rsi
+    lea     440(%rsi), %rdx
+    call    libp2p_topic_get
+    mov     (\work + 440)(%rsp), %rax
+    cmp     $NONE, %rax
+    je      9073f
+    imul    $T_SIZE, %rax, %rax
+    add     ST_TOPIC_OFF(%r15), %rax
+    add     %r15, %rax
+    jmp     9074f
+9073:
+    xor     %eax, %eax
+9074:
+.endm
 
 /* Keep the reviewed relative calls to the table helpers in range at their pinned offsets. */
 .p2align 4

@@ -269,38 +269,111 @@ END_FUNCTION libp2p_topic_find
 9074:
 .endm
 
-/* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
+/* The input holds the length, hash, 256 name bytes and 168 zero bytes. */
 LOCAL_FUNCTION libp2p_topic_get
-    ENTER   0, 544
-    mov     x19, x0
-    mov     x20, x1
-    FIND_TOPIC 256
-    cbnz    x0, 9f
-    TABLE   x22, ST_TOPIC_OFF
-    ldr     x23, [x27, #ST_TOPIC_COUNT]
-1:  cbz     x23, 8f
-    ldr     x9, [x22, #T_USED]
-    cbz     x9, 2f
-    add     x22, x22, #T_SIZE
-    sub     x23, x23, #1
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0, #ST_TOPIC_OFF]
+    add     x3, x0, x3
+    ldr     x4, [x0, #ST_TOPIC_COUNT]
+    ldr     x5, [x1]
+    add     x5, x5, #8
+    add     x6, x1, #8
+    mov     x7, #0
+1:  cmp     x7, x4
+    b.eq    8f
+    ldr     x8, [x3, #T_LEN]
+    ldr     x9, [x3, #T_USED]
+    add     x8, x8, #8
+    mul     x8, x8, x9
+    cmp     x8, x5
+    b.ne    3f
+    mov     x9, #0
+2:  cmp     x9, x5
+    b.eq    9f
+    add     x10, x6, x9
+    add     x11, x3, x9
+    ldrb    w10, [x10]
+    ldrb    w11, [x11, #T_HASH]
+    cmp     x10, x11
+    b.ne    3f
+    add     x9, x9, #1
+    b       2b
+3:  add     x3, x3, #T_SIZE
+    add     x7, x7, #1
     b       1b
-2:  mov     x0, x22
-    mov     x1, #T_SIZE
-    ZERO_FULL 96
-    mov     x9, #1
-    str     x9, [x22, #T_USED]
-    str     x20, [x22, #T_LEN]
-    add     x0, x22, #T_NAME
-    mov     x1, x19
-    mov     x2, x20
-    COPY_PACKED 96
-    HASH_ENTRY x22, T_LEN, T_NAME, 96
-    str     x0, [x22, #T_HASH]
-    mov     x0, x22
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   0, 544
+8:  mov     x7, #NONE
+9:  cmn     x7, #1
+    b.ne    7f
+    mov     x8, #T_SIZE
+    mul     x8, x4, x8
+    sub     x3, x3, x8
+    mov     x7, #0
+4:  cmp     x7, x4
+    b.eq    8f
+    ldr     x8, [x3]
+    cbz     x8, 5f
+    add     x3, x3, #T_SIZE
+    add     x7, x7, #1
+    b       4b
+8:  mov     x7, #NONE
+    b       7f
+5:  mov     x8, #1
+    str     x8, [x3]
+    str     xzr, [x3, #8]
+    add     x3, x3, #16
+    mov     x8, #0
+6:  ldr     x9, [x1, x8]
+    str     x9, [x3, x8]
+    add     x8, x8, #8
+    cmp     x8, #440
+    b.ne    6b
+7:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_topic_get
+.p2align 4
+.space 320
+
+.macro GET_TOPIC work
+    cmp     x1, #LIBP2P_MAX_TOPIC
+    b.hi    9073f
+    add     x3, sp, #(\work + 16)
+    mov     x4, #424
+9069:
+    sub     x4, x4, #8
+    str     xzr, [x3, x4]
+    cbnz    x4, 9069b
+    str     x1, [sp, #\work]
+    add     x2, sp, #(\work + 16)
+    mov     x3, #0
+9070:
+    cmp     x3, x1
+    b.hs    9071f
+    ldrb    w4, [x0, x3]
+    strb    w4, [x2, x3]
+    add     x3, x3, #1
+    b       9070b
+9071:
+    mov     x0, x2
+    add     x1, sp, #\work
+    add     x2, x1, #8
+    bl      libp2p_hash
+    mov     x0, x27
+    add     x1, sp, #\work
+    add     x2, x1, #440
+    bl      libp2p_topic_get
+    ldr     x9, [sp, #(\work + 440)]
+    cmn     x9, #1
+    b.eq    9073f
+    ldr     x10, [x27, #ST_TOPIC_OFF]
+    add     x10, x27, x10
+    mov     x11, #T_SIZE
+    madd    x0, x9, x11, x10
+    b       9074f
+9073:
+    mov     x0, #0
+9074:
+.endm
 
 /* Keep the reviewed relative calls to the table helpers in range at their pinned offsets. */
 .p2align 4
