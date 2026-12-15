@@ -748,6 +748,12 @@ REGISTRATIONS = (
          "verification/peer-evict/vectors.sh", "verification/peer-evict/vectors.c"), (),
     ),
     (
+        "ConnOut", "8f368be9d2fedafb86bab10b37c339f2513ffbff", "633a08d4122f313054a66a06a1a61a2ac0ef0be7", None,
+        ("verification/conn-out/ExportImage.lean", "verification/conn-out/ReferenceVectors.lean",
+         "verification/conn-out/check.py", "verification/conn-out/check-linked.py",
+         "verification/conn-out/vectors.sh", "verification/conn-out/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1217,6 +1223,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerRelease": "verification/peer-release/check-linked.py",
         "ByteComparison": "tests/verify/handle_linked_image.py",
     }
+    has_conn_out = (repo / "lean/Reference/ConnOut.lean").is_file()
+    conn_out_tools = "633a08d4122f313054a66a06a1a61a2ac0ef0be7"
+    conn_out_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "NoiseOut": "tests/verify/noise_out_linked_image.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+        "MsPut": "verification/ms-put/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1259,7 +1274,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_peer_evict and leaf in peer_evict_changes:
+        if has_conn_out and leaf in conn_out_changes:
+            relocated = conn_out_changes[leaf]
+            unchanged(repo, conn_out_tools, revision, [relocated])
+        elif has_peer_evict and leaf in peer_evict_changes:
             relocated = peer_evict_changes[leaf]
             unchanged(repo, peer_evict_tools, revision, [relocated])
         elif has_mc_find and leaf in mc_find_changes:
@@ -1996,6 +2014,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = low_s_tools
             if has_peer_evict:
                 pin = peer_evict_tools
+            if has_conn_out:
+                pin = conn_out_tools
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
@@ -2071,7 +2091,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_peer_evict:
+            if has_conn_out:
+                guard_pin = conn_out_tools
+            elif has_peer_evict:
                 guard_pin = peer_evict_tools
             elif has_mc_find:
                 guard_pin = mc_find_tools
