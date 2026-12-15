@@ -789,3 +789,9 @@ EMIT_DRAIN
 .purgem EMIT_DRAIN
 EMIT_SCORE_REJECTED
 .purgem EMIT_SCORE_REJECTED
+
+/* Keep the verified GossipSub and QUIC call displacements stable. */
+EMIT_RPC_SUB
+.purgem EMIT_RPC_SUB
+EMIT_ON_PARTIAL_SCORE
+.purgem EMIT_ON_PARTIAL_SCORE

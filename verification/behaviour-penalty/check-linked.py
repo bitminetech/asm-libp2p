@@ -16,9 +16,9 @@ call_target = stream["RELOCATION"]["call_target"]
 LEAF = "libp2p_behaviour_penalty"
 CALLERS = ("libp2p_ctl_extensions", "libp2p_ctl_graft", "libp2p_heartbeat")
 SITES = {
-    "arm64": ((0x6C,), (0x100, 0x12C), (0xAC,)),
-    "x86_64": ((0x6E,), (0x127, 0x15B), (0xCD,)),
-    "riscv64": ((0x56,), (0xB0, 0xD8), (0x8C,)),
+    "arm64": ((0x6C,), (0x16C, 0x198), (0xAC,)),
+    "x86_64": ((0x6E,), (0x195, 0x1C9), (0xCD,)),
+    "riscv64": ((0x56,), (0x108, 0x130), (0x8C,)),
 }
 JUMP = {"arm64": "b", "x86_64": "jmp", "riscv64": "j"}
 

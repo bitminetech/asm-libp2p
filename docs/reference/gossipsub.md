@@ -336,40 +336,66 @@ libp2p_pt(state, indices, result) -> status
 
 ## Function `libp2p_topic_find`
 
-Finds the topic slot of a name.
+Finds the first occupied topic with a matching hash and name.
 
 ### Signature
 
 ```
-libp2p_topic_find(name, n) -> topic
+libp2p_topic_find(state, key, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `name` | input | n bytes |
-| `n` | input | u64 |
+| `state` | input | State buffer with the topic table |
+| `key` | input | 272 bytes containing the little-endian u64 length and hash followed by a 256-byte name buffer |
+| `index` | output | One little-endian u64 |
+
+### Returns
+
+- Returns status 0. Writes the zero-based slot index or the all-ones u64 when there is no match.
+
+### Caller must
+
+- Align the three buffers to eight bytes. Keep the input stable and the output exclusive and separate from input, code and return storage. Provide valid mapped ranges without wraparound.
+- Supply at least 2,008 state bytes. The little-endian words at 1,344 and 1,352 give the aligned table offset and the number of slots, at most 4,096. Each 456-byte slot lies within state and contains a zero or one occupancy word at offset 0, a length at 16, a hash at 24 and a 256-byte name at 32.
+- Use lengths from 0 through 256 and the hash of exactly the indicated key bytes. Treat the layout, occupancy, compared hashes, lengths and names as public. Control disclosure of the result and invocation time.
 
 ### Function does
 
-- Compares the hash, then the name, of each topic in use.
-- Gives the slot, or 0.
+- Scans slots in order. Skips vacant slots and lengths that differ. Compares all eight hash bytes and the complete name, stopping at the first difference. A hash collision alone cannot select a slot. A stale stored hash prevents a match.
 
 ### Function never
 
-- Makes an OS call.
+- Writes input, calls another function, retains a pointer or makes an OS call.
+
+### Effects
+
+- Writes only the eight-byte index. The caller converts a match to a topic pointer and a miss to a null pointer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 2,654 instructions per slot plus 16 instructions. Uses eight bytes of stack for the x86-64 return address and no stack on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_topic_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `name`, `n`.
+- Local L0 symbol `libp2p_topic_find` uses the Section 6 core ABI. Pass state, key and index pointers in that order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/TopicFind.lean) implements the pinned [topic lookup rule](https://github.com/bitminetech/asm-libp2p/blob/98d328d27582e5f912cabe826e09160728c254dc/docs/reference/gossipsub.md#function-libp2p_topic_find) and [slot layout](https://github.com/bitminetech/asm-libp2p/blob/98d328d27582e5f912cabe826e09160728c254dc/include/state.inc) using EthLib byte slices and the [hash reference](../../lean/Reference/Hash.lean). Callers stage the name and invoke `libp2p_hash` before lookup. Oversized names cannot match.
+
+### Proofs
+
+- `equal` covers first-match selection, misses, ABI, memory safety, termination, concurrency, trace, disclosure, timing and effects under the [model assumptions](../models/topic-find.md).
+- The [reference vectors](../../verification/topic-find/ReferenceVectors.lean) and [direct vectors](../../verification/topic-find/vectors.c) exercise 4,112 cases covering all supported lengths, empty and full tables, repeated matches, stale hashes and unequal names with identical stored hashes.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.TopicFind.ARM64.equal`](../../lean/Proofs/TopicFindARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/TopicFindARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.TopicFind.X86_64.equal`](../../lean/Proofs/TopicFindX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/TopicFindX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.TopicFind.RISCV64.equal`](../../lean/Proofs/TopicFindRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/TopicFindRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_topic_get`
 
@@ -399,7 +425,7 @@ libp2p_topic_get(name, n) -> topic
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 544 bytes on x86-64 including the return address, 640 bytes on ARM64 and 560 bytes on RISC-V.
 
 ### ABI
 
@@ -2494,7 +2520,7 @@ libp2p_rpc_sub(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 432 bytes on x86-64 including the return address, 432 bytes on ARM64 and 448 bytes on RISC-V.
 
 ### ABI
 
@@ -2535,7 +2561,7 @@ libp2p_rpc_msg(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Own stack use is 640 bytes on x86-64 including the return address, 736 bytes on ARM64 and 656 bytes on RISC-V.
 
 ### ABI
 
@@ -2651,7 +2677,7 @@ libp2p_rpc_partial(peer, p, n) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Own stack use is 672 bytes on x86-64 including the return address, 768 bytes on ARM64 and 688 bytes on RISC-V.
 
 ### ABI
 
@@ -2773,7 +2799,7 @@ libp2p_ctl_graft(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 464 bytes on x86-64 including the return address, 464 bytes on ARM64 and 480 bytes on RISC-V.
 
 ### ABI
 
@@ -2812,7 +2838,7 @@ libp2p_ctl_prune(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 432 bytes on x86-64 including the return address, 432 bytes on ARM64 and 448 bytes on RISC-V.
 
 ### ABI
 
@@ -2851,7 +2877,7 @@ libp2p_ctl_ihave(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- Own stack use is 448 bytes on x86-64 including the return address, 448 bytes on ARM64 and 464 bytes on RISC-V.
 
 ### ABI
 
@@ -3307,7 +3333,7 @@ libp2p_on_unsubscribe(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 432 bytes on x86-64 including the return address, 432 bytes on ARM64 and 448 bytes on RISC-V.
 
 ### ABI
 
@@ -4108,7 +4134,7 @@ libp2p_on_partial_send(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 416 bytes on x86-64 including the return address, 416 bytes on ARM64 and 432 bytes on RISC-V.
 
 ### ABI
 
@@ -4145,7 +4171,7 @@ libp2p_on_partial_score(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 400 bytes on x86-64 including the return address, 400 bytes on ARM64 and 416 bytes on RISC-V.
 
 ### ABI
 

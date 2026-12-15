@@ -61,8 +61,8 @@ CALLS = {
         ("libp2p_peer_bind", 288, 96, 964, "a9ae7bfd"),
         ("libp2p_peer_down", 288, 96, 56, "a9ae7bfd"),
         ("libp2p_peer_topic", 320, 96, 68, "a9ac7bfd"),
-        ("libp2p_rpc_msg", 352, 96, 632, "a9aa7bfd"),
-        ("libp2p_rpc_partial", 384, 144, 404, "a9a87bfd"),
+        ("libp2p_rpc_msg", 736, 96, 744, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff"),
+        ("libp2p_rpc_partial", 768, 144, 516, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff"),
         ("libp2p_step", 112, 96, 468, "a9b97bfd"),
         ("libp2p_stream_abort", 128, 96, 80, "a9b87bfd"),
         ("libp2p_stream_data", 256, 96, 164, "a9b07bfd"),
@@ -86,8 +86,8 @@ CALLS = {
         ("libp2p_peer_bind", 232, 32, 1256, "4881ece8000000"),
         ("libp2p_peer_down", 232, 32, 54, "4881ece8000000"),
         ("libp2p_peer_topic", 264, 32, 62, "4881ec08010000"),
-        ("libp2p_rpc_msg", 296, 32, 794, "4881ec28010000"),
-        ("libp2p_rpc_partial", 328, 80, 555, "4881ec48010000"),
+        ("libp2p_rpc_msg", 584, 32, 910, "4881ec48020000"),
+        ("libp2p_rpc_partial", 616, 80, 671, "4881ec68020000"),
         ("libp2p_step", 56, 32, 462, "4883ec38"),
         ("libp2p_stream_abort", 72, 32, 75, "4883ec48"),
         ("libp2p_stream_data", 200, 32, 170, "4881ecc8000000"),
@@ -111,8 +111,8 @@ CALLS = {
         ("libp2p_peer_bind", 304, 112, 698, "7169"),
         ("libp2p_peer_down", 304, 112, 50, "7169"),
         ("libp2p_peer_topic", 336, 112, 56, "714d"),
-        ("libp2p_rpc_msg", 368, 112, 416, "7149"),
-        ("libp2p_rpc_partial", 400, 160, 292, "7165"),
+        ("libp2p_rpc_msg", 656, 112, 508, "d7010113"),
+        ("libp2p_rpc_partial", 688, 160, 384, "d5010113"),
         ("libp2p_step", 128, 112, 348, "7119"),
         ("libp2p_stream_abort", 144, 112, 68, "7175"),
         ("libp2p_stream_data", 272, 112, 132, "716d"),
@@ -134,7 +134,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         caller = linked_address(runner, target, 1, nm, symbol)
         entry = indices[caller] + (6 if isa == "x86_64" else 0)
         needed = 16
-        if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:
+        if [r[1] for r in listing[entry:entry + len(prologue.split())]] != prologue.split() or slot % 8 != 0 or slot + needed > frame:
             raise ValueError(f"{runner}: changed local frame of {symbol}")
         expected[caller + offset] = (symbol, frame, slot, offset, setup.split(), continuation.split())
 

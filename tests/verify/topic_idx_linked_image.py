@@ -54,53 +54,44 @@ FRAMES = {
 # Owner frame extent, input slot, allocation encoding and resolved call offsets.
 CALLERS = {
     "x86_64": {
-        "libp2p_rpc_sub": (88, 32, "4883ec58", (251, 447)),
-        "libp2p_rpc_msg": (296, 112, "4881ec28010000", (210,)),
-        "libp2p_rpc_partial": (328, 144, "4881ec48010000", (402,)),
-        "libp2p_ctl_graft": (120, 64, "4883ec78", (104,)),
-        "libp2p_ctl_prune": (88, 32, "4883ec58", (171,)),
+        "libp2p_rpc_sub": (376, 32, "4881ec78010000", (254, 554)),
+        "libp2p_rpc_msg": (584, 112, "4881ec48020000", (326,)),
+        "libp2p_rpc_partial": (616, 144, "4881ec68020000", (518,)),
+        "libp2p_ctl_graft": (408, 64, "4881ec98010000", (214,)),
+        "libp2p_ctl_prune": (376, 32, "4881ec78010000", (278,)),
         "libp2p_subscribe": (88, 32, "4883ec58", (158,)),
-        "libp2p_on_unsubscribe": (88, 32, "4883ec58", (90,)),
+        "libp2p_on_unsubscribe": (376, 32, "4881ec78010000", (197,)),
         "libp2p_on_publish": (248, 64, "4881ecf8000000", (99,)),
         "libp2p_on_partial_peers": (280, 96, "4881ec18010000", (82,)),
-        "libp2p_on_partial_send": (72, 32, "4883ec48", (155,)),
-        "libp2p_on_partial_score": (56, 32, "4883ec38", (110,)),
+        "libp2p_on_partial_send": (360, 32, "4881ec68010000", (300,)),
+        "libp2p_on_partial_score": (344, 32, "4881ec58010000", (255,)),
     },
     "arm64": {
-        "libp2p_rpc_sub": (144, 96, "a9b77bfd", (236, 400)),
-        "libp2p_rpc_msg": (352, 176, "a9aa7bfd", (200,)),
-        "libp2p_rpc_partial": (384, 208, "a9a87bfd", (300,)),
-        "libp2p_ctl_graft": (176, 128, "a9b57bfd", (108,)),
-        "libp2p_ctl_prune": (144, 96, "a9b77bfd", (192,)),
+        "libp2p_rpc_sub": (432, 96, "a9a57bfd", (236, 508)),
+        "libp2p_rpc_msg": (736, 176, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", (312,)),
+        "libp2p_rpc_partial": (768, 208, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff", (412,)),
+        "libp2p_ctl_graft": (464, 128, "a9a37bfd", (216,)),
+        "libp2p_ctl_prune": (432, 96, "a9a57bfd", (300,)),
         "libp2p_subscribe": (144, 96, "a9b77bfd", (160,)),
-        "libp2p_on_unsubscribe": (144, 96, "a9b77bfd", (92,)),
+        "libp2p_on_unsubscribe": (432, 96, "a9a57bfd", (200,)),
         "libp2p_on_publish": (304, 128, "a9ad7bfd", (92,)),
         "libp2p_on_partial_peers": (336, 160, "a9ab7bfd", (80,)),
-        "libp2p_on_partial_send": (128, 96, "a9b87bfd", (148,)),
-        "libp2p_on_partial_score": (112, 96, "a9b97bfd", (112,)),
+        "libp2p_on_partial_send": (416, 96, "a9a67bfd", (288,)),
+        "libp2p_on_partial_score": (400, 96, "a9a77bfd", (252,)),
     },
     "riscv64": {
-        "libp2p_rpc_sub": (160, 112, "7135", (164, 276)),
-        "libp2p_rpc_msg": (368, 192, "7149", (142,)),
-        "libp2p_rpc_partial": (400, 224, "7165", (220,)),
-        "libp2p_ctl_graft": (192, 144, "7131", (78,)),
-        "libp2p_ctl_prune": (160, 112, "7135", (130,)),
+        "libp2p_rpc_sub": (448, 112, "7121", (164, 364)),
+        "libp2p_rpc_msg": (656, 192, "d7010113", (234,)),
+        "libp2p_rpc_partial": (688, 224, "d5010113", (312,)),
+        "libp2p_ctl_graft": (480, 144, "7105", (166,)),
+        "libp2p_ctl_prune": (448, 112, "7121", (218,)),
         "libp2p_subscribe": (160, 112, "7135", (134,)),
-        "libp2p_on_unsubscribe": (160, 112, "7135", (72,)),
+        "libp2p_on_unsubscribe": (448, 112, "7121", (160,)),
         "libp2p_on_publish": (320, 144, "7129", (74,)),
         "libp2p_on_partial_peers": (352, 176, "710d", (62,)),
-        "libp2p_on_partial_send": (144, 112, "7175", (114,)),
-        "libp2p_on_partial_score": (128, 112, "7119", (82,)),
+        "libp2p_on_partial_send": (432, 112, "7161", (216,)),
+        "libp2p_on_partial_score": (416, 112, "7125", (184,)),
     },
-}
-
-
-# Peer migrates first in these handlers. The adjacent portable lookup
-# sequences and the lifetime of their reused slots are checked independently.
-PEER_MIGRATED_EDGES = {
-    "x86_64": {"libp2p_on_partial_send": (189,), "libp2p_on_partial_score": (144,)},
-    "arm64": {"libp2p_on_partial_send": (180,), "libp2p_on_partial_score": (144,)},
-    "riscv64": {"libp2p_on_partial_send": (128,), "libp2p_on_partial_score": (96,)},
 }
 
 
@@ -108,11 +99,9 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
-        if (ROOT / "lean/Reference/Peer.lean").is_file():
-            edges = PEER_MIGRATED_EDGES[isa].get(owner, edges)
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
-        if listing[alloc_index][1] != allocation or slot % 8 or slot + 16 > extent:
+        if [r[1] for r in listing[alloc_index:alloc_index + len(allocation.split())]] != allocation.split() or slot % 8 or slot + 16 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for offset in edges:
             expected[base + offset] = (owner, offset, extent, slot)

@@ -59,12 +59,12 @@ CALLERS = {
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((83, 0),)),
         "libp2p_rpc_handle": (72, 32, "4883ec48", ((60, 0),)),
         "libp2p_peer_topic": (264, 64, "4881ec08010000", ((137, 1),)),
-        "libp2p_rpc_msg": (296, 80, "4881ec28010000", ((943, 2),)),
+        "libp2p_rpc_msg": (584, 80, "4881ec48020000", ((1059, 2),)),
         "libp2p_ctl_extensions": (72, 32, "4883ec48", ((52, 0),)),
-        "libp2p_rpc_partial": (328, 112, "4881ec48010000", ((132, 3), (638, 3))),
+        "libp2p_rpc_partial": (616, 112, "4881ec68020000", ((132, 3), (754, 3))),
         "libp2p_prune_to": (104, 32, "4883ec68", ((157, 0),)),
-        "libp2p_ctl_graft": (120, 32, "4883ec78", ((245, 0), (385, 0))),
-        "libp2p_ctl_ihave": (104, 48, "4883ec68", ((52, 4),)),
+        "libp2p_ctl_graft": (408, 32, "4881ec98010000", ((355, 0), (495, 0))),
+        "libp2p_ctl_ihave": (392, 48, "4881ec88010000", ((55, 4),)),
         "libp2p_ctl_iwant": (72, 32, "4883ec48", ((52, 0),)),
         "libp2p_ctl_idontwant": (232, 32, "4881ece8000000", ((76, 0),)),
         "libp2p_mesh_add": (104, 32, "4883ec68", ((189, 0),)),
@@ -84,12 +84,12 @@ CALLERS = {
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((88, 0),)),
         "libp2p_rpc_handle": (128, 96, "a9b87bfd", ((68, 0),)),
         "libp2p_peer_topic": (320, 128, "a9ac7bfd", ((140, 1),)),
-        "libp2p_rpc_msg": (352, 144, "a9aa7bfd", ((756, 2),)),
+        "libp2p_rpc_msg": (736, 144, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", ((868, 2),)),
         "libp2p_ctl_extensions": (128, 96, "a9b87bfd", ((64, 0),)),
-        "libp2p_rpc_partial": (384, 176, "a9a87bfd", ((92, 3), (476, 3))),
+        "libp2p_rpc_partial": (768, 176, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff", ((96, 3), (588, 3))),
         "libp2p_prune_to": (160, 96, "a9b67bfd", ((152, 0),)),
-        "libp2p_ctl_graft": (176, 96, "a9b57bfd", ((228, 0), (332, 0))),
-        "libp2p_ctl_ihave": (160, 112, "a9b67bfd", ((64, 4),)),
+        "libp2p_ctl_graft": (464, 96, "a9a37bfd", ((336, 0), (440, 0))),
+        "libp2p_ctl_ihave": (448, 112, "a9a47bfd", ((64, 4),)),
         "libp2p_ctl_iwant": (128, 96, "a9b87bfd", ((64, 0),)),
         "libp2p_ctl_idontwant": (288, 96, "a9ae7bfd", ((72, 0),)),
         "libp2p_mesh_add": (160, 96, "a9b67bfd", ((180, 0),)),
@@ -109,12 +109,12 @@ CALLERS = {
         "libp2p_gossip_in_ready": (144, 112, "7175", ((62, 0),)),
         "libp2p_rpc_handle": (144, 112, "7175", ((50, 0),)),
         "libp2p_peer_topic": (336, 144, "714d", ((100, 1),)),
-        "libp2p_rpc_msg": (368, 160, "7149", ((506, 2),)),
+        "libp2p_rpc_msg": (656, 160, "d7010113", ((598, 2),)),
         "libp2p_ctl_extensions": (144, 112, "7175", ((48, 0),)),
-        "libp2p_rpc_partial": (400, 192, "7165", ((70, 3), (338, 3))),
+        "libp2p_rpc_partial": (688, 192, "d5010113", ((72, 3), (430, 3))),
         "libp2p_prune_to": (176, 112, "7171", ((102, 0),)),
-        "libp2p_ctl_graft": (192, 112, "7131", ((152, 0), (234, 0))),
-        "libp2p_ctl_ihave": (176, 128, "7171", ((48, 4),)),
+        "libp2p_ctl_graft": (480, 112, "7105", ((240, 0), (322, 0))),
+        "libp2p_ctl_ihave": (464, 128, "7145", ((48, 4),)),
         "libp2p_ctl_iwant": (144, 112, "7175", ((48, 0),)),
         "libp2p_ctl_idontwant": (304, 112, "7169", ((56, 0),)),
         "libp2p_mesh_add": (176, 112, "7171", ((122, 0),)),
@@ -179,7 +179,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         if portable_ready:
             extent, slot, allocation, edges = GOSSIP_IN_READY[isa]
         alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready else 0)
-        if listing[alloc_index][1] != allocation or slot % 8 or slot + (16 if portable_ready else 32) > extent:
+        if [r[1] for r in listing[alloc_index:alloc_index + len(allocation.split())]] != allocation.split() or slot % 8 or slot + (16 if portable_ready else 32) > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for index, (offset, frame) in enumerate(edges):
             if fanout_moved and owner == "libp2p_fanout_maintain":

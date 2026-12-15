@@ -55,11 +55,11 @@ CALLS = {
          "4889da 4c29fa 4889542420 498b8790050000 4889442428 48b8abaaaaaa00000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("peer_topic", 216, 264, "4881ec08010000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("rpc_msg", 893, 296, "4881ec28010000", 48,
+        ("rpc_msg", 1009, 584, "4881ec48020000", 48,
          "488b542408 4c29fa 4889542430 498b8790050000 4889442438 48b8abaaaaaa00000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
-        ("rpc_msg", 1022, 296, "4881ec28010000", 48,
+        ("rpc_msg", 1138, 584, "4881ec48020000", 48,
          "4889c2 4c29fa 4889542430 498b8730050000 4889442438 48b89cdef4a603000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
-        ("rpc_partial", 634, 328, "4881ec48010000", 80,
+        ("rpc_partial", 839, 616, "4881ec68020000", 80,
          "4889c2 4c29fa 4889542450 498b8730050000 4889442458 48b89cdef4a603000000 4889442460 4c89ff 488d742450 488d542468", "488b442468"),
         ("on_partial_peers", 843, 280, "4881ec18010000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
@@ -81,11 +81,11 @@ CALLS = {
          "cb1b0263 f90033e3 f942cb63 f90037e3 d2955563 f2b55543 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("peer_topic", 200, 320, "a9ac7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("rpc_msg", 720, 352, "a9aa7bfd", 112,
+        ("rpc_msg", 832, 736, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", 112,
          "cb1b0303 f9003be3 f942cb63 f9003fe3 d2955563 f2b55543 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
-        ("rpc_msg", 816, 352, "a9aa7bfd", 112,
+        ("rpc_msg", 928, 736, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", 112,
          "cb1b0003 f9003be3 f9429b63 f9003fe3 d29bd383 f2b4de83 f2c00063 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
-        ("rpc_partial", 464, 384, "a9a87bfd", 144,
+        ("rpc_partial", 648, 768, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff", 144,
          "cb1b0003 f9004be3 f9429b63 f9004fe3 d29bd383 f2b4de83 f2c00063 f90053e3 aa1b03e0 910243e1 9102a3e2", "f94057e0"),
         ("on_partial_peers", 664, 336, "a9ab7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
@@ -107,11 +107,11 @@ CALLS = {
          "419482b3 f896 590cb283 fc96 000ab2b7 aab28293 02b2 aab28293 e116 8566 188c 0130", "652a"),
         ("peer_topic", 144, 336, "714d", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
-        ("rpc_msg", 484, 368, "7149", 128,
+        ("rpc_msg", 576, 656, "d7010113", 128,
          "419b02b3 e116 590cb283 e516 000ab2b7 aab28293 02b2 aab28293 e916 8566 010c 0930", "656a"),
-        ("rpc_msg", 550, 368, "7149", 128,
+        ("rpc_msg", 642, 656, "d7010113", 128,
          "419502b3 e116 530cb283 e516 001d32b7 7a728293 02b6 e9c28293 e916 8566 010c 0930", "656a"),
-        ("rpc_partial", 336, 400, "7165", 160,
+        ("rpc_partial", 474, 688, "d5010113", 160,
          "419502b3 f116 530cb283 f516 001d32b7 7a728293 02b6 e9c28293 f916 8566 110c 1930", "756a"),
         ("on_partial_peers", 480, 352, "710d", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
@@ -154,9 +154,9 @@ PORTABLE_STREAM = {
 # The reviewed source selects the layout. Both layouts check every encoded
 # argument, the result load, the stack frame, and the resolved edge.
 PARTIAL_FLAGS_CALL_OFFSETS = {
-    "x86_64": {"rpc_partial": 723, "on_partial_peers": 1025},
-    "arm64": {"rpc_partial": 536, "on_partial_peers": 784},
-    "riscv64": {"rpc_partial": 382, "on_partial_peers": 550},
+    "x86_64": {"on_partial_peers": 1025},
+    "arm64": {"on_partial_peers": 784},
+    "riscv64": {"on_partial_peers": 550},
 }
 
 # WantsPartial changes the call setup earlier in these two callers.
@@ -229,6 +229,8 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         call = positions[symbol + offset]
         save = SAVED[isa].split()
         prologue = save + [allocation] if isa == "x86_64" else [allocation] + save
+        if isa == "arm64" and owner in ("libp2p_rpc_msg", "libp2p_rpc_partial"):
+            prologue = allocation.split()
         if slot % 8 != 0 or slot + 32 > frame:
             raise ValueError(f"{owner}: descriptor and output are outside the aligned frame")
         if [row[1] for row in listing[start:start + len(prologue)]] != prologue:

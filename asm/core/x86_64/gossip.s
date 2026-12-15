@@ -190,49 +190,84 @@ END_FUNCTION libp2p_pt
     mov     \result(%rsp), %rax
 .endm
 
-/*
- * libp2p_topic_find(name, n) -> the topic slot with the name, or 0.
- * rbx name, rbp n, r12 hash, r13 slot, X23 slots left.
- */
+/* libp2p_topic_find(state, key, index) -> status.
+ * The key holds the byte count, cached hash and name. Inactive slots
+ * have comparison width zero. Each live key includes its eight hash bytes. */
 LOCAL_FUNCTION libp2p_topic_find
-    ENTER   320
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    cmp     $LIBP2P_MAX_TOPIC, %rsi
-    ja      8f
-    HASH_PACKED 32
-    mov     %rax, %r12
-    TABLE   %r13, ST_TOPIC_OFF
-    mov     ST_TOPIC_COUNT(%r15), %rax
-    mov     %rax, X23(%rsp)
-1:  cmpq    $0, X23(%rsp)
+    UNWIND_END_PROLOGUE
+    mov     ST_TOPIC_OFF(%rdi), %r8
+    add     %rdi, %r8
+    mov     ST_TOPIC_COUNT(%rdi), %r9
+    mov     (%rsi), %r10
+    add     $8, %r10
+    xor     %edi, %edi
+1:  cmp     %r9, %rdi
     je      8f
-    cmpq    $0, T_USED(%r13)
-    je      2f
-    cmp     T_HASH(%r13), %r12
-    jne     2f
-    lea     T_NAME(%r13), %rdi
-    mov     T_LEN(%r13), %rsi
-    mov     %rbx, %rdx
-    mov     %rbp, %rcx
-    COMPARE_BYTES 32, 256, 256, 1, 0
-    test    %rax, %rax
-    jz      2f
-    mov     %r13, %rax
-    jmp     9f
-2:  add     $T_SIZE, %r13
-    decq    X23(%rsp)
+    mov     T_LEN(%r8), %rax
+    add     $8, %rax
+    imul    T_USED(%r8), %rax
+    cmp     %r10, %rax
+    jne     3f
+    xor     %ecx, %ecx
+2:  cmp     %r10, %rcx
+    je      9f
+    movzbl  8(%rsi,%rcx), %eax
+    movzbl  T_HASH(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     3f
+    inc     %rcx
+    jmp     2b
+3:  add     $T_SIZE, %r8
+    inc     %rdi
     jmp     1b
-8:  xor     %eax, %eax
-9:  LEAVE   320
+8:  mov     $NONE, %rdi
+9:  mov     %rdi, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_topic_find
+
+/* Stage a possibly unaligned name in private storage, hash it, and
+ * convert the returned table index to a transient slot pointer. */
+.macro FIND_TOPIC work
+    cmp     $LIBP2P_MAX_TOPIC, %rsi
+    ja      9073f
+    mov     %rsi, \work(%rsp)
+    lea     (\work + 16)(%rsp), %rdx
+    xor     %ecx, %ecx
+9070:
+    cmp     %rsi, %rcx
+    jae     9071f
+    movb    (%rdi,%rcx), %al
+    movb    %al, (%rdx,%rcx)
+    inc     %rcx
+    jmp     9070b
+9071:
+    mov     %rdx, %rdi
+    lea     \work(%rsp), %rsi
+    lea     8(%rsi), %rdx
+    call    libp2p_hash
+    mov     %r15, %rdi
+    lea     \work(%rsp), %rsi
+    lea     272(%rsi), %rdx
+    call    libp2p_topic_find
+    mov     (\work + 272)(%rsp), %rax
+    cmp     $NONE, %rax
+    je      9073f
+    imul    $T_SIZE, %rax, %rax
+    add     ST_TOPIC_OFF(%r15), %rax
+    add     %r15, %rax
+    jmp     9074f
+9073:
+    xor     %eax, %eax
+9074:
+.endm
 
 /* libp2p_topic_get(name, n) -> the topic slot with the name, a new one when there is none; 0 when the table is full. */
 LOCAL_FUNCTION libp2p_topic_get
-    ENTER   160
+    ENTER   448
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    call    libp2p_topic_find
+    FIND_TOPIC 192
     test    %rax, %rax
     jnz     9f
     TABLE   %r13, ST_TOPIC_OFF
@@ -258,8 +293,12 @@ LOCAL_FUNCTION libp2p_topic_get
     mov     %r13, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   160
+9:  LEAVE   448
 END_FUNCTION libp2p_topic_get
+
+/* Keep the reviewed relative calls to the table helpers in range at their pinned offsets. */
+.p2align 4
+.space 144
 
 /* Clear used when all retaining topic fields are zero, then return status. */
 LOCAL_FUNCTION libp2p_topic_tidy

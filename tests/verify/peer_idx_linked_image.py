@@ -47,33 +47,24 @@ CALLERS = {
     "x86_64": {
         "libp2p_gossip_peer_up": (88, 32, "4883ec58", (60,)),
         "libp2p_gossip_peer_down": (104, 32, "4883ec68", (38,)),
-        "libp2p_on_partial_send": (72, 32, "4883ec48", (90,)),
-        "libp2p_on_partial_score": (56, 32, "4883ec38", (55,)),
+        "libp2p_on_partial_send": (360, 32, "4881ec68010000", (127,)),
+        "libp2p_on_partial_score": (344, 32, "4881ec58010000", (96,)),
         "libp2p_score": (104, 48, "4883ec68", (62,)),
     },
     "arm64": {
         "libp2p_gossip_peer_up": (144, 96, "a9b77bfd", (60,)),
         "libp2p_gossip_peer_down": (160, 96, "a9b67bfd", (52,)),
-        "libp2p_on_partial_send": (128, 96, "a9b87bfd", (88,)),
-        "libp2p_on_partial_score": (112, 96, "a9b97bfd", (64,)),
+        "libp2p_on_partial_send": (416, 96, "a9a67bfd", (120,)),
+        "libp2p_on_partial_score": (400, 96, "a9a77bfd", (96,)),
         "libp2p_score": (160, 112, "a9b67bfd", (64,)),
     },
     "riscv64": {
         "libp2p_gossip_peer_up": (160, 112, "7135", (50,)),
         "libp2p_gossip_peer_down": (176, 112, "7171", (42,)),
-        "libp2p_on_partial_send": (144, 112, "7175", (72,)),
-        "libp2p_on_partial_score": (128, 112, "7119", (50,)),
+        "libp2p_on_partial_send": (432, 112, "7161", (86,)),
+        "libp2p_on_partial_score": (416, 112, "7125", (64,)),
         "libp2p_score": (176, 128, "7171", (54,)),
     },
-}
-
-
-# Peer migrates first in these handlers. The adjacent portable lookup
-# sequences and the lifetime of their reused slots are checked independently.
-PEER_MIGRATED_EDGES = {
-    "x86_64": {"libp2p_on_partial_send": (124,), "libp2p_on_partial_score": (89,)},
-    "arm64": {"libp2p_on_partial_send": (120,), "libp2p_on_partial_score": (96,)},
-    "riscv64": {"libp2p_on_partial_send": (86,), "libp2p_on_partial_score": (64,)},
 }
 
 
@@ -81,8 +72,6 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
-        if (ROOT / "lean/Reference/Peer.lean").is_file():
-            edges = PEER_MIGRATED_EDGES[isa].get(owner, edges)
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 16 > extent:
