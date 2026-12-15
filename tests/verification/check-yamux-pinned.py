@@ -144,6 +144,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("DerInt", "8d895b34468bd509658b3a44682f636630fce987", "911f42dee2103d17231a10b53405a62c7272b558"),
         ("DerEncode", "fc7651969ba3dcbd0138d6dcb0fb2e394f41e5a7", "e4ec1052100ecaeafb9ee723e6472ca462b9d92d"),
         ("DerGet", "702dcabaa39cbd3a3884ebc7af67676d06afad8c", "1dbd6fb683f383b7d0a43619026369c60493bf5e"),
+        ("DerDecode", "c37e71b41ef26aa854593907782e5edeffd04069", "74efabdfcc04c475ee743413fdc73c4b7405f448"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
