@@ -6,7 +6,7 @@ The [pinned cache rule](https://github.com/bitminetech/asm-libp2p/blob/2889967fd
 
 ## Assumptions
 
-The [contract](../reference/gossipsub.md#function-libp2p_idx_del) assigns the caller exclusive ownership of the index and stable, separately mapped request and record buffers. The caller establishes the table capacity, stride, occupied prefix and first vacancy. The message cache eviction helper and the callers of seen eviction pack the cell count, entry number and stride into a 24-byte request. They supply the base addresses of the cells and records. They retain responsibility for ring bookkeeping and any heap release.
+The [contract](../reference/gossipsub.md#function-libp2p_idx_del) assigns the caller exclusive ownership of the index and stable, separately mapped request and record buffers. The caller establishes the table capacity, stride, occupied prefix and first vacancy. The callers of message cache and seen eviction pack the cell count, entry number and stride into a 24-byte request. The [message cache helper](mc-drop-tail.md) forwards the three interior words of its larger request. Both eviction paths supply the base addresses of the cells and records. They retain responsibility for ring bookkeeping and any heap release.
 
 The core proofs assume the loaded bytes, ABI register and return state, baseline ISA features, ordinary memory and stated read, write and execution permissions. RISC-V also requires the registered translation and physical separation conditions. The caller excludes interference for the call. The trace model treats branch choices and access addresses as public and assumes fixed instruction costs under the stated profile. It makes no cache or speculation guarantee.
 

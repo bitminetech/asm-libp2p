@@ -1232,26 +1232,35 @@ Drops the oldest message cache entry and its data.
 ### Signature
 
 ```
-libp2p_mc_drop_tail()
+libp2p_mc_drop_tail(state, request) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | in/out | Exclusive state buffer with cache, index and heap |
+| `request` | input | Five little-endian u64 words, naturally aligned |
+
+The request contains the payload offset, twice the ring capacity, the oldest slot number, the configured entry stride and the oldest row offset. The caller obtains the slot and offset from [tail lookup](#function-libp2p_mc_tail) and reads the payload offset from byte 48 of that row. The request must be separate from state and call frames.
 
 ### Function does
 
-- Frees the data block, takes the entry out of the index and the ring.
+- Returns zero immediately for an empty ring.
+- For a live oldest entry, calls [heap release](node.md#function-libp2p_heap_free) on the supplied payload. Clears the live word at row offset 72 and decrements the ring count. Calls [index deletion](#function-libp2p_idx_del) with the three interior request words, the index and the row table. Returns zero.
 
 ### Function never
 
-- Makes an OS call.
+- Advances the insertion position or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The caller provides the valid ring layout and stable metadata described by the [model](../models/mc-drop-tail.md). For a nonempty cache, the oldest row must be live, indexed and eligible for release under both callee contracts.
+- Stack of its own is 64 bytes on x86-64 including the incoming return address, 32 bytes on ARM64 and 32 bytes on RISC-V. Each x86-64 call also pushes its own return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mc_drop_tail`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
+- Local L0 symbol `libp2p_mc_drop_tail` uses the core ABI. Pass the state pointer first and the request pointer second.
 
 ## Function `libp2p_mc_put`
 
@@ -1317,7 +1326,7 @@ libp2p_mc_shift()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

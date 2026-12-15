@@ -33,12 +33,7 @@ X86 = (
 # the uses of the returned values through the consumer or entry access.
 CALLERS = {
     "x86_64": {
-        "libp2p_mc_drop_tail": (72, 32, 98,
-            "53 55 4154 4155 4156 4157 4883ec48",
-            "4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
-            "488b7c2420 488d742428 488b542430 48896c2430 4c01ff 4c01fa",
-            "libp2p_idx_del"),
-        "libp2p_mc_put": (232, 192, 101,
+        "libp2p_mc_put": (232, 192, 181,
             "53 55 4154 4155 4156 4157 4881ece8000000",
             "4c89ff 488db424c0000000 488d9424c8000000 488d8c24d0000000 4c8d8424d8000000",
             "488b9424d0000000 488b8c24d8000000 4c01fa 488b442408 480fafc1 4801d0 4889442410 4889c7 4889ce",
@@ -50,12 +45,7 @@ CALLERS = {
             None),
     },
     "arm64": {
-        "libp2p_mc_drop_tail": (128, 96, 96,
-            "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
-            "f94033e0 f9403be2 8b000360 8b020362 f9003bf4 9101a3e1",
-            "libp2p_idx_del"),
-        "libp2p_mc_put": (288, 256, 92,
+        "libp2p_mc_put": (288, 256, 160,
             "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "aa1b03e0 910403e1 910423e2 910443e3 910463e4",
             "a9510fe2 8b020362 9b030b19 aa1903e0 aa0303e1",
@@ -67,12 +57,7 @@ CALLERS = {
             None),
     },
     "riscv64": {
-        "libp2p_mc_drop_tail": (144, 112, 70,
-            "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "8566 188c 18b0 0114 0138",
-            "7546 18ac 660a e14a 9566 9666",
-            "libp2p_idx_del"),
-        "libp2p_mc_put": (304, 272, 68,
+        "libp2p_mc_put": (304, 272, 110,
             "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "8566 0a0c 0a30 1214 1238",
             "7612 76b2 9666 02db0bb3 9bb2 855e 85b6",
