@@ -1412,39 +1412,67 @@ The request holds little-endian u64 words for the peer index at offset 0, curren
 
 ## Function `libp2p_promise_keep`
 
-Ends every promise of a message that came.
+Retires all outstanding promises for a delivered message ID.
 
 ### Signature
 
 ```
-libp2p_promise_keep(id, n)
+libp2p_promise_keep(message, table) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | n bytes |
-| `n` | input | u64 |
+| `message` | input | Aligned 40-byte buffer containing a little-endian u64 length followed by 32 bytes of ID storage |
+| `table` | state | 1,024 consecutive 56-byte [promise records](#type-promise) |
+
+### Returns
+
+- Returns 0 after examining the entire table, including when no record matches.
+
+### Caller must
+
+- Supply eight-byte aligned buffers. Keep the message stable and readable with a length of 1 to 32 bytes. Provide exclusive read and write access to the table.
+- Keep the table separate from the message, executable code and return storage.
+- Treat buffer locations, ID length, occupancy, length agreement and the final equality result for each compared row as public. Protect all remaining ID and record contents and control invocation timing and access to the resulting state.
 
 ### Function does
 
-- Frees each promise of the ID.
+- Checks every occupied record with the same ID length. Compares every declared byte and ignores all unused ID storage.
+- Sets the owner word of each matching record to the all-ones free marker regardless of its peer. Preserves every other byte.
 
 ### Function never
 
-- Makes an OS call.
+- Stops at the first unequal byte, modifies the message, retains either pointer, calls another function or issues an OS action.
+
+### Effects
+
+- Updates the table in place. The caller publishes the changes after return.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 350,215 modeled instructions, including the return.
+- Uses only the eight-byte return address on x86-64 and no stack space on ARM64 or RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_promise_keep`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `id`, `n`.
+- Local L0 symbol `libp2p_promise_keep` uses the Section 6 core ABI. Pass the message first and the table second.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PromiseKeep.lean) uses the pinned [promise requirements](https://github.com/bitminetech/asm-libp2p/blob/62bf576a3181a96d2c259177940efd66807d4f63/docs/reference/gossipsub.md#function-libp2p_promise_keep), [record layout](https://github.com/bitminetech/asm-libp2p/blob/62bf576a3181a96d2c259177940efd66807d4f63/include/state.inc) and [capacity](https://github.com/bitminetech/asm-libp2p/blob/62bf576a3181a96d2c259177940efd66807d4f63/include/libp2p.inc) for [GossipSub](https://github.com/libp2p/specs/tree/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub).
+
+### Proofs
+
+- `equal` covers all matching records, every write, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/promise-keep.md).
+- [Reference vectors](../../verification/promise-keep/ReferenceVectors.lean) and [direct vectors](../../verification/promise-keep/vectors.c) exercise four variants at each of the 1,024 positions. Cases include multiple matches, length mismatches, vacancies, differing padding and differences at varying ID byte positions.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PromiseKeep.ARM64.equal`](../../lean/Proofs/PromiseKeepARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PromiseKeepARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PromiseKeep.X86_64.equal`](../../lean/Proofs/PromiseKeepX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PromiseKeepX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PromiseKeep.RISCV64.equal`](../../lean/Proofs/PromiseKeepRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PromiseKeepRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_promise_drop_peer`
 

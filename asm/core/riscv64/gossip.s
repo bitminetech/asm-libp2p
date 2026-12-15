@@ -990,30 +990,42 @@ END_FUNCTION libp2p_rpc_control
 .p2align 4
 .space 32
 
-/* libp2p_promise_keep(id, n): the message came: every promise of it is kept. */
+/* libp2p_promise_keep(message, table) -> status.
+ * Compare exactly the declared ID bytes, accumulating all differences.
+ * Clear every matching peer field, leaving all other bytes intact. */
 LOCAL_FUNCTION libp2p_promise_keep
-    ENTER   96
-    mv      s1, a0
-    mv      s2, a1
-    TABLE   s4, ST_PROMISE_OFF
-    li      s5, LIBP2P_PROMISES
-1:  beqz    s5, 9f
-    ld      t0, PR_PEER(s4)
-    li      t1, NONE
-    beq     t0, t1, 2f
-    addi    a0, s4, PR_ID
-    ld      a1, PR_ID_LEN(s4)
-    mv      a2, s1
-    mv      a3, s2
-    COMPARE_BYTES 112, 32, 32, 1, 0
-    beqz    a0, 2f
-    li      t0, NONE
-    sd      t0, PR_PEER(s4)
-2:  addi    s4, s4, PR_SIZE
-    addi    s5, s5, -1
+    UNWIND_END_PROLOGUE
+    li      a3, LIBP2P_PROMISES
+    li      a4, NONE
+    ld      a2, 0(a0)
+1:  beq     a3, zero, 9f
+    ld      a5, 0(a1)
+    beq     a5, a4, 5f
+    ld      a5, PR_ID_LEN(a1)
+    bne     a5, a2, 5f
+    li      a5, 0
+    li      a6, 0
+2:  beq     a5, a2, 4f
+    add     a7, a0, a5
+    add     t0, a1, a5
+    lbu     a7, 8(a7)
+    lbu     t0, PR_ID(t0)
+    xor     a7, a7, t0
+    or      a6, a6, a7
+    addi    a5, a5, 1
+    j       2b
+4:  bne     a6, zero, 5f
+    sd      a4, 0(a1)
+5:  addi    a1, a1, PR_SIZE
+    addi    a3, a3, -1
     j       1b
-9:  LEAVE   96
+9:  li      a0, 0
+    ret
 END_FUNCTION libp2p_promise_keep
+
+/* Preserve reviewed call targets from GossipInReady. */
+.p2align 4
+.space 144
 
 /** Clear the departed peer's promise records.
  * Arguments: writable aligned state; aligned read-only u64 peer index.
