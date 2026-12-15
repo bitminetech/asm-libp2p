@@ -209,8 +209,7 @@ END_FUNCTION libp2p_score_all
     .quad   1
 
 /* Update the binary64 counter from the separate u64 input. */
-LOCAL_FUNCTION libp2p_behaviour_penalty
-    UNWIND_END_PROLOGUE
+.macro ADD_TO_COUNTER
     ldr     x1, [x1]
     ucvtf   d1, x1
     ldr     d0, [x0]
@@ -218,24 +217,45 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     str     d0, [x0]
     mov     x0, #0
     ret
+.endm
+
+LOCAL_FUNCTION libp2p_behaviour_penalty
+    UNWIND_END_PROLOGUE
+    ADD_TO_COUNTER
 END_FUNCTION libp2p_behaviour_penalty
 
-/* libp2p_score_invalid(peer index, topic index): an invalid message of the peer in the topic: P4 counter + 1. */
+/* libp2p_score_invalid(state, request) -> status.
+ * The topic must be configured for scoring before updating P4. */
+.macro EMIT_SCORE_INVALID
 LOCAL_FUNCTION libp2p_score_invalid
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x0, x1
-    TOPIC_PARAMS 96, 9f
-    mov     x0, x19
-    mov     x1, x20
-    PEER_TOPIC_AT 96
-    ldr     d0, [x0, #PT_INVALID]
-    fmov    d1, #1.0
-    fadd    d0, d0, d1
-    str     d0, [x0, #PT_INVALID]
-9:  LEAVE   32
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x1, #8]
+    ldr     x3, [x0, #(ST_CONFIG + LIBP2P_CFG_SCORING)]
+    cbz     x3, 5f
+    ldr     x3, [x0, #ST_TOPIC_OFF]
+    mov     x4, #T_SIZE
+    madd    x3, x2, x4, x3
+    add     x3, x0, x3
+    ldr     x4, [x3, #T_USED]
+    cbz     x4, 5f
+    ldr     x4, [x3, #T_FLAGS]
+    tbnz    x4, #1, 6f
+5:  mov     x0, #0
+    ret
+6:  ldr     x3, [x1]
+    ldr     x4, [x0, #ST_TOPIC_COUNT]
+    madd    x2, x3, x4, x2
+    ldr     x3, [x0, #ST_PT_OFF]
+    mov     x4, #PT_SIZE
+    madd    x3, x2, x4, x3
+    add     x0, x0, x3
+    add     x0, x0, #PT_INVALID
+    add     x1, x1, #16
+    ADD_TO_COUNTER
 END_FUNCTION libp2p_score_invalid
+.endm
+.p2align 4
+.space 144
 
 /*
  * libp2p_score_delivery(peer index, topic index, first): a valid delivery of
@@ -303,21 +323,21 @@ END_FUNCTION libp2p_score_valid
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
 .macro EMIT_SCORE_REJECTED
 LOCAL_FUNCTION libp2p_score_rejected
-    ENTER   0
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
-    bl      libp2p_score_invalid
+    COUNT_INVALID
     cbz     x21, 9f
     ldr     w22, [x21, #SN_COUNT]
     add     x23, x21, #SN_PEERS
 1:  cbz     x22, 9f
     ldrh    w0, [x23], #2
     mov     x1, x20
-    bl      libp2p_score_invalid
+    COUNT_INVALID
     sub     x22, x22, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_rejected
 .endm
 .p2align 4
@@ -373,7 +393,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
     b.ne    9f
     mov     x0, x19
     mov     x1, x21
-    bl      libp2p_score_invalid
+    COUNT_INVALID
 9:  LEAVE   32
 END_FUNCTION libp2p_score_duplicate
 

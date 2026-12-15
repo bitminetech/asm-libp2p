@@ -226,8 +226,7 @@ END_FUNCTION libp2p_score_all
     .quad   1
 
 /* Update the binary64 counter from the separate u64 input. */
-LOCAL_FUNCTION libp2p_behaviour_penalty
-    UNWIND_END_PROLOGUE
+.macro ADD_TO_COUNTER
     mov     (%rsi), %rax
     test    %rax, %rax
     js      1f
@@ -235,8 +234,8 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     jmp     2f
 1:  /* Halve before the signed conversion. Jam the dropped bit into bit 0. */
     mov     %rax, %rcx
-    and     $1, %ecx
-    shr     $1, %rax
+    and     $(1), %ecx
+    shr     $(1), %rax
     or      %rcx, %rax
     cvtsi2sdq %rax, %xmm1
     addsd   %xmm1, %xmm1
@@ -245,25 +244,46 @@ LOCAL_FUNCTION libp2p_behaviour_penalty
     movsd   %xmm0, (%rdi)
     xor     %eax, %eax
     ret
+.endm
+
+LOCAL_FUNCTION libp2p_behaviour_penalty
+    UNWIND_END_PROLOGUE
+    ADD_TO_COUNTER
 END_FUNCTION libp2p_behaviour_penalty
 
-/* libp2p_score_invalid(peer index, topic index): an invalid message of the peer in the topic: P4 counter + 1. */
+/* libp2p_score_invalid(state, request) -> status.
+ * The topic must be configured for scoring before updating P4. */
+.macro EMIT_SCORE_INVALID
 LOCAL_FUNCTION libp2p_score_invalid
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rsi, %rdi
-    TOPIC_PARAMS 32, 9f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    PEER_TOPIC_AT 32
-    movabs  $0x3FF0000000000000, %rcx       /* 1.0 */
-    movq    %rcx, %xmm1
-    movsd   PT_INVALID(%rax), %xmm0
-    addsd   %xmm1, %xmm0
-    movsd   %xmm0, PT_INVALID(%rax)
-9:  LEAVE   32
+    UNWIND_END_PROLOGUE
+    mov     8(%rsi), %rdx
+    mov     (ST_CONFIG + LIBP2P_CFG_SCORING)(%rdi), %rax
+    test    %rax, %rax
+    jz      5f
+    imul    $T_SIZE, %rdx, %rcx
+    add     ST_TOPIC_OFF(%rdi), %rcx
+    add     %rdi, %rcx
+    mov     T_USED(%rcx), %rax
+    test    %rax, %rax
+    jz      5f
+    mov     T_FLAGS(%rcx), %rax
+    test    $TF_PARAMS, %rax
+    jnz     6f
+5:  xor     %eax, %eax
+    ret
+6:  mov     ST_TOPIC_COUNT(%rdi), %rax
+    imul    (%rsi), %rax
+    add     %rdx, %rax
+    imul    $PT_SIZE, %rax, %rax
+    add     ST_PT_OFF(%rdi), %rax
+    add     %rax, %rdi
+    add     $PT_INVALID, %rdi
+    add     $(16), %rsi
+    ADD_TO_COUNTER
 END_FUNCTION libp2p_score_invalid
+.endm
+.p2align 4
+.space 160
 
 /*
  * libp2p_score_delivery(peer index, topic index, first): a valid delivery of
@@ -338,11 +358,11 @@ END_FUNCTION libp2p_score_valid
 /* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
 .macro EMIT_SCORE_REJECTED
 LOCAL_FUNCTION libp2p_score_rejected
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    call    libp2p_score_invalid
+    COUNT_INVALID
     test    %r12, %r12
     jz      9f
     movl    SN_COUNT(%r12), %r13d
@@ -355,10 +375,10 @@ LOCAL_FUNCTION libp2p_score_rejected
     add     $(2), %rax
     mov     %rax, X23(%rsp)
     mov     %rbp, %rsi
-    call    libp2p_score_invalid
+    COUNT_INVALID
     dec     %r13
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION libp2p_score_rejected
 .endm
 
@@ -410,7 +430,7 @@ LOCAL_FUNCTION libp2p_score_duplicate
     jne     9f
     mov     %rbx, %rdi
     mov     %r12, %rsi
-    call    libp2p_score_invalid
+    COUNT_INVALID
 9:  LEAVE   32
 END_FUNCTION libp2p_score_duplicate
 
