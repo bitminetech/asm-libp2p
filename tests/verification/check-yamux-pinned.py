@@ -288,6 +288,14 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
 
 
 def unchanged(candidate: Path, trusted: str, commit: str, paths: list[str]) -> None:
+    # PBHead and PBSize submit their entire historical provider lists here.
+    # Apply the same exact per-file CSR checkpoint as their later dependents.
+    if trusted in ("0c1b52d9cd068f3238f0283ff9ab75a8b8a0caa6",
+                   "b87402288ebcf808e6df3568079d453a60935f40") and CONTROL_UPDATES.intersection(paths):
+        if not all(re.fullmatch(r"lean/Proofs/[A-Za-z0-9_]+\.lean", path) for path in paths):
+            raise SystemExit("unexpected path in cumulative protobuf providers")
+        check_prior_providers(candidate, trusted, commit, paths)
+        return
     extensions = []
     if "lean" in paths or "." in paths:
         extensions = (peer_other_provider_exclusions(candidate, trusted, commit)
