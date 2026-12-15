@@ -802,6 +802,12 @@ REGISTRATIONS = (
          "verification/conn-send-close/vectors.sh", "verification/conn-send-close/vectors.c"), (),
     ),
     (
+        "QuicConfig", "a5a2d623a09a37b9b782a5bf1cc4ca4fdafc4c00", "0af02982e1c125858271c1b76a3b41ed7f2282ab", None,
+        ("verification/quic-config/ExportImage.lean", "verification/quic-config/ReferenceVectors.lean",
+         "verification/quic-config/check.py", "verification/quic-config/check-linked.py",
+         "verification/quic-config/vectors.sh", "verification/quic-config/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1350,6 +1356,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "Room": "tests/verify/room_linked_image.py",
         "ConnLive": "tests/verify/conn_live_linked_image.py",
     }
+    has_quic_config = (repo / "lean/Reference/QuicConfig.lean").is_file()
+    quic_config_tools = "0af02982e1c125858271c1b76a3b41ed7f2282ab"
+    quic_config_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1392,7 +1404,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_send_close and leaf in conn_send_close_changes:
+        if has_quic_config and leaf in quic_config_changes:
+            relocated = quic_config_changes[leaf]
+            unchanged(repo, quic_config_tools, revision, [relocated])
+        elif has_conn_send_close and leaf in conn_send_close_changes:
             relocated = conn_send_close_changes[leaf]
             unchanged(repo, conn_send_close_tools, revision, [relocated])
         elif has_stream_remote_fin and leaf in stream_remote_fin_changes:
@@ -2253,7 +2268,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_send_close:
+            if has_quic_config:
+                guard_pin = quic_config_tools
+            elif has_conn_send_close:
                 guard_pin = conn_send_close_tools
             elif has_stream_remote_fin:
                 guard_pin = stream_remote_fin_tools
