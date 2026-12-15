@@ -736,6 +736,12 @@ REGISTRATIONS = (
          "verification/seen-find/vectors.sh", "verification/seen-find/vectors.c"), (),
     ),
     (
+        "McFind", "73f1e66104140e4e7aff858bb4d48785c77ee2ba", "ec80caf9d32c4a6a0cb4f5a0352af79af17682ff", None,
+        ("verification/mc-find/ExportImage.lean", "verification/mc-find/ReferenceVectors.lean",
+         "verification/mc-find/check.py", "verification/mc-find/check-linked.py",
+         "verification/mc-find/vectors.sh", "verification/mc-find/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1181,6 +1187,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
         "TopicIdx": "tests/verify/topic_idx_linked_image.py",
     }
+    has_mc_find = (repo / "lean/Reference/McFind.lean").is_file()
+    mc_find_tools = "ec80caf9d32c4a6a0cb4f5a0352af79af17682ff"
+    mc_find_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Hash": "verification/hash/check-linked.py",
+        "IdxFind": "verification/idx-find/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "McSent": "verification/mc-sent/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1223,7 +1240,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_seen_find and leaf in seen_find_changes:
+        if has_mc_find and leaf in mc_find_changes:
+            relocated = mc_find_changes[leaf]
+            unchanged(repo, mc_find_tools, revision, [relocated])
+        elif has_seen_find and leaf in seen_find_changes:
             relocated = seen_find_changes[leaf]
             unchanged(repo, seen_find_tools, revision, [relocated])
         elif has_idx_find and leaf in idx_find_changes:
@@ -1932,7 +1952,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
-            unchanged(repo, idx_find_tools if has_idx_find else mc_tail_guard_pin, revision, [link_check])
+            unchanged(repo, mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
@@ -1981,7 +2001,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_seen_find:
+            if has_mc_find:
+                guard_pin = mc_find_tools
+            elif has_seen_find:
                 guard_pin = seen_find_tools
             elif has_idx_find:
                 guard_pin = idx_find_tools
