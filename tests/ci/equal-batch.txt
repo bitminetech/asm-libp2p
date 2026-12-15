@@ -128,3 +128,4 @@ stream-reset StreamReset verification/stream-reset/check-linked.py vectors-runne
 on-stream-reset OnStreamReset verification/on-stream-reset/check-linked.py vectors-runner verification/on-stream-reset/vectors.sh verification/on-stream-reset/vectors.c
 stream-remote-fin StreamRemoteFin verification/stream-remote-fin/check-linked.py vectors-runner verification/stream-remote-fin/vectors.sh verification/stream-remote-fin/vectors.c
 conn-send-close ConnSendClose verification/conn-send-close/check-linked.py vectors-runner verification/conn-send-close/vectors.sh verification/conn-send-close/vectors.c
+quic-config QuicConfig verification/quic-config/check-linked.py vectors-runner verification/quic-config/vectors.sh verification/quic-config/vectors.c

@@ -137,7 +137,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 129)
+        self.assertEqual(len(names), 130)
+        self.assertEqual(CHECKS["quic-config"].theorems("linux-arm64"),
+                         ["Libp2p.QuicConfig.ARM64.equal"])
         self.assertEqual(CHECKS["conn-send-close"].theorems("linux-arm64"),
                          ["Libp2p.ConnSendClose.ARM64.equal"])
         self.assertEqual(CHECKS["stream-remote-fin"].theorems("linux-arm64"),

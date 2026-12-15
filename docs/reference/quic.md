@@ -62,40 +62,65 @@ Writes the asm-quic Config of a node from its config.
 ### Signature
 
 ```
-libp2p_quic_config(config, dst)
+libp2p_quic_config(config, dst) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `config` | input | [`Config`](node.md#type-config) |
-| `dst` | output | asm-quic `Config`: `QUIC_CFG_SIZE` bytes |
+| `config` | input | One 776-byte [Config](node.md#type-config) |
+| `dst` | output | One 192-byte asm-quic Config |
+
+### Returns
+
+- Returns zero after writing the complete configuration.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers and exclusive write access to the destination.
+- Validate `quic_window` in the inclusive range from 65,536 to 1,073,741,824 bytes.
+- Protect both buffers as private key material.
 
 ### Function does
 
-- Zeroes `dst`, then writes its size, `QUIC_VERSION`, the key type and private key of the config.
-- Connections and streams: `max_connections` and `max_streams`.
-- Handshake time: `handshake_ms`.
-- The QUIC fields: `quic_heap`, `quic_idle_ms`, `quic_keep_alive_ms`, `quic_max_data`, `quic_stream_data`, `quic_max_streams`, `quic_sent`.
-- Accept flag: bit 1 of `quic` (`LIBP2P_QUIC_ACCEPT`).
-- Stream queue: `quic_window` + `LIBP2P_QUIC_WRITE`. asm-quic counts a chunk until all of it is acknowledged, and one STREAM_WRITE of this library is at most `LIBP2P_QUIC_WRITE` bytes.
-- Leaves the seed zero: `libp2p_init` draws it.
+- Writes the size, version, key type, private key, connection and stream limits and handshake timeout.
+- Copies the QUIC heap, idle and keep-alive intervals, flow-control limits, stream count and sent limit.
+- Uses bit one of `quic` for acceptance and adds 16,384 bytes to `quic_window` for one outstanding write.
+- Clears the final five words including the seed, which `libp2p_init` fills later.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains a pointer or branches on a key byte.
+
+### Effects
+
+- Overwrites the destination, including its private key field, and preserves the input.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 50 instructions and uses no private stack. The x86-64 return address occupies eight bytes.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_quic_config`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `config`, `dst`.
+- Role L0.
+- Local core symbol `libp2p_quic_config`.
+- Takes pointers in signature order using the core ABI.
+
+### Reference
+
+- [Configuration mapping](../../lean/Reference/QuicConfig.lean) and [entry and outcome requirements](../../lean/Requirements/QuicConfig.lean).
+
+### Proofs
+
+- `equal` covers the mapping, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/quic-config.md).
+- [Reference vectors](../../verification/quic-config/ReferenceVectors.lean) and [direct vectors](../../verification/quic-config/vectors.c) cover 2,560 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QuicConfig.ARM64.equal`](../../lean/Proofs/QuicConfigARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicConfigARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QuicConfig.X86_64.equal`](../../lean/Proofs/QuicConfigX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicConfigX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QuicConfig.RISCV64.equal`](../../lean/Proofs/QuicConfigRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicConfigRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_peer_id_proto`
 
