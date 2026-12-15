@@ -641,7 +641,7 @@ libp2p_verify_static(type, key, key_length, sig, sig_length, static) -> 1 or 0
 ### Function does
 
 - Ed25519: takes a 32-byte key and a 64-byte signature, and checks with `crypto_ed25519_verify`.
-- secp256k1: takes a 33-byte compressed key and a canonical DER signature of at most 72 bytes, rejects redundant integer padding or zero scalars, takes s above n / 2 as n - s, and checks the SHA-256 of the message with `crypto_secp256k1_verify`.
+- secp256k1: takes a 33-byte compressed key and a canonical DER signature of at most 72 bytes, rejects redundant integer padding or zero scalars, rejects s at or above the group order n, takes s above n / 2 as n - s, and checks the SHA-256 of the message with `crypto_secp256k1_verify`.
 - The message is "noise-libp2p-static-key:" followed by `static`.
 - Gives 1 for a valid signature, else 0.
 
@@ -662,38 +662,55 @@ libp2p_verify_static(type, key, key_length, sig, sig_length, static) -> 1 or 0
 
 ## Function `libp2p_low_s`
 
-Replaces a high ECDSA s with n - s.
+Normalizes the public ECDSA signature scalar s for secp256k1 verification.
 
 ### Signature
 
 ```
-libp2p_low_s(s)
+libp2p_low_s(s) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `s` | state | 32 bytes: s, big endian |
+| `s` | state | Exactly 32 bytes, unsigned big-endian network representation, aligned to 8 bytes |
+
+### Outputs
+
+No separate outputs. The caller lends exclusive read and write access to the scalar. Its storage must be disjoint from the stack, code and constants.
 
 ### Function does
 
-- When s is above n / 2 of secp256k1, writes n - s; else leaves s.
+- Let n be the secp256k1 group order. For 0 < s < n, returns `LIBP2P_OK` and leaves the smaller of s and n − s in the state buffer.
+- For zero or s ≥ n, returns `LIBP2P_INVALID_SCALAR` (6) and preserves every byte. The verification caller treats that failure as an invalid signature.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, performs I/O, commits external effects, retains the pointer or writes outside the borrowed scalar.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- At most 52 instructions on x86-64, 63 on ARM64 and 960 on RISC-V. Stack use is 8 bytes on x86-64 including the return slot and zero elsewhere.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_low_s`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `s`.
+- Local L0 symbol `libp2p_low_s` takes one state pointer under the Section 6 core ABI.
+
+### Reference
+
+- The [numeric requirements](../../lean/Requirements/LowS.lean) and [Lean reference](../../lean/Reference/LowS.lean) agree for all unsigned inputs. The reference uses the pinned EthLib [scalar field](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Secp256k1/Field.lean) and [isLowS](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Secp256k1/Ecdsa.lean).
+
+### Proofs
+
+- `equal` covers status, in-place normalization, rollback, ABI, footprint, resource bounds, termination, concurrency, timing, public trace, disclosure and effects under the [model assumptions](../models/low-s.md).
+- The [direct vectors](../../verification/low-s/vectors.c) and [Lean vectors](../../verification/low-s/ReferenceVectors.lean) vary every octet at every position in zero, all ones, the half order and the full order, for 32,768 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.LowS.ARM64.equal`](../../lean/Proofs/LowSARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/LowSARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.LowS.X86_64.equal`](../../lean/Proofs/LowSX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/LowSX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.LowS.RISCV64.equal`](../../lean/Proofs/LowSRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/LowSRISCV64Equal.lean) | Linux |
 
 ## Test vectors
 

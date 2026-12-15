@@ -631,6 +631,7 @@ LOCAL_FUNCTION libp2p_verify_static
     beqz    a0, 8f
     addi    a0, sp, (FL + VS_SIG + 32)
     call    libp2p_low_s
+    bnez    a0, 8f
     addi    a0, sp, (FL + VS_MSG)
     addi    a1, sp, (FL + VS_HASH)
     CALL_GLOBAL crypto_sha256
@@ -646,56 +647,70 @@ LOCAL_FUNCTION libp2p_verify_static
 9:  LEAVE   160, 224
 END_FUNCTION libp2p_verify_static
 
-/*
- * libp2p_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,
- * replaces it with n - s. A leaf. a2 to a5 s as big-endian limbs, most
- * significant first.
- */
+/* libp2p_low_s(s) -> status. Reject invalid scalars before storing. */
 LOCAL_FUNCTION libp2p_low_s
     UNWIND_END_PROLOGUE
-    BE64    a2, a0, 0, t0
-    BE64    a3, a0, 8, t0
-    BE64    a4, a0, 16, t0
-    BE64    a5, a0, 24, t0
-    lla     a6, 410f                        # n / 2
-    ld      a7, 0(a6)                       # s > n / 2, most significant limb first
-    bltu    a7, a2, 1f
-    bltu    a2, a7, 9f
-    ld      a7, 8(a6)
-    bltu    a7, a3, 1f
-    bltu    a3, a7, 9f
-    ld      a7, 16(a6)
-    bltu    a7, a4, 1f
-    bltu    a4, a7, 9f
-    ld      a7, 24(a6)
-    bgeu    a7, a5, 9f
-1:  ld      t1, 56(a6)                      # n - s, least significant limb first
-    sltu    t5, t1, a5
-    sub     t1, t1, a5
-    ld      t2, 48(a6)
-    sltu    t6, t2, a4
-    sub     t2, t2, a4
-    sltu    a7, t2, t5
-    sub     t2, t2, t5
-    or      t6, t6, a7
-    ld      t3, 40(a6)
-    sltu    t5, t3, a3
-    sub     t3, t3, a3
-    sltu    a7, t3, t6
-    sub     t3, t3, t6
-    or      t5, t5, a7
-    ld      t4, 32(a6)
-    sub     t4, t4, a2
-    sub     t4, t4, t5
-    STBE    t4, a0, 0, a7
-    STBE    t3, a0, 8, a7
-    STBE    t2, a0, 16, a7
-    STBE    t1, a0, 24, a7
-9:  ret
+    .option push
+    .option norvc
+    .option norelax
+    ld      a1, 0(a0)
+    ld      a2, 8(a0)
+    ld      a3, 16(a0)
+    ld      a4, 24(a0)
+    or      a1, a1, a2
+    or      a1, a1, a3
+    or      a1, a1, a4
+    beqz    a1, 8f
+    lla     a1, 420f                        # n / 2
+    li      a2, 0
+1:  li      t0, 32
+    bgeu    a2, t0, 9f                      # equal: not above
+    add     a6, a0, a2
+    lbu     a3, 0(a6)
+    add     a6, a1, a2
+    lbu     a4, 0(a6)
+    bltu    a4, a3, 2f                      # above
+    bltu    a3, a4, 9f                      # below
+    addi    a2, a2, 1
+    j       1b
+2:  lla     a1, 421f                        # reject s >= n before storing
+    li      a2, 0
+4:  bgeu    a2, t0, 8f
+    add     a6, a0, a2
+    lbu     a3, 0(a6)
+    add     a6, a1, a2
+    lbu     a4, 0(a6)
+    bltu    a4, a3, 8f
+    bltu    a3, a4, 5f
+    addi    a2, a2, 1
+    j       4b
+5:                                          # s = n - s, from the last byte
+    li      a2, 31
+    li      a5, 0                           # borrow
+3:  add     a6, a0, a2
+    lbu     a3, 0(a6)
+    add     a7, a1, a2
+    lbu     a4, 0(a7)
+    sub     a4, a4, a3
+    sub     a4, a4, a5
+    sltz    a5, a4
+    sb      a4, 0(a6)
+    addi    a2, a2, -1
+    bgez    a2, 3b
+9:  li      a0, LIBP2P_OK
+    ret
+8:  li      a0, LIBP2P_INVALID_SCALAR
+    ret
+    .option pop
 END_FUNCTION libp2p_low_s
 
-    .p2align 3
-/* n / 2, then n, of secp256k1: big-endian limbs, most significant first. */
-410:
-    .quad   0x7FFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x5D576E7357A4501D, 0xDFE92F46681B20A0
-    .quad   0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFE, 0xBAAEDCE6AF48A03B, 0xBFD25E8CD0364141
+/* Half order and order, network byte order. */
+420:
+    .byte   0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
+    .byte   0x5D, 0x57, 0x6E, 0x73, 0x57, 0xA4, 0x50, 0x1D, 0xDF, 0xE9, 0x2F, 0x46, 0x68, 0x1B, 0x20, 0xA0
+421:
+    .byte   0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE
+    .byte   0xBA, 0xAE, 0xDC, 0xE6, 0xAF, 0x48, 0xA0, 0x3B, 0xBF, 0xD2, 0x5E, 0x8C, 0xD0, 0x36, 0x41, 0x41
+
+/* Preserve previously checked calls across the wire section. */
+.space 512

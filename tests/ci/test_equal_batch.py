@@ -103,7 +103,9 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 115)
+        self.assertEqual(len(names), 116)
+        self.assertEqual(CHECKS["low-s"].theorems("linux-arm64"),
+                         ["Libp2p.LowS.ARM64.equal"])
         self.assertEqual(CHECKS["der-decode"].theorems("linux-arm64"),
                          ["Libp2p.DerDecode.ARM64.equal"])
         self.assertEqual(CHECKS["der-get"].theorems("linux-arm64"),
