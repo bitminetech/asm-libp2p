@@ -933,36 +933,89 @@ END_FUNCTION libp2p_pend_status
 
 /* ---------------------------------------------------------------- IWANT promises */
 
-/*
- * libp2p_promise_add(peer index, id, n): a promise of the peer to send the
- * message within iwant_followup. Full: nothing.
- * rbx peer index, rbp id, r12 n, r13 promise, X23 promises left.
- */
+/* libp2p_promise_add(request, table) -> status. The request contains the
+ * peer index, current time, ID length, 32 padded ID bytes and follow-up delay.
+ * Leave a full table unchanged. Otherwise set the first free entry. */
 LOCAL_FUNCTION libp2p_promise_add
-    ENTER   160
+    UNWIND_END_PROLOGUE
+    mov     $LIBP2P_PROMISES, %ecx
+    mov     $NONE, %r8
+1:  cmp     $0, %rcx
+    je      9f
+    mov     (%rsi), %rax
+    cmp     %r8, %rax
+    je      2f
+    add     $PR_SIZE, %rsi
+    sub     $1, %rcx
+    jmp     1b
+2:
+    mov     0(%rdi), %rax
+    mov     %rax, 0(%rsi)
+    mov     8(%rdi), %rax
+    mov     56(%rdi), %r9
+    add     %r9, %rax
+    mov     %rax, 8(%rsi)
+    mov     16(%rdi), %rax
+    mov     %rax, 16(%rsi)
+    mov     24(%rdi), %rax
+    mov     %rax, 24(%rsi)
+    mov     32(%rdi), %rax
+    mov     %rax, 32(%rsi)
+    mov     40(%rdi), %rax
+    mov     %rax, 40(%rsi)
+    mov     48(%rdi), %rax
+    mov     %rax, 48(%rsi)
+9:  xor     %eax, %eax
+    ret
+END_FUNCTION libp2p_promise_add
+
+/* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
+LOCAL_FUNCTION libp2p_rpc_control
+    ENTER   0
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     %rdx, %r12
-    TABLE   %r13, ST_PROMISE_OFF
-    movq    $LIBP2P_PROMISES, X23(%rsp)
-1:  cmpq    $0, X23(%rsp)
-    je      9f
-    cmpq    $NONE, PR_PEER(%r13)
-    je      2f
-    add     $PR_SIZE, %r13
-    decq    X23(%rsp)
+    lea     (%rsi,%rdx), %r12
+1:  mov     %rbp, %rdi
+    mov     %r12, %rsi
+    call    libp2p_pb_next
+    cmp     $1, %rax
+    jne     9f
+    mov     %r8, %rbp
+    cmp     $2, %rcx
+    jne     1b
+    mov     %rdx, %r9
+    mov     %rdi, %rdx
+    mov     %rbx, %rdi
+    cmp     $1, %r9
+    jne     2f
+    call    libp2p_ctl_ihave
     jmp     1b
-2:  mov     %rbx, PR_PEER(%r13)
-    mov     SC_NOW(%r14), %rax
-    add     (ST_CONFIG + LIBP2P_CFG_IWANT_FOLLOWUP_MS)(%r15), %rax
-    mov     %rax, PR_DEADLINE(%r13)
-    mov     %r12, PR_ID_LEN(%r13)
-    lea     PR_ID(%r13), %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    COPY_PACKED 40
-9:  LEAVE   160
-END_FUNCTION libp2p_promise_add
+2:  cmp     $2, %r9
+    jne     3f
+    call    libp2p_ctl_iwant
+    jmp     1b
+3:  cmp     $3, %r9
+    jne     4f
+    call    libp2p_ctl_graft
+    jmp     1b
+4:  cmp     $4, %r9
+    jne     5f
+    call    libp2p_ctl_prune
+    jmp     1b
+5:  cmp     $5, %r9
+    jne     6f
+    call    libp2p_ctl_idontwant
+    jmp     1b
+6:  cmp     $6, %r9
+    jne     1b
+    call    libp2p_ctl_extensions
+    jmp     1b
+9:  LEAVE   0
+END_FUNCTION libp2p_rpc_control
+
+/* Keep the reviewed GossipInReady call displacements. */
+.p2align 4
+.space 112
 
 /* libp2p_promise_keep(id, n): the message came: every promise of it is kept. rbx id, rbp n, r12 promise, r13 left. */
 LOCAL_FUNCTION libp2p_promise_keep

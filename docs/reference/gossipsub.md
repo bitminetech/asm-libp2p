@@ -1345,41 +1345,70 @@ libp2p_pend_status(actions, request) -> status
 
 ## Function `libp2p_promise_add`
 
-Records that a peer promised a message.
+Records the selected IWANT promise in the first free slot.
 
 ### Signature
 
 ```
-libp2p_promise_add(peer, id, n)
+libp2p_promise_add(request, table) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `id` | input | n bytes |
-| `n` | input | u64 |
+| `request` | input | Fixed 64-byte request, aligned to eight bytes |
+| `table` | state | 1,024 consecutive 56-byte promise slots, aligned to eight bytes |
+
+The request holds little-endian u64 words for the peer index at offset 0, current time at 8 and ID length at 16. Offsets 24 through 55 hold the ID and its unused room. The final u64 at offset 56 is `iwant_followup_ms`. The IHAVE caller sets unused ID bytes to zero.
+
+### Returns
+
+- Returns 0 whether or not a slot is available.
+
+### Caller must
+
+- Supply a readable, stable request with a peer slot index distinct from the all-ones free marker and a message ID of 1 to 32 bytes.
+- Own the writable table exclusively. Keep its entire extent separate from the request, code and return storage.
+- Treat buffer locations and slot vacancy as public. The caller protects message IDs, peer information, deadlines and unused room, controls invocation timing and decides when to expose the updated state.
 
 ### Function does
 
-- Takes a free promise with the deadline now + `iwant_followup_ms`.
-- Does nothing when all `LIBP2P_PROMISES` are in use.
+- Checks the peer word of each slot in order until reaching the first free slot or the end.
+- Writes the peer, deadline, ID length and full 32-byte ID field to a free slot. The deadline is current time plus the follow-up delay modulo 2^64.
+- Leaves a full table unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Overwrites an occupied record, changes the request, retains a buffer or calls the OS.
+
+### Effects
+
+- Updates at most one promise. The caller publishes any update after return.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses only the eight-byte return address on x86-64 and no stack space on ARM64 or RISC-V.
+- Bounded by 8,217 instructions on x86-64 and ARM64 and 6,167 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_promise_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `id`, `n`.
+- Local L0 symbol `libp2p_promise_add` uses the Section 6 core ABI. Pass the request first and the table second.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PromiseAdd.lean) uses the pinned [promise requirements](https://github.com/bitminetech/asm-libp2p/blob/13699494f73d68e8582b6ecbe35e66a43100e517/docs/reference/gossipsub.md#function-libp2p_promise_add), [layout](https://github.com/bitminetech/asm-libp2p/blob/13699494f73d68e8582b6ecbe35e66a43100e517/include/state.inc) and [capacity](https://github.com/bitminetech/asm-libp2p/blob/13699494f73d68e8582b6ecbe35e66a43100e517/include/libp2p.inc) for [GossipSub](https://github.com/libp2p/specs/tree/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub).
+
+### Proofs
+
+- `equal` covers the selected slot, contents of every write, unchanged full table, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/promise-add.md).
+- [Reference vectors](../../verification/promise-add/ReferenceVectors.lean) and [direct vectors](../../verification/promise-add/vectors.c) exercise all 1,024 insertion positions and a full table with four variants each. These include multiple vacancies, deadline wraparound and both ID length limits.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PromiseAdd.ARM64.equal`](../../lean/Proofs/PromiseAddARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PromiseAddARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PromiseAdd.X86_64.equal`](../../lean/Proofs/PromiseAddX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PromiseAddX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PromiseAdd.RISCV64.equal`](../../lean/Proofs/PromiseAddRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PromiseAddRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_promise_keep`
 
@@ -2794,7 +2823,7 @@ libp2p_ctl_ihave(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 

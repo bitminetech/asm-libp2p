@@ -646,49 +646,9 @@ LOCAL_FUNCTION libp2p_rpc_msg
 9:  LEAVE   256
 END_FUNCTION libp2p_rpc_msg
 
-/* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
-LOCAL_FUNCTION libp2p_rpc_control
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    lea     (%rsi,%rdx), %r12
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    call    libp2p_pb_next
-    cmp     $1, %rax
-    jne     9f
-    mov     %r8, %rbp
-    cmp     $2, %rcx
-    jne     1b
-    mov     %rdx, %r9
-    mov     %rdi, %rdx
-    mov     %rbx, %rdi
-    cmp     $1, %r9
-    jne     2f
-    call    libp2p_ctl_ihave
-    jmp     1b
-2:  cmp     $2, %r9
-    jne     3f
-    call    libp2p_ctl_iwant
-    jmp     1b
-3:  cmp     $3, %r9
-    jne     4f
-    call    libp2p_ctl_graft
-    jmp     1b
-4:  cmp     $4, %r9
-    jne     5f
-    call    libp2p_ctl_prune
-    jmp     1b
-5:  cmp     $5, %r9
-    jne     6f
-    call    libp2p_ctl_idontwant
-    jmp     1b
-6:  cmp     $6, %r9
-    jne     1b
-    call    libp2p_ctl_extensions
-    jmp     1b
-9:  LEAVE   0
-END_FUNCTION libp2p_rpc_control
+/* Keep the reviewed code after the larger IHAVE request setup in place. */
+.p2align 4
+.space 64
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
@@ -1084,7 +1044,7 @@ END_FUNCTION libp2p_ctl_prune
  * X26 topic; 32(%rsp) and 40(%rsp) an ID and its length.
  */
 LOCAL_FUNCTION libp2p_ctl_ihave
-    ENTER   48
+    ENTER   64
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -1173,9 +1133,29 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     add     X23(%rsp), %rax
     mov     (%rax), %rsi
     mov     8(%rax), %rdx
-    mov     %rbx, %rdi
+    /* Copy only the validated ID from the borrowed protobuf slice. */
+    mov     %rbx, 32(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    xor     %eax, %eax
+    mov     %rax, 56(%rsp)
+    mov     %rax, 64(%rsp)
+    mov     %rax, 72(%rsp)
+    mov     %rax, 80(%rsp)
+    CFG     %rax, LIBP2P_CFG_IWANT_FOLLOWUP_MS
+    mov     %rax, 88(%rsp)
+    lea     56(%rsp), %rdi
+4:  mov     (%rsi), %al
+    mov     %al, (%rdi)
+    inc     %rsi
+    inc     %rdi
+    dec     %rdx
+    jne     4b
+    lea     32(%rsp), %rdi
+    TABLE   %rsi, ST_PROMISE_OFF
     call    libp2p_promise_add
-9:  LEAVE   48
+9:  LEAVE   64
 END_FUNCTION libp2p_ctl_ihave
 
 /*

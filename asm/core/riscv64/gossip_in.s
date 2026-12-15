@@ -612,50 +612,9 @@ LOCAL_FUNCTION libp2p_rpc_msg
 9:  LEAVE   256
 END_FUNCTION libp2p_rpc_msg
 
-/* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
-LOCAL_FUNCTION libp2p_rpc_control
-    ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    add     s3, a1, a2
-1:  mv      a0, s2
-    mv      a1, s3
-    call    libp2p_pb_next
-    li      t0, 1
-    bne     a0, t0, 9f
-    mv      s2, a5
-    li      t0, 2
-    bne     a2, t0, 1b
-    mv      a0, s1
-    mv      t1, a1
-    mv      a1, a3
-    mv      a2, a4
-    li      t0, 1
-    bne     t1, t0, 2f
-    call    libp2p_ctl_ihave
-    j       1b
-2:  li      t0, 2
-    bne     t1, t0, 3f
-    call    libp2p_ctl_iwant
-    j       1b
-3:  li      t0, 3
-    bne     t1, t0, 4f
-    call    libp2p_ctl_graft
-    j       1b
-4:  li      t0, 4
-    bne     t1, t0, 5f
-    call    libp2p_ctl_prune
-    j       1b
-5:  li      t0, 5
-    bne     t1, t0, 6f
-    call    libp2p_ctl_idontwant
-    j       1b
-6:  li      t0, 6
-    bne     t1, t0, 1b
-    call    libp2p_ctl_extensions
-    j       1b
-9:  LEAVE   0
-END_FUNCTION libp2p_rpc_control
+/* Keep the reviewed code after the larger IHAVE request setup in place. */
+.p2align 4
+.space 128
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
@@ -1028,7 +987,7 @@ END_FUNCTION libp2p_ctl_prune
  * s8 topic. Locals: an ID (address, length) at sp + FL.
  */
 LOCAL_FUNCTION libp2p_ctl_ihave
-    ENTER   48
+    ENTER   64
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -1106,9 +1065,28 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     add     t0, s5, t0
     ld      a1, 0(t0)
     ld      a2, 8(t0)
-    mv      a0, s1
+    /* Copy only the validated ID from the borrowed protobuf slice. */
+    sd      s1, FL(sp)
+    ld      t0, SC_NOW(s10)
+    sd      t0, (FL + 8)(sp)
+    sd      a2, (FL + 16)(sp)
+    sd      zero, (FL + 24)(sp)
+    sd      zero, (FL + 32)(sp)
+    sd      zero, (FL + 40)(sp)
+    sd      zero, (FL + 48)(sp)
+    CFG     t0, LIBP2P_CFG_IWANT_FOLLOWUP_MS
+    sd      t0, (FL + 56)(sp)
+    addi    a0, sp, (FL + 24)
+4:  lbu     t0, 0(a1)
+    sb      t0, 0(a0)
+    addi    a1, a1, 1
+    addi    a0, a0, 1
+    addi    a2, a2, -1
+    bnez    a2, 4b
+    addi    a0, sp, FL
+    TABLE   a1, ST_PROMISE_OFF
     call    libp2p_promise_add
-9:  LEAVE   48
+9:  LEAVE   64
 END_FUNCTION libp2p_ctl_ihave
 
 /*
