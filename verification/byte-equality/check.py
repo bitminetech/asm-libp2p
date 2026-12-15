@@ -203,6 +203,7 @@ def validate(args):
         ("PromiseAdd", "13699494f73d68e8582b6ecbe35e66a43100e517", "113f32a7ee7d46439754e4a62ade640192409143"),
         ("PromiseKeep", "62bf576a3181a96d2c259177940efd66807d4f63", "627683becc062880322ff4a331c69ee3ca65f884"),
         ("AllocSlot", "d18cba2ca46c61a7bc710d7fc1cf146d27163d76", "9c30c4ac5c91965eec32351c9953c93cd80d605d"),
+        ("TopicFind", "98d328d27582e5f912cabe826e09160728c254dc", "89d3158eb15b95302687d8ffa8ff28d7b1b5f962"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
