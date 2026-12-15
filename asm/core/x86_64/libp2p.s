@@ -762,3 +762,9 @@ EMIT_RPC_SUB
 .purgem EMIT_RPC_SUB
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
+
+/* Preserve the direct call encodings in the verified cache and scoring helpers. */
+EMIT_CTL_IWANT
+.purgem EMIT_CTL_IWANT
+EMIT_ON_MESSAGE_ID
+.purgem EMIT_ON_MESSAGE_ID

@@ -984,6 +984,46 @@ LOCAL_FUNCTION libp2p_ctl_prune
 9:  LEAVE   336
 END_FUNCTION libp2p_ctl_prune
 
+/* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
+.macro FIND_SEEN off
+    cmp     x1, #LIBP2P_MAX_MSG_ID
+    b.hi    73f
+    str     x1, [sp, #(\off + 40)]
+    add     x2, sp, #(\off + 48)
+    mov     x9, #0
+71: cmp     x9, x1
+    b.hs    72f
+    ldrb    w10, [x0, x9]
+    strb    w10, [x2, x9]
+    add     x9, x9, #1
+    b       71b
+72: mov     x0, x27
+    add     x1, sp, #\off
+    add     x2, sp, #(\off + 8)
+    add     x3, sp, #(\off + 16)
+    add     x4, sp, #(\off + 24)
+    bl      libp2p_seen_args
+    add     x0, sp, #(\off + 48)
+    add     x1, sp, #(\off + 40)
+    add     x2, sp, #(\off + 32)
+    bl      libp2p_hash
+    ldr     x9, [sp, #(\off + 32)]
+    ldr     x10, [sp, #(\off + 8)]
+    udiv    x11, x9, x10
+    msub    x9, x11, x10, x9
+    str     x9, [sp, #(\off + 32)]
+    mov     x0, x27
+    add     x1, sp, #\off
+    add     x2, sp, #(\off + 80)
+    bl      libp2p_seen_find
+    ldr     x0, [sp, #(\off + 80)]
+    cbz     x0, 74f
+    add     x0, x27, x0
+    b       74f
+73: mov     x0, #0
+74:
+.endm
+
 /*
  * libp2p_ctl_ihave(peer index, p, n): an IHAVE. Heard only from a peer at or
  * above gossip_threshold, at most max_ihave_messages times and
@@ -1048,7 +1088,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     stp     x3, x4, [sp, #96]
     mov     x0, x3
     mov     x1, x4
-    bl      libp2p_seen_find
+    FIND_SEEN 160
     ldp     x3, x4, [sp, #96]
     cbnz    x0, 1b
     add     x9, x23, x24, lsl #4
@@ -1095,6 +1135,7 @@ END_FUNCTION libp2p_ctl_ihave
  * retransmission times, unless the peer sent IDONTWANT for it.
  * x19 peer index, x20 p, x21 end, x22 peer.
  */
+.macro EMIT_CTL_IWANT
 LOCAL_FUNCTION libp2p_ctl_iwant
     ENTER   32
     mov     x19, x0
@@ -1146,6 +1187,9 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     b       1b
 9:  LEAVE   32
 END_FUNCTION libp2p_ctl_iwant
+.endm
+.p2align 4
+.space 176
 
 /*
  * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to
@@ -1580,7 +1624,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     x23, #0
     add     x0, x19, #LIBP2P_EV_PUB_ID
     ldr     x1, [x19, #LIBP2P_EV_PUB_ID_LEN]
-    bl      libp2p_seen_find
+    FIND_SEEN 112
     cbnz    x0, 8f
     add     x0, x19, #LIBP2P_EV_PUB_TOPIC
     ldr     x1, [x19, #LIBP2P_EV_PUB_TOPIC_LEN]
@@ -1731,6 +1775,7 @@ END_FUNCTION libp2p_fanout_list
  * VALIDATION.
  * x19 event, x20 pending, x21 seen.
  */
+.macro EMIT_ON_MESSAGE_ID
 LOCAL_FUNCTION libp2p_on_message_id
     ENTER   160
     mov     x19, x0
@@ -1752,7 +1797,7 @@ LOCAL_FUNCTION libp2p_on_message_id
     bl      libp2p_promise_keep
     add     x0, x20, #PD_ID
     ldr     x1, [x20, #PD_ID_LEN]
-    bl      libp2p_seen_find
+    FIND_SEEN 112
     cbz     x0, 1f
     mov     x21, x0                         /* a duplicate */
     ldr     x0, [x20, #PD_PEER]
@@ -1793,6 +1838,9 @@ LOCAL_FUNCTION libp2p_on_message_id
     bl      libp2p_pend_status
 9:  LEAVE   160
 END_FUNCTION libp2p_on_message_id
+.endm
+.p2align 4
+.space 432
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:

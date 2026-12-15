@@ -82,10 +82,29 @@ def lookup_calls(runner, target, isa, nm, listing, positions, symbol):
     return result
 
 
+WRAPPERS = {
+    "arm64": (12, 144, "a9be7bfd 910003fd a9010be1",
+        "97ffffd9 a9410be1 f9400049 f940082a f9400c2b b100053f 9b0b2929 9a8903e9 f9000049 a8c27bfd d65f03c0"),
+    "x86_64": (13, 112, "4883ec18 48893424 4889542408",
+        "e87effffff 488b3424 488b542408 488b0a 4c8b4618 4c0fafc1 4c034610 4883f9ff 4c0f44c0 4c8902 4883c418 c3"),
+    "riscv64": (8, 112, "1101 e006 e42e e832",
+        "f89ff0ef 65a2 6642 00063283 0185b303 02530333 0105b383 931e 0285 005032b3 02530333 00663023 6082 6105 8082"),
+}
+
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     positions = {address: i for i, (address, _, _) in enumerate(listing)}
     expected = {}
-    for caller in ("libp2p_seen_find", "libp2p_mc_find"):
+    caller = "libp2p_seen_find"
+    start = linked_address(runner, target, 1, nm, caller)
+    offset, distance, before, after = WRAPPERS[isa]
+    seq = (before + " " + after).split()
+    at = positions[start]
+    if (start - leaf != distance or [row[1] for row in listing[at:at + len(seq)]] != seq):
+        raise ValueError(f"{runner}: changed seen lookup caller")
+    expected[start + offset] = dict(caller=caller, offset=offset, frame=32,
+                                    setup=before.split(), result=after.split()[1:], target=ENTRY)
+    for caller in ("libp2p_mc_find",):
         site = lookup_calls(runner, target, isa, nm, listing, positions, caller)[2]
         expected[linked_address(runner, target, 1, nm, caller) + site["offset"]] = site
 

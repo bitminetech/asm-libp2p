@@ -80,18 +80,20 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         address = linked_address(runner, target, 4, nm, following)
         expected[base + offset] = (caller, offset, (layout["loads"] + " " + extra).split(), following, address)
     setup = layout["setup"].split()
-    lookup = runpy.run_path(str(ROOT / "verification/idx-find/check-linked.py"))["lookup_calls"]
-    metadata, _, _ = lookup(runner, target, isa, nm, listing, positions, "libp2p_seen_find")
-    found = linked_address(runner, target, 1, nm, metadata["caller"]) + metadata["offset"]
+    verifier = runpy.run_path(str(ROOT / "verification/seen-find/check-linked.py"))
+    found = {}
+    for symbol in verifier["PATHS"][isa]:
+        metadata, _, _ = verifier["lookup_calls"](runner, target, isa, nm, listing, positions, symbol)
+        found[linked_address(runner, target, 1, nm, symbol) + metadata["offset"]] = metadata
     calls = []
     for i, (address, _, operation) in enumerate(listing):
         if call_target(operation) != leaf:
             continue
-        if address == found:
+        if address in found:
+            metadata = found.pop(address)
             if metadata["target"] != LEAF or call_target(operation) != leaf:
                 raise ValueError(f"{runner}: invalid lookup metadata edge")
-            calls.append(dict(metadata, consumer="libp2p_idx_find"))
-            found = None
+            calls.append(dict(metadata, consumer="libp2p_seen_find"))
             continue
         site = expected.pop(address, None)
         if site is None:
@@ -105,7 +107,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
             raise ValueError(f"{runner}: {caller} does not forward the metadata to {consumer}")
         calls.append({"caller": caller, "offset": offset, "frame": frame, "slots": slots,
                       "setup": before, "result": after, "consumer": consumer})
-    if expected or found is not None:
+    if expected or found:
         raise ValueError(f"{runner}: missing metadata call edges {sorted(expected)}")
     return calls
 
