@@ -405,35 +405,63 @@ Finds the topic slot of a name, or takes a new one.
 ### Signature
 
 ```
-libp2p_topic_get(name, n) -> topic
+libp2p_topic_get(state, key, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `name` | input | n bytes, 1 to `LIBP2P_MAX_TOPIC` |
-| `n` | input | u64 |
+| `state` | state | Node buffer with an initialized [topic table](#type-topic) |
+| `key` | input | 440 bytes holding the length, cached hash, name and zero fill |
+| `index` | output | One little-endian u64 slot index or `NONE` |
+
+### Returns
+
+- Zero in every case. A full table without a match produces `NONE` in the output word.
+
+### Caller must
+
+- Supply three separate buffers with independently established extents, eight-byte alignment and exclusive access to the state and output until return.
+- Supply the table offset at state byte 1344 and count at byte 1352. The offset is eight-byte aligned and at least 2008. The table contains at most 4096 complete 456-byte slots within the state. Each used flag is zero or one. Each stored length is at most 256.
+- Write the name length and its [hash](node.md#function-libp2p_hash) as little-endian u64 words at key offsets 0 and 8. Copy zero through 256 public name bytes at offset 16 and zero the remaining bytes up to offset 440.
+- Treat the name, table contents, bounds, buffer locations, invocation time and result as public. Protect the loaded code, return path and borrowed inputs for the whole call.
 
 ### Function does
 
-- Gives the slot of the name, or takes the first free slot, zeroed, with the name and its hash.
-- Gives 0 when the table is full.
+- Return the first occupied slot matching length, tag and all name bytes. Leave the state unchanged on a hit.
+- On a miss, take the first unused slot. Set its used word to one, clear the next word and install the key at offset 16. Write the selected slot index.
+- Leave the state unchanged and write `NONE` if no slot is available. Overwrite the result independently of its initial contents.
 
 ### Function never
 
-- Makes an OS call.
+- Modify any other record, perform an OS operation, call another function or retain a buffer.
+
+### Effects
+
+- The state and index writes are the only effects. Enclosing operations own their commit and rollback obligations.
 
 ### Limits
 
-- Own stack use is 544 bytes on x86-64 including the return address, 640 bytes on ARM64 and 560 bytes on RISC-V.
+- Own stack use is the eight-byte return address on x86-64 and zero bytes on ARM64 and RISC-V.
+- For name length *n* and slot count *k*, at most `(10*(n+8)+21)*k+370` modeled instructions suffice on every ISA. No extra capacity or scratch argument is needed.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_topic_get`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `name`, `n`.
+- Local L0 symbol `libp2p_topic_get` uses the core ABI in section 6. The arguments are pointers to `state`, `key` and `index`, in that order. The callers convert the result to a native slot address or null.
+
+### Reference
+
+- [Reference and trust boundary](../models/topic-get.md) and [Lean definition](../../lean/Reference/TopicGet.lean).
+- The [Lean vectors](../../verification/topic-get/ReferenceVectors.lean) and [direct cases](../../verification/topic-get/vectors.c) cover every supported length, collisions, duplicate matches, earlier holes, exhaustion and allocation.
+
+### Proofs
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.TopicGet.ARM64.equal`](../../lean/Proofs/TopicGetARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/TopicGetARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.TopicGet.X86_64.equal`](../../lean/Proofs/TopicGetX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/TopicGetX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.TopicGet.RISCV64.equal`](../../lean/Proofs/TopicGetRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/TopicGetRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_topic_tidy`
 
@@ -2638,7 +2666,7 @@ libp2p_rpc_sub(peer, p, n)
 
 ### Limits
 
-- Own stack use is 432 bytes on x86-64 including the return address, 432 bytes on ARM64 and 448 bytes on RISC-V.
+- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
 
 ### ABI
 
@@ -3334,7 +3362,7 @@ libp2p_subscribe(name, n, flags)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
 
 ### ABI
 
@@ -3492,7 +3520,7 @@ libp2p_on_publish(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
 
 ### ABI
 
@@ -4216,7 +4244,7 @@ libp2p_on_partial_peers(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
 
 ### ABI
 

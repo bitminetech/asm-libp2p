@@ -454,7 +454,7 @@ END_FUNCTION libp2p_peer_topic
  */
 .macro EMIT_RPC_SUB
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   336
+    ENTER   544
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -506,7 +506,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     jz      5f
     mov     %rax, %rdi                      /* subscribe */
     mov     %rcx, %rsi
-    call    libp2p_topic_get
+    GET_TOPIC 80
     test    %rax, %rax
     jz      9f
     mov     %rax, X25(%rsp)
@@ -569,7 +569,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     NOTIFY_PEER_TOPIC
     mov     X25(%rsp), %rdi
     call    libp2p_topic_tidy
-9:  LEAVE   336
+9:  LEAVE   544
 END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
@@ -1543,10 +1543,11 @@ END_FUNCTION libp2p_on_partial_subscribe
  * rbx topic, rbp topic index, r12 mesh count, r13 list, X23 count, X24 i,
  * X25 flags.
  */
+.macro EMIT_SUBSCRIBE
 LOCAL_FUNCTION libp2p_subscribe
-    ENTER   48
+    ENTER   544
     mov     %rdx, X25(%rsp)
-    call    libp2p_topic_get
+    GET_TOPIC 80
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbx
@@ -1557,7 +1558,7 @@ LOCAL_FUNCTION libp2p_subscribe
     test    $LIBP2P_PARTIAL_REQUESTS, %rcx
     jz      10f
     or      $LIBP2P_PARTIAL_SUPPORTS, %rcx
-10: shl     $2, %rcx
+10: shl     $(2), %rcx
     mov     %rax, %rdx
     and     $~(TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL), %rdx
     or      %rcx, %rdx
@@ -1567,7 +1568,7 @@ LOCAL_FUNCTION libp2p_subscribe
     cmp     %rax, %rdx
     je      9f
     mov     %rbx, %rdi                      /* new flags: the peers hear them */
-    mov     $1, %esi
+    mov     $(1), %esi
     call    libp2p_gs_announce
     jmp     9f
 11: test    $TF_SUBSCRIBED, %rax
@@ -1585,7 +1586,7 @@ LOCAL_FUNCTION libp2p_subscribe
     call    libp2p_candidates
     mov     %rax, X23(%rsp)
     SCR     %r13, SC_LIST
-    movq    $0, X24(%rsp)
+    movq    $(0), X24(%rsp)
 1:  mov     X24(%rsp), %rax
     cmp     X23(%rsp), %rax
     jae     3f
@@ -1621,7 +1622,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     %r13, %rdi
     mov     %rax, %rsi
     call    libp2p_shuffle
-    movq    $0, X24(%rsp)
+    movq    $(0), X24(%rsp)
 4:  mov     X24(%rsp), %rax
     cmp     X23(%rsp), %rax
     jae     5f
@@ -1634,10 +1635,13 @@ LOCAL_FUNCTION libp2p_subscribe
     incq    X24(%rsp)
     jmp     4b
 5:  mov     %rbx, %rdi
-    mov     $1, %esi
+    mov     $(1), %esi
     call    libp2p_gs_announce
-9:  LEAVE   48
+9:  LEAVE   544
 END_FUNCTION libp2p_subscribe
+.endm
+.p2align 4
+.space 496
 
 /* Clear each selected fanout flag and decrement the topic's count. */
 LOCAL_FUNCTION libp2p_fanout_clear_topic
@@ -1757,10 +1761,11 @@ EMIT_FIELD_BYTES
  * rbx event, rbp topic, r12 topic index, r13 data block, X23 peers sent,
  * X24 list, X25 count, X26 i.
  */
+.macro EMIT_ON_PUBLISH
 LOCAL_FUNCTION libp2p_on_publish
-    ENTER   208
+    ENTER   544
     mov     %rdi, %rbx
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
     lea     LIBP2P_EV_PUB_ID(%rbx), %rdi
     mov     LIBP2P_EV_PUB_ID_LEN(%rbx), %rsi
     FIND_CACHE 48, libp2p_seen_args, libp2p_seen_find
@@ -1768,7 +1773,7 @@ LOCAL_FUNCTION libp2p_on_publish
     jnz     8f
     lea     LIBP2P_EV_PUB_TOPIC(%rbx), %rdi
     mov     LIBP2P_EV_PUB_TOPIC_LEN(%rbx), %rsi
-    call    libp2p_topic_get
+    GET_TOPIC 80
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
@@ -1781,7 +1786,7 @@ LOCAL_FUNCTION libp2p_on_publish
     jz      8f
     mov     %rax, %r13
     mov     LIBP2P_EV_PUB_TOPIC_LEN(%rbx), %rcx /* the data follows the topic, at a multiple of 8 */
-    add     $7, %rcx
+    add     $(7), %rcx
     and     $-8, %rcx
     lea     LIBP2P_EV_PUB_TOPIC(%rbx,%rcx), %rsi
     lea     (%r15,%r13), %rdi
@@ -1799,7 +1804,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %r8
     call    libp2p_mc_put
     call    libp2p_score_all
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_FLOOD_PUBLISH)(%r15)
+    cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_FLOOD_PUBLISH)(%r15)
     je      2f
     movsd   (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(%r15), %xmm0
     mov     %r12, %rdi
@@ -1809,7 +1814,7 @@ LOCAL_FUNCTION libp2p_on_publish
     jmp     6f
 2:  testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
     jz      3f
-    movabs  $0xFFF0000000000000, %rax       /* the mesh, at any score: -infinity */
+    movabs  $(0xFFF0000000000000), %rax       /* the mesh, at any score: -infinity */
     movq    %rax, %xmm0
     mov     %r12, %rdi
     mov     $PTF_MESH, %esi
@@ -1822,7 +1827,7 @@ LOCAL_FUNCTION libp2p_on_publish
 6:  mov     %rax, X25(%rsp)                 /* send to the list */
     SCR     %rax, SC_LIST
     mov     %rax, X24(%rsp)
-    movq    $0, X26(%rsp)
+    movq    $(0), X26(%rsp)
 7:  mov     X26(%rsp), %rax
     cmp     X25(%rsp), %rax
     jae     8f
@@ -1866,8 +1871,11 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     X24(%rsp), %rax
     mov     X23(%rsp), %rcx
     mov     %rcx, LIBP2P_ACT_PUB_PEERS(%rax)
-9:  LEAVE   208
+9:  LEAVE   544
 END_FUNCTION libp2p_on_publish
+.endm
+.p2align 4
+.space 1424
 
 /*
  * libp2p_fanout_list(topic, topic index) -> the count of the fanout peers of
@@ -2176,12 +2184,13 @@ END_FUNCTION libp2p_on_app_score
 .space 32
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
+.macro EMIT_ON_TOPIC_PARAMS
 LOCAL_FUNCTION libp2p_on_topic_params
-    ENTER   160
+    ENTER   544
     mov     %rdi, %rbx
     lea     LIBP2P_EV_TP_TOPIC(%rbx), %rdi
     mov     LIBP2P_EV_TP_TOPIC_LEN(%rbx), %rsi
-    call    libp2p_topic_get
+    GET_TOPIC 80
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbp
@@ -2190,8 +2199,11 @@ LOCAL_FUNCTION libp2p_on_topic_params
     mov     $LIBP2P_TP_SIZE, %edx
     COPY_PACKED 40
     orq     $TF_PARAMS, T_FLAGS(%rbp)
-9:  LEAVE   160
+9:  LEAVE   544
 END_FUNCTION libp2p_on_topic_params
+.endm
+.p2align 4
+.space 352
 
 /* ---------------------------------------------------------------- Partial messages */
 
@@ -2308,14 +2320,15 @@ END_FUNCTION libp2p_sends_partial
  * X25 count, then the action, X26 the result of libp2p_wants_partial, then
  * the entry.
  */
+.macro EMIT_ON_PARTIAL_PEERS
 LOCAL_FUNCTION libp2p_on_partial_peers
-    ENTER   240
+    ENTER   544
     mov     %rdi, %rbx
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
     call    libp2p_score_all
     lea     LIBP2P_EV_PP_TOPIC(%rbx), %rdi
     mov     LIBP2P_EV_PP_TOPIC_LEN(%rbx), %rsi
-    call    libp2p_topic_get
+    GET_TOPIC 80
     test    %rax, %rax
     jz      5f
     mov     %rax, %rbp
@@ -2324,7 +2337,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mov     %rax, %r12
     testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
     jz      1f
-    movabs  $0xFFF0000000000000, %rax       /* the mesh, at any score: -infinity */
+    movabs  $(0xFFF0000000000000), %rax       /* the mesh, at any score: -infinity */
     movq    %rax, %xmm0
     mov     %r12, %rdi
     mov     $PTF_MESH, %esi
@@ -2336,7 +2349,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     call    libp2p_fanout_list
 2:  mov     %rax, X25(%rsp)
     SCR     %r13, SC_LIST
-    movq    $0, X24(%rsp)
+    movq    $(0), X24(%rsp)
 3:  mov     X24(%rsp), %rax                 /* keep the peers that take part */
     cmp     X25(%rsp), %rax
     jae     5f
@@ -2370,7 +2383,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     and     $~7, %rax
     mov     %rax, X24(%rsp)                 /* the list, in the action */
     mov     X23(%rsp), %rsi
-    shl     $4, %rsi
+    shl     $(4), %rsi
     add     %rax, %rsi
     mov     $LIBP2P_ACTION_PARTIAL_PEERS, %edi
     APPEND_ACTION 32
@@ -2387,7 +2400,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mov     X25(%rsp), %rax
     add     X24(%rsp), %rax
     mov     %rax, X26(%rsp)
-    movq    $0, X24(%rsp)
+    movq    $(0), X24(%rsp)
 6:  mov     X24(%rsp), %rax
     cmp     X23(%rsp), %rax
     jae     9f
@@ -2402,11 +2415,14 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     PARTIAL_FLAGS 208
     mov     X26(%rsp), %rcx
     mov     %rax, 8(%rcx)
-    addq    $16, X26(%rsp)
+    addq    $(16), X26(%rsp)
     incq    X24(%rsp)
     jmp     6b
-9:  LEAVE   240
+9:  LEAVE   544
 END_FUNCTION libp2p_on_partial_peers
+.endm
+.p2align 4
+.space 1152
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension

@@ -1,0 +1,122 @@
+import Models.TopicGetScanX86_64
+import Models.VarintPutX86_64
+
+namespace Libp2p.TopicGet.Scan.X86_64
+open X86
+open Libp2p.TopicFind
+open Libp2p.VarintPut.X86_64 (Observation Region Within)
+
+structure Rights where
+  read : Val → Nat → Prop
+  write : Val → Nat → Prop
+  execute : Val → Nat → Prop
+
+def permits (rights : Rights) (s : Cpu) (site : Nat) : Prop :=
+  match site with
+  | 0 => rights.read (s.regs.rdi + 1344) 8
+  | 2 => rights.read (s.regs.rdi + 1352) 8
+  | 3 => rights.read s.regs.rsi 8
+  | 8 => rights.read (s.regs.r8 + 16) 8
+  | 10 => rights.read s.regs.r8 8
+  | 16 => rights.read (s.regs.rsi + s.regs.rcx + 8) 1
+  | 17 => rights.read (s.regs.r8 + s.regs.rcx + 24) 1
+  | 28 => rights.read s.regs.rsp 8
+  | 26 => rights.write s.regs.rdx 8
+  | _ => True
+
+structure Branches (base : Val) : Prop where
+  absent : canonical (base + 88#64) = true
+  next : canonical (base + 76#64) = true
+  loop : canonical (base + 26#64) = true
+  byte : canonical (base + 50#64) = true
+  finish : canonical (base + 95#64) = true
+
+def CodeRights (rights : Rights) (base : Val) : Prop :=
+  ∀ i : Fin 26, ∀ j : Fin instructions[i.val]!.len,
+    rights.execute (base + BitVec.ofNat 64 offsets[i.val]! + BitVec.ofNat 64 j.val) 1
+
+structure Boundary (rights : Rights) (base : Val) (s : Cpu)
+    (q : Request) : Prop where
+  valid : Valid q
+  codeImage : ImageLoaded base s.mem
+  entry : s.rip = base
+  live : s.ms = none
+  code : CodeRights rights base
+  branches : Branches base
+  upper : base.toNat + image.length ≤ 2^64
+  query : s.regs.rsi.toNat + 272 ≤ 2^64
+  job : s.regs.rdi.toNat + q.extent ≤ 2^64
+  output : s.regs.rdx.toNat + 8 ≤ 2^64
+  retSlot : s.regs.rsp.toNat + 8 ≤ 2^64
+  alignedQuery : s.regs.rsi.toNat % 8 = 0
+  alignedJob : s.regs.rdi.toNat % 8 = 0
+  alignedOutput : s.regs.rdx.toNat % 8 = 0
+  alignedStack : s.regs.rsp.toNat % 16 = 8
+  data : DataAt (s.mem.readSize .q) s.mem.read s.regs.rdi s.regs.rsi q
+  table : rights.read (s.regs.rdi + 1344) 8
+  count : rights.read (s.regs.rdi + 1352) 8
+  head : rights.read s.regs.rsi 8
+  input : ∀ j < q.count, rights.read (proposal s.regs.rsi q + BitVec.ofNat 64 j) 1
+  row : ∀ i < q.entries.length, let p := record s.regs.rdi q i
+    rights.read (p+16) 8 ∧ rights.read p 8 ∧ ∀ j < 264, rights.read (p + 24 + BitVec.ofNat 64 j) 1
+  readReturn : rights.read s.regs.rsp 8
+  write : rights.write s.regs.rdx 8
+  canonicalRet : canonical (s.mem.readSize .q s.regs.rsp) = true
+  externalReturn : ∀ off ∈ offsets, base + BitVec.ofNat 64 off ≠ s.mem.readSize .q s.regs.rsp
+  separate : ∀ a, Region s.regs.rdx 8 a →
+    ¬Region base image.length a ∧ ¬Region s.regs.rsi 272 a ∧
+      ¬Region s.regs.rdi q.extent a ∧ ¬Region s.regs.rsp 8 a
+
+def observationAt (s : Cpu) (i : Nat) : Observation :=
+  let reg := s.regs
+  let read := match i with
+    | 0 => some ((reg.rdi + 1344), 8)
+    | 2 => some ((reg.rdi + 1352), 8)
+    | 3 => some (reg.rsi, 8)
+    | 8 => some ((reg.r8 + 16), 8)
+    | 10 => some (reg.r8, 8)
+    | 16 => some ((reg.rsi + reg.rcx + 8), 1)
+    | 17 => some ((reg.r8 + reg.rcx + 24), 1)
+    | 28 => some (reg.rsp, 8)
+    | _ => none
+  let write := match i with
+    | 26 => some (reg.rdx, 8)
+    | _ => none
+  ⟨s.rip, instructions[i]!.len, read, write⟩
+
+def plain (base : Val) (off len : Nat) : Observation :=
+  ⟨base + BitVec.ofNat 64 off, len, none, none⟩
+
+def headerTrace (b s p : Val) : List Observation :=
+  [⟨b,7,some (s+1344,8),none⟩,plain b 7 3,⟨b+10,7,some (s+1352,8),none⟩,
+     ⟨b+17,3,some (p,8),none⟩,plain b 20 4,plain b 24 2]
+
+def byteTrace (b l r : Val) (xs ys : Bytes) : List Observation :=
+  comparePath [plain b 50 3,plain b 53 2]
+    (fun l r => [⟨b+55,5,some (l,1),none⟩,⟨b+60,6,some (r,1),none⟩,plain b 66 3,plain b 69 2])
+    [plain b 71 3,plain b 74 2] l r xs ys
+
+def loopTrace (b data p : Val) (needle : Bytes) (rows : List Entry) : List Observation :=
+  scan needle data [plain b 26 3,plain b 29 2,plain b 88 7]
+    (fun p => [plain b 26 3,plain b 29 2,⟨b+31,4,some (p+16,8),none⟩,plain b 35 4,⟨b+39,4,some (p,8),none⟩,plain b 43 3,plain b 46 2])
+    [plain b 48 2] [plain b 50 3,plain b 53 2]
+    (fun l r => [⟨b+55,5,some (l,1),none⟩,⟨b+60,6,some (r,1),none⟩,plain b 66 3,plain b 69 2])
+    [plain b 71 3,plain b 74 2] [plain b 76 7,plain b 83 3,plain b 86 2] p (rows.map Entry.name)
+
+inductive Segment (rights : Rights) (base stop : Val) : Cpu → List Observation → Cpu → Prop
+  | done (s : Cpu) : Segment rights base stop s [] s
+  | next {s final : Cpu} {trace : List Observation} (i : Fin 26)
+      (beforeReturn : s.rip ≠ stop)
+      (running : s.ms = none)
+      (encoded : fetch base s = some instructions[i.val]!)
+      (grant : permits rights s i.val)
+      (executable : ∀ j : Fin instructions[i.val]!.len, rights.execute (s.rip + BitVec.ofNat 64 j.val) 1)
+      (rest : Segment rights base stop (step instructions[i.val]! s) trace final) :
+      Segment rights base stop s (observationAt s i.val :: trace) final
+
+def Preserved (s t : Cpu) : Prop :=
+  t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧ t.regs.r12 = s.regs.r12 ∧
+  t.regs.r13 = s.regs.r13 ∧ t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
+  t.fsBase = s.fsBase ∧ t.gsBase = s.gsBase ∧ t.xmm = s.xmm ∧ t.mxcsr = s.mxcsr ∧ t.mmx = s.mmx
+
+end Libp2p.TopicGet.Scan.X86_64

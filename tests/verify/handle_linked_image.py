@@ -59,7 +59,7 @@ CALLS = {
          "4889c2 4c29fa 4889542430 498b8730050000 4889442438 48b89cdef4a603000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
         ("rpc_partial", 839, 616, "4881ec68020000", 80,
          "4889c2 4c29fa 4889542450 498b8730050000 4889442458 48b89cdef4a603000000 4889442460 4c89ff 488d742450 488d542468", "488b442468"),
-        ("on_partial_peers", 843, 280, "4881ec18010000", 32,
+        ("on_partial_peers", 843, 584, "4881ec48020000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("emit_gossip", 1284, 296, "4881ec28010000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
@@ -83,7 +83,7 @@ CALLS = {
          "cb1b0003 f9003be3 f9429b63 f9003fe3 d29bd383 f2b4de83 f2c00063 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
         ("rpc_partial", 648, 768, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff", 144,
          "cb1b0003 f9004be3 f9429b63 f9004fe3 d29bd383 f2b4de83 f2c00063 f90053e3 aa1b03e0 910243e1 9102a3e2", "f94057e0"),
-        ("on_partial_peers", 664, 336, "a9ab7bfd", 96,
+        ("on_partial_peers", 664, 608, "a9ba7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("emit_gossip", 964, 352, "a9aa7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
@@ -107,7 +107,7 @@ CALLS = {
          "419502b3 e116 530cb283 e516 001d32b7 7a728293 02b6 e9c28293 e916 8566 010c 0930", "656a"),
         ("rpc_partial", 474, 688, "d5010113", 160,
          "419502b3 f116 530cb283 f516 001d32b7 7a728293 02b6 e9c28293 f916 8566 110c 1930", "756a"),
-        ("on_partial_peers", 480, 352, "710d", 112,
+        ("on_partial_peers", 480, 656, "d7010113", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
         ("emit_gossip", 712, 368, "7149", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
@@ -148,17 +148,17 @@ PORTABLE_STREAM = {
 # The reviewed source selects the layout. Both layouts check every encoded
 # argument, the result load, the stack frame, and the resolved edge.
 PARTIAL_FLAGS_CALL_OFFSETS = {
-    "x86_64": {"on_partial_peers": 1025},
-    "arm64": {"on_partial_peers": 784},
-    "riscv64": {"on_partial_peers": 550},
+    "x86_64": {"on_partial_peers": 1151},
+    "arm64": {"on_partial_peers": 916},
+    "riscv64": {"on_partial_peers": 662},
 }
 
 # WantsPartial changes the call setup earlier in these two callers.
 # Their Handle frames, arguments, results, and resolved targets are unchanged.
 WANTS_PARTIAL_CALL_OFFSETS = {
-    "x86_64": {"on_partial_peers": 1025, "emit_gossip": 1358},
-    "arm64": {"on_partial_peers": 784, "emit_gossip": 1036},
-    "riscv64": {"on_partial_peers": 550, "emit_gossip": 758},
+    "x86_64": {"on_partial_peers": 1151, "emit_gossip": 1358},
+    "arm64": {"on_partial_peers": 916, "emit_gossip": 1036},
+    "riscv64": {"on_partial_peers": 662, "emit_gossip": 758},
 }
 
 

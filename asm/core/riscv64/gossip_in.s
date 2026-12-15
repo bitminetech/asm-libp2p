@@ -456,7 +456,7 @@ END_FUNCTION libp2p_peer_topic
  */
 .macro EMIT_RPC_SUB
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   336
+    ENTER   544
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -497,7 +497,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     beqz    s4, 5f
     mv      a0, s5                          # subscribe
     mv      a1, s6
-    call    libp2p_topic_get
+    GET_TOPIC 160
     beqz    a0, 9f
     mv      s7, a0
     TOPIC_IDX FL
@@ -556,7 +556,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     NOTIFY_PEER_TOPIC
     mv      a0, s7
     call    libp2p_topic_tidy
-9:  LEAVE   336
+9:  LEAVE   544
 END_FUNCTION libp2p_rpc_sub
 .endm
 
@@ -1473,10 +1473,11 @@ END_FUNCTION libp2p_on_partial_subscribe
  * s1 topic, s2 topic index, s3 mesh count, s4 list, s5 count, s6 i,
  * s7 flags.
  */
+.macro EMIT_SUBSCRIBE
 LOCAL_FUNCTION libp2p_subscribe
-    ENTER   48
+    ENTER   544
     mv      s7, a2
-    call    libp2p_topic_get
+    GET_TOPIC 160
     beqz    a0, 9f
     mv      s1, a0
     ld      t0, T_FLAGS(s1)
@@ -1568,8 +1569,11 @@ LOCAL_FUNCTION libp2p_subscribe
 5:  mv      a0, s1
     li      a1, 1
     call    libp2p_gs_announce
-9:  LEAVE   48
+9:  LEAVE   544
 END_FUNCTION libp2p_subscribe
+.endm
+.p2align 4
+.space 400
 
 /* Clear each selected fanout flag and decrement the topic's count. */
 LOCAL_FUNCTION libp2p_fanout_clear_topic
@@ -1691,8 +1695,9 @@ EMIT_FIELD_BYTES
  * s1 event, s2 topic, s3 topic index, s4 data block, s5 peers sent,
  * s6 list, s7 count, s8 i.
  */
+.macro EMIT_ON_PUBLISH
 LOCAL_FUNCTION libp2p_on_publish
-    ENTER   208
+    ENTER   544
     mv      s1, a0
     li      s5, 0
     addi    a0, s1, LIBP2P_EV_PUB_ID
@@ -1701,7 +1706,7 @@ LOCAL_FUNCTION libp2p_on_publish
     bnez    a0, 8f
     addi    a0, s1, LIBP2P_EV_PUB_TOPIC
     ld      a1, LIBP2P_EV_PUB_TOPIC_LEN(s1)
-    call    libp2p_topic_get
+    GET_TOPIC 160
     beqz    a0, 8f
     mv      s2, a0
     TOPIC_IDX (FL + 32)
@@ -1790,8 +1795,11 @@ LOCAL_FUNCTION libp2p_on_publish
     addi    a1, s1, LIBP2P_EV_PUB_ID
     COPY_PACKED (FL + 48)
     sd      s5, LIBP2P_ACT_PUB_PEERS(s6)
-9:  LEAVE   208
+9:  LEAVE   544
 END_FUNCTION libp2p_on_publish
+.endm
+.p2align 4
+.space 784
 
 /*
  * libp2p_fanout_list(topic, topic index) -> the count of the fanout peers of
@@ -2103,12 +2111,13 @@ END_FUNCTION libp2p_on_app_score
 .space 48
 
 /* libp2p_on_topic_params(event): the score parameters of a topic. */
+.macro EMIT_ON_TOPIC_PARAMS
 LOCAL_FUNCTION libp2p_on_topic_params
-    ENTER   160
+    ENTER   544
     mv      s1, a0
     addi    a0, s1, LIBP2P_EV_TP_TOPIC
     ld      a1, LIBP2P_EV_TP_TOPIC_LEN(s1)
-    call    libp2p_topic_get
+    GET_TOPIC 160
     beqz    a0, 9f
     mv      s2, a0
     addi    a0, s2, T_PARAMS
@@ -2118,8 +2127,11 @@ LOCAL_FUNCTION libp2p_on_topic_params
     ld      t0, T_FLAGS(s2)
     ori     t0, t0, TF_PARAMS
     sd      t0, T_FLAGS(s2)
-9:  LEAVE   160
+9:  LEAVE   544
 END_FUNCTION libp2p_on_topic_params
+.endm
+.p2align 4
+.space 240
 
 /* ---------------------------------------------------------------- Partial messages */
 
@@ -2252,14 +2264,15 @@ END_FUNCTION libp2p_sends_partial
  * s1 event, s2 topic, s3 topic index, s4 list, s5 count kept, s6 i,
  * s7 count, then the action, s8 entry.
  */
+.macro EMIT_ON_PARTIAL_PEERS
 LOCAL_FUNCTION libp2p_on_partial_peers
-    ENTER   240
+    ENTER   544
     mv      s1, a0
     li      s5, 0
     call    libp2p_score_all
     addi    a0, s1, LIBP2P_EV_PP_TOPIC
     ld      a1, LIBP2P_EV_PP_TOPIC_LEN(s1)
-    call    libp2p_topic_get
+    GET_TOPIC 160
     beqz    a0, 5f
     mv      s2, a0
     TOPIC_IDX (FL + 64)
@@ -2346,8 +2359,11 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     addi    s8, s8, 16
     addi    s6, s6, 1
     j       6b
-9:  LEAVE   240
+9:  LEAVE   544
 END_FUNCTION libp2p_on_partial_peers
+.endm
+.p2align 4
+.space 640
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
