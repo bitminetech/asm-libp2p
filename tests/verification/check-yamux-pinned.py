@@ -186,6 +186,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("TopicGet", "ec2e272e27e5aebdcca87febb602e622e705498b", "51926df8ada377f1b60493707bdad0986ec655a8"),
         ("OnTopicParams", "07cfa926d627ef0ea1d85b78f8a5158c274fb409", "de1a4c407b065a9177bc04b2deb2a6b0fbbf5a69"),
         ("IdxDel", "dbcb9e362f34fe71a33b18ee25e3665f75077b86", "4d23b25f12151ffc234f90b5476b29d7092c3564"),
+        ("SeenDropTail", "ccfaa94b81abf4d458a84a1fec57e8c3d13bc9eb", "a511e704d65d64ac3caaf5e8f69bec1406c0433d"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
