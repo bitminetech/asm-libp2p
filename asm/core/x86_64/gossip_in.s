@@ -646,13 +646,18 @@ LOCAL_FUNCTION libp2p_rpc_msg
     COPY_PACKED (40 + 96)
     jmp     9f
 8:  mov     X24(%rsp), %rdi
+    mov     %rdi, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_free
 9:  LEAVE   544
 END_FUNCTION libp2p_rpc_msg
 
 /* Keep the reviewed code after the larger IHAVE request setup in place. */
 .p2align 4
-.space 16
+
 
 /*
  * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
@@ -1911,7 +1916,11 @@ LOCAL_FUNCTION libp2p_on_message_id
     mov     SC_ACTIONS(%r14), %rdi
     lea     32(%rsp), %rsi
     call    libp2p_pend_status
-    mov     %rbp, %rdi
+    mov     %rbp, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_free
     jmp     9f
 1:  lea     PD_ID(%rbp), %rdi
@@ -1939,7 +1948,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 448
+.space 432
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2065,7 +2074,11 @@ LOCAL_FUNCTION libp2p_on_validation
 6:  test    %r12, %r12
     jz      8f
     movq    $SS_IGNORED, SN_STATUS(%r12)
-8:  mov     %rbp, %rdi
+8:  mov     %rbp, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_free
 9:  LEAVE   96
 END_FUNCTION libp2p_on_validation
@@ -2434,4 +2447,4 @@ LOCAL_FUNCTION libp2p_on_partial_score
 END_FUNCTION libp2p_on_partial_score
 .endm
 .p2align 4
-.space 96
+.space 80

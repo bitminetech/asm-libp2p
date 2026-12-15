@@ -1345,37 +1345,58 @@ Frees a pending message slot.
 ### Signature
 
 ```
-libp2p_pend_free(pending)
+libp2p_pend_free(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `pending` | state | [`Pending`](#type-pending) slot |
+| `state` | state | [Node state](node.md#type-state) including the pending table and heap |
+| `request` | input | One little-endian u64 offset from the state base to a [Pending](#type-pending) record |
+
+### Returns
+
+- Returns zero on completion.
+
+### Caller must
+
+- Supply disjoint eight-byte-aligned buffers with independently established extents, exclusive access to state and a valid stack separate from code, state and request.
+- Select a complete 96-byte record at an eight-byte-aligned offset of at least 1984 before the heap. Its data word must be zero or identify an allocation owned by the slot that satisfies [heap release](node.md#function-libp2p_heap_free). Finish outstanding uses of this record and allocation before release.
 
 ### Function does
 
-- Frees the data block it still owns, and marks the slot free.
+- Saves the old data word, clears the data word and the four-byte state field, then calls `libp2p_heap_free` with the saved offset. A zero offset leaves the allocator unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the generation, other slot fields or request. Makes no OS calls and retains no pointer to the caller's request.
 
 ### Effects
 
-- The handle of the message stops working.
+- The old message handle becomes inactive. The allocator can reuse the released block. The caller protects stale contents and controls subsequent reuse.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 112 bytes on RISC-V.
+- Including the callee, at most 934 modeled instructions on ARM64, 941 on x86-64 and 943 on RISC-V. The total stack bounds are 32, 24 and 16 bytes respectively, including both x86-64 return addresses.
+- State, request and stack addresses, slot offset and allocator metadata are public. [Model assumptions](../models/pend-free.md) describe the timing and memory profile.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_pend_free`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `pending`.
+- Pass pointers to `state` and `request` in that order and return a u64 status under the section 6 core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PendFree.lean) models the [pinned internal release requirement](https://github.com/bitminetech/asm-libp2p/blob/fba715387caa393cfb124aa450f5f125171891b0/docs/reference/gossipsub.md#function-libp2p_pend_free) and composes the [heap reference](../../lean/Reference/HeapFree.lean).
+
+### Proofs
+
+- [Libp2p.PendFree.X86_64.equal](../../lean/Requirements/PendFreeX86_64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.PendFree.ARM64.equal](../../lean/Requirements/PendFreeARM64Equal.lean) covers Linux, macOS and Windows.
+- [Libp2p.PendFree.RISCV64.equal](../../lean/Requirements/PendFreeRISCV64Equal.lean) covers Linux.
+- The [linked checker](../../verification/pend-free/check-linked.py) checks the wrapper, heap callee and all four production call sites.
 
 ## Function `libp2p_pend_status`
 

@@ -35,7 +35,11 @@ LOCAL_FUNCTION libp2p_gossip_timers
     mov     SC_ACTIONS(%r14), %rdi
     lea     32(%rsp), %rsi
     call    libp2p_pend_status
-    mov     %rbx, %rdi
+    mov     %rbx, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_pend_free
     jmp     2f
 11: WAKE_AT 32
