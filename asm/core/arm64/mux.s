@@ -324,7 +324,7 @@ LOCAL_FUNCTION libp2p_yamux_stream
     mov     x0, x19
     mov     x1, x20
     mov     x2, #0
-    bl      libp2p_stream_new
+    STREAM_NEW
     cbz     x0, 7f
     ldr     x9, [x0, #S_FLAGS]
     orr     x9, x9, #SF_ACK
@@ -402,6 +402,7 @@ END_FUNCTION libp2p_mplex_feed
  * flag in the first varint, the data length in the second.
  * x19 conn, x20 ID, x21 flag, x22 length, x23 stream.
  */
+.macro EMIT_MPLEX_FRAME
 LOCAL_FUNCTION libp2p_mplex_frame
     ENTER   32
     mov     x19, x0
@@ -426,7 +427,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     mov     x0, x19
     mov     x1, x20
     mov     x2, #0
-    bl      libp2p_stream_new
+    STREAM_NEW
     cbnz    x0, 9f
     lsl     x1, x20, #3
     add     x1, x1, #MP_RESET_RECEIVER
@@ -461,6 +462,9 @@ LOCAL_FUNCTION libp2p_mplex_frame
     bl      libp2p_mux_error
 99: LEAVE   32
 END_FUNCTION libp2p_mplex_frame
+.endm
+.p2align 4
+.space 352
 
 /* ---------------------------------------------------------------- Frame output */
 

@@ -331,7 +331,7 @@ LOCAL_FUNCTION libp2p_yamux_stream
     mov     %rbx, %rdi
     mov     %rbp, %rsi
     xor     %edx, %edx
-    call    libp2p_stream_new
+    STREAM_NEW
     test    %rax, %rax
     jz      7f
     orq     $SF_ACK, S_FLAGS(%rax)
@@ -409,24 +409,25 @@ END_FUNCTION libp2p_mplex_feed
  * flag in the first varint, the data length in the second.
  * rbx conn, rbp ID, r12 flag, r13 length.
  */
+.macro EMIT_MPLEX_FRAME
 LOCAL_FUNCTION libp2p_mplex_frame
     ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    shr     $3, %rbp
+    shr     $(3), %rbp
     mov     %rsi, %r12
-    and     $7, %r12
+    and     $(7), %r12
     mov     %rdx, %r13
     cmp     $LIBP2P_MPLEX_MAX, %r13
     ja      80f
     cmp     $MP_RESET_INITIATOR, %r12
     ja      80f
     mov     %rbp, %rax                      /* IDs below 2^28 */
-    shr     $28, %rax
+    shr     $(28), %rax
     jnz     80f
     mov     %r13, C_MX_REMAIN(%rbx)
     movq    $NONE, C_MX_STREAM(%rbx)
-    movq    $0, C_MX_FLAGS(%rbx)
+    movq    $(0), C_MX_FLAGS(%rbx)
     test    %r12, %r12
     jnz     1f
     xor     %edx, %edx
@@ -436,7 +437,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     mov     %rbx, %rdi
     mov     %rbp, %rsi
     xor     %edx, %edx
-    call    libp2p_stream_new
+    STREAM_NEW
     test    %rax, %rax
     jnz     9f
     lea     MP_RESET_RECEIVER(,%rbp,8), %rsi
@@ -447,7 +448,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     jmp     9f
 1:  xor     %edx, %edx                      /* odd flags: from the receiver, so the stream is ours */
     mov     $SF_LOCAL, %ecx
-    test    $1, %r12
+    test    $(1), %r12
     cmovnz  %rcx, %rdx
     MUX_FIND
     test    %rax, %rax
@@ -462,7 +463,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
     cmp     $MP_CLOSE_INITIATOR, %r12
     cmova   %rcx, %rax
     mov     %rax, C_MX_FLAGS(%rbx)
-9:  cmpq    $0, C_MX_REMAIN(%rbx)
+9:  cmpq    $(0), C_MX_REMAIN(%rbx)
     jne     99f
     mov     %rbx, %rdi
     call    libp2p_mux_end_frame
@@ -471,6 +472,9 @@ LOCAL_FUNCTION libp2p_mplex_frame
     call    libp2p_mux_error
 99: LEAVE   32
 END_FUNCTION libp2p_mplex_frame
+.endm
+.p2align 4
+.space 384
 
 /* ---------------------------------------------------------------- Frame output */
 

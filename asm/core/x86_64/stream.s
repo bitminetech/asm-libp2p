@@ -137,61 +137,104 @@ END_FUNCTION libp2p_stream_handle
 .endm
 
 /*
- * libp2p_stream_new(conn, id, local) -> a new stream of the connection with the
- * muxer stream ID, negotiating, with full yamux windows; 0 when the
- * connection has LIBP2P_CONN_STREAMS streams or no slot is free.
- * rbx conn, rbp id, r12 local, r13 stream, X23 its index, X24 the old head.
+ * libp2p_stream_new(state, request, out) takes a connection offset, mux ID
+ * and local bit. The output is a state-relative stream offset, or zero.
+ * For a full connection (256 streams), expose an empty table to AllocSlot.
  */
+.macro STREAM_NEW
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
+    call    libp2p_stream_new
+    mov     56(%rsp), %rax
+    test    %rax, %rax
+    jz      9043f
+    add     %r15, %rax
+9043:
+.endm
+
 LOCAL_FUNCTION libp2p_stream_new
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    xor     %eax, %eax
-    cmpq    $LIBP2P_CONN_STREAMS, C_STREAMS(%rbx)
-    jae     9f
-    ALLOC_SLOT ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     C_STREAMS(%rcx), %rcx
+    shr     $(8), %rcx
+    sub     $(1), %rcx
+    mov     %rdi, %rsi
+    mov     ST_STREAM_OFF(%rsi), %rax
+    mov     %rax, 24(%rsp)
+    mov     ST_STREAM_COUNT(%rsi), %rax
+    and     %rcx, %rax
+    mov     %rax, 32(%rsp)
+    movq    $S_SIZE, 40(%rsp)
+    lea     24(%rsp), %rdi
+    call    libp2p_alloc_slot
+    mov     16(%rsp), %rdx
+    mov     (%rdx), %rax
     test    %rax, %rax
     jz      9f
-    mov     %rax, %r13
-    mov     %rbx, %rax
-    sub     ST_CONN_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $C_SIZE, %ecx
-    div     %rcx
-    mov     %rax, S_CONN(%r13)
-    mov     %rbp, S_ID(%r13)
-    xor     %eax, %eax
-    test    %r12, %r12
-    jz      1f
-    mov     $SF_LOCAL, %eax
-1:  mov     %rax, S_FLAGS(%r13)
-    mov     C_PEER(%rbx), %rax
-    mov     %rax, S_PEER(%r13)
-    movq    $LIBP2P_YAMUX_WINDOW, S_SEND_WIN(%r13)
-    movq    $LIBP2P_YAMUX_WINDOW, S_RECV_WIN(%r13)
-    movq    $NONE, S_Q_HEAD(%r13)
-    movq    $NONE, S_Q_TAIL(%r13)
-    movq    $NONE, S_PREV(%r13)
-    mov     C_STREAM_HEAD(%rbx), %rax       /* link at the head of the connection's list */
-    mov     %rax, S_NEXT(%r13)
-    mov     %rax, X24(%rsp)
-    mov     %r13, %rdi
-    STREAM_INDEX 32
-    mov     %rax, X23(%rsp)
-    mov     X24(%rsp), %rdi
-    cmp     $NONE, %rdi
-    je      2f
-    STREAM_AT 32
-    mov     X23(%rsp), %rcx
-    mov     %rcx, S_PREV(%rax)
-2:  mov     X23(%rsp), %rax
-    mov     %rax, C_STREAM_HEAD(%rbx)
-    incq    C_STREAMS(%rbx)
-    mov     %r13, %rax
-9:  LEAVE   32
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     %rax, %rdx
+    add     %rdi, %rdx
+    mov     (%rsi), %rcx
+    mov     %rcx, %r8
+    add     %rdi, %r8
+    sub     ST_CONN_OFF(%rdi), %rcx
+    movabs  $HANDLE_CONN_SCALE, %r9
+    imul    %r9, %rcx
+    shr     $(5), %rcx
+    mov     %ecx, %ecx
+    mov     %rcx, S_CONN(%rdx)
+    mov     8(%rsi), %rcx
+    mov     %rcx, S_ID(%rdx)
+    mov     16(%rsi), %rcx
+    mov     %rcx, S_FLAGS(%rdx)
+    mov     C_PEER(%r8), %rcx
+    mov     %rcx, S_PEER(%rdx)
+    movq    $LIBP2P_YAMUX_WINDOW, S_SEND_WIN(%rdx)
+    movq    $LIBP2P_YAMUX_WINDOW, S_RECV_WIN(%rdx)
+    movq    $NONE, S_Q_HEAD(%rdx)
+    movq    $NONE, S_Q_TAIL(%rdx)
+    movq    $NONE, S_PREV(%rdx)
+    mov     C_STREAM_HEAD(%r8), %rcx
+    mov     %rcx, S_NEXT(%rdx)
+    mov     24(%rsp), %rsi
+    sub     %rsi, %rax
+    movabs  $HANDLE_STREAM_SCALE, %rdx
+    imul    %rdx, %rax
+    shr     $(5), %rax
+    mov     %eax, %eax
+    mov     %rax, C_STREAM_HEAD(%r8)
+    mov     C_STREAMS(%r8), %rdx
+    add     $(1), %rdx
+    mov     %rdx, C_STREAMS(%r8)
+    add     $(1), %rcx
+    jz      9f
+    sub     $(1), %rcx
+    mov     $S_SIZE, %rdx
+    imul    %rdx, %rcx
+    add     %rsi, %rcx
+    add     %rdi, %rcx
+    mov     %rax, S_PREV(%rcx)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_new
+.p2align 4
+.space 48
 
 /*
  * libp2p_stream_free(stream): unlinks the stream from its connection and frees
@@ -507,69 +550,8 @@ LOCAL_FUNCTION libp2p_stream_ms_proto
     ret
 END_FUNCTION libp2p_stream_ms_proto
 
-/*
- * libp2p_stream_open(conn, target, tag, proposals, count) -> a new outbound
- * stream that proposes the protocols: its ID is the next of this side (for
- * QUIC, 0 until asm-quic opens it), it will send SYN, NewStream or the
- * asm-quic OPEN_STREAM, and the multistream header and the first
- * proposal are queued. proposals is a heap block of ProtocolEntry values
- * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
- * rbx conn, rbp target, r12 tag, r13 proposals, X23 count, X24 stream.
- */
-LOCAL_FUNCTION libp2p_stream_open
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, X23(%rsp)
-    xor     %esi, %esi                      /* QUIC: the ID comes with STREAM_OPENED */
-    testq   $CF_QUIC, C_FLAGS(%rbx)
-    jnz     1f
-    mov     C_MX_NEXT_ID(%rbx), %rsi
-    mov     $1, %eax
-    mov     $2, %ecx
-    testq   $CF_YAMUX, C_FLAGS(%rbx)
-    cmovnz  %rcx, %rax
-    add     %rsi, %rax
-    mov     %rax, C_MX_NEXT_ID(%rbx)
-1:  mov     %rbx, %rdi
-    mov     $1, %edx
-    call    libp2p_stream_new
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, X24(%rsp)
-    orq     $SF_SYN, S_FLAGS(%rax)
-    mov     %rbp, S_TARGET(%rax)
-    mov     %r12, S_TAG(%rax)
-    mov     %r13, S_PROPOSALS(%rax)
-    mov     X23(%rsp), %rcx
-    mov     %rcx, S_PROP_COUNT(%rax)
-    mov     %rax, %rdi
-    lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
-    STREAM_MS_OUT 32
-    test    %rax, %rax
-    jnz     7f
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_stream_propose
-    test    %rax, %rax
-    jnz     7f
-    mov     X24(%rsp), %rax
-    jmp     9f
-7:  mov     X24(%rsp), %rdi                 /* no heap: the stream goes */
-    call    libp2p_stream_free
-    xor     %eax, %eax
-    jmp     9f
-8:  mov     %r13, %rdi
-    mov     %rdi, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_heap_free
-    xor     %eax, %eax
-9:  LEAVE   16
-END_FUNCTION libp2p_stream_open
+.p2align 4
+.space 272
 
 /* libp2p_stream_propose(state, request) queues the current outbound proposal. */
 LOCAL_FUNCTION libp2p_stream_propose
@@ -1130,7 +1112,6 @@ LOCAL_FUNCTION libp2p_stream_ms
     ABORT_STREAM %rbx, LIBP2P_REASON_PROTOCOL
 99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
-.purgem STREAM_MS_OUT
 
 /* libp2p_stream_remote_fin(stream, actions, handle) -> status.
  * Reserve the EOF record before changing either buffer. Duplicate FINs
@@ -1563,4 +1544,69 @@ LOCAL_FUNCTION libp2p_identify
 END_FUNCTION libp2p_identify
 .endm
 .p2align 4
-.space 1136
+/*
+ * libp2p_stream_open(conn, target, tag, proposals, count) -> a new outbound
+ * stream that proposes the protocols: its ID is the next of this side (for
+ * QUIC, 0 until asm-quic opens it), it will send SYN, NewStream or the
+ * asm-quic OPEN_STREAM, and the multistream header and the first
+ * proposal are queued. proposals is a heap block of ProtocolEntry values
+ * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
+ * rbx conn, rbp target, r12 tag, r13 proposals, X23 count, X24 stream.
+ */
+LOCAL_FUNCTION libp2p_stream_open
+    ENTER   32
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
+    mov     %rcx, %r13
+    mov     %r8, X23(%rsp)
+    xor     %esi, %esi                      /* QUIC: the ID comes with STREAM_OPENED */
+    testq   $CF_QUIC, C_FLAGS(%rbx)
+    jnz     1f
+    mov     C_MX_NEXT_ID(%rbx), %rsi
+    mov     $1, %eax
+    mov     $2, %ecx
+    testq   $CF_YAMUX, C_FLAGS(%rbx)
+    cmovnz  %rcx, %rax
+    add     %rsi, %rax
+    mov     %rax, C_MX_NEXT_ID(%rbx)
+1:  mov     %rbx, %rdi
+    mov     $1, %edx
+    STREAM_NEW
+    test    %rax, %rax
+    jz      8f
+    mov     %rax, X24(%rsp)
+    orq     $SF_SYN, S_FLAGS(%rax)
+    mov     %rbp, S_TARGET(%rax)
+    mov     %r12, S_TAG(%rax)
+    mov     %r13, S_PROPOSALS(%rax)
+    mov     X23(%rsp), %rcx
+    mov     %rcx, S_PROP_COUNT(%rax)
+    mov     %rax, %rdi
+    lea     430b(%rip), %rsi
+    mov     $MS_HEADER_LEN, %edx
+    STREAM_MS_OUT 32
+    test    %rax, %rax
+    jnz     7f
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_stream_propose
+    test    %rax, %rax
+    jnz     7f
+    mov     X24(%rsp), %rax
+    jmp     9f
+7:  mov     X24(%rsp), %rdi                 /* no heap: the stream goes */
+    call    libp2p_stream_free
+    xor     %eax, %eax
+    jmp     9f
+8:  mov     %r13, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_heap_free
+    xor     %eax, %eax
+9:  LEAVE   32
+END_FUNCTION libp2p_stream_open
+.purgem STREAM_MS_OUT
+.p2align 4
+.space 816

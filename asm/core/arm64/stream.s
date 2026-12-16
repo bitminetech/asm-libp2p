@@ -137,58 +137,102 @@ END_FUNCTION libp2p_stream_handle
 .endm
 
 /*
- * libp2p_stream_new(conn, id, local) -> a new stream of the connection with the
- * muxer stream ID, negotiating, with full yamux windows; 0 when the
- * connection has LIBP2P_CONN_STREAMS streams or no slot is free.
+ * libp2p_stream_new(state, request, out) takes a connection offset, mux ID
+ * and local bit. The output is a state-relative stream offset, or zero.
+ * For a full connection (256 streams), expose an empty table to AllocSlot.
  */
+.macro STREAM_NEW
+    sub     x0, x0, x27
+    stp     x0, x1, [sp, #96]
+    str     x2, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #120
+    bl      libp2p_stream_new
+    ldr     x0, [sp, #120]
+    cbz     x0, 9043f
+    add     x0, x27, x0
+9043:
+.endm
+
 LOCAL_FUNCTION libp2p_stream_new
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x0, #0
-    ldr     x9, [x19, #C_STREAMS]
-    cmp     x9, #LIBP2P_CONN_STREAMS
-    b.hs    9f
-    ALLOC_SLOT ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
-    cbz     x0, 9f
-    mov     x22, x0
-    TABLE   x9, ST_CONN_OFF
-    sub     x9, x19, x9
-    mov     x10, #C_SIZE
-    udiv    x9, x9, x10
-    str     x9, [x22, #S_CONN]
-    str     x20, [x22, #S_ID]
-    mov     x9, #SF_LOCAL
-    cmp     x21, #0
-    csel    x9, x9, xzr, ne
-    str     x9, [x22, #S_FLAGS]
-    ldr     x9, [x19, #C_PEER]
-    str     x9, [x22, #S_PEER]
-    mov     x9, #LIBP2P_YAMUX_WINDOW
-    str     x9, [x22, #S_SEND_WIN]
-    str     x9, [x22, #S_RECV_WIN]
-    mov     x9, #NONE
-    str     x9, [x22, #S_Q_HEAD]
-    str     x9, [x22, #S_Q_TAIL]
-    str     x9, [x22, #S_PREV]
-    ldr     x10, [x19, #C_STREAM_HEAD]      /* link at the head of the connection's list */
-    str     x10, [x22, #S_NEXT]
-    mov     x0, x22
-    STREAM_INDEX 96
-    mov     x23, x0
-    cmn     x10, #1
-    b.eq    1f
-    mov     x0, x10
-    STREAM_AT 96
-    str     x23, [x0, #S_PREV]
-1:  str     x23, [x19, #C_STREAM_HEAD]
-    ldr     x9, [x19, #C_STREAMS]
-    add     x9, x9, #1
-    str     x9, [x19, #C_STREAMS]
-    mov     x0, x22
-9:  LEAVE   32
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    ldr     x5, [x1]
+    add     x5, x0, x5
+    ldr     x5, [x5, #C_STREAMS]
+    lsr     x5, x5, #8
+    sub     x5, x5, #1
+    mov     x1, x0
+    ldr     x3, [x1, #ST_STREAM_OFF]
+    ldr     x4, [x1, #ST_STREAM_COUNT]
+    and     x4, x4, x5
+    stp     x3, x4, [sp, #40]
+    mov     x3, #S_SIZE
+    str     x3, [sp, #56]
+    add     x0, sp, #40
+    bl      libp2p_alloc_slot
+    ldr     x2, [sp, #32]
+    ldr     x3, [x2]
+    cbz     x3, 9f
+    ldp     x0, x1, [sp, #16]
+    add     x6, x0, x3
+    ldr     x4, [x1]
+    add     x7, x0, x4
+    ldr     x5, [x0, #ST_CONN_OFF]
+    sub     x4, x4, x5
+    movz    x5, #(HANDLE_CONN_SCALE & 0xffff)
+    movk    x5, #((HANDLE_CONN_SCALE >> 16) & 0xffff), lsl #16
+    movk    x5, #(HANDLE_CONN_SCALE >> 32), lsl #32
+    mul     x4, x4, x5
+    ubfx    x4, x4, #5, #32
+    str     x4, [x6, #S_CONN]
+    ldr     x4, [x1, #8]
+    str     x4, [x6, #S_ID]
+    ldr     x4, [x1, #16]
+    str     x4, [x6, #S_FLAGS]
+    ldr     x4, [x7, #C_PEER]
+    str     x4, [x6, #S_PEER]
+    mov     x4, #LIBP2P_YAMUX_WINDOW
+    str     x4, [x6, #S_SEND_WIN]
+    str     x4, [x6, #S_RECV_WIN]
+    mov     x4, #NONE
+    str     x4, [x6, #S_Q_HEAD]
+    str     x4, [x6, #S_Q_TAIL]
+    str     x4, [x6, #S_PREV]
+    ldr     x4, [x7, #C_STREAM_HEAD]
+    str     x4, [x6, #S_NEXT]
+    ldr     x5, [sp, #40]
+    sub     x3, x3, x5
+    movz    x6, #(HANDLE_STREAM_SCALE & 0xffff)
+    movk    x6, #((HANDLE_STREAM_SCALE >> 16) & 0xffff), lsl #16
+    movk    x6, #(HANDLE_STREAM_SCALE >> 32), lsl #32
+    mul     x3, x3, x6
+    ubfx    x3, x3, #5, #32
+    str     x3, [x7, #C_STREAM_HEAD]
+    ldr     x6, [x7, #C_STREAMS]
+    add     x6, x6, #1
+    str     x6, [x7, #C_STREAMS]
+    add     x6, x4, #1
+    cbz     x6, 9f
+    mov     x6, #S_SIZE
+    madd    x4, x4, x6, x5
+    add     x4, x0, x4
+    str     x3, [x4, #S_PREV]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_new
+.p2align 4
+.space 64
 
 /*
  * libp2p_stream_free(stream): unlinks the stream from its connection and frees
@@ -513,7 +557,6 @@ LOCAL_FUNCTION libp2p_stream_ms_proto
     ret
 END_FUNCTION libp2p_stream_ms_proto
 .p2align 4
-.space 32
 
 /*
  * libp2p_stream_open(conn, target, tag, proposals, count) -> a new outbound
@@ -524,7 +567,7 @@ END_FUNCTION libp2p_stream_ms_proto
  * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
  */
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   16
+    ENTER   32
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -542,7 +585,7 @@ LOCAL_FUNCTION libp2p_stream_open
     add     x9, x1, x10
     str     x9, [x19, #C_MX_NEXT_ID]
 1:  mov     x2, #1
-    bl      libp2p_stream_new
+    STREAM_NEW
     cbz     x0, 8f
     mov     x24, x0
     ldr     x9, [x24, #S_FLAGS]
@@ -573,7 +616,7 @@ LOCAL_FUNCTION libp2p_stream_open
     add     x1, sp, #96
     bl      libp2p_heap_free
     mov     x0, #0
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_stream_open
 
 /*

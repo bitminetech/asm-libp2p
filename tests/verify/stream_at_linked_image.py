@@ -42,7 +42,6 @@ FRAMES = {
 # Owner frame extent, index slot, allocation, extra ARM64 allocation and edges.
 CALLERS = {
     "x86_64": {
-        "libp2p_stream_new": (72, 32, "4883ec48", None, ((306, 0),)),
         "libp2p_stream_free": (72, 32, "4883ec48", None, ((169, 0), (247, 0))),
         "libp2p_mux_data": (72, 32, "4883ec48", None, ((88, 0),)),
         "libp2p_mux_end_frame": (72, 32, "4883ec48", None, ((73, 0),)),
@@ -50,7 +49,6 @@ CALLERS = {
         "libp2p_quic_gather": (232, 32, "4881ece8000000", None, ((1029, 0),)),
     },
     "arm64": {
-        "libp2p_stream_new": (128, 96, "a9b87bfd", None, ((268, 0),)),
         "libp2p_stream_free": (128, 96, "a9b87bfd", None, ((144, 0), (204, 0))),
         "libp2p_mux_data": (128, 96, "a9b87bfd", None, ((92, 0),)),
         "libp2p_mux_end_frame": (128, 96, "a9b87bfd", None, ((76, 0),)),
@@ -58,7 +56,6 @@ CALLERS = {
         "libp2p_quic_gather": (288, 96, "a9ae7bfd", None, ((852, 0),)),
     },
     "riscv64": {
-        "libp2p_stream_new": (144, 112, "7175", None, ((206, 0),)),
         "libp2p_stream_free": (144, 112, "7175", None, ((100, 0), (138, 0))),
         "libp2p_mux_data": (144, 112, "7175", None, ((74, 0),)),
         "libp2p_mux_end_frame": (144, 112, "7175", None, ((56, 0),)),
