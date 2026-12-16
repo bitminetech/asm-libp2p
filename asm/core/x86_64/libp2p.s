@@ -794,7 +794,7 @@ EMIT_SCORE_REJECTED
 /* Keep the verified GossipSub and QUIC call displacements stable. */
 /* Space formerly occupied by the subscription dispatcher. */
 .p2align 4
-.space 720
+.space 768
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
 

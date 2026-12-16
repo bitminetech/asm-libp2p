@@ -29,22 +29,19 @@ CALLERS = {
     'arm64': (
         ('libp2p_rpc_msg', 1288, 'a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', '910a03ff'),
         ('libp2p_score_duplicate', 244, 'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'a94573fb'),
-        ('libp2p_score_rejected', 60, 'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'b40001d5'),
-        ('libp2p_score_rejected', 108, 'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'd10006d6'),
+        ('libp2p_score_rejected', 72, 'a9bc7bfd 910003fd f9000be0 f9400023 f9400424 91005822 f9001be3 d2800025 f9001fe5 b40001a4 79400045 91000842 d1000484 f9000fe2 f90013e4 f90017e5 f9400be0 9100a3e1', 'f9400fe2'),
         ('libp2p_on_partial_score', 312, 'a9a77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb', 'a94573fb'),
     ),
     'x86_64': (
         ('libp2p_rpc_msg', 1620, '53 55 4154 4155 4156 4157 4881ec48020000', '4881c448020000'),
         ('libp2p_score_duplicate', 244, '53 55 4154 4155 4156 4157 4883ec48', '4883c448'),
-        ('libp2p_score_rejected', 50, '53 55 4154 4155 4156 4157 4883ec48', '4d85e4'),
-        ('libp2p_score_rejected', 124, '53 55 4154 4155 4156 4157 4883ec48', '49ffcd'),
+        ('libp2p_score_rejected', 73, '4883ec38 48893c24 488b0e 488b5608 488d7616 48894c2420 48c744242801000000 4885d2 7434 0fb706 4883c602 4883ea01 4889742408 4889542410 4889442418 488b3c24 488d742418', '488b742408'),
         ('libp2p_on_partial_score', 314, '53 55 4154 4155 4156 4157 4881ec58010000', '4881c458010000'),
     ),
     'riscv64': (
         ('libp2p_rpc_msg', 856, 'd7010113 e006 e422 e826 ec4a f04e f452', '6082'),
         ('libp2p_score_duplicate', 184, '7175 e006 e422 e826 ec4a f04e f452', '6082'),
-        ('libp2p_score_rejected', 46, '7175 e006 e422 e826 ec4a f04e f452', '02098663'),
-        ('libp2p_score_rejected', 86, '7175 e006 e422 e826 ec4a f04e f452', '1a7d'),
+        ('libp2p_score_rejected', 72, 'fc010113 00113023 00a13423 0005b683 0085b703 01658613 02d13823 00100793 02f13c23 02070a63 00065783 00260613 fff70713 00c13c23 02e13023 02f13423 00813503 02810593', '01813603'),
         ('libp2p_on_partial_score', 224, '7125 e006 e422 e826 ec4a f04e f452', '6082'),
     ),
 }
@@ -54,8 +51,8 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
     locations = {addr: j for j, (addr, _, _) in enumerate(listing)}
     expected = set()
     evidence = []
-    setup = SETUP[isa].split()
     for name, offset, frame, follow in CALLERS[isa]:
+        setup = frame.split() if name == 'libp2p_score_rejected' else SETUP[isa].split()
         start = linked_address(runner, target, 1, nm, name)
         first = locations[start]
         pos = locations[start + offset]
@@ -71,7 +68,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
             raise ValueError(f"{runner}: mismatched call in {name}")
         expected.add(addr)
         evidence.append(dict(caller=name, offset=offset, resume=offset+len(enc)))
-    if len(expected) != 5:
+    if len(expected) != 4:
         raise ValueError(f"{runner}: overlapping entry adapters")
     for addr, _, op in listing:
         branch = BRANCH.match(op)

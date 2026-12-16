@@ -474,25 +474,47 @@ END_FUNCTION libp2p_score_valid
 .p2align 4
 .space 48
 
-/* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
+/* libp2p_score_rejected(state, rejection) -> status.
+ * The fixed request holds topic, delivery count, six padding bytes and
+ * thirteen u16 slots, starting with the sender. Charge each slot in order. */
 .macro EMIT_SCORE_REJECTED
 LOCAL_FUNCTION libp2p_score_rejected
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    COUNT_INVALID
-    beqz    s3, 9f
-    lwu     s4, SN_COUNT(s3)
-    addi    s5, s3, SN_PEERS
-1:  beqz    s4, 9f
-    lhu     a0, 0(s5)
-    addi    s5, s5, 2
-    mv      a1, s2
-    COUNT_INVALID
-    addi    s4, s4, -1
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    ld      a3, 0(a1)
+    ld      a4, 8(a1)
+    addi    a2, a1, 22
+    sd      a3, 48(sp)
+    li      a5, 1
+    sd      a5, 56(sp)
+1:  beqz    a4, 9f
+    lhu     a5, 0(a2)
+    addi    a2, a2, 2
+    addi    a4, a4, -1
+    sd      a2, 24(sp)
+    sd      a4, 32(sp)
+    sd      a5, 40(sp)
+    ld      a0, 8(sp)
+    addi    a1, sp, 40
+    call    libp2p_score_invalid
+    ld      a2, 24(sp)
+    ld      a4, 32(sp)
     j       1b
-9:  LEAVE   32
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_score_rejected
 .endm
 .p2align 4

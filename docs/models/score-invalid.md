@@ -7,7 +7,7 @@ The [pinned leanp2p scoring model](https://github.com/etheorem/leanp2p/blob/f7ea
 ## Code and checks
 
 - Each leaf computes the topic address, checks the public configuration, and either returns zero or computes the P4 address and runs the same instructions as the proved binary64 update. The proofs establish the input registers, memory and program counter at that join. No out-of-line callee remains.
-- The [checker](../../verification/score-invalid/check-linked.py) compares the complete image and the direct-vector branch. It verifies the frame, request setup, destination and continuation at five calls from the RPC reader, partial-score handler, duplicate handler and two rejection paths.
+- The [checker](../../verification/score-invalid/check-linked.py) compares the complete image and the direct-vector branch. It verifies the frame, request setup, destination and continuation at four calls from the RPC reader, partial-score handler, duplicate handler and rejection loop.
 - The vectors cover four peer rows, three topic columns, every skip condition, both active flag patterns, arbitrary binary64 encodings and sticky flags. They compare the whole State and the input against their expected bytes.
 
 ## Assumptions

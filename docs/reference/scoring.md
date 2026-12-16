@@ -355,40 +355,64 @@ libp2p_score_valid(peer, topic, seen)
 
 ## Function `libp2p_score_rejected`
 
-Scores the deliveries of a rejected message.
+Counts a rejected message for its sender and each peer that delivered it during validation.
 
 ### Signature
 
 ```
-libp2p_score_rejected(peer, topic, seen)
+libp2p_score_rejected(state, rejection) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
-| `seen` | input | [`SeenEntry`](gossipsub.md#type-seenentry), or 0 |
+| `state` | state | Initialized [State](node.md#type-state) with topic and peer-topic tables |
+| `rejection` | input | A 48-byte record with little-endian u64 topic and count at offsets 0 and 8, six padding bytes and thirteen little-endian u16 peer indices starting at offset 22 |
+
+### Returns
+
+- Zero on all valid inputs, including skipped updates.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers and exclusive State access. Keep the record readable and immutable. Use the default floating-point environment.
+- Set the count to one through thirteen. Place the sender first, followed by up to twelve deliveries from the [seen entry](gossipsub.md#type-seenentry). Supply valid slots and table extents for each [counter call](#function-libp2p_score_invalid).
 
 ### Function does
 
-- An invalid message for the sender, and for each peer that sent it while it was judged.
+- Visits the specified slots in order. For each slot, calls `libp2p_score_invalid` with that peer, the topic and a count of one. Repeated slots use the counter left by the previous update.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the rejection record, changes other State fields, allocates memory or invokes the OS.
+
+### Effects
+
+- Each enabled addition rounds to nearest with ties to even. Exception flags accumulate across calls.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most thirteen calls. Stack use including nested return storage is 64 bytes on ARM64 and RISC-V and 72 bytes on x86-64 including the incoming return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_score_rejected`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `seen`.
+- Role L0. The local symbol `libp2p_score_rejected` takes two pointers in signature order under the core ABI.
+
+### Reference
+
+- The [rejection reference](../../lean/Reference/ScoreRejected.lean) applies the P4 update to every delivery. See the [model and source pins](../models/score-rejected.md).
+
+### Proofs
+
+- `equal` covers the ordered updates, accrued flags, status, ABI, memory, termination, concurrency, public trace, disclosure, timing and effects.
+- [Reference cases](../../verification/score-rejected/ReferenceVectors.lean) cover distinct and repeated deliveries. [Direct vectors](../../verification/score-rejected/vectors.c) compare the entire State and request and check floating-point flags.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreRejected.ARM64.equal`](../../lean/Proofs/ScoreRejectedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreRejectedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreRejected.X86_64.equal`](../../lean/Proofs/ScoreRejectedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreRejectedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreRejected.RISCV64.equal`](../../lean/Proofs/ScoreRejectedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreRejectedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_score_duplicate`
 
