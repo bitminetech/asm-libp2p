@@ -2419,7 +2419,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         tools_at_checkpoint = [path for path in tools if path != relocated]
         if has_pb_bytes and leaf == "KeyProto":
             placement = "verification/pb-varint/reviewed-placement.json"
-            unchanged(repo, pb_bytes_tools, revision, [placement])
+            unchanged(repo, "f9d623b3e2ef8b6105002f423d979e4fffc830a3" if has_gs_push else pb_bytes_tools, revision, [placement])
             tools_at_checkpoint.remove(placement)
         # These native Mach-O links must emit the map consumed by the
         # vector image check. Only the added linker flag may differ.
