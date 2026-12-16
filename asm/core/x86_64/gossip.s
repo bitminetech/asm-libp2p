@@ -1259,47 +1259,44 @@ LOCAL_FUNCTION libp2p_dw_ring
     ret
 END_FUNCTION libp2p_dw_ring
 
-/*
- * libp2p_dontwant(peer index, id, n) -> 1 when the peer sent IDONTWANT for
- * the message ID within the last dontwant_ttl heartbeats, else 0.
- * rbx id, rbp n, r12 entry, r13 entries left.
- */
+/* libp2p_dontwant(state, id, request) -> status.
+ * Replace the peer index in word 0 with membership. Word 1 holds ID length. */
 LOCAL_FUNCTION libp2p_dontwant
-    ENTER   48
-    mov     %rsi, %rbx
-    mov     %rdx, %rbp
-    mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %r13
-    test    %r13, %r13
+    UNWIND_END_PROLOGUE
+    mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%rdi), %r9
+    mov     (%rdx), %r8
+    imul    %r9, %r8
+    mov     $DW_SIZE, %eax
+    imul    %rax, %r8
+    add     ST_DW_OFF(%rdi), %r8
+    add     %rdi, %r8
+1:  test    %r9, %r9
     jz      8f
-    DW_RING 32
-    mov     %rax, %r12
-1:  cmp     DW_ID_LEN(%r12), %rbp
-    jne     2f
-    mov     ST_HEARTBEATS(%r15), %rax
-    sub     DW_HB(%r12), %rax
-    cmp     (ST_CONFIG + LIBP2P_CFG_DONTWANT_TTL)(%r15), %rax
-    jae     2f
-    movq    $LIBP2P_MAX_MSG_ID, 40(%rsp)
-    movq    $0, 48(%rsp)
-    movq    $LIBP2P_MAX_MSG_ID, 56(%rsp)
-    movq    $0, 64(%rsp)
-    mov     %rbp, 72(%rsp)
-    lea     40(%rsp), %rdi
-    lea     DW_ID(%r12), %rsi
-    mov     %rbx, %rdx
-    lea     80(%rsp), %rcx
-    call    libp2p_equal
-    test    %rax, %rax
-    jnz     2f
-    cmpq    $0, 80(%rsp)
-    jnz     7f
-2:  add     $DW_SIZE, %r12
-    dec     %r13
-    jnz     1b
-8:  xor     %eax, %eax
+    mov     DW_ID_LEN(%r8), %rax
+    cmp     8(%rdx), %rax
+    jne     4f
+    mov     ST_HEARTBEATS(%rdi), %rax
+    sub     DW_HB(%r8), %rax
+    cmp     (ST_CONFIG + LIBP2P_CFG_DONTWANT_TTL)(%rdi), %rax
+    jae     4f
+    xor     %ecx, %ecx
+2:  cmp     8(%rdx), %rcx
+    je      7f
+    movzbl  (%rsi,%rcx), %eax
+    movzbl  DW_ID(%r8,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     4f
+    inc     %rcx
+    jmp     2b
+4:  add     $DW_SIZE, %r8
+    dec     %r9
+    jmp     1b
+8:  xor     %r10d, %r10d
     jmp     9f
-7:  mov     $1, %eax
-9:  LEAVE   48
+7:  mov     $1, %r10d
+9:  mov     %r10, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_dontwant
 
 /* ---------------------------------------------------------------- RPCs out */
@@ -1313,7 +1310,7 @@ LOCAL_FUNCTION libp2p_gs_alloc
 END_FUNCTION libp2p_gs_alloc
 .endm
 .p2align 4
-.space 64
+.space 144
 
 /* libp2p_gs_push(state, request) -> status. Consume the chunk once.
  * On a miss, the first request word is already HeapFree's argument. */

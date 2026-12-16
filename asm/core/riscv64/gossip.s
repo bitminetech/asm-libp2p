@@ -1302,47 +1302,46 @@ LOCAL_FUNCTION libp2p_dw_ring
     ret
 END_FUNCTION libp2p_dw_ring
 
-/*
- * libp2p_dontwant(peer index, id, n) -> 1 when the peer sent IDONTWANT for
- * the message ID within the last dontwant_ttl heartbeats, else 0.
- * s1 id, s2 n, s3 entry, s4 entries left, s5 heartbeat number.
- */
+/* libp2p_dontwant(state, id, request) -> status.
+ * Replace the peer index in word 0 with membership. Word 1 holds ID length. */
 LOCAL_FUNCTION libp2p_dontwant
-    ENTER   48
-    mv      s1, a1
-    mv      s2, a2
-    CFG     s4, LIBP2P_CFG_DONTWANT_SLOTS
-    beqz    s4, 8f
-    DW_RING FL
-    mv      s3, a0
-    ld      s5, ST_HEARTBEATS(s9)
-1:  ld      t0, DW_ID_LEN(s3)
-    bne     t0, s2, 2f
-    ld      t1, DW_HB(s3)
-    sub     t1, s5, t1
-    CFG     t2, LIBP2P_CFG_DONTWANT_TTL
-    bgeu    t1, t2, 2f
-    li      t0, LIBP2P_MAX_MSG_ID
-    sd      t0, FL(sp)
-    sd      zero, (FL + 8)(sp)
-    sd      t0, (FL + 16)(sp)
-    sd      zero, (FL + 24)(sp)
-    sd      s2, (FL + 32)(sp)
-    addi    a0, sp, FL
-    addi    a1, s3, DW_ID
-    mv      a2, s1
-    addi    a3, sp, (FL + 40)
-    call    libp2p_equal
-    bnez    a0, 2f
-    ld      a0, (FL + 40)(sp)
-    bnez    a0, 7f
-2:  addi    s3, s3, DW_SIZE
-    addi    s4, s4, -1
-    bnez    s4, 1b
-8:  li      a0, 0
+    UNWIND_END_PROLOGUE
+    ld      t3, (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(a0)
+    ld      a4, 0(a2)
+    mul     a4, a4, t3
+    ld      a3, ST_DW_OFF(a0)
+    li      t4, DW_SIZE
+    mul     a4, a4, t4
+    add     a3, a3, a4
+    add     a3, a3, a0
+    ld      a5, 8(a2)
+    mv      a6, a1
+    ld      t5, ST_HEARTBEATS(a0)
+    ld      t6, (ST_CONFIG + LIBP2P_CFG_DONTWANT_TTL)(a0)
+1:  beqz    t3, 8f
+    ld      t0, DW_ID_LEN(a3)
+    bne     t0, a5, 4f
+    ld      t0, DW_HB(a3)
+    sub     t0, t5, t0
+    bgeu    t0, t6, 4f
+    li      t1, 0
+2:  beq     t1, a5, 7f
+    add     t2, a6, t1
+    add     a0, a3, t1
+    lbu     t2, 0(t2)
+    lbu     a0, DW_ID(a0)
+    bne     t2, a0, 4f
+    addi    t1, t1, 1
+    j       2b
+4:  addi    a3, a3, DW_SIZE
+    addi    t3, t3, -1
+    j       1b
+8:  li      a7, 0
     j       9f
-7:  li      a0, 1
-9:  LEAVE   48
+7:  li      a7, 1
+9:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION libp2p_dontwant
 
 /* ---------------------------------------------------------------- RPCs out */
@@ -1356,7 +1355,7 @@ LOCAL_FUNCTION libp2p_gs_alloc
 END_FUNCTION libp2p_gs_alloc
 .endm
 .p2align 4
-.space 80
+.space 128
 
 /* libp2p_gs_push(state, request) -> status. Consume the chunk once.
  * On a miss, the first request word is already HeapFree's argument. */

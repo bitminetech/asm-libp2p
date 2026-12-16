@@ -1,6 +1,6 @@
 # IDONTWANT ring start
 
-`libp2p_dw_ring` takes the node state base, an aligned eight-byte little-endian peer index and a separate aligned eight-byte result. It returns status zero and writes the relative ring start. The caller can add the state base to use the ring. The three existing direct callers share the same pointer ABI.
+`libp2p_dw_ring` takes the node state base, an aligned eight-byte little-endian peer index and a separate aligned eight-byte result. It returns status zero and writes the relative ring start. The caller can add the state base to use the ring. The two direct callers share the same pointer ABI.
 
 The independent reference follows the initialized state layout documented in [Node state](../reference/node.md) and the [GossipSub reference](../reference/gossipsub.md), pinned at `fa9fc58ab3e6ec4d4fb4710b065684e2ca82fc58`. Each ring has `dontwant_slots * 48` bytes and the first starts at the offset stored in the state table directory. There are at most 65,535 peers and 4,096 entries per peer. With zero slots all valid peers return the table start and denote empty rings. This function computes an address within storage allocated by initialization. It does not process protocol messages.
 

@@ -1284,7 +1284,12 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     mv      a0, s1
     addi    a1, s5, MC_ID
     ld      a2, MC_ID_LEN(s5)
+    sd      a0, FL(sp)
+    sd      a2, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a2, sp, FL
     call    libp2p_dontwant
+    ld      a0, FL(sp)
     bnez    a0, 1b
     CFG     t0, LIBP2P_CFG_RETRANSMISSION
     sd      s1, FL(sp)
@@ -1840,7 +1845,12 @@ LOCAL_FUNCTION libp2p_on_publish
     lwu     a0, 0(t0)
     addi    a1, s1, LIBP2P_EV_PUB_ID
     ld      a2, LIBP2P_EV_PUB_ID_LEN(s1)
+    sd      a0, FL(sp)
+    sd      a2, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a2, sp, FL
     call    libp2p_dontwant
+    ld      a0, FL(sp)
     bnez    a0, 71f
     slli    t0, s8, 2
     add     t0, s6, t0
@@ -2007,7 +2017,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 288
+.space 272
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2100,7 +2110,12 @@ LOCAL_FUNCTION libp2p_on_validation
     lwu     a0, 0(t0)
     addi    a1, s2, PD_ID
     ld      a2, PD_ID_LEN(s2)
+    sd      a0, FL(sp)
+    sd      a2, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a2, sp, FL
     call    libp2p_dontwant
+    ld      a0, FL(sp)
     bnez    a0, 31f
     slli    t0, s6, 2
     add     t0, s7, t0

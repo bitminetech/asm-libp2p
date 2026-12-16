@@ -15,17 +15,14 @@ SYMBOL = "libp2p_dw_ring"
 # Caller, call offset, local input slot, frame allocation, and result consumer.
 SITES = {
     "x86_64": (
-        ("libp2p_dontwant", 0x36, 32, 88, "4883ec58", "4989c4"),
         ("libp2p_gossip_peer_up", 0x5b, 32, 88, "4883ec58", "4889c7"),
         ("libp2p_ctl_idontwant", 0xa9, 32, 232, "4881ece8000000", "4889442408"),
     ),
     "arm64": (
-        ("libp2p_dontwant", 0x3c, 96, 144, "a9b77bfd", "aa0003f5"),
         ("libp2p_gossip_peer_up", 0x54, 96, 144, "a9b77bfd", "f9424f69"),
         ("libp2p_ctl_idontwant", 0x8c, 96, 288, "a9ae7bfd", "aa0003f8"),
     ),
     "riscv64": (
-        ("libp2p_dontwant", 0x30, 112, 160, "7135", "89aa"),
         ("libp2p_gossip_peer_up", 0x40, 112, 160, "7135", "498cb283"),
         ("libp2p_ctl_idontwant", 0x64, 112, 304, "7169", "8b2a"),
     ),
@@ -89,7 +86,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if destination == entry:
             incoming.add(address)
     if incoming != {call["address"] for call in calls}:
-        raise ValueError(f"{target}: direct callers do not match the three reviewed call sites")
+        raise ValueError(f"{target}: direct callers do not match the two reviewed call sites")
     return calls
 
 

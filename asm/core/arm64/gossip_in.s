@@ -1273,7 +1273,11 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     mov     x0, x19
     add     x1, x23, #MC_ID
     ldr     x2, [x23, #MC_ID_LEN]
+    stp     x0, x2, [sp, #96]
+    mov     x0, x27
+    add     x2, sp, #96
     bl      libp2p_dontwant
+    ldr     x0, [sp, #96]
     cbnz    x0, 1b
     ldr     x9, [x27, #(ST_CONFIG + LIBP2P_CFG_RETRANSMISSION)]
     stp     x19, x9, [sp, #96]
@@ -1809,7 +1813,11 @@ LOCAL_FUNCTION libp2p_on_publish
     ldr     w0, [x24, x26, lsl #2]
     add     x1, x19, #LIBP2P_EV_PUB_ID
     ldr     x2, [x19, #LIBP2P_EV_PUB_ID_LEN]
+    stp     x0, x2, [sp, #96]
+    mov     x0, x27
+    add     x2, sp, #96
     bl      libp2p_dontwant
+    ldr     x0, [sp, #96]
     cbnz    x0, 71f
     ldr     w0, [x24, x26, lsl #2]
     PEER_AT 96
@@ -1970,7 +1978,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 400
+.space 384
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2058,7 +2066,11 @@ LOCAL_FUNCTION libp2p_on_validation
     ldr     w0, [x25, x24, lsl #2]
     add     x1, x20, #PD_ID
     ldr     x2, [x20, #PD_ID_LEN]
+    stp     x0, x2, [sp, #96]
+    mov     x0, x27
+    add     x2, sp, #96
     bl      libp2p_dontwant
+    ldr     x0, [sp, #96]
     cbnz    x0, 31f
     ldr     w0, [x25, x24, lsl #2]
     PEER_AT 96
