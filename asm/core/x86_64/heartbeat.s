@@ -216,11 +216,12 @@ END_FUNCTION libp2p_list_outbound
  * (insertion sort). rbx list, rbp count, r12 i, r13 the value moved, X23 j;
  * 32(%rsp) its score.
  */
+.macro EMIT_SORT_SCORE
 LOCAL_FUNCTION libp2p_sort_score
     ENTER   32
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     $1, %r12d
+    mov     $(1), %r12d
 1:  cmp     %rbp, %r12
     jae     9f
     movl    (%rbx,%r12,4), %r13d
@@ -256,6 +257,7 @@ LOCAL_FUNCTION libp2p_sort_score
     jmp     1b
 9:  LEAVE   32
 END_FUNCTION libp2p_sort_score
+.endm
 
 /* libp2p_add_from_list(state, request, list) -> status.
  * Request holds the topic index, entry count and current time.
@@ -348,7 +350,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     X23(%rsp), %rdi
     mov     %rbx, %rsi
     mov     (ST_CONFIG + LIBP2P_CFG_PRUNE_BACKOFF_MS)(%r15), %rdx
-    call    libp2p_prune_to
+    PRUNE_TO
 11: mov     X23(%rsp), %rdi
     mov     %rbx, %rsi
     call    libp2p_mesh_remove
@@ -411,7 +413,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     movl    (%r12,%rax,4), %edi
     mov     %rbx, %rsi
     mov     (ST_CONFIG + LIBP2P_CFG_PRUNE_BACKOFF_MS)(%r15), %rdx
-    call    libp2p_prune_to
+    PRUNE_TO
     mov     X23(%rsp), %rax
     movl    (%r12,%rax,4), %edi
     mov     %rbx, %rsi
@@ -502,6 +504,8 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     ADD_LIST
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
+.p2align 4
+.space 112
 .purgem ADD_LIST
 
 /*
