@@ -247,6 +247,7 @@ def validate(args):
         ("GSSendGraft", "3d94e7f7d906c0cbc4ac44f26333dc7f50247553", "5c6093a33af773d2d7948e7ed85fb9a2c2f5bc63"),
         ("GSSendPrune", "433144b2c3fdbd6c450193fe92d6bdff16728b2a", "af9099beb4499f77d6afd316b37ec7c8d22fe49d"),
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
+        ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
