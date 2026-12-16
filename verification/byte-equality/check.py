@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("YamuxStream", "cc456d7c6616fc7b12a7408e5e2720b39432ae56", "f6e6d43e72b702a8bbe79128cf92f28a26ec2563"),
         ("StreamNew", "0d36604e45598e53f4cb0c6cb5fd85b923e2864d", "150a621bf474d19fa39b1b80007705dd2c1e50b8"),
         ("ConnNew", "58583f13d5493b2347d0346ad5d6b54a5aa2876e", "7d0d65c3d46db5ff2ef0bee1ce43640de9e79a4b"),
         ("OnStreamWrite", "f14e7470ec71047c6de63dc8222b3dde3e47f406", "9670bc2d7a465e6e65b0f92b07a4c8c82e728297"),
