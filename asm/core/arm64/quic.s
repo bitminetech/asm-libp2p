@@ -628,8 +628,8 @@ LOCAL_FUNCTION libp2p_q_connected
     cmp     w9, #PH_DIALING
     b.ne    8f
     b       2f
-1:  mov     x0, #2                          /* a peer's: QUIC, inbound */
-    bl      libp2p_conn_new
+1:  mov     x0, #CF_QUIC                          /* a peer's: QUIC, inbound */
+    CONN_NEW
     mov     x20, x0
     cbz     x20, 8f
     add     x0, x20, #C_ADDR
@@ -718,7 +718,6 @@ LOCAL_FUNCTION libp2p_q_closed
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4
-.space 32
 
 /*
  * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the

@@ -298,40 +298,41 @@ libp2p_ms_is(ms, bytes, length, result) -> status
 
 ## Function `libp2p_conn_new`
 
-Takes a connection slot with its receive buffer.
+Reserves a connection slot and, for TCP, a receive buffer.
 
 ### Signature
 
 ```
-libp2p_conn_new(flags) -> connection
+libp2p_conn_new(state, request, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `flags` | input | u64: bit 0 set for a dial, clear for a connection the peer made; bit 1 set for QUIC |
+| `state` | input/output | Node state with the connection table and receive heap |
+| `request` | input | Two u64 words holding the flags and current time |
+| `out` | output | One u64 word holding a state-relative connection offset or zero |
 
 ### Function does
 
-- Takes a free slot and, for TCP, a heap block of `LIBP2P_RX_SIZE` bytes for received bytes. asm-quic holds the received bytes of a QUIC connection.
-- Sets phase DIALING, the deadline now + `handshake_ms`, no peer, stream or cursor, and the flags for a dial and for QUIC.
-- Gives 0 when no slot or heap block is free.
+- Allocates the first free slot, increments its generation modulo 2³² and clears its payload. If the table is full, writes zero to `out`.
+- Uses the stored flags directly. Bit 0 is `CF_OUTBOUND` and bit 10 is `CF_QUIC`. All other bits are clear.
+- For TCP, requests 65,552 bytes from the heap. If allocation fails, clears the phase, keeps the new generation and writes zero to `out`. QUIC uses the receive storage in asm-quic.
+- On success, sets DIALING, installs the flags and absent peer, stream and cursor values, sets the deadline to the current time plus `handshake_ms` modulo 2⁶⁴, and increments the live count.
+- Returns status zero on every path. Callers read the offset from `out` and add the state address only for a nonzero offset.
 
 ### Function never
 
-- Makes an OS call.
+- Calls the OS or publishes a live connection after a failed allocation.
 
 ### Limits
 
-- Uses 128 bytes of its own stack on x86-64 including the return address, 128 bytes on ARM64 and 144 bytes on RISC-V.
+- Uses 80 bytes of stack on each ISA, including the incoming return address on x86-64. Each nested call pushes an additional eight-byte return address on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_conn_new`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `flags`.
+- This local L0 function follows the core ABI in section 6 of ARCHITECTURE.md. The buffers are eight-byte aligned and disjoint. The three arguments are `state`, `request` and `out` in that order.
 
 ## Function `libp2p_conn_handle`
 

@@ -594,8 +594,8 @@ LOCAL_FUNCTION libp2p_q_connected
     cmpl    $PH_DIALING, C_PHASE(%rbp)
     jne     8f
     jmp     2f
-1:  mov     $2, %edi                        /* a peer's: QUIC, inbound */
-    call    libp2p_conn_new
+1:  mov     $CF_QUIC, %edi                        /* a peer's: QUIC, inbound */
+    CONN_NEW
     mov     %rax, %rbp
     test    %rbp, %rbp
     jz      8f
@@ -854,7 +854,7 @@ LOCAL_FUNCTION libp2p_q_fin
 END_FUNCTION libp2p_q_fin
 .endm
 .p2align 4
-.space 64
+.space 32
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
 LOCAL_FUNCTION libp2p_q_reset
