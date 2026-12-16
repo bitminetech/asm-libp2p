@@ -408,59 +408,71 @@ LOCAL_FUNCTION libp2p_score_rejected
 END_FUNCTION libp2p_score_rejected
 .endm
 
-/*
- * libp2p_score_duplicate(peer index, seen): a message the peer sent that was
- * seen before. Still judged: the peer is kept as a deliverer (up to 12).
- * Valid: a mesh delivery when it came within the mesh delivery window of
- * the validation. Invalid: an invalid message of the peer.
- * rbx peer index, rbp seen, r12 topic index.
- */
+/* libp2p_score_duplicate(state, request) -> status.
+ * The message-ID handler supplies the delivering peer, current list length,
+ * SeenDelivered result, state-relative seen slot and clock in milliseconds.
+ * Only pending entries can gain a deliverer. The scorers gate their own
+ * updates on the scoring and topic settings. */
 LOCAL_FUNCTION libp2p_score_duplicate
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    movl    SN_TOPIC(%rbp), %r12d
-    mov     SN_STATUS(%rbp), %rax
-    cmp     $SS_PENDING, %rax
-    jne     2f
-    mov     %rbx, 32(%rsp)
-    movl    SN_COUNT(%rbp), %eax
-    mov     %rax, 40(%rsp)
-    lea     32(%rsp), %rdi
-    lea     SN_PEERS(%rbp), %rsi
-    lea     48(%rsp), %rdx
-    call    libp2p_seen_delivered
-    cmpq    $0, 48(%rsp)
-    jnz     9f
-    movl    SN_COUNT(%rbp), %eax
-    cmp     $LIBP2P_MAX_DELIVERERS, %rax
-    jae     9f
-    movw    %bx, SN_PEERS(%rbp,%rax,2)
-    inc     %eax
-    movl    %eax, SN_COUNT(%rbp)
-    jmp     9f
-2:  cmp     $SS_VALID, %rax
-    jne     3f
-    mov     %r12, %rdi
-    TOPIC_PARAMS 32, 9f
-    mov     SC_NOW(%r14), %rcx
-    sub     SN_VALIDATED(%rbp), %rcx
-    cmp     LIBP2P_TP_MESH_WINDOW_MS(%rax), %rcx
-    ja      9f
-    mov     %rbx, 32(%rsp)
-    mov     %r12, 40(%rsp)
-    movq    $(0), 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     24(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     SN_STATUS(%rcx), %rdx
+    mov     (%rsi), %r8
+    mov     SN_TOPIC(%rcx), %r9
+    cmp     $SS_PENDING, %rdx
+    je      2f
+    shl     $(32), %r9
+    shr     $(32), %r9
+    cmp     $SS_INVALID, %rdx
+    je      1f
+    cmp     $SS_VALID, %rdx
+    jne     9f
+    imul    $T_SIZE, %r9, %rax
+    add     ST_TOPIC_OFF(%rdi), %rax
+    add     %rdi, %rax
+    mov     T_PARAMS+LIBP2P_TP_MESH_WINDOW_MS(%rax), %rax
+    mov     32(%rsi), %rdx
+    sub     SN_VALIDATED(%rcx), %rdx
+    cmp     %rdx, %rax
+    jb      9f
+    mov     %r8, 24(%rsp)
+    mov     %r9, 32(%rsp)
+    movq    $(0), 40(%rsp)
+    lea     24(%rsp), %rsi
     call    libp2p_score_delivery
     jmp     9f
-3:  cmp     $SS_INVALID, %rax
+1:  mov     %r8, 24(%rsp)
+    mov     %r9, 32(%rsp)
+    movq    $(1), 40(%rsp)
+    lea     24(%rsp), %rsi
+    call    libp2p_score_invalid
+    jmp     9f
+2:  mov     16(%rsi), %rax
+    cmp     $(0), %rax
     jne     9f
-    mov     %rbx, %rdi
-    mov     %r12, %rsi
-    COUNT_INVALID
-9:  LEAVE   32
+    mov     8(%rsi), %rax
+    cmp     $LIBP2P_MAX_DELIVERERS, %rax
+    jae     9f
+    shl     $(1), %rax
+    add     %rcx, %rax
+    movw    %r8w, SN_PEERS(%rax)
+    movabs  $(0x100000000), %rdx
+    add     %rdx, %r9
+    mov     %r9, SN_TOPIC(%rcx)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_duplicate
+.p2align 4
+.space 64
 
 /*
  * libp2p_score_mesh_leave(peer index, topic index): the peer leaves our mesh:

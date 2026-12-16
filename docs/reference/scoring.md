@@ -473,36 +473,51 @@ Scores a message a peer sent that was seen before.
 ### Signature
 
 ```
-libp2p_score_duplicate(peer, seen)
+libp2p_score_duplicate(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `seen` | state | [`SeenEntry`](gossipsub.md#type-seenentry) |
+| `state` | in/out | Mutable instance buffer |
+| `request` | input | Separate 40-byte buffer aligned to eight bytes |
+
+The message ID handler supplies five little-endian u64 words in order. They hold the delivering peer index, deliverer count, membership result, offset of the [SeenEntry](gossipsub.md#type-seenentry) from the start of state, and current time in milliseconds.
+
+### Caller must
+
+- Provide a stable request, exclusive access to state and private stack space. Use a valid peer index that fits in 16 bits, a valid topic table and peer-topic matrix, and a complete, aligned seen entry after the matrix.
+- Match the entry's count, at most twelve. For a pending entry use the result of `libp2p_seen_delivered` on that peer and the current list. Meet the memory and arithmetic conditions of the selected scorer.
 
 ### Function does
 
-- Still judged: keeps the peer as a deliverer, up to `LIBP2P_MAX_DELIVERERS`.
-- Valid: a mesh delivery when it came within `mesh_window_ms` of the verdict.
-- Invalid: an invalid message of the peer.
+- For a pending message, appends the peer and increments the count if the peer is absent and the list has room.
+- For a valid message, calls `libp2p_score_delivery` without first-delivery credit when unsigned elapsed milliseconds since validation are at most `mesh_window_ms`. The subtraction wraps at 64 bits.
+- For an invalid message, calls `libp2p_score_invalid` with count one. Both scorers check the configuration before updating counters.
+- Leaves ignored messages unchanged and returns zero on every path.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the request, changes the topic index or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses 80 bytes of stack on each ISA, including the x86-64 return address and excluding nested calls. RISC-V delivery uses another 64 bytes below this frame.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_score_duplicate`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `seen`.
+- This local function takes the state pointer first and the request pointer second under the section 6 core convention. It returns a u64 status.
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/score-duplicate.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreDuplicate.ARM64.equal`](../../lean/Proofs/ScoreDuplicateARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDuplicateARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreDuplicate.X86_64.equal`](../../lean/Proofs/ScoreDuplicateX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDuplicateX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreDuplicate.RISCV64.equal`](../../lean/Proofs/ScoreDuplicateRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDuplicateRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_score_mesh_leave`
 

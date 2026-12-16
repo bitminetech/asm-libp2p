@@ -591,64 +591,82 @@ LOCAL_FUNCTION libp2p_score_rejected
 END_FUNCTION libp2p_score_rejected
 .endm
 .p2align 4
-.space 64
+.space 48
 
-/*
- * libp2p_score_duplicate(peer index, seen): a message the peer sent that was
- * seen before. Still judged: the peer is kept as a deliverer (up to 12).
- * Valid: a mesh delivery when it came within the mesh delivery window of
- * the validation. Invalid: an invalid message of the peer.
- * s1 peer index, s2 seen, s3 topic index.
- */
+/* libp2p_score_duplicate(state, request) -> status.
+ * The message-ID handler supplies the delivering peer, current list length,
+ * SeenDelivered result, state-relative seen slot and clock in milliseconds.
+ * Only pending entries can gain a deliverer. The scorers gate their own
+ * updates on the scoring and topic settings. */
 LOCAL_FUNCTION libp2p_score_duplicate
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    lwu     s3, SN_TOPIC(s2)
-    ld      t0, SN_STATUS(s2)
-    li      t1, SS_PENDING
-    bne     t0, t1, 2f
-    sd      s1, FL(sp)
-    lwu     t0, SN_COUNT(s2)
-    sd      t0, FL + 8(sp)
-    addi    a0, sp, FL
-    addi    a1, s2, SN_PEERS
-    addi    a2, sp, FL + 16
-    call    libp2p_seen_delivered
-    ld      t0, FL + 16(sp)
-    bnez    t0, 9f
-    lwu     t0, SN_COUNT(s2)
-    li      t1, LIBP2P_MAX_DELIVERERS
-    bgeu    t0, t1, 9f
-    addi    t1, s2, SN_PEERS
-    slli    t2, t0, 1
-    add     t1, t1, t2
-    sh      s1, 0(t1)
-    addiw   t0, t0, 1
-    sw      t0, SN_COUNT(s2)
-    j       9f
-2:  li      t1, SS_VALID
-    bne     t0, t1, 3f
-    mv      a0, s3
-    TOPIC_PARAMS 112, 9f
-    ld      t0, SC_NOW(s10)
-    ld      t1, SN_VALIDATED(s2)
-    sub     t0, t0, t1
-    ld      t1, LIBP2P_TP_MESH_WINDOW_MS(a0)
-    bltu    t1, t0, 9f
-    sd      s1, FL(sp)
-    sd      s3, (FL + 8)(sp)
-    sd      zero, (FL + 16)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    ld      a3, 24(a1)
+    add     a3, a0, a3
+    ld      a4, SN_STATUS(a3)
+    ld      a5, 0(a1)
+    ld      a6, SN_TOPIC(a3)
+    beqz    a4, 2f
+    slli    a6, a6, 32
+    srli    a6, a6, 32
+    li      a7, SS_INVALID
+    beq     a4, a7, 1f
+    li      a7, SS_VALID
+    bne     a4, a7, 9f
+    li      a7, T_SIZE
+    mul     a7, a6, a7
+    ld      a4, ST_TOPIC_OFF(a0)
+    add     a7, a7, a4
+    add     a7, a0, a7
+    ld      a7, (T_PARAMS + LIBP2P_TP_MESH_WINDOW_MS)(a7)
+    ld      a4, 32(a1)
+    ld      a3, SN_VALIDATED(a3)
+    sub     a4, a4, a3
+    bltu    a7, a4, 9f
+    sd      a5, 40(sp)
+    sd      a6, 48(sp)
+    li      a4, 0
+    sd      a4, 56(sp)
+    addi    a1, sp, 40
     call    libp2p_score_delivery
     j       9f
-3:  li      t1, SS_INVALID
-    bne     t0, t1, 9f
-    mv      a0, s1
-    mv      a1, s3
-    COUNT_INVALID
-9:  LEAVE   32
+1:  sd      a5, 40(sp)
+    sd      a6, 48(sp)
+    li      a4, 1
+    sd      a4, 56(sp)
+    addi    a1, sp, 40
+    call    libp2p_score_invalid
+    j       9f
+2:  ld      a7, 16(a1)
+    bnez    a7, 9f
+    ld      a7, 8(a1)
+    li      a4, LIBP2P_MAX_DELIVERERS
+    bgeu    a7, a4, 9f
+    slli    a7, a7, 1
+    add     a7, a3, a7
+    sb      a5, SN_PEERS(a7)
+    srli    a5, a5, 8
+    sb      a5, (SN_PEERS + 1)(a7)
+    li      a4, 1
+    slli    a4, a4, 32
+    add     a6, a6, a4
+    sd      a6, SN_TOPIC(a3)
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_score_duplicate
 
 /*

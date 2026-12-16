@@ -16,7 +16,7 @@ text_bytes = shared["text_bytes"]
 disassembly = shared["disassembly"]
 ENTRY = "libp2p_seen_delivered"
 VALIDATION = "libp2p_on_validation"
-SCORING = "libp2p_score_duplicate"
+SCORING = "libp2p_on_message_id"
 BRANCH = re.compile(r"^(callq?|bl|jal|j|jmpq?|b) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)")
 CALL_OPS = {"call", "callq", "bl", "jal"}
 
@@ -29,31 +29,31 @@ X86 = (
 )
 
 # The offsets and bytes pin the stack storage, both absent/present paths in
-# validation, the pending-entry test in scoring, and the result consumers.
+# validation, the pending-entry test in the message handler, and the result consumers.
 CALLS = {
     "x86_64": {
         VALIDATION: (136, 32, 0x1fd, "4881ec88000000",
             "8b0481 4889442420 31c9 488d742438 4d85e4 740a 418b4c2444 498d742448 "
             "48894c2428 488d7c2420 488d542430", "48837c243000 0f85b1000000"),
-        SCORING: (72, 32, 0x3d, "4883ec48",
-            "4883f800 7548 48895c2420 8b4544 4889442428 488d7c2420 488d7548 488d542430",
-            "48837c243000 0f85be000000 8b4544 4883f80c"),
+        SCORING: (200, 32, 0x254, "4881ecc8000000",
+            "4989c4 488b4508 418b4c2444 4889442420 48894c2428 48c744243000000000 49837c243000 7514 488d7c2420 498d742448 488d542430",
+            "4c89e1 4c29f9 48894c2438 498b4610 4889442440 4c89ff 488d742420 e8d6c6ffff"),
     },
     "arm64": {
         VALIDATION: (192, 96, 0x1ac, "a9b47bfd",
             "b8787b29 f90033e9 d280000a 9101e3e1 b4000075 b94046aa 910122a1 f90037ea "
             "910183e0 9101c3e2", "f9403be9 b50003a9"),
-        SCORING: (128, 96, 0x4c, "a9b87bfd",
-            "f100013f 54000241 f90033f3 b9404689 f90037e9 910183e0 91012281 9101c3e2",
-            "f9403be9 b5000549 b9404689 f100313f"),
+        SCORING: (256, 96, 0x234, "a9b07bfd",
+            "aa0003f5 f9400689 b94046aa a9062be9 f9003bff f9401aa9 b50000a9 910183e0 910122a1 9101c3e2",
+            "cb1b02a9 f9400b8a a907abe9 aa1b03e0 910183e1 97fff28d"),
     },
     "riscv64": {
         VALIDATION: (208, 112, 0x14c, "7155",
             "0002e283 f896 4301 012c 00098663 0449e303 04898593 fc9a 1888 0110",
             "628a 06029263"),
-        SCORING: (144, 112, 0x3e, "7175",
-            "4301 02629f63 f8a6 04496283 fc96 1888 04890593 0110",
-            "628a 06029e63 04496283 4331"),
+        SCORING: (272, 112, 0x168, "716d",
+            "89aa 00893283 0449e303 f896 fc9a e102 0309b283 00029863 1888 04898593 0110",
+            "419982b3 010d3303 e516 e91a 8566 188c dc4fd0ef"),
     },
 }
 
@@ -72,7 +72,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
             wants = linked_address(runner, target, 1, nm, "libp2p_wants_partial")
             if listing[indices[wants]][1] == WANTS_PARTIAL_ALLOCATIONS[isa]:
                 offset = WANTS_PARTIAL_VALIDATION_SITE[isa]
-        needed = 48 if symbol == VALIDATION else 24
+        needed = 48 if symbol == VALIDATION else 40
         if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:
             raise ValueError(f"{runner}: changed local frame of {symbol}")
         expected[caller + offset] = (symbol, frame, slot, offset, setup.split(), continuation.split())

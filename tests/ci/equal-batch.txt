@@ -173,3 +173,4 @@ conn-new ConnNew verification/conn-new/check-linked.py vectors-runner verificati
 stream-new StreamNew verification/stream-new/check-linked.py vectors-runner verification/stream-new/vectors.sh verification/stream-new/vectors.c
 yamux-stream YamuxStream verification/yamux-stream/check-linked.py vectors-runner verification/yamux-stream/vectors.sh verification/yamux-stream/vectors.c
 on-partial-score OnPartialScore verification/on-partial-score/check-linked.py vectors-runner verification/on-partial-score/vectors.sh verification/on-partial-score/vectors.c
+score-duplicate ScoreDuplicate verification/score-duplicate/check-linked.py vectors-runner verification/score-duplicate/vectors.sh verification/score-duplicate/vectors.c
