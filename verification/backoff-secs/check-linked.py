@@ -14,9 +14,9 @@ SYMBOL = "libp2p_backoff_secs"
 
 # Caller, call offset, local input slot, frame allocation, and result consumer.
 SITES = {
-    "x86_64": ("libp2p_prune_to", 0x74, 64, 104, "4883ec68", "4c8b6c2448"),
-    "arm64": ("libp2p_prune_to", 0x78, 128, 160, "a9b67bfd", "f94047f6"),
-    "riscv64": ("libp2p_prune_to", 0x54, 144, 176, "7171", "6a6a"),
+    "x86_64": ("libp2p_prune_to", 0x74, 64, 120, "4883ec78", "4c8b6c2448"),
+    "arm64": ("libp2p_prune_to", 0x78, 128, 176, "a9b57bfd", "f94047f6"),
+    "riscv64": ("libp2p_prune_to", 0x54, 144, 192, "7131", "6a6a"),
 }
 POINTER_SETUP = {
     "x86_64": "4c89642440 488d7c2440 488d742448",

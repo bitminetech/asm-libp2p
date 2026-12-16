@@ -2344,40 +2344,73 @@ The [model](../models/gs-send-graft.md) bounds the execution including nested ca
 
 ## Function `libp2p_gs_send_prune`
 
-Sends control with one PRUNE.
+Queues one PRUNE control message for a Gossipsub peer.
 
 ### Signature
 
 ```
-libp2p_gs_send_prune(peer, topic, backoff)
+libp2p_gs_send_prune(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot |
-| `backoff` | input | u64: seconds |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Nine aligned u64 words, 72 bytes in total |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | scratch | Allocated chunk offset or zero on exhaustion |
+| 1 | output | One on queue acceptance, zero on allocation failure or rejection |
+| 2–4 | scratch | Control length, field number and RPC body size |
+| 5 | input | Offset of the [peer](connections.md#type-peer) from state |
+| 6 | input | Offset of the [topic](#type-topic) slot from state |
+| 7 | scratch | Size in bytes of the encoded ControlPrune |
+| 8 | input | Backoff in whole seconds, unsigned u64 |
+
+### Returns
+
+Returns status 0 on every path. The caller can read the queue receipt in word 1.
+
+### Caller must
+
+- Establish the [input, allocator, topic, peer and queue conditions](../../lean/Requirements/GSSendPrune.lean). Supply a topic name of at most 256 bytes and keep its slot outside the allocator.
+- Hold exclusive access to the state and request. Separate them from one another, stack, return storage and code. Discard scratch values on return.
 
 ### Function does
 
-- Writes ControlPrune with topicID (field 1) and backoff (field 3), and no peers.
+- Measures ControlPrune and its enclosing control record, then reserves a [control RPC](#function-libp2p_gs_rpc). Allocation failure skips the copy and leaves the receipt at zero.
+- Encodes field 4 of ControlMessage containing one ControlPrune. Field 1 holds the topic ID bytes and field 3 holds the unsigned backoff. No peers are included.
+- Transfers the completed chunk to [the outbound queue](#function-libp2p_gs_push), which releases it on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Retains ownership of a chunk on return.
+- Sends bytes directly to the network, calls the OS or invokes callbacks.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The [model](../models/gs-send-prune.md) bounds the execution including nested calls by 7,000 instructions. The stack bound is 72 bytes on x86-64 including return addresses, 64 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_send_prune`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `backoff`.
+- Role L0. Local symbol `libp2p_gs_send_prune` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the state and request pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSSendPrune.lean) uses the EthLib protobuf encoding for the two nested records and composes the RPC and push references.
+
+### Proofs
+
+- `equal` covers the backoff varint, both nested protobuf lengths, the topic copy, allocation failure and queue handling, ABI preservation, memory safety, termination, concurrency, the public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSSendPrune.ARM64.equal`](../../lean/Proofs/GSSendPruneARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendPruneARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendPrune.X86_64.equal`](../../lean/Proofs/GSSendPruneX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendPruneX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendPrune.RISCV64.equal`](../../lean/Proofs/GSSendPruneRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendPruneRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_send_ids`
 
@@ -3130,7 +3163,7 @@ libp2p_prune_to(peer, topic, backoff)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 

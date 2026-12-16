@@ -877,7 +877,7 @@ END_FUNCTION libp2p_backoff_secs
  * the backoff, and no GRAFT of it before then.
  */
 LOCAL_FUNCTION libp2p_prune_to
-    ENTER   64
+    ENTER   80
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -899,11 +899,14 @@ LOCAL_FUNCTION libp2p_prune_to
     mov     x23, x0
     mov     x0, x20
     TOPIC_AT 96
-    mov     x1, x0
-    mov     x0, x23
-    mov     x2, x22
+    sub     x2, x23, x27
+    sub     x3, x0, x27
+    stp     x2, x3, [sp, #136]
+    str     x22, [sp, #160]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_gs_send_prune
-    LEAVE   64
+    LEAVE   80
 END_FUNCTION libp2p_prune_to
 
 /*
@@ -1253,7 +1256,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
-.space 176
+.space 160
 
 /*
  * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to
