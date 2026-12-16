@@ -1010,6 +1010,12 @@ REGISTRATIONS = (
          "verification/score-valid/vectors.sh", "verification/score-valid/vectors.c"), (),
     ),
     (
+        "MeshAdd", "6aa733536a37b44cdda87fe4fa779dc883d5a789", "05e59394c5c4ca3576d4597a88d4bfe947c150a9", None,
+        ("verification/mesh-add/ExportImage.lean", "verification/mesh-add/ReferenceVectors.lean",
+         "verification/mesh-add/check.py", "verification/mesh-add/check-linked.py",
+         "verification/mesh-add/vectors.sh", "verification/mesh-add/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1877,6 +1883,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_mesh_add = (repo / "lean/Reference/MeshAdd.lean").is_file()
+    mesh_add_tools = "05e59394c5c4ca3576d4597a88d4bfe947c150a9"
+    mesh_add_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSSendGraft": "verification/gs-send-graft/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "FanoutClearTopic": "tests/verify/fanout_clear_topic_linked_image.py",
+    }
     has_score_valid = (repo / "lean/Reference/ScoreValid.lean").is_file()
     score_valid_tools = "494146090743dc613e2d41201d5d56d41577e0fd"
     score_valid_changes = {
@@ -2001,7 +2018,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_score_valid and leaf in score_valid_changes:
+        if has_mesh_add and leaf in mesh_add_changes:
+            relocated = mesh_add_changes[leaf]
+            unchanged(repo, mesh_add_tools, revision, [relocated])
+        elif has_score_valid and leaf in score_valid_changes:
             relocated = score_valid_changes[leaf]
             unchanged(repo, score_valid_tools, revision, [relocated])
         elif has_score_delivery and leaf in score_delivery_changes:
@@ -2991,7 +3011,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_score_valid:
+            if has_mesh_add:
+                guard_pin = mesh_add_tools
+            elif has_score_valid:
                 guard_pin = score_valid_tools
             elif has_score_delivery:
                 guard_pin = score_delivery_tools
