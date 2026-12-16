@@ -1052,6 +1052,12 @@ REGISTRATIONS = (
          "verification/on-stream-write/vectors.sh", "verification/on-stream-write/vectors.c"), (),
     ),
     (
+        "ConnNew", "eb7e26d4891d8fcb3a3f1525d7892ea7dea8d6d5", "3179e196de7feb6018717c7b242e4c51cc84c335", None,
+        ("verification/conn-new/ExportImage.lean", "verification/conn-new/ReferenceVectors.lean",
+         "verification/conn-new/check.py", "verification/conn-new/check-linked.py",
+         "verification/conn-new/vectors.sh", "verification/conn-new/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1919,6 +1925,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_conn_new = (repo / "lean/Reference/ConnNew.lean").is_file()
+    conn_new_tools = "3179e196de7feb6018717c7b242e4c51cc84c335"
+    conn_new_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Action": "verification/action/check-linked.py",
+        "AllocSlot": "verification/alloc-slot/check-linked.py",
+        "HeapAlloc": "verification/heap-alloc/check-linked.py",
+        "ConnFree": "verification/conn-free/check-linked.py",
+        "QClose": "verification/qclose/check-linked.py",
+        "QConnBind": "verification/qconn-bind/check-linked.py",
+    }
     has_on_stream_write = (repo / "lean/Reference/OnStreamWrite.lean").is_file()
     on_stream_write_tools = "cff787e28175e8f0b5aedb09a7683325a1aaa0d2"
     on_stream_write_changes = {
@@ -2146,7 +2164,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_stream_write and leaf in on_stream_write_changes:
+        if has_conn_new and leaf in conn_new_changes:
+            relocated = conn_new_changes[leaf]
+            unchanged(repo, conn_new_tools, revision, [relocated])
+        elif has_on_stream_write and leaf in on_stream_write_changes:
             relocated = on_stream_write_changes[leaf]
             unchanged(repo, on_stream_write_tools, revision, [relocated])
         elif has_stream_abort and leaf in stream_abort_changes:
@@ -3157,7 +3178,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_stream_write:
+            if has_conn_new:
+                guard_pin = conn_new_tools
+            elif has_on_stream_write:
                 guard_pin = on_stream_write_tools
             elif has_stream_abort:
                 guard_pin = stream_abort_tools
