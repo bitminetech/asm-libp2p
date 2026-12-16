@@ -30,7 +30,7 @@ PATHS = {
         "libp2p_gs_send_msg": [(80, "b5ffffc2 f9000823 d2800042 f9000c22", "f9400fe1")],
         "libp2p_gs_send_graft": [(80, "b5ffffc2 f9000823 d2800062 f9000c22", "f9400fe1")],
         "libp2p_gs_send_prune": [(100, "b5ffffc2 f9000823 d2800062 f9000c22", "f9400fe1")],
-        "libp2p_gs_send_ids": [(308, "aa1303e0 d2800063 a9070fe2 aa1b03e0 910183e1", "f94033e1")],
+        "libp2p_gs_send_ids": [(60, "b5ffffc2 f9000823 d2800062 f9000c22", "f9400fe1")],
     },
     "x86_64": {
         "libp2p_gs_send_sub": [(98, "75f3 48894e10 ba01000000 48895618", "488b742408")],
@@ -39,7 +39,7 @@ PATHS = {
         "libp2p_gs_send_msg": [(81, "75f3 48894e10 ba02000000 48895618", "488b742408")],
         "libp2p_gs_send_graft": [(81, "75f3 48894e10 ba03000000 48895618", "488b742408")],
         "libp2p_gs_send_prune": [(102, "75f3 48894e10 ba03000000 48895618", "488b742408")],
-        "libp2p_gs_send_ids": [(342, "4889df b903000000 4889542430 48894c2438 4c89ff 488d742420", "488b542420")],
+        "libp2p_gs_send_ids": [(60, "75f3 48894e10 ba03000000 48895618", "488b742408")],
     },
     "riscv64": {
         "libp2p_gs_send_sub": [(100, "fe061ce3 00d5b823 00100613 00c5bc23", "01013583")],
@@ -48,7 +48,7 @@ PATHS = {
         "libp2p_gs_send_msg": [(80, "fe061ce3 00d5b823 00200613 00c5bc23", "01013583")],
         "libp2p_gs_send_graft": [(80, "fe061ce3 00d5b823 00300613 00c5bc23", "01013583")],
         "libp2p_gs_send_prune": [(100, "fe061ce3 00d5b823 00300613 00c5bc23", "01013583")],
-        "libp2p_gs_send_ids": [(206, "8526 468d e132 e536 8566 188c", "75c6")],
+        "libp2p_gs_send_ids": [(60, "fe061ce3 00d5b823 00300613 00c5bc23", "01013583")],
     },
 }
 

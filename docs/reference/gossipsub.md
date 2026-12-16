@@ -2540,43 +2540,78 @@ The [model](../models/gs-send-prune.md) bounds the execution including nested ca
 
 ## Function `libp2p_gs_send_ids`
 
-Sends control with one IHAVE, one IWANT or one IDONTWANT.
+Queues a control message containing one IHAVE, IWANT or IDONTWANT.
 
 ### Signature
 
 ```
-libp2p_gs_send_ids(peer, topic, list, count, kind)
+libp2p_gs_send_ids(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot for IHAVE; unused else |
-| `list` | input | `count` pairs: the address of an ID, then its length |
-| `count` | input | u64 |
-| `kind` | input | u64: the field of the ControlMessage: 1 IHAVE, 2 IWANT, 5 IDONTWANT |
+| `state` | State | Node state including the heap, peer, queue and source slices |
+| `request` | State | Fixed array of 24,589 aligned little-endian u64 words, 196,712 bytes |
+
+| Words | Meaning |
+|---|---|
+| 0 | RPC chunk offset, zero on allocation failure |
+| 1 | Queue receipt, one on acceptance and zero otherwise |
+| 2–4 | Control payload length, RPC field number 3 and RPC body size |
+| 5 | Peer offset from the state base |
+| 6–8 | Control key 10, 18 or 42, encoded inner length and zero |
+| 9–24,588 | Up to 8,193 triples of key, byte length and state offset, followed by a zero key. Later words are ignored. |
+
+### Returns
+
+Status is zero. The caller reads the receipt in word 1 and discards the workspace in words 0 and 2–4.
+
+### Caller must
+
+- Supply [valid descriptors and allocation and queue metadata](../../lean/Requirements/GSSendIds.lean). Set the inner length to the sum of the encoded fields, including keys and length prefixes.
+- Supply an IHAVE topic of up to 256 bytes with key 10 followed by IDs with key 18. For IWANT and IDONTWANT supply only IDs with key 10. Supply 1 to 8,192 IDs of 1 to 32 bytes each.
+- Use nonzero state offsets for the source slices. Keep the bytes live through allocation and separate them from the destination payload. Give the function exclusive access to state and request and keep both disjoint from each other, code and stack.
 
 ### Function does
 
-- IHAVE: topicID (field 1), then each ID as messageIDs (field 2).
-- IWANT and IDONTWANT: each ID as messageIDs (field 1).
+- Computes the size of the control envelope, then [reserves the RPC](#function-libp2p_gs_rpc) for field 3. On exhaustion it skips encoding and publication.
+- Emits the control header followed by the selected topic and IDs in order using protobuf length-delimited fields.
+- Transfers the chunk to [the queue](#function-libp2p_gs_push), which releases the chunk on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Reads ID data from a native pointer embedded in a portable value.
+- Retains a borrowed pointer or ownership of a chunk after returning.
+- Performs OS calls or invokes callbacks.
+
+### Effects
+
+The function updates the request, heap and queue synchronously. It produces no external actions.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+The [model](../models/gs-send-ids.md) bounds execution including callees by 1,000,000 instructions plus eight per encoded control byte. The stack bound is 72 bytes on x86-64 including return addresses, 80 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_send_ids`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `list`, `count`, `kind`.
+- Role L0. The local symbol `libp2p_gs_send_ids` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass state and request pointers in order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSSendIds.lean) uses EthLib protobuf headers for the control envelope and its fields, RPC reservation and queue publication.
+
+### Proofs
+
+- `equal` covers the envelope, ordered field encoding and copies, allocation failure, acceptance and rejection, ABI preservation, memory safety, termination, concurrency, public traces, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSSendIds.ARM64.equal`](../../lean/Proofs/GSSendIdsARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendIdsARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendIds.X86_64.equal`](../../lean/Proofs/GSSendIdsX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendIdsX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendIds.RISCV64.equal`](../../lean/Proofs/GSSendIdsRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendIdsRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_idontwant`
 

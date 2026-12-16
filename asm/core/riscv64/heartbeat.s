@@ -729,8 +729,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mv      a1, s2
     mv      a2, s3
     mv      a3, s4
-    li      a4, 1
-    call    libp2p_gs_send_ids
+    SEND_IDS 1, SC_PLAIN
 62: addi    s5, s5, 1
     j       6b
 7:  beqz    s8, 9f                          # PARTIAL_GOSSIP

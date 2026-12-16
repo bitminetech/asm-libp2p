@@ -748,8 +748,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     %rbp, %rsi
     mov     %r12, %rdx
     mov     %r13, %rcx
-    mov     $1, %r8d
-    call    libp2p_gs_send_ids
+    SEND_IDS 1, SC_PLAIN
 62: incq    X23(%rsp)
     jmp     6b
 7:  cmpq    $0, X26(%rsp)                   /* PARTIAL_GOSSIP */

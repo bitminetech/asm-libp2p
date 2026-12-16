@@ -54,7 +54,7 @@ FRAMES = {
 # Per owner: allocated frame, PeerAt index slot, allocation encoding, and resolved call sites.
 CALLERS = {
     "x86_64": {
-        "libp2p_gs_idontwant": (72, 32, "4883ec48", ((176, 0),)),
+        "libp2p_gs_idontwant": (72, 32, "4883ec48", ((180, 0),)),
         "libp2p_gossip_out_ready": (120, 32, "4883ec78", ((49, 0),)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((83, 0),)),
         "libp2p_rpc_handle": (72, 32, "4883ec48", ((60, 0),)),
@@ -74,7 +74,7 @@ CALLERS = {
         "libp2p_heartbeat": (72, 32, "4883ec48", ((160, 0),)),
         "libp2p_mesh_maintain": (104, 32, "4883ec68", ((215, 0),)),
         "libp2p_fanout_maintain": (104, 32, "4883ec68", ((239, 0),)),
-        "libp2p_emit_gossip": (296, 64, "4881ec28010000", ((666, 1), (1251, 1))),
+        "libp2p_emit_gossip": (296, 64, "4881ec28010000", ((673, 1), (1393, 1))),
         "libp2p_score_decay": (104, 32, "4883ec68", ((60, 0),)),
     },
     "arm64": {
@@ -98,7 +98,7 @@ CALLERS = {
         "libp2p_heartbeat": (128, 96, "a9b87bfd", ((148, 0),)),
         "libp2p_mesh_maintain": (160, 96, "a9b67bfd", ((196, 0),)),
         "libp2p_fanout_maintain": (160, 96, "a9b67bfd", ((236, 0),)),
-        "libp2p_emit_gossip": (352, 128, "a9aa7bfd", ((520, 1), (952, 1))),
+        "libp2p_emit_gossip": (352, 128, "a9aa7bfd", ((520, 1), (1088, 1))),
         "libp2p_score_decay": (160, 96, "a9b67bfd", ((68, 0),)),
     },
     "riscv64": {
@@ -122,7 +122,7 @@ CALLERS = {
         "libp2p_heartbeat": (144, 112, "7175", ((118, 0),)),
         "libp2p_mesh_maintain": (176, 112, "7171", ((124, 0),)),
         "libp2p_fanout_maintain": (176, 112, "7171", ((154, 0),)),
-        "libp2p_emit_gossip": (368, 144, "7149", ((426, 1), (702, 1))),
+        "libp2p_emit_gossip": (368, 144, "7149", ((426, 1), (810, 1))),
         "libp2p_score_decay": (176, 112, "7171", ((50, 0),)),
     },
 }

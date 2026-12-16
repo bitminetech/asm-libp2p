@@ -156,3 +156,4 @@ gs-send-sub GSSendSub verification/gs-send-sub/check-linked.py vectors-runner ve
 gs-send-msg GSSendMsg verification/gs-send-msg/check-linked.py vectors-runner verification/gs-send-msg/vectors.sh verification/gs-send-msg/vectors.c
 dontwant Dontwant verification/dontwant/check-linked.py vectors-runner verification/dontwant/vectors.sh verification/dontwant/vectors.c
 gs-send-partial GSSendPartial verification/gs-send-partial/check-linked.py vectors-runner verification/gs-send-partial/vectors.sh verification/gs-send-partial/vectors.c
+gs-send-ids GSSendIds verification/gs-send-ids/check-linked.py vectors-runner verification/gs-send-ids/vectors.sh verification/gs-send-ids/vectors.c
