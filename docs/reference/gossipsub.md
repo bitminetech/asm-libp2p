@@ -2867,35 +2867,37 @@ Marks a peer ready and sends it our subscriptions.
 ### Signature
 
 ```
-libp2p_gossip_out_ready(stream)
+libp2p_gossip_out_ready(state, request) → status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | [`Stream`](streams.md#type-stream) slot |
+| `state` | in/out | Node state buffer |
+| `request` | input | Five aligned 64-bit words in native byte order |
+
+The request holds the topic table offset, slot count, peer offset, readiness mask and extension advertisement flag. Both offsets are relative to the state buffer. The caller supplies mask 14 for meshsub 1.2 and 1.3, or 6 for an older protocol. Only meshsub 1.3 sets the advertisement flag to 1. The request and state are disjoint.
 
 ### Function does
 
-- Marks the peer ready for gossipsub, and for IDONTWANT when the stream speaks "/meshsub/1.2.0" or "/meshsub/1.3.0".
-- With "/meshsub/1.3.0": sends our Extensions control message first (`libp2p_gs_send_ext`).
-- Sends one SubOpts for each topic we subscribe to.
+- Sets the requested peer flags by bitwise OR.
+- Calls `libp2p_gs_send_ext` first when the advertisement flag is set.
+- Visits slots in order and calls `libp2p_gs_send_sub` for each occupied topic with its subscription bit set. The two partial message flags come from bits 2 and 3.
+- Continues after allocation failure or queue rejection and returns status zero.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or modifies the input request.
 
 ### Limits
 
-- Uses 176 bytes of stack on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V, excluding nested calls.
+- Visits at most 4,096 slots of 456 bytes each.
+- Uses 128 bytes of stack on each ISA, including the return address and excluding nested calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gossip_out_ready`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`.
+The local L0 symbol `libp2p_gossip_out_ready` takes `state` and `request` in that order under the core ABI in ARCHITECTURE.md section 6.
 
 ## Function `libp2p_gossip_in_ready`
 

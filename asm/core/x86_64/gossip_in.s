@@ -113,68 +113,71 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
 9:  LEAVE   64
 END_FUNCTION libp2p_gossip_peer_down
 
-/*
- * libp2p_gossip_out_ready(stream): our gossipsub stream to a peer is open:
- * with /meshsub/1.3.0 its first RPC is our Extensions control message; it
- * learns our subscriptions; with /meshsub/1.2.0 or /meshsub/1.3.0 it gets
- * IDONTWANT.
- */
+/* libp2p_gossip_out_ready(state, request) -> status.
+ * Advertise negotiated extensions before sending active subscriptions.
+ * Topic used words are zero or one. Bit zero of the flags selects subscriptions. */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   80
-    mov     %rdi, %r13
-    mov     S_PEER(%rdi), %rdi
-    PEER_AT 32
-    mov     %rax, %rbx
-    orq     $(PF_GOSSIP | PF_HELLO), P_FLAGS(%rbx)
-    mov     S_PROTO(%r13), %rax             /* the index of the proposal taken */
-    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %rcx
-    add     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15), %rcx /* the index of /meshsub/1.1.0 */
-    cmp     %rcx, %rax
-    jae     3f
-    orq     $PF_IDONTWANT, P_FLAGS(%rbx)
-3:  test    %rax, %rax                      /* /meshsub/1.3.0: our extensions first */
-    jnz     4f
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
-    je      4f
-    mov     %rbx, %rdx
-    sub     %r15, %rdx
-    mov     %rdx, 72(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    sub     $(120), %rsp
+    UNWIND_ALLOC 120
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     16(%rsi), %rdx
+    mov     %rdx, 80(%rsp)
+    add     %rdi, %rdx
+    mov     P_FLAGS(%rdx), %rcx
+    mov     24(%rsi), %r8
+    or      %r8, %rcx
+    mov     %rcx, P_FLAGS(%rdx)
+    mov     32(%rsi), %rcx
+    test    %rcx, %rcx
+    jz      4f
+    lea     40(%rsp), %rsi
     call    libp2p_gs_send_ext
-4:
-    TABLE   %rbp, ST_TOPIC_OFF
-    mov     ST_TOPIC_COUNT(%r15), %r12
-1:  test    %r12, %r12
+4:  mov     8(%rsp), %rsi
+    mov     8(%rsi), %r8
+    mov     (%rsi), %rdx
+1:  test    %r8, %r8
     jz      9f
-    cmpq    $0, T_USED(%rbp)
-    je      2f
-    testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
-    jz      2f
-    mov     $(1), %edx
-    mov     %rbx, %rdi
-    sub     %r15, %rdi
-    mov     %rbp, %rsi
-    sub     %r15, %rsi
-    mov     %rdi, 72(%rsp)
-    mov     %rsi, 80(%rsp)
     mov     %rdx, 88(%rsp)
-    mov     T_FLAGS(%rbp), %rax
-    shr     $(2), %rax
-    mov     %rax, %rcx
-    and     %rdx, %rcx
-    shr     $(1), %rax
-    and     %rdx, %rax
+    mov     (%rsp), %rdi
+    add     %rdx, %rdi
+    add     $T_SIZE, %rdx
+    sub     $(1), %r8
+    mov     %rdx, 16(%rsp)
+    mov     %r8, 24(%rsp)
+    mov     16(%rsi), %rcx
+    mov     %rcx, 80(%rsp)
+    mov     $(1), %ecx
     mov     %rcx, 96(%rsp)
-    mov     %rax, 104(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    mov     T_USED(%rdi), %r9
+    mov     T_FLAGS(%rdi), %r10
+    mov     %r10, %r11
+    shr     $(2), %r11
+    and     %rcx, %r11
+    mov     %r11, 104(%rsp)
+    mov     %r10, %r11
+    shr     $(3), %r11
+    and     %rcx, %r11
+    mov     %r11, 112(%rsp)
+    and     %r10, %r9
+    jz      2f
+    mov     (%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_gs_send_sub
-2:  add     $T_SIZE, %rbp
-    dec     %r12
+2:  mov     16(%rsp), %rdx
+    mov     24(%rsp), %r8
+    mov     8(%rsp), %rsi
     jmp     1b
-9:  LEAVE   80
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(120), %rsp
+    UNWIND_FREE 120
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gossip_out_ready
+.p2align 4
+.space 80
 
 /*
  * libp2p_gossip_in_ready(state, query) records the peer's inbound stream.

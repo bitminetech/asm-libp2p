@@ -66,7 +66,7 @@ CALLS = {
         ("libp2p_stream_data", 256, 96, 164, "a9b07bfd"),
         ("libp2p_stream_kill", 128, 96, 92, "a9b87bfd"),
         ("libp2p_stream_ms", 288, 96, 276, "a9ae7bfd"),
-        ("libp2p_stream_ms", 288, 96, 928, "a9ae7bfd"),
+        ("libp2p_stream_ms", 288, 96, 1008, "a9ae7bfd"),
     ),
     "x86_64": (
         ("libp2p_conn_teardown", 56, 32, 335, "4883ec38"),
@@ -88,7 +88,7 @@ CALLS = {
         ("libp2p_stream_data", 200, 32, 170, "4881ecc8000000"),
         ("libp2p_stream_kill", 72, 32, 98, "4883ec48"),
         ("libp2p_stream_ms", 232, 32, 355, "4881ece8000000"),
-        ("libp2p_stream_ms", 232, 32, 1160, "4881ece8000000"),
+        ("libp2p_stream_ms", 232, 32, 1267, "4881ece8000000"),
     ),
     "riscv64": (
         ("libp2p_conn_teardown", 144, 112, 280, "7175"),
@@ -110,7 +110,7 @@ CALLS = {
         ("libp2p_stream_data", 272, 112, 132, "716d"),
         ("libp2p_stream_kill", 144, 112, 80, "7175"),
         ("libp2p_stream_ms", 304, 112, 240, "7169"),
-        ("libp2p_stream_ms", 304, 112, 774, "7169"),
+        ("libp2p_stream_ms", 304, 112, 844, "7169"),
     ),
 }
 
