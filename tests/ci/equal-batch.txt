@@ -163,3 +163,4 @@ score-rejected ScoreRejected verification/score-rejected/check-linked.py vectors
 score-delivery ScoreDelivery verification/score-delivery/check-linked.py vectors-runner verification/score-delivery/vectors.sh verification/score-delivery/vectors.c
 score-valid ScoreValid verification/score-valid/check-linked.py vectors-runner verification/score-valid/vectors.sh verification/score-valid/vectors.c
 mesh-add MeshAdd verification/mesh-add/check-linked.py vectors-runner verification/mesh-add/vectors.sh verification/mesh-add/vectors.c
+add-from-list AddFromList verification/add-from-list/check-linked.py vectors-runner verification/add-from-list/vectors.sh verification/add-from-list/vectors.c

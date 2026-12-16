@@ -19,14 +19,14 @@ JUMP = re.compile(r"^(?:jmpq?|b|j|jal) (?:zero, )?(0x[0-9a-f]+)(?: |$)")
 
 # Caller offset, frame allocation and descriptor offset, exact setup and continuation.
 CALLER_WINDOWS = {
-    "arm64": (464, "a9b67bfd", 160, 96,
+    "arm64": (488, "a9b67bfd", 160, 96,
               "f9417779 f9418b69 a9065bf9 f9003be9 aa1503e0 910183e1 aa1b03e2",
               "aa1903f7 eb1602ff"),
-    "x86_64": (558, "53 55 4154 4155 4156 4157 4883ec68", 104, 32,
+    "x86_64": (582, "53 55 4154 4155 4156 4157 4883ec68", 104, 32,
                "498b87e8020000 4889442410 4889442420 4c896c2428 498b8f10030000 "
                "48894c2430 4c89e7 488d742420 4c89fa",
                "488b442410 48890424"),
-    "riscv64": (330, "7171", 176, 112,
+    "riscv64": (346, "7171", 176, 112,
                 "2e8cbb83 310cb283 f8de fcd2 e116 854e 188c 8666",
                 "8ade 034af663"),
 }

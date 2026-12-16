@@ -267,27 +267,52 @@ LOCAL_FUNCTION libp2p_sort_score
 9:  LEAVE   32
 END_FUNCTION libp2p_sort_score
 
-/* libp2p_add_from_list(topic index, count): the first count peers of the list join the mesh. */
+/* libp2p_add_from_list(state, request, list) -> status.
+ * Request holds the topic index, entry count and current time.
+ * Each list element is a little-endian u32 peer index. */
 .macro EMIT_ADD_FROM_LIST
 LOCAL_FUNCTION libp2p_add_from_list
-    ENTER   64
-    mv      s1, a0
-    mv      s2, a1
-    SCR     s3, SC_LIST
-    li      s4, 0
-1:  bgeu    s4, s2, 9f
-    slli    t0, s4, 2
-    add     t0, s3, t0
-    lwu     a0, 0(t0)
-    mv      a1, s1
-    JOIN_MESH
-    addi    s4, s4, 1
+    .option push
+    .option norvc
+    addi    sp, sp, -112
+    UNWIND_ALLOC 112
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a4, 8(a1)
+1:  beqz    a4, 9f
+    lwu     a5, 0(a2)
+    addi    a2, a2, 4
+    addi    a4, a4, -1
+    sd      a2, 24(sp)
+    sd      a4, 32(sp)
+    sd      a5, 48(sp)
+    ld      a3, 0(a1)
+    sd      a3, 56(sp)
+    ld      a3, 16(a1)
+    sd      a3, 64(sp)
+    ld      a0, 8(sp)
+    addi    a1, sp, 48
+    call    libp2p_mesh_add
+    ld      a2, 24(sp)
+    ld      a4, 32(sp)
+    ld      a1, 16(sp)
     j       1b
-9:  LEAVE   64
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 112
+    UNWIND_FREE 112
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_add_from_list
 .endm
 .p2align 4
-.space 112
+.space 64
 
 /*
  * libp2p_mesh_maintain(topic index): mesh peers that are not ready or score
@@ -298,6 +323,16 @@ END_FUNCTION libp2p_add_from_list
  * above the median.
  * s1 topic index, s2 topic, s3 list, s4 count, s5 i, s6 mesh count, s7 limit.
  */
+.macro ADD_LIST
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    ld      t0, SC_NOW(s10)
+    sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    mv      a2, s3
+    call    libp2p_add_from_list
+.endm
 LOCAL_FUNCTION libp2p_mesh_maintain
     ENTER   64
     mv      s1, a0
@@ -349,7 +384,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     bltu    s4, t0, 31f
     mv      a1, t0
 31: mv      a0, s1
-    call    libp2p_add_from_list
+    ADD_LIST
 4:  ld      s6, T_MESH(s2)                  # too many
     CFG     t0, LIBP2P_CFG_D_HIGH
     bgeu    t0, s6, 6f
@@ -419,7 +454,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     bltu    s4, s7, 61f
     mv      a1, s7
 61: mv      a0, s1
-    call    libp2p_add_from_list
+    ADD_LIST
 7:  ld      t0, ST_HEARTBEATS(s9)           # opportunistic grafting
     CFG     t1, LIBP2P_CFG_OPPORTUNISTIC_TICKS
     beqz    t1, 9f
@@ -472,9 +507,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     bltu    s4, t0, 72f
     mv      a1, t0
 72: mv      a0, s1
-    call    libp2p_add_from_list
+    ADD_LIST
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
+.purgem ADD_LIST
 
 /*
  * libp2p_keep_outbound(list, limits, state): limits holds kept, count and
