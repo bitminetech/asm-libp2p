@@ -2083,8 +2083,23 @@ LOCAL_FUNCTION libp2p_on_message_id
     FIND_CACHE 128, libp2p_seen_args, libp2p_seen_find
     beqz    a0, 1f
     mv      s3, a0                          # a duplicate
-    ld      a0, PD_PEER(s2)
-    mv      a1, s3
+    ld      t0, PD_PEER(s2)
+    lwu     t1, SN_COUNT(s3)
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    sd      zero, (FL + 16)(sp)
+    ld      t0, SN_STATUS(s3)
+    bnez    t0, 77f
+    addi    a0, sp, FL
+    addi    a1, s3, SN_PEERS
+    addi    a2, sp, (FL + 16)
+    call    libp2p_seen_delivered
+77: sub     t0, s3, s9
+    ld      t1, SC_NOW(s10)
+    sd      t0, (FL + 24)(sp)
+    sd      t1, (FL + 32)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_score_duplicate
     ld      a0, LIBP2P_EV_HANDLE(s1)
     li      t0, LIBP2P_ACTION_MESSAGE_STATUS

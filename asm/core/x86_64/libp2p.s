@@ -798,7 +798,7 @@ EMIT_SCORE_REJECTED
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
 .p2align 4
-.space 208
+.space 128
 
 /* Preserve the direct call encodings in the verified cache and scoring helpers. */
 EMIT_CTL_IWANT

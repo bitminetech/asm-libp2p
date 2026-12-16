@@ -2016,8 +2016,21 @@ LOCAL_FUNCTION libp2p_on_message_id
     FIND_CACHE 112, libp2p_seen_args, libp2p_seen_find
     cbz     x0, 1f
     mov     x21, x0                         /* a duplicate */
-    ldr     x0, [x20, #PD_PEER]
-    mov     x1, x21
+    ldr     x9, [x20, #PD_PEER]
+    ldr     w10, [x21, #SN_COUNT]
+    stp     x9, x10, [sp, #96]
+    str     xzr, [sp, #112]
+    ldr     x9, [x21, #SN_STATUS]
+    cbnz    x9, 77f
+    add     x0, sp, #96
+    add     x1, x21, #SN_PEERS
+    add     x2, sp, #112
+    bl      libp2p_seen_delivered
+77: sub     x9, x21, x27
+    ldr     x10, [x28, #SC_NOW]
+    stp     x9, x10, [sp, #120]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_score_duplicate
     ldr     x0, [x19, #LIBP2P_EV_HANDLE]
     mov     x9, #LIBP2P_ACTION_MESSAGE_STATUS

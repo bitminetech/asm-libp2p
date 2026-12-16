@@ -2127,8 +2127,24 @@ LOCAL_FUNCTION libp2p_on_message_id
     test    %rax, %rax
     jz      1f
     mov     %rax, %r12                      /* a duplicate */
-    mov     PD_PEER(%rbp), %rdi
-    mov     %r12, %rsi
+    mov     PD_PEER(%rbp), %rax
+    movl    SN_COUNT(%r12), %ecx
+    mov     %rax, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    movq    $(0), 48(%rsp)
+    cmpq    $SS_PENDING, SN_STATUS(%r12)
+    jne     77f
+    lea     32(%rsp), %rdi
+    lea     SN_PEERS(%r12), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_seen_delivered
+77: mov     %r12, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, 56(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 64(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_score_duplicate
     mov     LIBP2P_EV_HANDLE(%rbx), %rax
     movq    $LIBP2P_ACTION_MESSAGE_STATUS, 32(%rsp)

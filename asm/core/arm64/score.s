@@ -385,60 +385,76 @@ END_FUNCTION libp2p_score_rejected
 .p2align 4
 .space 48
 
-/*
- * libp2p_score_duplicate(peer index, seen): a message the peer sent that was
- * seen before. Still judged: the peer is kept as a deliverer (up to 12).
- * Valid: a mesh delivery when it came within the mesh delivery window of
- * the validation. Invalid: an invalid message of the peer.
- */
+/* libp2p_score_duplicate(state, request) -> status.
+ * The message-ID handler supplies the delivering peer, current list length,
+ * SeenDelivered result, state-relative seen slot and clock in milliseconds.
+ * Only pending entries can gain a deliverer. The scorers gate their own
+ * updates on the scoring and topic settings. */
 LOCAL_FUNCTION libp2p_score_duplicate
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    ldr     w21, [x20, #SN_TOPIC]
-    ldr     x9, [x20, #SN_STATUS]
-    cmp     x9, #SS_PENDING
-    b.ne    2f
-    str     x19, [sp, #96]
-    ldr     w9, [x20, #SN_COUNT]
-    str     x9, [sp, #104]
-    add     x0, sp, #96
-    add     x1, x20, #SN_PEERS
-    add     x2, sp, #112
-    bl      libp2p_seen_delivered
-    ldr     x9, [sp, #112]
-    cbnz    x9, 9f
-    ldr     w9, [x20, #SN_COUNT]
-    cmp     x9, #LIBP2P_MAX_DELIVERERS
-    b.hs    9f
-    add     x10, x20, #SN_PEERS
-    strh    w19, [x10, x9, lsl #1]
-    add     w9, w9, #1
-    str     w9, [x20, #SN_COUNT]
-    b       9f
-2:  cmp     x9, #SS_VALID
-    b.ne    3f
-    mov     x0, x21
-    TOPIC_PARAMS 96, 9f
-    ldr     x9, [x28, #SC_NOW]
-    ldr     x10, [x20, #SN_VALIDATED]
-    sub     x9, x9, x10
-    ldr     x10, [x0, #LIBP2P_TP_MESH_WINDOW_MS]
-    cmp     x9, x10
-    b.hi    9f
-    stp     x19, x21, [sp, #96]
-    str     xzr, [sp, #112]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    ldr     x3, [x1, #24]
+    add     x3, x0, x3
+    ldr     x4, [x3, #SN_STATUS]
+    ldr     x5, [x1]
+    ldr     x6, [x3, #SN_TOPIC]
+    cmp     x4, #SS_PENDING
+    b.eq    2f
+    lsl     x6, x6, #32
+    lsr     x6, x6, #32
+    cmp     x4, #SS_INVALID
+    b.eq    1f
+    cmp     x4, #SS_VALID
+    b.ne    9f
+    ldr     x7, [x0, #ST_TOPIC_OFF]
+    mov     x8, #T_SIZE
+    madd    x7, x6, x8, x7
+    add     x7, x0, x7
+    ldr     x7, [x7, #(T_PARAMS + LIBP2P_TP_MESH_WINDOW_MS)]
+    ldr     x8, [x1, #32]
+    ldr     x9, [x3, #SN_VALIDATED]
+    sub     x8, x8, x9
+    cmp     x7, x8
+    b.lo    9f
+    str     x5, [sp, #40]
+    str     x6, [sp, #48]
+    mov     x4, #0
+    str     x4, [sp, #56]
+    add     x1, sp, #40
     bl      libp2p_score_delivery
     b       9f
-3:  cmp     x9, #SS_INVALID
+1:  str     x5, [sp, #40]
+    str     x6, [sp, #48]
+    mov     x4, #1
+    str     x4, [sp, #56]
+    add     x1, sp, #40
+    bl      libp2p_score_invalid
+    b       9f
+2:  ldr     x7, [x1, #16]
+    cmp     x7, #0
     b.ne    9f
-    mov     x0, x19
-    mov     x1, x21
-    COUNT_INVALID
-9:  LEAVE   32
+    ldr     x7, [x1, #8]
+    cmp     x7, #LIBP2P_MAX_DELIVERERS
+    b.hs    9f
+    lsl     x7, x7, #1
+    add     x7, x3, x7
+    strh    w5, [x7, #SN_PEERS]
+    mov     x8, #0x100000000
+    add     x6, x6, x8
+    str     x6, [x3, #SN_TOPIC]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_duplicate
+.p2align 4
+.space 64
 
 /*
  * libp2p_score_mesh_leave(peer index, topic index): the peer leaves our mesh:
