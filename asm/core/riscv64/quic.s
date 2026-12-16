@@ -899,7 +899,7 @@ LOCAL_FUNCTION libp2p_q_fin
 END_FUNCTION libp2p_q_fin
 .endm
 .p2align 4
-.space 112
+.space 80
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
 LOCAL_FUNCTION libp2p_q_reset
@@ -1024,7 +1024,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     mv      a0, s2
     addi    a1, s3, QUIC_EV_WRITE_DATA
     mv      a2, s7
-    call    libp2p_chunk_take
+    TAKE_CHUNK 112
     ld      t0, S_QFLIGHT(s2)
     add     t0, t0, s7
     sd      t0, S_QFLIGHT(s2)

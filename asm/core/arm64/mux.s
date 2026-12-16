@@ -546,49 +546,75 @@ END_FUNCTION libp2p_mplex_header
 /* The protobuf caller supplies its type-0 key as the first word. */
 .set libp2p_pb_varint, libp2p_mplex_header
 
-/*
- * libp2p_chunk_take(stream, dst, max) -> the bytes copied to dst from the head
- * chunk of the queue, at most max; a chunk that is all sent is freed.
- */
+/* libp2p_chunk_take(state, request, destination) -> status.
+ * The request holds the head, limit, stream offset and destination shift.
+ * Replace the limit with the byte count and release a completed head. */
 LOCAL_FUNCTION libp2p_chunk_take
-    ENTER   160
-    mov     x19, x0
-    mov     x20, x1
-    ldr     x21, [x19, #S_Q_HEAD]
-    sub     x22, x21, #HB_HEADER
-    add     x22, x27, x22
-    ldr     x9, [x22, #CH_LEN]
-    ldr     x10, [x22, #CH_DONE]
-    sub     x9, x9, x10
-    cmp     x2, x9
-    csel    x23, x2, x9, lo
-    mov     x0, x20
-    add     x1, x22, #CH_DATA
-    add     x1, x1, x10
-    mov     x2, x23
-    COPY_PACKED 96
-    ldr     x10, [x22, #CH_DONE]
-    add     x10, x10, x23
-    str     x10, [x22, #CH_DONE]
-    ldr     x9, [x19, #S_Q_BYTES]
-    sub     x9, x9, x23
-    str     x9, [x19, #S_Q_BYTES]
-    ldr     x9, [x22, #CH_LEN]
-    cmp     x10, x9
-    b.lo    9f
-    ldr     x9, [x22, #CH_NEXT]
-    str     x9, [x19, #S_Q_HEAD]
-    cmn     x9, #1
-    b.ne    1f
-    str     x9, [x19, #S_Q_TAIL]
-1:  mov     x0, x21
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_heap_free
-9:  mov     x0, x23
-    LEAVE   160
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    add     x4, x0, x3
+    ldr     x5, [x4, #(CH_LEN - HB_HEADER)]
+    ldr     x6, [x4, #(CH_DONE - HB_HEADER)]
+    sub     x7, x5, x6
+    ldr     x8, [x1, #8]
+    cmp     x7, x8
+    b.lo    1f
+    mov     x7, x8
+1:  ldr     x8, [x1, #24]
+    add     x2, x2, x8
+    add     x3, x4, #(CH_DATA - HB_HEADER)
+    add     x3, x3, x6
+    mov     x8, x7
+2:  cbz     x8, 3f
+    ldrb    w9, [x3]
+    strb    w9, [x2]
+    add     x3, x3, #1
+    add     x2, x2, #1
+    sub     x8, x8, #1
+    b       2b
+3:  ldr     x2, [x1, #16]
+    add     x2, x0, x2
+    ldr     x3, [x2, #S_Q_BYTES]
+    sub     x3, x3, x7
+    add     x6, x6, x7
+    str     x7, [x1, #8]
+    str     x6, [x4, #(CH_DONE - HB_HEADER)]
+    str     x3, [x2, #S_Q_BYTES]
+    cmp     x6, x5
+    b.eq    4f
+    mov     x0, #0
+    b       9f
+4:  ldr     x3, [x4, #(CH_NEXT - HB_HEADER)]
+    str     x3, [x2, #S_Q_HEAD]
+    cmn     x3, #1
+    b.ne    5f
+    str     x3, [x2, #S_Q_TAIL]
+5:  bl      libp2p_heap_free
+9:
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_chunk_take
+
+/* Borrow a byte range in the aligned transport buffer. */
+.macro TAKE_CHUNK off
+    ldr     x3, [x0, #S_Q_HEAD]
+    sub     x0, x0, x27
+    and     x4, x1, #7
+    stp     x3, x2, [sp, #\off]
+    stp     x0, x4, [sp, #(\off + 16)]
+    and     x2, x1, #~7
+    mov     x0, x27
+    add     x1, sp, #\off
+    bl      libp2p_chunk_take
+    ldr     x0, [sp, #(\off + 8)]
+.endm
 
 /*
  * libp2p_yamux_emit(conn, stream, dst, room) -> dst after what it wrote: RST; SYN; ACK;
@@ -672,7 +698,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     csel    x2, x10, x11, lo
     mov     x0, x20
     add     x1, x21, #12
-    bl      libp2p_chunk_take
+    TAKE_CHUNK 0
     mov     x25, x0
     mov     x4, x0
     mov     x0, x21
@@ -778,7 +804,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     sub     x2, x11, #16
     mov     x0, x20
     add     x1, x21, #16                    /* data after room for the header, moved down below */
-    bl      libp2p_chunk_take
+    TAKE_CHUNK 32
     mov     x26, x0
     mov     x9, #MP_MSG_RECEIVER
     mov     x10, #MP_MSG_INITIATOR
@@ -819,6 +845,8 @@ LOCAL_FUNCTION libp2p_mplex_emit
     mov     x0, x21
     LEAVE   160, 112
 END_FUNCTION libp2p_mplex_emit
+.p2align 4
+.space 208
 
 /*
  * libp2p_mux_gather(conn, dst, room) -> bytes written: connection frames

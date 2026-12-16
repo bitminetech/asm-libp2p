@@ -554,43 +554,78 @@ END_FUNCTION libp2p_mplex_header
 /* The protobuf caller supplies its type-0 key as the first word. */
 .set libp2p_pb_varint, libp2p_mplex_header
 
-/*
- * libp2p_chunk_take(stream, dst, max) -> the bytes copied to dst from the head
- * chunk of the queue, at most max; a chunk that is all sent is freed.
- * rbx stream, rbp dst, r12 the chunk, r13 its block, X23 taken.
- */
+/* libp2p_chunk_take(state, request, destination) -> status.
+ * The request holds the head, limit, stream offset and destination shift.
+ * Replace the limit with the byte count and release a completed head. */
 LOCAL_FUNCTION libp2p_chunk_take
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     S_Q_HEAD(%rbx), %r12
-    lea     -HB_HEADER(%r15,%r12), %r13
-    mov     CH_LEN(%r13), %rax
-    mov     CH_DONE(%r13), %rcx
-    sub     %rcx, %rax
-    cmp     %rax, %rdx
-    cmova   %rax, %rdx
-    mov     %rdx, X23(%rsp)
-    mov     %rsi, %rdi
-    lea     CH_DATA(%r13,%rcx), %rsi
-    COPY_PACKED 40
-    mov     X23(%rsp), %rax
-    add     %rax, CH_DONE(%r13)
-    sub     %rax, S_Q_BYTES(%rbx)
-    mov     CH_DONE(%r13), %rcx
-    cmp     CH_LEN(%r13), %rcx
-    jb      9f
-    mov     CH_NEXT(%r13), %rcx
-    mov     %rcx, S_Q_HEAD(%rbx)
-    cmp     $NONE, %rcx
-    jne     1f
-    mov     %rcx, S_Q_TAIL(%rbx)
-1:  mov     %r12, X24(%rsp)
-    mov     %r15, %rdi
-    lea     X24(%rsp), %rsi
-    call    libp2p_heap_free
-9:  mov     X23(%rsp), %rax
-    LEAVE   160
+    sub     $(8), %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     (CH_LEN - HB_HEADER)(%rcx), %r11
+    mov     (CH_DONE - HB_HEADER)(%rcx), %r10
+    sub     %r10, %r11
+    mov     8(%rsi), %rax
+    cmp     %rax, %r11
+    jb      1f
+    mov     %rax, %r11
+1:  mov     24(%rsi), %rax
+    add     %rax, %rdx
+    lea     (CH_DATA - HB_HEADER)(%rcx), %r8
+    add     %r10, %r8
+    mov     %r11, %rax
+2:  test    %rax, %rax
+    jz      3f
+    movzbl  (%r8), %r9d
+    mov     %r9b, (%rdx)
+    inc     %r8
+    inc     %rdx
+    dec     %rax
+    jmp     2b
+3:  mov     16(%rsi), %r8
+    add     %rdi, %r8
+    mov     S_Q_BYTES(%r8), %r9
+    sub     %r11, %r9
+    add     %r11, %r10
+    mov     (CH_LEN - HB_HEADER)(%rcx), %rax
+    mov     %r11, 8(%rsi)
+    mov     %r10, (CH_DONE - HB_HEADER)(%rcx)
+    mov     %r9, S_Q_BYTES(%r8)
+    cmp     %rax, %r10
+    je      4f
+    xor     %eax, %eax
+    jmp     9f
+4:  mov     (CH_NEXT - HB_HEADER)(%rcx), %rax
+    mov     %rax, S_Q_HEAD(%r8)
+    cmp     $NONE, %rax
+    jne     5f
+    mov     %rax, S_Q_TAIL(%r8)
+5:  call    libp2p_heap_free
+9:
+    UNWIND_BEGIN_EPILOGUE
+    add     $(8), %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_chunk_take
+
+/* Borrow a byte range in the aligned transport buffer. */
+.macro TAKE_CHUNK off
+    mov     S_Q_HEAD(%rdi), %rax
+    sub     %r15, %rdi
+    mov     %rax, \off(%rsp)
+    mov     %rdx, (\off + 8)(%rsp)
+    mov     %rdi, (\off + 16)(%rsp)
+    mov     %rsi, %rdx
+    and     $(7), %rsi
+    mov     %rsi, (\off + 24)(%rsp)
+    and     $(-8), %rdx
+    mov     %r15, %rdi
+    lea     \off(%rsp), %rsi
+    call    libp2p_chunk_take
+    mov     (\off + 8)(%rsp), %rax
+.endm
 
 /*
  * libp2p_yamux_emit(conn, stream, dst, room) -> dst after what it wrote: RST;
@@ -678,7 +713,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     cmova   %rcx, %rdx
     mov     %rbp, %rdi
     lea     12(%r12), %rsi
-    call    libp2p_chunk_take
+    TAKE_CHUNK 32
     mov     %rax, X25(%rsp)
     mov     %rax, %r8
     mov     %r12, %rdi
@@ -796,7 +831,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     lea     -16(%rax), %rdx
     mov     %rbp, %rdi
     lea     16(%r12), %rsi                  /* data after room for the header, moved down below */
-    call    libp2p_chunk_take
+    TAKE_CHUNK 64
     mov     %rax, X26(%rsp)
     mov     $MP_MSG_RECEIVER, %eax
     mov     $MP_MSG_INITIATOR, %ecx
@@ -843,6 +878,8 @@ LOCAL_FUNCTION libp2p_mplex_emit
     mov     %r12, %rax
     LEAVE   160, 112
 END_FUNCTION libp2p_mplex_emit
+.p2align 4
+.space 144
 
 /*
  * libp2p_mux_gather(conn, dst, room) -> bytes written: connection frames

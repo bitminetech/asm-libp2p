@@ -601,50 +601,80 @@ END_FUNCTION libp2p_mplex_header
 /* The protobuf caller supplies its type-0 key as the first word. */
 .set libp2p_pb_varint, libp2p_mplex_header
 
-/*
- * libp2p_chunk_take(stream, dst, max) -> the bytes copied to dst from the head
- * chunk of the queue, at most max; a chunk that is all sent is freed.
- * s1 stream, s2 dst, s3 the chunk, s4 its block, s5 bytes.
- */
+/* libp2p_chunk_take(state, request, destination) -> status.
+ * The request holds the head, limit, stream offset and destination shift.
+ * Replace the limit with the byte count and release a completed head. */
 LOCAL_FUNCTION libp2p_chunk_take
-    ENTER   160
-    mv      s1, a0
-    mv      s2, a1
-    ld      s3, S_Q_HEAD(s1)
-    addi    s4, s3, -HB_HEADER
-    add     s4, s9, s4
-    ld      t0, CH_LEN(s4)
-    ld      t1, CH_DONE(s4)
-    sub     t0, t0, t1
-    mv      s5, a2
-    bltu    a2, t0, 1f
-    mv      s5, t0
-1:  mv      a0, s2
-    addi    a1, s4, CH_DATA
-    add     a1, a1, t1
-    mv      a2, s5
-    COPY_PACKED FL
-    ld      t1, CH_DONE(s4)
-    add     t1, t1, s5
-    sd      t1, CH_DONE(s4)
-    ld      t0, S_Q_BYTES(s1)
-    sub     t0, t0, s5
-    sd      t0, S_Q_BYTES(s1)
-    ld      t0, CH_LEN(s4)
-    bltu    t1, t0, 9f
-    ld      t0, CH_NEXT(s4)
-    sd      t0, S_Q_HEAD(s1)
-    li      t1, NONE
-    bne     t0, t1, 2f
-    sd      t0, S_Q_TAIL(s1)
-2:  mv      a0, s3
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
-    call    libp2p_heap_free
-9:  mv      a0, s5
-    LEAVE   160
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a1)
+    add     a4, a0, a3
+    ld      a5, (CH_LEN - HB_HEADER)(a4)
+    ld      a6, (CH_DONE - HB_HEADER)(a4)
+    sub     a7, a5, a6
+    ld      t0, 8(a1)
+    bltu    a7, t0, 1f
+    mv      a7, t0
+1:  ld      t0, 24(a1)
+    add     a2, a2, t0
+    addi    a3, a4, (CH_DATA - HB_HEADER)
+    add     a3, a3, a6
+    mv      t0, a7
+2:  beqz    t0, 3f
+    lbu     t1, 0(a3)
+    sb      t1, 0(a2)
+    addi    a3, a3, 1
+    addi    a2, a2, 1
+    addi    t0, t0, -1
+    j       2b
+3:  ld      a2, 16(a1)
+    add     a2, a0, a2
+    ld      a3, S_Q_BYTES(a2)
+    sub     a3, a3, a7
+    add     a6, a6, a7
+    sd      a7, 8(a1)
+    sd      a6, (CH_DONE - HB_HEADER)(a4)
+    sd      a3, S_Q_BYTES(a2)
+    beq     a6, a5, 4f
+    li      a0, 0
+    j       9f
+4:  ld      a3, (CH_NEXT - HB_HEADER)(a4)
+    sd      a3, S_Q_HEAD(a2)
+    li      t0, NONE
+    bne     a3, t0, 5f
+    sd      a3, S_Q_TAIL(a2)
+5:  call    libp2p_heap_free
+9:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_chunk_take
+
+/* Borrow a byte range in the aligned transport buffer. */
+.macro TAKE_CHUNK off
+    ld      t0, S_Q_HEAD(a0)
+    sub     a0, a0, s9
+    andi    t1, a1, 7
+    sd      t0, \off(sp)
+    sd      a2, (\off + 8)(sp)
+    sd      a0, (\off + 16)(sp)
+    sd      t1, (\off + 24)(sp)
+    andi    a2, a1, -8
+    mv      a0, s9
+    addi    a1, sp, \off
+    call    libp2p_chunk_take
+    ld      a0, (\off + 8)(sp)
+.endm
 
 /*
  * libp2p_yamux_emit(conn, stream, dst, room) -> dst after what it wrote: RST; SYN; ACK;
@@ -729,7 +759,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mv      a2, t2
 31: mv      a0, s2
     addi    a1, s3, 12
-    call    libp2p_chunk_take
+    TAKE_CHUNK 112
     mv      s7, a0
     mv      a4, a0
     mv      a0, s3
@@ -838,7 +868,7 @@ LOCAL_FUNCTION libp2p_mplex_emit
     addi    a2, t2, -16
     mv      a0, s2
     addi    a1, s3, 16                      # data after room for the header, moved down below
-    call    libp2p_chunk_take
+    TAKE_CHUNK 144
     mv      s8, a0
     li      t0, MP_MSG_RECEIVER
     beqz    s7, 31f
@@ -876,6 +906,8 @@ LOCAL_FUNCTION libp2p_mplex_emit
     mv      a0, s3
     LEAVE   160, 112
 END_FUNCTION libp2p_mplex_emit
+.p2align 4
+.space 80
 
 /*
  * libp2p_mux_gather(conn, dst, room) -> bytes written: connection frames
