@@ -262,6 +262,16 @@ libp2p_stream_new(state, request, out) -> status
 - Symbol: `libp2p_stream_new`, local to its object.
 - The function uses the core ABI in section 6 of ARCHITECTURE.md. It receives the three pointers in the order `state`, `request`, `out` and returns status zero on every path.
 
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/stream-new.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamNew.ARM64.equal`](../../lean/Proofs/StreamNewARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamNewARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamNew.X86_64.equal`](../../lean/Proofs/StreamNewX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamNewX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamNew.RISCV64.equal`](../../lean/Proofs/StreamNewRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamNewRISCV64Equal.lean) | Linux |
+
 ## Function `libp2p_stream_free`
 
 Frees a stream slot and what it owns.
@@ -960,6 +970,16 @@ The frame occupies 16 bytes on each ISA, including the return address on x86-64.
 - Role: L0.
 - The local symbol `libp2p_stream_abort` uses the core ABI in ARCHITECTURE.md section 6 with arguments in signature order.
 
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/stream-abort.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamAbort.ARM64.equal`](../../lean/Proofs/StreamAbortARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamAbortARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamAbort.X86_64.equal`](../../lean/Proofs/StreamAbortX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamAbortX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamAbort.RISCV64.equal`](../../lean/Proofs/StreamAbortRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamAbortRISCV64Equal.lean) | Linux |
+
 ## Function `libp2p_stream_reset`
 
 Drops the queue of a stream and marks it to send a reset.
@@ -1289,6 +1309,16 @@ libp2p_on_stream_write(state, event, actions) -> status
 
 - Role: L0.
 - Local symbol `libp2p_on_stream_write` follows the core ABI in Section 6. Its three buffer pointers are `state`, `event` and `actions` in that order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-stream-write.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnStreamWrite.ARM64.equal`](../../lean/Proofs/OnStreamWriteARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamWriteARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnStreamWrite.X86_64.equal`](../../lean/Proofs/OnStreamWriteX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamWriteX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnStreamWrite.RISCV64.equal`](../../lean/Proofs/OnStreamWriteRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnStreamWriteRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_stream_close`
 
