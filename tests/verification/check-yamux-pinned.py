@@ -111,9 +111,18 @@ CONTROL_UPDATES = {
 }
 
 
+# Stronger lookup proof preserves register presence through the scoring call.
+TOPIC_PRESENCE_PROOFS = "5057977c80eec6178b34262142c142fc6c03c223"
+TOPIC_PRESENCE_UPDATES = {
+    f"lean/Proofs/TopicFindRISCV64{part}.lean"
+    for part in ("Call", "Return", "Scalar", "Setup", "Store")
+}
+
+
 def check_prior_providers(repo: Path, previous: str, commit: str, paths: list[str]) -> None:
-    """Retain exact historical bytes except for the eight rechecked CSR preservation proofs."""
-    for pin, subset in ((previous, sorted(set(paths) - CONTROL_UPDATES)),
+    """Check every provider against its exact historical or strengthened proof checkpoint."""
+    for pin, subset in ((previous, sorted(set(paths) - CONTROL_UPDATES - TOPIC_PRESENCE_UPDATES)),
+                        (TOPIC_PRESENCE_PROOFS, sorted(set(paths) & TOPIC_PRESENCE_UPDATES)),
                         (CONTROL_PROOFS, sorted(set(paths) & CONTROL_UPDATES))):
         if subset:
             subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
@@ -204,6 +213,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("GSSendSub", "edc5fb3f1351d6c87435c9cd88491e34d3d8bc94", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "463d6391643d62573aaa88d0c54729e21c1fe50e", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "835b28a814ea0e1fa803358cdd2df08517ef051a", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("OnPartialScore", "bf7e023ce52b8400ad888409110f0735609eef03", "5057977c80eec6178b34262142c142fc6c03c223"),
         ("YamuxStream", "75d9cfb57f2f20e80c2cf17f5be4136b64d6fec9", "f6e6d43e72b702a8bbe79128cf92f28a26ec2563"),
         ("StreamNew", "8b736b6c668743388098daad49e1cc15c7197fd2", "150a621bf474d19fa39b1b80007705dd2c1e50b8"),
         ("ConnNew", "1a67ee2e81e138267477221afa5b3f25cdb50bbc", "7d0d65c3d46db5ff2ef0bee1ce43640de9e79a4b"),
@@ -324,9 +334,13 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
             raise SystemExit(f"{name} providers differ from the independently checked submission")
         if name in ("BehaviourPenalty", "Decay"):
             semantic_pin, verified = CONTROL_REQUIREMENTS, CONTROL_PROOFS
-        for first, second, checked in ((semantic_pin, trusted, semantic), (verified, commit, providers)):
+        subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
+                        semantic_pin, trusted, "--", *semantic], check=True)
+        if name == "TopicFind":
+            check_prior_providers(repo, verified, commit, providers)
+        else:
             subprocess.run(["git", "-C", str(repo), "diff", "--exit-code", "--name-only",
-                            first, second, "--", *checked], check=True)
+                            verified, commit, "--", *providers], check=True)
         excluded.extend(f":(exclude){path}" for path in providers)
     return excluded
 
