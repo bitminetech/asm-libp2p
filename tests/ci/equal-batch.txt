@@ -150,3 +150,4 @@ gs-push GSPush verification/gs-push/check-linked.py vectors-runner verification/
 chunk-take ChunkTake verification/chunk-take/check-linked.py vectors-runner verification/chunk-take/vectors.sh verification/chunk-take/vectors.c
 gs-rpc GSRpc verification/gs-rpc/check-linked.py vectors-runner verification/gs-rpc/vectors.sh verification/gs-rpc/vectors.c
 gs-send-ext GSSendExt verification/gs-send-ext/check-linked.py vectors-runner verification/gs-send-ext/vectors.sh verification/gs-send-ext/vectors.c
+gs-send-graft GSSendGraft verification/gs-send-graft/check-linked.py vectors-runner verification/gs-send-graft/vectors.sh verification/gs-send-graft/vectors.c
