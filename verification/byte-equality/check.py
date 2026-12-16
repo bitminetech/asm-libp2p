@@ -244,6 +244,7 @@ def validate(args):
         ("ChunkTake", "a1623c128dbf73ba1641e1c771a8b1fd3536dc96", "5e79d8d44c199fae92059a56cc03d77089544af8"),
         ("GSRpc", "2dfc88cb621e0685cea1086bd83d02a68fd5a220", "1c29064217f60c2fd8ce39f3a432636c62f024ae"),
         ("GSSendExt", "9b4cfe35e8300196b18397feb29abfc19408cbc3", "fc423be0e3376f407388334e839d5454e3279ee7"),
+        ("GSSendGraft", "3d94e7f7d906c0cbc4ac44f26333dc7f50247553", "5c6093a33af773d2d7948e7ed85fb9a2c2f5bc63"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
