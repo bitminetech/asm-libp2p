@@ -46,21 +46,21 @@ FRAMES = {
 CALLERS = {
     "x86_64": {
         "libp2p_stream_free": (72, 32, "4883ec48", (107, 0)),
-        "libp2p_yamux_frame": (56, 32, "4883ec38", (246, 0)),
+        "libp2p_yamux_frame": (72, 32, "4883ec48", (295, 0)),
         "libp2p_mplex_frame": (72, 32, "4883ec48", (373, 0)),
         "libp2p_gossip_peer_up": (88, 32, "4883ec58", (225, 0)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", (38, 0)),
     },
     "arm64": {
         "libp2p_stream_free": (128, 96, "a9b87bfd", (92, 0)),
-        "libp2p_yamux_frame": (112, 96, "a9b97bfd", (220, 0)),
+        "libp2p_yamux_frame": (128, 96, "a9b87bfd", (248, 0)),
         "libp2p_mplex_frame": (128, 96, "a9b87bfd", (324, 0)),
         "libp2p_gossip_peer_up": (144, 96, "a9b77bfd", (208, 0)),
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", (52, 0)),
     },
     "riscv64": {
         "libp2p_stream_free": (144, 112, "7175", (66, 0)),
-        "libp2p_yamux_frame": (128, 112, "7119", (242, 0)),
+        "libp2p_yamux_frame": (144, 112, "7175", (266, 0)),
         "libp2p_mplex_frame": (144, 112, "7175", (222, 0)),
         "libp2p_gossip_peer_up": (160, 112, "7135", (158, 0)),
         "libp2p_gossip_in_ready": (144, 112, "7175", (42, 0)),

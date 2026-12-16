@@ -220,7 +220,7 @@ END_FUNCTION libp2p_yamux_feed
  * x19 conn, x20 type, x21 flags, x22 ID, x23 length, x24 stream.
  */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   16
+    ENTER   32
     mov     x19, x0
     add     x9, x19, #C_MX_HDR
     ldrb    w10, [x9]
@@ -253,13 +253,21 @@ LOCAL_FUNCTION libp2p_yamux_frame
 2:  cmp     x20, #YT_WINDOW
     b.hi    80f
     cbz     x22, 80f
-    mov     x0, x19
-    mov     x1, x22
-    mov     x2, x21
+    sub     x9, x19, x27
+    stp     x9, x22, [sp, #96]
+    and     x9, x21, #YF_SYN
+    eor     x9, x9, #1
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #120
     bl      libp2p_yamux_stream
-    cmn     x0, #1
+    ldr     x24, [sp, #120]
+    cmn     x24, #1
     b.eq    80f
-    mov     x24, x0
+    cbz     x24, 21f
+    add     x24, x27, x24
+21:
     str     x21, [x19, #C_MX_FLAGS]
     mov     x9, #NONE
     cbz     x24, 3f
@@ -287,61 +295,90 @@ LOCAL_FUNCTION libp2p_yamux_frame
     b       99f
 80: mov     x0, x19
     bl      libp2p_mux_error
-99: LEAVE   16
+99: LEAVE   32
 END_FUNCTION libp2p_yamux_frame
 
 /*
- * libp2p_yamux_stream(conn, id, flags) -> the stream of a frame, 0 when it has
- * none (its bytes are dropped), NONE for a protocol error. SYN opens a
- * stream of the peer (odd IDs for the dialer, even for the listener); with
- * no slot for it, or with 256 not acknowledged, it is reset.
+ * libp2p_yamux_stream(state, request, out) returns status zero.
+ * Request words are connection offset, stream ID, and first side (0 for SYN,
+ * 1 otherwise). Return a stream offset, zero to drop or NONE for an error.
+ * The query starts with the list head. Replacing it with the connection
+ * offset converts the peer-side query into the stream allocation request.
  */
 LOCAL_FUNCTION libp2p_yamux_stream
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    tst     x21, #YF_SYN
-    b.ne    1f
-    mov     x2, #SF_LOCAL                   /* ours, then the peer's */
-    MUX_FIND
-    cbnz    x0, 9f
-    mov     x2, #0
-    MUX_FIND
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    ldr     x3, [x1]
+    add     x3, x0, x3
+    str     x3, [sp, #64]
+    ldr     x4, [x3, #C_STREAM_HEAD]
+    str     x4, [sp, #40]
+    ldr     x4, [x1, #8]
+    str     x4, [sp, #48]
+    ldr     x4, [x1, #16]
+    str     x4, [sp, #56]
+    add     x1, sp, #40
+    bl      libp2p_mux_find
+    ldr     x2, [sp, #32]
+    ldr     x3, [x2]
+    ldr     x4, [sp, #56]
+    cbz     x4, 1f
+    cbnz    x3, 9f
+    str     xzr, [sp, #56]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #40
+    bl      libp2p_mux_find
     b       9f
-1:  ldr     x9, [x19, #C_FLAGS]
-    and     x9, x9, #CF_OUTBOUND            /* the peer's IDs: even when we dialled */
-    and     x10, x20, #1
-    eor     x10, x10, #1
-    cmp     x9, x10
-    b.ne    8f
-    mov     x2, #0
-    MUX_FIND
-    cbnz    x0, 8f
-    ldr     x9, [x19, #C_BACKLOG]
-    cmp     x9, #LIBP2P_YAMUX_BACKLOG
+1:  cbnz    x3, 8f
+    ldr     x3, [sp, #64]
+    ldr     x4, [x3, #C_FLAGS]
+    ldr     x5, [sp, #48]
+    eor     x4, x4, x5
+    and     x4, x4, #1
+    cbz     x4, 8f
+    ldr     x4, [x3, #C_BACKLOG]
+    cmp     x4, #LIBP2P_YAMUX_BACKLOG
     b.hs    7f
-    mov     x0, x19
-    mov     x1, x20
-    mov     x2, #0
-    STREAM_NEW
-    cbz     x0, 7f
-    ldr     x9, [x0, #S_FLAGS]
-    orr     x9, x9, #SF_ACK
-    str     x9, [x0, #S_FLAGS]
-    ldr     x9, [x19, #C_BACKLOG]
-    add     x9, x9, #1
-    str     x9, [x19, #C_BACKLOG]
+    add     x4, x4, #1
+    str     x4, [sp, #72]
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x4, [x1]
+    str     x4, [sp, #40]
+    add     x1, sp, #40
+    bl      libp2p_stream_new
+    ldr     x2, [sp, #32]
+    ldr     x3, [x2]
+    cbz     x3, 7f
+    ldr     x0, [sp, #16]
+    add     x3, x0, x3
+    mov     x4, #SF_ACK
+    str     x4, [x3, #S_FLAGS]
+    ldr     x3, [sp, #64]
+    ldr     x4, [sp, #72]
+    str     x4, [x3, #C_BACKLOG]
     b       9f
-7:  str     x20, [sp, #96]
-    add     x0, x19, #C_RSTS
-    add     x1, sp, #96
+7:  ldr     x0, [sp, #64]
+    add     x0, x0, #C_RSTS
+    add     x1, sp, #48
     bl      libp2p_mux_rst
-    mov     x0, #0
     b       9f
-8:  mov     x0, #NONE
-9:  LEAVE   32
+8:  mov     x4, #NONE
+    str     x4, [x2]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_yamux_stream
+.p2align 4
+.space 80
 
 /* ---------------------------------------------------------------- mplex input */
 

@@ -217,7 +217,7 @@ END_FUNCTION libp2p_yamux_feed
  * rbx conn, rbp type, r12 flags, r13 ID, X23 length, X24 stream.
  */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     lea     C_MX_HDR(%rbx), %rax
     cmpb    $0, (%rax)
@@ -253,13 +253,25 @@ LOCAL_FUNCTION libp2p_yamux_frame
     ja      80f
     test    %r13, %r13
     jz      80f
-    mov     %rbx, %rdi
-    mov     %r13, %rsi
-    mov     %r12, %rdx
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r13, 40(%rsp)
+    mov     %r12, %rax
+    and     $YF_SYN, %rax
+    xor     $1, %rax
+    mov     %rax, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
     call    libp2p_yamux_stream
+    mov     56(%rsp), %rax
     cmp     $NONE, %rax
     je      80f
-    mov     %rax, X24(%rsp)
+    test    %rax, %rax
+    jz      21f
+    add     %r15, %rax
+21: mov     %rax, X24(%rsp)
     mov     %r12, C_MX_FLAGS(%rbx)
     movq    $NONE, C_MX_STREAM(%rbx)
     test    %rax, %rax
@@ -292,60 +304,90 @@ LOCAL_FUNCTION libp2p_yamux_frame
     jmp     99f
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
-99: LEAVE   16
+99: LEAVE   32
 END_FUNCTION libp2p_yamux_frame
 
 /*
- * libp2p_yamux_stream(conn, id, flags) -> the stream of a frame, 0 when it has
- * none (its bytes are dropped), NONE for a protocol error. SYN opens a
- * stream of the peer (odd IDs for the dialer, even for the listener); with
- * no slot for it, or with 256 not acknowledged, it is reset.
+ * libp2p_yamux_stream(state, request, out) returns status zero.
+ * Request words are connection offset, stream ID, and first side (0 for SYN,
+ * 1 otherwise). Return a stream offset, zero to drop or NONE for an error.
+ * The query starts with the list head. Replacing it with the connection
+ * offset converts the peer-side query into the stream allocation request.
  */
 LOCAL_FUNCTION libp2p_yamux_stream
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    test    $YF_SYN, %r12
-    jnz     1f
-    mov     $SF_LOCAL, %edx                 /* ours, then the peer's */
-    MUX_FIND
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     %rcx, 48(%rsp)
+    mov     C_STREAM_HEAD(%rcx), %rax
+    mov     %rax, 24(%rsp)
+    mov     8(%rsi), %rax
+    mov     %rax, 32(%rsp)
+    mov     16(%rsi), %rax
+    mov     %rax, 40(%rsp)
+    lea     24(%rsp), %rsi
+    call    libp2p_mux_find
+    mov     16(%rsp), %rdx
+    mov     (%rdx), %rax
+    mov     40(%rsp), %rcx
+    test    %rcx, %rcx
+    jz      1f
     test    %rax, %rax
     jnz     9f
-    xor     %edx, %edx
-    MUX_FIND
+    movq    $0, 40(%rsp)
+    mov     (%rsp), %rdi
+    lea     24(%rsp), %rsi
+    call    libp2p_mux_find
     jmp     9f
-1:  mov     C_FLAGS(%rbx), %rax
-    and     $CF_OUTBOUND, %rax              /* the peer's IDs: even when we dialled */
-    mov     %rbp, %rcx
-    and     $1, %rcx
-    xor     $1, %rcx
-    cmp     %rcx, %rax
-    jne     8f
-    xor     %edx, %edx
-    MUX_FIND
-    test    %rax, %rax
+1:  test    %rax, %rax
     jnz     8f
-    cmpq    $LIBP2P_YAMUX_BACKLOG, C_BACKLOG(%rbx)
+    mov     48(%rsp), %rcx
+    mov     C_FLAGS(%rcx), %rax
+    xor     32(%rsp), %rax
+    test    $1, %rax
+    jz      8f
+    mov     C_BACKLOG(%rcx), %rax
+    cmp     $LIBP2P_YAMUX_BACKLOG, %rax
     jae     7f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    xor     %edx, %edx
-    STREAM_NEW
+    add     $1, %rax
+    mov     %rax, 56(%rsp)
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     (%rsi), %rax
+    mov     %rax, 24(%rsp)
+    lea     24(%rsp), %rsi
+    call    libp2p_stream_new
+    mov     16(%rsp), %rdx
+    mov     (%rdx), %rax
     test    %rax, %rax
     jz      7f
-    orq     $SF_ACK, S_FLAGS(%rax)
-    incq    C_BACKLOG(%rbx)
+    mov     (%rsp), %rdi
+    add     %rdi, %rax
+    movq    $SF_ACK, S_FLAGS(%rax)
+    mov     48(%rsp), %rcx
+    mov     56(%rsp), %rax
+    mov     %rax, C_BACKLOG(%rcx)
     jmp     9f
-7:  mov     %rbp, 32(%rsp)
-    lea     C_RSTS(%rbx), %rdi
+7:  mov     48(%rsp), %rdi
+    add     $C_RSTS, %rdi
     lea     32(%rsp), %rsi
     call    libp2p_mux_rst
-    xor     %eax, %eax
     jmp     9f
-8:  mov     $NONE, %rax
-9:  LEAVE   32
+8:  movq    $NONE, (%rdx)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_yamux_stream
+.p2align 4
+.space 32
 
 /* ---------------------------------------------------------------- mplex input */
 
