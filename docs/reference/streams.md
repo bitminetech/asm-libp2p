@@ -952,7 +952,8 @@ The frame occupies 16 bytes on each ISA, including the return address on x86-64.
 
 ### ABI
 
-The local L0 symbol `libp2p_stream_abort` uses the core ABI in ARCHITECTURE.md section 6 with arguments in signature order.
+- Role: L0.
+- The local symbol `libp2p_stream_abort` uses the core ABI in ARCHITECTURE.md section 6 with arguments in signature order.
 
 ## Function `libp2p_stream_reset`
 
@@ -1111,7 +1112,7 @@ libp2p_stream_remote_fin(stream, actions, handle) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local core symbol `libp2p_stream_remote_fin`.
 - Takes pointers in signature order using the core ABI.
 
@@ -1281,7 +1282,8 @@ libp2p_on_stream_write(state, event, actions) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_on_stream_write` follows the core ABI in Section 6. Its three buffer pointers are `state`, `event` and `actions` in that order.
+- Role: L0.
+- Local symbol `libp2p_on_stream_write` follows the core ABI in Section 6. Its three buffer pointers are `state`, `event` and `actions` in that order.
 
 ## Function `libp2p_on_stream_close`
 
@@ -1395,7 +1397,8 @@ libp2p_on_stream_reset(state, event) -> status
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_on_stream_reset` uses the Section 6 core ABI. Argument order is `state`, `event`.
+- Role: L0.
+- The local symbol `libp2p_on_stream_reset` uses the Section 6 core ABI. Argument order is `state`, `event`.
 
 ### Reference
 

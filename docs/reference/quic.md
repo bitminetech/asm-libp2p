@@ -103,7 +103,7 @@ libp2p_quic_config(config, dst) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local core symbol `libp2p_quic_config`.
 - Takes pointers in signature order using the core ABI.
 
@@ -1156,7 +1156,7 @@ libp2p_q_fin(state, actions, action) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local core symbol `libp2p_q_fin` takes three pointers in signature order.
 
 ### Reference

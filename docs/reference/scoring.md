@@ -261,7 +261,8 @@ libp2p_score_invalid(state, request) -> status
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_score_invalid` takes two pointers in signature order under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_score_invalid` takes two pointers in signature order under the core ABI.
 
 ### Reference
 
@@ -323,7 +324,8 @@ libp2p_score_delivery(state, request) -> status
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_score_delivery` takes pointers to State and the request in signature order under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_score_delivery` takes pointers to State and the request in signature order under the core ABI.
 
 ### Reference
 
@@ -384,7 +386,8 @@ libp2p_score_valid(state, acceptance) -> status
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_score_valid` takes two pointers in signature order under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_score_valid` takes two pointers in signature order under the core ABI.
 
 ### Reference
 
@@ -445,7 +448,8 @@ libp2p_score_rejected(state, rejection) -> status
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_score_rejected` takes two pointers in signature order under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_score_rejected` takes two pointers in signature order under the core ABI.
 
 ### Reference
 
@@ -727,7 +731,8 @@ libp2p_on_topic_params(state, request, index) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_on_topic_params` follows the core ABI. It takes pointers to the state, request and index in that order.
+- Role: L0.
+- The local symbol `libp2p_on_topic_params` follows the core ABI. It takes pointers to the state, request and index in that order.
 
 ### Reference
 
