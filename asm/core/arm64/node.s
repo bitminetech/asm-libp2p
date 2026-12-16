@@ -911,6 +911,9 @@ LOCAL_FUNCTION libp2p_event
 9:
     cmp     x9, #10
     b.ne    10f
+    mov     x1, x0
+    mov     x0, x27
+    ldr     x2, [x28, #SC_ACTIONS]
     bl      libp2p_on_stream_write
     b       99f
 10:
@@ -961,9 +964,7 @@ LOCAL_FUNCTION libp2p_event
     b       99f
 18:
     cmp     x9, #19
-    b.ne    19f
-    b       991f
-    b       99f
+    b.eq    991f
 19:
     cmp     x9, #20
     b.ne    20f

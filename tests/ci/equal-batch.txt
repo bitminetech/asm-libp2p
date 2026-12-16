@@ -168,3 +168,4 @@ prune-to PruneTo verification/prune-to/check-linked.py vectors-runner verificati
 gs-announce GSAnnounce verification/gs-announce/check-linked.py vectors-runner verification/gs-announce/vectors.sh verification/gs-announce/vectors.c
 gossip-out-ready GossipOutReady verification/gossip-out-ready/check-linked.py vectors-runner verification/gossip-out-ready/vectors.sh verification/gossip-out-ready/vectors.c
 stream-abort StreamAbort verification/stream-abort/check-linked.py vectors-runner verification/stream-abort/vectors.sh verification/stream-abort/vectors.c
+on-stream-write OnStreamWrite verification/on-stream-write/check-linked.py vectors-runner verification/on-stream-write/vectors.sh verification/on-stream-write/vectors.c

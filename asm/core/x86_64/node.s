@@ -913,6 +913,9 @@ LOCAL_FUNCTION libp2p_event
     jmp     90b
 9:  cmp     $(10), %rax
     jne     10f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    mov     SC_ACTIONS(%r14), %rdx
     call    libp2p_on_stream_write
     jmp     90b
 10: cmp     $(11), %rax

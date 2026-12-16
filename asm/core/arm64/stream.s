@@ -1247,43 +1247,56 @@ LOCAL_FUNCTION libp2p_app_stream
     ret
 END_FUNCTION libp2p_app_stream
 
-/*
- * libp2p_on_stream_write(event): bytes for an application stream, queued; a
- * stream whose queue would pass the limit, or that the heap cannot hold,
- * is reset (STREAM_RESET).
- */
+/* libp2p_on_stream_write(state, event, actions) -> status.
+ * The lookup result doubles as the slot in the queue and abort requests.
+ * Only a live, reported application stream can reach either call. */
 LOCAL_FUNCTION libp2p_on_stream_write
-    ENTER   32
-    mov     x19, x0
-    add     x1, x19, #LIBP2P_EV_STREAM
-    mov     x0, x27
-    add     x2, sp, #96
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    add     x1, x1, #LIBP2P_EV_STREAM
+    add     x2, sp, #56
     bl      libp2p_app_stream
-    ldr     x0, [sp, #96]
-    cbz     x0, 9f
-    add     x0, x27, x0
-    mov     x20, x0
-    ldr     x9, [x20, #S_FLAGS]
-    mov     x10, #(SF_FIN | SF_RST)
-    tst     x9, x10
+    ldr     x3, [sp, #56]
+    cbz     x3, 9f
+    ldp     x0, x1, [sp, #16]
+    add     x3, x0, x3
+    ldr     x4, [x3, #S_FLAGS]
+    mov     x5, #(SF_FIN | SF_RST)
+    tst     x4, x5
     b.ne    9f
-    ldr     x21, [x19, #LIBP2P_EV_STREAM_COUNT]
-    ldr     x9, [x20, #S_Q_BYTES]
-    add     x9, x9, x21
-    CFG     x10, LIBP2P_CFG_STREAM_QUEUE
-    cmp     x9, x10
+    ldr     x4, [x1, #LIBP2P_EV_STREAM]
+    str     x4, [sp, #64]
+    ldr     x4, [x1, #LIBP2P_EV_STREAM_COUNT]
+    ldr     x5, [x3, #S_Q_BYTES]
+    add     x5, x5, x4
+    ldr     x6, [x0, #(ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)]
+    cmp     x5, x6
     b.hi    8f
-    stp     xzr, x21, [sp, #96]
-    sub     x9, x20, x27
-    str     x9, [sp, #112]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, x19, #LIBP2P_EV_STREAM_DATA
+    stp     xzr, x4, [sp, #40]
+    add     x2, x1, #LIBP2P_EV_STREAM_DATA
+    add     x1, sp, #40
     bl      libp2p_stream_queue
     cbz     x0, 9f
-8:  ABORT_STREAM x20, LIBP2P_REASON_LIMIT
-9:  LEAVE   32
+8:  mov     x3, #LIBP2P_REASON_LIMIT
+    str     x3, [sp, #72]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #56
+    ldr     x2, [sp, #32]
+    bl      libp2p_stream_abort
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_stream_write
+.p2align 4
+.space 64
 
 /* libp2p_on_stream_close(state, event) sets FIN on a live, reported
  * application stream. Ignore stale handles and unreported streams. */
