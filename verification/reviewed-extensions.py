@@ -961,6 +961,12 @@ REGISTRATIONS = (
          "verification/gs-send-msg/vectors.sh", "verification/gs-send-msg/vectors.c"), (),
     ),
     (
+        "Dontwant", "54717b822d7794f8c6c9cf3151369e1373d348d0", "429857153796c9420e3ee21c37e877fe7aa8c9d5", None,
+        ("verification/dontwant/ExportImage.lean", "verification/dontwant/ReferenceVectors.lean",
+         "verification/dontwant/check.py", "verification/dontwant/check-linked.py",
+         "verification/dontwant/vectors.sh", "verification/dontwant/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1814,6 +1820,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_dontwant = (repo / "lean/Reference/Dontwant.lean").is_file()
+    dontwant_tools = "429857153796c9420e3ee21c37e877fe7aa8c9d5"
+    dontwant_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSSendMsg": "verification/gs-send-msg/check-linked.py",
+        "DwRing": "verification/dw-ring/check-linked.py",
+        "McSent": "verification/mc-sent/check-linked.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1856,7 +1876,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_send_msg and leaf in gs_send_msg_changes:
+        if has_dontwant and leaf in dontwant_changes:
+            relocated = dontwant_changes[leaf]
+            unchanged(repo, dontwant_tools, revision, [relocated])
+        elif has_gs_send_msg and leaf in gs_send_msg_changes:
             relocated = gs_send_msg_changes[leaf]
             unchanged(repo, gs_send_msg_tools, revision, [relocated])
         elif has_gs_send_sub and leaf in gs_send_sub_changes:
@@ -2814,7 +2837,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_send_msg:
+            if has_dontwant:
+                guard_pin = dontwant_tools
+            elif has_gs_send_msg:
                 guard_pin = gs_send_msg_tools
             elif has_gs_send_sub:
                 guard_pin = gs_send_sub_tools
