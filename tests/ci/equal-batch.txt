@@ -142,3 +142,4 @@ mc-drop-tail McDropTail verification/mc-drop-tail/check-linked.py vectors-runner
 pb-bytes PBBytes verification/pb-bytes/check-linked.py vectors-runner verification/pb-bytes/vectors.sh verification/pb-bytes/vectors.c
 heap-alloc HeapAlloc verification/heap-alloc/check-linked.py vectors-runner verification/heap-alloc/vectors.sh verification/heap-alloc/vectors.c
 gs-alloc GSAlloc verification/gs-alloc/check-linked.py vectors-runner verification/gs-alloc/vectors.sh verification/gs-alloc/vectors.c
+stream-queue StreamQueue verification/stream-queue/check-linked.py vectors-runner verification/stream-queue/vectors.sh verification/stream-queue/vectors.c

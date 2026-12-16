@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the send-chunk allocator and its two incoming adapters."""
+"""Check the send-chunk allocator and its three incoming adapters."""
 
 import argparse
 import hashlib
@@ -22,6 +22,9 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 LENGTHS = {"arm64": 67, "x86_64": 67, "riscv64": 60}
 CALLERS = {
     "arm64": (
+        ("libp2p_stream_queue", "a9bd7bfd 910003fd f9400423 b40003c3", (
+            ((16,), "a90107e0 f90013e2 libp2p_gs_alloc a94107e0 f94013e2 f9400023 b4000323 f9400824"),
+        )),
         ("libp2p_gs_rpc", "a9b27bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", (
             ((132,), "f90037e0 aa1b03e0 910183e1 libp2p_gs_alloc f94033e1 b4000541 8b010360 91006000 aa0103f8"),
         )),
@@ -30,6 +33,9 @@ CALLERS = {
         )),
     ),
     "x86_64": (
+        ("libp2p_stream_queue", "4883ec38 488b4608 4885c0 7476", (
+            ((13,), "48897c2420 4889742428 4889542430 libp2p_gs_alloc 488b7c2420 488b742428 488b542430 4c8b06 4d85c0 7452"),
+        )),
         ("libp2p_gs_rpc", "53 55 4154 4155 4156 4157 4881eca8000000", (
             ((156,), "48897c2428 4c89ff 488d742420 libp2p_gs_alloc 488b542420 4885d2 0f84a1000000 498d441718 4889542408"),
         )),
@@ -38,6 +44,9 @@ CALLERS = {
         )),
     ),
     "riscv64": (
+        ("libp2p_stream_queue", "fe010113 00113c23 0085b283 08028063", (
+            ((16,), "00a13023 00b13423 00c13823 libp2p_gs_alloc 00013503 00813583 01013603 0005b683 06068263"),
+        )),
         ("libp2p_gs_rpc", "7151 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((90,), "fcaa 8566 188c libp2p_gs_alloc 75c6 c9b5 00bc8533 0561 8b2e"),
         )),
@@ -77,7 +86,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
                         raise ValueError(f"{runner}: mismatched call in {name}")
                     expected.add(addr)
                     evidence.append(dict(caller=name, offset=addr-start, resume=cursor-start))
-    if len(expected) != 2:
+    if len(expected) != 3:
         raise ValueError(f"{runner}: missing or overlapping gs-alloc adapters")
     for addr, _, op in listing:
         branch = BRANCH.match(op)

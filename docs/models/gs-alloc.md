@@ -12,4 +12,4 @@ The environment supplies ordinary memory and the core ISA features. RISC-V requi
 
 ## Binding and cases
 
-The [image check](../../verification/gs-alloc/check-linked.py) binds the complete code in the runner and vector executable. It checks the frame, request setup, call target, failure branch and data address calculation in the RPC and Identify callers. The [reference cases](../../verification/gs-alloc/ReferenceVectors.lean) and [direct tests](../../verification/gs-alloc/vectors.c) cover exact fits, splits, empty lists, successor repair, overflow and preservation of unrelated bytes.
+The [image check](../../verification/gs-alloc/check-linked.py) binds the complete code in the runner and vector executable. It checks the frame, request setup, call target, failure branch and data address calculation in the RPC and Identify callers and the allocation setup and result test in the stream queue. The [reference cases](../../verification/gs-alloc/ReferenceVectors.lean) and [direct tests](../../verification/gs-alloc/vectors.c) cover exact fits, splits, empty lists, successor repair, overflow and preservation of unrelated bytes.
