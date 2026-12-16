@@ -898,6 +898,12 @@ REGISTRATIONS = (
          "verification/stream-ms-proto/vectors.sh", "verification/stream-ms-proto/vectors.c"), (),
     ),
     (
+        "StreamMsOut", "d0decd84f9ec013967122d785bcd0addcc8c8e3b", "b26c33e47df557f9ada5101334378c4d8e245f60", None,
+        ("verification/stream-ms-out/ExportImage.lean", "verification/stream-ms-out/ReferenceVectors.lean",
+         "verification/stream-ms-out/check.py", "verification/stream-ms-out/check-linked.py",
+         "verification/stream-ms-out/vectors.sh", "verification/stream-ms-out/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1629,6 +1635,25 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamQueue": "verification/stream-queue/check-linked.py",
         "MsProtoPut": "verification/ms-put-proto/check-linked.py",
     }
+    has_stream_ms_out = (repo / "lean/Reference/StreamMsOut.lean").is_file()
+    stream_ms_out_tools = "b26c33e47df557f9ada5101334378c4d8e245f60"
+    stream_ms_out_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "GossipInReady": "tests/verify/gossip_in_ready_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+        "GsProposal": "verification/gs-proposal/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "StreamFindProto": "verification/stream-find-proto/check-linked.py",
+        "StreamIsProposal": "verification/stream-is-proposal/check-linked.py",
+        "MsPut": "verification/ms-put/check-linked.py",
+        "StreamQueue": "verification/stream-queue/check-linked.py",
+        "StreamMsProto": "verification/stream-ms-proto/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1671,7 +1696,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_ms_proto and leaf in stream_ms_proto_changes:
+        if has_stream_ms_out and leaf in stream_ms_out_changes:
+            relocated = stream_ms_out_changes[leaf]
+            unchanged(repo, stream_ms_out_tools, revision, [relocated])
+        elif has_stream_ms_proto and leaf in stream_ms_proto_changes:
             relocated = stream_ms_proto_changes[leaf]
             unchanged(repo, stream_ms_proto_tools, revision, [relocated])
         elif has_stream_queue and leaf in stream_queue_changes:
@@ -2591,7 +2619,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_ms_proto:
+            if has_stream_ms_out:
+                guard_pin = stream_ms_out_tools
+            elif has_stream_ms_proto:
                 guard_pin = stream_ms_proto_tools
             elif has_stream_queue:
                 guard_pin = stream_queue_tools
