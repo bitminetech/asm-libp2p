@@ -1911,40 +1911,63 @@ libp2p_gs_alloc(state, request) -> status
 
 ## Function `libp2p_gs_push`
 
-Queues a filled chunk on our gossipsub stream to a peer.
+Consumes a filled chunk by queueing it on a peer's outbound gossip stream or releasing it.
 
 ### Signature
 
 ```
-libp2p_gs_push(peer, chunk) -> 1 or 0
+libp2p_gs_push(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `chunk` | input | u64: the chunk of `libp2p_gs_alloc` |
+| `state` | state | Exclusive node state containing the peer, streams, configuration and heap |
+| `request` | in/out | Two aligned little-endian u64 words giving the state-relative offsets of a filled chunk and a [peer](connections.md#type-peer) |
+
+### Returns
+
+- Returns status 0. The first request word stays unchanged. The second becomes 1 if queued or 0 if released.
+
+### Caller must
+
+- Provide disjoint aligned buffers with independent extents and private stack space. Transfer ownership of one live unlinked allocation with room for the payload and headers.
+- Establish the [entry requirements](../../lean/Requirements/GSPush.lean), including valid allocator metadata, a valid outbound stream for a ready peer, a distinct live tail if present and room in the byte counter on acceptance.
 
 ### Function does
 
-- Gives 1 when the chunk is queued.
-- Gives 0 and frees the chunk when the peer is not ready or its queue is past `stream_queue`.
+- Requires peer state 1, the gossip flag (bit 1) and an outbound stream index other than the absent sentinel to queue a chunk.
+- Accepts when ready and the current queued byte count is at most `stream_queue`. Links the chunk at the old tail or empty head, replaces the tail and adds the payload length.
+- Otherwise releases the allocation with [heap free](../models/heap-free.md), including any buddy merges.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the payload bytes, retains the request pointer or calls the OS.
+
+### Effects
+
+- Ownership passes to the stream queue or back to the heap before return. No asynchronous work remains.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- At most 980 modeled instruction steps including the allocator. Total stack use including nested calls and the incoming x86-64 return address is 24 bytes on x86-64, 32 on ARM64 and 16 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gs_push`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `peer`, `chunk`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`.
+
+### Reference
+
+- [Queue or release](../../lean/Reference/GSPush.lean) and [model assumptions](../models/gs-push.md).
+
+### Proofs
+
+- `equal` covers readiness, queue and heap effects, the receipt, ABI, memory, timing, traces and resource bounds for [x86-64](../../lean/Requirements/GSPushX86_64Equal.lean), [ARM64](../../lean/Requirements/GSPushARM64Equal.lean) and [RISC-V](../../lean/Requirements/GSPushRISCV64Equal.lean).
+- The registered theorems are [X86_64.equal](../../lean/Proofs/GSPushX86_64Equal.lean), [ARM64.equal](../../lean/Proofs/GSPushARM64Equal.lean) and [RISCV64.equal](../../lean/Proofs/GSPushRISCV64Equal.lean) in `Libp2p.GSPush`.
 
 ## Function `libp2p_pb_head`
 
@@ -2102,7 +2125,7 @@ libp2p_gs_send_ext(peer)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 

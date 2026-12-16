@@ -1358,48 +1358,75 @@ END_FUNCTION libp2p_gs_alloc
 .p2align 4
 .space 80
 
-/*
- * libp2p_gs_push(peer, chunk) -> 1 when the chunk is queued on our gossipsub
- * stream to the peer; 0 when the peer is not ready or its queue is past
- * stream_queue (the chunk is then freed).
- */
+/* libp2p_gs_push(state, request) -> status. Consume the chunk once.
+ * On a miss, the first request word is already HeapFree's argument. */
 LOCAL_FUNCTION libp2p_gs_push
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    GS_READY FL
-    beqz    a0, 8f
-    ld      a0, P_GS_OUT(s1)
-    STREAM_AT FL
-    mv      s3, a0
-    ld      t0, S_Q_BYTES(s3)
-    CFG     t1, LIBP2P_CFG_STREAM_QUEUE
-    bltu    t1, t0, 8f
-    addi    s4, s2, -HB_HEADER
-    add     s4, s9, s4
-    ld      t0, S_Q_TAIL(s3)
-    li      t1, NONE
-    bne     t0, t1, 1f
-    sd      s2, S_Q_HEAD(s3)
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      t0, 8(a1)
+    add     t0, a0, t0
+    ld      t1, 0(t0)
+    srli    t1, t1, 32
+    li      t2, PS_CONNECTED
+    bne     t1, t2, 8f
+    ld      t1, P_FLAGS(t0)
+    andi    t1, t1, PF_GOSSIP
+    beqz    t1, 8f
+    ld      t1, P_GS_OUT(t0)
+    li      t2, NONE
+    beq     t1, t2, 8f
+    ld      t3, ST_STREAM_OFF(a0)
+    li      t4, S_SIZE
+    mul     t1, t1, t4
+    add     t3, t3, t1
+    add     t3, a0, t3
+    ld      t4, S_Q_BYTES(t3)
+    ld      t5, (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(a0)
+    bltu    t5, t4, 8f
+    ld      t5, 0(a1)
+    add     t6, a0, t5
+    ld      t6, (CH_LEN - HB_HEADER)(t6)
+    add     t4, t4, t6
+    ld      t0, S_Q_TAIL(t3)
+    beq     t0, t2, 1f
+    add     t0, a0, t0
     j       2f
-1:  addi    t0, t0, -HB_HEADER
-    add     t0, s9, t0
-    sd      s2, CH_NEXT(t0)
-2:  sd      s2, S_Q_TAIL(s3)
-    ld      t0, S_Q_BYTES(s3)
-    ld      t1, CH_LEN(s4)
-    add     t0, t0, t1
-    sd      t0, S_Q_BYTES(s3)
-    li      a0, 1
-    j       9f
-8:  mv      a0, s2
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
-    call    libp2p_heap_free
+1:  addi    t0, t3, S_Q_HEAD
+2:  sd      t5, 0(t0)
+    sd      t5, S_Q_TAIL(t3)
+    sd      t4, S_Q_BYTES(t3)
+    li      t0, 1
+    sd      t0, 8(a1)
     li      a0, 0
-9:  LEAVE   32
+    j       9f
+8:  sd      zero, 8(a1)
+    call    libp2p_heap_free
+9:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gs_push
+
+/* Convert the peer pointer to an offset and recover the queue flag. */
+.macro PUSH_CHUNK
+    sub     a0, a0, s9
+    sd      a1, 112(sp)
+    sd      a0, 120(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    call    libp2p_gs_push
+    ld      a0, 120(sp)
+.endm
 
 /* Prepare the type-2 key and append the two counted prefixes. */
 .macro PB_HEAD_CALL off
@@ -1503,7 +1530,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     sb      t1, 1(a0)
 3:  mv      a0, s1
     mv      a1, s5
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_sub
 
@@ -1513,8 +1540,9 @@ END_FUNCTION libp2p_gs_send_sub
  * 10) set.
  * s1 peer, s2 chunk.
  */
+.macro EMIT_GS_SEND_EXT
 LOCAL_FUNCTION libp2p_gs_send_ext
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
     beqz    t0, 9f
@@ -1534,9 +1562,10 @@ LOCAL_FUNCTION libp2p_gs_send_ext
     sb      t0, 3(a0)
     mv      a0, s1
     mv      a1, s2
-    call    libp2p_gs_push
-9:  LEAVE   0
+    PUSH_CHUNK
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_send_ext
+.endm
 
 /*
  * libp2p_gs_send_partial(peer, event, with message): an RPC with one
@@ -1611,12 +1640,12 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     PB_BYTES_CALL 112
 5:  mv      a0, s1
     mv      a1, s5
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4
-.space 128
+.space 176
 
 /* libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message: data (field 2) and topic (field 4). */
 LOCAL_FUNCTION libp2p_gs_send_msg
@@ -1650,7 +1679,7 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     PB_BYTES_CALL 112
     mv      a0, s1
     mv      a1, s6
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_msg
 
@@ -1681,7 +1710,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     PB_BYTES_CALL 112
     mv      a0, s1
     mv      a1, s4
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   112
 END_FUNCTION libp2p_gs_send_graft
 
@@ -1724,7 +1753,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     PB_VARINT_CALL 128
     mv      a0, s1
     mv      a1, s4
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   128
 END_FUNCTION libp2p_gs_send_prune
 
@@ -1797,7 +1826,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     j       5b
 6:  mv      a0, s1
     mv      a1, s8
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   112
 END_FUNCTION libp2p_gs_send_ids
 
