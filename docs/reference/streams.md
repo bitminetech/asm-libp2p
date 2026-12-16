@@ -1239,40 +1239,49 @@ both linked call displacements for every permitted placement.
 
 ## Function `libp2p_on_stream_write`
 
-Queues bytes the application writes to a stream.
+Queues application bytes on a reported stream.
 
 ### Signature
 
 ```
-libp2p_on_stream_write(event)
+libp2p_on_stream_write(state, event, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`StreamWriteEvent`](#type-streamwriteevent) |
+| `state` | input/output | Initialized node state with stream table and heap |
+| `event` | input | [StreamWriteEvent](#type-streamwriteevent) with handle at byte 16, byte count at 24 and payload at 32 |
+| `actions` | input/output | Action buffer with extent, record offset and used byte count |
+
+### Returns
+
+- Status 0 on every path. An ignored event or a stream reset also consumes the event.
+
+### Caller must
+
+- Pass separate eight-byte aligned buffers with nonwrapping extents. Keep the event and its payload readable and stable. Grant exclusive access to the state and actions and keep code and return storage separate.
+- Establish the [stream geometry](../../lean/Reference/Stream.lean) and the [queue and action invariants](../../lean/Requirements/OnStreamWrite.lean). The pending byte count plus the requested length must fit in 64 bits for an active stream.
 
 ### Function does
 
-- Queues the event data with a private request to `libp2p_stream_queue`.
-- Ignores a stream the application closed or reset.
-- Resets the stream with LIMIT when its queue would pass `stream_queue`, or the heap cannot hold the bytes.
+- Calls [app_stream](#function-libp2p_app_stream) to check the index, generation, live header, application kind and reported bit. Ignores a failed lookup or a stream with the local FIN or reset bit set.
+- Calls [stream_queue](#function-libp2p_stream_queue) with a private request when the total fits the limit at state byte 720. An empty write adds no node.
+- Calls [stream_abort](#function-libp2p_stream_abort) with the checked event handle and reason LIMIT (4) on overflow or allocation failure. This releases the queued data even when there is no space for a reset action.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the input event or makes an OS call.
 
-### Limits
+### Effects and limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The queue, allocator and stream fields may change. A reset appends a 24-byte action if there is room.
+- The function uses 80 bytes of its own stack on each ISA, including the incoming return address on x86-64. The [model](../models/on-stream-write.md) gives the instruction bound including nested calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_stream_write`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- Local L0 symbol `libp2p_on_stream_write` follows the core ABI in Section 6. Its three buffer pointers are `state`, `event` and `actions` in that order.
 
 ## Function `libp2p_on_stream_close`
 

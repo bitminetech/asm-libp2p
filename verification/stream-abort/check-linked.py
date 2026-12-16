@@ -37,7 +37,7 @@ PATHS = {
             (616, "cb1b0263 f90033e3 aa1b03e0 910183e1 9101a3e2 handle d28000a3 f9003be3 aa1b03e0 910183e1 f9400782", "a94573fb"),
         ],
         "libp2p_on_stream_write": [
-            (180, "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2 handle d2800083 f9003be3 aa1b03e0 910183e1 f9400782", "a94573fb"),
+            (132, "d2800083 f90027e3 f9400be0 9100e3e1 f94013e2", "d2800000"),
         ],
         "libp2p_q_opened": [
             (320, "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2 handle d2800083 f9003be3 aa1b03e0 910183e1 f9400782", "14000007"),
@@ -54,7 +54,7 @@ PATHS = {
             (780, "4889d8 4c29f8 4889442420 4c89ff 488d742420 488d542428 handle 48c744243005000000 4c89ff 488d742420 498b5608", "4881c4c8000000"),
         ],
         "libp2p_on_stream_write": [
-            (180, "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428 handle 48c744243004000000 4c89ff 488d742420 498b5608", "4883c448"),
+            (149, "741c 48c744243804000000 488b3c24 488d742428 488b542410", "31c0"),
         ],
         "libp2p_q_opened": [
             (387, "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428 handle 48c744243004000000 4c89ff 488d742420 498b5608", "eb1e"),
@@ -72,7 +72,7 @@ PATHS = {
             (430, "419482b3 f896 8566 188c 18b0 handle 4295 e116 8566 188c 008d3603", "6082"),
         ],
         "libp2p_on_stream_write": [
-            (132, "419902b3 f896 8566 188c 18b0 handle 4291 e116 8566 188c 008d3603", "6082"),
+            (136, "00400693 04d13423 01013503 03810593 02013603", "00000513"),
         ],
         "libp2p_q_opened": [
             (228, "419902b3 f896 8566 188c 18b0 handle 4291 e116 8566 188c 008d3603", "a811"),
@@ -91,13 +91,14 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
             at = positions[pc]
             pattern = setup.split()
             actual = listing[at-len(pattern):at]
-            pc0, code, _ = actual[pattern.index("handle")]
-            encoded = bytes.fromhex(code)
-            if isa != "x86_64":
-                encoded = encoded[::-1]
-            if call_target(isa, pc0, encoded) != linked_address(runner, target, 1, nm, "libp2p_stream_handle"):
-                raise ValueError(f"{runner}: missing handle construction at {caller}+{offset}")
-            pattern[pattern.index("handle")] = code
+            if caller != "libp2p_on_stream_write":
+                pc0, code, _ = actual[pattern.index("handle")]
+                encoded = bytes.fromhex(code)
+                if isa != "x86_64":
+                    encoded = encoded[::-1]
+                if call_target(isa, pc0, encoded) != linked_address(runner, target, 1, nm, "libp2p_stream_handle"):
+                    raise ValueError(f"{runner}: missing handle construction at {caller}+{offset}")
+                pattern[pattern.index("handle")] = code
             if [row[1] for row in actual] != pattern or listing[at+1][1] != after:
                 raise ValueError(f"{runner}: changed argument or continuation at {caller}+{offset}")
             expected[pc] = dict(caller=caller, offset=offset)

@@ -898,6 +898,9 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 9:  li      t1, 10
     bne     a1, t1, 10f
+    mv      a1, a0
+    mv      a0, s9
+    ld      a2, SC_ACTIONS(s10)
     call    libp2p_on_stream_write
     j       99f
 10: li      t1, 11

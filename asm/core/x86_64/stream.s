@@ -1231,43 +1231,55 @@ END_FUNCTION libp2p_on_open_stream
 .p2align 4
 .space 112
 
-/*
- * libp2p_on_stream_write(event): bytes for an application stream, queued; a
- * stream whose queue would pass the limit, or that the heap cannot hold,
- * is reset (STREAM_RESET). rbx event, rbp stream, r12 count.
- */
+/* libp2p_on_stream_write(state, event, actions) -> status.
+ * The lookup result doubles as the slot in the queue and abort requests.
+ * Only a live, reported application stream can reach either call. */
 LOCAL_FUNCTION libp2p_on_stream_write
-    ENTER   32
-    mov     %rdi, %rbx
-    lea     LIBP2P_EV_STREAM(%rbx), %rsi
-    mov     %r15, %rdi
-    lea     32(%rsp), %rdx
+    sub     $72, %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    lea     LIBP2P_EV_STREAM(%rsi), %rsi
+    lea     40(%rsp), %rdx
     call    libp2p_app_stream
-    mov     32(%rsp), %rax
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     %rax, %rbp
-    testq   $(SF_FIN | SF_RST), S_FLAGS(%rbp)
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     %rdi, %rax
+    testq   $(SF_FIN | SF_RST), S_FLAGS(%rax)
     jnz     9f
-    mov     LIBP2P_EV_STREAM_COUNT(%rbx), %r12
-    mov     S_Q_BYTES(%rbp), %rax
-    add     %r12, %rax
-    cmp     (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(%r15), %rax
+    mov     LIBP2P_EV_STREAM(%rsi), %rcx
+    mov     %rcx, 48(%rsp)
+    mov     LIBP2P_EV_STREAM_COUNT(%rsi), %rcx
+    mov     S_Q_BYTES(%rax), %rax
+    add     %rcx, %rax
+    cmp     (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(%rdi), %rax
     ja      8f
-    mov     32(%rsp), %rax
-    mov     %rax, 48(%rsp)
-    movq    $0, 32(%rsp)
-    mov     %r12, 40(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     LIBP2P_EV_STREAM_DATA(%rbx), %rdx
+    movq    $0, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    lea     LIBP2P_EV_STREAM_DATA(%rsi), %rdx
+    lea     24(%rsp), %rsi
     call    libp2p_stream_queue
     test    %rax, %rax
     jz      9f
-8:  ABORT_STREAM %rbp, LIBP2P_REASON_LIMIT
-9:  LEAVE   32
+8:  movq    $LIBP2P_REASON_LIMIT, 56(%rsp)
+    mov     (%rsp), %rdi
+    lea     40(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    call    libp2p_stream_abort
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $72, %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_stream_write
+.p2align 4
+.space 32
 
 .p2align 4
 
