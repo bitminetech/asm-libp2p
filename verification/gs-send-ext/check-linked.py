@@ -24,13 +24,13 @@ LENGTHS = {"arm64": 30, "x86_64": 27, "riscv64": 31}
 # The caller stores a peer offset in the final request word.
 PATHS = {
     "arm64": {
-        "libp2p_gossip_out_ready": [(140, "cb1b0262 f90047e2 aa1b03e0 910183e1", "f942a374")],
+        "libp2p_gossip_out_ready": [(56, 'f90017e1 f9400822 f9002fe2 8b020002 f9402443 f9400c24 aa040063 f9002443 f9401023 b4000063 9100c3e1', 'f94017e1')],
     },
     "x86_64": {
-        "libp2p_gossip_out_ready": [(147, "4889da 4c29fa 4889542448 4c89ff 488d742420", "498baf40050000")],
+        "libp2p_gossip_out_ready": [(54, '488b5610 4889542450 4801fa 488b4a48 4c8b4618 4c09c1 48894a48 488b4e20 4885c9 740a 488d742428', '488b742408')],
     },
     "riscv64": {
-        "libp2p_gossip_out_ready": [(108, "41948633 ed32 8566 188c", "540cb903")],
+        "libp2p_gossip_out_ready": [(56, '00b13823 0105b603 04c13c23 00c50633 04863683 0185b703 00e6e6b3 04d63423 0205b683 00068663 03010593', '01013583')],
     },
 }
 

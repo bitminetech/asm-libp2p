@@ -116,63 +116,74 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
 9:  LEAVE   64
 END_FUNCTION libp2p_gossip_peer_down
 
-/*
- * libp2p_gossip_out_ready(stream): our gossipsub stream to a peer is open:
- * with /meshsub/1.3.0 its first RPC is our Extensions control message; it
- * learns our subscriptions; with /meshsub/1.2.0 or /meshsub/1.3.0 it gets
- * IDONTWANT.
- */
+/* libp2p_gossip_out_ready(state, request) -> status.
+ * Advertise negotiated extensions before sending active subscriptions.
+ * Topic used words are zero or one. Bit zero of the flags selects subscriptions. */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   80
-    mv      s4, a0
-    ld      a0, S_PEER(s4)
-    PEER_AT FL
-    mv      s1, a0
-    ld      t0, P_FLAGS(s1)
-    ori     t0, t0, (PF_GOSSIP | PF_HELLO)
-    ld      t1, S_PROTO(s4)                 # the index of the proposal taken
-    CFG     t2, LIBP2P_CFG_GOSSIPSUB_V12
-    CFG     t3, LIBP2P_CFG_GOSSIPSUB_V13
-    add     t2, t2, t3                      # the index of /meshsub/1.1.0
-    bgeu    t1, t2, 3f
-    ori     t0, t0, PF_IDONTWANT
-3:  sd      t0, P_FLAGS(s1)
-    bnez    t1, 4f                          # /meshsub/1.3.0: our extensions first
-    beqz    t3, 4f
-    sub     a2, s1, s9
-    sd      a2, 152(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
+    .option push
+    .option norvc
+    addi    sp, sp, -128
+    UNWIND_ALLOC 128
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a2, 16(a1)
+    sd      a2, 88(sp)
+    add     a2, a0, a2
+    ld      a3, P_FLAGS(a2)
+    ld      a4, 24(a1)
+    or      a3, a3, a4
+    sd      a3, P_FLAGS(a2)
+    ld      a3, 32(a1)
+    beqz    a3, 4f
+    addi    a1, sp, 48
     call    libp2p_gs_send_ext
-4:  TABLE   s2, ST_TOPIC_OFF
-    ld      s3, ST_TOPIC_COUNT(s9)
-1:  beqz    s3, 9f
-    ld      t0, T_USED(s2)
-    beqz    t0, 2f
-    ld      t0, T_FLAGS(s2)
-    andi    t0, t0, TF_SUBSCRIBED
-    beqz    t0, 2f
-    li      a2, 1
-    sub     a3, s1, s9
-    sub     a4, s2, s9
-    sd      a3, 152(sp)
-    sd      a4, 160(sp)
-    sd      a2, 168(sp)
-    ld      a3, T_FLAGS(s2)
-    srli    a4, a3, 2
-    and     a4, a4, a2
-    srli    a3, a3, 3
-    and     a3, a3, a2
-    sd      a4, 176(sp)
-    sd      a3, 184(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
+4:  ld      a1, 16(sp)
+    ld      a4, 8(a1)
+    ld      a2, 0(a1)
+1:  beqz    a4, 9f
+    sd      a2, 96(sp)
+    ld      a0, 8(sp)
+    add     a0, a0, a2
+    addi    a2, a2, T_SIZE
+    addi    a4, a4, -1
+    sd      a2, 24(sp)
+    sd      a4, 32(sp)
+    ld      a3, 16(a1)
+    sd      a3, 88(sp)
+    li      a3, 1
+    sd      a3, 104(sp)
+    ld      a5, T_USED(a0)
+    ld      a6, T_FLAGS(a0)
+    srli    a7, a6, 2
+    and     a7, a7, a3
+    sd      a7, 112(sp)
+    srli    a7, a6, 3
+    and     a7, a7, a3
+    sd      a7, 120(sp)
+    and     a3, a5, a6
+    beqz    a3, 2f
+    ld      a0, 8(sp)
+    addi    a1, sp, 48
     call    libp2p_gs_send_sub
-2:  addi    s2, s2, T_SIZE
-    addi    s3, s3, -1
+2:  ld      a2, 24(sp)
+    ld      a4, 32(sp)
+    ld      a1, 16(sp)
     j       1b
-9:  LEAVE   80
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 128
+    UNWIND_FREE 128
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gossip_out_ready
+.p2align 4
+.space 32
 
 /*
  * libp2p_gossip_in_ready(state, query) records the peer's inbound stream.

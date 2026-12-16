@@ -970,7 +970,29 @@ LOCAL_FUNCTION libp2p_stream_ms
     ld      t0, S_PROTO(s1)
     sd      t0, LIBP2P_ACT_SO_INDEX(s3)
     j       99f
-20: mv      a0, s1                          # our gossipsub stream
+20: ld      t0, ST_TOPIC_OFF(s9)
+    sd      t0, 112(sp)
+    ld      t0, ST_TOPIC_COUNT(s9)
+    sd      t0, 120(sp)
+    ld      t0, S_PEER(s1)
+    li      t1, P_SIZE
+    mul     t0, t0, t1
+    ld      t1, ST_PEER_OFF(s9)
+    add     t0, t0, t1
+    sd      t0, 128(sp)
+    ld      t0, S_PROTO(s1)
+    CFG     t1, LIBP2P_CFG_GOSSIPSUB_V12
+    CFG     t2, LIBP2P_CFG_GOSSIPSUB_V13
+    add     t1, t1, t2
+    sltu    t1, t0, t1
+    slli    t1, t1, 3
+    ori     t1, t1, (PF_GOSSIP | PF_HELLO)
+    sd      t1, 136(sp)
+    seqz    t0, t0
+    and     t0, t0, t2
+    sd      t0, 144(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_gossip_out_ready
     j       99f
 30: addi    a0, s1, S_MS_STATE              # na: the next proposal
@@ -1167,7 +1189,7 @@ LOCAL_FUNCTION libp2p_stream_remote_fin
     ret
 END_FUNCTION libp2p_stream_remote_fin
 .p2align 4
-.space 112
+.space 48
 
 /* ---------------------------------------------------------------- Application stream events */
 

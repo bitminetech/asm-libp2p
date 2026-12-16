@@ -942,7 +942,28 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     S_PROTO(%rbx), %rax
     mov     %rax, LIBP2P_ACT_SO_INDEX(%r13)
     jmp     99f
-20: mov     %rbx, %rdi                      /* our gossipsub stream */
+20: mov     ST_TOPIC_OFF(%r15), %rax
+    mov     %rax, 48(%rsp)
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    mov     %rax, 56(%rsp)
+    imul    $P_SIZE, S_PEER(%rbx), %rax
+    add     ST_PEER_OFF(%r15), %rax
+    mov     %rax, 64(%rsp)
+    mov     S_PROTO(%rbx), %rcx
+    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15), %rdx
+    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %rax
+    add     %rdx, %rax
+    cmp     %rax, %rcx
+    mov     $(PF_GOSSIP | PF_HELLO), %eax
+    mov     $(PF_GOSSIP | PF_HELLO | PF_IDONTWANT), %r8d
+    cmovb   %r8, %rax
+    mov     %rax, 72(%rsp)
+    xor     %eax, %eax
+    test    %rcx, %rcx
+    cmovz   %rdx, %rax
+    mov     %rax, 80(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_gossip_out_ready
     jmp     99f
 30: lea     S_MS_STATE(%rbx), %rdi          /* na: the next proposal */
@@ -1132,7 +1153,7 @@ LOCAL_FUNCTION libp2p_stream_remote_fin
     ret
 END_FUNCTION libp2p_stream_remote_fin
 .p2align 4
-.space 80
+
 
 /* ---------------------------------------------------------------- Application stream events */
 
@@ -1187,7 +1208,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
-.space 384
+.space 352
 
 /* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream
