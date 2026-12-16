@@ -125,6 +125,22 @@ END_FUNCTION libp2p_stream_handle
     sd      t0, \field(\output)
 .endm
 
+/* Build an abort request from the stream's offset, handle and reason. */
+.macro ABORT_STREAM slot, reason
+    sub     t0, \slot, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    libp2p_stream_handle
+    li      t0, \reason
+    sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    ld      a2, SC_ACTIONS(s10)
+    call    libp2p_stream_abort
+.endm
+
 /*
  * libp2p_stream_new(conn, id, local) -> a new stream of the connection with the
  * muxer stream ID, negotiating, with full yamux windows; 0 when the
@@ -752,9 +768,7 @@ LOCAL_FUNCTION libp2p_stream_data
     mv      a2, s3
     call    libp2p_gossip_rx
     j       9f
-8:  mv      a0, s1                          # not multistream: reset the stream
-    li      a1, LIBP2P_REASON_PROTOCOL
-    call    libp2p_stream_abort
+8:  ABORT_STREAM s1, LIBP2P_REASON_PROTOCOL
 9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
 .endm
@@ -804,52 +818,63 @@ LOCAL_FUNCTION libp2p_on_stream_reset
     ret
 END_FUNCTION libp2p_on_stream_reset
 .p2align 4
-.space 16
+.space 64
 
-/*
- * libp2p_stream_abort(stream, reason): this side resets the stream: the
- * application hears of it (as libp2p_stream_kill), and RST goes out before the
- * slot is free.
- */
+/* libp2p_stream_abort(state, request, actions) -> status.
+ * Emit a reset or a failed open if the corresponding action fits.
+ * The first request word is also the input to stream_reset. */
 LOCAL_FUNCTION libp2p_stream_abort
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    ld      t0, S_FLAGS(s1)
-    ld      t1, S_KIND(s1)
-    li      t2, SK_APP
-    bne     t1, t2, 1f
-    andi    t2, t0, SF_REPORTED
-    beqz    t2, 3f
-    li      a0, LIBP2P_ACTION_STREAM_RESET
-    li      a1, LIBP2P_ACT_STREAM_SIZE
-    APPEND_ACTION 112
-    beqz    a0, 3f
-    mv      s3, a0
-    STREAM_HANDLE s1, s3, LIBP2P_ACT_STREAM, 112
-    j       3f
-1:  li      t2, SK_NEGOTIATING
-    bne     t1, t2, 3f
-    ld      t2, S_TARGET(s1)
-    li      t3, SK_APP
-    bne     t2, t3, 3f
-    andi    t2, t0, SF_LOCAL
-    beqz    t2, 3f
-    li      t0, LIBP2P_ACTION_STREAM_FAILED
-    ld      t1, S_TAG(s1)
-    sd      t0, FL(sp)
-    sd      t1, (FL + 8)(sp)
-    sd      s2, (FL + 16)(sp)
-    ld      a0, SC_ACTIONS(s10)
-    addi    a1, sp, FL
-    call    libp2p_stream_failed
-3:  mv      a0, s1
-    sub     a0, a0, s9
-    sd      a0, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    call    libp2p_stream_reset
-    LEAVE   32
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a1)
+    add     a3, a0, a3
+    ld      a4, S_FLAGS(a3)
+    ld      a5, S_KIND(a3)
+    ld      a6, LIBP2P_BL_SIZE(a2)
+    ld      a7, LIBP2P_BL_OFFSET(a2)
+    ld      t0, LIBP2P_BL_COUNT(a2)
+    add     a7, a7, t0
+    sub     a6, a6, a7
+    add     a7, a2, a7
+    li      t1, SK_APP
+    bne     a5, t1, 1f
+    andi    t2, a4, SF_REPORTED
+    beqz    t2, 9f
+    li      t1, LIBP2P_ACT_STREAM_SIZE
+    bltu    a6, t1, 9f
+    ld      t2, 8(a1)
+    li      t3, LIBP2P_ACTION_STREAM_RESET
+    j       2f
+1:  bnez    a5, 9f
+    andi    t2, a4, SF_LOCAL
+    beqz    t2, 9f
+    ld      a5, S_TARGET(a3)
+    bne     a5, t1, 9f
+    li      t1, LIBP2P_ACT_FAILED_SIZE
+    bltu    a6, t1, 9f
+    ld      t2, S_TAG(a3)
+    ld      t3, 16(a1)
+    sd      t3, LIBP2P_ACT_REASON(a7)
+    li      t3, LIBP2P_ACTION_STREAM_FAILED
+2:  add     t0, t0, t1
+    sd      t0, LIBP2P_BL_COUNT(a2)
+    sd      t1, LIBP2P_ACT_SIZE(a7)
+    sd      t3, LIBP2P_ACT_KIND(a7)
+    sd      t2, LIBP2P_ACT_STREAM(a7)
+9:  call    libp2p_stream_reset
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_stream_abort
 
 /* libp2p_stream_reset(state, request) -> status. The request holds the
@@ -1016,9 +1041,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     call    libp2p_stream_propose
     j       70f
 31: sd      zero, S_MS_LEN(s1)
-    mv      a0, s1
-    li      a1, LIBP2P_REASON_PROTOCOL
-    call    libp2p_stream_abort
+    ABORT_STREAM s1, LIBP2P_REASON_PROTOCOL
     j       99f
 40: addi    a0, s1, S_MS_STATE              # a remote stream: a proposal
     lla     a1, 435b
@@ -1139,9 +1162,7 @@ LOCAL_FUNCTION libp2p_stream_ms
 70: sd      zero, S_MS_LEN(s1)
     j       99f
 80: sd      zero, S_MS_LEN(s1)
-    mv      a0, s1
-    li      a1, LIBP2P_REASON_PROTOCOL
-    call    libp2p_stream_abort
+    ABORT_STREAM s1, LIBP2P_REASON_PROTOCOL
 99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
 .purgem STREAM_MS_OUT
@@ -1245,7 +1266,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
-.space 256
+.space 208
 
 /* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream
@@ -1314,9 +1335,7 @@ LOCAL_FUNCTION libp2p_on_stream_write
     addi    a2, s1, LIBP2P_EV_STREAM_DATA
     call    libp2p_stream_queue
     beqz    a0, 9f
-8:  mv      a0, s2
-    li      a1, LIBP2P_REASON_LIMIT
-    call    libp2p_stream_abort
+8:  ABORT_STREAM s2, LIBP2P_REASON_LIMIT
 9:  LEAVE   32
 END_FUNCTION libp2p_on_stream_write
 
@@ -1354,7 +1373,7 @@ LOCAL_FUNCTION libp2p_on_stream_close
 END_FUNCTION libp2p_on_stream_close
 
 .p2align 4
-.space 48
+.space 16
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 

@@ -22,24 +22,18 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 LENGTHS = {"arm64": 22, "x86_64": 22, "riscv64": 21}
 
 # Bind the stream tag load, STREAM_FAILED kind, reason, descriptor and actions
-# pointers. Both callers resume cleanup for either capacity outcome.
+# pointers. The caller resumes cleanup for either capacity outcome.
 CALLS = {
     "arm64": (
         ("libp2p_stream_kill", 128, 96, 228, "a9b87bfd",
-         "d2800189 f9401a6a a9062be9 f9003bf4 f9400780 910183e1", "aa1303e0"),
-        ("libp2p_stream_abort", 128, 96, 216, "a9b87bfd",
          "d2800189 f9401a6a a9062be9 f9003bf4 f9400780 910183e1", "aa1303e0"),
     ),
     "x86_64": (
         ("libp2p_stream_kill", 72, 32, 235, "4883ec48",
          "48c74424200c000000 488b4330 4889442428 48896c2430 498b7e08 488d742420", "4889df"),
-        ("libp2p_stream_abort", 72, 32, 212, "4883ec48",
-         "48c74424200c000000 488b4330 4889442428 48896c2430 498b7e08 488d742420", "4889df"),
     ),
     "riscv64": (
         ("libp2p_stream_kill", 144, 112, 178, "7175",
-         "42b1 0304b303 f896 fc9a e14a 008d3503 188c", "8526"),
-        ("libp2p_stream_abort", 144, 112, 166, "7175",
          "42b1 0304b303 f896 fc9a e14a 008d3503 188c", "8526"),
     ),
 }

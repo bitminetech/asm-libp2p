@@ -167,3 +167,4 @@ add-from-list AddFromList verification/add-from-list/check-linked.py vectors-run
 prune-to PruneTo verification/prune-to/check-linked.py vectors-runner verification/prune-to/vectors.sh verification/prune-to/vectors.c
 gs-announce GSAnnounce verification/gs-announce/check-linked.py vectors-runner verification/gs-announce/vectors.sh verification/gs-announce/vectors.c
 gossip-out-ready GossipOutReady verification/gossip-out-ready/check-linked.py vectors-runner verification/gossip-out-ready/vectors.sh verification/gossip-out-ready/vectors.c
+stream-abort StreamAbort verification/stream-abort/check-linked.py vectors-runner verification/stream-abort/vectors.sh verification/stream-abort/vectors.c

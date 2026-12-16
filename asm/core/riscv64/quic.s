@@ -736,7 +736,7 @@ LOCAL_FUNCTION libp2p_q_closed
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4
-.space 80
+.space 64
 
 /*
  * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the
@@ -795,9 +795,7 @@ LOCAL_FUNCTION libp2p_q_opened
     addi    a1, sp, 112
     call    libp2p_qstream_bind
     j       9f
-6:  mv      a0, s2
-    li      a1, LIBP2P_REASON_LIMIT
-    call    libp2p_stream_abort
+6:  ABORT_STREAM s2, LIBP2P_REASON_LIMIT
     j       9f
 7:  beqz    s3, 9f
     sd      s3, FL(sp)

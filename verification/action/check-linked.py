@@ -62,7 +62,6 @@ CALLS = {
         ("libp2p_rpc_msg", 736, 96, 764, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff"),
         ("libp2p_rpc_partial", 768, 144, 516, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff"),
         ("libp2p_step", 112, 96, 468, "a9b97bfd"),
-        ("libp2p_stream_abort", 128, 96, 80, "a9b87bfd"),
         ("libp2p_stream_data", 256, 96, 164, "a9b07bfd"),
         ("libp2p_stream_kill", 128, 96, 92, "a9b87bfd"),
         ("libp2p_stream_ms", 288, 96, 276, "a9ae7bfd"),
@@ -84,7 +83,6 @@ CALLS = {
         ("libp2p_rpc_msg", 584, 32, 933, "4881ec48020000"),
         ("libp2p_rpc_partial", 616, 80, 671, "4881ec68020000"),
         ("libp2p_step", 56, 32, 462, "4883ec38"),
-        ("libp2p_stream_abort", 72, 32, 75, "4883ec48"),
         ("libp2p_stream_data", 200, 32, 170, "4881ecc8000000"),
         ("libp2p_stream_kill", 72, 32, 98, "4883ec48"),
         ("libp2p_stream_ms", 232, 32, 355, "4881ece8000000"),
@@ -106,11 +104,10 @@ CALLS = {
         ("libp2p_rpc_msg", 656, 112, 518, "d7010113"),
         ("libp2p_rpc_partial", 688, 160, 384, "d5010113"),
         ("libp2p_step", 128, 112, 348, "7119"),
-        ("libp2p_stream_abort", 144, 112, 68, "7175"),
         ("libp2p_stream_data", 272, 112, 132, "716d"),
         ("libp2p_stream_kill", 144, 112, 80, "7175"),
         ("libp2p_stream_ms", 304, 112, 240, "7169"),
-        ("libp2p_stream_ms", 304, 112, 844, "7169"),
+        ("libp2p_stream_ms", 304, 112, 868, "7169"),
     ),
 }
 

@@ -120,6 +120,22 @@ END_FUNCTION libp2p_stream_handle
     mov     %rax, \field(\output)
 .endm
 
+/* Build an abort request from the stream's offset, handle and reason. */
+.macro ABORT_STREAM slot, reason
+    mov     \slot, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    libp2p_stream_handle
+    movq    $\reason, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    call    libp2p_stream_abort
+.endm
+
 /*
  * libp2p_stream_new(conn, id, local) -> a new stream of the connection with the
  * muxer stream ID, negotiating, with full yamux windows; 0 when the
@@ -720,9 +736,7 @@ LOCAL_FUNCTION libp2p_stream_data
     mov     %r12, %rdx
     call    libp2p_gossip_rx
     jmp     9f
-8:  mov     %rbx, %rdi                      /* not multistream: reset the stream */
-    mov     $LIBP2P_REASON_PROTOCOL, %esi
-    call    libp2p_stream_abort
+8:  ABORT_STREAM %rbx, LIBP2P_REASON_PROTOCOL
 9:  LEAVE   160
 END_FUNCTION libp2p_stream_data
 .endm
@@ -784,51 +798,60 @@ LOCAL_FUNCTION libp2p_on_stream_reset
     UNFRAME
 END_FUNCTION libp2p_on_stream_reset
 .p2align 4
-.space 48
+.space 144
 
-/*
- * libp2p_stream_abort(stream, reason): this side resets the stream: the
- * application hears of it (as libp2p_stream_kill), and RST goes out before the
- * slot is free.
- */
+/* libp2p_stream_abort(state, request, actions) -> status.
+ * Emit a reset or a failed open if the corresponding action fits.
+ * The first request word is also the input to stream_reset. */
 LOCAL_FUNCTION libp2p_stream_abort
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     S_FLAGS(%rbx), %rax
-    mov     S_KIND(%rbx), %rcx
-    cmp     $SK_APP, %rcx
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     S_FLAGS(%rcx), %rax
+    mov     S_KIND(%rcx), %r11
+    mov     LIBP2P_BL_SIZE(%rdx), %r8
+    mov     LIBP2P_BL_OFFSET(%rdx), %r9
+    mov     LIBP2P_BL_COUNT(%rdx), %r10
+    add     %r10, %r9
+    sub     %r9, %r8
+    add     %rdx, %r9
+    cmp     $SK_APP, %r11
     jne     1f
     test    $SF_REPORTED, %rax
-    jz      3f
-    mov     $LIBP2P_ACTION_STREAM_RESET, %edi
-    mov     $LIBP2P_ACT_STREAM_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      3f
-    mov     %rax, %r12
-    STREAM_HANDLE %rbx, %r12, LIBP2P_ACT_STREAM, 40
-    jmp     3f
-1:  cmp     $SK_NEGOTIATING, %rcx
-    jne     3f
-    cmpq    $SK_APP, S_TARGET(%rbx)
-    jne     3f
+    jz      9f
+    cmp     $LIBP2P_ACT_STREAM_SIZE, %r8
+    jb      9f
+    mov     8(%rsi), %rcx
+    mov     $LIBP2P_ACT_STREAM_SIZE, %eax
+    mov     $LIBP2P_ACTION_STREAM_RESET, %r11d
+    jmp     2f
+1:  test    %r11, %r11
+    jnz     9f
     test    $SF_LOCAL, %rax
-    jz      3f
-    movq    $LIBP2P_ACTION_STREAM_FAILED, 32(%rsp)
-    mov     S_TAG(%rbx), %rax
-    mov     %rax, 40(%rsp)
-    mov     %rbp, 48(%rsp)
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_stream_failed
-3:  mov     %rbx, %rdi
-    sub     %r15, %rdi
-    mov     %rdi, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_stream_reset
-    LEAVE   32
+    jz      9f
+    mov     S_TARGET(%rcx), %r11
+    cmp     $SK_APP, %r11
+    jne     9f
+    cmp     $LIBP2P_ACT_FAILED_SIZE, %r8
+    jb      9f
+    mov     16(%rsi), %rax
+    mov     S_TAG(%rcx), %rcx
+    mov     %rax, LIBP2P_ACT_REASON(%r9)
+    mov     $LIBP2P_ACT_FAILED_SIZE, %eax
+    mov     $LIBP2P_ACTION_STREAM_FAILED, %r11d
+2:  add     %rax, %r10
+    mov     %r10, LIBP2P_BL_COUNT(%rdx)
+    mov     %rax, LIBP2P_ACT_SIZE(%r9)
+    mov     %r11, LIBP2P_ACT_KIND(%r9)
+    mov     %rcx, LIBP2P_ACT_STREAM(%r9)
+9:  call    libp2p_stream_reset
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_abort
 
 /* libp2p_stream_reset(state, request) -> status. The request holds the
@@ -1104,9 +1127,7 @@ LOCAL_FUNCTION libp2p_stream_ms
 70: movq    $0, S_MS_LEN(%rbx)
     jmp     99f
 80: movq    $0, S_MS_LEN(%rbx)
-    mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_PROTOCOL, %esi
-    call    libp2p_stream_abort
+    ABORT_STREAM %rbx, LIBP2P_REASON_PROTOCOL
 99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
 .purgem STREAM_MS_OUT
@@ -1208,35 +1229,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
-.space 352
-
-/* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
-LOCAL_FUNCTION libp2p_app_stream
-    sub     $(56), %rsp
-    UNWIND_ALLOC 56
-    UNWIND_END_PROLOGUE
-    mov     %rdi, 32(%rsp)
-    mov     %rdx, 40(%rsp)
-    lea     48(%rsp), %rdx
-    call    libp2p_stream
-    mov     32(%rsp), %rdi
-    mov     40(%rsp), %rdx
-    mov     48(%rsp), %rax
-    test    %rax, %rax
-    jz      9f
-    cmpq    $SK_APP, S_KIND(%rdi,%rax)
-    jne     8f
-    testq   $SF_REPORTED, S_FLAGS(%rdi,%rax)
-    jnz     9f
-8:  xor     %eax, %eax
-9:  mov     %rax, (%rdx)
-    xor     %eax, %eax
-    UNWIND_BEGIN_EPILOGUE
-    add     $(56), %rsp
-    UNWIND_FREE 56
-    UNWIND_END_EPILOGUE
-    ret
-END_FUNCTION libp2p_app_stream
+.space 112
 
 /*
  * libp2p_on_stream_write(event): bytes for an application stream, queued; a
@@ -1272,12 +1265,41 @@ LOCAL_FUNCTION libp2p_on_stream_write
     call    libp2p_stream_queue
     test    %rax, %rax
     jz      9f
-8:  mov     %rbp, %rdi
-    mov     $LIBP2P_REASON_LIMIT, %esi
-    call    libp2p_stream_abort
+8:  ABORT_STREAM %rbp, LIBP2P_REASON_LIMIT
 9:  LEAVE   32
 END_FUNCTION libp2p_on_stream_write
 
+.p2align 4
+
+/* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
+LOCAL_FUNCTION libp2p_app_stream
+    sub     $(56), %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    lea     48(%rsp), %rdx
+    call    libp2p_stream
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rdx
+    mov     48(%rsp), %rax
+    test    %rax, %rax
+    jz      9f
+    cmpq    $SK_APP, S_KIND(%rdi,%rax)
+    jne     8f
+    testq   $SF_REPORTED, S_FLAGS(%rdi,%rax)
+    jnz     9f
+8:  xor     %eax, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(56), %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_app_stream
+
+.space 160
 .p2align 4
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
