@@ -237,48 +237,98 @@ END_FUNCTION libp2p_ms_is
 /* ---------------------------------------------------------------- Connection slots */
 
 /*
- * libp2p_conn_new(flags) -> a new connection slot in phase PH_DIALING, or 0
- * when no slot or heap block is free. flags: bit 0 outbound, bit 1 QUIC.
- * A TCP connection gets its receive buffer; asm-quic holds the bytes of a
- * QUIC one.
+ * libp2p_conn_new(state, request, out) writes a state-relative offset, or
+ * zero if the slot table or receive heap is full. The request contains
+ * CF_OUTBOUND and CF_QUIC flags followed by the current time. AllocSlot
+ * installs PH_DIALING in the upper header word and clears the payload.
  */
+.macro CONN_NEW
+    sd      a0, 112(sp)
+    ld      t0, SC_NOW(s10)
+    sd      t0, 120(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 128
+    call    libp2p_conn_new
+    ld      a0, 128(sp)
+    beqz    a0, 9042f
+    add     a0, s9, a0
+9042:
+.endm
+
 .macro EMIT_CONN_NEW
 LOCAL_FUNCTION libp2p_conn_new
-    ENTER   32
-    mv      s1, a0
-    ALLOC_SLOT ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
-    beqz    a0, 9f
-    mv      s2, a0
-    andi    t0, s1, 2
-    bnez    t0, 1f
-    li      a0, LIBP2P_RX_SIZE
-    HEAP_ALLOC
-    bnez    a0, 11f
-    sw      zero, C_PHASE(s2)
-    li      a0, 0
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    mv      a1, a0
+    ld      a3, ST_CONN_OFF(a1)
+    sd      a3, 40(sp)
+    ld      a3, ST_CONN_COUNT(a1)
+    sd      a3, 48(sp)
+    li      a3, C_SIZE
+    sd      a3, 56(sp)
+    addi    a0, sp, 40
+    call    libp2p_alloc_slot
+    ld      a2, 32(sp)
+    ld      a3, 0(a2)
+    beqz    a3, 9f
+    ld      a0, 16(sp)
+    ld      a1, 24(sp)
+    ld      a4, 0(a1)
+    andi    a4, a4, CF_QUIC
+    bnez    a4, 1f
+    li      a4, LIBP2P_RX_SIZE
+    sd      a4, 64(sp)
+    addi    a1, sp, 64
+    addi    a2, sp, 72
+    call    libp2p_heap_alloc
+    ld      a0, 16(sp)
+    ld      a1, 24(sp)
+    ld      a2, 32(sp)
+    ld      a3, 0(a2)
+    ld      a4, 72(sp)
+    bnez    a4, 2f
+    add     a3, a0, a3
+    ld      a4, 0(a3)
+    slli    a4, a4, 32
+    srli    a4, a4, 32
+    sd      a4, 0(a3)
+    sd      zero, 0(a2)
     j       9f
-11: sd      a0, C_RX(s2)
-1:  li      t0, NONE
-    sd      t0, C_PEER(s2)
-    sd      t0, C_STREAM_HEAD(s2)
-    sd      t0, C_MX_STREAM(s2)
-    sd      t0, C_CURSOR(s2)
-    andi    t0, s1, CF_OUTBOUND
-    andi    t1, s1, 2
-    beqz    t1, 2f
-    ori     t0, t0, CF_QUIC
-2:  sd      t0, C_FLAGS(s2)
-    ld      t0, SC_NOW(s10)
-    CFG     t1, LIBP2P_CFG_HANDSHAKE_MS
-    add     t0, t0, t1
-    sd      t0, C_DEADLINE(s2)
-    li      t0, PH_DIALING
-    sw      t0, C_PHASE(s2)
-    ld      t0, ST_CONN_LIVE(s9)
-    addi    t0, t0, 1
-    sd      t0, ST_CONN_LIVE(s9)
-    mv      a0, s2
-9:  LEAVE   32
+2:  add     a5, a0, a3
+    sd      a4, C_RX(a5)
+1:  add     a3, a0, a3
+    ld      a4, 0(a1)
+    sd      a4, C_FLAGS(a3)
+    li      a4, NONE
+    sd      a4, C_PEER(a3)
+    sd      a4, C_STREAM_HEAD(a3)
+    sd      a4, C_MX_STREAM(a3)
+    sd      a4, C_CURSOR(a3)
+    ld      a4, 8(a1)
+    ld      a5, (ST_CONFIG + LIBP2P_CFG_HANDSHAKE_MS)(a0)
+    add     a4, a4, a5
+    sd      a4, C_DEADLINE(a3)
+    ld      a4, ST_CONN_LIVE(a0)
+    addi    a4, a4, 1
+    sd      a4, ST_CONN_LIVE(a0)
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_conn_new
 .endm
 .p2align 4
@@ -557,7 +607,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     ENTER   160
     mv      s1, a0
     li      a0, 0
-    call    libp2p_conn_new
+    CONN_NEW
     bnez    a0, 1f
     li      a0, LIBP2P_ACTION_REFUSE
     li      a1, LIBP2P_ACT_REFUSE_SIZE
@@ -591,7 +641,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 80
+.space 48
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -602,9 +652,10 @@ LOCAL_FUNCTION libp2p_on_dial
     ENTER   160
     mv      s1, a0
     ld      a0, LIBP2P_EV_DIAL_TRANSPORT(s1)
-    slli    a0, a0, 1
+    andi    a0, a0, 1
+    slli    a0, a0, 10
     ori     a0, a0, 1
-    call    libp2p_conn_new
+    CONN_NEW
     bnez    a0, 1f
     li      a0, LIBP2P_ACTION_DIAL_FAILED
     li      a1, LIBP2P_ACT_FAILED_SIZE

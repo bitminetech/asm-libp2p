@@ -234,46 +234,89 @@ END_FUNCTION libp2p_ms_is
 /* ---------------------------------------------------------------- Connection slots */
 
 /*
- * libp2p_conn_new(flags) -> a new connection slot in phase PH_DIALING, or 0
- * when no slot or heap block is free. flags: bit 0 outbound, bit 1 QUIC.
- * A TCP connection gets its receive buffer; asm-quic holds the bytes of a
- * QUIC one.
+ * libp2p_conn_new(state, request, out) writes a state-relative offset, or
+ * zero if the slot table or receive heap is full. The request contains
+ * CF_OUTBOUND and CF_QUIC flags followed by the current time. AllocSlot
+ * installs PH_DIALING in the upper header word and clears the payload.
  */
+.macro CONN_NEW
+    mov     %rdi, 32(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_conn_new
+    mov     48(%rsp), %rax
+    test    %rax, %rax
+    jz      9042f
+    add     %r15, %rax
+9042:
+.endm
+
 .macro EMIT_CONN_NEW
 LOCAL_FUNCTION libp2p_conn_new
-    ENTER   32
-    mov     %rdi, %rbx
-    ALLOC_SLOT ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rdi, %rsi
+    mov     ST_CONN_OFF(%rsi), %rax
+    mov     %rax, 24(%rsp)
+    mov     ST_CONN_COUNT(%rsi), %rax
+    mov     %rax, 32(%rsp)
+    movq    $C_SIZE, 40(%rsp)
+    lea     24(%rsp), %rdi
+    call    libp2p_alloc_slot
+    mov     16(%rsp), %rdx
+    mov     (%rdx), %rax
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbp
-    test    $(2), %rbx
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    testq   $CF_QUIC, (%rsi)
     jnz     1f
-    mov     $LIBP2P_RX_SIZE, %edi
-    HEAP_ALLOC
-    test    %rax, %rax
-    jnz     11f
-    movl    $(0), C_PHASE(%rbp)
-    xor     %eax, %eax
+    movq    $LIBP2P_RX_SIZE, 48(%rsp)
+    lea     48(%rsp), %rsi
+    lea     56(%rsp), %rdx
+    call    libp2p_heap_alloc
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     (%rdx), %rax
+    mov     56(%rsp), %rcx
+    test    %rcx, %rcx
+    jnz     2f
+    add     %rdi, %rax
+    mov     (%rax), %rcx
+    mov     %ecx, %ecx
+    mov     %rcx, (%rax)
+    movq    $(0), (%rdx)
     jmp     9f
-11: mov     %rax, C_RX(%rbp)
-1:  movq    $NONE, C_PEER(%rbp)
-    movq    $NONE, C_STREAM_HEAD(%rbp)
-    movq    $NONE, C_MX_STREAM(%rbp)
-    movq    $NONE, C_CURSOR(%rbp)
-    mov     %rbx, %rax
-    and     $CF_OUTBOUND, %eax
-    test    $(2), %rbx
-    jz      2f
-    or      $CF_QUIC, %eax
-2:  mov     %rax, C_FLAGS(%rbp)
-    mov     SC_NOW(%r14), %rax
-    add     (ST_CONFIG + LIBP2P_CFG_HANDSHAKE_MS)(%r15), %rax
-    mov     %rax, C_DEADLINE(%rbp)
-    movl    $PH_DIALING, C_PHASE(%rbp)
-    incq    ST_CONN_LIVE(%r15)
-    mov     %rbp, %rax
-9:  LEAVE   32
+2:  mov     %rax, %rdx
+    add     %rdi, %rdx
+    mov     %rcx, C_RX(%rdx)
+1:  add     %rdi, %rax
+    mov     (%rsi), %rcx
+    mov     %rcx, C_FLAGS(%rax)
+    movq    $NONE, C_PEER(%rax)
+    movq    $NONE, C_STREAM_HEAD(%rax)
+    movq    $NONE, C_MX_STREAM(%rax)
+    movq    $NONE, C_CURSOR(%rax)
+    mov     8(%rsi), %rcx
+    add     (ST_CONFIG + LIBP2P_CFG_HANDSHAKE_MS)(%rdi), %rcx
+    mov     %rcx, C_DEADLINE(%rax)
+    mov     ST_CONN_LIVE(%rdi), %rcx
+    add     $(1), %rcx
+    mov     %rcx, ST_CONN_LIVE(%rdi)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_new
 .endm
 .p2align 4
@@ -536,7 +579,7 @@ LOCAL_FUNCTION libp2p_on_accepted
     ENTER   160
     mov     %rdi, %rbx
     xor     %edi, %edi
-    call    libp2p_conn_new
+    CONN_NEW
     test    %rax, %rax
     jnz     1f
     mov     $LIBP2P_ACTION_REFUSE, %edi
@@ -573,7 +616,7 @@ LOCAL_FUNCTION libp2p_on_accepted
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
-.space 80
+.space 32
 
 /*
  * libp2p_on_dial(event): the application asks for a connection: a DIAL
@@ -584,9 +627,10 @@ LOCAL_FUNCTION libp2p_on_dial
     ENTER   160
     mov     %rdi, %rbx
     mov     LIBP2P_EV_DIAL_TRANSPORT(%rbx), %rdi
-    shl     $1, %rdi
+    and     $1, %rdi
+    shl     $10, %rdi
     or      $1, %rdi
-    call    libp2p_conn_new
+    CONN_NEW
     test    %rax, %rax
     jnz     1f
     mov     $LIBP2P_ACTION_DIAL_FAILED, %edi

@@ -22,7 +22,7 @@ EDGE = re.compile(r"^(?:callq?|bl|b|j[a-z.]*|cbn?z) (?:[^, ]+, )*(0x[0-9a-f]+)(?
 NESTED = {"x86_64": (42, 47, -80), "arm64": (36, 40, -96), "riscv64": (26, 30, -64)}
 CALLERS = {
     "x86_64": {
-        "libp2p_q_connected": (510, 32, "4881ecc8000000",
+        "libp2p_q_connected": (550, 32, "4881ecc8000000",
             "488b7b10 48897c2420 498bbfe0050000 4c01ff 488d742420",
             "4881c4c8000000 415f 415e 415d"),
         "libp2p_quic_gather": (957, 32, "4881ece8000000",
@@ -30,7 +30,7 @@ CALLERS = {
             "4885c0 0f8596000000 48816308fffdffff"),
     },
     "arm64": {
-        "libp2p_q_connected": (468, 96, "a9b07bfd",
+        "libp2p_q_connected": (500, 96, "a9b07bfd",
             "f9400a60 f90033e0 f942f360 8b000360 910183e1",
             "a94573fb a9446bf9 a94363f7 a9425bf5"),
         "libp2p_quic_gather": (784, 96, "a9ae7bfd",
@@ -38,7 +38,7 @@ CALLERS = {
             "b5000480 f9400669 9276f929 f9000669"),
     },
     "riscv64": {
-        "libp2p_q_connected": (304, 112, "716d",
+        "libp2p_q_connected": (326, 112, "716d",
             "6888 f8aa 5e0cb503 9566 188c",
             "6082 6422 64c2 6962"),
         "libp2p_quic_gather": (516, 112, "7169",
