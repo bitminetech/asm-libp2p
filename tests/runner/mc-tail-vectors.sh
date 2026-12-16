@@ -44,7 +44,6 @@ FUNCTION test_mc_drop_tail
 END_FUNCTION test_mc_drop_tail
 FUNCTION test_mc_shift
     ENTER   0
-    mov     x27, x0
     bl      libp2p_mc_shift
     LEAVE   0
 END_FUNCTION test_mc_shift
@@ -78,7 +77,6 @@ FUNCTION test_mc_drop_tail
 END_FUNCTION test_mc_drop_tail
 FUNCTION test_mc_shift
     ENTER   0
-    mov     %rdi, %r15
     call    libp2p_mc_shift
     LEAVE   0
 END_FUNCTION test_mc_shift
@@ -112,7 +110,6 @@ FUNCTION test_mc_drop_tail
 END_FUNCTION test_mc_drop_tail
 FUNCTION test_mc_shift
     ENTER   0
-    mv      s9, a0
     call    libp2p_mc_shift
     LEAVE   0
 END_FUNCTION test_mc_shift

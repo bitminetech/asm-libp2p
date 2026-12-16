@@ -157,6 +157,7 @@ LOCAL_FUNCTION libp2p_heartbeat
 7:  ldr     x9, [x27, #ST_HEARTBEATS]
     add     x9, x9, #1
     str     x9, [x27, #ST_HEARTBEATS]
+    mov     x0, x27
     bl      libp2p_mc_shift
     TABLE   x0, ST_SEEN_INDEX_OFF
     add     x1, sp, #96

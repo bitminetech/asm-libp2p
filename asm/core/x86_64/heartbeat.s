@@ -153,6 +153,7 @@ LOCAL_FUNCTION libp2p_heartbeat
 6:  inc     %rbx
     jmp     5b
 7:  incq    ST_HEARTBEATS(%r15)
+    mov     %r15, %rdi
     call    libp2p_mc_shift
     TABLE   %rdi, ST_SEEN_INDEX_OFF
     lea     32(%rsp), %rsi
