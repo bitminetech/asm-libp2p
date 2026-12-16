@@ -1522,25 +1522,45 @@ LOCAL_FUNCTION libp2p_gs_send_sub
 END_FUNCTION libp2p_gs_send_sub
 
 /*
- * libp2p_gs_send_ext(peer): with partial_messages on, an RPC whose control
+ * libp2p_gs_send_ext(state, request) -> status: with partial_messages on, an RPC whose control
  * holds our Extensions control message (field 6): partialMessages (field
  * 10) set.
- * rbx peer.
+ * request[5] is the peer offset. The first five words are RPC workspace.
  */
 .macro EMIT_GS_SEND_EXT
 LOCAL_FUNCTION libp2p_gs_send_ext
-    ENTER   48
-    mov     %rdi, %rbx
-    cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
-    je      9f
-    mov     $(4), %edx                        /* ControlMessage: extensions of 2 bytes */
-    mov     $(3), %ecx
-    RESERVE_RPC
-    movl    $(0x01500232), (%rax)             /* field 6, type 2, length 2; field 10, type 0: true */
-    mov     %rbx, %rdi
-    mov     %rdx, %rsi
-    PUSH_CHUNK
-9:  LEAVE   48
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%rdi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     $(4), %edx
+    mov     %rdx, 16(%rsi)
+    mov     $(3), %edx
+    mov     %rdx, 24(%rsi)
+    call    libp2p_gs_rpc
+    mov     8(%rsp), %rsi
+    mov     8(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     (%rsp), %rdi
+    add     %rdi, %rdx
+    movb    $(0x32), (%rdx)
+    movb    $(2), 1(%rdx)
+    movb    $(0x50), 2(%rdx)
+    movb    $(1), 3(%rdx)
+    mov     40(%rsi), %rcx
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_push
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
@@ -1632,7 +1652,7 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4
-.space 80
+.space 64
 
 /*
  * libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message:

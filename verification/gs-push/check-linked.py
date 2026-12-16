@@ -25,7 +25,7 @@ LENGTHS = {"arm64": 43, "x86_64": 41, "riscv64": 43}
 PATHS = {
     "arm64": {
         "libp2p_gs_send_sub": [(332, "aa1303e0 aa1703e1 cb1b0000 a90603e1 aa1b03e0 910183e1", "f94037e0")],
-        "libp2p_gs_send_ext": [(144, "aa1303e0 aa1403e1 cb1b0000 a90603e1 aa1b03e0 910183e1", "f94037e0")],
+        "libp2p_gs_send_ext": [(104, "d2800023 39000c43 f9401423 f9000423", "d2800000")],
         "libp2p_gs_send_partial": [(732, "aa1303e0 aa1703e1 cb1b0000 a90603e1 aa1b03e0 910183e1", "f94037e0")],
         "libp2p_gs_send_msg": [(392, "aa1303e0 aa1803e1 cb1b0000 a90603e1 aa1b03e0 910183e1", "f94037e0")],
         "libp2p_gs_send_graft": [(392, "aa1303e0 aa1603e1 cb1b0000 a90603e1 aa1b03e0 910183e1", "f94037e0")],
@@ -34,7 +34,7 @@ PATHS = {
     },
     "x86_64": {
         "libp2p_gs_send_sub": [(350, "4889df 488b3424 4c29ff 4889742420 48897c2428 4c89ff 488d742420", "488b442428")],
-        "libp2p_gs_send_ext": [(111, "4889df 4889d6 4c29ff 4889742420 48897c2428 4c89ff 488d742420", "488b442428")],
+        "libp2p_gs_send_ext": [(92, "c6420250 c6420301 488b4e28 48894e08", "31c0")],
         "libp2p_gs_send_partial": [(850, "4889df 488b3424 4c29ff 4889742420 48897c2428 4c89ff 488d742420", "488b442428")],
         "libp2p_gs_send_msg": [(437, "4889df 488b742408 4c29ff 4889742420 48897c2428 4c89ff 488d742420", "488b442428")],
         "libp2p_gs_send_graft": [(444, "4889df 4c89ee 4c29ff 4889742420 48897c2428 4c89ff 488d742420", "488b442428")],
@@ -43,7 +43,7 @@ PATHS = {
     },
     "riscv64": {
         "libp2p_gs_send_sub": [(262, "8526 85d6 41950533 f8ae fcaa 8566 188c", "7566")],
-        "libp2p_gs_send_ext": [(110, "8526 85ca 41950533 f8ae fcaa 8566 188c", "7566")],
+        "libp2p_gs_send_ext": [(104, "00100693 00d601a3 0285b683 00d5b423", "00000513")],
         "libp2p_gs_send_partial": [(514, "8526 85d6 41950533 f8ae fcaa 8566 188c", "7566")],
         "libp2p_gs_send_msg": [(264, "8526 85da 41950533 f8ae fcaa 8566 188c", "7566")],
         "libp2p_gs_send_graft": [(272, "8526 85d2 41950533 f8ae fcaa 8566 188c", "7566")],

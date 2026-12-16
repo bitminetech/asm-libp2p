@@ -1577,34 +1577,54 @@ LOCAL_FUNCTION libp2p_gs_send_sub
 END_FUNCTION libp2p_gs_send_sub
 
 /*
- * libp2p_gs_send_ext(peer): with partial_messages on, an RPC whose control
+ * libp2p_gs_send_ext(state, request) -> status: with partial_messages on, an RPC whose control
  * holds our Extensions control message (field 6): partialMessages (field
  * 10) set.
- * s1 peer, s2 chunk.
+ * request[5] is the peer offset. The first five words are RPC workspace.
  */
 .macro EMIT_GS_SEND_EXT
 LOCAL_FUNCTION libp2p_gs_send_ext
-    ENTER   48
-    mv      s1, a0
-    CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
-    beqz    t0, 9f
-    mv      a0, s1
-    li      a2, 4                           # ControlMessage: extensions of 2 bytes
-    li      a3, 3
-    RESERVE_RPC
-    mv      s2, a1
-    li      t0, 0x32                        # field 6, type 2, length 2
-    sb      t0, 0(a0)
-    li      t0, 2
-    sb      t0, 1(a0)
-    li      t0, 0x50                        # field 10, type 0: true
-    sb      t0, 2(a0)
-    li      t0, 1
-    sb      t0, 3(a0)
-    mv      a0, s1
-    mv      a1, s2
-    PUSH_CHUNK
-9:  LEAVE   48
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a2, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(a0)
+    beqz    a2, 9f
+    li      a2, 4
+    sd      a2, 16(a1)
+    li      a2, 3
+    sd      a2, 24(a1)
+    call    libp2p_gs_rpc
+    ld      a1, 16(sp)
+    ld      a2, 8(a1)
+    beqz    a2, 9f
+    ld      a0, 8(sp)
+    add     a2, a0, a2
+    li      a3, 0x32
+    sb      a3, 0(a2)
+    li      a3, 2
+    sb      a3, 1(a2)
+    li      a3, 0x50
+    sb      a3, 2(a2)
+    li      a3, 1
+    sb      a3, 3(a2)
+    ld      a3, 40(a1)
+    sd      a3, 8(a1)
+    call    libp2p_gs_push
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
@@ -1685,7 +1705,7 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4
-.space 176
+.space 160
 
 /* libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message: data (field 2) and topic (field 4). */
 LOCAL_FUNCTION libp2p_gs_send_msg
