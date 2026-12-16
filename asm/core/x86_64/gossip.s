@@ -1315,45 +1315,68 @@ END_FUNCTION libp2p_gs_alloc
 .p2align 4
 .space 64
 
-/*
- * libp2p_gs_push(peer, chunk) -> 1 when the chunk is queued on our gossipsub
- * stream to the peer; 0 when the peer is not ready or its queue is past
- * stream_queue (the chunk is then freed).
- * rbx peer, rbp chunk, r12 stream, r13 the chunk's block.
- */
+/* libp2p_gs_push(state, request) -> status. Consume the chunk once.
+ * On a miss, the first request word is already HeapFree's argument. */
 LOCAL_FUNCTION libp2p_gs_push
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    GS_READY 32
-    test    %rax, %rax
+    sub     $(8), %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     8(%rsi), %rax
+    add     %rdi, %rax
+    mov     (%rax), %rcx
+    shr     $32, %rcx
+    cmp     $PS_CONNECTED, %rcx
+    jne     8f
+    mov     P_FLAGS(%rax), %rcx
+    test    $PF_GOSSIP, %rcx
     jz      8f
-    mov     P_GS_OUT(%rbx), %rdi
-    STREAM_AT 32
-    mov     %rax, %r12
-    mov     S_Q_BYTES(%r12), %rax
-    cmp     (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(%r15), %rax
+    mov     P_GS_OUT(%rax), %rcx
+    cmp     $NONE, %rcx
+    je      8f
+    mov     ST_STREAM_OFF(%rdi), %rax
+    imul    $S_SIZE, %rcx, %rcx
+    add     %rcx, %rax
+    add     %rdi, %rax
+    mov     S_Q_BYTES(%rax), %rcx
+    mov     (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(%rdi), %rdx
+    cmp     %rdx, %rcx
     ja      8f
-    lea     -HB_HEADER(%r15,%rbp), %r13
-    mov     S_Q_TAIL(%r12), %rax
-    cmp     $NONE, %rax
-    jne     1f
-    mov     %rbp, S_Q_HEAD(%r12)
+    mov     (%rsi), %rdx
+    lea     (%rdi,%rdx), %r8
+    mov     (CH_LEN - HB_HEADER)(%r8), %r8
+    add     %r8, %rcx
+    mov     S_Q_TAIL(%rax), %r9
+    cmp     $NONE, %r9
+    je      1f
+    add     %rdi, %r9
     jmp     2f
-1:  mov     %rbp, (CH_NEXT - HB_HEADER)(%r15,%rax)
-2:  mov     %rbp, S_Q_TAIL(%r12)
-    mov     CH_LEN(%r13), %rax
-    add     %rax, S_Q_BYTES(%r12)
-    mov     $1, %eax
-    jmp     9f
-8:  mov     %rbp, %rdi
-    mov     %rdi, 64(%rsp)
-    mov     %r15, %rdi
-    lea     64(%rsp), %rsi
-    call    libp2p_heap_free
+1:  lea     S_Q_HEAD(%rax), %r9
+2:  mov     %rdx, (%r9)
+    mov     %rdx, S_Q_TAIL(%rax)
+    mov     %rcx, S_Q_BYTES(%rax)
+    movq    $1, 8(%rsi)
     xor     %eax, %eax
-9:  LEAVE   32
+    jmp     9f
+8:  movq    $0, 8(%rsi)
+    call    libp2p_heap_free
+9:
+    UNWIND_BEGIN_EPILOGUE
+    add     $(8), %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_push
+
+/* Convert the peer pointer to an offset and recover the queue flag. */
+.macro PUSH_CHUNK
+    sub     %r15, %rdi
+    mov     %rsi, 32(%rsp)
+    mov     %rdi, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_gs_push
+    mov     40(%rsp), %rax
+.endm
 
 /* Prepare the type-2 key and append the two counted prefixes. */
 .macro PB_HEAD_CALL off
@@ -1456,7 +1479,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     movw    $0x0120, (%rax)                 /* supportsSendingPartial: true */
 3:  mov     %rbx, %rdi
     mov     X23(%rsp), %rsi
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_sub
 
@@ -1466,22 +1489,24 @@ END_FUNCTION libp2p_gs_send_sub
  * 10) set.
  * rbx peer.
  */
+.macro EMIT_GS_SEND_EXT
 LOCAL_FUNCTION libp2p_gs_send_ext
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
+    cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
     je      9f
-    mov     $4, %edx                        /* ControlMessage: extensions of 2 bytes */
-    mov     $3, %ecx
+    mov     $(4), %edx                        /* ControlMessage: extensions of 2 bytes */
+    mov     $(3), %ecx
     call    libp2p_gs_rpc
     test    %rax, %rax
     jz      9f
-    movl    $0x01500232, (%rax)             /* field 6, type 2, length 2; field 10, type 0: true */
+    movl    $(0x01500232), (%rax)             /* field 6, type 2, length 2; field 10, type 0: true */
     mov     %rbx, %rdi
     mov     %rdx, %rsi
-    call    libp2p_gs_push
-9:  LEAVE   0
+    PUSH_CHUNK
+9:  LEAVE   16
 END_FUNCTION libp2p_gs_send_ext
+.endm
 
 /*
  * libp2p_gs_send_partial(peer, event, with message): an RPC with one
@@ -1568,12 +1593,12 @@ LOCAL_FUNCTION libp2p_gs_send_partial
     PB_BYTES_CALL 32
 5:  mov     %rbx, %rdi
     mov     X23(%rsp), %rsi
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4
-.space 96
+.space 80
 
 /*
  * libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message:
@@ -1613,7 +1638,7 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     PB_BYTES_CALL 32
     mov     %rbx, %rdi
     mov     X24(%rsp), %rsi
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_msg
 
@@ -1647,7 +1672,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     PB_BYTES_CALL 32
     mov     %rbx, %rdi
     mov     %r13, %rsi
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   112
 END_FUNCTION libp2p_gs_send_graft
 
@@ -1698,7 +1723,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     PB_VARINT_CALL 48
     mov     %rbx, %rdi
     mov     %r13, %rsi
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   128
 END_FUNCTION libp2p_gs_send_prune
 
@@ -1781,7 +1806,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     jmp     5b
 6:  mov     %rbx, %rdi
     mov     X26(%rsp), %rsi
-    call    libp2p_gs_push
+    PUSH_CHUNK
 9:  LEAVE   96
 END_FUNCTION libp2p_gs_send_ids
 

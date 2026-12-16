@@ -93,7 +93,7 @@ CALLERS = {
             ((286, 358), "f52a e12e e536 00767713 e93a 00757713 ed3a ff867593 ff857613 0108 02050693 libp2p_pb_bytes 752a 758a 952e"),
         )),
         ("libp2p_gs_send_partial", "7135 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
-            ((272, 322, 388, 440), "ed2a f8ae fcb6 00767713 e13a 00757713 e53a ff867593 ff857613 1888 02050693 libp2p_pb_bytes 656a 65ca 952e"),
+            ((274, 324, 390, 442), "ed2a f8ae fcb6 00767713 e13a 00757713 e53a ff867593 ff857613 1888 02050693 libp2p_pb_bytes 656a 65ca 952e"),
         )),
         ("libp2p_identify", "7129 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((388, 436, 490, 552, 614, 668, 734, 796, 850), "f5aa e1ae e5b6 00767713 e9ba 00757713 edba ff867593 ff857613 0188 02050693 libp2p_pb_bytes 752e 758e 952e"),
