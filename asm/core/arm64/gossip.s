@@ -1261,47 +1261,49 @@ LOCAL_FUNCTION libp2p_dw_ring
     ret
 END_FUNCTION libp2p_dw_ring
 
-/*
- * libp2p_dontwant(peer index, id, n) -> 1 when the peer sent IDONTWANT for
- * the message ID within the last dontwant_ttl heartbeats, else 0.
- * x19 id, x20 n, x21 entry, x22 entries left, x23 heartbeat number.
- */
+/* libp2p_dontwant(state, id, request) -> status.
+ * Replace the peer index in word 0 with membership. Word 1 holds ID length. */
 LOCAL_FUNCTION libp2p_dontwant
-    ENTER   48
-    mov     x19, x1
-    mov     x20, x2
-    CFG     x22, LIBP2P_CFG_DONTWANT_SLOTS
-    cbz     x22, 8f
-    DW_RING 96
-    mov     x21, x0
-    ldr     x23, [x27, #ST_HEARTBEATS]
-1:  ldr     x9, [x21, #DW_ID_LEN]
-    cmp     x9, x20
-    b.ne    2f
-    ldr     x10, [x21, #DW_HB]
-    sub     x10, x23, x10
-    CFG     x11, LIBP2P_CFG_DONTWANT_TTL
+    UNWIND_END_PROLOGUE
+    ldr     x12, [x0, #(ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)]
+    ldr     x4, [x2]
+    mul     x4, x4, x12
+    ldr     x3, [x0, #ST_DW_OFF]
+    mov     x13, #DW_SIZE
+    madd    x3, x4, x13, x3
+    add     x3, x0, x3
+    ldr     x5, [x2, #8]
+    mov     x6, x1
+    ldr     x14, [x0, #ST_HEARTBEATS]
+    ldr     x15, [x0, #(ST_CONFIG + LIBP2P_CFG_DONTWANT_TTL)]
+1:  cbz     x12, 8f
+    ldr     x8, [x3, #DW_ID_LEN]
+    cmp     x8, x5
+    b.ne    4f
+    ldr     x8, [x3, #DW_HB]
+    sub     x8, x14, x8
+    cmp     x8, x15
+    b.hs    4f
+    mov     x9, #0
+2:  cmp     x9, x5
+    b.eq    7f
+    add     x10, x6, x9
+    add     x11, x3, x9
+    ldrb    w10, [x10]
+    ldrb    w11, [x11, #DW_ID]
     cmp     x10, x11
-    b.hs    2f
-    mov     x9, #LIBP2P_MAX_MSG_ID
-    stp     x9, xzr, [sp, #96]
-    stp     x9, xzr, [sp, #112]
-    str     x20, [sp, #128]
-    add     x0, sp, #96
-    add     x1, x21, #DW_ID
-    mov     x2, x19
-    add     x3, sp, #136
-    bl      libp2p_equal
-    cbnz    x0, 2f
-    ldr     x0, [sp, #136]
-    cbnz    x0, 7f
-2:  add     x21, x21, #DW_SIZE
-    subs    x22, x22, #1
-    b.ne    1b
-8:  mov     x0, #0
+    b.ne    4f
+    add     x9, x9, #1
+    b       2b
+4:  add     x3, x3, #DW_SIZE
+    sub     x12, x12, #1
+    b       1b
+8:  mov     x7, #0
     b       9f
-7:  mov     x0, #1
-9:  LEAVE   48
+7:  mov     x7, #1
+9:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_dontwant
 
 /* ---------------------------------------------------------------- RPCs out */
@@ -1315,7 +1317,7 @@ LOCAL_FUNCTION libp2p_gs_alloc
 END_FUNCTION libp2p_gs_alloc
 .endm
 .p2align 4
-.space 96
+.space 160
 
 /* libp2p_gs_push(state, request) -> status. Consume the chunk once.
  * On a miss, the first request word is already HeapFree's argument. */

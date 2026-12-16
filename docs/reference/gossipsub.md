@@ -1813,41 +1813,67 @@ libp2p_dw_ring(state, peer, offset) -> status
 
 ## Function `libp2p_dontwant`
 
-Tells whether a peer sent IDONTWANT for a message ID.
+Tests whether a peer recently sent IDONTWANT for a message ID.
 
 ### Signature
 
 ```
-libp2p_dontwant(peer, id, n) -> 1 or 0
+libp2p_dontwant(state, id, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `id` | input | n bytes |
-| `n` | input | u64 |
+| `state` | input | Initialized node state including the IDONTWANT rings |
+| `id` | input | 32-byte message ID buffer |
+| `request` | input/output | Two aligned u64 words, 16 bytes in total |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | input/output | Peer slot index on entry, membership result on return |
+| 1 | input | Message ID length in bytes, from 1 to 32 |
+
+### Returns
+
+Returns status 0. Request word 0 is 1 for a match and 0 for a miss.
+
+### Caller must
+
+- Supply a valid peer index, the [ring layout](../../lean/Reference/DwRing.lean) and the [declared inputs](../../lean/Reference/Dontwant.lean). The ring has at most 4,096 slots per peer. An empty slot has ID length zero.
+- Align all buffers to eight bytes. Hold the inputs stable and the request exclusively. Keep the request separate from the other arguments, code, stack and return storage. The ID may be part of the read-only state.
 
 ### Function does
 
-- Gives 1 when the peer's ring holds the ID from fewer than `dontwant_ttl` heartbeats ago, else 0.
-- Gives 0 when `dontwant_slots` is 0.
+- Examines the selected peer's [ring](#type-dontwantentry) in slot order. A slot matches when the lengths agree, the unsigned heartbeat difference modulo 2^64 is strictly less than `dontwant_ttl`, and every ID byte in the declared prefix agrees.
+- Stops at the first match. An empty ring and a zero TTL both give a miss.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the state or message ID, invokes another function or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The [model](../models/dontwant.md) bounds the instruction count by `(10 * id_length + 22) * dontwant_slots + 20`. Only x86-64 uses stack storage, eight bytes for the return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_dontwant`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `peer`, `id`, `n`.
+- Role L0. Local symbol `libp2p_dontwant` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass state, ID and request pointers in that order. The integer return register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/Dontwant.lean) uses EthLib byte slices and the ring layout to test for a matching unexpired ID.
+
+### Proofs
+
+- `equal` covers the result, ABI, memory safety, bounded execution, concurrency, public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.Dontwant.ARM64.equal`](../../lean/Proofs/DontwantARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DontwantARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.Dontwant.X86_64.equal`](../../lean/Proofs/DontwantX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DontwantX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.Dontwant.RISCV64.equal`](../../lean/Proofs/DontwantRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/DontwantRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_alloc`
 
