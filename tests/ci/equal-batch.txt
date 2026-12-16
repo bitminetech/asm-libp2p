@@ -165,3 +165,4 @@ score-valid ScoreValid verification/score-valid/check-linked.py vectors-runner v
 mesh-add MeshAdd verification/mesh-add/check-linked.py vectors-runner verification/mesh-add/vectors.sh verification/mesh-add/vectors.c
 add-from-list AddFromList verification/add-from-list/check-linked.py vectors-runner verification/add-from-list/vectors.sh verification/add-from-list/vectors.c
 prune-to PruneTo verification/prune-to/check-linked.py vectors-runner verification/prune-to/vectors.sh verification/prune-to/vectors.c
+gs-announce GSAnnounce verification/gs-announce/check-linked.py vectors-runner verification/gs-announce/vectors.sh verification/gs-announce/vectors.c

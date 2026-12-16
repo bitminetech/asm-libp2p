@@ -210,41 +210,72 @@ LOCAL_FUNCTION libp2p_gossip_in_ready
     ret
 END_FUNCTION libp2p_gossip_in_ready
 
-/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. rbx topic, rbp subscribe, r12 peer, r13 left. */
-LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   80
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    TABLE   %r12, ST_PEER_OFF
-    mov     ST_PEER_COUNT(%r15), %r13
-1:  test    %r13, %r13
-    jz      9f
-    mov     %r12, %rdi
-    GS_READY 32
-    test    %rax, %rax
-    jz      2f
-    mov     %r12, %rdi
+/* libp2p_gs_announce(state, request) -> status.
+ * The request contains the peer table offset and count, topic offset, subscription
+ * bit and two negotiated extension bits. The sender gets a private record. */
+.macro GS_ANNOUNCE
+    mov     ST_PEER_OFF(%r15), %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_PEER_COUNT(%r15), %rax
+    mov     %rax, 40(%rsp)
+    mov     T_FLAGS(%rdi), %rax
     sub     %r15, %rdi
-    mov     %rbx, %rsi
-    sub     %r15, %rsi
-    mov     %rdi, 72(%rsp)
-    mov     %rsi, 80(%rsp)
-    mov     %rbp, 88(%rsp)
-    mov     T_FLAGS(%rbx), %rax
-    shr     $(2), %rax
-    mov     %rax, %rcx
-    and     %rbp, %rcx
-    shr     $(1), %rax
-    and     %rbp, %rax
-    mov     %rcx, 96(%rsp)
-    mov     %rax, 104(%rsp)
+    mov     %rdi, 48(%rsp)
+    mov     %rsi, 56(%rsp)
+    mov     %rax, %rdx
+    shr     $(2), %rdx
+    and     %rsi, %rdx
+    shr     $(3), %rax
+    and     %rsi, %rax
+    mov     %rdx, 64(%rsp)
+    mov     %rax, 72(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
+    call    libp2p_gs_announce
+.endm
+LOCAL_FUNCTION libp2p_gs_announce
+    sub     $(120), %rsp
+    UNWIND_ALLOC 120
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     8(%rsi), %r8
+    mov     (%rsi), %rdx
+1:  test    %r8, %r8
+    jz      9f
+    mov     %rdx, 80(%rsp)
+    mov     (%rsp), %rdi
+    add     %rdx, %rdi
+    add     $P_SIZE, %rdx
+    sub     $(1), %r8
+    mov     %rdx, 16(%rsp)
+    mov     %r8, 24(%rsp)
+    mov     16(%rsi), %rcx
+    mov     %rcx, 88(%rsp)
+    mov     24(%rsi), %rcx
+    mov     %rcx, 96(%rsp)
+    mov     32(%rsi), %rcx
+    mov     %rcx, 104(%rsp)
+    mov     40(%rsi), %rcx
+    mov     %rcx, 112(%rsp)
+    lea     40(%rsp), %rsi
+    call    libp2p_gs_ready
+    mov     40(%rsp), %rcx
+    test    %rcx, %rcx
+    jz      2f
+    mov     (%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_gs_send_sub
-2:  add     $P_SIZE, %r12
-    dec     %r13
+2:  mov     16(%rsp), %rdx
+    mov     24(%rsp), %r8
+    mov     8(%rsp), %rsi
     jmp     1b
-9:  LEAVE   80
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(120), %rsp
+    UNWIND_FREE 120
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_announce
 
 
@@ -354,7 +385,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
 END_FUNCTION libp2p_gossip_rx
 .endm
 .p2align 4
-.space 576
+.space 592
 
 /*
  * libp2p_rpc_handle(peer index, p, n) -> 1 when a PARTIAL action refers to
@@ -1693,10 +1724,7 @@ LOCAL_FUNCTION libp2p_subscribe
     jz      12f
     cmp     %rax, %rdx
     je      9f
-    mov     %rbx, %rdi                      /* new flags: the peers hear them */
-    mov     $(1), %esi
-    call    libp2p_gs_announce
-    jmp     9f
+    jmp     5f
 11: test    $TF_SUBSCRIBED, %rax
     jnz     9f
 12: orq     $TF_SUBSCRIBED, T_FLAGS(%rbx)
@@ -1762,7 +1790,7 @@ LOCAL_FUNCTION libp2p_subscribe
     jmp     4b
 5:  mov     %rbx, %rdi
     mov     $(1), %esi
-    call    libp2p_gs_announce
+    GS_ANNOUNCE
 9:  LEAVE   544
 END_FUNCTION libp2p_subscribe
 .endm
@@ -1866,7 +1894,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     jmp     1b
 3:  mov     %rbx, %rdi
     xor     %esi, %esi
-    call    libp2p_gs_announce
+    GS_ANNOUNCE
     mov     %rbx, %rdi
     call    libp2p_topic_tidy
 9:  LEAVE   336

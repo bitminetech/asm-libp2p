@@ -30,19 +30,19 @@ X86 = (
 # Frame allocation, extent, output slot, call offset, input/output setup, Boolean consumer.
 CALLERS = {
     "arm64": {
-        'libp2p_gs_announce': ('a9b57bfd', 176, 96, 60, 'f9429f76 b40002d6 aa1503e0 910183e1', 'f94033e0 b40001c0'),
+        'libp2p_gs_announce': ('a9b87bfd', 128, 48, 92, 'f9002fe2 f9400be0 8b020000 9102e042 d1000484 f9000fe2 f90013e4 f9400823 f90033e3 f9400c23 f90037e3 f9401023 f9003be3 f9401423 f9003fe3 9100c3e1', 'f9401be3 b4000083 f9400be0'),
         'libp2p_candidates': ('a9b57bfd', 176, 112, 132, 'f94043e3 8b000360 aa0003f9 9101c3e1', 'f9403be0 b40004e0'),
         'libp2p_mesh_maintain': ('a9b67bfd', 160, 96, 220, 'f9403be3 8b000360 aa0003f8 910183e1', 'f94033e0 b40001a0'),
         'libp2p_fanout_maintain': ('a9b67bfd', 160, 96, 260, 'f9403be3 8b000360 aa0003f7 910183e1', 'f94033e0 b40000a0'),
     },
     "riscv64": {
-        'libp2p_gs_announce': ('7131', 192, 112, 50, '538cba03 040a0163 854e 188c', '7546 c515'),
+        'libp2p_gs_announce': ('f8010113', 128, 48, 92, '04c13c23 00813503 00c50533 0b860613 fff70713 00c13c23 02e13023 0105b683 06d13023 0185b683 06d13423 0205b683 06d13823 0285b683 06d13c23 03010593', '03013683 00068863 00813503'),
         'libp2p_candidates': ('7131', 192, 128, 86, '66ca 9566 8baa 010c', '650a cd35'),
         'libp2p_mesh_maintain': ('7171', 176, 112, 138, '668a 9566 8b2a 188c', '7546 c51d'),
         'libp2p_fanout_maintain': ('7171', 176, 112, 168, '668a 9566 8aaa 188c', '7546 c909'),
     },
     "x86_64": {
-        'libp2p_gs_announce': ('4883ec78', 120, 32, 50, '4d85ed 7469 4c89e7 488d742420', '488b442420 4885c0 7446'),
+        'libp2p_gs_announce': ('4883ec78', 120, 40, 99, '4889542450 488b3c24 4801d7 4881c2b8000000 4983e801 4889542410 4c89442418 488b4e10 48894c2458 488b4e18 48894c2460 488b4e20 48894c2468 488b4e28 48894c2470 488d742428', '488b4c2428 4885c9 740e'),
         'libp2p_candidates': ('4883ec78', 120, 48, 141, '4c01f8 4889442410 4889c7 488d742430', '488b442430 4885c0 0f84bd000000'),
         'libp2p_mesh_maintain': ('4883ec68', 104, 32, 256, '4c01f8 4889442408 4889c7 488d742420', '488b442420 4885c0 744a'),
         'libp2p_fanout_maintain': ('4883ec68', 104, 32, 279, '4c01f8 48890424 4889c7 488d742420', '488b442420 4885c0 741b'),
@@ -66,7 +66,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         if migrated and owner == "libp2p_fanout_maintain":
             offset = FANOUT_MAINTAIN_OFFSETS[isa]
         base = linked_address(runner, target, 1, nm, owner)
-        alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
+        alloc_index = positions[base] + (6 if isa == "x86_64" and owner != "libp2p_gs_announce" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 8 > extent:
             raise ValueError(f"{runner}: {owner} changed stack allocation or output extent")
         expected[base + offset] = (owner, offset, extent, slot, prefix.split(), suffix.split())

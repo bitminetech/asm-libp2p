@@ -2752,34 +2752,36 @@ Sends our subscription change to every gossipsub peer.
 ### Signature
 
 ```
-libp2p_gs_announce(topic, subscribe)
+libp2p_gs_announce(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot |
-| `subscribe` | input | u64: 1 or 0 |
+| `state` | in/out | Mutable instance buffer |
+| `request` | input | Separate aligned buffer containing six little-endian u64 words |
+
+The request contains the peer table byte offset, peer count, topic byte offset, subscription bit, wants bit and sends bit in that order. Both offsets are relative to the state. The final two bits are topic flags 2 and 3 respectively, each masked by the subscription bit. All three bits are zero or one.
 
 ### Function does
 
-- Sends one SubOpts to each peer that is ready.
+- Checks each 184-byte peer slot in table order with `libp2p_gs_ready`.
+- Calls `libp2p_gs_send_sub` once per ready peer using private storage. The sender handles allocation and queue rejection. Iteration continues after rejection.
+- Returns status zero when the scan finishes, including an empty scan.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the request or makes an OS call.
 
 ### Limits
 
-- Uses 176 bytes of stack on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V, excluding nested calls.
+- The peer count is at most 65,535. The peer table and topic fit within the state buffer.
+- Uses 128 bytes of stack on each ISA, including the x86-64 return address and excluding nested calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_announce`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `topic`, `subscribe`.
+This local L0 function takes the state pointer first and the request pointer second in the core calling convention of section 6. It returns a u64 status. The [model](../models/gs-announce.md) describes the callee boundaries and memory requirements.
 
 ## Function `libp2p_gossip_peer_up`
 

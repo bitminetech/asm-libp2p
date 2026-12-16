@@ -21,18 +21,18 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 
 LENGTHS = {"arm64": 91, "x86_64": 94, "riscv64": 91}
 
-# Both callers supply offsets and gate the partial flags on subscription.
+# Announce forwards a prepared request. GossipOutReady builds one at the call site.
 PATHS = {
     "arm64": {
-        "libp2p_gs_announce": [(120, "cb1b02a3 cb1b0264 a90893e3 f9004ff4 f9400663 d342fc64 8a140084 d343fc63 8a140063 a90a0fe4 aa1b03e0 910183e1", "9102e2b5")],
+        "libp2p_gs_announce": [(112, 'f9400be0 9100c3e1', 'f9400fe2')],
         "libp2p_gossip_out_ready": [(232, "d2800022 cb1b0263 cb1b0284 a90893e3 f9004fe2 f9400683 d342fc64 8a020084 d343fc63 8a020063 a90a0fe4 aa1b03e0 910183e1", "91072294")],
     },
     "x86_64": {
-        "libp2p_gs_announce": [(130, "4c89e7 4c29ff 4889de 4c29fe 48897c2448 4889742450 48896c2458 488b4308 48c1e802 4889c1 4821e9 48d1e8 4821e8 48894c2460 4889442468 4c89ff 488d742420", "4981c4b8000000")],
+        "libp2p_gs_announce": [(123, '488b3c24 488d742428', '488b542410')],
         "libp2p_gossip_out_ready": [(261, "ba01000000 4889df 4c29ff 4889ee 4c29fe 48897c2448 4889742450 4889542458 488b4508 48c1e802 4889c1 4821d1 48d1e8 4821d0 48894c2460 4889442468 4c89ff 488d742420", "4881c5c8010000")],
     },
     "riscv64": {
-        "libp2p_gs_announce": [(96, "419986b3 41948733 ed36 f13a f54a 6494 0026d713 01277733 828d 0126f6b3 f93a fd36 8566 188c", "0b898993")],
+        "libp2p_gs_announce": [(112, '00813503 03010593', '01813603')],
         "libp2p_gossip_out_ready": [(184, "4605 419486b3 41990733 ed36 f13a f532 00893683 0026d713 8f71 828d 8ef1 f93a fd36 8566 188c", "1c890913")],
     },
 }
