@@ -464,6 +464,16 @@ libp2p_yamux_stream(state, request, out) -> status
 
 - The [model notes](../models/yamux-stream.md) describe the [Lean reference](../../lean/Reference/YamuxStream.lean), public trace and linked-image checks.
 
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/yamux-stream.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.YamuxStream.ARM64.equal`](../../lean/Proofs/YamuxStreamARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxStreamARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.YamuxStream.X86_64.equal`](../../lean/Proofs/YamuxStreamX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxStreamX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.YamuxStream.RISCV64.equal`](../../lean/Proofs/YamuxStreamRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxStreamRISCV64Equal.lean) | Linux |
+
 ## Function `libp2p_mplex_feed`
 
 Takes message data, or header bytes one at a time.

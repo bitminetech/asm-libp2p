@@ -2779,6 +2779,10 @@ libp2p_gs_announce(state, request) -> status
 
 The request contains the peer table byte offset, peer count, topic byte offset, subscription bit, wants bit and sends bit in that order. Both offsets are relative to the state. The final two bits are topic flags 2 and 3 respectively, each masked by the subscription bit. All three bits are zero or one.
 
+### Caller must
+
+- Supply a valid peer table, a readable request and consistent topic flags. Give the function exclusive access to state and ensure each ready peer can enter the subscription sender.
+
 ### Function does
 
 - Checks each 184-byte peer slot in table order with `libp2p_gs_ready`.
@@ -2798,6 +2802,16 @@ The request contains the peer table byte offset, peer count, topic byte offset, 
 
 - Role: L0.
 - This local function takes the state pointer first and the request pointer second in the core calling convention of section 6. It returns a u64 status. The [model](../models/gs-announce.md) describes the callee boundaries and memory requirements.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/gs-announce.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSAnnounce.ARM64.equal`](../../lean/Proofs/GSAnnounceARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSAnnounceARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GSAnnounce.X86_64.equal`](../../lean/Proofs/GSAnnounceX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSAnnounceX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GSAnnounce.RISCV64.equal`](../../lean/Proofs/GSAnnounceRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSAnnounceRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gossip_peer_up`
 
@@ -2895,6 +2909,10 @@ libp2p_gossip_out_ready(state, request) → status
 
 The request holds the topic table offset, slot count, peer offset, readiness mask and extension advertisement flag. Both offsets are relative to the state buffer. The caller supplies mask 14 for meshsub 1.2 and 1.3, or 6 for an older protocol. Only meshsub 1.3 sets the advertisement flag to 1. The request and state are disjoint.
 
+### Caller must
+
+- Supply a valid peer and topic table, the outbound stream and a readable request. Give the function exclusive access to state and meet the extension and subscription senders’ memory requirements.
+
 ### Function does
 
 - Sets the requested peer flags by bitwise OR.
@@ -2915,6 +2933,16 @@ The request holds the topic table offset, slot count, peer offset, readiness mas
 
 - Role: L0.
 - The local symbol `libp2p_gossip_out_ready` takes `state` and `request` in that order under the core ABI in ARCHITECTURE.md section 6.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/gossip-out-ready.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GossipOutReady.ARM64.equal`](../../lean/Proofs/GossipOutReadyARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipOutReadyARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GossipOutReady.X86_64.equal`](../../lean/Proofs/GossipOutReadyX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipOutReadyX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GossipOutReady.RISCV64.equal`](../../lean/Proofs/GossipOutReadyRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipOutReadyRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gossip_in_ready`
 

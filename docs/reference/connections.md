@@ -314,6 +314,10 @@ libp2p_conn_new(state, request, out) -> status
 | `request` | input | Two u64 words holding the flags and current time |
 | `out` | output | One u64 word holding a state-relative connection offset or zero |
 
+### Caller must
+
+- Supply a valid slot table and heap with allocator permissions, the current time and the transport flag. Keep the input stable and provide separate writable state, output and private stack storage.
+
 ### Function does
 
 - Allocates the first free slot, increments its generation modulo 2³² and clears its payload. If the table is full, writes zero to `out`.
@@ -334,6 +338,16 @@ libp2p_conn_new(state, request, out) -> status
 
 - Role: L0.
 - This local function follows the core ABI in section 6 of ARCHITECTURE.md. The buffers are eight-byte aligned and disjoint. The three arguments are `state`, `request` and `out` in that order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/conn-new.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ConnNew.ARM64.equal`](../../lean/Proofs/ConnNewARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnNewARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnNew.X86_64.equal`](../../lean/Proofs/ConnNewX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnNewX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnNew.RISCV64.equal`](../../lean/Proofs/ConnNewRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnNewRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_conn_handle`
 
