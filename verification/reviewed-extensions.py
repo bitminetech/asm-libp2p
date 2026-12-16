@@ -1910,6 +1910,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_gossip_out_ready = (repo / "lean/Reference/GossipOutReady.lean").is_file()
     gossip_out_ready_tools = "759da8e0e722a3fbefa17c0b67c8b74e70405a90"
     gossip_out_ready_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "GossipInReady": "tests/verify/gossip_in_ready_linked_image.py",
