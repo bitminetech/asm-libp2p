@@ -399,7 +399,7 @@ libp2p_yamux_frame(conn)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -410,42 +410,59 @@ libp2p_yamux_frame(conn)
 
 ## Function `libp2p_yamux_stream`
 
-Finds the stream of a yamux frame, or opens one for SYN.
+Finds the stream of a yamux frame or opens one for SYN.
 
 ### Signature
 
 ```
-libp2p_yamux_stream(conn, id, flags) -> stream
+libp2p_yamux_stream(state, request, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `id` | input | u64: the stream ID |
-| `flags` | input | u64: the frame flags |
+| `state` | state | Initialized node state with a [connection](connections.md#type-connection) and stream table |
+| `request` | input | Three little-endian u64 words giving the connection offset from state, stream ID and first lookup side |
+| `out` | output | One little-endian u64 word giving a stream offset from state, zero or `NONE` |
+
+### Returns
+
+- Status 0 on every path. The frame handler converts only a nonzero offset other than `NONE` to a slot address.
+
+### Caller must
+
+- Supply separate, eight-byte aligned buffers with nonwrapping extents, exclusive state and output access, stable input and private stack space.
+- Pass a nonzero 32-bit stream ID. Use side 0 for SYN and side 1 otherwise.
+- Maintain a valid chain of occupied slots, its head and length, valid allocator metadata, at most 256 pending acknowledgments and at most six queued resets. Meet the [entry requirements](../../lean/Requirements/YamuxStream.lean).
 
 ### Function does
 
-- Without SYN: gives our stream with the ID, else the peer's, else 0: the frame is dropped.
-- With SYN: the ID must have the parity of the peer (odd for the dialer, even for the listener) and be new, else `NONE`.
-- Opens a stream of the peer that will send ACK; resets it with `libp2p_mux_rst` and gives 0 when 256 streams wait for ACK or no slot is free.
+- Without SYN, looks for our stream first, then the peer's. Writes zero if neither matches.
+- With SYN, writes `NONE` for a duplicate peer stream or an ID of the wrong parity. A dialer receives even IDs and a listener receives odd IDs.
+- For a new peer stream, writes zero and requests a reset if 256 acknowledgments are pending or allocation fails. Otherwise opens the stream and writes its offset.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or changes the request.
+
+### Effects
+
+- Writes all eight output bytes. A successful open performs [stream allocation](streams.md#function-libp2p_stream_new), sets ACK and increments the pending count. A reset appends the ID only if the [reset queue](#function-libp2p_mux_rst) has room.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- At most 1,450 instructions plus 26 per chain entry and 11 per eligible allocation slot, including callees.
+- Its own frame uses 80 bytes on each ISA, including the return address on x86-64. Including nested calls, allow 168 bytes on x86-64 and 160 on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_yamux_stream`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot, 0 or NONE, not a status.
-- Argument order: `conn`, `id`, `flags`.
+- Local symbol `libp2p_yamux_stream` uses the Section 6 core ABI. Argument order is `state`, `request`, `out`.
+
+### Reference
+
+- The [model notes](../models/yamux-stream.md) describe the [Lean reference](../../lean/Reference/YamuxStream.lean), public trace and linked-image checks.
 
 ## Function `libp2p_mplex_feed`
 

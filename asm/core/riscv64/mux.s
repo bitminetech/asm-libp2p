@@ -234,7 +234,7 @@ END_FUNCTION libp2p_yamux_feed
  * s1 conn, s2 type, s3 flags, s4 ID, s5 length, s6 stream.
  */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   16
+    ENTER   32
     mv      s1, a0
     addi    t0, s1, C_MX_HDR
     lbu     t1, 0(t0)
@@ -266,13 +266,22 @@ LOCAL_FUNCTION libp2p_yamux_frame
 2:  li      t1, YT_WINDOW
     bltu    t1, s2, 80f
     beqz    s4, 80f
-    mv      a0, s1
-    mv      a1, s4
-    mv      a2, s3
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    sd      s4, (FL + 8)(sp)
+    andi    t0, s3, YF_SYN
+    xori    t0, t0, 1
+    sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 24)
     call    libp2p_yamux_stream
+    ld      s6, (FL + 24)(sp)
     li      t0, NONE
-    beq     a0, t0, 80f
-    mv      s6, a0
+    beq     s6, t0, 80f
+    beqz    s6, 21f
+    add     s6, s9, s6
+21:
     sd      s3, C_MX_FLAGS(s1)
     li      t0, NONE
     beqz    s6, 3f
@@ -299,59 +308,93 @@ LOCAL_FUNCTION libp2p_yamux_frame
     j       99f
 80: mv      a0, s1
     call    libp2p_mux_error
-99: LEAVE   16
+99: LEAVE   32
 END_FUNCTION libp2p_yamux_frame
 
 /*
- * libp2p_yamux_stream(conn, id, flags) -> the stream of a frame, 0 when it has
- * none (its bytes are dropped), NONE for a protocol error. SYN opens a
- * stream of the peer (odd IDs for the dialer, even for the listener); with
- * no slot for it, or with 256 not acknowledged, it is reset.
+ * libp2p_yamux_stream(state, request, out) returns status zero.
+ * Request words are connection offset, stream ID, and first side (0 for SYN,
+ * 1 otherwise). Return a stream offset, zero to drop or NONE for an error.
+ * The query starts with the list head. Replacing it with the connection
+ * offset converts the peer-side query into the stream allocation request.
  */
 LOCAL_FUNCTION libp2p_yamux_stream
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    andi    t0, s3, YF_SYN
-    bnez    t0, 1f
-    li      a2, SF_LOCAL                    # ours, then the peer's
-    MUX_FIND
-    bnez    a0, 9f
-    li      a2, 0
-    MUX_FIND
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    ld      a3, 0(a1)
+    add     a3, a0, a3
+    sd      a3, 64(sp)
+    ld      a4, C_STREAM_HEAD(a3)
+    sd      a4, 40(sp)
+    ld      a4, 8(a1)
+    sd      a4, 48(sp)
+    ld      a4, 16(a1)
+    sd      a4, 56(sp)
+    addi    a1, sp, 40
+    call    libp2p_mux_find
+    ld      a2, 32(sp)
+    ld      a3, 0(a2)
+    ld      a4, 56(sp)
+    beqz    a4, 1f
+    bnez    a3, 9f
+    sd      zero, 56(sp)
+    ld      a0, 16(sp)
+    addi    a1, sp, 40
+    call    libp2p_mux_find
     j       9f
-1:  ld      t0, C_FLAGS(s1)
-    andi    t0, t0, CF_OUTBOUND             # the peer's IDs: even when we dialled
-    andi    t1, s2, 1
-    xori    t1, t1, 1
-    bne     t0, t1, 8f
-    li      a2, 0
-    MUX_FIND
-    bnez    a0, 8f
-    ld      t0, C_BACKLOG(s1)
-    li      t1, LIBP2P_YAMUX_BACKLOG
-    bgeu    t0, t1, 7f
-    mv      a0, s1
-    mv      a1, s2
-    li      a2, 0
-    STREAM_NEW
-    beqz    a0, 7f
-    ld      t0, S_FLAGS(a0)
-    ori     t0, t0, SF_ACK
-    sd      t0, S_FLAGS(a0)
-    ld      t0, C_BACKLOG(s1)
-    addi    t0, t0, 1
-    sd      t0, C_BACKLOG(s1)
+1:  bnez    a3, 8f
+    ld      a3, 64(sp)
+    ld      a4, C_FLAGS(a3)
+    ld      a5, 48(sp)
+    xor     a4, a4, a5
+    andi    a4, a4, 1
+    beqz    a4, 8f
+    ld      a4, C_BACKLOG(a3)
+    li      a5, LIBP2P_YAMUX_BACKLOG
+    bgeu    a4, a5, 7f
+    addi    a4, a4, 1
+    sd      a4, 72(sp)
+    ld      a0, 16(sp)
+    ld      a1, 24(sp)
+    ld      a4, 0(a1)
+    sd      a4, 40(sp)
+    addi    a1, sp, 40
+    call    libp2p_stream_new
+    ld      a2, 32(sp)
+    ld      a3, 0(a2)
+    beqz    a3, 7f
+    ld      a0, 16(sp)
+    add     a3, a0, a3
+    li      a4, SF_ACK
+    sd      a4, S_FLAGS(a3)
+    ld      a3, 64(sp)
+    ld      a4, 72(sp)
+    sd      a4, C_BACKLOG(a3)
     j       9f
-7:  sd      s2, FL(sp)
-    addi    a0, s1, C_RSTS
-    addi    a1, sp, FL
+7:  ld      a0, 64(sp)
+    addi    a0, a0, C_RSTS
+    addi    a1, sp, 48
     call    libp2p_mux_rst
-    li      a0, 0
     j       9f
-8:  li      a0, NONE
-9:  LEAVE   32
+8:  li      a4, NONE
+    sd      a4, 0(a2)
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_yamux_stream
 
 /* ---------------------------------------------------------------- mplex input */
@@ -477,7 +520,7 @@ LOCAL_FUNCTION libp2p_mplex_frame
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
-.space 272
+.space 240
 
 /* ---------------------------------------------------------------- Frame output */
 

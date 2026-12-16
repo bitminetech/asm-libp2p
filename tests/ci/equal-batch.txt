@@ -171,3 +171,4 @@ stream-abort StreamAbort verification/stream-abort/check-linked.py vectors-runne
 on-stream-write OnStreamWrite verification/on-stream-write/check-linked.py vectors-runner verification/on-stream-write/vectors.sh verification/on-stream-write/vectors.c
 conn-new ConnNew verification/conn-new/check-linked.py vectors-runner verification/conn-new/vectors.sh verification/conn-new/vectors.c
 stream-new StreamNew verification/stream-new/check-linked.py vectors-runner verification/stream-new/vectors.sh verification/stream-new/vectors.c
+yamux-stream YamuxStream verification/yamux-stream/check-linked.py vectors-runner verification/yamux-stream/vectors.sh verification/yamux-stream/vectors.c

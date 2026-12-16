@@ -17,18 +17,21 @@ BRANCH = re.compile(r'^(callq?|jal|j[a-z.]*|bl|b[a-z.]*|cbn?z|tbn?z) (?:[^, ]+, 
 # materialization (including the mplex header conversion), and continuation.
 LAYOUT = {
     'x86_64': (
+        '4883ec48 48893c24 4889742408 4889542410 488b0e 4801f9 48894c2430 488b81f0050000',
         '53 55 4154 4155 4156 4157 4883ec48 4889fb 4889f5',
-        (0x161, '48896c2420 488dbb60060000 488d742420', '31c0'),
+        (0x10e, '488b7c2430 4881c760060000 488d742420', 'eb07'),
         (0x107, '488d34ed05000000 4889742420 488dbb60060000 488d742420', 'e994000000'),
     ),
     'arm64': (
+        'a9bb7bfd 910003fd a90107e0 f90013e2 f9400023 8b030003 f90023e3 f942f864',
         'a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3',
-        (0x144, 'f90033f4 91198260 910183e1', 'd2800000'),
+        (0xe4, 'f94023e0 91198000 9100c3e1', '14000003'),
         (0xe4, 'd37df281 91001421 f90033e1 91198260 910183e1', '14000021'),
     ),
     'riscv64': (
+        'fb010113 00113023 00a13823 00b13c23 02c13023 0005b683 00d506b3 04d13023',
         '7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa',
-        (0xe6, 'f8ca 66048513 188c', '4501'),
+        (0xe8, '04013503 66050513 03010593', '00c0006f'),
         (0x9e, '00391593 0595 f8ae 66048513 188c', 'a8a9'),
     ),
 }
@@ -41,10 +44,10 @@ def edge(operation):
 
 def check_callers(args, rows, isa, entry, size):
     positions = {address: i for i, (address, _, _) in enumerate(rows)}
-    prologue, yamux, mplex = LAYOUT[isa]
+    yamux_frame, mplex_frame, yamux, mplex = LAYOUT[isa]
     callers = {}
-    for name, (offset, setup, continuation) in (
-            ('libp2p_yamux_stream', yamux), ('libp2p_mplex_frame', mplex)):
+    for name, prologue, (offset, setup, continuation) in (
+            ('libp2p_yamux_stream', yamux_frame, yamux), ('libp2p_mplex_frame', mplex_frame, mplex)):
         base = SHARED['linked_address'](args.runner, args.target, offset + 4, args.nm, name)
         start, call = positions[base], positions[base + offset]
         if [raw for _, raw, _ in rows[start:start + len(prologue.split())]] != prologue.split():
