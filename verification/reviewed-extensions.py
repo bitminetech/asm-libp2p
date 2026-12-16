@@ -1926,8 +1926,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_conn_new = (repo / "lean/Reference/ConnNew.lean").is_file()
-    conn_new_tools = "3179e196de7feb6018717c7b242e4c51cc84c335"
+    conn_new_tools = "46c2f09fdfff8841d24fef811c0a38e15b09ed18"
     conn_new_changes = {
+        "ConnHandle": "verification/conn-handle/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "OnTopicParams": "verification/on-topic-params/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "ActionReserve": "verification/action/check-linked.py",
@@ -3102,7 +3106,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             if has_conn_new:
                 # This checker now pins the explicit connection request ABI.
                 # Compare it in full at its own checkpoint after the CSR update.
-                SHARED["unchanged"](repo, "2aa80e87ef5618ef938dbc54379f16ef9de05886", revision, [checker])
+                SHARED["unchanged"](repo, "a57f68dfe49503c0fa64766b05bf9109b39b9d64", revision, [checker])
             else:
                 unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
@@ -3130,7 +3134,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
             if has_reset:
                 link_check = "verification/qconn-of/check-linked.py"
-                unchanged(repo, conn_free_tools if has_conn_free else qreset_opened_pin, revision, [link_check])
+                pin = conn_free_tools if has_conn_free else qreset_opened_pin
+                unchanged(repo, conn_new_tools if has_conn_new else pin, revision, [link_check])
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
