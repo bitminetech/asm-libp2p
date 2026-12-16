@@ -1040,6 +1040,12 @@ REGISTRATIONS = (
          "verification/gossip-out-ready/vectors.sh", "verification/gossip-out-ready/vectors.c"), (),
     ),
     (
+        "StreamAbort", "11f2db0dd177dd4eba1a9e207ef1905215f4d030", "b771b7ae1e4353148636a15a05c709c2540e328f", None,
+        ("verification/stream-abort/ExportImage.lean", "verification/stream-abort/ReferenceVectors.lean",
+         "verification/stream-abort/check.py", "verification/stream-abort/check-linked.py",
+         "verification/stream-abort/vectors.sh", "verification/stream-abort/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1907,6 +1913,27 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_stream_abort = (repo / "lean/Reference/StreamAbort.lean").is_file()
+    stream_abort_tools = "b771b7ae1e4353148636a15a05c709c2540e328f"
+    stream_abort_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GossipInReady": "tests/verify/gossip_in_ready_linked_image.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "GossipOutReady": "verification/gossip-out-ready/check-linked.py",
+        "MsIs": "verification/ms-is/check-linked.py",
+        "QStreamBind": "verification/qstream-bind/check-linked.py",
+        "StreamFailed": "verification/stream-failed/check-linked.py",
+        "StreamFindProto": "verification/stream-find-proto/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamMsOut": "verification/stream-ms-out/check-linked.py",
+        "StreamPropose": "verification/stream-propose/check-linked.py",
+        "StreamQueue": "verification/stream-queue/check-linked.py",
+        "StreamReset": "verification/stream-reset/check-linked.py",
+        "QReset": "verification/qreset/callers.json",
+    }
     has_gossip_out_ready = (repo / "lean/Reference/GossipOutReady.lean").is_file()
     gossip_out_ready_tools = "759da8e0e722a3fbefa17c0b67c8b74e70405a90"
     gossip_out_ready_changes = {
@@ -2100,7 +2127,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gossip_out_ready and leaf in gossip_out_ready_changes:
+        if has_stream_abort and leaf in stream_abort_changes:
+            relocated = stream_abort_changes[leaf]
+            unchanged(repo, stream_abort_tools, revision, [relocated])
+        elif has_gossip_out_ready and leaf in gossip_out_ready_changes:
             relocated = gossip_out_ready_changes[leaf]
             unchanged(repo, gossip_out_ready_tools, revision, [relocated])
         elif has_gs_announce and leaf in gs_announce_changes:
@@ -2924,7 +2954,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
-            unchanged(repo, stream_queue_tools if has_stream_queue else (on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools)), revision, [callers])
+            unchanged(repo, stream_abort_tools if has_stream_abort else stream_queue_tools if has_stream_queue else (on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools)), revision, [callers])
             tools_at_checkpoint.remove(callers)
         if has_out_drop and leaf == "ActionShrink":
             guard = "verification/action-shrink/check.py"
@@ -3105,7 +3135,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gossip_out_ready:
+            if has_stream_abort:
+                guard_pin = stream_abort_tools
+            elif has_gossip_out_ready:
                 guard_pin = gossip_out_ready_tools
             elif has_gs_announce:
                 guard_pin = gs_announce_tools
