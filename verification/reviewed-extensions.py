@@ -1046,6 +1046,12 @@ REGISTRATIONS = (
          "verification/stream-abort/vectors.sh", "verification/stream-abort/vectors.c"), (),
     ),
     (
+        "OnStreamWrite", "e04b4f3b28087de09bc5d902a18c58ad15abc8a4", "cff787e28175e8f0b5aedb09a7683325a1aaa0d2", None,
+        ("verification/on-stream-write/ExportImage.lean", "verification/on-stream-write/ReferenceVectors.lean",
+         "verification/on-stream-write/check.py", "verification/on-stream-write/check-linked.py",
+         "verification/on-stream-write/vectors.sh", "verification/on-stream-write/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1913,6 +1919,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_on_stream_write = (repo / "lean/Reference/OnStreamWrite.lean").is_file()
+    on_stream_write_tools = "cff787e28175e8f0b5aedb09a7683325a1aaa0d2"
+    on_stream_write_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "OnStreamReset": "verification/on-stream-reset/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "StreamAbort": "verification/stream-abort/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamQueue": "verification/stream-queue/check-linked.py",
+    }
     has_stream_abort = (repo / "lean/Reference/StreamAbort.lean").is_file()
     stream_abort_tools = "b771b7ae1e4353148636a15a05c709c2540e328f"
     stream_abort_changes = {
@@ -2127,7 +2146,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_abort and leaf in stream_abort_changes:
+        if has_on_stream_write and leaf in on_stream_write_changes:
+            relocated = on_stream_write_changes[leaf]
+            unchanged(repo, on_stream_write_tools, revision, [relocated])
+        elif has_stream_abort and leaf in stream_abort_changes:
             relocated = stream_abort_changes[leaf]
             unchanged(repo, stream_abort_tools, revision, [relocated])
         elif has_gossip_out_ready and leaf in gossip_out_ready_changes:
@@ -2954,7 +2976,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
-            unchanged(repo, stream_abort_tools if has_stream_abort else stream_queue_tools if has_stream_queue else (on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools)), revision, [callers])
+            unchanged(repo, on_stream_write_tools if has_on_stream_write else stream_abort_tools if has_stream_abort else stream_queue_tools if has_stream_queue else (on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools)), revision, [callers])
             tools_at_checkpoint.remove(callers)
         if has_out_drop and leaf == "ActionShrink":
             guard = "verification/action-shrink/check.py"
@@ -3135,7 +3157,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_abort:
+            if has_on_stream_write:
+                guard_pin = on_stream_write_tools
+            elif has_stream_abort:
                 guard_pin = stream_abort_tools
             elif has_gossip_out_ready:
                 guard_pin = gossip_out_ready_tools
