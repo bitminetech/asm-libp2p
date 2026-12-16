@@ -1076,6 +1076,12 @@ REGISTRATIONS = (
          "verification/on-partial-score/vectors.sh", "verification/on-partial-score/vectors.c"), (),
     ),
     (
+        "ScoreDuplicate", "e17269bf4123f71bdf9b630bf7e79cbef3fbb4a2", "21c8e8dc05b149b458cd44a04abb4164a9dad541", None,
+        ("verification/score-duplicate/ExportImage.lean", "verification/score-duplicate/ReferenceVectors.lean",
+         "verification/score-duplicate/check.py", "verification/score-duplicate/check-linked.py",
+         "verification/score-duplicate/vectors.sh", "verification/score-duplicate/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1943,6 +1949,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_score_duplicate = (repo / "lean/Reference/ScoreDuplicate.lean").is_file()
+    score_duplicate_tools = "21c8e8dc05b149b458cd44a04abb4164a9dad541"
+    score_duplicate_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ScoreDelivery": "verification/score-delivery/check-linked.py",
+        "ScoreInvalid": "verification/score-invalid/check-linked.py",
+        "Params": "tests/verify/params_linked_image.py",
+        "PendStatus": "verification/pend-status/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+    }
     has_on_partial_score = (repo / "lean/Reference/OnPartialScore.lean").is_file()
     on_partial_score_tools = "a25501d816cc6d60f964ff7bf7eb4ffdbb2e26b6"
     on_partial_score_changes = {
@@ -2229,7 +2247,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_partial_score and leaf in on_partial_score_changes:
+        if has_score_duplicate and leaf in score_duplicate_changes:
+            relocated = score_duplicate_changes[leaf]
+            unchanged(repo, score_duplicate_tools, revision, [relocated])
+        elif has_on_partial_score and leaf in on_partial_score_changes:
             relocated = on_partial_score_changes[leaf]
             unchanged(repo, on_partial_score_tools, revision, [relocated])
         elif has_yamux_stream and leaf in yamux_stream_changes:
@@ -3261,7 +3282,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_partial_score:
+            if has_score_duplicate:
+                guard_pin = score_duplicate_tools
+            elif has_on_partial_score:
                 guard_pin = on_partial_score_tools
             elif has_yamux_stream:
                 guard_pin = yamux_stream_tools
