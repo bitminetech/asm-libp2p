@@ -1977,7 +1977,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 384
+.space 352
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2088,12 +2088,23 @@ LOCAL_FUNCTION libp2p_on_validation
     b       8f
 5:  cmp     x22, #LIBP2P_REJECT
     b.ne    6f
+    mov     x10, #1
     cbz     x21, 51f
     mov     x9, #SS_INVALID
     str     x9, [x21, #SN_STATUS]
-51: ldr     x0, [x20, #PD_PEER]
-    ldr     x1, [x20, #PD_TOPIC]
-    mov     x2, x21
+    ldr     w10, [x21, #SN_COUNT]
+    add     x10, x10, #1
+    ldp     x11, x12, [x21, #SN_PEERS]
+    ldr     x13, [x21, #(SN_PEERS + 16)]
+    stp     x11, x12, [sp, #120]
+    str     x13, [sp, #136]
+51: ldr     x9, [x20, #PD_TOPIC]
+    stp     x9, x10, [sp, #96]
+    ldr     x9, [x20, #PD_PEER]
+    lsl     x9, x9, #48
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_score_rejected
     b       8f
 6:  cbz     x21, 8f

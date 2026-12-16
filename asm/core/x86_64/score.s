@@ -355,30 +355,40 @@ END_FUNCTION libp2p_score_valid
 .p2align 4
 .space 16
 
-/* libp2p_score_rejected(peer index, topic index, seen): a rejected message: an invalid message of its sender and of the peers that sent it while it was judged. */
+/* libp2p_score_rejected(state, rejection) -> status.
+ * The fixed request holds topic, delivery count, six padding bytes and
+ * thirteen u16 slots, starting with the sender. Charge each slot in order. */
 .macro EMIT_SCORE_REJECTED
 LOCAL_FUNCTION libp2p_score_rejected
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    COUNT_INVALID
-    test    %r12, %r12
+    sub     $(56), %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     (%rsi), %rcx
+    mov     8(%rsi), %rdx
+    lea     22(%rsi), %rsi
+    mov     %rcx, 32(%rsp)
+    movq    $(1), 40(%rsp)
+1:  test    %rdx, %rdx
     jz      9f
-    movl    SN_COUNT(%r12), %r13d
-    lea     SN_PEERS(%r12), %rax
-    mov     %rax, X23(%rsp)
-1:  test    %r13, %r13
-    jz      9f
-    mov     X23(%rsp), %rax
-    movzwl  (%rax), %edi
-    add     $(2), %rax
-    mov     %rax, X23(%rsp)
-    mov     %rbp, %rsi
-    COUNT_INVALID
-    dec     %r13
+    movzwl  (%rsi), %eax
+    add     $(2), %rsi
+    sub     $(1), %rdx
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rax, 24(%rsp)
+    mov     (%rsp), %rdi
+    lea     24(%rsp), %rsi
+    call    libp2p_score_invalid
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
     jmp     1b
-9:  LEAVE   32
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(56), %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_rejected
 .endm
 

@@ -159,3 +159,4 @@ gs-send-partial GSSendPartial verification/gs-send-partial/check-linked.py vecto
 gs-send-ids GSSendIds verification/gs-send-ids/check-linked.py vectors-runner verification/gs-send-ids/vectors.sh verification/gs-send-ids/vectors.c
 seen-expire SeenExpire verification/seen-expire/check-linked.py vectors-runner verification/seen-expire/vectors.sh verification/seen-expire/vectors.c
 mc-shift McShift verification/mc-shift/check-linked.py vectors-runner verification/mc-shift/vectors.sh verification/mc-shift/vectors.c
+score-rejected ScoreRejected verification/score-rejected/check-linked.py vectors-runner verification/score-rejected/vectors.sh verification/score-rejected/vectors.c
