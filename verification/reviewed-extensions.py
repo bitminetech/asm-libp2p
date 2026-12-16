@@ -1064,6 +1064,12 @@ REGISTRATIONS = (
          "verification/stream-new/vectors.sh", "verification/stream-new/vectors.c"), (),
     ),
     (
+        "YamuxStream", "edff4250a9b56abc7976f232067bf61540c9490a", "909e227c84072e985be52b535135fe1820d77bc8", None,
+        ("verification/yamux-stream/ExportImage.lean", "verification/yamux-stream/ReferenceVectors.lean",
+         "verification/yamux-stream/check.py", "verification/yamux-stream/check-linked.py",
+         "verification/yamux-stream/vectors.sh", "verification/yamux-stream/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1931,6 +1937,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_yamux_stream = (repo / "lean/Reference/YamuxStream.lean").is_file()
+    yamux_stream_tools = "909e227c84072e985be52b535135fe1820d77bc8"
+    yamux_stream_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "MuxFind": "verification/mux-find/check-linked.py",
+        "MuxRst": "verification/mux-rst/check-linked.py",
+        "StreamNew": "verification/stream-new/check-linked.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+    }
     has_stream_new = (repo / "lean/Reference/StreamNew.lean").is_file()
     stream_new_tools = "904bc38e8386bb45fdd6da3a379662cf9a37f02c"
     stream_new_changes = {
@@ -2192,7 +2208,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_new and leaf in stream_new_changes:
+        if has_yamux_stream and leaf in yamux_stream_changes:
+            relocated = yamux_stream_changes[leaf]
+            unchanged(repo, yamux_stream_tools, revision, [relocated])
+        elif has_stream_new and leaf in stream_new_changes:
             relocated = stream_new_changes[leaf]
             unchanged(repo, stream_new_tools, revision, [relocated])
         elif has_conn_new and leaf in conn_new_changes:
@@ -3216,7 +3235,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_new:
+            if has_yamux_stream:
+                guard_pin = yamux_stream_tools
+            elif has_stream_new:
                 guard_pin = stream_new_tools
             elif has_conn_new:
                 guard_pin = conn_new_tools
