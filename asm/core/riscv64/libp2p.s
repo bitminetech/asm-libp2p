@@ -867,7 +867,10 @@ EMIT_MC_SHIFT
 
 /* Keep the checked displacements of surrounding leaves fixed. */
 .p2align 4
-.space 768
+EMIT_MPLEX_FRAME
+.purgem EMIT_MPLEX_FRAME
+.p2align 4
+.space 464
 EMIT_GS_SEND_EXT
 .purgem EMIT_GS_SEND_EXT
 EMIT_GS_SEND_PARTIAL

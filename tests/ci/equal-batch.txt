@@ -170,3 +170,4 @@ gossip-out-ready GossipOutReady verification/gossip-out-ready/check-linked.py ve
 stream-abort StreamAbort verification/stream-abort/check-linked.py vectors-runner verification/stream-abort/vectors.sh verification/stream-abort/vectors.c
 on-stream-write OnStreamWrite verification/on-stream-write/check-linked.py vectors-runner verification/on-stream-write/vectors.sh verification/on-stream-write/vectors.c
 conn-new ConnNew verification/conn-new/check-linked.py vectors-runner verification/conn-new/vectors.sh verification/conn-new/vectors.c
+stream-new StreamNew verification/stream-new/check-linked.py vectors-runner verification/stream-new/vectors.sh verification/stream-new/vectors.c

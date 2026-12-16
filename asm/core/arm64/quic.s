@@ -767,7 +767,7 @@ LOCAL_FUNCTION libp2p_q_opened
     cbz     x21, 9f
     mov     x1, x21
     mov     x2, #0
-    bl      libp2p_stream_new
+    STREAM_NEW
     cbz     x0, 7f
     sub     x9, x0, x27
     stp     x21, x9, [sp, #96]
@@ -871,7 +871,7 @@ LOCAL_FUNCTION libp2p_q_fin
 END_FUNCTION libp2p_q_fin
 .endm
 .p2align 4
-.space 96
+.space 64
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
 LOCAL_FUNCTION libp2p_q_reset

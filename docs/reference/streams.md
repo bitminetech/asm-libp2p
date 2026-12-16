@@ -221,26 +221,32 @@ libp2p_stream_handle(state, stream_offset, handle_out) -> status
 
 ## Function `libp2p_stream_new`
 
-Takes a stream slot on a connection.
+Takes the first free stream slot on a connection and returns status zero.
 
 ### Signature
 
 ```
-libp2p_stream_new(conn, id, local) -> stream
+libp2p_stream_new(state, request, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `id` | input | u64: the muxer stream ID |
-| `local` | input | u64: 1 when this side opens it |
+| `state` | state | Node state buffer containing the connection and stream tables |
+| `request` | input | Three consecutive u64 words holding the connection offset from the state base, the muxer stream ID and the local flag |
+| `out` | output | One u64 word for the stream offset from the state base, or zero |
+
+### Caller must
+
+- Supply disjoint, eight-byte aligned buffers and a valid connection slot. Set the local flag to 1 when this side opens the stream and 0 otherwise.
+- Supply a live count at most `LIBP2P_CONN_STREAMS` and a list head that is either the all-ones sentinel or the index of a nonvacant stream.
 
 ### Function does
 
-- Takes a free slot in the negotiating state, with full yamux windows both ways, and links it first on the connection.
-- Gives 0 when the connection has `LIBP2P_CONN_STREAMS` streams or no slot is free.
+- If the count is 256 or all slots are occupied, writes zero to `out` and leaves the state unchanged.
+- Otherwise increments the slot generation modulo 2³², clears its payload and initializes the negotiating stream with full yamux windows in both directions.
+- Prepends the slot to the connection list, updates the old head’s back-link when present, increments the live count and writes the new offset to `out`.
 
 ### Function never
 
@@ -248,14 +254,13 @@ libp2p_stream_new(conn, id, local) -> stream
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Its own stack frame uses 80 bytes on each ISA, including the return address on x86-64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_new`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `conn`, `id`, `local`.
+- The function uses the core ABI in section 6 of ARCHITECTURE.md. It receives the three pointers in the order `state`, `request`, `out` and returns status zero on every path.
 
 ## Function `libp2p_stream_free`
 
@@ -622,7 +627,7 @@ libp2p_stream_open(conn, target, tag, proposals, count) -> stream
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 

@@ -742,13 +742,17 @@ LOCAL_FUNCTION libp2p_q_opened
     jne     7f
     test    %r12, %r12
     jz      9f
-    mov     %rax, %rdi
-    mov     %r12, %rsi
-    xor     %edx, %edx
+    mov     40(%rsp), %rax
+    mov     %rax, 32(%rsp)
+    mov     %r12, 40(%rsp)
+    movq    $0, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
     call    libp2p_stream_new
+    mov     56(%rsp), %rax
     test    %rax, %rax
     jz      7f
-    sub     %r15, %rax
     mov     %r12, 32(%rsp)
     mov     %rax, 40(%rsp)
     mov     %r15, %rdi
@@ -854,7 +858,6 @@ LOCAL_FUNCTION libp2p_q_fin
 END_FUNCTION libp2p_q_fin
 .endm
 .p2align 4
-.space 32
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
 LOCAL_FUNCTION libp2p_q_reset
