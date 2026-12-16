@@ -892,6 +892,12 @@ REGISTRATIONS = (
          "verification/stream-queue/vectors.sh", "verification/stream-queue/vectors.c"), (),
     ),
     (
+        "StreamMsProto", "8254f5b10600c95a96f2fa26b97d6bba5ffe7cb5", "c673c4bdaf8b77f72f2387d55cc5a95b3e422244", None,
+        ("verification/stream-ms-proto/ExportImage.lean", "verification/stream-ms-proto/ReferenceVectors.lean",
+         "verification/stream-ms-proto/check.py", "verification/stream-ms-proto/check-linked.py",
+         "verification/stream-ms-proto/vectors.sh", "verification/stream-ms-proto/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1615,6 +1621,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "MsPut": "verification/ms-put/check-linked.py",
         "MsProtoPut": "verification/ms-put-proto/check-linked.py",
     }
+    has_stream_ms_proto = (repo / "lean/Reference/StreamMsProto.lean").is_file()
+    stream_ms_proto_tools = "c673c4bdaf8b77f72f2387d55cc5a95b3e422244"
+    stream_ms_proto_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamQueue": "verification/stream-queue/check-linked.py",
+        "MsProtoPut": "verification/ms-put-proto/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1657,7 +1671,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_queue and leaf in stream_queue_changes:
+        if has_stream_ms_proto and leaf in stream_ms_proto_changes:
+            relocated = stream_ms_proto_changes[leaf]
+            unchanged(repo, stream_ms_proto_tools, revision, [relocated])
+        elif has_stream_queue and leaf in stream_queue_changes:
             relocated = stream_queue_changes[leaf]
             unchanged(repo, stream_queue_tools, revision, [relocated])
         elif has_gs_alloc and leaf in gs_alloc_changes:
@@ -2574,7 +2591,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_queue:
+            if has_stream_ms_proto:
+                guard_pin = stream_ms_proto_tools
+            elif has_stream_queue:
                 guard_pin = stream_queue_tools
             elif has_gs_alloc:
                 guard_pin = gs_alloc_tools
