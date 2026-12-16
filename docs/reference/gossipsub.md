@@ -2076,6 +2076,20 @@ The [model](../models/gs-rpc.md) bounds execution including allocation by 3,000 
 - Role L0. The local symbol `libp2p_gs_rpc` uses the core ABI in ARCHITECTURE.md section 6.
 - Pass pointers to `state` and `request`, in that order. Only the status is returned in the integer result register.
 
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSRpc.lean) combines the EthLib varint and protobuf encodings with the chunk allocator.
+
+### Proofs
+
+- `equal` covers allocation and header construction, ABI preservation, memory safety, termination, concurrency, the public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSRpc.ARM64.equal`](../../lean/Proofs/GSRpcARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSRpcARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSRpc.X86_64.equal`](../../lean/Proofs/GSRpcX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSRpcX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSRpc.RISCV64.equal`](../../lean/Proofs/GSRpcRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSRpcRISCV64Equal.lean) | Linux |
+
 ## Function `libp2p_gs_send_sub`
 
 Sends an RPC with one SubOpts.
@@ -2167,6 +2181,20 @@ The [model](../models/gs-send-ext.md) bounds the execution including nested call
 
 - Role L0. Local symbol `libp2p_gs_send_ext` uses the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSSendExt.lean) constructs the Extensions control record and applies the RPC allocation and queue references.
+
+### Proofs
+
+- `equal` covers the disabled, exhausted, queued and released paths, ABI preservation, memory safety, termination, concurrency, the public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSSendExt.ARM64.equal`](../../lean/Proofs/GSSendExtARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendExtARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendExt.X86_64.equal`](../../lean/Proofs/GSSendExtX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendExtX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendExt.RISCV64.equal`](../../lean/Proofs/GSSendExtRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendExtRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_send_partial`
 
