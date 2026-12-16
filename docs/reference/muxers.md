@@ -674,41 +674,62 @@ checks, and limits. [Mplex header model](../models/mplex-header.md)
 
 ## Function `libp2p_chunk_take`
 
-Copies bytes from the first queued chunk of a stream.
+Copies a prefix of the unsent bytes of the first queued [chunk](#type-chunk).
 
 ### Signature
 
 ```
-libp2p_chunk_take(stream, dst, max) -> bytes
+libp2p_chunk_take(state, request, destination) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `dst` | output | up to `max` bytes |
-| `max` | input | u64 |
+| `state` | state | Exclusive node state through the end of its heap |
+| `request` | state | Four little-endian u64 words containing the head offset, byte limit, [stream](streams.md#type-stream) offset and destination shift |
+| `destination` | output | Aligned transport buffer with the writable range starting at the shift |
+
+### Returns
+
+- Returns status 0. Replaces the byte limit with the number of bytes copied. Preserves the other request fields.
+
+### Caller must
+
+- Supply separate 8-byte aligned buffers and a private stack. Exclude the transport output from the state borrow. The shift is in 0 through 7 and the writable range must fit the smaller of the limit and the unsent length.
+- Establish the [entry requirements](../../lean/Requirements/ChunkTake.lean). The live queue head starts 16 bytes past its allocator header. Its sent count fits its payload and the queued count covers the unsent bytes. The stream slot precedes the heap.
 
 ### Function does
 
-- Copies the unsent bytes of the first chunk, at most `max`, and counts them sent.
-- Frees the chunk when all its bytes are sent.
+- Copies the smaller of the unsent length and the limit, advances the sent count and subtracts the copied count from queued bytes.
+- When no bytes remain, installs the next head, clears the tail if the queue becomes empty and [frees](../models/heap-free.md) the old head. This includes a head that is already exhausted at entry.
 
 ### Function never
 
-- Makes an OS call.
+- Crosses into a second chunk, reads old output bytes, retains a borrowed pointer or makes an OS call.
+
+### Effects
+
+- Commits the output and updated queue before return. Releases only a completed head and leaves no pending work.
 
 ### Limits
 
-- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
+- At most 980 modeled instructions plus eight per copied byte including the allocator. Total stack use is 24 bytes on x86-64 including both return addresses, 32 on ARM64 and 16 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_chunk_take`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the bytes copied, not a status.
-- Argument order: `stream`, `dst`, `max`.
+- Convention: the section 6 core ABI with arguments `state`, `request`, `destination` in order.
+
+### Reference
+
+- [Chunk delivery](../../lean/Reference/ChunkTake.lean) and [model assumptions](../models/chunk-take.md).
+
+### Proofs
+
+- `equal` covers the byte sequence, count, queue and heap effects, ABI, memory, timing, traces and resource bounds for [x86-64](../../lean/Requirements/ChunkTakeX86_64Equal.lean), [ARM64](../../lean/Requirements/ChunkTakeARM64Equal.lean) and [RISC-V](../../lean/Requirements/ChunkTakeRISCV64Equal.lean).
+- The registered theorems are [X86_64.equal](../../lean/Proofs/ChunkTakeX86_64Equal.lean), [ARM64.equal](../../lean/Proofs/ChunkTakeARM64Equal.lean) and [RISCV64.equal](../../lean/Proofs/ChunkTakeRISCV64Equal.lean) in `Libp2p.ChunkTake`.
 
 ## Function `libp2p_yamux_emit`
 
@@ -1074,6 +1095,7 @@ Bytes the shell writes to the socket of a connection.
 
 ## Test vectors
 
+- Chunk delivery [reference vectors](../../verification/chunk-take/ReferenceVectors.lean) and [direct vectors](../../verification/chunk-take/vectors.c) cover all eight shifts, boundary lengths, partial sends, queue removal and buddy merges.
 - Scenarios of [tests/runner/runner.c](../../tests/runner/runner.c): yamux, mplex, fallback, mplex_first, streams_yamux, streams_mplex.
 - The shell loop test ([tests/shell/loop.c](../../tests/shell/loop.c)): 256 KiB both ways, past the first yamux window.
 - transport-interop of libp2p/test-plans ([tests/interop/](../../tests/interop/)): yamux with 16 implementations, mplex with 12.
