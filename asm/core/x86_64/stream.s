@@ -390,7 +390,6 @@ END_FUNCTION libp2p_stream_queue
     mov     %r15, %rdi
     lea     \slot(%rsp), %rsi
     call    libp2p_stream_ms_out
-    xor     $(1), %eax
 .endm
 
 /*
@@ -535,11 +534,12 @@ LOCAL_FUNCTION libp2p_stream_open
     mov     $MS_HEADER_LEN, %edx
     STREAM_MS_OUT 32
     test    %rax, %rax
-    jz      7f
-    mov     X24(%rsp), %rdi
+    jnz     7f
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_propose
     test    %rax, %rax
-    jz      7f
+    jnz     7f
     mov     X24(%rsp), %rax
     jmp     9f
 7:  mov     X24(%rsp), %rdi                 /* no heap: the stream goes */
@@ -555,36 +555,44 @@ LOCAL_FUNCTION libp2p_stream_open
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_open
 
-/* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
+/* libp2p_stream_propose(state, request) queues the current outbound proposal. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     S_PROPOSALS(%rbx), %rax
-    test    %rax, %rax
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    mov     %rdi, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    add     %rdi, %rax
+    mov     S_PROPOSALS(%rax), %rcx
+    test    %rcx, %rcx
     jnz     1f
-    lea     ST_CONFIG(%r15), %rdi
-    lea     S_PROP_INDEX(%rbx), %rsi
-    lea     40(%rsp), %rdx
+    lea     S_PROP_INDEX(%rax), %rsi
+    lea     ST_CONFIG(%rdi), %rdi
+    lea     56(%rsp), %rdx
     call    libp2p_gs_proposal
+    mov     32(%rsp), %rdi
+    movq    $(15), 48(%rsp)
     lea     40(%rsp), %rsi
-    mov     %rbx, %rdi
-    mov     $15, %edx
-    STREAM_MS_OUT 56
+    lea     56(%rsp), %rdx
+    call    libp2p_stream_ms_out
     jmp     9f
-1:  imul    $LIBP2P_PROTO_SIZE, S_PROP_INDEX(%rbx), %rcx
-    add     %rcx, %rax
-    sub     %r15, %rbx
+1:  mov     S_PROP_INDEX(%rax), %rdx
+    imul    $LIBP2P_PROTO_SIZE, %rdx, %rdx
+    add     %rdx, %rcx
+    mov     %rcx, 48(%rsp)
     lea     40(%rsp), %rsi
-    mov     %rbx, (%rsi)
-    mov     %rax, 8(%rsi)
-    mov     %r15, %rdi
     call    libp2p_stream_ms_proto
-    xor     $1, %eax
-9:  LEAVE   32
+9:
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_propose
 
 .p2align 4
-.space 48
+.space 80
 
 /* libp2p_stream_is_proposal(expected, message, result) -> status.
  * Compare the current ID with the complete message, excluding its framing. */
@@ -951,7 +959,11 @@ LOCAL_FUNCTION libp2p_stream_ms
     cmp     S_PROP_COUNT(%rbx), %rax
     jae     80f
     mov     %rax, S_PROP_INDEX(%rbx)
-    mov     %rbx, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_stream_propose
     jmp     70f
 40: lea     S_MS_STATE(%rbx), %rdi          /* a remote stream: a proposal */

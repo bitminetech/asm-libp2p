@@ -681,34 +681,59 @@ Queues the current proposal of an outbound stream.
 ### Signature
 
 ```
-libp2p_stream_propose(stream) -> 1 or 0
+libp2p_stream_propose(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
+| `state` | state | Exclusive node state with the stream, configuration, proposal entries and heap |
+| `request` | input | One aligned little-endian u64 containing the state-relative [stream](#type-stream) offset |
+
+### Returns
+
+- Returns 0 when the complete proposal is queued. Returns 1 (`BUFFER_TOO_SMALL`) when no suitable chunk is available.
+
+### Caller must
+
+- Provide separate aligned buffers with independent accessible extents, private stack space and a live outbound stream with a valid proposal index.
+- Establish the [entry requirements](../../lean/Requirements/StreamPropose.lean) and [model assumptions](../models/stream-propose.md), including valid configuration flags, the selected application ID when present, heap separation and sufficient headroom in the queue byte counter.
 
 ### Function does
 
-- Queues the proposal at the proposal index, or the one of `libp2p_gs_proposal` for gossipsub.
-- Gives 1 when it is queued, else 0.
+- For a zero proposal list offset, selects the configured [Gossipsub proposal](#function-libp2p_gs_proposal) for this index and queues its 15 bytes using [message framing](#function-libp2p_stream_ms_out).
+- Otherwise locates the indexed 136-byte protocol entry and [frames the ID with a newline](#function-libp2p_stream_ms_proto).
+- Preserves the entire node state if allocation fails.
 
 ### Function never
 
-- Makes an OS call.
+- Advances the index, changes the request, retains a borrowed buffer, publishes a partial proposal or invokes an OS service.
+
+### Effects
+
+- The stream owns the new queue chunk on success. No external work survives return.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The modeled instruction count including callees is at most 4600 on ARM64 and x86-64 and 4700 on RISC-V.
+- Including callees and the incoming x86-64 return address, the stack bounds are 376 bytes on x86-64, 304 on ARM64 and 288 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_propose`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `stream`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`.
+
+### Reference
+
+- [Proposal selection and queueing](../../lean/Reference/StreamPropose.lean) and [model assumptions](../models/stream-propose.md).
+
+### Proofs
+
+- `equal` covers selection, framing, queue changes and failure, ABI, memory, timing, traces and resource bounds for [x86-64](../../lean/Requirements/StreamProposeX86_64Equal.lean), [ARM64](../../lean/Requirements/StreamProposeARM64Equal.lean) and [RISC-V](../../lean/Requirements/StreamProposeRISCV64Equal.lean).
+- The registered theorems are [X86_64.equal](../../lean/Proofs/StreamProposeX86_64Equal.lean), [ARM64.equal](../../lean/Proofs/StreamProposeARM64Equal.lean) and [RISCV64.equal](../../lean/Proofs/StreamProposeRISCV64Equal.lean) in `Libp2p.StreamPropose`.
 
 ## Function `libp2p_stream_is_proposal`
 

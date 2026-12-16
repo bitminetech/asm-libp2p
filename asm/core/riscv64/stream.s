@@ -401,39 +401,53 @@ END_FUNCTION libp2p_stream_queue
     mv      a0, s9
     addi    a1, sp, \slot
     call    libp2p_stream_ms_out
-    xori    a0, a0, 1
 .endm
 
-/* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
+/* libp2p_stream_propose(state, request) queues the current outbound proposal. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   32
-    mv      s1, a0
-    ld      t0, S_PROPOSALS(s1)
-    bnez    t0, 1f
-    addi    a0, s9, ST_CONFIG
-    addi    a1, s1, S_PROP_INDEX
-    addi    a2, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      a0, 16(sp)
+    sd      t0, 24(sp)
+    add     t1, a0, t0
+    ld      t2, S_PROPOSALS(t1)
+    bnez    t2, 1f
+    addi    a1, t1, S_PROP_INDEX
+    addi    a0, a0, ST_CONFIG
+    addi    a2, sp, 40
     call    libp2p_gs_proposal
-    addi    a1, sp, FL
-    mv      a0, s1
-    li      a2, 15
-    STREAM_MS_OUT 128
+    ld      a0, 16(sp)
+    li      t0, 15
+    sd      t0, 32(sp)
+    addi    a1, sp, 24
+    addi    a2, sp, 40
+    call    libp2p_stream_ms_out
     j       9f
-1:  ld      t1, S_PROP_INDEX(s1)
-    li      t2, LIBP2P_PROTO_SIZE
-    mul     t1, t1, t2
-    add     t0, t0, t1
-    sub     t1, s1, s9
-    sd      t1, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
+1:  ld      t3, S_PROP_INDEX(t1)
+    li      t4, LIBP2P_PROTO_SIZE
+    mul     t3, t3, t4
+    add     t2, t2, t3
+    sd      t2, 32(sp)
+    addi    a1, sp, 24
     call    libp2p_stream_ms_proto
-    xori    a0, a0, 1
-9:  LEAVE   32
+9:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_stream_propose
 
-.space 112
+.space 144
 
 /* libp2p_stream_ms_out(state, request, source) queues the framed message.
  * The private request contains a stream offset and a byte count. */
@@ -558,10 +572,11 @@ LOCAL_FUNCTION libp2p_stream_open
     lla     a1, 430b
     li      a2, MS_HEADER_LEN
     STREAM_MS_OUT 112
-    beqz    a0, 7f
-    mv      a0, s6
+    bnez    a0, 7f
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_stream_propose
-    beqz    a0, 7f
+    bnez    a0, 7f
     mv      a0, s6
     j       9f
 7:  mv      a0, s6                          # no heap: the stream goes
@@ -972,7 +987,10 @@ LOCAL_FUNCTION libp2p_stream_ms
     ld      t1, S_PROP_COUNT(s1)
     bgeu    t0, t1, 31f
     sd      t0, S_PROP_INDEX(s1)
-    mv      a0, s1
+    sub     t0, s1, s9
+    sd      t0, 112(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_stream_propose
     j       70f
 31: sd      zero, S_MS_LEN(s1)
