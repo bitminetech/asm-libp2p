@@ -1930,7 +1930,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     conn_new_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
-        "Action": "verification/action/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
         "AllocSlot": "verification/alloc-slot/check-linked.py",
         "HeapAlloc": "verification/heap-alloc/check-linked.py",
         "ConnFree": "verification/conn-free/check-linked.py",
@@ -3099,6 +3099,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
+            if has_conn_new:
+                pin = "2aa80e87ef5618ef938dbc54379f16ef9de05886"
             unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
