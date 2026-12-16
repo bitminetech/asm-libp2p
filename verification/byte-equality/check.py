@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("OnPartialScore", "83e305211d7cac23de3cbcc91268612178580112", "5057977c80eec6178b34262142c142fc6c03c223"),
         ("YamuxStream", "cc456d7c6616fc7b12a7408e5e2720b39432ae56", "f6e6d43e72b702a8bbe79128cf92f28a26ec2563"),
         ("StreamNew", "0d36604e45598e53f4cb0c6cb5fd85b923e2864d", "150a621bf474d19fa39b1b80007705dd2c1e50b8"),
         ("ConnNew", "58583f13d5493b2347d0346ad5d6b54a5aa2876e", "7d0d65c3d46db5ff2ef0bee1ce43640de9e79a4b"),
@@ -367,7 +368,13 @@ def validate(args):
             reviewed_pin = SHARED["P7_PARTIAL_RELOCATION"]
         if leaf in ("BehaviourPenalty", "Decay"):
             reviewed_pin = SHARED["CONTROL_PROOFS"]
-        SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
+        if leaf == "TopicFind":
+            proofs = [path for path in paths if path.startswith("lean/Proofs/")]
+            SHARED["check_prior_providers"](args.candidate, reviewed_pin, args.commit, proofs)
+            SHARED["unchanged"](args.candidate, reviewed_pin, args.commit,
+                                [path for path in paths if path not in proofs])
+        else:
+            SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
