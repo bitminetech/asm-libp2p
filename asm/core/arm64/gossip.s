@@ -740,26 +740,53 @@ LOCAL_FUNCTION libp2p_seen_args_keep
     ret
 END_FUNCTION libp2p_seen_args_keep
 
-/* libp2p_seen_expire(): seen entries older than seen_ttl leave. */
+/* libp2p_seen_expire(index, request, entries, used) -> status.
+ * Refresh the oldest row number for each eviction. The request contains
+ * slots, target, stride, head, capacity, now and TTL, in that order. */
 LOCAL_FUNCTION libp2p_seen_expire
-    ENTER   32
-    ldr     x19, [x28, #SC_NOW]
-    CFG     x20, LIBP2P_CFG_SEEN_TTL_MS
-1:  mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_seen_tail
-    cbnz    x0, 9f
-    ldr     x0, [sp, #96]
-    cbz     x0, 9f
-    add     x0, x27, x0
-    ldr     x9, [x0, #SN_TIME]
-    add     x9, x9, x20
-    cmp     x9, x19
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    str     x3, [sp, #40]
+1:  ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x2, [sp, #32]
+    ldr     x3, [sp, #40]
+    ldr     x4, [x3]
+    cbz     x4, 9f
+    ldr     x5, [x1, #24]
+    ldr     x6, [x1, #32]
+    sub     x5, x5, x4
+    asr     x7, x5, #63
+    and     x7, x7, x6
+    add     x5, x5, x7
+    mov     x6, #SN_SIZE
+    madd    x6, x5, x6, x2
+    ldr     x6, [x6, #SN_TIME]
+    ldr     x7, [x1, #48]
+    add     x6, x6, x7
+    ldr     x7, [x1, #40]
+    cmp     x6, x7
     b.hi    9f
-    DROP_SEEN_TAIL
+    str     x5, [x1, #8]
+    bl      libp2p_seen_drop_tail
     b       1b
-9:  LEAVE   32
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_seen_expire
+
+/* Retain the existing verified cache call displacements. */
+.p2align 4
+.space 64
 
 /* ---------------------------------------------------------------- Message cache */
 

@@ -736,28 +736,53 @@ LOCAL_FUNCTION libp2p_seen_args_keep
     ret
 END_FUNCTION libp2p_seen_args_keep
 
-/* libp2p_seen_expire(): seen entries older than seen_ttl leave. rbx now, rbp seen_ttl. */
+/* libp2p_seen_expire(index, request, entries, used) -> status.
+ * Refresh the oldest row number for each eviction. The request contains
+ * slots, target, stride, head, capacity, now and TTL, in that order. */
 LOCAL_FUNCTION libp2p_seen_expire
-    ENTER   32
-    mov     SC_NOW(%r14), %rbx
-    CFG     %rbp, LIBP2P_CFG_SEEN_TTL_MS
-1:  mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_seen_tail
-    test    %rax, %rax
-    jnz     9f
-    mov     32(%rsp), %rax
+    sub     $(40), %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rcx, 24(%rsp)
+1:  mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsp), %rcx
+    mov     (%rcx), %rax
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     SN_TIME(%rax), %rcx
-    add     %rbp, %rcx
-    cmp     %rbx, %rcx
+    mov     24(%rsi), %r8
+    mov     32(%rsi), %r9
+    sub     %rax, %r8
+    mov     %r8, %rax
+    sar     $(63), %rax
+    and     %r9, %rax
+    add     %rax, %r8
+    imul    $SN_SIZE, %r8, %rax
+    add     %rdx, %rax
+    mov     SN_TIME(%rax), %rax
+    mov     48(%rsi), %r9
+    add     %r9, %rax
+    mov     40(%rsi), %r9
+    cmp     %r9, %rax
     ja      9f
-    DROP_SEEN_TAIL
+    mov     %r8, 8(%rsi)
+    call    libp2p_seen_drop_tail
     jmp     1b
-9:  LEAVE   32
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(40), %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_seen_expire
+
+/* Retain the existing verified cache call displacements. */
+.p2align 4
+.space 64
 
 /* ---------------------------------------------------------------- Message cache */
 

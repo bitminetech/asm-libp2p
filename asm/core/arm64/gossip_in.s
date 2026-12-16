@@ -2541,4 +2541,4 @@ LOCAL_FUNCTION libp2p_on_partial_score
 END_FUNCTION libp2p_on_partial_score
 .endm
 .p2align 4
-.space 96
+.space 16

@@ -2581,7 +2581,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
 END_FUNCTION libp2p_on_partial_peers
 .endm
 .p2align 4
-.space 848
+.space 832
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
@@ -2699,4 +2699,3 @@ LOCAL_FUNCTION libp2p_on_partial_score
 END_FUNCTION libp2p_on_partial_score
 .endm
 .p2align 4
-.space 80
