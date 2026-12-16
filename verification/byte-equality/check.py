@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("AddFromList", "feae57cd9f1f056e8d814bd6588d619180f724a4", "a4c5e0b3fdb65f272ec99430c6ecb69bc21921cd"),
         ("MeshAdd", "8ee1d876fe1b39a145f10b207c5039c35a020824", "431be61a8cc06bc445780795d044c8beb6a51066"),
         ("ScoreValid", "1439dc20e03793a2f5ac945aa3afcf530beba894", "7ee59468c76eeb1da7273f6dc2adff6ff1ba6bc5"),
         ("ScoreDelivery", "e1f36ed16df410f2582999fcf35b1060318fffa3", "8646d7378a973e6ceb945b25b5b36e7a9b53ab78"),
