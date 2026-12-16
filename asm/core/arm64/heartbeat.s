@@ -297,7 +297,6 @@ LOCAL_FUNCTION libp2p_add_from_list
 END_FUNCTION libp2p_add_from_list
 .endm
 .p2align 4
-.space 64
 
 /*
  * libp2p_mesh_maintain(topic index): mesh peers that are not ready or score
@@ -344,7 +343,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     x0, x23
     mov     x1, x19
     CFG     x2, LIBP2P_CFG_PRUNE_BACKOFF_MS
-    bl      libp2p_prune_to
+    PRUNE_TO
 11: mov     x0, x23
     mov     x1, x19
     bl      libp2p_mesh_remove
@@ -403,7 +402,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     ldr     w0, [x21, x23, lsl #2]
     mov     x1, x19
     CFG     x2, LIBP2P_CFG_PRUNE_BACKOFF_MS
-    bl      libp2p_prune_to
+    PRUNE_TO
     ldr     w0, [x21, x23, lsl #2]
     mov     x1, x19
     bl      libp2p_mesh_remove
@@ -489,6 +488,8 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     ADD_LIST
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
+.p2align 4
+.space 16
 .purgem ADD_LIST
 
 /*

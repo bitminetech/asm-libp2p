@@ -3394,41 +3394,54 @@ libp2p_backoff_secs(ms, seconds) -> status
 
 ## Function `libp2p_prune_to`
 
-Sends PRUNE to a peer and starts a backoff.
+Extends a peer's topic backoff and attempts to queue a PRUNE message.
 
 ### Signature
 
 ```
-libp2p_prune_to(peer, topic, backoff)
+libp2p_prune_to(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
-| `backoff` | input | u64: ms |
+| `state` | in/out | Mutable state buffer containing peer, topic, membership, heap and queue data |
+| `request` | input | Four consecutive little-endian u64 words holding peer and topic indices, current time and backoff duration in milliseconds |
 
 ### Function does
 
-- Sets the backoff of the peer in the topic to now + `backoff`, unless it ends later already.
-- Sends PRUNE with the backoff in whole seconds.
+- Stores the later of the existing deadline and the sum of current time and duration.
+- Rounds the duration up to whole seconds for the PRUNE message. The deadline stands even if allocation or queueing fails.
+- Returns status zero after the attempt. The sender handles queue rejection and frees an unused allocation.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or changes the request.
 
 ### Limits
 
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+The indices refer to valid slots and the sum of current time and duration fits in a u64.
+Allow 176 bytes below the incoming stack pointer including nested calls, plus the incoming return address on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_prune_to`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `backoff`.
+- Role L0. Local symbol `libp2p_prune_to` uses the core ABI in ARCHITECTURE.md section 6.
+- Pass the state and request pointers in that order. The integer result register holds the status.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/PruneTo.lean) composes the deadline update, seconds conversion and PRUNE sender. The [model notes](../models/prune-to.md) detail the memory and processor assumptions.
+
+### Proofs
+
+The proofs cover the deadline update, both nested calls, ABI preservation, memory safety, termination, concurrency, public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PruneTo.ARM64.equal`](../../lean/Proofs/PruneToARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PruneToARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.PruneTo.X86_64.equal`](../../lean/Proofs/PruneToX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PruneToX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.PruneTo.RISCV64.equal`](../../lean/Proofs/PruneToRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PruneToRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_ctl_graft`
 

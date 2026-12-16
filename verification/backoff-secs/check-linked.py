@@ -12,16 +12,16 @@ HANDLE = runpy.run_path(str(ROOT / "tests/verify/handle_linked_image.py"))
 RELOCATION = runpy.run_path(str(ROOT / "verification/mplex-header/check-linked.py"))
 SYMBOL = "libp2p_backoff_secs"
 
-# Caller, call offset, local input slot, frame allocation, and result consumer.
+# Call offset, disjoint input and output slots, frame bytes, prologue and result use.
 SITES = {
-    "x86_64": ("libp2p_prune_to", 0x74, 64, 120, "4883ec78", "4c8b6c2448"),
-    "arm64": ("libp2p_prune_to", 0x78, 128, 176, "a9b57bfd", "f94047f6"),
-    "riscv64": ("libp2p_prune_to", 0x54, 144, 192, "7131", "6a6a"),
+    "x86_64": (122, 16, 88, 104, "4883ec68 48893c24", "488b3c24 488d742418"),
+    "arm64": (116, 24, 96, 112, "a9b97bfd 910003fd f9000be0", "f9400be0 910083e1"),
+    "riscv64": (144, 24, 96, 112, "f9010113 00113023 00a13423", "00813503 02010593"),
 }
 POINTER_SETUP = {
-    "x86_64": "4c89642440 488d7c2440 488d742448",
-    "arm64": "f90043f5 910203e0 910223e1",
-    "riscv64": "e94e 0908 092c",
+    "x86_64": "4c895c2410 488d7c2410 488d742458",
+    "arm64": "f9000fe8 910063e0 910183e1",
+    "riscv64": "00513c23 01810513 06010593",
 }
 X86 = (
     (0, "mov r8, qword ptr [rdi]"),
@@ -44,15 +44,15 @@ X86 = (
 def check_callers(runner, target, isa, entry, listing, nm):
     locations = {row[0]: i for i, row in enumerate(listing)}
     calls = []
-    for owner, offset, slot, extent, frame, use in (SITES[isa],):
+    owner = "libp2p_prune_to"
+    for offset, slot, output, extent, frame, use in (SITES[isa],):
         prefix = POINTER_SETUP[isa].split()
-        suffix = [use]
-        if slot % 8 or slot + 16 > extent:
+        suffix = use.split()
+        if slot % 8 or output % 8 or slot + 8 > output or output + 8 > extent:
             raise ValueError(f"{target}: {owner} has no aligned disjoint argument words")
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
-        saved = HANDLE["SAVED"][isa].split()
-        prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
+        prologue = frame.split()
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
             raise ValueError(f"{target}: {owner} caller frame differs")
         call_address = start + offset
@@ -62,7 +62,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if ([row[1] for row in listing[at_call - len(prefix):at_call]] != prefix or
             [row[1] for row in listing[at_call + 1:at_call + 1 + len(suffix)]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result conversion differs")
-        calls.append({"caller": owner, "address": call_address, "input_slot": slot})
+        calls.append({"caller": owner, "address": call_address, "input_slot": slot, "output_slot": output})
     # Read each candidate branch as an instruction. A decoder mismatch cannot
     # change which direct incoming edges the receipt admits.
     incoming = set()

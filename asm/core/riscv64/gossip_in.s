@@ -923,42 +923,73 @@ LOCAL_FUNCTION libp2p_backoff_secs
     ret
 END_FUNCTION libp2p_backoff_secs
 
-/*
- * libp2p_prune_to(peer index, topic index, backoff ms): PRUNE to the peer with
- * the backoff, and no GRAFT of it before then.
- */
-LOCAL_FUNCTION libp2p_prune_to
-    ENTER   80
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    PEER_TOPIC_AT 144
+/* libp2p_prune_to(state, request) -> status.
+ * Read the peer and topic indices, current time and backoff in milliseconds.
+ * Keep both converted seconds and the PRUNE record on our private stack. */
+.macro PRUNE_TO
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
     ld      t0, SC_NOW(s10)
-    add     t0, t0, s3
-    ld      t1, PT_BACKOFF(a0)
-    bgeu    t0, t1, 1f
-    mv      t0, t1
-1:  sd      t0, PT_BACKOFF(a0)
-    /* Reuse the dead PEER_TOPIC_AT input pair after its result is used. */
-    sd      s3, 144(sp)
-    addi    a0, sp, 144
-    addi    a1, sp, 152
-    call    libp2p_backoff_secs
-    ld      s4, 152(sp)
-    mv      a0, s1
-    PEER_AT FL
-    mv      s5, a0
-    mv      a0, s2
-    TOPIC_AT FL
-    sub     a2, s5, s9
-    sub     a3, a0, s9
-    sd      a2, 152(sp)
-    sd      a3, 160(sp)
-    sd      s4, 176(sp)
+    sd      t0, (FL + 16)(sp)
+    sd      a2, (FL + 24)(sp)
     mv      a0, s9
     addi    a1, sp, FL
+    call    libp2p_prune_to
+.endm
+LOCAL_FUNCTION libp2p_prune_to
+    .option push
+    .option norvc
+    addi    sp, sp, -112
+    UNWIND_ALLOC 112
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    ld      a2, 0(a1)
+    ld      a3, 8(a1)
+    ld      a4, 16(a1)
+    ld      a5, ST_TOPIC_COUNT(a0)
+    mul     a5, a2, a5
+    add     a5, a5, a3
+    li      a6, 64
+    mul     a5, a5, a6
+    ld      a6, ST_PT_OFF(a0)
+    add     a5, a5, a6
+    add     a5, a0, a5
+    li      a6, P_SIZE
+    mul     a2, a2, a6
+    ld      a6, ST_PEER_OFF(a0)
+    add     a6, a2, a6
+    li      a7, T_SIZE
+    mul     a3, a3, a7
+    ld      a7, ST_TOPIC_OFF(a0)
+    add     a7, a3, a7
+    ld      t0, 24(a1)
+    ld      a2, PT_BACKOFF(a5)
+    add     a4, a4, t0
+    sltu    a3, a4, a2
+    sub     a3, zero, a3
+    xor     a2, a2, a4
+    and     a2, a2, a3
+    xor     a2, a2, a4
+    sd      a2, PT_BACKOFF(a5)
+    sd      a6, 72(sp)
+    sd      a7, 80(sp)
+    sd      t0, 24(sp)
+    addi    a0, sp, 24
+    addi    a1, sp, 96
+    call    libp2p_backoff_secs
+    ld      a0, 8(sp)
+    addi    a1, sp, 32
     call    libp2p_gs_send_prune
-    LEAVE   80
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 112
+    UNWIND_FREE 112
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_prune_to
 
 /* Prepare the mesh request in 64 bytes of private frame storage. */
@@ -1043,7 +1074,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
 8:  mv      a0, s1
     mv      a1, s3
     CFG     a2, LIBP2P_CFG_PRUNE_BACKOFF_MS
-    call    libp2p_prune_to
+    PRUNE_TO
 9:  LEAVE   368
 END_FUNCTION libp2p_ctl_graft
 
@@ -1774,7 +1805,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     mv      a0, s3
     mv      a1, s2
     CFG     a2, LIBP2P_CFG_UNSUB_BACKOFF_MS
-    call    libp2p_prune_to
+    PRUNE_TO
     mv      a0, s3
     mv      a1, s2
     call    libp2p_mesh_remove

@@ -24,14 +24,32 @@ LENGTHS = {"arm64": 90, "x86_64": 94, "riscv64": 90}
 # prune_to supplies peer and topic offsets and the converted backoff in seconds.
 PATHS = {
     "arm64": {
-        "libp2p_prune_to": [(236, "cb1b02e2 cb1b0003 a9088fe2 f90053f6 aa1b03e0 910183e1", "a94573fb")],
+        "libp2p_prune_to": [
+            [
+                128,
+                "f90008a2 f90027e6 f9002be7 f9000fe8 910063e0 910183e1 97ffffd3 f9400be0 910083e1",
+                "a8c77bfd"
+            ]
+        ]
     },
     "x86_64": {
-        "libp2p_prune_to": [(281, "488b3c24 4c29ff 4c29f8 48897c2448 4889442450 4c896c2460 4c89ff 488d742420", "4883c478")],
+        "libp2p_prune_to": [
+            [
+                136,
+                "49895010 4c894c2440 4c89542448 4c895c2410 488d7c2410 488d742458 e841ffffff 488b3c24 488d742418",
+                "4883c468"
+            ]
+        ]
     },
     "riscv64": {
-        "libp2p_prune_to": [(154, "419a8633 419506b3 ed32 f136 f952 8566 188c", "6082")],
-    },
+        "libp2p_prune_to": [
+            [
+                156,
+                "00c7b823 05013423 05113823 00513c23 01810513 06010593 f31ff0ef 00813503 02010593",
+                "00013083"
+            ]
+        ]
+    }
 }
 
 CALLEES = {
