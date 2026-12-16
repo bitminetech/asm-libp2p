@@ -973,6 +973,13 @@ REGISTRATIONS = (
          "verification/gs-send-partial/vectors.sh", "verification/gs-send-partial/vectors.c"), (),
     ),
     (
+        "GSSendIds", "88ef26d7b24c632d28573dff1dd5f9bea37e2e4f", "7371695165b9eb71548460cc5cbc3e333c2b2537", None,
+        ("verification/gs-send-ids/ExportImage.lean", "verification/gs-send-ids/ReferenceVectors.lean",
+         "verification/gs-send-ids/check.py", "verification/gs-send-ids/check-linked.py",
+         "verification/gs-send-ids/vectors.sh", "verification/gs-send-ids/vectors.c",
+         "verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1840,6 +1847,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_gs_send_ids = (repo / "lean/Reference/GSSendIds.lean").is_file()
+    gs_send_ids_tools = "7371695165b9eb71548460cc5cbc3e333c2b2537"
+    gs_send_ids_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSRpc": "verification/gs-rpc/check-linked.py",
+        "GSPush": "verification/gs-push/check-linked.py",
+        "PBBytes": "verification/pb-bytes/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
     has_gs_send_partial = (repo / "lean/Reference/GSSendPartial.lean").is_file()
     gs_send_partial_tools = "e7b3c5ffda211a236159121965e143c8fef1250e"
     gs_send_partial_changes = {
@@ -1896,7 +1916,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_send_partial and leaf in gs_send_partial_changes:
+        if has_gs_send_ids and leaf in gs_send_ids_changes:
+            relocated = gs_send_ids_changes[leaf]
+            unchanged(repo, gs_send_ids_tools, revision, [relocated])
+        elif has_gs_send_partial and leaf in gs_send_partial_changes:
             relocated = gs_send_partial_changes[leaf]
             unchanged(repo, gs_send_partial_tools, revision, [relocated])
         elif has_dontwant and leaf in dontwant_changes:
@@ -2603,7 +2626,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
-        if has_gs_send_prune and leaf in ("GSRpc", "GSSendGraft"):
+        if has_gs_send_ids and leaf in ("GSRpc", "GSSendGraft", "GSSendPrune"):
+            for placement in ("verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"):
+                unchanged(repo, gs_send_ids_tools, revision, [placement])
+                tools_at_checkpoint.remove(placement)
+        elif has_gs_send_prune and leaf in ("GSRpc", "GSSendGraft"):
             for placement in ("verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"):
                 unchanged(repo, gs_send_prune_tools, revision, [placement])
                 tools_at_checkpoint.remove(placement)
@@ -2860,7 +2887,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_send_partial:
+            if has_gs_send_ids:
+                guard_pin = gs_send_ids_tools
+            elif has_gs_send_partial:
                 guard_pin = gs_send_partial_tools
             elif has_dontwant:
                 guard_pin = dontwant_tools
