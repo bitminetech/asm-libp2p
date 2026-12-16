@@ -2092,42 +2092,74 @@ The [model](../models/gs-rpc.md) bounds execution including allocation by 3,000 
 
 ## Function `libp2p_gs_send_sub`
 
-Sends an RPC with one SubOpts.
+Queues one subscription change for a Gossipsub peer.
 
 ### Signature
 
 ```
-libp2p_gs_send_sub(peer, topic, subscribe)
+libp2p_gs_send_sub(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot |
-| `subscribe` | input | u64: 1 or 0 |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Ten aligned u64 words, 80 bytes in total |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | scratch | Allocated chunk offset or zero on exhaustion |
+| 1 | output | One on queue acceptance, zero on allocation failure or rejection |
+| 2–4 | scratch | SubOpts length, field number and RPC body size |
+| 5 | input | Offset of the [peer](connections.md#type-peer) from state |
+| 6 | input | Offset of the [topic](#type-topic) slot from state |
+| 7 | input | Subscribe (1) or unsubscribe (0) |
+| 8 | input | Word 7 AND bit 2 of the topic flags, as 0 or 1 |
+| 9 | input | Word 7 AND bit 3 of the topic flags, as 0 or 1 |
+
+### Returns
+
+Returns status 0 on every path. The caller can read the queue receipt in word 1.
+
+### Caller must
+
+- Establish the [input, allocator, topic, peer and queue conditions](../../lean/Requirements/GSSendSub.lean). Supply a topic name of at most 256 bytes and keep its slot outside the allocator.
+- Hold exclusive access to the state and request. Separate them from one another, stack, return storage and code. Discard scratch values on return.
 
 ### Function does
 
-- Writes subscribe (field 1) and topicid (field 2).
-- For a subscription, writes requestsPartial (field 3) and supportsSendingPartial (field 4) as true when our partial flags of the topic have them.
-- Queues the RPC with `libp2p_gs_push`.
+- Reserves an [RPC](#function-libp2p_gs_rpc) with one SubOpts record in field 1. Allocation failure skips the copy and leaves the receipt at zero.
+- Writes subscribe in field 1 and the topic ID in field 2. For subscriptions only, includes requestsPartial in field 3 and supportsSendingPartial in field 4 when the respective topic flags are set. Each included optional field is true.
+- Transfers the completed chunk to [the outbound queue](#function-libp2p_gs_push), which releases it on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Retains ownership of a chunk on return.
+- Sends bytes directly to the network, calls the OS or invokes callbacks.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The [model](../models/gs-send-sub.md) bounds the execution including nested calls by 7,000 instructions. The stack bound is 72 bytes on x86-64 including return addresses, 64 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_send_sub`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `subscribe`.
+- Role L0. Local symbol `libp2p_gs_send_sub` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the state and request pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSSendSub.lean) uses EthLib protobuf encodings for the topic ID and Boolean fields and composes the RPC and push references.
+
+### Proofs
+
+- `equal` covers the subscription flag, both optional fields, the topic copy, allocation failure and queue handling, ABI preservation, memory safety, termination, concurrency, the public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSSendSub.ARM64.equal`](../../lean/Proofs/GSSendSubARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendSubARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendSub.X86_64.equal`](../../lean/Proofs/GSSendSubX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendSubX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendSub.RISCV64.equal`](../../lean/Proofs/GSSendSubRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendSubRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_send_ext`
 
@@ -2514,7 +2546,7 @@ libp2p_gs_announce(topic, subscribe)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses 176 bytes of stack on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V, excluding nested calls.
 
 ### ABI
 
@@ -2628,7 +2660,7 @@ libp2p_gossip_out_ready(stream)
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Uses 176 bytes of stack on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V, excluding nested calls.
 
 ### ABI
 

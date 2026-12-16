@@ -1468,55 +1468,107 @@ END_FUNCTION libp2p_gs_rpc
     add     x0, x27, x0
 .endm
 
-/*
- * libp2p_gs_send_sub(peer, topic, subscribe): an RPC with one SubOpts:
- * subscribe (1) and topicid (2); for a subscription, requestsPartial (3) and
- * supportsSendingPartial (4) when our partial flags of the topic have them.
- * x19 peer, x20 topic, x21 subscribe, x22 inner size, x23 chunk, x24 flags.
- */
+/* libp2p_gs_send_sub(state, request) -> status.
+ * Words 0..4 are RPC workspace, 5..6 peer and topic offsets, 7 subscribe,
+ * 8 requestsPartial and 9 supportsSendingPartial, each gated by subscribe. */
 LOCAL_FUNCTION libp2p_gs_send_sub
-    ENTER   48
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x24, #0
-    cbz     x21, 1f
-    ldr     x9, [x20, #T_FLAGS]
-    ubfx    x24, x9, #2, #2                 /* LIBP2P_PARTIAL_* */
-1:  mov     x0, #2
-    ldr     x1, [x20, #T_LEN]
-    PB_SIZE_CALL 96, 112, 1
-    add     x22, x0, #2                     /* subscribe (field 1, a varint 0 or 1), topicid (field 2) */
-    and     x9, x24, #1                     /* 2 bytes for each partial field */
-    add     x22, x22, x9, lsl #1
-    lsr     x9, x24, #1
-    add     x22, x22, x9, lsl #1
-    mov     x0, x19
-    mov     x2, x22
-    mov     x3, #1
-    RESERVE_RPC
-    mov     x23, x1
-    mov     w9, #0x08
-    strb    w9, [x0]
-    strb    w21, [x0, #1]
-    add     x0, x0, #2
-    mov     x1, #2
-    add     x2, x20, #T_NAME
-    ldr     x3, [x20, #T_LEN]
-    PB_BYTES_CALL 96
-    mov     w10, #1
-    tbz     x24, #0, 2f
-    mov     w9, #0x18                       /* requestsPartial: true */
-    strb    w9, [x0], #1
-    strb    w10, [x0], #1
-2:  tbz     x24, #1, 3f
-    mov     w9, #0x20                       /* supportsSendingPartial: true */
-    strb    w9, [x0], #1
-    strb    w10, [x0], #1
-3:  mov     x0, x19
-    mov     x1, x23
-    PUSH_CHUNK
-9:  LEAVE   48
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    ldr     x2, [x1, #48]
+    add     x2, x0, x2
+    ldr     x2, [x2, #T_LEN]
+    add     x3, x2, #1
+1:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 1b
+    ldr     x2, [x1, #64]
+    add     x3, x3, x2
+    add     x3, x3, x2
+    ldr     x2, [x1, #72]
+    add     x3, x3, x2
+    add     x3, x3, x2
+    ldr     x2, [x1, #56]
+    add     x3, x3, #1
+2:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 2b
+    str     x3, [x1, #16]
+    mov     x2, #1
+    str     x2, [x1, #24]
+    bl      libp2p_gs_rpc
+    ldr     x1, [sp, #24]
+    ldr     x2, [x1, #8]
+    cbz     x2, 9f
+    ldr     x3, [sp, #16]
+    add     x2, x3, x2
+    mov     x4, #8
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #56]
+3:  cmp     x4, #128
+    b.lo    4f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       3b
+4:  strb    w4, [x2]
+    add     x2, x2, #1
+    mov     x4, #18
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #48]
+    add     x4, x3, x4
+    ldr     x4, [x4, #T_LEN]
+5:  cmp     x4, #128
+    b.lo    6f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       5b
+6:  strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #48]
+    add     x4, x3, x4
+    ldr     x5, [x4, #T_LEN]
+    add     x4, x4, #T_NAME
+7:  cbz     x5, 8f
+    ldrb    w6, [x4]
+    strb    w6, [x2]
+    add     x4, x4, #1
+    add     x2, x2, #1
+    sub     x5, x5, #1
+    b       7b
+8:  ldr     x4, [x1, #64]
+    cbz     x4, 10f
+    mov     x5, #24
+    strb    w5, [x2]
+    add     x2, x2, #1
+    strb    w4, [x2]
+    add     x2, x2, #1
+10: ldr     x4, [x1, #72]
+    cbz     x4, 11f
+    mov     x5, #32
+    strb    w5, [x2]
+    add     x2, x2, #1
+    strb    w4, [x2]
+    add     x2, x2, #1
+11: mov     x0, x3
+    ldr     x3, [x1, #40]
+    str     x3, [x1, #8]
+    bl      libp2p_gs_push
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_sub
 
 /*
@@ -1994,26 +2046,8 @@ LOCAL_FUNCTION libp2p_gs_idontwant
 9:  LEAVE   32
 END_FUNCTION libp2p_gs_idontwant
 
-/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. */
-LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   16
-    mov     x19, x0
-    mov     x20, x1
-    TABLE   x21, ST_PEER_OFF
-    ldr     x22, [x27, #ST_PEER_COUNT]
-1:  cbz     x22, 9f
-    mov     x0, x21
-    GS_READY 96
-    cbz     x0, 2f
-    mov     x0, x21
-    mov     x1, x19
-    mov     x2, x20
-    bl      libp2p_gs_send_sub
-2:  add     x21, x21, #P_SIZE
-    sub     x22, x22, #1
-    b       1b
-9:  LEAVE   16
-END_FUNCTION libp2p_gs_announce
+.p2align 4
+.space 80
 
 .include "gossip_in.s"
 .include "heartbeat.s"
