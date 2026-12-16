@@ -1016,6 +1016,12 @@ REGISTRATIONS = (
          "verification/mesh-add/vectors.sh", "verification/mesh-add/vectors.c"), (),
     ),
     (
+        "AddFromList", "d23c39e379cf43c72fa3d502e0449dc0d4a57daa", "ef3275b7d47c6d66117f32993290e26ebd6bc23b", None,
+        ("verification/add-from-list/ExportImage.lean", "verification/add-from-list/ReferenceVectors.lean",
+         "verification/add-from-list/check.py", "verification/add-from-list/check-linked.py",
+         "verification/add-from-list/vectors.sh", "verification/add-from-list/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1883,6 +1889,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_add_from_list = (repo / "lean/Reference/AddFromList.lean").is_file()
+    add_from_list_tools = "ef3275b7d47c6d66117f32993290e26ebd6bc23b"
+    add_from_list_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "MeshAdd": "verification/mesh-add/check-linked.py",
+        "KeepOutbound": "tests/verify/keep_outbound_linked_image.py",
+        "ListScore": "tests/verify/list_score_linked_image.py",
+    }
     has_mesh_add = (repo / "lean/Reference/MeshAdd.lean").is_file()
     mesh_add_tools = "05e59394c5c4ca3576d4597a88d4bfe947c150a9"
     mesh_add_changes = {
@@ -2018,7 +2033,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mesh_add and leaf in mesh_add_changes:
+        if has_add_from_list and leaf in add_from_list_changes:
+            relocated = add_from_list_changes[leaf]
+            unchanged(repo, add_from_list_tools, revision, [relocated])
+        elif has_mesh_add and leaf in mesh_add_changes:
             relocated = mesh_add_changes[leaf]
             unchanged(repo, mesh_add_tools, revision, [relocated])
         elif has_score_valid and leaf in score_valid_changes:
@@ -3011,7 +3029,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mesh_add:
+            if has_add_from_list:
+                guard_pin = add_from_list_tools
+            elif has_mesh_add:
                 guard_pin = mesh_add_tools
             elif has_score_valid:
                 guard_pin = score_valid_tools
