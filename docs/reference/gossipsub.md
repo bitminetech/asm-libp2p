@@ -1396,31 +1396,66 @@ libp2p_mc_put(id, n, topic, data, length)
 
 ## Function `libp2p_mc_shift`
 
-Drops cached messages of windows `mcache_len` heartbeats old or more.
+Expires the oldest message cache entries after a heartbeat.
 
 ### Signature
 
+```text
+libp2p_mc_shift(state) -> status
 ```
-libp2p_mc_shift()
-```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | Initialized library State with a message ring, index and payload heap |
+
+### Returns
+
+- Returns the unsigned 64-bit status zero.
+
+### Caller must
+
+- Provide exclusive access to a well-formed State with an independently established, eight-byte aligned extent.
+- Keep State disjoint from code and the active stack.
+- Use a capacity from 1 through 1,048,576 and the configured entry stride.
+- Supply a head below capacity and an occupancy at most capacity.
+- Meet the [eviction conditions](#function-libp2p_mc_drop_tail) at each expired row, including heap and index validity.
+- Treat the ring metadata, heartbeat counts, IDs, probe paths and allocator metadata as public.
 
 ### Function does
 
-- Drops entries from the tail while their window + `mcache_len` is not after the heartbeat count.
+- Stops when the ring is empty.
+- Adds `mcache_len` to the oldest row's window modulo 2^64.
+- Stops if the unsigned sum exceeds the heartbeat count.
+- Otherwise prepares a private deletion request and calls [cache eviction](#function-libp2p_mc_drop_tail) before repeating.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the insertion position or makes an OS call.
+
+### Effects
+
+- Releases each evicted payload and clears the row's live word.
+- Decrements the occupancy and repairs the index for each eviction.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Uses 64 bytes of its own stack on each ISA, including the x86-64 return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mc_shift`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
+- The local L0 symbol `libp2p_mc_shift` takes one State pointer under the core ABI.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/McShift.lean) checks the oldest window before each eviction and constructs the private input for [cache eviction](../../lean/Reference/McDropTail.lean).
+
+### Proofs
+
+- `equal` covers the result, ABI, memory, termination, concurrency, disclosure, trace, timing and effects under the [model assumptions](../models/mc-shift.md).
+- The [ARM64](../../lean/Requirements/McShiftARM64Equal.lean) and [x86-64](../../lean/Requirements/McShiftX86_64Equal.lean) statements cover Linux, Windows and macOS.
+- The [RISC-V](../../lean/Requirements/McShiftRISCV64Equal.lean) statement covers Linux.
 
 ## Function `libp2p_mc_sent`
 

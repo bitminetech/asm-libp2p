@@ -13,7 +13,7 @@
 extern uint64_t ASM_ABI test_libp2p_mc_tail(const void *, uint64_t *);
 extern void *ASM_ABI test_mc_find(void *, const void *, uint64_t);
 extern void ASM_ABI test_mc_drop_tail(void *);
-extern void ASM_ABI test_mc_shift(void *);
+extern uint64_t ASM_ABI test_mc_shift(void *);
 extern void ASM_ABI test_mc_put(void *, const void *, uint64_t, uint64_t, uint64_t, uint64_t);
 
 enum {
@@ -105,15 +105,15 @@ static int caller_vectors(void)
     failed |= read_word(state, MC_USED) != 2 || test_mc_find(state, ids, 1) != NULL ||
         read_word(state, entries + 2 * stride + ENTRY_USED) != 0;
     write_word(state, HEARTBEATS, 12);
-    test_mc_shift(state);
+    failed |= test_mc_shift(state) != 0;
     failed |= read_word(state, MC_USED) != 2;
     write_word(state, HEARTBEATS, 13);
-    test_mc_shift(state);
+    failed |= test_mc_shift(state) != 0;
     failed |= read_word(state, MC_USED) != 1 || test_mc_find(state, ids + 1, 1) != NULL ||
         test_mc_find(state, ids + 2, 1) != state + entries + stride;
     write_word(state, HEARTBEATS, 14);
-    test_mc_shift(state);
-    test_mc_shift(state);
+    failed |= test_mc_shift(state) != 0;
+    failed |= test_mc_shift(state) != 0;
     test_mc_drop_tail(state);
     failed |= read_word(state, MC_USED) != 0 || test_mc_find(state, ids + 2, 1) != NULL;
     free(state);

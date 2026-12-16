@@ -992,25 +992,49 @@ END_FUNCTION libp2p_mc_put
 .space 64
 
 .macro EMIT_MC_SHIFT
-/* libp2p_mc_shift(): entries of windows mcache_len or more heartbeats old leave. rbx heartbeats, rbp mcache_len. */
+/* libp2p_mc_shift(state) -> status. Drop each expired cache row in order.
+ * The private request holds payload, slots, victim, stride and row offset. */
 LOCAL_FUNCTION libp2p_mc_shift
-    ENTER   48
-    mov     ST_HEARTBEATS(%r15), %rbx
-    CFG     %rbp, LIBP2P_CFG_MCACHE_LEN
-1:  mov     %r15, %rdi
-    lea     40(%rsp), %rsi
-    call    libp2p_mc_tail
-    mov     40(%rsp), %rax
+    sub     $(56), %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+1:  mov     (%rsp), %rdi
+    mov     ST_MC_USED(%rdi), %rax
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     MC_WINDOW(%rax), %rcx
-    add     %rbp, %rcx
-    cmp     %rbx, %rcx
+    mov     ST_MC_HEAD(%rdi), %r8
+    mov     ST_MC_COUNT(%rdi), %r9
+    sub     %rax, %r8
+    mov     %r8, %rax
+    sar     $(63), %rax
+    and     %r9, %rax
+    add     %rax, %r8
+    mov     ST_MC_STRIDE(%rdi), %rcx
+    mov     %r8, %rdx
+    imul    %rcx, %rdx
+    add     ST_MC_OFF(%rdi), %rdx
+    lea     (%rdi,%rdx), %rsi
+    mov     MC_WINDOW(%rsi), %rax
+    add     ST_CONFIG+LIBP2P_CFG_MCACHE_LEN(%rdi), %rax
+    cmp     ST_HEARTBEATS(%rdi), %rax
     ja      9f
-    PACK_MC_DROP
+    mov     MC_DATA(%rsi), %rax
+    add     %r9, %r9
+    mov     %rax, 8(%rsp)
+    mov     %r9, 16(%rsp)
+    mov     %r8, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    lea     8(%rsp), %rsi
+    call    libp2p_mc_drop_tail
     jmp     1b
-9:  LEAVE   48
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(56), %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mc_shift
 .endm
 

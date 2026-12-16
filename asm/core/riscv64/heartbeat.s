@@ -150,6 +150,7 @@ LOCAL_FUNCTION libp2p_heartbeat
 7:  ld      t0, ST_HEARTBEATS(s9)
     addi    t0, t0, 1
     sd      t0, ST_HEARTBEATS(s9)
+    mv      a0, s9
     call    libp2p_mc_shift
     TABLE   a0, ST_SEEN_INDEX_OFF
     addi    a1, sp, FL
