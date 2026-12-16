@@ -283,73 +283,84 @@ LOCAL_FUNCTION libp2p_score_invalid
 END_FUNCTION libp2p_score_invalid
 .endm
 .p2align 4
-.space 160
+.space 208
 
-/*
- * libp2p_score_delivery(peer index, topic index, first): a valid delivery of
- * the peer in the topic: with first, P2 + 1 up to its cap; in the mesh,
- * P3 + 1 up to its cap. rbx peer index, rbp topic index, r12 first,
- * r13 params.
- */
+/* libp2p_score_delivery(state, request) -> status.
+ * Request contains three u64 words for the peer, topic and first-delivery
+ * flag. The first and mesh counters have independent eligibility and caps. */
 LOCAL_FUNCTION libp2p_score_delivery
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rsi, %rdi
-    TOPIC_PARAMS 32, 9f
-    mov     %rax, %r13
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    PEER_TOPIC_AT 32
-    movabs  $0x3FF0000000000000, %rcx       /* 1.0 */
-    movq    %rcx, %xmm2
-    test    %r12, %r12
+    UNWIND_END_PROLOGUE
+    mov     8(%rsi), %rdx
+    mov     (ST_CONFIG + LIBP2P_CFG_SCORING)(%rdi), %rax
+    test    %rax, %rax
+    jz      5f
+    imul    $T_SIZE, %rdx, %rcx
+    add     ST_TOPIC_OFF(%rdi), %rcx
+    add     %rdi, %rcx
+    mov     T_USED(%rcx), %rax
+    test    %rax, %rax
+    jz      5f
+    mov     T_FLAGS(%rcx), %rax
+    test    $TF_PARAMS, %rax
+    jnz     6f
+5:  xor     %eax, %eax
+    ret
+6:  mov     ST_TOPIC_COUNT(%rdi), %rax
+    imul    (%rsi), %rax
+    add     %rdx, %rax
+    imul    $PT_SIZE, %rax, %rax
+    add     ST_PT_OFF(%rdi), %rax
+    add     %rax, %rdi
+    movabs  $0x3FF0000000000000, %rax
+    movq    %rax, %xmm2
+    mov     16(%rsi), %rax
+    test    %rax, %rax
     jz      1f
-    movsd   PT_FIRST(%rax), %xmm0
+    movsd   PT_FIRST(%rdi), %xmm0
     addsd   %xmm2, %xmm0
-    FMIN    LIBP2P_TP_FIRST_CAP(%r13), %xmm0, %xmm3
-    movsd   %xmm0, PT_FIRST(%rax)
-1:  testq   $PTF_MESH, PT_FLAGS(%rax)
+    FMIN    (T_PARAMS + LIBP2P_TP_FIRST_CAP)(%rcx), %xmm0, %xmm3
+    movsd   %xmm0, PT_FIRST(%rdi)
+1:  mov     PT_FLAGS(%rdi), %rax
+    test    $PTF_MESH, %rax
     jz      9f
-    movsd   PT_MESH_DEL(%rax), %xmm0
+    movsd   PT_MESH_DEL(%rdi), %xmm0
     addsd   %xmm2, %xmm0
-    FMIN    LIBP2P_TP_MESH_CAP(%r13), %xmm0, %xmm3
-    movsd   %xmm0, PT_MESH_DEL(%rax)
-9:  LEAVE   32
+    FMIN    (T_PARAMS + LIBP2P_TP_MESH_CAP)(%rcx), %xmm0, %xmm3
+    movsd   %xmm0, PT_MESH_DEL(%rdi)
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION libp2p_score_delivery
 
 /*
  * libp2p_score_valid(peer index, topic index, seen): an accepted message: the
  * first delivery of its sender, and mesh deliveries of the peers that sent
- * it while it was judged. rbx peer index, rbp topic index, r12 seen,
- * r13 deliverers left, X23 the next.
+ * it while it was judged. r12 points to the next peer and r13 counts
+ * the remaining peer slots.
  */
 .macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     $(1), %edx
+    ENTER   32
+    xor     %r13d, %r13d
+    test    %rdx, %rdx
+    jz      1f
+    movl    SN_COUNT(%rdx), %r13d
+    lea     SN_PEERS(%rdx), %r12
+1:  mov     $(1), %eax
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+2:  mov     %rax, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_score_delivery
-    test    %r12, %r12
+    test    %r13, %r13
     jz      9f
-    movl    SN_COUNT(%r12), %r13d
-    lea     SN_PEERS(%r12), %rax
-    mov     %rax, X23(%rsp)
-1:  test    %r13, %r13
-    jz      9f
-    mov     X23(%rsp), %rax
-    movzwl  (%rax), %edi
-    add     $(2), %rax
-    mov     %rax, X23(%rsp)
-    mov     %rbp, %rsi
-    xor     %edx, %edx
-    call    libp2p_score_delivery
+    movzwl  (%r12), %eax
+    add     $(2), %r12
+    mov     %rax, 32(%rsp)
+    xor     %eax, %eax
     dec     %r13
-    jmp     1b
-9:  LEAVE   0
+    jmp     2b
+9:  LEAVE   32
 END_FUNCTION libp2p_score_valid
 .endm
 .p2align 4
@@ -431,9 +442,11 @@ LOCAL_FUNCTION libp2p_score_duplicate
     sub     SN_VALIDATED(%rbp), %rcx
     cmp     LIBP2P_TP_MESH_WINDOW_MS(%rax), %rcx
     ja      9f
-    mov     %rbx, %rdi
-    mov     %r12, %rsi
-    xor     %edx, %edx
+    mov     %rbx, 32(%rsp)
+    mov     %r12, 40(%rsp)
+    movq    $(0), 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_score_delivery
     jmp     9f
 3:  cmp     $SS_INVALID, %rax

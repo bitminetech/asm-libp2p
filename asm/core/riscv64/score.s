@@ -407,41 +407,97 @@ LOCAL_FUNCTION libp2p_score_invalid
 END_FUNCTION libp2p_score_invalid
 .endm
 .p2align 4
-.space 112
+.space 16
 
-/*
- * libp2p_score_delivery(peer index, topic index, first): a valid delivery of
- * the peer in the topic: with first, P2 + 1 up to its cap; in the mesh,
- * P3 + 1 up to its cap.
- */
+/* libp2p_score_delivery(state, request) -> status.
+ * Request contains three u64 words for the peer, topic and first-delivery
+ * flag. The first and mesh counters have independent eligibility and caps. */
 LOCAL_FUNCTION libp2p_score_delivery
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      a0, a1
-    TOPIC_PARAMS 112, 9f
-    mv      s4, a0
-    mv      a0, s1
-    mv      a1, s2
-    PEER_TOPIC_AT 112
-    li      t0, 0x3FF0000000000000          # 1.0
-    fmv.d.x fa2, t0
-    beqz    s3, 1f
-    fld     fa0, PT_FIRST(a0)
-    fadd.d  fa0, fa0, fa2
-    fld     fa1, LIBP2P_TP_FIRST_CAP(s4)
-    FMIN    fa0, fa0, fa1
-    fsd     fa0, PT_FIRST(a0)
-1:  ld      t0, PT_FLAGS(a0)
-    andi    t0, t0, PTF_MESH
-    beqz    t0, 9f
-    fld     fa0, PT_MESH_DEL(a0)
-    fadd.d  fa0, fa0, fa2
-    fld     fa1, LIBP2P_TP_MESH_CAP(s4)
-    FMIN    fa0, fa0, fa1
-    fsd     fa0, PT_MESH_DEL(a0)
-9:  LEAVE   32
+    .option push
+    .option norvc
+    ld      a2, 8(a1)
+    ld      a3, (ST_CONFIG + LIBP2P_CFG_SCORING)(a0)
+    beqz    a3, 5f
+    ld      a3, ST_TOPIC_OFF(a0)
+    li      a4, T_SIZE
+    mul     a4, a2, a4
+    add     a3, a4, a3
+    add     a3, a0, a3
+    ld      a4, T_USED(a3)
+    beqz    a4, 5f
+    ld      a4, T_FLAGS(a3)
+    andi    a4, a4, TF_PARAMS
+    bnez    a4, 6f
+5:  li      a0, 0
+    ret
+6:  mv      a6, a3
+    ld      a3, 0(a1)
+    ld      a4, ST_TOPIC_COUNT(a0)
+    mul     a3, a3, a4
+    add     a2, a3, a2
+    ld      a3, ST_PT_OFF(a0)
+    li      a4, PT_SIZE
+    mul     a4, a2, a4
+    add     a3, a4, a3
+    add     a0, a0, a3
+    ld      a2, 16(a1)
+    ld      a3, PT_FLAGS(a0)
+    andi    a3, a3, PTF_MESH
+    addi    sp, sp, -64
+    sd      ra, 0(sp)
+    sd      a0, 8(sp)
+    sd      a6, 16(sp)
+    sd      a3, 24(sp)
+    li      a4, 1
+    sd      a4, 48(sp)
+    beqz    a2, 2f
+    addi    a0, a0, PT_FIRST
+    ld      a3, (T_PARAMS + LIBP2P_TP_FIRST_CAP)(a6)
+1:  sd      a0, 32(sp)
+    sd      a3, 40(sp)
+    addi    a1, sp, 48
+    call    libp2p_behaviour_penalty
+    ld      a0, 32(sp)
+    ld      a3, 40(sp)
+    ld      a4, 0(a0)
+    # NaN if the unsigned magnitude exceeds infinity. The addition already
+    # quieted the counter. Only a signaling cap can raise invalid here.
+    li      a5, -1
+    slli    a5, a5, 53
+    slli    a6, a3, 1
+    bltu    a5, a6, 3f
+    slli    a6, a4, 1
+    bltu    a5, a6, 2f
+    # Reflect the low 63 bits for negatives to compare in signed order.
+    srai    a5, a3, 63
+    srli    a5, a5, 1
+    xor     a5, a3, a5
+    srai    a6, a4, 63
+    srli    a6, a6, 1
+    xor     a6, a4, a6
+    bge     a5, a6, 2f
+    sd      a3, 0(a0)
+    j       2f
+3:  slli    a5, a3, 12
+    blt     a5, zero, 4f
+    li      a2, 16
+    csrs    fflags, a2
+4:  li      a3, 4095
+    slli    a3, a3, 51
+    sd      a3, 0(a0)
+2:  ld      a3, 24(sp)
+    beqz    a3, 9f
+    sd      zero, 24(sp)
+    ld      a0, 8(sp)
+    ld      a6, 16(sp)
+    addi    a0, a0, PT_MESH_DEL
+    ld      a3, (T_PARAMS + LIBP2P_TP_MESH_CAP)(a6)
+    j       1b
+9:  ld      ra, 0(sp)
+    addi    sp, sp, 64
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_score_delivery
 
 /*
@@ -451,24 +507,26 @@ END_FUNCTION libp2p_score_delivery
  */
 .macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
-    ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    li      a2, 1
+    ENTER   32
+    li      s4, 0
+    beqz    a2, 1f
+    lwu     s4, SN_COUNT(a2)
+    addi    s5, a2, SN_PEERS
+1:  li      t0, 1
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+2:  sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_score_delivery
-    beqz    s3, 9f
-    lwu     s4, SN_COUNT(s3)
-    addi    s5, s3, SN_PEERS
-1:  beqz    s4, 9f
-    lhu     a0, 0(s5)
+    beqz    s4, 9f
+    lhu     t0, 0(s5)
     addi    s5, s5, 2
-    mv      a1, s2
-    li      a2, 0
-    call    libp2p_score_delivery
+    sd      t0, FL(sp)
+    li      t0, 0
     addi    s4, s4, -1
-    j       1b
-9:  LEAVE   0
+    j       2b
+9:  LEAVE   32
 END_FUNCTION libp2p_score_valid
 .endm
 .p2align 4
@@ -563,9 +621,11 @@ LOCAL_FUNCTION libp2p_score_duplicate
     sub     t0, t0, t1
     ld      t1, LIBP2P_TP_MESH_WINDOW_MS(a0)
     bltu    t1, t0, 9f
-    mv      a0, s1
-    mv      a1, s3
-    li      a2, 0
+    sd      s1, FL(sp)
+    sd      s3, (FL + 8)(sp)
+    sd      zero, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_score_delivery
     j       9f
 3:  li      t1, SS_INVALID

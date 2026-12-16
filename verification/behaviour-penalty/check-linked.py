@@ -95,6 +95,10 @@ def run(args):
         raise ValueError(f"{args.runner}: leaf image differs")
     listing = linked["disassembly"](args.runner, args.objdump, isa)
     expected = {address(name, 1) + offset for name, offsets in zip(CALLERS, SITES[isa]) for offset in offsets}
+    delivery = None
+    if isa == "riscv64":
+        delivery = address("libp2p_score_delivery", 1) + 164
+        expected.add(delivery)
     found = set()
     inputs = set()
     for index, (pc, raw, op) in enumerate(listing):
@@ -110,7 +114,13 @@ def run(args):
         if pc not in expected or call_target(isa, pc, raw_bytes(isa, raw)) != leaf:
             raise ValueError(f"unexpected caller edge at {pc:#x}")
         found.add(pc)
-        inputs.add(input_address(isa, listing[index - 3:index]))
+        if pc == delivery:
+            # The capped delivery update passes a private aligned count of one.
+            setup = "0085b603 39853683 02068663 54053683 1c800713 02e60733 00d706b3 00d506b3 0006b703 00070863 0086b703 00277713 00071663 00000513 00008067 00068813 0005b683 54853703 02e686b3 00c68633 55053683 04000713 02e60733 00d706b3 00d50533 0105b603 00053683 0026f693 fc010113 00113023 00a13423 01013823 00d13c23 00100713 02e13823 08060263 01850513 17083683 02a13023 02d13423 03010593".split()
+            if [row[1] for row in listing[index-len(setup):index]] != setup or listing[index+1][1] != "02013503":
+                raise ValueError(f"{args.runner}: delivery counter setup or continuation changed")
+        else:
+            inputs.add(input_address(isa, listing[index - 3:index]))
     if found != expected or len(inputs) != 1:
         raise ValueError(f"{args.runner}: moved or missing P7 callers")
     constant, = inputs
