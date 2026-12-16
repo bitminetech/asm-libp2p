@@ -3632,39 +3632,68 @@ libp2p_ctl_idontwant(peer, p, n)
 
 ## Function `libp2p_mesh_add`
 
-Adds a peer to our mesh of a topic, with GRAFT.
+Adds a peer to the local mesh for a topic and requests a GRAFT.
 
 ### Signature
 
 ```
-libp2p_mesh_add(peer, topic)
+libp2p_mesh_add(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
+| `state` | input/output | Exclusive node state including its heap |
+| `request` | input/output | Eight aligned u64 words, 64 bytes in total |
+
+Words 0, 1 and 2 hold the peer index, topic index and current time in milliseconds on entry.
+On return the entire record uses the [GRAFT request layout](#function-libp2p_gs_send_graft).
+Words 5 and 6 contain the peer and topic offsets.
+
+### Returns
+
+Status 0. Word 1 of the request holds one on queue acceptance and zero otherwise.
+
+### Caller must
+
+- Supply [valid table layouts and indices](../../lean/Requirements/MeshAdd.lean). The peer must be outside this mesh and its topic must have room for one more peer.
+- Keep the state and request exclusively owned, aligned and separate from one another, code, private stack and return storage.
+- Establish the [GRAFT sender conditions](#function-libp2p_gs_send_graft) with the updated membership, timestamp, count and request offsets.
 
 ### Function does
 
-- Marks the peer in the mesh, from now, counts it, and sends GRAFT.
+- Sets the membership bit, preserves the other flags, records the graft time and increments the topic mesh count.
+- Writes the two slot offsets and passes the state and request to the GRAFT sender. Membership remains effective when allocation fails or the queue rejects the message.
 
 ### Function never
 
-- Makes an OS call.
+- Calls the OS, invokes callbacks or sends bytes directly to the network.
+- Changes another peer's membership or another topic's mesh count.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+The [model](../models/mesh-add.md) bounds execution including the GRAFT sender by 7,035 instructions.
+The stack bound including nested calls is 88 bytes on x86-64 including return addresses and 80 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mesh_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`.
+- Role L0. Local symbol `libp2p_mesh_add` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the state and request pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/MeshAdd.lean) composes the table offsets, membership writes and [GRAFT sender](../models/gs-send-graft.md).
+
+### Proofs
+
+- `equal` covers the state and request updates, the nested GRAFT operation, ABI preservation, memory safety, termination, concurrency, public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MeshAdd.ARM64.equal`](../../lean/Proofs/MeshAddARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MeshAddARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.MeshAdd.X86_64.equal`](../../lean/Proofs/MeshAddX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MeshAddX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.MeshAdd.RISCV64.equal`](../../lean/Proofs/MeshAddRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MeshAddRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mesh_remove`
 
@@ -4406,7 +4435,7 @@ libp2p_add_from_list(topic, count)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 
