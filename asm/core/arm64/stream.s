@@ -335,50 +335,58 @@ LOCAL_FUNCTION libp2p_stream_failed
     ret
 END_FUNCTION libp2p_stream_failed
 
-/*
- * libp2p_stream_queue(stream, src, n) -> 1 when the n bytes are queued on the
- * stream (one heap chunk), 0 when the heap has no block for them.
- */
+/* libp2p_stream_queue(state, request, source) appends one chunk.
+ * Request words are the initially zero result, byte count and stream offset. */
 .macro EMIT_STREAM_QUEUE
 LOCAL_FUNCTION libp2p_stream_queue
-    ENTER   160
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x0, #1
-    cbz     x21, 9f
-    add     x0, x21, #(CH_DATA - HB_HEADER)
-    HEAP_ALLOC
-    cbz     x0, 9f
-    mov     x22, x0                         /* the chunk, as a state offset of its payload */
-    sub     x23, x22, #HB_HEADER
-    add     x23, x27, x23                   /* the block */
-    mov     x9, #NONE
-    str     x9, [x23, #CH_NEXT]
-    str     x21, [x23, #CH_LEN]
-    str     xzr, [x23, #CH_DONE]
-    add     x0, x23, #CH_DATA
-    mov     x1, x20
-    mov     x2, x21
-    COPY_PACKED 96
-    ldr     x9, [x19, #S_Q_TAIL]
-    cmn     x9, #1
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1, #8]
+    cbz     x3, 7f
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    bl      libp2p_gs_alloc
+    ldp     x0, x1, [sp, #16]
+    ldr     x2, [sp, #32]
+    ldr     x3, [x1]
+    cbz     x3, 8f
+    ldr     x4, [x1, #16]
+    add     x4, x0, x4
+    ldr     x5, [x1, #8]
+    ldr     x6, [x4, #S_Q_TAIL]
+    ldr     x7, [x4, #S_Q_BYTES]
+    cmn     x6, #1
     b.ne    1f
-    str     x22, [x19, #S_Q_HEAD]
+    str     x3, [x4, #S_Q_HEAD]
     b       2f
-1:  sub     x9, x9, #HB_HEADER
-    add     x9, x27, x9
-    str     x22, [x9, #CH_NEXT]
-2:  str     x22, [x19, #S_Q_TAIL]
-    ldr     x9, [x19, #S_Q_BYTES]
-    add     x9, x9, x21
-    str     x9, [x19, #S_Q_BYTES]
-    mov     x0, #1
-9:  LEAVE   160
+1:  add     x6, x0, x6
+    str     x3, [x6]
+2:  str     x3, [x4, #S_Q_TAIL]
+    add     x7, x7, x5
+    str     x7, [x4, #S_Q_BYTES]
+    add     x3, x0, x3
+    add     x3, x3, #(CH_DATA - HB_HEADER)
+3:  ldrb    w4, [x2]
+    strb    w4, [x3]
+    add     x2, x2, #1
+    add     x3, x3, #1
+    sub     x5, x5, #1
+    cbnz    x5, 3b
+7:  mov     x0, #0
+    b       9f
+8:  mov     x0, #LIBP2P_BUFFER_TOO_SMALL
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_queue
 .endm
 .p2align 4
-.space 432
+.space 400
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
 LOCAL_FUNCTION libp2p_stream_ms_out
@@ -390,10 +398,15 @@ LOCAL_FUNCTION libp2p_stream_ms_out
     add     x0, sp, #96
     add     x2, sp, #112
     bl      libp2p_ms_put
-    mov     x0, x19
-    add     x1, sp, #120
-    ldr     x2, [sp, #112]
+    ldr     x9, [sp, #112]
+    stp     xzr, x9, [sp, #96]
+    sub     x9, x19, x27
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #120
     bl      libp2p_stream_queue
+    eor     x0, x0, #1
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_out
 
@@ -407,10 +420,15 @@ LOCAL_FUNCTION libp2p_stream_ms_proto
     add     x0, sp, #96
     add     x2, sp, #112
     bl      libp2p_ms_put_proto
-    mov     x0, x19
-    add     x1, sp, #120
-    ldr     x2, [sp, #112]
+    ldr     x9, [sp, #112]
+    stp     xzr, x9, [sp, #96]
+    sub     x9, x19, x27
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #120
     bl      libp2p_stream_queue
+    eor     x0, x0, #1
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_proto
 
@@ -1134,7 +1152,7 @@ END_FUNCTION libp2p_app_stream
  * is reset (STREAM_RESET).
  */
 LOCAL_FUNCTION libp2p_on_stream_write
-    ENTER   16
+    ENTER   32
     mov     x19, x0
     add     x1, x19, #LIBP2P_EV_STREAM
     mov     x0, x27
@@ -1154,15 +1172,18 @@ LOCAL_FUNCTION libp2p_on_stream_write
     CFG     x10, LIBP2P_CFG_STREAM_QUEUE
     cmp     x9, x10
     b.hi    8f
-    mov     x0, x20
-    add     x1, x19, #LIBP2P_EV_STREAM_DATA
-    mov     x2, x21
+    stp     xzr, x21, [sp, #96]
+    sub     x9, x20, x27
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, x19, #LIBP2P_EV_STREAM_DATA
     bl      libp2p_stream_queue
-    cbnz    x0, 9f
+    cbz     x0, 9f
 8:  mov     x0, x20
     mov     x1, #LIBP2P_REASON_LIMIT
     bl      libp2p_stream_abort
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_stream_write
 
 /* libp2p_on_stream_close(state, event) sets FIN on a live, reported

@@ -89,7 +89,7 @@ END_FUNCTION libp2p_stream_conn
 
 /* Pack the handle for an existing State-relative stream record. */
 LOCAL_FUNCTION libp2p_stream_handle
-    sub     $56, %rsp
+    sub     $(56), %rsp
     UNWIND_ALLOC 56
     UNWIND_END_PROLOGUE
     mov     (%rsi), %rax
@@ -101,7 +101,7 @@ LOCAL_FUNCTION libp2p_stream_handle
     lea     32(%rsp), %rsi
     call    libp2p_handle
     UNWIND_BEGIN_EPILOGUE
-    add     $56, %rsp
+    add     $(56), %rsp
     UNWIND_FREE 56
     UNWIND_END_EPILOGUE
     ret
@@ -329,47 +329,60 @@ LOCAL_FUNCTION libp2p_stream_failed
     ret
 END_FUNCTION libp2p_stream_failed
 
-/*
- * libp2p_stream_queue(stream, src, n) -> 1 when the n bytes are queued on the
- * stream (one heap chunk), 0 when the heap has no block for them.
- * rbx stream, rbp src, r12 n, r13 the chunk (a state offset of its payload).
- */
+/* libp2p_stream_queue(state, request, source) appends one chunk.
+ * Request words are the initially zero result, byte count and stream offset. */
 .macro EMIT_STREAM_QUEUE
 LOCAL_FUNCTION libp2p_stream_queue
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     $(1), %eax
-    test    %r12, %r12
-    jz      9f
-    lea     (CH_DATA - HB_HEADER)(%r12), %rdi
-    HEAP_ALLOC
+    sub     $(56), %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     8(%rsi), %rax
     test    %rax, %rax
-    jz      9f
-    mov     %rax, %r13
-    lea     -HB_HEADER(%r15,%r13), %rax     /* the block */
-    movq    $NONE, CH_NEXT(%rax)
-    mov     %r12, CH_LEN(%rax)
-    movq    $(0), CH_DONE(%rax)
-    lea     CH_DATA(%rax), %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    COPY_PACKED 40
-    mov     S_Q_TAIL(%rbx), %rax
-    cmp     $NONE, %rax
+    jz      7f
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    call    libp2p_gs_alloc
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+    mov     48(%rsp), %rdx
+    mov     (%rsi), %r8
+    test    %r8, %r8
+    jz      8f
+    mov     16(%rsi), %r9
+    add     %rdi, %r9
+    mov     8(%rsi), %r10
+    mov     S_Q_TAIL(%r9), %r11
+    mov     S_Q_BYTES(%r9), %rax
+    cmp     $(-1), %r11
     jne     1f
-    mov     %r13, S_Q_HEAD(%rbx)
+    mov     %r8, S_Q_HEAD(%r9)
     jmp     2f
-1:  mov     %r13, (CH_NEXT - HB_HEADER)(%r15,%rax)
-2:  mov     %r13, S_Q_TAIL(%rbx)
-    add     %r12, S_Q_BYTES(%rbx)
-    mov     $(1), %eax
-9:  LEAVE   160
+1:  add     %rdi, %r11
+    mov     %r8, (%r11)
+2:  mov     %r8, S_Q_TAIL(%r9)
+    add     %r10, %rax
+    mov     %rax, S_Q_BYTES(%r9)
+    add     %rdi, %r8
+    add     $(CH_DATA - HB_HEADER), %r8
+3:  movzbl  (%rdx), %eax
+    mov     %al, (%r8)
+    add     $(1), %rdx
+    add     $(1), %r8
+    sub     $(1), %r10
+    jne     3b
+7:  mov     $(0), %eax
+    jmp     9f
+8:  mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $(56), %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_queue
 .endm
 .p2align 4
-.space 416
+.space 352
 
 /* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
 LOCAL_FUNCTION libp2p_stream_ms_out
@@ -383,10 +396,16 @@ LOCAL_FUNCTION libp2p_stream_ms_out
     lea     32(%rsp), %rdi
     lea     48(%rsp), %rdx
     call    libp2p_ms_put
-    mov     %rbx, %rdi
-    lea     56(%rsp), %rsi
-    mov     48(%rsp), %rdx
+    mov     48(%rsp), %rax
+    movq    $0, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    sub     %r15, %rbx
+    mov     %rbx, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
     call    libp2p_stream_queue
+    xor     $1, %eax
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_out
 
@@ -402,10 +421,16 @@ LOCAL_FUNCTION libp2p_stream_ms_proto
     lea     32(%rsp), %rdi
     lea     48(%rsp), %rdx
     call    libp2p_ms_put_proto
-    mov     %rbx, %rdi
-    lea     56(%rsp), %rsi
-    mov     48(%rsp), %rdx
+    mov     48(%rsp), %rax
+    movq    $0, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    sub     %r15, %rbx
+    mov     %rbx, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rdx
     call    libp2p_stream_queue
+    xor     $1, %eax
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_proto
 
@@ -1141,7 +1166,7 @@ END_FUNCTION libp2p_app_stream
  * is reset (STREAM_RESET). rbx event, rbp stream, r12 count.
  */
 LOCAL_FUNCTION libp2p_on_stream_write
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     lea     LIBP2P_EV_STREAM(%rbx), %rsi
     mov     %r15, %rdi
@@ -1159,21 +1184,23 @@ LOCAL_FUNCTION libp2p_on_stream_write
     add     %r12, %rax
     cmp     (ST_CONFIG + LIBP2P_CFG_STREAM_QUEUE)(%r15), %rax
     ja      8f
-    mov     %rbp, %rdi
-    lea     LIBP2P_EV_STREAM_DATA(%rbx), %rsi
-    mov     %r12, %rdx
+    mov     32(%rsp), %rax
+    mov     %rax, 48(%rsp)
+    movq    $0, 32(%rsp)
+    mov     %r12, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     LIBP2P_EV_STREAM_DATA(%rbx), %rdx
     call    libp2p_stream_queue
     test    %rax, %rax
-    jnz     9f
+    jz      9f
 8:  mov     %rbp, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
     call    libp2p_stream_abort
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_on_stream_write
 
-/* Offset the longer Identify argument setup before the Mplex writer. */
 .p2align 4
-.space 32
 
 /* ---------------------------------------------------------------- identify (/ipfs/id/1.0.0) */
 

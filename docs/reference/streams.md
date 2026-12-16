@@ -404,41 +404,66 @@ libp2p_stream_failed(actions, request) -> status
 
 ## Function `libp2p_stream_queue`
 
-Queues bytes on a stream as one heap chunk.
+Appends one send chunk to a stream.
 
 ### Signature
 
 ```
-libp2p_stream_queue(stream, src, n) -> 1 or 0
+libp2p_stream_queue(state, request, source) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `state` | state | Exclusive node state through the end of its heap |
+| `request` | state | Three aligned u64 words holding a zero result slot, byte count and state-relative [stream](#type-stream) offset |
+| `source` | input | Arbitrary bytes with an independently established readable extent covering the count |
+
+### Returns
+
+- Returns 0 on success, including an empty request. Returns 1 (`BUFFER_TOO_SMALL`) if no free block can hold the bytes and both headers.
+
+### Caller must
+
+- Supply separate aligned buffers, private stack space, a well-formed queue and [allocator metadata](gossipsub.md#function-libp2p_gs_alloc). Maintain exclusive access and meet the [entry requirements](../../lean/Requirements/StreamQueue.lean).
+- Ensure the sum of the pending and requested counts fits u64. Keep the stream slot before the heap and any existing tail in a live chunk separate from free blocks.
+- Treat addresses, length and queue and allocator metadata as public. Protect the payload and its copy according to the stream's confidentiality policy.
 
 ### Function does
 
-- Copies the bytes into a new [`Chunk`](muxers.md#type-chunk) at the end of the queue, and counts them.
-- Gives 1, also for 0 bytes; gives 0 when the heap has no block for them.
+- Leaves both state buffers unchanged for an empty request or allocation failure.
+- For a nonempty success, records the new chunk offset in the first request word, links the chunk at the head of an empty queue or after the current tail, updates the tail and pending byte count and copies the complete input into the chunk.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the input, count or stream offset, retains a borrowed pointer, sends a packet or makes an OS call.
+
+### Effects
+
+- The stream owns the allocated chunk on success. The caller still owns the input.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- A nonempty request needs a free block covering the count plus 40 bytes. The allocator rounds the required size up to a power of two with a minimum of 64 bytes.
+- At most 2640 modeled instructions plus six per byte.
+- Stack of its own including the incoming return address on x86-64 uses 64 bytes on x86-64, 48 bytes on ARM64 and 32 bytes on RISC-V. The call to `libp2p_gs_alloc` needs eight additional bytes on x86-64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_queue`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `stream`, `src`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `source`.
+
+### Reference
+
+- [Queue update](../../lean/Reference/StreamQueue.lean) and [model assumptions](../models/stream-queue.md).
+
+### Proofs
+
+- `equal` establishes the queue update, capacity failure, preservation, trace and resource claims for [x86-64](../../lean/Requirements/StreamQueueX86_64Equal.lean), [ARM64](../../lean/Requirements/StreamQueueARM64Equal.lean) and [RISC-V](../../lean/Requirements/StreamQueueRISCV64Equal.lean).
+- The registered theorems are [X86_64.equal](../../lean/Proofs/StreamQueueX86_64Equal.lean), [ARM64.equal](../../lean/Proofs/StreamQueueARM64Equal.lean) and [RISCV64.equal](../../lean/Proofs/StreamQueueRISCV64Equal.lean) in `Libp2p.StreamQueue`.
 
 ## Function `libp2p_stream_ms_out`
 
@@ -460,7 +485,7 @@ libp2p_stream_ms_out(stream, str, n) -> 1 or 0
 
 ### Function does
 
-- Frames the slice in private storage with `libp2p_ms_put` and passes the resulting bytes and length to `libp2p_stream_queue`. A matching application protocol contributes at most 128 bytes and a newline.
+- Frames the slice in private storage with `libp2p_ms_put` and passes the bytes with a private queue request to `libp2p_stream_queue`. A matching application protocol contributes at most 128 bytes and a newline.
 - Gives 1 when it is queued, else 0.
 
 ### Function never
@@ -498,7 +523,7 @@ libp2p_stream_ms_proto(stream, bytes, n) -> 1 or 0
 
 ### Function does
 
-- Encodes the protocol ID with `libp2p_ms_put_proto` and passes the resulting frame and length to `libp2p_stream_queue`.
+- Encodes the protocol ID with `libp2p_ms_put_proto` and passes the frame with a private queue request to `libp2p_stream_queue`.
 - Gives 1 when it is queued, else 0.
 
 ### Function never
@@ -1153,7 +1178,7 @@ libp2p_on_stream_write(event)
 
 ### Function does
 
-- Queues the bytes with `libp2p_stream_queue`.
+- Queues the event data with a private request to `libp2p_stream_queue`.
 - Ignores a stream the application closed or reset.
 - Resets the stream with LIMIT when its queue would pass `stream_queue`, or the heap cannot hold the bytes.
 
@@ -1163,7 +1188,7 @@ libp2p_on_stream_write(event)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 

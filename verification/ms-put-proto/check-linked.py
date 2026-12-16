@@ -27,17 +27,17 @@ CALLS = {
     "arm64": (52,
               "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb "
               "aa0003f3 92400829 927df021 a90627e2 910183e0 9101c3e2",
-              "aa1303e0 9101e3e1 f9403be2 libp2p_stream_queue",
+              "f9403be9 a90627ff cb1b0269 f9003be9 aa1b03e0 910183e1 9101e3e2 libp2p_stream_queue d2400000",
               "a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8d07bfd d65f03c0"),
     "x86_64": (50,
                "53 55 4154 4155 4156 4157 4881ecc8000000 4889fb 4889f0 83e007 4883e6f8 "
                "4889542420 4889442428 488d7c2420 488d542430",
-               "4889df 488d742438 488b542430 libp2p_stream_queue",
+               "488b442430 48c744242000000000 4889442428 4c29fb 48895c2430 4c89ff 488d742420 488d542438 libp2p_stream_queue 83f001",
                "4881c4c8000000 415f 415e 415d 415c 5d 5b c3"),
     "riscv64": (44,
                 "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee "
                 "84aa 0075f293 99e1 f8b2 fc96 1888 0110",
-                "8526 012c 660a libp2p_stream_queue",
+                "628a f882 fc96 419482b3 e116 8566 188c 0130 libp2p_stream_queue 00154513",
                 "6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6151 8082"),
 }
 
