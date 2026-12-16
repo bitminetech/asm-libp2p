@@ -409,29 +409,38 @@ LOCAL_FUNCTION libp2p_stream_ms_out
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_out
 
-/* libp2p_stream_ms_proto(stream, bytes, n) -> 1 when the message of a protocol ID (n bytes, no newline) is queued. */
+/* libp2p_stream_ms_proto(state, request) queues a protocol ID and LF.
+ * Request contains the stream and protocol entry offsets into state. */
 LOCAL_FUNCTION libp2p_stream_ms_proto
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rax
-    and     $7, %eax
-    and     $-8, %rsi
-    mov     %rdx, 32(%rsp)
+    sub     $(216), %rsp
+    UNWIND_ALLOC 216
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    mov     %rdi, 32(%rsp)
     mov     %rax, 40(%rsp)
-    lea     32(%rsp), %rdi
-    lea     48(%rsp), %rdx
+    mov     8(%rsi), %rsi
+    add     %rdi, %rsi
+    mov     LIBP2P_PROTO_LEN(%rsi), %rax
+    mov     %rax, 48(%rsp)
+    movq    $(0), 56(%rsp)
+    add     $LIBP2P_PROTO_BYTES, %rsi
+    lea     48(%rsp), %rdi
+    lea     64(%rsp), %rdx
     call    libp2p_ms_put_proto
-    mov     48(%rsp), %rax
-    movq    $0, 32(%rsp)
-    mov     %rax, 40(%rsp)
-    sub     %r15, %rbx
-    mov     %rbx, 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     56(%rsp), %rdx
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rax
+    mov     64(%rsp), %rcx
+    movq    $(0), 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     %rax, 64(%rsp)
+    lea     48(%rsp), %rsi
+    lea     72(%rsp), %rdx
     call    libp2p_stream_queue
-    xor     $1, %eax
-    LEAVE   160
+    UNWIND_BEGIN_EPILOGUE
+    add     $(216), %rsp
+    UNWIND_FREE 216
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_ms_proto
 
 /*
@@ -544,11 +553,13 @@ LOCAL_FUNCTION libp2p_stream_propose
     jmp     9f
 1:  imul    $LIBP2P_PROTO_SIZE, S_PROP_INDEX(%rbx), %rcx
     add     %rcx, %rax
-    add     %r15, %rax
-    lea     LIBP2P_PROTO_BYTES(%rax), %rsi
-    mov     LIBP2P_PROTO_LEN(%rax), %rdx
-    mov     %rbx, %rdi
+    sub     %r15, %rbx
+    lea     40(%rsp), %rsi
+    mov     %rbx, (%rsi)
+    mov     %rax, 8(%rsi)
+    mov     %r15, %rdi
     call    libp2p_stream_ms_proto
+    xor     $1, %eax
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 

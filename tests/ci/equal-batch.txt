@@ -143,3 +143,4 @@ pb-bytes PBBytes verification/pb-bytes/check-linked.py vectors-runner verificati
 heap-alloc HeapAlloc verification/heap-alloc/check-linked.py vectors-runner verification/heap-alloc/vectors.sh verification/heap-alloc/vectors.c
 gs-alloc GSAlloc verification/gs-alloc/check-linked.py vectors-runner verification/gs-alloc/vectors.sh verification/gs-alloc/vectors.c
 stream-queue StreamQueue verification/stream-queue/check-linked.py vectors-runner verification/stream-queue/vectors.sh verification/stream-queue/vectors.c
+stream-ms-proto StreamMsProto verification/stream-ms-proto/check-linked.py vectors-runner verification/stream-ms-proto/vectors.sh verification/stream-ms-proto/vectors.c

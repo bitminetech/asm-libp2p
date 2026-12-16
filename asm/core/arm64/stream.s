@@ -410,27 +410,39 @@ LOCAL_FUNCTION libp2p_stream_ms_out
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_out
 
-/* libp2p_stream_ms_proto(stream, bytes, n) -> 1 when the message of a protocol ID (n bytes, no newline) is queued. */
+/* libp2p_stream_ms_proto(state, request) queues a protocol ID and LF.
+ * Request contains the stream and protocol entry offsets into state. */
 LOCAL_FUNCTION libp2p_stream_ms_proto
-    ENTER   160
-    mov     x19, x0
-    and     x9, x1, #7
-    and     x1, x1, #-8
-    stp     x2, x9, [sp, #96]
-    add     x0, sp, #96
-    add     x2, sp, #112
+    stp     x29, x30, [sp, #-192]!
+    UNWIND_SAVE_FPLR_X 192
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    stp     x0, x3, [sp, #16]
+    ldr     x1, [x1, #8]
+    add     x1, x0, x1
+    ldr     x3, [x1, #LIBP2P_PROTO_LEN]
+    stp     x3, xzr, [sp, #32]
+    add     x1, x1, #LIBP2P_PROTO_BYTES
+    add     x0, sp, #32
+    add     x2, sp, #48
     bl      libp2p_ms_put_proto
-    ldr     x9, [sp, #112]
-    stp     xzr, x9, [sp, #96]
-    sub     x9, x19, x27
-    str     x9, [sp, #112]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #120
+    ldp     x0, x3, [sp, #16]
+    ldr     x4, [sp, #48]
+    stp     xzr, x4, [sp, #32]
+    str     x3, [sp, #48]
+    add     x1, sp, #32
+    add     x2, sp, #56
     bl      libp2p_stream_queue
-    eor     x0, x0, #1
-    LEAVE   160
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #192
+    UNWIND_RESTORE_FPLR_X 192
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_ms_proto
+.p2align 4
+.space 32
 
 /*
  * libp2p_stream_open(conn, target, tag, proposals, count) -> a new outbound
@@ -540,10 +552,12 @@ LOCAL_FUNCTION libp2p_stream_propose
 1:  ldr     x10, [x19, #S_PROP_INDEX]
     mov     x11, #LIBP2P_PROTO_SIZE
     madd    x9, x10, x11, x9
-    add     x9, x27, x9
-    add     x1, x9, #LIBP2P_PROTO_BYTES
-    ldr     x2, [x9, #LIBP2P_PROTO_LEN]
+    sub     x10, x19, x27
+    stp     x10, x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_stream_ms_proto
+    eor     x0, x0, #1
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 

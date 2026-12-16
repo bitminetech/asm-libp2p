@@ -419,28 +419,45 @@ LOCAL_FUNCTION libp2p_stream_ms_out
     LEAVE   160
 END_FUNCTION libp2p_stream_ms_out
 
-/* libp2p_stream_ms_proto(stream, bytes, n) -> 1 when the message of a protocol ID (n bytes, no newline) is queued. */
+/* libp2p_stream_ms_proto(state, request) queues a protocol ID and LF.
+ * Request contains the stream and protocol entry offsets into state. */
 LOCAL_FUNCTION libp2p_stream_ms_proto
-    ENTER   160
-    mv      s1, a0
-    andi    t0, a1, 7
-    andi    a1, a1, -8
-    sd      a2, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    addi    a0, sp, FL
-    addi    a2, sp, (FL + 16)
+    .option push
+    .option norvc
+    addi    sp, sp, -192
+    UNWIND_ALLOC 192
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      a0, 16(sp)
+    sd      t0, 24(sp)
+    ld      a1, 8(a1)
+    add     a1, a0, a1
+    ld      t0, LIBP2P_PROTO_LEN(a1)
+    sd      t0, 32(sp)
+    sd      zero, 40(sp)
+    addi    a1, a1, LIBP2P_PROTO_BYTES
+    addi    a0, sp, 32
+    addi    a2, sp, 48
     call    libp2p_ms_put_proto
-    ld      t0, (FL + 16)(sp)
-    sd      zero, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    sub     t0, s1, s9
-    sd      t0, (FL + 16)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 24)
+    ld      a0, 16(sp)
+    ld      t0, 24(sp)
+    ld      t1, 48(sp)
+    sd      zero, 32(sp)
+    sd      t1, 40(sp)
+    sd      t0, 48(sp)
+    addi    a1, sp, 32
+    addi    a2, sp, 56
     call    libp2p_stream_queue
-    xori    a0, a0, 1
-    LEAVE   160
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 192
+    UNWIND_FREE 192
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_stream_ms_proto
 
 /*
@@ -556,10 +573,13 @@ LOCAL_FUNCTION libp2p_stream_propose
     li      t2, LIBP2P_PROTO_SIZE
     mul     t1, t1, t2
     add     t0, t0, t1
-    add     t0, s9, t0
-    addi    a1, t0, LIBP2P_PROTO_BYTES
-    ld      a2, LIBP2P_PROTO_LEN(t0)
+    sub     t1, s1, s9
+    sd      t1, FL(sp)
+    sd      t0, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_stream_ms_proto
+    xori    a0, a0, 1
 9:  LEAVE   16
 END_FUNCTION libp2p_stream_propose
 
