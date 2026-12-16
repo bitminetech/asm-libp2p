@@ -393,37 +393,46 @@ END_FUNCTION libp2p_stream_queue
     mov     x0, x27
     add     x1, sp, #\slot
     bl      libp2p_stream_ms_out
-    eor     x0, x0, #1
 .endm
 
-/* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
+/* libp2p_stream_propose(state, request) queues the current outbound proposal. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   32
-    mov     x19, x0
-    ldr     x9, [x19, #S_PROPOSALS]
-    cbnz    x9, 1f
-    add     x0, x27, #ST_CONFIG
-    add     x1, x19, #S_PROP_INDEX
-    add     x2, sp, #96
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    stp     x0, x3, [sp, #16]
+    add     x4, x0, x3
+    ldr     x5, [x4, #S_PROPOSALS]
+    cbnz    x5, 1f
+    add     x1, x4, #S_PROP_INDEX
+    add     x0, x0, #ST_CONFIG
+    add     x2, sp, #40
     bl      libp2p_gs_proposal
-    add     x1, sp, #96
-    mov     x0, x19
-    mov     x2, #15
-    STREAM_MS_OUT 112
+    ldr     x0, [sp, #16]
+    mov     x3, #15
+    str     x3, [sp, #32]
+    add     x1, sp, #24
+    add     x2, sp, #40
+    bl      libp2p_stream_ms_out
     b       9f
-1:  ldr     x10, [x19, #S_PROP_INDEX]
-    mov     x11, #LIBP2P_PROTO_SIZE
-    madd    x9, x10, x11, x9
-    sub     x10, x19, x27
-    stp     x10, x9, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+1:  ldr     x6, [x4, #S_PROP_INDEX]
+    mov     x7, #LIBP2P_PROTO_SIZE
+    madd    x5, x6, x7, x5
+    str     x5, [sp, #32]
+    add     x1, sp, #24
     bl      libp2p_stream_ms_proto
-    eor     x0, x0, #1
-9:  LEAVE   32
+9:
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_propose
 
-.space 272
+.space 336
 
 /* libp2p_stream_ms_out(state, request, source) queues the framed message.
  * The private request contains a stream offset and a byte count. */
@@ -531,10 +540,11 @@ LOCAL_FUNCTION libp2p_stream_open
     adr     x1, 430b
     mov     x2, #MS_HEADER_LEN
     STREAM_MS_OUT 96
-    cbz     x0, 7f
-    mov     x0, x24
+    cbnz    x0, 7f
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_stream_propose
-    cbz     x0, 7f
+    cbnz    x0, 7f
     mov     x0, x24
     b       9f
 7:  mov     x0, x24                         /* no heap: the stream goes */
@@ -940,7 +950,10 @@ LOCAL_FUNCTION libp2p_stream_ms
     cmp     x9, x10
     b.hs    80f
     str     x9, [x19, #S_PROP_INDEX]
-    mov     x0, x19
+    sub     x9, x19, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_stream_propose
     b       70f
 40: add     x0, x19, #S_MS_STATE            /* a remote stream: a proposal */
@@ -1065,6 +1078,8 @@ LOCAL_FUNCTION libp2p_stream_ms
 99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
 .purgem STREAM_MS_OUT
+.p2align 4
+.space 16
 
 /* libp2p_stream_remote_fin(stream, actions, handle) -> status.
  * Reserve the EOF record before changing either buffer. Duplicate FINs
