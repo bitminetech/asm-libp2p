@@ -1708,45 +1708,105 @@ END_FUNCTION libp2p_gs_send_partial
 .p2align 4
 .space 112
 
-/*
- * libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message:
- * data (field 2) and topic (field 4).
- * rbx peer, rbp topic, r12 data, r13 n, X23 inner size, X24 chunk.
- */
+/* libp2p_gs_send_msg(state, request) -> status.
+ * Words 0..4 are RPC workspace, 5..6 peer and topic offsets, 7 data
+ * length and 8 state-relative data offset. Word 1 receives acceptance. */
 LOCAL_FUNCTION libp2p_gs_send_msg
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     $2, %edi
-    mov     %r13, %rsi
-    PB_SIZE_CALL 32, 48, 1
-    mov     %rax, X23(%rsp)
-    mov     $4, %edi
-    mov     T_LEN(%rbp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    add     X23(%rsp), %rax
-    mov     %rax, %rdx
-    mov     %rbx, %rdi
-    mov     $2, %ecx
-    RESERVE_RPC
-    mov     %rdx, X24(%rsp)
-    mov     %rax, %rdi
-    mov     $2, %esi
-    mov     %r12, %rdx
-    mov     %r13, %rcx
-    PB_BYTES_CALL 32
-    mov     %rax, %rdi
-    mov     $4, %esi
-    lea     T_NAME(%rbp), %rdx
-    mov     T_LEN(%rbp), %rcx
-    PB_BYTES_CALL 32
-    mov     %rbx, %rdi
-    mov     X24(%rsp), %rsi
-    PUSH_CHUNK
-9:  LEAVE   48
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     48(%rsi), %rdx
+    add     %rdi, %rdx
+    mov     T_LEN(%rdx), %rdx
+    mov     %rdx, %rcx
+    add     $(1), %rcx
+1:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     1b
+    mov     56(%rsi), %rdx
+    add     %rdx, %rcx
+    add     $(1), %rcx
+2:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     2b
+    mov     %rcx, 16(%rsi)
+    mov     $(2), %edx
+    mov     %rdx, 24(%rsi)
+    call    libp2p_gs_rpc
+    mov     8(%rsp), %rsi
+    mov     8(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     (%rsp), %rdi
+    add     %rdi, %rdx
+    movb    $(18), (%rdx)
+    add     $(1), %rdx
+    mov     56(%rsi), %rcx
+3:  cmp     $(128), %rcx
+    jb      4f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     3b
+4:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     64(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     56(%rsi), %rax
+10:  test    %rax, %rax
+    jz      11f
+    movzbl  (%rcx), %r8d
+    mov     %r8b, (%rdx)
+    add     $(1), %rcx
+    add     $(1), %rdx
+    sub     $(1), %rax
+    jmp     10b
+11: movb    $(34), (%rdx)
+    add     $(1), %rdx
+    mov     48(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     T_LEN(%rcx), %rcx
+5:  cmp     $(128), %rcx
+    jb      6f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     5b
+6:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     48(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     T_LEN(%rcx), %rax
+    add     $(T_NAME), %rcx
+7:  test    %rax, %rax
+    jz      8f
+    movzbl  (%rcx), %r8d
+    mov     %r8b, (%rdx)
+    add     $(1), %rcx
+    add     $(1), %rdx
+    sub     $(1), %rax
+    jmp     7b
+8:  mov     40(%rsi), %rcx
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_push
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_msg
+.p2align 4
+.space 144
+
 
 /* libp2p_gs_send_graft(state, request) -> status.
  * Words 5 and 6 hold peer and topic offsets. Word 7 saves the ControlGraft

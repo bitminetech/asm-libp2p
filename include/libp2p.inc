@@ -6,6 +6,7 @@
  * L0 libp2p_gs_send_ext(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_send_ext.
  * L0 libp2p_gs_send_graft(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_send_graft.
  * L0 libp2p_gs_send_prune(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_send_prune.
+ * L0 libp2p_gs_send_msg(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_send_msg.
  * L0 libp2p_gs_send_sub(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_send_sub.
  * L0 libp2p_gs_alloc(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_alloc.
  * L0 libp2p_heap_alloc(state, size, offset) -> status. See docs/reference/node.md#function-libp2p_heap_alloc.

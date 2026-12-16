@@ -2268,42 +2268,74 @@ libp2p_gs_send_partial(peer, event, with_message)
 
 ## Function `libp2p_gs_send_msg`
 
-Sends an RPC that publishes one message.
+Queues one StrictNoSign publication for a Gossipsub peer.
 
 ### Signature
 
 ```
-libp2p_gs_send_msg(peer, topic, data, n) -> 1 or 0
+libp2p_gs_send_msg(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `topic` | input | [`Topic`](gossipsub.md#type-topic) slot |
-| `data` | input | n bytes |
-| `n` | input | u64 |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Nine aligned u64 words, 72 bytes in total |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | scratch | Allocated chunk offset or zero on exhaustion |
+| 1 | output | One on queue acceptance, zero on allocation failure or rejection |
+| 2–4 | scratch | Message length, field number and RPC body size |
+| 5 | input | Offset of the [peer](connections.md#type-peer) from state |
+| 6 | input | Offset of the [topic](#type-topic) slot from state |
+| 7 | input | Byte length of the message data |
+| 8 | input | Offset of the message data from state |
+
+### Returns
+
+Returns status 0 on every path. The caller can read the queue receipt in word 1.
+
+### Caller must
+
+- Establish the [input, allocator, topic, peer and queue conditions](../../lean/Requirements/GSSendMsg.lean). Supply a topic name of at most 256 bytes and keep its slot outside the allocator.
+- Supply at most 2^30 bytes of message data within the state. Keep the source unchanged through successful allocation and separate from the message destination.
+- Hold exclusive access to the state and request. Separate them from one another, stack, return storage and code. Discard scratch values on return.
 
 ### Function does
 
-- Writes a Message with data (field 2) and topic (field 4) only: StrictNoSign.
-- Gives 1 when it is queued, else 0.
+- Reserves an [RPC](#function-libp2p_gs_rpc) with one Message in field 2. Allocation failure skips both copies and leaves the receipt at zero.
+- Writes data in field 2 and the topic ID in field 4. StrictNoSign omits the sender, sequence number, signature and key.
+- Transfers the completed chunk to [the outbound queue](#function-libp2p_gs_push), which releases it on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Retains ownership of a chunk on return.
+- Sends bytes directly to the network, calls the OS or invokes callbacks.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The [model](../models/gs-send-msg.md) bounds the execution including nested calls by 7,000 instructions plus eight per byte of message data. The stack bound is 72 bytes on x86-64 including return addresses, 64 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_send_msg`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `peer`, `topic`, `data`, `n`.
+- Role L0. Local symbol `libp2p_gs_send_msg` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the state and request pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSSendMsg.lean) uses the EthLib protobuf encoding for both length-delimited fields and composes the RPC and push references.
+
+### Proofs
+
+- `equal` covers both protobuf lengths, both byte copies, allocation failure and queue handling, ABI preservation, memory safety, termination, concurrency, the public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSSendMsg.ARM64.equal`](../../lean/Proofs/GSSendMsgARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendMsgARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendMsg.X86_64.equal`](../../lean/Proofs/GSSendMsgX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendMsgX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendMsg.RISCV64.equal`](../../lean/Proofs/GSSendMsgRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendMsgRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_send_graft`
 
