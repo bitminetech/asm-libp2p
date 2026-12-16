@@ -986,6 +986,12 @@ REGISTRATIONS = (
          "verification/seen-expire/vectors.sh", "verification/seen-expire/vectors.c"), (),
     ),
     (
+        "McShift", "3910de495441a826c06ac4baea0787699d308add", "b3a5a40723677d17d8b1aaf343f579bd85d9f3a4", None,
+        ("verification/mc-shift/ExportImage.lean", "verification/mc-shift/ReferenceVectors.lean",
+         "verification/mc-shift/check.py", "verification/mc-shift/check-linked.py",
+         "verification/mc-shift/vectors.sh", "verification/mc-shift/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1853,6 +1859,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_mc_shift = (repo / "lean/Reference/McShift.lean").is_file()
+    mc_shift_tools = "b3a5a40723677d17d8b1aaf343f579bd85d9f3a4"
+    mc_shift_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "McDropTail": "verification/mc-drop-tail/check-linked.py",
+        "SeenExpire": "verification/seen-expire/check-linked.py",
+        "McTail": "verification/mc-tail/vectors.c",
+    }
     has_seen_expire = (repo / "lean/Reference/SeenExpire.lean").is_file()
     seen_expire_tools = "44543cd7a987c668e26e12e1ea65b714327cfceb"
     seen_expire_changes = {
@@ -1933,7 +1948,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_seen_expire and leaf in seen_expire_changes:
+        if has_mc_shift and leaf in mc_shift_changes:
+            relocated = mc_shift_changes[leaf]
+            unchanged(repo, mc_shift_tools, revision, [relocated])
+        elif has_seen_expire and leaf in seen_expire_changes:
             relocated = seen_expire_changes[leaf]
             unchanged(repo, seen_expire_tools, revision, [relocated])
         elif has_gs_send_ids and leaf in gs_send_ids_changes:
@@ -2710,7 +2728,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(path)
         if has_conn_out and leaf == "McTail":
             link_check = "verification/mc-tail/check-linked.py"
-            unchanged(repo, mc_drop_tail_tools if has_mc_drop_tail else (idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388")), revision, [link_check])
+            unchanged(repo, mc_shift_tools if has_mc_shift and leaf == "McTail" else mc_drop_tail_tools if has_mc_drop_tail else (idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388")), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_conn_out and leaf in ("SeenArgs", "McArgs", "McTail"):
             adapter = {
@@ -2718,7 +2736,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "McArgs": "tests/runner/mc-args-vectors.sh",
                 "McTail": "tests/runner/mc-tail-vectors.sh",
             }[leaf]
-            unchanged(repo, mc_drop_tail_tools if has_mc_drop_tail and leaf in ("McArgs","McTail") else seen_drop_tail_tools if has_seen_drop_tail and leaf == "SeenArgs" else "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
+            unchanged(repo, mc_shift_tools if has_mc_shift and leaf == "McTail" else mc_drop_tail_tools if has_mc_drop_tail and leaf in ("McArgs","McTail") else seen_drop_tail_tools if has_seen_drop_tail and leaf == "SeenArgs" else "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
             tools_at_checkpoint.remove(adapter)
         if has_seen_expire and leaf == "SeenTail":
             for adapter in ("tests/runner/seen-tail-vectors.sh", "verification/seen-tail/vectors.c"):
@@ -2911,7 +2929,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_seen_expire:
+            if has_mc_shift:
+                guard_pin = mc_shift_tools
+            elif has_seen_expire:
                 guard_pin = seen_expire_tools
             elif has_gs_send_ids:
                 guard_pin = gs_send_ids_tools
