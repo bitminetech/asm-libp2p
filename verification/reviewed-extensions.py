@@ -1850,6 +1850,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_gs_send_ids = (repo / "lean/Reference/GSSendIds.lean").is_file()
     gs_send_ids_tools = "7371695165b9eb71548460cc5cbc3e333c2b2537"
     gs_send_ids_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "GSRpc": "verification/gs-rpc/check-linked.py",
