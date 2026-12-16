@@ -992,6 +992,12 @@ REGISTRATIONS = (
          "verification/mc-shift/vectors.sh", "verification/mc-shift/vectors.c"), (),
     ),
     (
+        "ScoreRejected", "cfeb4dd2712b264d055200ae669bb45379607a52", "a7c6be4b9b53da250e442bfd4550b986014c8fa7", None,
+        ("verification/score-rejected/ExportImage.lean", "verification/score-rejected/ReferenceVectors.lean",
+         "verification/score-rejected/check.py", "verification/score-rejected/check-linked.py",
+         "verification/score-rejected/vectors.sh", "verification/score-rejected/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1859,6 +1865,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_score_rejected = (repo / "lean/Reference/ScoreRejected.lean").is_file()
+    score_rejected_tools = "a7c6be4b9b53da250e442bfd4550b986014c8fa7"
+    score_rejected_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ScoreInvalid": "verification/score-invalid/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+    }
     has_mc_shift = (repo / "lean/Reference/McShift.lean").is_file()
     mc_shift_tools = "b3a5a40723677d17d8b1aaf343f579bd85d9f3a4"
     mc_shift_changes = {
@@ -1948,7 +1962,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mc_shift and leaf in mc_shift_changes:
+        if has_score_rejected and leaf in score_rejected_changes:
+            relocated = score_rejected_changes[leaf]
+            unchanged(repo, score_rejected_tools, revision, [relocated])
+        elif has_mc_shift and leaf in mc_shift_changes:
             relocated = mc_shift_changes[leaf]
             unchanged(repo, mc_shift_tools, revision, [relocated])
         elif has_seen_expire and leaf in seen_expire_changes:
@@ -2929,7 +2946,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mc_shift:
+            if has_score_rejected:
+                guard_pin = score_rejected_tools
+            elif has_mc_shift:
                 guard_pin = mc_shift_tools
             elif has_seen_expire:
                 guard_pin = seen_expire_tools
