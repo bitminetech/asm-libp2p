@@ -1378,8 +1378,15 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     mov     %r13, %rdi
     mov     X23(%rsp), %rax
     mov     MC_DATA(%rax), %rdx
-    add     %r15, %rdx
     mov     MC_DATA_LEN(%rax), %rcx
+    sub     %r15, %rdi
+    sub     %r15, %rsi
+    mov     %rdi, 72(%rsp)
+    mov     %rsi, 80(%rsp)
+    mov     %rcx, 88(%rsp)
+    mov     %rdx, 96(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gs_send_msg
     jmp     1b
 9:  LEAVE   96
@@ -1924,9 +1931,18 @@ LOCAL_FUNCTION libp2p_on_publish
     PEER_AT 32
     mov     %rax, %rdi
     mov     %rbp, %rsi
-    lea     (%r15,%r13), %rdx
+    mov     %r13, %rdx
     mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %rcx
+    sub     %r15, %rdi
+    sub     %r15, %rsi
+    mov     %rdi, 72(%rsp)
+    mov     %rsi, 80(%rsp)
+    mov     %rcx, 88(%rsp)
+    mov     %rdx, 96(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gs_send_msg
+    mov     40(%rsp), %rax
     add     %rax, X23(%rsp)
 71: incq    X26(%rsp)
     jmp     7b
@@ -2073,7 +2089,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 432
+.space 400
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2179,8 +2195,15 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     %rax, %rdi
     mov     X23(%rsp), %rsi
     mov     PD_DATA(%rbp), %rdx
-    add     %r15, %rdx
     mov     PD_DATA_LEN(%rbp), %rcx
+    sub     %r15, %rdi
+    sub     %r15, %rsi
+    mov     %rdi, 72(%rsp)
+    mov     %rsi, 80(%rsp)
+    mov     %rcx, 88(%rsp)
+    mov     %rdx, 96(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gs_send_msg
 31: incq    X24(%rsp)
     jmp     3b

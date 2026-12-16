@@ -1297,11 +1297,16 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     beqz    t0, 1b
     ld      a0, MC_TOPIC(s5)
     TOPIC_AT FL
-    mv      a1, a0
-    mv      a0, s4
-    ld      a2, MC_DATA(s5)
-    add     a2, s9, a2
-    ld      a3, MC_DATA_LEN(s5)
+    sub     a3, a0, s9
+    sub     a2, s4, s9
+    ld      a4, MC_DATA_LEN(s5)
+    ld      a5, MC_DATA(s5)
+    sd      a2, 152(sp)
+    sd      a3, 160(sp)
+    sd      a4, 168(sp)
+    sd      a5, 176(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_gs_send_msg
     j       1b
 9:  LEAVE   96
@@ -1841,10 +1846,18 @@ LOCAL_FUNCTION libp2p_on_publish
     add     t0, s6, t0
     lwu     a0, 0(t0)
     PEER_AT FL
-    mv      a1, s2
-    add     a2, s9, s4
-    ld      a3, LIBP2P_EV_PUB_DATA_LEN(s1)
+    sub     a2, a0, s9
+    sub     a3, s2, s9
+    ld      a4, LIBP2P_EV_PUB_DATA_LEN(s1)
+    mv      a5, s4
+    sd      a2, 152(sp)
+    sd      a3, 160(sp)
+    sd      a4, 168(sp)
+    sd      a5, 176(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_gs_send_msg
+    ld      a0, 120(sp)
     add     s5, s5, a0
 71: addi    s8, s8, 1
     j       7b
@@ -1994,7 +2007,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 304
+.space 288
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2093,10 +2106,16 @@ LOCAL_FUNCTION libp2p_on_validation
     add     t0, s7, t0
     lwu     a0, 0(t0)
     PEER_AT FL
-    mv      a1, s5
-    ld      a2, PD_DATA(s2)
-    add     a2, s9, a2
-    ld      a3, PD_DATA_LEN(s2)
+    sub     a2, a0, s9
+    sub     a3, s5, s9
+    ld      a4, PD_DATA_LEN(s2)
+    ld      a5, PD_DATA(s2)
+    sd      a2, 152(sp)
+    sd      a3, 160(sp)
+    sd      a4, 168(sp)
+    sd      a5, 176(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_gs_send_msg
 31: addi    s6, s6, 1
     j       3b
