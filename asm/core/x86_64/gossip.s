@@ -1782,54 +1782,112 @@ END_FUNCTION libp2p_gs_send_graft
 .p2align 4
 .space 192
 
-/*
- * libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE:
- * topicID (1), backoff (3). rbx peer, rbp topic, r12 the ControlPrune size,
- * r13 chunk, X23 backoff.
- */
+/* libp2p_gs_send_prune(state, request) -> status.
+ * Words 5 and 6 hold peer and topic offsets. Word 7 saves the ControlPrune
+ * length across the RPC allocation. Word 8 holds backoff seconds. */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   128
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, X23(%rsp)
-    mov     $1, %edi
-    mov     T_LEN(%rbp), %rsi
-    PB_SIZE_CALL 128, 144, 1
-    mov     %rax, %r12
-    mov     X23(%rsp), %rdi
-    mov     %rdi, 32(%rsp)
-    lea     32(%rsp), %rdi
-    lea     40(%rsp), %rsi
-    call    libp2p_varint_len
-    mov     40(%rsp), %rax
-    add     %rax, %r12
-    inc     %r12                            /* ControlPrune */
-    mov     $4, %edi
-    mov     %r12, %rsi
-    PB_SIZE_CALL 128, 144, 1
-    mov     %rax, %rdx
-    mov     %rbx, %rdi
-    mov     $3, %ecx
-    RESERVE_RPC
-    mov     %rdx, %r13
-    mov     %rax, %rdi
-    mov     $4, %esi
-    mov     %r12, %rdx
-    PB_HEAD_CALL 48
-    mov     %rax, %rdi
-    mov     $1, %esi
-    lea     T_NAME(%rbp), %rdx
-    mov     T_LEN(%rbp), %rcx
-    PB_BYTES_CALL 32
-    mov     %rax, %rdi
-    mov     $3, %esi
-    mov     X23(%rsp), %rdx
-    PB_VARINT_CALL 48
-    mov     %rbx, %rdi
-    mov     %r13, %rsi
-    PUSH_CHUNK
-9:  LEAVE   128
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     48(%rsi), %rdx
+    add     %rdi, %rdx
+    mov     T_LEN(%rdx), %rdx
+    mov     %rdx, %rcx
+    add     $(1), %rcx
+1:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     1b
+    mov     64(%rsi), %rdx
+    add     $(1), %rcx
+10:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     10b
+    mov     %rcx, 56(%rsi)
+    mov     %rcx, %rdx
+    add     $(1), %rcx
+2:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     2b
+    mov     %rcx, 16(%rsi)
+    mov     $(3), %edx
+    mov     %rdx, 24(%rsi)
+    call    libp2p_gs_rpc
+    mov     8(%rsp), %rsi
+    mov     8(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     (%rsp), %rdi
+    add     %rdi, %rdx
+    movb    $(34), (%rdx)
+    add     $(1), %rdx
+    mov     56(%rsi), %rcx
+3:  cmp     $(128), %rcx
+    jb      4f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     3b
+4:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    movb    $(10), (%rdx)
+    add     $(1), %rdx
+    mov     48(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     T_LEN(%rcx), %rcx
+5:  cmp     $(128), %rcx
+    jb      6f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     5b
+6:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     48(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     T_LEN(%rcx), %rax
+    add     $(T_NAME), %rcx
+7:  test    %rax, %rax
+    jz      8f
+    movzbl  (%rcx), %r8d
+    mov     %r8b, (%rdx)
+    add     $(1), %rcx
+    add     $(1), %rdx
+    sub     $(1), %rax
+    jmp     7b
+8:  movb    $(24), (%rdx)
+    add     $(1), %rdx
+    mov     64(%rsi), %rcx
+11:  cmp     $(128), %rcx
+    jb      12f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     11b
+12:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     40(%rsi), %rcx
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_push
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_prune
+.p2align 4
+.space 272
 
 /*
  * libp2p_gs_send_ids(peer, topic, list, count, kind): control with one IHAVE

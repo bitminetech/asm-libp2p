@@ -28,6 +28,6 @@ resolved writer destinations. On macOS the aliases must share the owning
 text range in the linker map. COFF validation binds the aliases to the
 owner’s unwind entry. The linked verifier also checks the
 linked shift, addition, aligned argument preparation and direct call
-in each of the four GossipSub callers. The proof receipt records the
+in the remaining direct GossipSub caller, `libp2p_gs_send_ids`. The proof receipt records the
 exact runner, immutable statement and model revision, strict axiom audit
 and fresh kernel replay.

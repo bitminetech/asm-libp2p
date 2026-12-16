@@ -12,7 +12,6 @@ PB = runpy.run_path(str(HERE.parent / "pb-varint/check-linked.py"))
 SYMBOL = "libp2p_pb_head"
 
 CALLERS = {
-    "libp2p_gs_send_prune": ("libp2p_gs_send_ids", (1, 1, 1)),
     "libp2p_gs_send_ids": ("libp2p_gs_idontwant", (1, 0, 0)),
 }
 

@@ -1832,47 +1832,113 @@ END_FUNCTION libp2p_gs_send_graft
 .p2align 4
 .space 32
 
-/* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
+/* libp2p_gs_send_prune(state, request) -> status.
+ * Words 5 and 6 hold peer and topic offsets. Word 7 saves the ControlPrune
+ * length across the RPC allocation. Word 8 holds backoff seconds. */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   128
-    mv      s1, a0
-    mv      s2, a1
-    mv      s5, a2
-    li      a0, 1
-    ld      a1, T_LEN(s2)
-    PB_SIZE_CALL 208, 224, 1
-    mv      s3, a0
-    mv      a0, s5
-    sd      a0, 112(sp)
-    addi    a0, sp, 112
-    addi    a1, sp, 120
-    call    libp2p_varint_len
-    ld      a0, 120(sp)
-    add     s3, s3, a0
-    addi    s3, s3, 1                       # ControlPrune
-    li      a0, 4
-    mv      a1, s3
-    PB_SIZE_CALL 208, 224, 1
-    mv      a2, a0
-    mv      a0, s1
-    li      a3, 3
-    RESERVE_RPC
-    mv      s4, a1
-    li      a1, 4
-    mv      a2, s3
-    PB_HEAD_CALL 128
-    li      a1, 1
-    addi    a2, s2, T_NAME
-    ld      a3, T_LEN(s2)
-    PB_BYTES_CALL 112
-    li      a1, 3
-    mv      a2, s5
-    PB_VARINT_CALL 128
-    mv      a0, s1
-    mv      a1, s4
-    PUSH_CHUNK
-9:  LEAVE   128
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a2, 48(a1)
+    add     a2, a0, a2
+    ld      a2, T_LEN(a2)
+    addi    a3, a2, 1
+1:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 1b
+    ld      a2, 64(a1)
+    addi    a3, a3, 1
+10:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 10b
+    sd      a3, 56(a1)
+    mv      a2, a3
+    addi    a3, a3, 1
+2:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 2b
+    sd      a3, 16(a1)
+    li      a2, 3
+    sd      a2, 24(a1)
+    call    libp2p_gs_rpc
+    ld      a1, 16(sp)
+    ld      a2, 8(a1)
+    beqz    a2, 9f
+    ld      a3, 8(sp)
+    add     a2, a3, a2
+    li      a4, 34
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 56(a1)
+    li      a6, 128
+3:  bltu    a4, a6, 4f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       3b
+4:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    li      a4, 10
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 48(a1)
+    add     a4, a3, a4
+    ld      a4, T_LEN(a4)
+5:  bltu    a4, a6, 6f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       5b
+6:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 48(a1)
+    add     a4, a3, a4
+    ld      a5, T_LEN(a4)
+    addi    a4, a4, T_NAME
+7:  beqz    a5, 8f
+    lbu     a6, 0(a4)
+    sb      a6, 0(a2)
+    addi    a4, a4, 1
+    addi    a2, a2, 1
+    addi    a5, a5, -1
+    j       7b
+8:  li      a4, 24
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 64(a1)
+    li      a6, 128
+11:  bltu    a4, a6, 12f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       11b
+12:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    mv      a0, a3
+    ld      a3, 40(a1)
+    sd      a3, 8(a1)
+    call    libp2p_gs_push
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gs_send_prune
+.p2align 4
+.space 32
 
 /*
  * libp2p_gs_send_ids(peer, topic, list, count, kind): control with one IHAVE

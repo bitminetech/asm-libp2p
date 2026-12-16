@@ -2,6 +2,7 @@
 """Bind both local names, the paired writer edges and the protobuf caller adapters."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -19,14 +20,11 @@ TEXT = WRITER['text_bytes']
 PB = 'libp2p_pb_varint'
 MPLEX = 'libp2p_mplex_header'
 
-# Each signature shifts the raw field by three, writes the two aligned input
-# words, saves the wire cursor and passes the input and output addresses.
-CALLERS = {
-    'libp2p_gs_send_prune': ('libp2p_gs_send_ids', {
-        'x86_64': '48c1e603 4889742430 4889542438 48897c2470 488d7c2430 488d742440',
-        'arm64': '21f07dd3 e10b07a9 e05b00f9 e0c30191 e1030291',
-        'riscv64': '8e05 2ee1 32e5 aae1 0801 0c09',
-    }),
+# PRUNE now writes the backoff inline. Check the entire linked encoder.
+PRUNE = {
+    "arm64": (360, "5bbe2cd4ba841cc3364eb4def781b23dc8a67d6a6bf579c09178a9710bb58b9a"),
+    "x86_64": (341, "a7266a8db023cc21628626073978ac34bf5d1158953b658311357c24d726b986"),
+    "riscv64": (360, "6110180cf48fcc0cef6880c8a97dac8e910c662032bd4e1c84d31a4757179eef"),
 }
 
 
@@ -74,27 +72,15 @@ def verify(target, build, model, objdump, nm):
         alias = symbol(runner, target, PB, nm)
     if alias != address:
         raise ValueError('the protobuf name must have the proved paired writer entry address')
-    width = 5 if isa == 'x86_64' else 4
     inline = bytes.fromhex(KEY_PROTO[isa])
     key = symbol(runner, target, 'libp2p_key_proto', nm)
     if TEXT(runner, key, len(inline), objdump) != inline:
         raise ValueError('unexpected PublicKey encoder or call to the paired writer')
-    edges = {}
-    for name, (following, signatures) in CALLERS.items():
-        start = symbol(runner, target, name, nm)
-        end = symbol(runner, target, following, nm)
-        if end - start != {"x86_64": 624, "arm64": 560, "riscv64": 400}[isa]:
-            raise ValueError(f'{name}: unexpected function bounds')
-        signature = bytes.fromhex(signatures[isa])
-        image = TEXT(runner, start, end - start, objdump)
-        if image.count(signature) != 1:
-            raise ValueError(f'{name}: the caller must contain one exact key adapter')
-        offset = image.index(signature) + len(signature)
-        instruction = image[offset:offset + width]
-        if len(instruction) != width or PAIR['call_target'](isa, start + offset, instruction) != alias:
-            raise ValueError(f'{name}: the call after key preparation must reach the protobuf entry')
-        edges[name] = {'call_address': start + offset, 'target': alias}
-    return dict(record, function=PB, alias_of=MPLEX, alias_address=alias, callers=edges)
+    start = symbol(runner, target, 'libp2p_gs_send_prune', nm)
+    length, expected = PRUNE[isa]
+    if hashlib.sha256(TEXT(runner, start, length, objdump)).hexdigest() != expected:
+        raise ValueError('unexpected inline PRUNE encoder')
+    return dict(record, function=PB, alias_of=MPLEX, alias_address=alias, callers={}, inline_prune=start)
 
 
 def main():

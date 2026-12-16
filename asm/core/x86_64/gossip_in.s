@@ -924,7 +924,7 @@ END_FUNCTION libp2p_backoff_secs
  * rbx peer index, rbp topic index, r12 backoff, r13 seconds, X23 peer.
  */
 LOCAL_FUNCTION libp2p_prune_to
-    ENTER   64
+    ENTER   80
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -946,11 +946,16 @@ LOCAL_FUNCTION libp2p_prune_to
     mov     %rax, X23(%rsp)
     mov     %rbp, %rdi
     TOPIC_AT 32
-    mov     %rax, %rsi
     mov     X23(%rsp), %rdi
-    mov     %r13, %rdx
+    sub     %r15, %rdi
+    sub     %r15, %rax
+    mov     %rdi, 72(%rsp)
+    mov     %rax, 80(%rsp)
+    mov     %r13, 96(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gs_send_prune
-    LEAVE   64
+    LEAVE   80
 END_FUNCTION libp2p_prune_to
 
 /*
@@ -1329,7 +1334,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
-.space 176
+.space 160
 
 /*
  * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to

@@ -1766,47 +1766,109 @@ END_FUNCTION libp2p_gs_send_graft
 .p2align 4
 .space 144
 
-/* libp2p_gs_send_prune(peer, topic, backoff seconds): control with one PRUNE: topicID (1), backoff (3). */
+/* libp2p_gs_send_prune(state, request) -> status.
+ * Words 5 and 6 hold peer and topic offsets. Word 7 saves the ControlPrune
+ * length across the RPC allocation. Word 8 holds backoff seconds. */
 LOCAL_FUNCTION libp2p_gs_send_prune
-    ENTER   128
-    mov     x19, x0
-    mov     x20, x1
-    mov     x23, x2
-    mov     x0, #1
-    ldr     x1, [x20, #T_LEN]
-    PB_SIZE_CALL 192, 208, 1
-    mov     x21, x0
-    mov     x0, x23
-    str     x0, [sp, #96]
-    add     x0, sp, #96
-    add     x1, sp, #104
-    bl      libp2p_varint_len
-    ldr     x0, [sp, #104]
-    add     x21, x21, x0
-    add     x21, x21, #1                    /* ControlPrune */
-    mov     x0, #4
-    mov     x1, x21
-    PB_SIZE_CALL 192, 208, 1
-    mov     x2, x0
-    mov     x0, x19
-    mov     x3, #3
-    RESERVE_RPC
-    mov     x22, x1
-    mov     x1, #4
-    mov     x2, x21
-    PB_HEAD_CALL 112
-    mov     x1, #1
-    add     x2, x20, #T_NAME
-    ldr     x3, [x20, #T_LEN]
-    PB_BYTES_CALL 96
-    mov     x1, #3
-    mov     x2, x23
-    PB_VARINT_CALL 112
-    mov     x0, x19
-    mov     x1, x22
-    PUSH_CHUNK
-9:  LEAVE   128
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    ldr     x2, [x1, #48]
+    add     x2, x0, x2
+    ldr     x2, [x2, #T_LEN]
+    add     x3, x2, #1
+1:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 1b
+    ldr     x2, [x1, #64]
+    add     x3, x3, #1
+10:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 10b
+    str     x3, [x1, #56]
+    mov     x2, x3
+    add     x3, x3, #1
+2:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 2b
+    str     x3, [x1, #16]
+    mov     x2, #3
+    str     x2, [x1, #24]
+    bl      libp2p_gs_rpc
+    ldr     x1, [sp, #24]
+    ldr     x2, [x1, #8]
+    cbz     x2, 9f
+    ldr     x3, [sp, #16]
+    add     x2, x3, x2
+    mov     x4, #34
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #56]
+3:  cmp     x4, #128
+    b.lo    4f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       3b
+4:  strb    w4, [x2]
+    add     x2, x2, #1
+    mov     x4, #10
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #48]
+    add     x4, x3, x4
+    ldr     x4, [x4, #T_LEN]
+5:  cmp     x4, #128
+    b.lo    6f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       5b
+6:  strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #48]
+    add     x4, x3, x4
+    ldr     x5, [x4, #T_LEN]
+    add     x4, x4, #T_NAME
+7:  cbz     x5, 8f
+    ldrb    w6, [x4]
+    strb    w6, [x2]
+    add     x4, x4, #1
+    add     x2, x2, #1
+    sub     x5, x5, #1
+    b       7b
+8:  mov     x4, #24
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #64]
+11:  cmp     x4, #128
+    b.lo    12f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       11b
+12:  strb    w4, [x2]
+    add     x2, x2, #1
+    mov     x0, x3
+    ldr     x3, [x1, #40]
+    str     x3, [x1, #8]
+    bl      libp2p_gs_push
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_prune
+.p2align 4
+.space 192
 
 /*
  * libp2p_gs_send_ids(peer, topic, list, count, kind): control with one IHAVE
