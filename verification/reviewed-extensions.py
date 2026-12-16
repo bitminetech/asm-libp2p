@@ -3100,8 +3100,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             if has_on_connected:
                 pin = on_connected_tools
             if has_conn_new:
-                pin = "2aa80e87ef5618ef938dbc54379f16ef9de05886"
-            unchanged(repo, pin, revision, [checker])
+                # This checker now pins the explicit connection request ABI.
+                # Compare it in full at its own checkpoint after the CSR update.
+                SHARED["unchanged"](repo, "2aa80e87ef5618ef938dbc54379f16ef9de05886", revision, [checker])
+            else:
+                unchanged(repo, pin, revision, [checker])
             tools_at_checkpoint.remove(checker)
         if leaf == "IdLess":
             cold_check = "verification/id-less/check.py"
