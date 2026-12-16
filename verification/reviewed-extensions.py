@@ -949,6 +949,12 @@ REGISTRATIONS = (
          "verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"), (),
     ),
     (
+        "GSSendSub", "26deaf6830f81fc0d7b1ab36a886935c552e232f", "e3b49c8713117e73013fd1d6a235bb5bec79a62a", None,
+        ("verification/gs-send-sub/ExportImage.lean", "verification/gs-send-sub/ReferenceVectors.lean",
+         "verification/gs-send-sub/check.py", "verification/gs-send-sub/check-linked.py",
+         "verification/gs-send-sub/vectors.sh", "verification/gs-send-sub/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1778,6 +1784,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "TopicAt": "tests/verify/topic_at_linked_image.py",
         "PeerTopicAt": "tests/verify/pt_linked_image.py",
     }
+    has_gs_send_sub = (repo / "lean/Reference/GSSendSub.lean").is_file()
+    gs_send_sub_tools = "e3b49c8713117e73013fd1d6a235bb5bec79a62a"
+    gs_send_sub_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSRpc": "verification/gs-rpc/check-linked.py",
+        "GSPush": "verification/gs-push/check-linked.py",
+        "PBBytes": "verification/pb-bytes/check-linked.py",
+        "GsReady": "tests/verify/gs_ready_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1820,7 +1837,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_send_prune and leaf in gs_send_prune_changes:
+        if has_gs_send_sub and leaf in gs_send_sub_changes:
+            relocated = gs_send_sub_changes[leaf]
+            unchanged(repo, gs_send_sub_tools, revision, [relocated])
+        elif has_gs_send_prune and leaf in gs_send_prune_changes:
             relocated = gs_send_prune_changes[leaf]
             unchanged(repo, gs_send_prune_tools, revision, [relocated])
         elif has_gs_send_graft and leaf in gs_send_graft_changes:
@@ -2772,7 +2792,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_send_prune:
+            if has_gs_send_sub:
+                guard_pin = gs_send_sub_tools
+            elif has_gs_send_prune:
                 guard_pin = gs_send_prune_tools
             elif has_gs_send_graft:
                 guard_pin = gs_send_graft_tools
