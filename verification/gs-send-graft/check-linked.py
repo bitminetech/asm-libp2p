@@ -24,13 +24,13 @@ LENGTHS = {"arm64": 72, "x86_64": 75, "riscv64": 72}
 # mesh_add stores peer and topic offsets in request words 5 and 6.
 PATHS = {
     "arm64": {
-        "libp2p_mesh_add": [(216, "cb1b0002 cb1b02a3 a9088fe2 aa1b03e0 910183e1", "a94573fb")],
+        "libp2p_mesh_add": [(108, "f90000a2 f90004a4 f9009103 f9001426 f9001827", "a8c17bfd")],
     },
     "x86_64": {
-        "libp2p_mesh_add": [(241, "4c29f8 4d29fc 4889442448 4c89642450 4c89ff 488d742420", "4883c468")],
+        "libp2p_mesh_add": [(117, "4883c101 498900 49895008 49898b20010000 4c894e28 4c895630", "4883c408")],
     },
     "riscv64": {
-        "libp2p_mesh_add": [(148, "41950633 419986b3 ed32 f136 8566 188c", "6082")],
+        "libp2p_mesh_add": [(124, "00128293 00d7b023 00e7b423 12563023 0305b423 0315b823", "00013083")],
     },
 }
 

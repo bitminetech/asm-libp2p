@@ -258,8 +258,9 @@ LOCAL_FUNCTION libp2p_sort_score
 END_FUNCTION libp2p_sort_score
 
 /* libp2p_add_from_list(topic index, count): the first count peers of the list join the mesh. */
+.macro EMIT_ADD_FROM_LIST
 LOCAL_FUNCTION libp2p_add_from_list
-    ENTER   0
+    ENTER   64
     mov     x19, x0
     mov     x20, x1
     SCR     x21, SC_LIST
@@ -268,11 +269,14 @@ LOCAL_FUNCTION libp2p_add_from_list
     b.hs    9f
     ldr     w0, [x21, x22, lsl #2]
     mov     x1, x19
-    bl      libp2p_mesh_add
+    JOIN_MESH
     add     x22, x22, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   64
 END_FUNCTION libp2p_add_from_list
+.endm
+.p2align 4
+.space 128
 
 /*
  * libp2p_mesh_maintain(topic index): mesh peers that are not ready or score

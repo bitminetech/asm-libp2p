@@ -162,3 +162,4 @@ mc-shift McShift verification/mc-shift/check-linked.py vectors-runner verificati
 score-rejected ScoreRejected verification/score-rejected/check-linked.py vectors-runner verification/score-rejected/vectors.sh verification/score-rejected/vectors.c
 score-delivery ScoreDelivery verification/score-delivery/check-linked.py vectors-runner verification/score-delivery/vectors.sh verification/score-delivery/vectors.c
 score-valid ScoreValid verification/score-valid/check-linked.py vectors-runner verification/score-valid/vectors.sh verification/score-valid/vectors.c
+mesh-add MeshAdd verification/mesh-add/check-linked.py vectors-runner verification/mesh-add/vectors.sh verification/mesh-add/vectors.c

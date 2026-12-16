@@ -949,6 +949,16 @@ LOCAL_FUNCTION libp2p_prune_to
     LEAVE   80
 END_FUNCTION libp2p_prune_to
 
+/* Prepare the mesh request in 64 bytes of private frame storage. */
+.macro JOIN_MESH
+    stp     x0, x1, [sp, #96]
+    ldr     x9, [x28, #SC_NOW]
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    bl      libp2p_mesh_add
+.endm
+
 /*
  * libp2p_ctl_graft(peer index, p, n): a GRAFT. Ignored for a topic we do not
  * subscribe to or a peer already in the mesh. Within a backoff it costs a
@@ -1020,7 +1030,7 @@ LOCAL_FUNCTION libp2p_ctl_graft
     b.eq    8f
 3:  mov     x0, x19
     mov     x1, x21
-    bl      libp2p_mesh_add
+    JOIN_MESH
     b       9f
 8:  mov     x0, x19
     mov     x1, x21
@@ -1302,7 +1312,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
-.space 64
+.space 32
 
 /*
  * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to
@@ -1368,33 +1378,49 @@ END_FUNCTION libp2p_ctl_idontwant
 
 /* ---------------------------------------------------------------- Mesh */
 
-/* libp2p_mesh_add(peer index, topic index): the peer joins our mesh of the topic, with GRAFT. */
+/* libp2p_mesh_add(state, request) -> status.
+ * The 64-byte record starts with peer index, topic index and current time.
+ * Publish both slot offsets in the same record and call GRAFT. */
 LOCAL_FUNCTION libp2p_mesh_add
-    ENTER   64
-    mov     x19, x0
-    mov     x20, x1
-    PEER_TOPIC_AT 128
-    ldr     x9, [x0, #PT_FLAGS]
-    orr     x9, x9, #PTF_MESH
-    str     x9, [x0, #PT_FLAGS]
-    ldr     x9, [x28, #SC_NOW]
-    str     x9, [x0, #PT_GRAFT_TIME]
-    mov     x0, x20
-    TOPIC_AT 96
-    mov     x21, x0
-    ldr     x9, [x21, #T_MESH]
-    add     x9, x9, #1
-    str     x9, [x21, #T_MESH]
-    mov     x0, x19
-    PEER_AT 96
-    sub     x2, x0, x27
-    sub     x3, x21, x27
-    stp     x2, x3, [sp, #136]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x1]
+    ldr     x3, [x1, #8]
+    ldr     x4, [x1, #16]
+    ldr     x5, [x0, #ST_TOPIC_COUNT]
+    madd    x5, x2, x5, x3
+    ldr     x6, [x0, #ST_PT_OFF]
+    mov     x7, #64
+    madd    x5, x5, x7, x6
+    add     x5, x0, x5
+    ldr     x6, [x0, #ST_PEER_OFF]
+    mov     x7, #P_SIZE
+    madd    x6, x2, x7, x6
+    ldr     x7, [x0, #ST_TOPIC_OFF]
+    mov     x8, #T_SIZE
+    madd    x7, x3, x8, x7
+    add     x8, x0, x7
+    ldr     x2, [x5, #PT_FLAGS]
+    orr     x2, x2, #PTF_MESH
+    ldr     x3, [x8, #T_MESH]
+    add     x3, x3, #1
+    str     x2, [x5, #PT_FLAGS]
+    str     x4, [x5, #PT_GRAFT_TIME]
+    str     x3, [x8, #T_MESH]
+    str     x6, [x1, #40]
+    str     x7, [x1, #48]
     bl      libp2p_gs_send_graft
-    LEAVE   64
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mesh_add
+.p2align 4
+.space 128
 
 /* libp2p_mesh_remove(peer index, topic index): the peer leaves our mesh of the topic, with the mesh failure penalty. */
 LOCAL_FUNCTION libp2p_mesh_remove
@@ -1587,7 +1613,7 @@ LOCAL_FUNCTION libp2p_subscribe
     b.hs    2f
     ldr     w0, [x22, x24, lsl #2]
     mov     x1, x20
-    bl      libp2p_mesh_add
+    JOIN_MESH
     add     x21, x21, #1
 2:  add     x24, x24, #1
     b       1b
@@ -1616,7 +1642,7 @@ LOCAL_FUNCTION libp2p_subscribe
     b.hs    5f
     ldr     w0, [x22, x24, lsl #2]
     mov     x1, x20
-    bl      libp2p_mesh_add
+    JOIN_MESH
     add     x21, x21, #1
     add     x24, x24, #1
     b       4b
