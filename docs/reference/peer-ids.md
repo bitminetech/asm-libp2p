@@ -299,7 +299,8 @@ Each varint takes at most ten bytes. The instruction bound is 200 plus eight tim
 
 ### ABI
 
-Local L0 core function using the section 6 calling convention in signature order. It returns an unsigned eight-byte status.
+- Role: L0.
+- Local core function using the section 6 calling convention in signature order. It returns an unsigned eight-byte status.
 
 ### Reference
 

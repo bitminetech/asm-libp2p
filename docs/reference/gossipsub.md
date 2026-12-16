@@ -448,7 +448,8 @@ libp2p_topic_get(state, key, index) -> status
 
 ### ABI
 
-- Local L0 symbol `libp2p_topic_get` uses the core ABI in section 6. The arguments are pointers to `state`, `key` and `index`, in that order. The callers convert the result to a native slot address or null.
+- Role: L0.
+- Local symbol `libp2p_topic_get` uses the core ABI in section 6. The arguments are pointers to `state`, `key` and `index`, in that order. The callers convert the result to a native slot address or null.
 
 ### Reference
 
@@ -721,7 +722,8 @@ Returns zero after the probe. An absent entry leaves the index unchanged.
 
 ### ABI
 
-- The local L0 symbol `libp2p_idx_del` takes pointers to the index, request and entries in that order under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_idx_del` takes pointers to the index, request and entries in that order under the core ABI.
 
 ### Proofs
 
@@ -891,7 +893,8 @@ Returns zero, including for an empty ring.
 
 ### ABI
 
-- The local L0 symbol `libp2p_seen_drop_tail` takes four pointers in the order shown under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_seen_drop_tail` takes four pointers in the order shown under the core ABI.
 
 ### Reference
 
@@ -1089,7 +1092,8 @@ libp2p_seen_expire(index, request, entries, used) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_seen_expire` uses the core ABI.
+- Role: L0.
+- The local symbol `libp2p_seen_expire` uses the core ABI.
 - It takes four pointers in the order `index`, `request`, `entries`, `used`.
 
 ### Reference
@@ -1340,7 +1344,8 @@ Returns status zero after eviction or when the ring is empty.
 
 ### ABI
 
-- Local L0 symbol `libp2p_mc_drop_tail` uses the core ABI. Pass the state pointer first and the request pointer second.
+- Role: L0.
+- Local symbol `libp2p_mc_drop_tail` uses the core ABI. Pass the state pointer first and the request pointer second.
 
 ### Reference
 
@@ -1445,7 +1450,8 @@ libp2p_mc_shift(state) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_mc_shift` takes one State pointer under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_mc_shift` takes one State pointer under the core ABI.
 
 ### Reference
 
@@ -1955,7 +1961,8 @@ The [model](../models/dontwant.md) bounds the instruction count by `(10 * id_len
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_dontwant` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_dontwant` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass state, ID and request pointers in that order. The integer return register holds the status.
 
 ### Reference
@@ -2196,7 +2203,8 @@ The [model](../models/gs-rpc.md) bounds execution including allocation by 3,000 
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_gs_rpc` uses the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- The local symbol `libp2p_gs_rpc` uses the core ABI in ARCHITECTURE.md section 6.
 - Pass pointers to `state` and `request`, in that order. Only the status is returned in the integer result register.
 
 ### Reference
@@ -2267,7 +2275,8 @@ The [model](../models/gs-send-sub.md) bounds the execution including nested call
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_gs_send_sub` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_gs_send_sub` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -2334,7 +2343,8 @@ The [model](../models/gs-send-ext.md) bounds the execution including nested call
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_gs_send_ext` uses the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_gs_send_ext` uses the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -2408,7 +2418,8 @@ The [model](../models/gs-send-partial.md) bounds the execution including nested 
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_gs_send_partial` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_gs_send_partial` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass the state, request and event pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -2479,7 +2490,8 @@ The [model](../models/gs-send-msg.md) bounds the execution including nested call
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_gs_send_msg` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_gs_send_msg` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -2548,7 +2560,8 @@ The [model](../models/gs-send-graft.md) bounds the execution including nested ca
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_gs_send_graft` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_gs_send_graft` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -2618,7 +2631,8 @@ The [model](../models/gs-send-prune.md) bounds the execution including nested ca
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_gs_send_prune` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_gs_send_prune` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -2693,7 +2707,8 @@ The [model](../models/gs-send-ids.md) bounds execution including callees by 1,00
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_gs_send_ids` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- The local symbol `libp2p_gs_send_ids` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass state and request pointers in order. The integer result register holds the status.
 
 ### Reference
@@ -2781,7 +2796,8 @@ The request contains the peer table byte offset, peer count, topic byte offset, 
 
 ### ABI
 
-This local L0 function takes the state pointer first and the request pointer second in the core calling convention of section 6. It returns a u64 status. The [model](../models/gs-announce.md) describes the callee boundaries and memory requirements.
+- Role: L0.
+- This local function takes the state pointer first and the request pointer second in the core calling convention of section 6. It returns a u64 status. The [model](../models/gs-announce.md) describes the callee boundaries and memory requirements.
 
 ## Function `libp2p_gossip_peer_up`
 
@@ -2897,7 +2913,8 @@ The request holds the topic table offset, slot count, peer offset, readiness mas
 
 ### ABI
 
-The local L0 symbol `libp2p_gossip_out_ready` takes `state` and `request` in that order under the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- The local symbol `libp2p_gossip_out_ready` takes `state` and `request` in that order under the core ABI in ARCHITECTURE.md section 6.
 
 ## Function `libp2p_gossip_in_ready`
 
@@ -3141,7 +3158,8 @@ libp2p_peer_topic(actions, topic, request) -> status
 
 ### ABI
 
-- Role L0. The local symbol `libp2p_peer_topic` takes three buffer pointers in signature order under the core ABI.
+- Role: L0.
+- The local symbol `libp2p_peer_topic` takes three buffer pointers in signature order under the core ABI.
 - The two `libp2p_rpc_sub` sites prepare the peer handle and flag. A full action list still suppresses the notification without reversing the subscription change.
 
 ### Reference and proofs
@@ -3430,7 +3448,8 @@ Allow 176 bytes below the incoming stack pointer including nested calls, plus th
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_prune_to` uses the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_prune_to` uses the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -3695,7 +3714,8 @@ The stack bound including nested calls is 88 bytes on x86-64 including return ad
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_mesh_add` follows the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_mesh_add` follows the core ABI in ARCHITECTURE.md section 6.
 - Pass the state and request pointers in that order. The integer result register holds the status.
 
 ### Reference
@@ -4469,7 +4489,8 @@ Allow 192 bytes below the incoming stack pointer and the caller's return address
 
 ### ABI
 
-- Role L0. Local symbol `libp2p_add_from_list` uses the core ABI in ARCHITECTURE.md section 6.
+- Role: L0.
+- Local symbol `libp2p_add_from_list` uses the core ABI in ARCHITECTURE.md section 6.
 - Pass state, request and list pointers in that order. The integer result register holds the status.
 
 ### Reference

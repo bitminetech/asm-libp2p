@@ -332,7 +332,8 @@ libp2p_conn_new(state, request, out) -> status
 
 ### ABI
 
-- This local L0 function follows the core ABI in section 6 of ARCHITECTURE.md. The buffers are eight-byte aligned and disjoint. The three arguments are `state`, `request` and `out` in that order.
+- Role: L0.
+- This local function follows the core ABI in section 6 of ARCHITECTURE.md. The buffers are eight-byte aligned and disjoint. The three arguments are `state`, `request` and `out` in that order.
 
 ## Function `libp2p_conn_handle`
 
@@ -635,7 +636,7 @@ libp2p_conn_send_close(conn, actions, handle) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local core symbol `libp2p_conn_send_close`.
 - Takes pointers in signature order using the core ABI.
 
@@ -776,7 +777,7 @@ libp2p_on_connected(state, proposal, event) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local core symbol `libp2p_on_connected` takes three pointers in signature order using the core ABI.
 
 ### Reference
@@ -1169,7 +1170,7 @@ libp2p_conn_propose_muxer(conn, proposals, muxers) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local core symbol `libp2p_conn_propose_muxer`.
 - Takes pointers in signature order using the core ABI.
 
