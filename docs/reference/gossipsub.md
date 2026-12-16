@@ -2117,38 +2117,56 @@ libp2p_gs_send_sub(peer, topic, subscribe)
 
 ## Function `libp2p_gs_send_ext`
 
-Sends an RPC with our Extensions control message.
+Advertises partial message support to one Gossipsub peer.
 
 ### Signature
 
 ```
-libp2p_gs_send_ext(peer)
+libp2p_gs_send_ext(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Six aligned u64 words, 48 bytes in total |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | scratch | Allocated chunk offset or zero on exhaustion |
+| 1 | output | Queue receipt, one on acceptance and zero otherwise when enabled |
+| 2–4 | scratch | Control length, field number and RPC body size |
+| 5 | input | Offset of the [peer](connections.md#type-peer) from state |
+
+### Returns
+
+Returns status 0 on every path. When partial messages are disabled the request and state remain unchanged.
+
+### Caller must
+
+- Establish the [allocator, peer and queue conditions](../../lean/Requirements/GSSendExt.lean) and hold exclusive access to state and request. Keep these regions separate from one another, private stack, return storage and code.
+- Treat addresses, the feature setting, allocation metadata and queue decisions as public. Discard the scratch offset after return.
 
 ### Function does
 
-- With `partial_messages` on: writes control with extensions (field 6) holding partialMessages (field 10) true, and queues the RPC.
+- When enabled, requests a [control RPC](#function-libp2p_gs_rpc) with a four-byte value. On allocation failure it leaves the receipt at zero.
+- Writes Extensions field 6 containing partialMessages field 10 set to true. The complete record is `06 1a 04 32 02 50 01` in hexadecimal.
+- Transfers the chunk to [the outbound queue](#function-libp2p_gs_push) or releases it if the queue declines it.
 
 ### Function never
 
-- Makes an OS call.
+- Leaves a chunk owned by the caller.
+- Sends bytes to the network directly, invokes callbacks or makes OS calls.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+The [model](../models/gs-send-ext.md) bounds the execution including nested calls by 4,020 instructions and the stack by 72 bytes on x86-64 including return addresses, 64 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_send_ext`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`.
+- Role L0. Local symbol `libp2p_gs_send_ext` uses the core ABI in ARCHITECTURE.md section 6.
+- Pass the state and request pointers in that order. The integer result register holds the status.
 
 ## Function `libp2p_gs_send_partial`
 
@@ -2516,7 +2534,7 @@ libp2p_gossip_out_ready(stream)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

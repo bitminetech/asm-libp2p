@@ -123,7 +123,7 @@ END_FUNCTION libp2p_gossip_peer_down
  * IDONTWANT.
  */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   32
+    ENTER   48
     mv      s4, a0
     ld      a0, S_PEER(s4)
     PEER_AT FL
@@ -139,7 +139,10 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
 3:  sd      t0, P_FLAGS(s1)
     bnez    t1, 4f                          # /meshsub/1.3.0: our extensions first
     beqz    t3, 4f
-    mv      a0, s1
+    sub     a2, s1, s9
+    sd      a2, 152(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
     call    libp2p_gs_send_ext
 4:  TABLE   s2, ST_TOPIC_OFF
     ld      s3, ST_TOPIC_COUNT(s9)
@@ -156,7 +159,7 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
 2:  addi    s2, s2, T_SIZE
     addi    s3, s3, -1
     j       1b
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gossip_out_ready
 
 /*

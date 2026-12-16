@@ -55,7 +55,7 @@ FRAMES = {
 CALLERS = {
     "x86_64": {
         "libp2p_gs_idontwant": (72, 32, "4883ec48", ((176, 0),)),
-        "libp2p_gossip_out_ready": (72, 32, "4883ec48", ((49, 0),)),
+        "libp2p_gossip_out_ready": (88, 32, "4883ec58", ((49, 0),)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((83, 0),)),
         "libp2p_rpc_handle": (72, 32, "4883ec48", ((60, 0),)),
         "libp2p_rpc_msg": (584, 80, "4881ec48020000", ((1082, 2),)),
@@ -79,7 +79,7 @@ CALLERS = {
     },
     "arm64": {
         "libp2p_gs_idontwant": (128, 96, "a9b87bfd", ((200, 0),)),
-        "libp2p_gossip_out_ready": (128, 96, "a9b87bfd", ((56, 0),)),
+        "libp2p_gossip_out_ready": (144, 96, "a9b77bfd", ((56, 0),)),
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((88, 0),)),
         "libp2p_rpc_handle": (128, 96, "a9b87bfd", ((68, 0),)),
         "libp2p_rpc_msg": (736, 144, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", ((888, 2),)),
@@ -103,7 +103,7 @@ CALLERS = {
     },
     "riscv64": {
         "libp2p_gs_idontwant": (144, 112, "7175", ((154, 0),)),
-        "libp2p_gossip_out_ready": (144, 112, "7175", ((44, 0),)),
+        "libp2p_gossip_out_ready": (160, 112, "7135", ((44, 0),)),
         "libp2p_gossip_in_ready": (144, 112, "7175", ((62, 0),)),
         "libp2p_rpc_handle": (144, 112, "7175", ((50, 0),)),
         "libp2p_rpc_msg": (656, 160, "d7010113", ((608, 2),)),

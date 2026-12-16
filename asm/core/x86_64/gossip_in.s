@@ -120,7 +120,7 @@ END_FUNCTION libp2p_gossip_peer_down
  * IDONTWANT.
  */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   32
+    ENTER   48
     mov     %rdi, %r13
     mov     S_PEER(%rdi), %rdi
     PEER_AT 32
@@ -136,7 +136,11 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
     jnz     4f
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15)
     je      4f
-    mov     %rbx, %rdi
+    mov     %rbx, %rdx
+    sub     %r15, %rdx
+    mov     %rdx, 72(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gs_send_ext
 4:
     TABLE   %rbp, ST_TOPIC_OFF
@@ -154,7 +158,7 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
 2:  add     $T_SIZE, %rbp
     dec     %r12
     jmp     1b
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gossip_out_ready
 
 /*
