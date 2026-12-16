@@ -24,14 +24,14 @@ DISPATCH = "libp2p_stream_ms"
 
 # Preserve the caller frame, stream register, explicit inputs, output slot and NONE test.
 PROLOGUE = {
-    "arm64": "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 f9400e74",
-    "x86_64": "53 55 4154 4155 4156 4157 4883ec58 4889fb 488b6b18",
-    "riscv64": "7135 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 0184b903",
+    "arm64": "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 f9400e74",
+    "x86_64": "53 55 4154 4155 4156 4157 4881ece8000000 4889fb 488b6b18",
+    "riscv64": "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 0184b903",
 }
 CALLS = {
-    "arm64": (716, "aa1b03e0 91022261 910183e2", "f94033f5 b10006bf 54000760 a948a66a cb090142"),
-    "x86_64": (912, "4c89ff 4c8dab88000000 4c89ee 4889e2", "4c8b2424 4983fcff 0f84fd000000 498b4508 498d740510"),
-    "riscv64": (608, "8566 08848593 1890", "79c6 52fd 0a598e63 68cc 64d4"),
+    "arm64": (788, "aa1b03e0 91022261 910183e2", "f94033f5 b10006bf 54000940 a948a66a cb090142"),
+    "x86_64": (1004, "4c89ff 4c8dab88000000 4c89ee 4889e2", "4c8b2424 4983fcff 0f8434010000 498b4508 498d740510"),
+    "riscv64": (662, "8566 08848593 1890", "79c6 52fd 0e598763 68cc 64d4"),
 }
 
 

@@ -467,41 +467,64 @@ libp2p_stream_queue(state, request, source) -> status
 
 ## Function `libp2p_stream_ms_out`
 
-Queues one multistream message on a stream.
+Frames a byte slice and queues it on a stream.
 
 ### Signature
 
 ```
-libp2p_stream_ms_out(stream, str, n) -> 1 or 0
+libp2p_stream_ms_out(state, request, source) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `str` | input | n bytes, the newline last |
-| `n` | input | u64: at most 134 |
+| `state` | state | Exclusive node state including the stream and heap |
+| `request` | input | Two aligned little-endian u64 words containing the [stream](#type-stream) offset in state and the byte count |
+| `source` | input | Raw bytes, including any newline supplied by the caller |
+
+### Returns
+
+- Returns 0 after queueing the frame. Returns 1 (`BUFFER_TOO_SMALL`) on allocation failure.
+
+### Caller must
+
+- Supply separate aligned buffers with independent accessible extents. The source covers the request count of 0 to 134 bytes. Provide private stack space, a live stream, a valid send queue and heap, and enough room in the pending byte counter for the frame.
+- Establish the [entry requirements](../../lean/Requirements/StreamMsOut.lean) and [model assumptions](../models/stream-ms-out.md).
 
 ### Function does
 
-- Frames the slice in private storage with `libp2p_ms_put` and passes the bytes with a private queue request to `libp2p_stream_queue`. A matching application protocol contributes at most 128 bytes and a newline.
-- Gives 1 when it is queued, else 0.
+- Encodes the byte count as an unsigned varint before the exact input and gives the complete frame to [the stream queue](#function-libp2p_stream_queue). An empty slice produces one zero byte.
+- Leaves the node state unchanged on allocation failure.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the input, appends a newline, retains either input pointer, publishes a partial frame or makes an OS call.
+
+### Effects
+
+- On success the stream owns the new send chunk. The caller retains the request and source.
 
 ### Limits
 
-- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
+- For n input bytes and f framed bytes, f is at most 136. The modeled instruction bound is 2700 + 6n + 6f on ARM64 and x86-64 and 2700 + 7n + 6f on RISC-V.
+- Including nested calls and the incoming x86-64 return address, the stack bounds are 296 bytes on x86-64, 240 on ARM64 and 224 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_ms_out`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `stream`, `str`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `source`.
+
+### Reference
+
+- [Message framing and queueing](../../lean/Reference/StreamMsOut.lean) and [model assumptions](../models/stream-ms-out.md).
+
+### Proofs
+
+- `equal` covers framing, queue updates and failure, preservation, traces and resource bounds for [x86-64](../../lean/Requirements/StreamMsOutX86_64Equal.lean), [ARM64](../../lean/Requirements/StreamMsOutARM64Equal.lean) and [RISC-V](../../lean/Requirements/StreamMsOutRISCV64Equal.lean).
+- The registered theorems are [X86_64.equal](../../lean/Proofs/StreamMsOutX86_64Equal.lean), [ARM64.equal](../../lean/Proofs/StreamMsOutARM64Equal.lean) and [RISCV64.equal](../../lean/Proofs/StreamMsOutRISCV64Equal.lean) in `Libp2p.StreamMsOut`.
 
 ## Function `libp2p_stream_ms_proto`
 

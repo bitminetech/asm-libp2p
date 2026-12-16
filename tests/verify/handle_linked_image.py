@@ -163,14 +163,14 @@ WANTS_PARTIAL_CALL_OFFSETS = {
 
 
 PORTABLE_STREAM_MS = {
-    "x86_64": (875, 88, "4883ec58"),
-    "arm64": (696, 144, "a9b77bfd"),
-    "riscv64": (610, 160, "7135"),
+    "x86_64": (875, 232, "4881ece8000000"),
+    "arm64": (696, 288, "a9ae7bfd"),
+    "riscv64": (610, 304, "7169"),
 }
 
 # MsIs uses the same saved registers and Handle descriptor frame. Its
 # additional input/result setup moves this later Handle call.
-MS_IS_STREAM_MS = {"x86_64": 1164, "arm64": 944, "riscv64": 788}
+MS_IS_STREAM_MS = {"x86_64": 1311, "arm64": 1076, "riscv64": 892}
 
 PORTABLE_WRAPPERS = {
     "libp2p_conn_handle": PORTABLE_CONNECTION,
