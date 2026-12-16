@@ -2098,7 +2098,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 320
+.space 240
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2139,9 +2139,25 @@ LOCAL_FUNCTION libp2p_on_validation
     movq    $SS_VALID, SN_STATUS(%r12)
     mov     SC_NOW(%r14), %rax
     mov     %rax, SN_VALIDATED(%r12)
-2:  mov     PD_PEER(%rbp), %rdi
-    mov     PD_TOPIC(%rbp), %rsi
-    mov     %r12, %rdx
+2:  mov     $(1), %ecx
+    test    %r12, %r12
+    jz      21f
+    mov     SN_COUNT(%r12), %ecx
+    inc     %rcx
+    mov     SN_PEERS(%r12), %rax
+    mov     %rax, 56(%rsp)
+    mov     SN_PEERS+8(%r12), %rax
+    mov     %rax, 64(%rsp)
+    mov     SN_PEERS+16(%r12), %rax
+    mov     %rax, 72(%rsp)
+21: mov     PD_TOPIC(%rbp), %rax
+    mov     %rax, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    mov     PD_PEER(%rbp), %rax
+    shl     $(48), %rax
+    mov     %rax, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_score_valid
     lea     PD_ID(%rbp), %rdi               /* cached: the cache owns the data now */
     mov     PD_ID_LEN(%rbp), %rsi
@@ -2705,7 +2721,12 @@ LOCAL_FUNCTION libp2p_on_partial_score
     mov     %rbp, %rdi
     cmpq    $LIBP2P_ACCEPT, LIBP2P_EV_PSCORE_RESULT(%rbx)
     jne     1f
-    xor     %edx, %edx
+    mov     %rsi, 32(%rsp)
+    movq    $(1), 40(%rsp)
+    shl     $(48), %rdi
+    mov     %rdi, 48(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_score_valid
     jmp     9f
 1:  COUNT_INVALID

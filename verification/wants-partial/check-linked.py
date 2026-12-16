@@ -28,7 +28,7 @@ CALLERS = {
     "arm64": {
         "libp2p_on_publish": (876, 96, 608, "a9ba7bfd",
             "aa1503e1 f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2", "f9403be0"),
-        "libp2p_on_validation": (400, 96, 192, "a9b47bfd",
+        "libp2p_on_validation": (448, 96, 192, "a9b47bfd",
             "f9400a81 f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2", "f9403be0"),
         "libp2p_on_partial_peers": (396, 272, 608, "a9ba7bfd",
             "aa1503e1 f9008be0 f9008fe1 aa1b03e0 910443e1 910483e2", "f94093e0 aa0003fa"),
@@ -38,7 +38,7 @@ CALLERS = {
     "x86_64": {
         "libp2p_on_publish": (976, 32, 584, "4881ec48020000",
             "4c89e6 48897c2420 4889742428 4c89ff 488d742420 488d542430", "488b442430 4885c0"),
-        "libp2p_on_validation": (463, 32, 136, "4881ec88000000",
+        "libp2p_on_validation": (535, 32, 136, "4881ec88000000",
             "488b7510 48897c2420 4889742428 4c89ff 488d742420 488d542430", "488b442430 4885c0"),
         "libp2p_on_partial_peers": (425, 208, 584, "4881ec48020000",
             "4c89e6 4889bc24d0000000 4889b424d8000000 4c89ff 488db424d0000000 488d9424e0000000", "488b8424e0000000 4889442418"),
@@ -48,7 +48,7 @@ CALLERS = {
     "riscv64": {
         "libp2p_on_publish": (596, 112, 656, "d7010113",
             "85ce f8aa fcae 8566 188c 0110", "650a"),
-        "libp2p_on_validation": (302, 112, 208, "7155",
+        "libp2p_on_validation": (342, 112, 208, "7155",
             "01093583 f8aa fcae 8566 188c 0110", "650a"),
         "libp2p_on_partial_peers": (306, 288, 656, "d7010113",
             "85ce f22a f62e 8566 120c 1a10", "7552 8c2a"),

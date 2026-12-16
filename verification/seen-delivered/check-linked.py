@@ -59,7 +59,7 @@ CALLS = {
 
 
 WANTS_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
-WANTS_PARTIAL_VALIDATION_SITE = {"x86_64": 0x219, "arm64": 0x1c4, "riscv64": 0x158}
+WANTS_PARTIAL_VALIDATION_SITE = {"x86_64": 0x261, "arm64": 0x1f4, "riscv64": 0x180}
 
 
 def caller_edge(runner, target, isa, leaf, length, nm, listing):

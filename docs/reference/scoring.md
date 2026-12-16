@@ -342,41 +342,64 @@ libp2p_score_delivery(state, request) -> status
 
 ## Function `libp2p_score_valid`
 
-Scores the deliveries of an accepted message.
+Credits the sender of an accepted message and peers that delivered it during validation.
 
 ### Signature
 
 ```
-libp2p_score_valid(peer, topic, seen)
+libp2p_score_valid(state, acceptance) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
-| `seen` | input | [`SeenEntry`](gossipsub.md#type-seenentry), or 0 |
+| `state` | state | Initialized [State](node.md#type-state) with topic and peer-topic tables |
+| `acceptance` | input | A 48-byte record with little-endian u64 topic and count at offsets 0 and 8, six padding bytes and thirteen little-endian u16 peer indices starting at offset 22 |
+
+### Returns
+
+- Zero on all valid inputs, including skipped updates.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers and exclusive State access. Keep the record readable and immutable. Use the default floating-point environment.
+- Set the count to one through thirteen. Place the sender first, followed by up to twelve deliveries from the [seen entry](gossipsub.md#type-seenentry). Supply valid slots and table extents for each [counter call](#function-libp2p_score_delivery).
 
 ### Function does
 
-- A first delivery for the sender.
-- A mesh delivery for each peer that sent it while it was judged.
+- Visits the specified slots in order. Calls `libp2p_score_delivery` with the first-delivery flag set for the sender and clear for subsequent slots. Each mesh member receives a mesh update. Repeated indices see all prior updates, and both caps apply independently.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the acceptance record, changes other State fields, allocates memory or invokes the OS.
+
+### Effects
+
+- Each enabled addition rounds to nearest with ties to even. Exception flags accumulate across calls.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most thirteen calls. Stack use including nested return storage is 64 bytes on ARM64, 128 bytes on RISC-V and 72 bytes on x86-64 including the incoming return address.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_score_valid`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `seen`.
+- Role L0. The local symbol `libp2p_score_valid` takes two pointers in signature order under the core ABI.
+
+### Reference
+
+- The [acceptance reference](../../lean/Reference/ScoreValid.lean) applies the P2 and P3 rules to the ordered list. See the [model and source pins](../models/score-valid.md).
+
+### Proofs
+
+- `equal` covers the ordered updates, accrued flags, status, ABI, memory, termination, concurrency, public trace, disclosure, timing and effects.
+- [Reference cases](../../verification/score-valid/ReferenceVectors.lean) cover distinct and repeated deliveries. [Direct vectors](../../verification/score-valid/vectors.c) compare the entire State and request and check floating-point flags.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreValid.ARM64.equal`](../../lean/Proofs/ScoreValidARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreValidARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreValid.X86_64.equal`](../../lean/Proofs/ScoreValidX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreValidX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreValid.RISCV64.equal`](../../lean/Proofs/ScoreValidRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreValidRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_score_rejected`
 
