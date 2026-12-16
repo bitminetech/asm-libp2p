@@ -103,7 +103,7 @@ CALLS = {
         ("libp2p_on_unsubscribe", "7121 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 90,
          "8566 110c 11058613",
          "72da 537d 00628c63 540cb303 9366 1c800393 027282b3 00530533 a011 4501"),
-        ("libp2p_on_partial_send", "7161 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 168,
+        ("libp2p_on_partial_send", "7161 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 170,
          "8566 090c 11058613",
          "729a 537d 00628c63 540cb303 9366 1c800393 027282b3 00530533 a011 4501"),
         ("libp2p_on_partial_score", "7125 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 136,

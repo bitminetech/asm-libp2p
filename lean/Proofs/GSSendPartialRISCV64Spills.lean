@@ -1,0 +1,94 @@
+import Proofs.GSSendPartialRISCV64Delta
+noncomputable section
+namespace Libp2p.GSSendPartial.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open VarintLength.RISCV64 (patchWord region_contains_offset address_offset)
+open MplexHeader.RISCV64 (execute_stack_adjust execute_call execute_saved_return mapped_equal
+  mapped_saved_word mapped_outside_word)
+open ConnHandle.RISCV64 (read_x1 read_x2 write_x1)
+open IdxFind.RISCV64 (reg5 reg6 reg7 reg10 reg11 reg12 reg13 reg14 reg15 reg16 reg17 put5 put6 put7 put10 put11 put12 put13 put14 put15 put16 put17)
+set_option maxRecDepth 100000
+set_option maxHeartbeats 140000
+set_option linter.unusedSimpArgs false
+
+variable {c : Call} {p : Mapping} {s t u : Machine}
+
+
+
+open SeenFind (AtByte)
+
+def pre (c : Call) (x : Word) := c.localMem.Contains x ∨ c.arg.Contains x
+def edited (c : Call) (x : Word) := c.heap.Contains x ∨ AtByte c.input 8 x
+theorem preOwned (x : Word) (h : pre c x) : c.owned x := .inr h
+theorem editOwned (e : Boundary c p s) (x : Word) (h : edited c x) : c.owned x :=
+  h.imp_right fun z => .inr (headPart e z)
+
+theorem spillDelta (e : Boundary c p s) : Delta p c.localMem.Contains s (spills c p s) := by
+  have first := Delta.word e (Delta.refl p c.localMem.Contains s) (.inl (.inl rfl))
+    (fun j hj => region_contains_offset _ e.frameValid j (show j < 32 by omega)) c.caller
+  have second := Delta.set e first (.inl (.inr (.inl rfl))) (fun _ h => framePart e (i:=8) (by decide) h) c.state
+  have third := Delta.set e second (.inl (.inr (.inr (.inl rfl)))) (fun _ h => framePart e (i:=16) (by decide) h) c.input
+  exact Delta.set e third (.inl (.inr (.inr (.inr rfl)))) (fun _ h => framePart e (i:=24) (by decide) h) c.eventPtr
+
+
+theorem savedEq (c : Call) (p : Mapping) (s : Machine) :
+    saved c p s = storeWord p (sized c p s) (c.input+24) 10 := by
+  simp only [saved,prepare,sized,buffered,rpc]
+
+theorem w16 (c : Call) : c.writable (c.input+16) := .inr (.inl (.inr (.inr (.inl rfl))))
+theorem w24 (c : Call) : c.writable (c.input+24) := .inr (.inl (.inr (.inr (.inr rfl))))
+
+def prepArea (c : Call) (a : Word) := AtByte (c.input+16) 8 a ∨ AtByte (c.input+24) 8 a
+
+theorem prepOwned (e : Boundary c p s) (x : Word) (h : prepArea c x) : c.arg.Contains x :=
+  h.elim (argPart e (i:=16) (by decide)) (argPart e (i:=24) (by decide))
+
+theorem editsDelta (e : Boundary c p s) : Delta p (prepArea c) (spills c p s) (saved c p s) := by
+  rw [savedEq,sized,buffered]
+  exact Delta.set e (Delta.set e (Delta.refl _ _ _) (w16 c) (fun _ h => .inl h) (rpc c.q).length)
+    (w24 c) (fun _ h => .inr h) 10
+
+theorem preparedDelta (e : Boundary c p s) : Delta p (pre c) s (saved c p s) :=
+  ((spillDelta e).widen (fun _ h => Or.inl h)).chain (editsDelta e) (fun _ h => .inr (prepOwned e _ h))
+
+theorem reserveInputs (e : Boundary c p s) : GSRpc.Inputs (loadWord p (saved c p s)) c.state c.input (rpc c.q) := by
+  apply rpcInputs e.valid e.inputs
+  · rw [savedEq]
+    refine (preserved e (w24 c) (fun _ h => .inr (.inr (argPart e (i:=16) (by decide) h))) ?_ 10).trans
+      (latest e (buffered c p s) (w16 c) (rpc c.q).length)
+    exact fun _ h => apart (p:=c.input) (i:=16) (j:=24) (by decide) (by decide) (by decide) h
+  · rw [savedEq]
+    exact latest e (sized c p s) (w24 c) 10
+  intro i hi
+  apply Delta.read e (preparedDelta e) preOwned (fun _ h => .inl (heapPart e hi h))
+  intro x hx
+  have g := heapPart e hi hx
+  exact fun v => v.elim (e.disjoint _ g) (e.distinct _ (.inl g))
+
+
+theorem peer (e : Boundary c p s) : loadWord p (saved c p s) (c.input+40) = word c.q.push.peer := by
+  have arg (x : Word) (h : AtByte (c.input+40) 8 x) := argPart e (i:=40) (by decide) h
+  refine (Delta.read e (editsDelta e) (fun x h => .inr (.inr (prepOwned e x h)))
+    (fun x h => .inr (.inr (arg x h))) ?_).trans ?_
+  · rintro x hx (z|z)
+    · exact apart (p:=c.input) (i:=40) (j:=16) (by decide) (by decide) (by decide) hx z
+    · exact apart (p:=c.input) (i:=40) (j:=24) (by decide) (by decide) (by decide) hx z
+  exact (Delta.read e (spillDelta e) (fun _ h => .inr (.inl h))
+    (fun x h => .inr (.inr (arg x h))) (fun x h z => e.distinct x (.inr z) (arg x h))).trans e.inputs.peer
+
+theorem spilledLink (e : Boundary c p s) : loadWord p (spills c p s) c.frame = c.caller := by
+  have f : ∀ x, AtByte c.frame 8 x → c.owned x :=
+    fun _ h => .inr (.inl (framePart e (i:=0) (by decide) (by simpa [word,GSRpc.word,GSAlloc.word] using h)))
+  have apart (i : Nat) (lo : 8 ≤ i) (hi : i+8 ≤ 40) : ∀ x, AtByte c.frame 8 x → ¬AtByte (c.frame+word i) 8 x :=
+    fun _ h => GSRpc.separateWords (p:=c.frame) (i:=0) (j:=i) (by decide) hi (by omega)
+      (by simpa [word,GSRpc.word,GSAlloc.word] using h)
+  unfold spills
+  dsimp only
+  rw [preserved e (.inl (.inr (.inr (.inr rfl)))) f (apart 24 (by decide) (by decide)),
+    preserved e (.inl (.inr (.inr (.inl rfl)))) f (apart 16 (by decide) (by decide)),
+    preserved e (.inl (.inr (.inl rfl))) f (apart 8 (by decide) (by decide))]
+  exact latest e _ (.inl (.inl rfl)) _
+
+
+end Libp2p.GSSendPartial.RISCV64

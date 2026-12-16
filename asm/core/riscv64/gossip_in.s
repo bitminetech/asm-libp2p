@@ -2515,7 +2515,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
 END_FUNCTION libp2p_on_partial_peers
 .endm
 .p2align 4
-.space 640
+.space 528
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
@@ -2553,9 +2553,47 @@ LOCAL_FUNCTION libp2p_on_partial_send
 1:  ld      t0, LIBP2P_EV_PSEND_META_LEN(s1)
     or      t0, t0, s3
     beqz    t0, 9f
-    mv      a0, s2
-    mv      a1, s1
-    mv      a2, s3
+    sub     a3, s2, s9
+    addi    a1, sp, FL
+    sd      a3, 40(a1)
+    li      a4, 10
+    ld      a5, LIBP2P_EV_PSEND_TOPIC_LEN(s1)
+    li      a6, LIBP2P_EV_PSEND_BYTES
+    sd      a4, 48(a1)
+    sd      a5, 56(a1)
+    sd      a6, 64(a1)
+    add     a6, a6, a5
+    addi    a6, a6, 7
+    andi    a6, a6, -8
+    li      a4, 18
+    ld      a5, LIBP2P_EV_PSEND_GROUP_LEN(s1)
+    sd      a4, 72(a1)
+    sd      a5, 80(a1)
+    sd      a6, 88(a1)
+    add     a6, a6, a5
+    addi    a6, a6, 7
+    andi    a6, a6, -8
+    addi    a3, a1, 96
+    ld      a5, LIBP2P_EV_PSEND_META_LEN(s1)
+    beqz    s3, 2f
+    li      a4, 26
+    ld      a7, LIBP2P_EV_PSEND_MSG_LEN(s1)
+    sd      a4, 0(a3)
+    sd      a7, 8(a3)
+    add     a7, a6, a5
+    addi    a7, a7, 7
+    andi    a7, a7, -8
+    sd      a7, 16(a3)
+    addi    a3, a3, 24
+2:  beqz    a5, 3f
+    li      a4, 34
+    sd      a4, 0(a3)
+    sd      a5, 8(a3)
+    sd      a6, 16(a3)
+    addi    a3, a3, 24
+3:  sd      zero, 0(a3)
+    mv      a0, s9
+    mv      a2, s1
     call    libp2p_gs_send_partial
 9:  LEAVE   320
 END_FUNCTION libp2p_on_partial_send

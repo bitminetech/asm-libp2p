@@ -844,6 +844,8 @@ EMIT_GS_SEND_EXT
 .purgem EMIT_GS_SEND_EXT
 EMIT_GS_SEND_PARTIAL
 .purgem EMIT_GS_SEND_PARTIAL
+.p2align 4
+.space 512
 
 /* Emit the allocation family together to retain existing relative call sites. */
 EMIT_HEAP_ALLOC

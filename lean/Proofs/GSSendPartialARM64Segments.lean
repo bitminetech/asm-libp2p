@@ -1,0 +1,128 @@
+import Proofs.GSSendPartialARM64Steps
+import Models.GSSendPartialARM64Contract
+
+namespace Libp2p.GSSendPartial.ARM64
+open Arm64
+open PeerRelease.ARM64 (Observation)
+set_option maxRecDepth 6000
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+
+def roll (b : Word) (s : State) : List (Fin 61) → State
+  | [] => s
+  | i::rest => roll b (scalar b s i.val) rest
+
+def trace (b : Word) (s : State) : List (Fin 61) → List Observation
+  | [] => []
+  | i::rest => (s.pc,accesses s instructions[i.val]) :: trace b (scalar b s i.val) rest
+
+def Located (b : Word) (s : State) : List (Fin 61) → Prop
+  | [] => True
+  | i::rest => s.pc = address b (4 * i.val) ∧ s.status = .Running ∧
+      HasImage b s.mem ∧ allowed s i.val ∧ Located b (scalar b s i.val) rest
+
+theorem allowed.grantAt (s : State) (i : Fin 61) (h : allowed s i.val) :
+    grant s instructions[i.val] := by
+  obtain ⟨i,hi⟩ := i
+  change i < 61 at hi
+  have idx : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 ∨ i = 32 ∨ i = 33 ∨ i = 34 ∨ i = 35 ∨ i = 36 ∨ i = 37 ∨ i = 38 ∨ i = 39 ∨ i = 40 ∨ i = 41 ∨ i = 42 ∨ i = 43 ∨ i = 44 ∨ i = 45 ∨ i = 46 ∨ i = 47 ∨ i = 48 ∨ i = 49 ∨ i = 50 ∨ i = 51 ∨ i = 52 ∨ i = 53 ∨ i = 54 ∨ i = 55 ∨ i = 56 ∨ i = 57 ∨ i = 58 ∨ i = 59 ∨ i = 60 := by omega
+  rcases idx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp only [Fin.val_mk, instructions, List.getElem_cons_zero, List.getElem_cons_succ] at *
+  all_goals simp [allowed,grant,PeerRelease.ARM64.permitted,instructions,address,r64,evalAddrMode,
+    State.readReg64,BitVec.sub_eq_add_neg,BitVec.add_assoc] at h ⊢
+  all_goals first | exact h | exact h.2 | trivial
+
+theorem Located.run {b : Word} {s : State} {xs : List (Fin 61)}
+    (h : Located b s xs) : Segment b s (trace b s xs) (roll b s xs) := by
+  induction xs generalizing s with
+  | nil => exact .stop _
+  | cons i rest ih =>
+    obtain ⟨pc,live,image,allow,tail⟩ := h
+    have fetched := fetch_instruction image ⟨i.val,i.isLt⟩
+    refine .step i pc live (by rw [pc]; exact fetched) (allowed.grantAt s i allow) ?_
+    have step : (program b).evalInst instructions[i.val] s = scalar b s i.val := evalScalar b s i pc allow
+    rw [step]
+    exact ih tail
+
+theorem Segment.append {b : Word} {s t u : State} {xs ys : List Observation}
+    (h : Segment b s xs t) (g : Segment b t ys u) : Segment b s (xs ++ ys) u := by
+  induction h with
+  | stop => exact g
+  | step i pc live fetched grant _ ih => exact .step i pc live fetched grant (ih g)
+
+@[simp] theorem fin0 : (0 : Fin 61).val = 0 := rfl
+@[simp] theorem fin1 : (1 : Fin 61).val = 1 := rfl
+@[simp] theorem fin2 : (2 : Fin 61).val = 2 := rfl
+@[simp] theorem fin3 : (3 : Fin 61).val = 3 := rfl
+@[simp] theorem fin4 : (4 : Fin 61).val = 4 := rfl
+@[simp] theorem fin5 : (5 : Fin 61).val = 5 := rfl
+@[simp] theorem fin6 : (6 : Fin 61).val = 6 := rfl
+@[simp] theorem fin7 : (7 : Fin 61).val = 7 := rfl
+@[simp] theorem fin8 : (8 : Fin 61).val = 8 := rfl
+@[simp] theorem fin9 : (9 : Fin 61).val = 9 := rfl
+@[simp] theorem fin10 : (10 : Fin 61).val = 10 := rfl
+@[simp] theorem fin11 : (11 : Fin 61).val = 11 := rfl
+@[simp] theorem fin12 : (12 : Fin 61).val = 12 := rfl
+@[simp] theorem fin13 : (13 : Fin 61).val = 13 := rfl
+@[simp] theorem fin14 : (14 : Fin 61).val = 14 := rfl
+@[simp] theorem fin15 : (15 : Fin 61).val = 15 := rfl
+@[simp] theorem fin16 : (16 : Fin 61).val = 16 := rfl
+@[simp] theorem fin17 : (17 : Fin 61).val = 17 := rfl
+@[simp] theorem fin18 : (18 : Fin 61).val = 18 := rfl
+@[simp] theorem fin19 : (19 : Fin 61).val = 19 := rfl
+@[simp] theorem fin20 : (20 : Fin 61).val = 20 := rfl
+@[simp] theorem fin21 : (21 : Fin 61).val = 21 := rfl
+@[simp] theorem fin22 : (22 : Fin 61).val = 22 := rfl
+@[simp] theorem fin23 : (23 : Fin 61).val = 23 := rfl
+@[simp] theorem fin24 : (24 : Fin 61).val = 24 := rfl
+@[simp] theorem fin25 : (25 : Fin 61).val = 25 := rfl
+@[simp] theorem fin26 : (26 : Fin 61).val = 26 := rfl
+@[simp] theorem fin27 : (27 : Fin 61).val = 27 := rfl
+@[simp] theorem fin28 : (28 : Fin 61).val = 28 := rfl
+@[simp] theorem fin29 : (29 : Fin 61).val = 29 := rfl
+@[simp] theorem fin30 : (30 : Fin 61).val = 30 := rfl
+@[simp] theorem fin31 : (31 : Fin 61).val = 31 := rfl
+@[simp] theorem fin32 : (32 : Fin 61).val = 32 := rfl
+@[simp] theorem fin33 : (33 : Fin 61).val = 33 := rfl
+@[simp] theorem fin34 : (34 : Fin 61).val = 34 := rfl
+@[simp] theorem fin35 : (35 : Fin 61).val = 35 := rfl
+@[simp] theorem fin36 : (36 : Fin 61).val = 36 := rfl
+@[simp] theorem fin37 : (37 : Fin 61).val = 37 := rfl
+@[simp] theorem fin38 : (38 : Fin 61).val = 38 := rfl
+@[simp] theorem fin39 : (39 : Fin 61).val = 39 := rfl
+@[simp] theorem fin40 : (40 : Fin 61).val = 40 := rfl
+@[simp] theorem fin41 : (41 : Fin 61).val = 41 := rfl
+@[simp] theorem fin42 : (42 : Fin 61).val = 42 := rfl
+@[simp] theorem fin43 : (43 : Fin 61).val = 43 := rfl
+@[simp] theorem fin44 : (44 : Fin 61).val = 44 := rfl
+@[simp] theorem fin45 : (45 : Fin 61).val = 45 := rfl
+@[simp] theorem fin46 : (46 : Fin 61).val = 46 := rfl
+@[simp] theorem fin47 : (47 : Fin 61).val = 47 := rfl
+@[simp] theorem fin48 : (48 : Fin 61).val = 48 := rfl
+@[simp] theorem fin49 : (49 : Fin 61).val = 49 := rfl
+@[simp] theorem fin50 : (50 : Fin 61).val = 50 := rfl
+@[simp] theorem fin51 : (51 : Fin 61).val = 51 := rfl
+@[simp] theorem fin52 : (52 : Fin 61).val = 52 := rfl
+@[simp] theorem fin53 : (53 : Fin 61).val = 53 := rfl
+@[simp] theorem fin54 : (54 : Fin 61).val = 54 := rfl
+@[simp] theorem fin55 : (55 : Fin 61).val = 55 := rfl
+@[simp] theorem fin56 : (56 : Fin 61).val = 56 := rfl
+@[simp] theorem fin57 : (57 : Fin 61).val = 57 := rfl
+@[simp] theorem fin58 : (58 : Fin 61).val = 58 := rfl
+@[simp] theorem fin59 : (59 : Fin 61).val = 59 := rfl
+@[simp] theorem fin60 : (60 : Fin 61).val = 60 := rfl
+
+theorem segment_unique {b : Word} {s t u : State} {xs ys : List Observation}
+    (h : Segment b s xs t) (g : Segment b s ys u) (len : xs.length = ys.length) : t = u := by
+  induction h generalizing u ys with
+  | stop => cases g <;> simp_all
+  | step i pc live fetch grant rest ih =>
+    cases g with
+    | stop => simp at len
+    | step j _ _ fetch' _ rest' =>
+      have same := Option.some.inj (fetch.symm.trans fetch')
+      rw [← same] at rest'
+      exact ih rest' (Nat.succ.inj len)
+
+
+end Libp2p.GSSendPartial.ARM64

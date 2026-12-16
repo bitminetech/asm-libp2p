@@ -1620,80 +1620,79 @@ LOCAL_FUNCTION libp2p_gs_send_ext
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
-/*
- * libp2p_gs_send_partial(peer, event, with message): an RPC with one
- * PartialMessagesExtension (field 10) from a PARTIAL_SEND event: topicID
- * (1), groupID (2), partialMessage (3) when with message is 1 and it has
- * bytes, partsMetadata (4) when it has bytes.
- * x19 peer, x20 event, x21 with message, x22 inner size, x23 chunk,
- * x24 topic, x25 group, x26 metadata.
- */
+/* libp2p_gs_send_partial(state, request, event) -> status.
+ * Words 0..4 are RPC workspace and word 5 is the peer offset. Each
+ * descriptor is a wire key, length and event offset. A zero key ends
+ * the ordered topic, group, optional message and metadata descriptors. */
 .macro EMIT_GS_SEND_PARTIAL
 LOCAL_FUNCTION libp2p_gs_send_partial
-    ENTER   48
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    ldr     x9, [x20, #LIBP2P_EV_PSEND_MSG_LEN]
-    cmp     x9, #0
-    csel    x21, xzr, x21, eq
-    add     x24, x20, #LIBP2P_EV_PSEND_BYTES /* each part at a multiple of 8 */
-    ldr     x9, [x20, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    add     x9, x9, #7
-    and     x9, x9, #~7
-    add     x25, x24, x9
-    ldr     x9, [x20, #LIBP2P_EV_PSEND_GROUP_LEN]
-    add     x9, x9, #7
-    and     x9, x9, #~7
-    add     x26, x25, x9
-    mov     x0, #1                          /* the inner size */
-    ldr     x1, [x20, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    PB_SIZE_CALL 96, 112, 1
-    mov     x22, x0
-    mov     x0, #2
-    ldr     x1, [x20, #LIBP2P_EV_PSEND_GROUP_LEN]
-    PB_SIZE_CALL 96, 112, 1
-    add     x22, x22, x0
-    ldr     x1, [x20, #LIBP2P_EV_PSEND_META_LEN]
-    cbz     x1, 1f
-    mov     x0, #4
-    PB_SIZE_CALL 96, 112, 1
-    add     x22, x22, x0
-1:  cbz     x21, 2f
-    mov     x0, #3
-    ldr     x1, [x20, #LIBP2P_EV_PSEND_MSG_LEN]
-    PB_SIZE_CALL 96, 112, 1
-    add     x22, x22, x0
-2:  mov     x0, x19
-    mov     x2, x22
-    mov     x3, #10
-    RESERVE_RPC
-    mov     x23, x1
-    mov     x1, #1
-    mov     x2, x24
-    ldr     x3, [x20, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    PB_BYTES_CALL 96
-    mov     x1, #2
-    mov     x2, x25
-    ldr     x3, [x20, #LIBP2P_EV_PSEND_GROUP_LEN]
-    PB_BYTES_CALL 96
-    cbz     x21, 3f
-    ldr     x9, [x20, #LIBP2P_EV_PSEND_META_LEN]
-    add     x9, x9, #7
-    and     x9, x9, #~7
-    add     x2, x26, x9                     /* the message */
-    mov     x1, #3
-    ldr     x3, [x20, #LIBP2P_EV_PSEND_MSG_LEN]
-    PB_BYTES_CALL 96
-3:  ldr     x3, [x20, #LIBP2P_EV_PSEND_META_LEN]
-    cbz     x3, 4f
-    mov     x1, #4
-    mov     x2, x26
-    PB_BYTES_CALL 96
-4:  mov     x0, x19
-    mov     x1, x23
-    PUSH_CHUNK
-9:  LEAVE   48
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    mov     x3, #0
+1:  ldr     x2, [x1, #48]
+    cbz     x2, 12f
+    ldr     x2, [x1, #56]
+    add     x3, x3, x2
+    add     x3, x3, #1
+2:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 2b
+    add     x1, x1, #24
+    b       1b
+12: ldr     x1, [sp, #24]
+    str     x3, [x1, #16]
+    mov     x2, #10
+    str     x2, [x1, #24]
+    bl      libp2p_gs_rpc
+    ldr     x1, [sp, #24]
+    ldr     x2, [x1, #8]
+    cbz     x2, 9f
+    ldr     x3, [sp, #16]
+    add     x2, x3, x2
+    ldr     x3, [sp, #32]
+5:  ldr     x4, [x1, #48]
+    cbz     x4, 8f
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #56]
+3:  cmp     x4, #128
+    b.lo    4f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       3b
+4:  strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #64]
+    add     x4, x3, x4
+    ldr     x5, [x1, #56]
+10:  cbz     x5, 11f
+    ldrb    w6, [x4]
+    strb    w6, [x2]
+    add     x4, x4, #1
+    add     x2, x2, #1
+    sub     x5, x5, #1
+    b       10b
+11: add     x1, x1, #24
+    b       5b
+8:  ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x3, [x1, #40]
+    str     x3, [x1, #8]
+    bl      libp2p_gs_push
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4

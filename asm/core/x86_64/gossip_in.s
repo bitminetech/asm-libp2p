@@ -2582,7 +2582,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
 END_FUNCTION libp2p_on_partial_peers
 .endm
 .p2align 4
-.space 1152
+.space 992
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
@@ -2624,9 +2624,42 @@ LOCAL_FUNCTION libp2p_on_partial_send
 1:  mov     LIBP2P_EV_PSEND_META_LEN(%rbx), %rax
     or      %r12, %rax
     jz      9f
-    mov     %rbp, %rdi
-    mov     %rbx, %rsi
-    mov     %r12, %rdx
+    sub     %r15, %rbp
+    lea     32(%rsp), %rsi
+    mov     %rbp, 40(%rsi)
+    movq    $(10), 48(%rsi)
+    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbx), %rax
+    mov     %rax, 56(%rsi)
+    movq    $(LIBP2P_EV_PSEND_BYTES), 64(%rsi)
+    add     $(LIBP2P_EV_PSEND_BYTES + 7), %rax
+    and     $(-8), %rax
+    movq    $(18), 72(%rsi)
+    mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbx), %rcx
+    mov     %rcx, 80(%rsi)
+    mov     %rax, 88(%rsi)
+    add     %rcx, %rax
+    add     $(7), %rax
+    and     $(-8), %rax
+    lea     96(%rsi), %rdi
+    mov     LIBP2P_EV_PSEND_META_LEN(%rbx), %rcx
+    test    %r12, %r12
+    jz      2f
+    movq    $(26), (%rdi)
+    mov     LIBP2P_EV_PSEND_MSG_LEN(%rbx), %rdx
+    mov     %rdx, 8(%rdi)
+    lea     7(%rax,%rcx), %rdx
+    and     $(-8), %rdx
+    mov     %rdx, 16(%rdi)
+    add     $(24), %rdi
+2:  test    %rcx, %rcx
+    jz      3f
+    movq    $(34), (%rdi)
+    mov     %rcx, 8(%rdi)
+    mov     %rax, 16(%rdi)
+    add     $(24), %rdi
+3:  movq    $(0), (%rdi)
+    mov     %r15, %rdi
+    mov     %rbx, %rdx
     call    libp2p_gs_send_partial
 9:  LEAVE   320
 END_FUNCTION libp2p_on_partial_send

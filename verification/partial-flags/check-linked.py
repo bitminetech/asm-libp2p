@@ -45,7 +45,7 @@ CALLS = {
         ('libp2p_sends_partial', 144, 112, 40, '7175', 'f8aa fcae 8566 188c 0110', '650a 00155913'),
         ('libp2p_on_partial_peers', 656, 288, 274, 'd7010113', 'f22a f62e 8566 120c 1a10', '7552 8905'),
         ('libp2p_on_partial_peers', 656, 288, 524, 'd7010113', 'f22a f62e 8566 120c 1a10', '7552 00ac3423'),
-        ('libp2p_on_partial_send', 432, 112, 236, '7161', 'f8aa fcae 8566 188c 0110', '650a 00157993'),
+        ('libp2p_on_partial_send', 432, 112, 238, '7161', 'f8aa fcae 8566 188c 0110', '650a 00157993'),
     ),
 }
 
