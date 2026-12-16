@@ -886,6 +886,12 @@ REGISTRATIONS = (
          "verification/gs-alloc/vectors.sh", "verification/gs-alloc/vectors.c"), (),
     ),
     (
+        "StreamQueue", "712798cbe400a18059a0fbc68eb74179d91fd7ce", "377c293e484a895425f03463054ba38dd1873a02", None,
+        ("verification/stream-queue/ExportImage.lean", "verification/stream-queue/ReferenceVectors.lean",
+         "verification/stream-queue/check.py", "verification/stream-queue/check-linked.py",
+         "verification/stream-queue/vectors.sh", "verification/stream-queue/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1599,6 +1605,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "HeapAlloc": "verification/heap-alloc/check-linked.py",
         "PBBytes": "verification/pb-bytes/check-linked.py",
     }
+    has_stream_queue = (repo / "lean/Reference/StreamQueue.lean").is_file()
+    stream_queue_tools = "377c293e484a895425f03463054ba38dd1873a02"
+    stream_queue_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSAlloc": "verification/gs-alloc/check-linked.py",
+        "HeapAlloc": "verification/heap-alloc/check-linked.py",
+        "MsPut": "verification/ms-put/check-linked.py",
+        "MsProtoPut": "verification/ms-put-proto/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1641,7 +1657,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_alloc and leaf in gs_alloc_changes:
+        if has_stream_queue and leaf in stream_queue_changes:
+            relocated = stream_queue_changes[leaf]
+            unchanged(repo, stream_queue_tools, revision, [relocated])
+        elif has_gs_alloc and leaf in gs_alloc_changes:
             relocated = gs_alloc_changes[leaf]
             unchanged(repo, gs_alloc_tools, revision, [relocated])
         elif has_heap_alloc and leaf in heap_alloc_changes:
@@ -2374,7 +2393,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
-            unchanged(repo, on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools), revision, [callers])
+            unchanged(repo, stream_queue_tools if has_stream_queue else (on_stream_reset_tools if has_on_stream_reset else (stream_reset_tools if has_stream_reset else on_stream_close_tools)), revision, [callers])
             tools_at_checkpoint.remove(callers)
         if has_out_drop and leaf == "ActionShrink":
             guard = "verification/action-shrink/check.py"
@@ -2555,7 +2574,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_alloc:
+            if has_stream_queue:
+                guard_pin = stream_queue_tools
+            elif has_gs_alloc:
                 guard_pin = gs_alloc_tools
             elif has_heap_alloc:
                 guard_pin = heap_alloc_tools
