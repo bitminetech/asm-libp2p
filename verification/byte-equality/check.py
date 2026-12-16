@@ -238,6 +238,7 @@ def validate(args):
         ("GSAlloc", "73185158aae4a9d053cb814955c28a0f40002b9e", "97d711fb195adafbef2af28b2b58fd364e96d9b7"),
         ("StreamQueue", "afb8ebb60d0209c079ff18d4ddc63497cacc9e53", "62c5c2634fa05c354db3c07cd2a17bbb7e084d48"),
         ("StreamMsProto", "207f197c8094c22f431ab00be1260b4f5b6b8491", "6afee09845faf30e1ae51eebaf89fffafcdf87e8"),
+        ("StreamMsOut", "2b2ecf93134d3e0d40d7c37fcb8dd162b1c0b0b2", "fde19e6b7f5beb341924c8010144243d89d65852"),
         ("OnAppScore", "3e15c19d152973e237f9aa239943cb8fb6ba8f76", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "95bedb14d48a005445977152cb77d860e76babcc", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ee6acd8d5a2e90d4a45ddef3082ec57ede232a58", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
