@@ -26,8 +26,7 @@ The [linked verifier](../../verification/pb-head/check-linked.py) verifies
 all three entry names, the complete relocated wrapper image and both
 resolved writer destinations. On macOS the aliases must share the owning
 text range in the linker map. COFF validation binds the aliases to the
-owner’s unwind entry. The linked verifier also checks the
-linked shift, addition, aligned argument preparation and direct call
-in the remaining direct GossipSub caller, `libp2p_gs_send_ids`. The proof receipt records the
+owner’s unwind entry. The linked verifier binds the complete inline control encoder in
+`libp2p_gs_send_ids`, which no longer calls this entry. The proof receipt records the
 exact runner, immutable statement and model revision, strict axiom audit
 and fresh kernel replay.

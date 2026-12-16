@@ -1985,76 +1985,123 @@ END_FUNCTION libp2p_gs_send_prune
 .p2align 4
 .space 192
 
-/*
- * libp2p_gs_send_ids(peer, topic, list, count, kind): control with one IHAVE
- * (kind 1: topicID, then messageIDs as field 2), one IWANT (kind 2) or one
- * IDONTWANT (kind 5): messageIDs as field 1, no topic. The kind is the
- * field of the ControlMessage. list holds count pairs: the address of an
- * ID, then its length.
- * x19 peer, x20 topic, x21 list, x22 count, x23 kind, x24 inner size.
- */
+/* libp2p_gs_send_ids(state, request) returns status zero after an
+ * IHAVE, IWANT or IDONTWANT send attempt. The control header names
+ * the total encoded length of the following topic and ID fields.
+ * A zero offset suppresses copying for the control header only. */
 LOCAL_FUNCTION libp2p_gs_send_ids
-    ENTER   112
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    mov     x23, x4
-    mov     x24, #0
-    cmp     x23, #1
-    b.ne    1f
-    mov     x0, #1
-    ldr     x1, [x20, #T_LEN]
-    PB_SIZE_CALL 176, 192, 1
-    mov     x24, x0
-1:  mov     x25, #0
-2:  cmp     x25, x22
-    b.hs    3f
-    add     x9, x21, x25, lsl #4
-    ldr     x1, [x9, #8]
-    mov     x0, #1
-    cmp     x23, #1
-    mov     x10, #2
-    csel    x0, x10, x0, eq
-    PB_SIZE_CALL 176, 192, 1
-    add     x24, x24, x0
-    add     x25, x25, #1
-    b       2b
-3:  mov     x0, x23
-    mov     x1, x24
-    PB_SIZE_CALL 176, 192, 1
-    mov     x2, x0
-    mov     x0, x19
-    mov     x3, #3
-    RESERVE_RPC
-    mov     x26, x1
-    mov     x1, x23
-    mov     x2, x24
-    PB_HEAD_CALL 96
-    cmp     x23, #1
-    b.ne    4f
-    mov     x1, #1
-    add     x2, x20, #T_NAME
-    ldr     x3, [x20, #T_LEN]
-    PB_BYTES_CALL 112
-4:  mov     x25, #0
-5:  cmp     x25, x22
-    b.hs    6f
-    add     x9, x21, x25, lsl #4
-    ldr     x2, [x9]
-    ldr     x3, [x9, #8]
-    mov     x1, #1
-    cmp     x23, #1
-    mov     x10, #2
-    csel    x1, x10, x1, eq
-    PB_BYTES_CALL 112
-    add     x25, x25, #1
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x0, [sp, #32]
+    mov     x3, #0
+    ldr     x2, [x1, #56]
+    add     x3, x3, x2
+    add     x3, x3, #1
+2:  add     x3, x3, #1
+    lsr     x2, x2, #7
+    cbnz    x2, 2b
+    str     x3, [x1, #16]
+    mov     x2, #3
+    str     x2, [x1, #24]
+    bl      libp2p_gs_rpc
+    ldr     x1, [sp, #24]
+    ldr     x2, [x1, #8]
+    cbz     x2, 9f
+    ldr     x3, [sp, #16]
+    add     x2, x3, x2
+    ldr     x3, [sp, #32]
+5:  ldr     x4, [x1, #48]
+    cbz     x4, 8f
+    strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #56]
+3:  cmp     x4, #128
+    b.lo    4f
+    orr     x5, x4, #128
+    strb    w5, [x2]
+    add     x2, x2, #1
+    lsr     x4, x4, #7
+    b       3b
+4:  strb    w4, [x2]
+    add     x2, x2, #1
+    ldr     x4, [x1, #64]
+    cbz     x4, 11f
+    add     x4, x3, x4
+    ldr     x5, [x1, #56]
+10:  cbz     x5, 11f
+    ldrb    w6, [x4]
+    strb    w6, [x2]
+    add     x4, x4, #1
+    add     x2, x2, #1
+    sub     x5, x5, #1
+    b       10b
+11: add     x1, x1, #24
     b       5b
-6:  mov     x0, x19
-    mov     x1, x26
-    PUSH_CHUNK
-9:  LEAVE   112
+8:  ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x3, [x1, #40]
+    str     x3, [x1, #8]
+    bl      libp2p_gs_push
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_ids
+.p2align 4
+.space 336
+
+/* Convert 1..8192 local pointer pairs to portable descriptors. The
+ * inbound path borrows SC_LIST, leaving the current plaintext live.
+ * The two top-level paths use the idle Noise staging area instead. */
+.macro SEND_IDS kind, area
+    sub     x0, x0, x27
+.if \kind == 1
+    mov     x8, x1
+.endif
+    SCR     x1, \area
+    str     x0, [x1, #40]
+    mov     x4, #(\kind * 8 + 2)
+    str     x4, [x1, #48]
+    str     xzr, [x1, #64]
+    add     x5, x1, #72
+.if \kind == 1
+    mov     x4, #10
+    ldr     x6, [x8, #T_LEN]
+    add     x7, x8, #T_NAME
+    sub     x7, x7, x27
+    stp     x4, x6, [x5]
+    str     x7, [x5, #16]
+    add     x5, x5, #24
+    add     x0, x6, #2
+    cmp     x6, #128
+    cinc    x0, x0, hs
+    mov     x4, #18
+.else
+    mov     x0, #0
+    mov     x4, #10
+.endif
+81: ldp     x7, x6, [x2], #16
+    sub     x7, x7, x27
+    stp     x4, x6, [x5]
+    str     x7, [x5, #16]
+    add     x5, x5, #24
+    add     x0, x0, x6
+    add     x0, x0, #2
+    subs    x3, x3, #1
+    b.ne    81b
+    str     x0, [x1, #56]
+    str     xzr, [x5]
+    mov     x0, x27
+    bl      libp2p_gs_send_ids
+.endm
+
 
 /*
  * libp2p_gs_idontwant(pending): a new message of idontwant_threshold bytes
@@ -2102,8 +2149,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     mov     x1, #0
     SCR     x2, SC_IDS
     mov     x3, #1
-    mov     x4, #5
-    bl      libp2p_gs_send_ids
+    SEND_IDS 5, SC_PLAIN
 2:  add     x22, x22, #1
     b       1b
 9:  LEAVE   32
@@ -2114,4 +2160,5 @@ END_FUNCTION libp2p_gs_idontwant
 
 .include "gossip_in.s"
 .include "heartbeat.s"
+.purgem SEND_IDS
 .include "score.s"

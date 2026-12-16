@@ -695,8 +695,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     x1, x20
     mov     x2, x21
     mov     x3, x22
-    mov     x4, #1
-    bl      libp2p_gs_send_ids
+    SEND_IDS 1, SC_PLAIN
 62: add     x23, x23, #1
     b       6b
 7:  cbz     x26, 9f                         /* PARTIAL_GOSSIP */

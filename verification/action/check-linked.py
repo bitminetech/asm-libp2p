@@ -49,7 +49,7 @@ CALLS = {
     "arm64": (
         ("libp2p_conn_teardown", 128, 96, 316, "a9b87bfd"),
         ("libp2p_drain_conn", 272, 96, 192, "a9af7bfd"),
-        ("libp2p_emit_gossip", 352, 96, 624, "a9aa7bfd"),
+        ("libp2p_emit_gossip", 352, 96, 760, "a9aa7bfd"),
         ("libp2p_on_accepted", 256, 96, 64, "a9b07bfd"),
         ("libp2p_on_accepted", 256, 96, 296, "a9b07bfd"),
         ("libp2p_on_dial", 256, 96, 72, "a9b07bfd"),
@@ -71,7 +71,7 @@ CALLS = {
     "x86_64": (
         ("libp2p_conn_teardown", 56, 32, 335, "4883ec38"),
         ("libp2p_drain_conn", 216, 32, 201, "4881ecd8000000"),
-        ("libp2p_emit_gossip", 296, 32, 815, "4881ec28010000"),
+        ("libp2p_emit_gossip", 296, 32, 957, "4881ec28010000"),
         ("libp2p_on_accepted", 200, 32, 61, "4881ecc8000000"),
         ("libp2p_on_accepted", 200, 32, 342, "4881ecc8000000"),
         ("libp2p_on_dial", 200, 32, 70, "4881ecc8000000"),
@@ -93,7 +93,7 @@ CALLS = {
     "riscv64": (
         ("libp2p_conn_teardown", 144, 112, 280, "7175"),
         ("libp2p_drain_conn", 288, 112, 150, "712d"),
-        ("libp2p_emit_gossip", 368, 112, 498, "7149"),
+        ("libp2p_emit_gossip", 368, 112, 606, "7149"),
         ("libp2p_on_accepted", 272, 112, 52, "716d"),
         ("libp2p_on_accepted", 272, 112, 194, "716d"),
         ("libp2p_on_dial", 272, 112, 60, "716d"),

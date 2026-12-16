@@ -1287,8 +1287,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mov     X26(%rsp), %rsi
     mov     X23(%rsp), %rdx
     mov     X24(%rsp), %rcx
-    mov     $2, %r8d
-    call    libp2p_gs_send_ids
+    SEND_IDS 2, SC_LIST
     mov     X24(%rsp), %rdi
     call    libp2p_random_below
     shl     $4, %rax
@@ -1398,7 +1397,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
-.space 160
+.space 80
 
 /*
  * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to
@@ -2582,7 +2581,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
 END_FUNCTION libp2p_on_partial_peers
 .endm
 .p2align 4
-.space 992
+.space 848
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension

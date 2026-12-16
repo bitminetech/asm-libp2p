@@ -1992,86 +1992,128 @@ END_FUNCTION libp2p_gs_send_prune
 .p2align 4
 .space 272
 
-/*
- * libp2p_gs_send_ids(peer, topic, list, count, kind): control with one IHAVE
- * (kind 1: topicID, then messageIDs as field 2), one IWANT (kind 2) or one
- * IDONTWANT (kind 5): messageIDs as field 1, no topic. The kind is the
- * field of the ControlMessage. list holds count pairs: the address of an
- * ID, then its length.
- * rbx peer, rbp topic, r12 list, r13 count, X23 kind, X24 inner size,
- * X25 i, X26 chunk; 32(%rsp) the position.
- */
+/* libp2p_gs_send_ids(state, request) returns status zero after an
+ * IHAVE, IWANT or IDONTWANT send attempt. The control header names
+ * the total encoded length of the following topic and ID fields.
+ * A zero offset suppresses copying for the control header only. */
 LOCAL_FUNCTION libp2p_gs_send_ids
-    ENTER   96
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, X23(%rsp)
-    movq    $0, X24(%rsp)
-    /* Reuse the serialization slots during sizing, before opening the RPC. */
-    cmp     $1, %r8
-    jne     1f
-    mov     $1, %edi
-    mov     T_LEN(%rbp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    mov     %rax, X24(%rsp)
-1:  movq    $0, X25(%rsp)
-2:  mov     X25(%rsp), %rax
-    cmp     %r13, %rax
-    jae     3f
-    shl     $4, %rax
-    mov     8(%r12,%rax), %rsi
-    mov     $1, %edi
-    mov     $2, %ecx
-    cmpq    $1, X23(%rsp)
-    cmove   %rcx, %rdi
-    PB_SIZE_CALL 32, 48, 1
-    add     %rax, X24(%rsp)
-    incq    X25(%rsp)
-    jmp     2b
-3:  mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    mov     %rax, %rdx
-    mov     %rbx, %rdi
-    mov     $3, %ecx
-    RESERVE_RPC
-    mov     %rdx, X26(%rsp)
-    mov     %rax, %rdi
-    mov     X23(%rsp), %rsi
-    mov     X24(%rsp), %rdx
-    PB_HEAD_CALL 48
-    mov     %rax, 32(%rsp)
-    cmpq    $1, X23(%rsp)
-    jne     4f
-    mov     %rax, %rdi
-    mov     $1, %esi
-    lea     T_NAME(%rbp), %rdx
-    mov     T_LEN(%rbp), %rcx
-    PB_BYTES_CALL 48
-    mov     %rax, 32(%rsp)
-4:  movq    $0, X25(%rsp)
-5:  mov     X25(%rsp), %rax
-    cmp     %r13, %rax
-    jae     6f
-    shl     $4, %rax
-    mov     (%r12,%rax), %rdx
-    mov     8(%r12,%rax), %rcx
-    mov     $1, %esi
-    mov     $2, %eax
-    cmpq    $1, X23(%rsp)
-    cmove   %rax, %rsi
-    mov     32(%rsp), %rdi
-    PB_BYTES_CALL 48
-    mov     %rax, 32(%rsp)
-    incq    X25(%rsp)
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdi, 16(%rsp)
+    mov     $(0), %ecx
+    mov     56(%rsi), %rdx
+    add     %rdx, %rcx
+    add     $(1), %rcx
+2:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     2b
+    mov     %rcx, 16(%rsi)
+    mov     $(3), %edx
+    mov     %rdx, 24(%rsi)
+    call    libp2p_gs_rpc
+    mov     8(%rsp), %rsi
+    mov     8(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     (%rsp), %rdi
+    add     %rdi, %rdx
+    mov     16(%rsp), %rdi
+5:  mov     48(%rsi), %rcx
+    test    %rcx, %rcx
+    jz      8f
+    mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     56(%rsi), %rcx
+3:  cmp     $(128), %rcx
+    jb      4f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     3b
+4:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     64(%rsi), %rcx
+    test    %rcx, %rcx
+    jz      11f
+    add     %rdi, %rcx
+    mov     56(%rsi), %rax
+10:  test    %rax, %rax
+    jz      11f
+    movzbl  (%rcx), %r8d
+    mov     %r8b, (%rdx)
+    add     $(1), %rcx
+    add     $(1), %rdx
+    sub     $(1), %rax
+    jmp     10b
+11: add     $(24), %rsi
     jmp     5b
-6:  mov     %rbx, %rdi
-    mov     X26(%rsp), %rsi
-    PUSH_CHUNK
-9:  LEAVE   96
+8:  mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     40(%rsi), %rcx
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_push
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_ids
+.p2align 4
+.space 432
+
+/* Convert 1..8192 local pointer pairs to portable descriptors. The
+ * inbound path borrows SC_LIST, leaving the current plaintext live.
+ * The two top-level paths use the idle Noise staging area instead. */
+.macro SEND_IDS kind, area
+    sub     %r15, %rdi
+.if \kind == 1
+    mov     %rsi, %r11
+.endif
+    SCR     %rsi, \area
+    mov     %rdi, 40(%rsi)
+    movq    $(\kind * 8 + 2), 48(%rsi)
+    movq    $0, 64(%rsi)
+    lea     72(%rsi), %r8
+.if \kind == 1
+    movq    $10, (%r8)
+    mov     T_LEN(%r11), %r9
+    lea     T_NAME(%r11), %rax
+    sub     %r15, %rax
+    mov     %r9, 8(%r8)
+    mov     %rax, 16(%r8)
+    add     $24, %r8
+    lea     3(%r9), %rdi
+    cmp     $128, %r9
+    sbb     $0, %rdi
+    mov     $18, %r10d
+.else
+    xor     %edi, %edi
+    mov     $10, %r10d
+.endif
+81: mov     (%rdx), %rax
+    mov     8(%rdx), %r9
+    add     $16, %rdx
+    sub     %r15, %rax
+    mov     %r10, (%r8)
+    mov     %r9, 8(%r8)
+    mov     %rax, 16(%r8)
+    add     $24, %r8
+    lea     2(%rdi,%r9), %rdi
+    dec     %rcx
+    jnz     81b
+    mov     %rdi, 56(%rsi)
+    movq    $0, (%r8)
+    mov     %r15, %rdi
+    call    libp2p_gs_send_ids
+.endm
+
 
 /*
  * libp2p_gs_idontwant(pending): a new message of idontwant_threshold bytes
@@ -2119,8 +2161,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     xor     %esi, %esi
     SCR     %rdx, SC_IDS
     mov     $1, %ecx
-    mov     $5, %r8d
-    call    libp2p_gs_send_ids
+    SEND_IDS 5, SC_PLAIN
 2:  inc     %r13
     jmp     1b
 9:  LEAVE   32
@@ -2131,4 +2172,5 @@ END_FUNCTION libp2p_gs_idontwant
 
 .include "gossip_in.s"
 .include "heartbeat.s"
+.purgem SEND_IDS
 .include "score.s"

@@ -2,6 +2,7 @@
 """Check the type-2 header entry, its callers and the shared writer edges."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -11,25 +12,20 @@ HERE = Path(__file__).resolve().parent
 PB = runpy.run_path(str(HERE.parent / "pb-varint/check-linked.py"))
 SYMBOL = "libp2p_pb_head"
 
-CALLERS = {
-    "libp2p_gs_send_ids": ("libp2p_gs_idontwant", (1, 0, 0)),
-}
-
-# Each signature shifts the raw field, adds wire type 2, stores the key and
-# length, saves the wire cursor and sets up both aligned pointer arguments.
-ADAPTER_BYTES = {
-    "x86_64": (
-        "48c1e603 4883c602 4889742420 4889542428 48897c2460 488d7c2420 488d742430",
-        "48c1e603 4883c602 4889742430 4889542438 48897c2470 488d7c2430 488d742440",
-    ),
-    "arm64": (
-        "21f07dd3 21080091 e10b06a9 e05300f9 e0830191 e1c30191",
-        "21f07dd3 21080091 e10b07a9 e05b00f9 e0c30191 e1030291",
-    ),
-    "riscv64": (
-        "8e05 8905 aef8 b2fc 2af9 8818 0c01",
-        "8e05 8905 2ee1 32e5 aae1 0801 0c09",
-    ),
+# The final type-2 caller now encodes its own control header.
+INLINE_IDS = {
+    "arm64": [
+        228,
+        "39902683fa8e9bbccf46ddd7822876b293787f6d387e730c2da8df58ad684324"
+    ],
+    "x86_64": [
+        227,
+        "2605439e84883a2644f7c9b1b1e2208373764772db7d0d0bcc6c54ed46876076"
+    ],
+    "riscv64": [
+        232,
+        "4968fadbb0683125dbd7a3ebfd77ecdd79982c0de6fd8b25dd109dbafabf32e6"
+    ]
 }
 
 
@@ -61,28 +57,12 @@ def verify(target, build, model, objdump, nm):
     address = mac_address(runner) if os_name == "macos" else PB["symbol"](runner, target, SYMBOL, nm)
     if address != record["address"]:
         raise ValueError("all three names must resolve to the shared paired writer")
-    width = 5 if isa == "x86_64" else 4
-    isa_index = tuple(ADAPTER_BYTES).index(isa)
-    edges = {}
-    for caller, (following, indices) in CALLERS.items():
-        start = PB["symbol"](runner, target, caller, nm)
-        end = PB["symbol"](runner, target, following, nm)
-        if not 0 < end - start <= 640:
-            raise ValueError(f"{caller}: unexpected function bounds")
-        data = PB["TEXT"](runner, start, end - start, objdump)
-        signature = bytes.fromhex(ADAPTER_BYTES[isa][indices[isa_index]])
-        if data.count(signature) != 1:
-            raise ValueError(f"{caller}: expected one exact type-2 key adapter")
-        offset = data.index(signature) + len(signature)
-        instruction = data[offset:offset + width]
-        if len(instruction) != width:
-            raise ValueError(f"{caller}: truncated call after key preparation")
-        destination = PB["PAIR"]["call_target"](isa, start + offset, instruction)
-        if destination != address:
-            raise ValueError(f"{caller}: adapter call does not reach the protobuf header address")
-        edges[caller] = {"call_address": start + offset, "target": address}
+    ids = PB["symbol"](runner, target, "libp2p_gs_send_ids", nm)
+    size, digest = INLINE_IDS[isa]
+    if hashlib.sha256(PB["TEXT"](runner, ids, size, objdump)).hexdigest() != digest:
+        raise ValueError("unexpected inline control header encoder")
     return dict(record, function=SYMBOL, header_alias_address=address, aliases=[PB["MPLEX"], PB["PB"]],
-                callers=edges, varint_callers=record["callers"])
+                callers={}, inline_ids=ids, varint_callers=record["callers"])
 
 
 def main():
