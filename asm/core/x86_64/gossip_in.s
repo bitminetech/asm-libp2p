@@ -381,9 +381,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
     lea     192(%rsp), %rsi
     call    libp2p_heap_free
     jmp     1b
-8:  mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_PROTOCOL, %esi
-    call    libp2p_stream_abort
+8:  ABORT_STREAM %rbx, LIBP2P_REASON_PROTOCOL
 9:  LEAVE   160
 END_FUNCTION libp2p_gossip_rx
 .endm

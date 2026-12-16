@@ -383,9 +383,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
     addi    a1, sp, 104
     call    libp2p_heap_free
     j       1b
-8:  mv      a0, s1
-    li      a1, LIBP2P_REASON_PROTOCOL
-    call    libp2p_stream_abort
+8:  ABORT_STREAM s1, LIBP2P_REASON_PROTOCOL
 9:  LEAVE   160
 END_FUNCTION libp2p_gossip_rx
 .endm

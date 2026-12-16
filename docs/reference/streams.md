@@ -916,36 +916,43 @@ Resets a stream from this side and tells the application.
 ### Signature
 
 ```
-libp2p_stream_abort(stream, reason)
+libp2p_stream_abort(state, request, actions) → status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `reason` | input | u64: `LIBP2P_REASON_<NAME>` |
+| `state` | state | Node state including the live stream and its send queue |
+| `request` | input | Three aligned u64 words containing the state-relative stream offset, its current handle and a `LIBP2P_REASON_<NAME>` code |
+| `actions` | state | Action list with size, offset and byte count |
+
+### Returns
+
+Status zero after resetting the stream, including when the action list has insufficient capacity for a notice.
+
+### Caller must
+
+- Supply disjoint buffers and exclusive access to the state and action list. The stream and its queue must meet the requirements of [stream reset](#function-libp2p_stream_reset).
+- Use the handle returned by [stream handle](#function-libp2p_stream_handle) for this slot and a valid action list with an aligned cursor within the buffer.
 
 ### Function does
 
-- An application stream the application knows gives STREAM_RESET.
-- An application stream this side opened that is still negotiating gives STREAM_FAILED with the reason.
-- Then resets it with `libp2p_stream_reset`.
+- For a reported application stream, appends a 24-byte STREAM_RESET with the handle if it fits.
+- For a locally opened stream still negotiating the application protocol, appends a 32-byte STREAM_FAILED with the original tag and reason if it fits.
+- Leaves the action list unchanged in every other case. Then calls `libp2p_stream_reset` with the state and the first word of the request.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or changes the request.
 
 ### Limits
 
-- The frame occupies 128 bytes on x86-64 including the return address, 128 bytes on ARM64 and 144 bytes on RISC-V.
+The frame occupies 16 bytes on each ISA, including the return address on x86-64. The call to `libp2p_stream_reset` uses its own stack allowance.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_stream_abort`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`, `reason`.
+The local L0 symbol `libp2p_stream_abort` uses the core ABI in ARCHITECTURE.md section 6 with arguments in signature order.
 
 ## Function `libp2p_stream_reset`
 
