@@ -6,7 +6,7 @@
   "lean/Requirements/PBVarintRISCV64Equal.lean": "100644 blob ca7a393c17a6c64c1119198e3f3367f95d84a5f4",
   "lean/Requirements/PBVarintX86_64Equal.lean": "100644 blob d463d9b9e2a377ab885d51b0981c565de60ef837",
   "verification/pb-varint/ExportImage.lean": "100644 blob 015cbd07998813c1f829de7f788645ff6acc9dbe",
-  "verification/pb-varint/check-linked.py": "100644 blob 69df357598aa8da2af15d01e4379acef219f7e60",
+  "verification/pb-varint/check-linked.py": "100644 blob d1b8e18f2da6df9fc0fa7910da8bd7332110731a",
   "verification/pb-varint/check.py": "100644 blob f19de43b06577760fd531f30c5c95f17359d98f9",
   "verification/pb-varint/reviewed-placement.py": "100644 blob e37e353fc33d227d499628f82080b9dad7511b98"
 }
