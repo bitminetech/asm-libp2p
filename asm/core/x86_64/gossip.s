@@ -1615,91 +1615,83 @@ LOCAL_FUNCTION libp2p_gs_send_ext
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
-/*
- * libp2p_gs_send_partial(peer, event, with message): an RPC with one
- * PartialMessagesExtension (field 10) from a PARTIAL_SEND event: topicID
- * (1), groupID (2), partialMessage (3) when with message is 1 and it has
- * bytes, partsMetadata (4) when it has bytes.
- * rbx peer, rbp event, r12 with message, r13 inner size, X23 chunk,
- * X24 topic, X25 group, X26 metadata.
- */
+/* libp2p_gs_send_partial(state, request, event) -> status.
+ * Words 0..4 are RPC workspace and word 5 is the peer offset. Each
+ * descriptor is a wire key, length and event offset. A zero key ends
+ * the ordered topic, group, optional message and metadata descriptors. */
 .macro EMIT_GS_SEND_PARTIAL
 LOCAL_FUNCTION libp2p_gs_send_partial
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    cmpq    $(0), LIBP2P_EV_PSEND_MSG_LEN(%rbp)
-    jne     1f
-    xor     %r12d, %r12d
-1:  lea     LIBP2P_EV_PSEND_BYTES(%rbp), %rax /* each part at a multiple of 8 */
-    mov     %rax, X24(%rsp)
-    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rcx
-    add     $(7), %rcx
-    and     $~7, %rcx
-    add     %rcx, %rax
-    mov     %rax, X25(%rsp)
-    mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rcx
-    add     $(7), %rcx
-    and     $~7, %rcx
-    add     %rcx, %rax
-    mov     %rax, X26(%rsp)
-    mov     $(1), %edi                        /* the inner size */
-    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    mov     %rax, %r13
-    mov     $(2), %edi
-    mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    add     %rax, %r13
-    mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rsi
-    test    %rsi, %rsi
-    jz      2f
-    mov     $(4), %edi
-    PB_SIZE_CALL 32, 48, 1
-    add     %rax, %r13
-2:  test    %r12, %r12
-    jz      3f
-    mov     $(3), %edi
-    mov     LIBP2P_EV_PSEND_MSG_LEN(%rbp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    add     %rax, %r13
-3:  mov     %rbx, %rdi
-    mov     %r13, %rdx
-    mov     $(10), %ecx
-    RESERVE_RPC
-    mov     %rdx, X23(%rsp)
-    mov     %rax, %rdi
-    mov     $(1), %esi
-    mov     X24(%rsp), %rdx
-    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbp), %rcx
-    PB_BYTES_CALL 32
-    mov     %rax, %rdi
-    mov     $(2), %esi
-    mov     X25(%rsp), %rdx
-    mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbp), %rcx
-    PB_BYTES_CALL 32
-    test    %r12, %r12
-    jz      4f
-    mov     %rax, %rdi
-    mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rdx
-    add     $(7), %rdx
-    and     $~7, %rdx
-    add     X26(%rsp), %rdx                 /* the message */
-    mov     $(3), %esi
-    mov     LIBP2P_EV_PSEND_MSG_LEN(%rbp), %rcx
-    PB_BYTES_CALL 32
-4:  mov     LIBP2P_EV_PSEND_META_LEN(%rbp), %rcx
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     $(0), %ecx
+1:  mov     48(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      12f
+    mov     56(%rsi), %rdx
+    add     %rdx, %rcx
+    add     $(1), %rcx
+2:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     2b
+    add     $(24), %rsi
+    jmp     1b
+12: mov     8(%rsp), %rsi
+    mov     %rcx, 16(%rsi)
+    mov     $(10), %edx
+    mov     %rdx, 24(%rsi)
+    call    libp2p_gs_rpc
+    mov     8(%rsp), %rsi
+    mov     8(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     (%rsp), %rdi
+    add     %rdi, %rdx
+    mov     16(%rsp), %rdi
+5:  mov     48(%rsi), %rcx
     test    %rcx, %rcx
-    jz      5f
-    mov     %rax, %rdi
-    mov     $(4), %esi
-    mov     X26(%rsp), %rdx
-    PB_BYTES_CALL 32
-5:  mov     %rbx, %rdi
-    mov     X23(%rsp), %rsi
-    PUSH_CHUNK
-9:  LEAVE   48
+    jz      8f
+    mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     56(%rsi), %rcx
+3:  cmp     $(128), %rcx
+    jb      4f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     3b
+4:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     64(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     56(%rsi), %rax
+10:  test    %rax, %rax
+    jz      11f
+    movzbl  (%rcx), %r8d
+    mov     %r8b, (%rdx)
+    add     $(1), %rcx
+    add     $(1), %rdx
+    sub     $(1), %rax
+    jmp     10b
+11: add     $(24), %rsi
+    jmp     5b
+8:  mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     40(%rsi), %rcx
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_push
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4

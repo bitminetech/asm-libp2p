@@ -26,7 +26,7 @@ PATHS = {
     "arm64": {
         "libp2p_gs_send_sub": [(100, "b5ffffc2 f9000823 d2800022 f9000c22", "f9400fe1")],
         "libp2p_gs_send_ext": [(40, "d2800082 f9000822 d2800062 f9000c22", "f9400fe1")],
-        "libp2p_gs_send_partial": [(376, "aa1603e2 d2800143 a9070fe2 aa1b03e0 910183e1", "f94033e1")],
+        "libp2p_gs_send_partial": [(80, "f9400fe1 f9000823 d2800142 f9000c22", "f9400fe1")],
         "libp2p_gs_send_msg": [(80, "b5ffffc2 f9000823 d2800042 f9000c22", "f9400fe1")],
         "libp2p_gs_send_graft": [(80, "b5ffffc2 f9000823 d2800062 f9000c22", "f9400fe1")],
         "libp2p_gs_send_prune": [(100, "b5ffffc2 f9000823 d2800062 f9000c22", "f9400fe1")],
@@ -35,7 +35,7 @@ PATHS = {
     "x86_64": {
         "libp2p_gs_send_sub": [(98, "75f3 48894e10 ba01000000 48895618", "488b742408")],
         "libp2p_gs_send_ext": [(43, "ba04000000 48895610 ba03000000 48895618", "488b742408")],
-        "libp2p_gs_send_partial": [(413, "4c89ea b90a000000 4889542430 48894c2438 4c89ff 488d742420", "488b542420")],
+        "libp2p_gs_send_partial": [(80, "488b742408 48894e10 ba0a000000 48895618", "488b742408")],
         "libp2p_gs_send_msg": [(81, "75f3 48894e10 ba02000000 48895618", "488b742408")],
         "libp2p_gs_send_graft": [(81, "75f3 48894e10 ba03000000 48895618", "488b742408")],
         "libp2p_gs_send_prune": [(102, "75f3 48894e10 ba03000000 48895618", "488b742408")],
@@ -44,7 +44,7 @@ PATHS = {
     "riscv64": {
         "libp2p_gs_send_sub": [(100, "fe061ce3 00d5b823 00100613 00c5bc23", "01013583")],
         "libp2p_gs_send_ext": [(40, "00400613 00c5b823 00300613 00c5bc23", "01013583")],
-        "libp2p_gs_send_partial": [(264, "8652 46a9 e132 e536 8566 188c", "75c6")],
+        "libp2p_gs_send_partial": [(80, "01013583 00d5b823 00a00613 00c5bc23", "01013583")],
         "libp2p_gs_send_msg": [(80, "fe061ce3 00d5b823 00200613 00c5bc23", "01013583")],
         "libp2p_gs_send_graft": [(80, "fe061ce3 00d5b823 00300613 00c5bc23", "01013583")],
         "libp2p_gs_send_prune": [(100, "fe061ce3 00d5b823 00300613 00c5bc23", "01013583")],

@@ -1677,80 +1677,84 @@ LOCAL_FUNCTION libp2p_gs_send_ext
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
-/*
- * libp2p_gs_send_partial(peer, event, with message): an RPC with one
- * PartialMessagesExtension (field 10) from a PARTIAL_SEND event: topicID
- * (1), groupID (2), partialMessage (3) when with message is 1 and it has
- * bytes, partsMetadata (4) when it has bytes.
- * s1 peer, s2 event, s3 with message, s4 inner size, s5 chunk,
- * s6 topic, s7 group, s8 metadata.
- */
+/* libp2p_gs_send_partial(state, request, event) -> status.
+ * Words 0..4 are RPC workspace and word 5 is the peer offset. Each
+ * descriptor is a wire key, length and event offset. A zero key ends
+ * the ordered topic, group, optional message and metadata descriptors. */
 .macro EMIT_GS_SEND_PARTIAL
 LOCAL_FUNCTION libp2p_gs_send_partial
-    ENTER   48
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    ld      t0, LIBP2P_EV_PSEND_MSG_LEN(s2)
-    bnez    t0, 1f
-    li      s3, 0
-1:  addi    s6, s2, LIBP2P_EV_PSEND_BYTES   # each part at a multiple of 8
-    ld      t0, LIBP2P_EV_PSEND_TOPIC_LEN(s2)
-    addi    t0, t0, 7
-    andi    t0, t0, ~7
-    add     s7, s6, t0
-    ld      t0, LIBP2P_EV_PSEND_GROUP_LEN(s2)
-    addi    t0, t0, 7
-    andi    t0, t0, ~7
-    add     s8, s7, t0
-    li      a0, 1                           # the inner size
-    ld      a1, LIBP2P_EV_PSEND_TOPIC_LEN(s2)
-    PB_SIZE_CALL 112, 128, 1
-    mv      s4, a0
-    li      a0, 2
-    ld      a1, LIBP2P_EV_PSEND_GROUP_LEN(s2)
-    PB_SIZE_CALL 112, 128, 1
-    add     s4, s4, a0
-    ld      a1, LIBP2P_EV_PSEND_META_LEN(s2)
-    beqz    a1, 2f
-    li      a0, 4
-    PB_SIZE_CALL 112, 128, 1
-    add     s4, s4, a0
-2:  beqz    s3, 3f
-    li      a0, 3
-    ld      a1, LIBP2P_EV_PSEND_MSG_LEN(s2)
-    PB_SIZE_CALL 112, 128, 1
-    add     s4, s4, a0
-3:  mv      a0, s1
-    mv      a2, s4
-    li      a3, 10
-    RESERVE_RPC
-    mv      s5, a1
-    li      a1, 1
-    mv      a2, s6
-    ld      a3, LIBP2P_EV_PSEND_TOPIC_LEN(s2)
-    PB_BYTES_CALL 112
-    li      a1, 2
-    mv      a2, s7
-    ld      a3, LIBP2P_EV_PSEND_GROUP_LEN(s2)
-    PB_BYTES_CALL 112
-    beqz    s3, 4f
-    ld      t0, LIBP2P_EV_PSEND_META_LEN(s2)
-    addi    t0, t0, 7
-    andi    t0, t0, ~7
-    add     a2, s8, t0                      # the message
-    li      a1, 3
-    ld      a3, LIBP2P_EV_PSEND_MSG_LEN(s2)
-    PB_BYTES_CALL 112
-4:  ld      a3, LIBP2P_EV_PSEND_META_LEN(s2)
-    beqz    a3, 5f
-    li      a1, 4
-    mv      a2, s8
-    PB_BYTES_CALL 112
-5:  mv      a0, s1
-    mv      a1, s5
-    PUSH_CHUNK
-9:  LEAVE   48
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    sd      a2, 24(sp)
+    li      a3, 0
+1:  ld      a2, 48(a1)
+    beqz    a2, 12f
+    ld      a2, 56(a1)
+    add     a3, a3, a2
+    addi    a3, a3, 1
+2:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 2b
+    addi    a1, a1, 24
+    j       1b
+12: ld      a1, 16(sp)
+    sd      a3, 16(a1)
+    li      a2, 10
+    sd      a2, 24(a1)
+    call    libp2p_gs_rpc
+    ld      a1, 16(sp)
+    ld      a2, 8(a1)
+    beqz    a2, 9f
+    ld      a3, 8(sp)
+    add     a2, a3, a2
+    ld      a3, 24(sp)
+5:  ld      a4, 48(a1)
+    beqz    a4, 8f
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 56(a1)
+    li      a6, 128
+3:  bltu    a4, a6, 4f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       3b
+4:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 64(a1)
+    add     a4, a3, a4
+    ld      a5, 56(a1)
+10:  beqz    a5, 11f
+    lbu     a6, 0(a4)
+    sb      a6, 0(a2)
+    addi    a4, a4, 1
+    addi    a2, a2, 1
+    addi    a5, a5, -1
+    j       10b
+11: addi    a1, a1, 24
+    j       5b
+8:  ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      a3, 40(a1)
+    sd      a3, 8(a1)
+    call    libp2p_gs_push
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4

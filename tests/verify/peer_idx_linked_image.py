@@ -61,7 +61,7 @@ CALLERS = {
     "riscv64": {
         "libp2p_gossip_peer_up": (160, 112, "7135", (50,)),
         "libp2p_gossip_peer_down": (176, 112, "7171", (42,)),
-        "libp2p_on_partial_send": (432, 112, "7161", (86,)),
+        "libp2p_on_partial_send": (432, 112, "7161", (88,)),
         "libp2p_on_partial_score": (416, 112, "7125", (64,)),
         "libp2p_score": (176, 128, "7171", (54,)),
     },

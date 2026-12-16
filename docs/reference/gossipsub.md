@@ -2256,41 +2256,77 @@ The [model](../models/gs-send-ext.md) bounds the execution including nested call
 
 ## Function `libp2p_gs_send_partial`
 
-Sends an RPC with one PartialMessagesExtension.
+Queues one PartialMessagesExtension for a Gossipsub peer.
 
 ### Signature
 
 ```
-libp2p_gs_send_partial(peer, event, with_message)
+libp2p_gs_send_partial(state, request, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `event` | input | [`PartialSendEvent`](#type-partialsendevent) |
-| `with_message` | input | u64: 1 or 0 |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Nineteen aligned u64 words, 152 bytes in total |
+| `event` | input | Aligned byte buffer containing the selected parts of a [PartialSendEvent](#type-partialsendevent) |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | scratch | Allocated chunk offset or zero on exhaustion |
+| 1 | output | One on queue acceptance, zero on allocation failure or rejection |
+| 2–4 | scratch | Extension length, field number and RPC body size |
+| 5 | input | Offset of the [peer](connections.md#type-peer) from state |
+| 6–18 | input | Two to four triples of wire key, byte count and offset from event, followed by a zero key. Unused words are ignored. |
+
+### Returns
+
+Returns status 0 on every path. The caller can read the queue receipt in word 1.
+
+### Caller must
+
+- Establish the [input, allocator, peer and queue conditions](../../lean/Requirements/GSSendPartial.lean). Provide an independently sized, read-only event buffer disjoint from the state, request and stack.
+- Select the topic ID and group ID first with keys 10 and 18. Include key 26 only for a requested, nonempty partial message. Include key 34 only for nonempty metadata. Supply these descriptors in order, each covering at most 2^30 bytes within the event.
+- Hold exclusive access to the state and request. Separate them from one another, stack, return storage and code. Discard scratch values on return.
 
 ### Function does
 
-- Writes the extension as RPC field 10: topicID (field 1), groupID (field 2), partialMessage (field 3) when `with_message` is 1 and the event has message bytes, and partsMetadata (field 4) when the event has metadata bytes.
-- Queues the RPC with `libp2p_gs_push`.
+- Measures the selected records and reserves an [RPC](#function-libp2p_gs_rpc) for field 10. Allocation failure skips the copies and leaves the receipt at zero.
+- Encodes the topic ID, group ID, optional partial message and optional metadata as fields 1 to 4 respectively.
+- Transfers the completed chunk to [the outbound queue](#function-libp2p_gs_push), which releases it on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Retains ownership of a chunk on return.
+- Sends bytes directly to the network, calls the OS or invokes callbacks.
+
+### Effects
+
+The function updates the heap, queue and request synchronously. It keeps no pointer to the borrowed event.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The [model](../models/gs-send-partial.md) bounds the execution including nested calls by 9,000 instructions plus eight per encoded extension byte. The stack bound is 72 bytes on x86-64 including return addresses, 80 bytes on ARM64 and 64 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_send_partial`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `event`, `with_message`.
+- Role L0. Local symbol `libp2p_gs_send_partial` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the state, request and event pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GSSendPartial.lean) uses the EthLib protobuf encoding for each selected field and composes the RPC and push references.
+
+### Proofs
+
+- `equal` covers the sizing pass, the field sequence, every varint and byte copy, allocation failure and queue handling, ABI preservation, memory safety, termination, concurrency, the public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSSendPartial.ARM64.equal`](../../lean/Proofs/GSSendPartialARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendPartialARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendPartial.X86_64.equal`](../../lean/Proofs/GSSendPartialX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendPartialX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.GSSendPartial.RISCV64.equal`](../../lean/Proofs/GSSendPartialRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSSendPartialRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_send_msg`
 

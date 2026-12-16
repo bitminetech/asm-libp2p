@@ -2430,7 +2430,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
 END_FUNCTION libp2p_on_partial_peers
 .endm
 .p2align 4
-.space 880
+.space 752
 
 /*
  * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
@@ -2468,9 +2468,43 @@ LOCAL_FUNCTION libp2p_on_partial_send
 1:  ldr     x9, [x19, #LIBP2P_EV_PSEND_META_LEN]
     orr     x9, x9, x21
     cbz     x9, 9f
-    mov     x0, x20
-    mov     x1, x19
-    mov     x2, x21
+    sub     x3, x20, x27
+    add     x1, sp, #96
+    str     x3, [x1, #40]
+    mov     x4, #10
+    ldr     x5, [x19, #LIBP2P_EV_PSEND_TOPIC_LEN]
+    mov     x6, #LIBP2P_EV_PSEND_BYTES
+    stp     x4, x5, [x1, #48]
+    str     x6, [x1, #64]
+    add     x6, x6, x5
+    add     x6, x6, #7
+    and     x6, x6, #~7
+    mov     x4, #18
+    ldr     x5, [x19, #LIBP2P_EV_PSEND_GROUP_LEN]
+    stp     x4, x5, [x1, #72]
+    str     x6, [x1, #88]
+    add     x6, x6, x5
+    add     x6, x6, #7
+    and     x6, x6, #~7
+    add     x3, x1, #96
+    ldr     x5, [x19, #LIBP2P_EV_PSEND_META_LEN]
+    cbz     x21, 2f
+    mov     x4, #26
+    ldr     x7, [x19, #LIBP2P_EV_PSEND_MSG_LEN]
+    stp     x4, x7, [x3]
+    add     x7, x6, x5
+    add     x7, x7, #7
+    and     x7, x7, #~7
+    str     x7, [x3, #16]
+    add     x3, x3, #24
+2:  cbz     x5, 3f
+    mov     x4, #34
+    stp     x4, x5, [x3]
+    str     x6, [x3, #16]
+    add     x3, x3, #24
+3:  str     xzr, [x3]
+    mov     x0, x27
+    mov     x2, x19
     bl      libp2p_gs_send_partial
 9:  LEAVE   320
 END_FUNCTION libp2p_on_partial_send
