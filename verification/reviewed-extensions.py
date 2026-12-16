@@ -3173,7 +3173,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_conn_new:
+            if has_on_partial_score:
+                SHARED["unchanged"](repo, "9059033d87577e73d67516d1dadd2ea96ec90e51", revision, [checker])
+            elif has_conn_new:
                 # This checker now pins the explicit connection request ABI.
                 # Compare it in full at its own checkpoint after the CSR update.
                 SHARED["unchanged"](repo, "a57f68dfe49503c0fa64766b05bf9109b39b9d64", revision, [checker])
