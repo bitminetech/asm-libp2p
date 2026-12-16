@@ -191,6 +191,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("PBBytes", "80e8885e2803c0dfc4f9177d4b16375e6c8bdc65", "aa5cd8a6967b20a6f42cbf140c8d23fa03a2030b"),
         ("HeapAlloc", "36a0bf69ba4084d6433b70ccf6c0ac9d4af7e2af", "fdeb64bb680a768aeafdcc696cd6c2e52ddc3afc"),
         ("GSAlloc", "28cdb038e847ee0d0bdb17ec14ed426e1427463a", "97d711fb195adafbef2af28b2b58fd364e96d9b7"),
+        ("StreamQueue", "1c87dc8c0a667c00f6e97d3f6f35f9360b2560c2", "62c5c2634fa05c354db3c07cd2a17bbb7e084d48"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
