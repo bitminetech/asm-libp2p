@@ -1070,6 +1070,12 @@ REGISTRATIONS = (
          "verification/yamux-stream/vectors.sh", "verification/yamux-stream/vectors.c"), (),
     ),
     (
+        "OnPartialScore", "6af7ad07fd74780595a83502b56b314d526366e6", "a25501d816cc6d60f964ff7bf7eb4ffdbb2e26b6", None,
+        ("verification/on-partial-score/ExportImage.lean", "verification/on-partial-score/ReferenceVectors.lean",
+         "verification/on-partial-score/check.py", "verification/on-partial-score/check-linked.py",
+         "verification/on-partial-score/vectors.sh", "verification/on-partial-score/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1937,6 +1943,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_on_partial_score = (repo / "lean/Reference/OnPartialScore.lean").is_file()
+    on_partial_score_tools = "a25501d816cc6d60f964ff7bf7eb4ffdbb2e26b6"
+    on_partial_score_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "Hash": "verification/hash/check-linked.py",
+        "Peer": "verification/peer/check-linked.py",
+        "ScoreValid": "verification/score-valid/check-linked.py",
+        "ScoreDelivery": "verification/score-delivery/check-linked.py",
+        "ScoreInvalid": "verification/score-invalid/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+    }
     has_yamux_stream = (repo / "lean/Reference/YamuxStream.lean").is_file()
     yamux_stream_tools = "909e227c84072e985be52b535135fe1820d77bc8"
     yamux_stream_changes = {
@@ -2208,7 +2229,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_yamux_stream and leaf in yamux_stream_changes:
+        if has_on_partial_score and leaf in on_partial_score_changes:
+            relocated = on_partial_score_changes[leaf]
+            unchanged(repo, on_partial_score_tools, revision, [relocated])
+        elif has_yamux_stream and leaf in yamux_stream_changes:
             relocated = yamux_stream_changes[leaf]
             unchanged(repo, yamux_stream_tools, revision, [relocated])
         elif has_stream_new and leaf in stream_new_changes:
@@ -3235,7 +3259,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_yamux_stream:
+            if has_on_partial_score:
+                guard_pin = on_partial_score_tools
+            elif has_yamux_stream:
                 guard_pin = yamux_stream_tools
             elif has_stream_new:
                 guard_pin = stream_new_tools
