@@ -1385,50 +1385,90 @@ END_FUNCTION libp2p_gs_push
     PB_PAIR_CALL \off, libp2p_pb_head
 .endm
 
-/*
- * libp2p_gs_rpc(peer, inner, inner size, field) -> rax the place for inner size
- * bytes, after the varint length of the RPC and the head of its field; rdx
- * the chunk (libp2p_gs_push sends it). rax = 0 when the heap is full.
- * The RPC is one field (subscriptions 1, publish 2, control 3 or partial
- * 10) of inner size bytes.
- * rbx peer, r12 inner size, r13 field, X23 the RPC size, X24 the chunk.
- */
+/* libp2p_gs_rpc(state, request) -> status.
+ * Input words 2 and 3 are the value size and protobuf field. Return the
+ * chunk and value offsets in words 0 and 1 and the RPC size in word 4. */
+.macro EMIT_GS_RPC
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   128
-    mov     %rdi, %rbx
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r13, %rdi
-    mov     %r12, %rsi
-    PB_SIZE_CALL 128, 144, 1                      /* the RPC */
-    mov     %rax, X23(%rsp)
-    mov     %rax, %rdi
-    mov     %rdi, 32(%rsp)
-    lea     32(%rsp), %rdi
-    lea     40(%rsp), %rsi
-    call    libp2p_varint_len
-    mov     40(%rsp), %rax
-    add     X23(%rsp), %rax
-    mov     %rax, %rdi
-    mov     %rdi, 40(%rsp)
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     16(%rsi), %rdx
+    mov     %rdx, %rcx
+    add     $(1), %rcx
+1:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     1b
+    mov     %rcx, 32(%rsi)
+    mov     %rcx, %rdx
+2:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     2b
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_alloc
+    mov     8(%rsp), %rsi
+    mov     (%rsi), %rdx
+    test    %rdx, %rdx
+    jz      7f
+    mov     (%rsp), %rdi
+    add     $(24), %rdx
+    add     %rdi, %rdx
+    mov     32(%rsi), %rcx
+3:  cmp     $(128), %rcx
+    jb      4f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     3b
+4:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     24(%rsi), %rcx
+    shl     $(3), %rcx
+    add     $(2), %rcx
+    mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     16(%rsi), %rcx
+5:  cmp     $(128), %rcx
+    jb      6f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     5b
+6:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    sub     %rdi, %rdx
+7:  mov     %rdx, 8(%rsi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_gs_rpc
+.endm
+
+.p2align 4
+.space 208
+.macro RESERVE_RPC
+    mov     %rdx, 48(%rsp)
+    mov     %rcx, 56(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
-    call    libp2p_gs_alloc
+    call    libp2p_gs_rpc
     mov     32(%rsp), %rdx
-    test    %rdx, %rdx
+    mov     40(%rsp), %rax
+    test    %rax, %rax
     jz      9f
-    lea     (CH_DATA - HB_HEADER)(%r15,%rdx), %rax
-    mov     %rdx, X24(%rsp)
-    mov     %rax, %rdi
-    mov     X23(%rsp), %rsi
-    VARINT_PUT 48
-    mov     %rax, %rdi
-    mov     %r13, %rsi
-    mov     %r12, %rdx
-    PB_HEAD_CALL 48
-    mov     X24(%rsp), %rdx
-9:  LEAVE   128
-END_FUNCTION libp2p_gs_rpc
+    add     %r15, %rax
+.endm
 
 /*
  * libp2p_gs_send_sub(peer, topic, subscribe): an RPC with one SubOpts:
@@ -1459,9 +1499,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     lea     (%rdx,%rax,2), %rdx
     mov     %rbx, %rdi
     mov     $1, %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     mov     %rdx, X23(%rsp)
     movb    $0x08, (%rax)
     movb    %r12b, 1(%rax)
@@ -1491,20 +1529,18 @@ END_FUNCTION libp2p_gs_send_sub
  */
 .macro EMIT_GS_SEND_EXT
 LOCAL_FUNCTION libp2p_gs_send_ext
-    ENTER   16
+    ENTER   48
     mov     %rdi, %rbx
     cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
     je      9f
     mov     $(4), %edx                        /* ControlMessage: extensions of 2 bytes */
     mov     $(3), %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     movl    $(0x01500232), (%rax)             /* field 6, type 2, length 2; field 10, type 0: true */
     mov     %rbx, %rdi
     mov     %rdx, %rsi
     PUSH_CHUNK
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
@@ -1560,9 +1596,7 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 3:  mov     %rbx, %rdi
     mov     %r13, %rdx
     mov     $(10), %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     mov     %rdx, X23(%rsp)
     mov     %rax, %rdi
     mov     $(1), %esi
@@ -1622,9 +1656,7 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mov     %rax, %rdx
     mov     %rbx, %rdi
     mov     $2, %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     mov     %rdx, X24(%rsp)
     mov     %rax, %rdi
     mov     $2, %esi
@@ -1657,9 +1689,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mov     %rax, %rdx                      /* ControlMessage */
     mov     %rbx, %rdi
     mov     $3, %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     mov     %rdx, %r13
     mov     %rax, %rdi
     mov     $3, %esi
@@ -1704,9 +1734,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mov     %rax, %rdx
     mov     %rbx, %rdi
     mov     $3, %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     mov     %rdx, %r13
     mov     %rax, %rdi
     mov     $4, %esi
@@ -1771,9 +1799,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mov     %rax, %rdx
     mov     %rbx, %rdi
     mov     $3, %ecx
-    call    libp2p_gs_rpc
-    test    %rax, %rax
-    jz      9f
+    RESERVE_RPC
     mov     %rdx, X26(%rsp)
     mov     %rax, %rdi
     mov     X23(%rsp), %rsi

@@ -25,8 +25,8 @@ CALLERS = {
         ("libp2p_stream_queue", "a9bd7bfd 910003fd f9400423 b40003c3", (
             ((16,), "a90107e0 f90013e2 libp2p_gs_alloc a94107e0 f94013e2 f9400023 b4000323 f9400824"),
         )),
-        ("libp2p_gs_rpc", "a9b27bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", (
-            ((132,), "f90037e0 aa1b03e0 910183e1 libp2p_gs_alloc f94033e1 b4000541 8b010360 91006000 aa0103f8"),
+        ("libp2p_gs_rpc", "a9be7bfd 910003fd f9000be0 f9000fe1 f9400822", (
+            ((44,), "91000463 d347fc42 b5ffffc2 f9000423 libp2p_gs_alloc f9400fe1 f9400022 b40003c2 f9400be3 91006042"),
         )),
         ("libp2p_identify", "a9b27bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10143ff", (
             ((452,), "f9005fe0 aa1b03e0 9102c3e1 libp2p_gs_alloc f9405be1 b40018e1 8b010360 91006000 aa0103f8"),
@@ -36,8 +36,8 @@ CALLERS = {
         ("libp2p_stream_queue", "4883ec38 488b4608 4885c0 7476", (
             ((13,), "48897c2420 4889742428 4889542430 libp2p_gs_alloc 488b7c2420 488b742428 488b542430 4c8b06 4d85c0 7452"),
         )),
-        ("libp2p_gs_rpc", "53 55 4154 4155 4156 4157 4881eca8000000", (
-            ((156,), "48897c2428 4c89ff 488d742420 libp2p_gs_alloc 488b542420 4885d2 0f84a1000000 498d441718 4889542408"),
+        ("libp2p_gs_rpc", "4883ec18 48893c24 4889742408 488b5610 4889d1", (
+            ((48,), "48c1ea07 4885d2 75f3 48894e08 libp2p_gs_alloc 488b742408 488b16 4885d2 7470 488b3c24"),
         )),
         ("libp2p_identify", "53 55 4154 4155 4156 4157 4881ecd8000000", (
             ((637,), "48897c2478 4c89ff 488d742470 libp2p_gs_alloc 488b542470 4885d2 0f84cd040000 498d441718 4889542408"),
@@ -47,8 +47,8 @@ CALLERS = {
         ("libp2p_stream_queue", "fe010113 00113c23 0085b283 08028063", (
             ((16,), "00a13023 00b13423 00c13823 libp2p_gs_alloc 00013503 00813583 01013603 0005b683 06068263"),
         )),
-        ("libp2p_gs_rpc", "7151 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
-            ((90,), "fcaa 8566 188c libp2p_gs_alloc 75c6 c9b5 00bc8533 0561 8b2e"),
+        ("libp2p_gs_rpc", "fe010113 00113023 00a13423 00b13823 0105b603", (
+            ((44,), "00168693 00765613 fe061ce3 00d5b423 libp2p_gs_alloc 01013583 0005b603 06060a63 00813683 01860613"),
         )),
         ("libp2p_identify", "7129 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((318,), "e5aa 8566 018c libp2p_gs_alloc 658e 24058163 00bc8533 0561 8b2e"),

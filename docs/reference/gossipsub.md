@@ -2023,42 +2023,58 @@ Each output record holds a little-endian u64 byte count followed by 16 bytes con
 
 ## Function `libp2p_gs_rpc`
 
-Takes a chunk for an RPC of one field and writes its head.
+Reserves a chunk and writes the header for a one-field RPC.
 
 ### Signature
 
 ```
-libp2p_gs_rpc(peer, inner, size, field) -> place, chunk
+libp2p_gs_rpc(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
-| `inner` | input | unused |
-| `size` | input | u64: bytes of the field value |
-| `field` | input | u64: 1 subscriptions, 2 publish, 3 control, 10 partial |
+| `state` | input/output | Exclusive node state through the end of its heap |
+| `request` | input/output | Five aligned u64 words, 40 bytes in total |
+
+| Word | Role | Value |
+|---|---|---|
+| 0 | output | Chunk offset from state, or zero |
+| 1 | output | Value offset from state, or zero |
+| 2 | input | Length in bytes of the field value |
+| 3 | input | Field number 1 for subscriptions, 2 for publish, 3 for control or 10 for partial messages |
+| 4 | output | RPC body size, excluding the outer length prefix |
+
+### Returns
+
+Returns status 0. Both offsets are zero if no suitable block is available. The body size is returned in either case.
+
+### Caller must
+
+- Establish the [entry conditions](../../lean/Requirements/GSRpc.lean), including the allocator invariants and a total encoded length that fits a u64. Provide a complete request separate from state, private stack, code and return storage.
+- Keep exclusive access to state and request. Treat addresses, sizes, field numbers and allocator metadata as public.
+- On success fill the value and either transfer the chunk to the outbound queue or release it.
 
 ### Function does
 
-- Writes the varint length of the RPC and the head of its field.
-- Gives the place for `size` bytes and the chunk, or place 0 when the heap is full.
+- Computes the RPC size and temporarily places the total encoded length in word 1 for [chunk allocation](#function-libp2p_gs_alloc).
+- On success writes the length prefix, the length-delimited field key and the value length in the allocated chunk. Returns the first byte position after this header.
 
 ### Function never
 
-- Makes an OS call.
+- Reads or writes the field value.
+- Writes a header on allocation failure.
+- Calls the OS or invokes a callback.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+The [model](../models/gs-rpc.md) bounds execution including allocation by 3,000 instructions. The stack bound is 40 bytes on x86-64 including the incoming and nested return addresses, and 32 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gs_rpc`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the place in x0, rax or a0 and the chunk in x1, rdx or a1.
-- Argument order: `peer`, `inner`, `size`, `field`.
+- Role L0. The local symbol `libp2p_gs_rpc` uses the core ABI in ARCHITECTURE.md section 6.
+- Pass pointers to `state` and `request`, in that order. Only the status is returned in the integer result register.
 
 ## Function `libp2p_gs_send_sub`
 

@@ -839,7 +839,7 @@ EMIT_MC_SHIFT
 
 /* Keep the checked displacements of surrounding leaves fixed. */
 .p2align 4
-.space 1120
+.space 1072
 EMIT_GS_SEND_EXT
 .purgem EMIT_GS_SEND_EXT
 EMIT_GS_SEND_PARTIAL
@@ -874,3 +874,6 @@ EMIT_STREAM_QUEUE
 EMIT_IDENTIFY
 .purgem EMIT_IDENTIFY
 .purgem PB_BYTES_CALL
+.purgem RESERVE_RPC
+EMIT_GS_RPC
+.purgem EMIT_GS_RPC

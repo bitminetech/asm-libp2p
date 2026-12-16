@@ -1435,46 +1435,89 @@ END_FUNCTION libp2p_gs_push
     PB_PAIR_CALL \off, libp2p_pb_head
 .endm
 
-/*
- * libp2p_gs_rpc(peer, inner, inner size, field) -> the place for inner size
- * bytes, after the varint length of the RPC and the head of its field; the
- * chunk goes in a1 (libp2p_gs_push sends it). 0 when the heap is full.
- * The RPC is one field (subscriptions 1, publish 2, control 3 or partial
- * 10) of inner size bytes.
- */
+/* libp2p_gs_rpc(state, request) -> status.
+ * Input words 2 and 3 are the value size and protobuf field. Return the
+ * chunk and value offsets in words 0 and 1 and the RPC size in word 4. */
+.macro EMIT_GS_RPC
 LOCAL_FUNCTION libp2p_gs_rpc
-    ENTER   128
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    mv      a0, s4
-    mv      a1, s3
-    PB_SIZE_CALL 208, 224, 1                      # the RPC
-    mv      s5, a0
-    sd      a0, 112(sp)
-    addi    a0, sp, 112
-    addi    a1, sp, 120
-    call    libp2p_varint_len
-    ld      a0, 120(sp)
-    add     a0, a0, s5
-    sd      a0, 120(sp)
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a2, 16(a1)
+    addi    a3, a2, 1
+1:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 1b
+    sd      a3, 32(a1)
+    mv      a2, a3
+2:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 2b
+    sd      a3, 8(a1)
+    call    libp2p_gs_alloc
+    ld      a1, 16(sp)
+    ld      a2, 0(a1)
+    beqz    a2, 7f
+    ld      a3, 8(sp)
+    addi    a2, a2, 24
+    add     a2, a3, a2
+    ld      a4, 32(a1)
+    li      a6, 128
+3:  bltu    a4, a6, 4f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       3b
+4:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 24(a1)
+    slli    a4, a4, 3
+    addi    a4, a4, 2
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 16(a1)
+5:  bltu    a4, a6, 6f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       5b
+6:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    sub     a2, a2, a3
+7:  sd      a2, 8(a1)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
+END_FUNCTION libp2p_gs_rpc
+.endm
+
+.p2align 4
+.space 176
+.macro RESERVE_RPC
+    sd      a2, 128(sp)
+    sd      a3, 136(sp)
     mv      a0, s9
     addi    a1, sp, 112
-    call    libp2p_gs_alloc
+    call    libp2p_gs_rpc
     ld      a1, 112(sp)
-    beqz    a1, 9f
-    add     a0, s9, a1
-    addi    a0, a0, (CH_DATA - HB_HEADER)
-    mv      s6, a1
-    mv      a1, s5
-    VARINT_PUT 128
-    mv      a1, s4
-    mv      a2, s3
-    PB_HEAD_CALL 128
-    mv      a1, s6
-9:  LEAVE   128
-END_FUNCTION libp2p_gs_rpc
+    ld      a0, 120(sp)
+    beqz    a0, 9f
+    add     a0, s9, a0
+.endm
 
 /*
  * libp2p_gs_send_sub(peer, topic, subscribe): an RPC with one SubOpts:
@@ -1505,8 +1548,7 @@ LOCAL_FUNCTION libp2p_gs_send_sub
     mv      a0, s1
     mv      a2, s4
     li      a3, 1
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s5, a1
     li      t0, 0x08
     sb      t0, 0(a0)
@@ -1542,15 +1584,14 @@ END_FUNCTION libp2p_gs_send_sub
  */
 .macro EMIT_GS_SEND_EXT
 LOCAL_FUNCTION libp2p_gs_send_ext
-    ENTER   16
+    ENTER   48
     mv      s1, a0
     CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
     beqz    t0, 9f
     mv      a0, s1
     li      a2, 4                           # ControlMessage: extensions of 2 bytes
     li      a3, 3
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s2, a1
     li      t0, 0x32                        # field 6, type 2, length 2
     sb      t0, 0(a0)
@@ -1563,7 +1604,7 @@ LOCAL_FUNCTION libp2p_gs_send_ext
     mv      a0, s1
     mv      a1, s2
     PUSH_CHUNK
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_send_ext
 .endm
 
@@ -1614,8 +1655,7 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 3:  mv      a0, s1
     mv      a2, s4
     li      a3, 10
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s5, a1
     li      a1, 1
     mv      a2, s6
@@ -1666,8 +1706,7 @@ LOCAL_FUNCTION libp2p_gs_send_msg
     mv      a1, s1
     mv      a2, s5
     li      a3, 2
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s6, a1
     li      a1, 2
     mv      a2, s3
@@ -1698,8 +1737,7 @@ LOCAL_FUNCTION libp2p_gs_send_graft
     mv      a2, a0                          # ControlMessage
     mv      a0, s1
     li      a3, 3
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s4, a1
     li      a1, 3
     mv      a2, s3
@@ -1738,8 +1776,7 @@ LOCAL_FUNCTION libp2p_gs_send_prune
     mv      a2, a0
     mv      a0, s1
     li      a3, 3
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s4, a1
     li      a1, 4
     mv      a2, s3
@@ -1799,8 +1836,7 @@ LOCAL_FUNCTION libp2p_gs_send_ids
     mv      a2, a0
     mv      a0, s1
     li      a3, 3
-    call    libp2p_gs_rpc
-    beqz    a0, 9f
+    RESERVE_RPC
     mv      s8, a1
     mv      a1, s5
     mv      a2, s6

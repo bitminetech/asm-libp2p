@@ -83,7 +83,7 @@ def verify(target, build, model, objdump, nm):
     for name, (following, signatures) in CALLERS.items():
         start = symbol(runner, target, name, nm)
         end = symbol(runner, target, following, nm)
-        if end - start != {"x86_64": 592, "arm64": 528, "riscv64": 384}[isa]:
+        if end - start != {"x86_64": 624, "arm64": 560, "riscv64": 400}[isa]:
             raise ValueError(f'{name}: unexpected function bounds')
         signature = bytes.fromhex(signatures[isa])
         image = TEXT(runner, start, end - start, objdump)
