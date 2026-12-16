@@ -96,7 +96,7 @@ END_FUNCTION libp2p_gossip_timers
  * s1 topic index, s2 topics, s3 topic, s4 now.
  */
 LOCAL_FUNCTION libp2p_heartbeat
-    ENTER   32
+    ENTER   64
     ld      s4, SC_NOW(s10)
     call    libp2p_score_all
     TABLE   s1, ST_PEER_OFF                 # IHAVE and IDONTWANT counters
@@ -151,8 +151,25 @@ LOCAL_FUNCTION libp2p_heartbeat
     addi    t0, t0, 1
     sd      t0, ST_HEARTBEATS(s9)
     call    libp2p_mc_shift
+    TABLE   a0, ST_SEEN_INDEX_OFF
+    addi    a1, sp, FL
+    TABLE   a2, ST_SEEN_OFF
+    addi    a3, s9, ST_SEEN_USED
+    ld      a4, ST_SEEN_COUNT(s9)
+    sd      a4, 32(a1)
+    slli    a4, a4, 1
+    sd      a4, 0(a1)
+    sd      zero, 8(a1)
+    li      a4, SN_SIZE
+    sd      a4, 16(a1)
+    ld      a4, ST_SEEN_HEAD(s9)
+    sd      a4, 24(a1)
+    ld      a4, SC_NOW(s10)
+    sd      a4, 40(a1)
+    CFG     a4, LIBP2P_CFG_SEEN_TTL_MS
+    sd      a4, 48(a1)
     call    libp2p_seen_expire
-    LEAVE   32
+    LEAVE   64
 END_FUNCTION libp2p_heartbeat
 
 /*

@@ -1032,15 +1032,77 @@ libp2p_seen_args_keep() -> index, slots
 
 ## Function `libp2p_seen_expire`
 
-Drops the seen entries older than `seen_ttl_ms`.
+Removes the expired prefix of the seen ring.
 
 ### Signature
 
 ```
-libp2p_seen_expire()
+libp2p_seen_expire(index, request, entries, used) -> status
 ```
 
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `index` | state | Two little-endian u32 cells per ring slot |
+| `request` | state | Seven little-endian u64 words |
+| `entries` | input | One 96-byte [seen entry](#type-seenentry) per ring slot |
+| `used` | state | One little-endian u64 occupancy count |
+
+### Returns
+
+- Returns the unsigned 64-bit status zero.
+
+### Caller must
+
+- Supply four disjoint, eight-byte aligned buffers with valid extents and exclusive access for the call.
+- Keep the buffers separate from code and stack storage.
+- Supply the cell count, target slot, entry stride, insertion position, capacity, current time and lifetime in that order in `request`.
+- Use a capacity from 1 through 16,777,216, twice that many cells and a stride of 96.
+- Keep the insertion position below capacity and the occupancy at most capacity.
+- Supply a well-formed ring and index that satisfy the [eviction conditions](#function-libp2p_seen_drop_tail) for each expired row.
+- Treat the layout, ring metadata, timestamps, probe paths and message IDs as public.
+
 ### Function does
+
+- Stops when the count is zero.
+- Computes the oldest slot as `(head + capacity - used) % capacity`.
+- Adds the lifetime to the first-seen timestamp at byte 40 modulo 2^64.
+- Stops if the unsigned sum exceeds the current time.
+- Otherwise records the slot in the second request word, calls [the eviction helper](#function-libp2p_seen_drop_tail) and repeats.
+
+### Function never
+
+- Changes the entries or the insertion position.
+- Retains a pointer or makes an OS call.
+
+### Effects
+
+- Decrements the count and repairs the index for each eviction.
+- Leaves the target word unchanged if nothing expires.
+
+### Limits
+
+- Executes at most `16 + (32 + 1000 * cell_count) * initial_used` modeled instructions.
+- Uses 48 bytes of stack on each ISA, including the x86-64 return address.
+- The nested call needs another eight bytes on x86-64.
+
+### ABI
+
+- The local L0 symbol `libp2p_seen_expire` uses the core ABI.
+- It takes four pointers in the order `index`, `request`, `entries`, `used`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/SeenExpire.lean) iterates the eviction rule over the oldest entries first.
+
+### Proofs
+
+- `equal` covers the result, ABI, memory, termination, concurrency, disclosure, trace, timing and effects under the [model assumptions](../models/seen-expire.md).
+- The [ARM64](../../lean/Requirements/SeenExpireARM64Equal.lean) and [x86-64](../../lean/Requirements/SeenExpireX86_64Equal.lean) statements cover Linux, Windows and macOS.
+- The [RISC-V](../../lean/Requirements/SeenExpireRISCV64Equal.lean) statement covers Linux.
+
+## Function does
 
 - Reuses a private 32-byte metadata area for the tail offset and the eviction request and reconstructs the entry address only when the offset is nonzero.
 - Drops entries from the tail while their first-seen time + `seen_ttl_ms` is not after now.

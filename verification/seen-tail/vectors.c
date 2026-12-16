@@ -10,7 +10,7 @@
 #endif
 
 extern uint64_t CORE test_libp2p_seen_tail(const void *, uint64_t *);
-extern void CORE test_seen_expire(void *, void *);
+extern uint64_t CORE test_seen_expire(void *, uint64_t *, const void *, void *);
 extern void *CORE test_seen_add(void *, void *, const void *, uint64_t, uint64_t, uint64_t);
 
 enum {
@@ -58,6 +58,15 @@ static int direct(unsigned char *state, unsigned char *snapshot, size_t start,
            memcmp(state, snapshot, extent);
 }
 
+static uint64_t expire(unsigned char *state, const unsigned char *scratch)
+{
+    const uint64_t capacity = get(state, CAPACITY);
+    uint64_t request[] = {2 * capacity, 0, ENTRY_SIZE, get(state, HEAD),
+                          capacity, get(scratch, NOW), get(state, TTL)};
+    return test_seen_expire(state + get(state, INDEX), request,
+                            state + get(state, ENTRIES), state + USED);
+}
+
 static int expiry(unsigned char *state)
 {
     const size_t start = HEADER_SIZE;
@@ -65,8 +74,7 @@ static int expiry(unsigned char *state)
     _Alignas(8) unsigned char scratch[NOW + 8] = {0};
     setup(state, start, count);
     put(state, TTL, 10);
-    test_seen_expire(state, scratch);
-    if (get(state, USED))
+    if (expire(state, scratch) || get(state, USED))
         return 1;
 
     /* Insert four messages into three slots. The first is overwritten and
@@ -81,8 +89,7 @@ static int expiry(unsigned char *state)
     const uint64_t remaining[] = {3, 2, 1, 0};
     for (size_t i = 0; i < sizeof times / sizeof *times; ++i) {
         put(scratch, NOW, times[i]);
-        test_seen_expire(state, scratch);
-        if (get(state, USED) != remaining[i] || get(state, HEAD) != 1)
+        if (expire(state, scratch) || get(state, USED) != remaining[i] || get(state, HEAD) != 1)
             return 1;
     }
 
@@ -129,9 +136,9 @@ int main(void)
     free(state);
     free(snapshot);
     if (failed) {
-        fputs("expiry caller failure\n", stderr);
+        fputs("expiry integration failure\n", stderr);
         return 1;
     }
-    printf("SeenTail direct vectors: %zu ring cases and expiry caller passed\n", checked);
+    printf("SeenTail direct vectors: %zu ring cases and expiry integration passed\n", checked);
     return 0;
 }

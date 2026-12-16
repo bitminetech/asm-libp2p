@@ -25,16 +25,13 @@ FUNCTION test_libp2p_seen_tail
     UNWIND_END_PROLOGUE
     $jump libp2p_seen_tail
 END_FUNCTION test_libp2p_seen_tail
+FUNCTION test_seen_expire
+    UNWIND_END_PROLOGUE
+    $jump libp2p_seen_expire
+END_FUNCTION test_seen_expire
 ASM
     case "$isa" in
         arm64) cat >> "$out/seen-tail-test.s" <<'ASM'
-FUNCTION test_seen_expire
-    ENTER   0
-    mov     x27, x0
-    mov     x28, x1
-    bl      libp2p_seen_expire
-    LEAVE   0
-END_FUNCTION test_seen_expire
 FUNCTION test_seen_add
     ENTER   0
     mov     x27, x0
@@ -49,13 +46,6 @@ END_FUNCTION test_seen_add
 ASM
         ;;
         x86_64) cat >> "$out/seen-tail-test.s" <<'ASM'
-FUNCTION test_seen_expire
-    ENTER   0
-    mov     %rdi, %r15
-    mov     %rsi, %r14
-    call    libp2p_seen_expire
-    LEAVE   0
-END_FUNCTION test_seen_expire
 FUNCTION test_seen_add
     ENTER   0
     mov     %rdi, %r15
@@ -70,13 +60,6 @@ END_FUNCTION test_seen_add
 ASM
         ;;
         riscv64) cat >> "$out/seen-tail-test.s" <<'ASM'
-FUNCTION test_seen_expire
-    ENTER   0
-    mv      s9, a0
-    mv      s10, a1
-    call    libp2p_seen_expire
-    LEAVE   0
-END_FUNCTION test_seen_expire
 FUNCTION test_seen_add
     ENTER   0
     mv      s9, a0

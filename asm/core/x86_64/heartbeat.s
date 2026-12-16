@@ -99,7 +99,7 @@ END_FUNCTION libp2p_gossip_timers
  * rbx slot or topic index, rbp count, r12 topic, r13 now.
  */
 LOCAL_FUNCTION libp2p_heartbeat
-    ENTER   32
+    ENTER   64
     mov     SC_NOW(%r14), %r13
     call    libp2p_score_all
     TABLE   %rbx, ST_PEER_OFF               /* IHAVE and IDONTWANT counters */
@@ -154,8 +154,24 @@ LOCAL_FUNCTION libp2p_heartbeat
     jmp     5b
 7:  incq    ST_HEARTBEATS(%r15)
     call    libp2p_mc_shift
+    TABLE   %rdi, ST_SEEN_INDEX_OFF
+    lea     32(%rsp), %rsi
+    TABLE   %rdx, ST_SEEN_OFF
+    lea     ST_SEEN_USED(%r15), %rcx
+    mov     ST_SEEN_COUNT(%r15), %rax
+    mov     %rax, 32(%rsi)
+    shl     $(1), %rax
+    mov     %rax, (%rsi)
+    movq    $(0), 8(%rsi)
+    movq    $SN_SIZE, 16(%rsi)
+    mov     ST_SEEN_HEAD(%r15), %rax
+    mov     %rax, 24(%rsi)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 40(%rsi)
+    CFG     %rax, LIBP2P_CFG_SEEN_TTL_MS
+    mov     %rax, 48(%rsi)
     call    libp2p_seen_expire
-    LEAVE   32
+    LEAVE   64
 END_FUNCTION libp2p_heartbeat
 
 /*
