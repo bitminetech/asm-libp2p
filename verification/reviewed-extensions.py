@@ -980,6 +980,12 @@ REGISTRATIONS = (
          "verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"), (),
     ),
     (
+        "SeenExpire", "57baca769cb7290c27b4414a89d42185b84d63b2", "44543cd7a987c668e26e12e1ea65b714327cfceb", None,
+        ("verification/seen-expire/ExportImage.lean", "verification/seen-expire/ReferenceVectors.lean",
+         "verification/seen-expire/check.py", "verification/seen-expire/check-linked.py",
+         "verification/seen-expire/vectors.sh", "verification/seen-expire/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1847,6 +1853,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_seen_expire = (repo / "lean/Reference/SeenExpire.lean").is_file()
+    seen_expire_tools = "44543cd7a987c668e26e12e1ea65b714327cfceb"
+    seen_expire_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "SeenDropTail": "verification/seen-drop-tail/check-linked.py",
+        "SeenTail": "verification/seen-tail/check-linked.py",
+    }
     has_gs_send_ids = (repo / "lean/Reference/GSSendIds.lean").is_file()
     gs_send_ids_tools = "7371695165b9eb71548460cc5cbc3e333c2b2537"
     gs_send_ids_changes = {
@@ -1917,7 +1933,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_send_ids and leaf in gs_send_ids_changes:
+        if has_seen_expire and leaf in seen_expire_changes:
+            relocated = seen_expire_changes[leaf]
+            unchanged(repo, seen_expire_tools, revision, [relocated])
+        elif has_gs_send_ids and leaf in gs_send_ids_changes:
             relocated = gs_send_ids_changes[leaf]
             unchanged(repo, gs_send_ids_tools, revision, [relocated])
         elif has_gs_send_partial and leaf in gs_send_partial_changes:
@@ -2701,9 +2720,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             }[leaf]
             unchanged(repo, mc_drop_tail_tools if has_mc_drop_tail and leaf in ("McArgs","McTail") else seen_drop_tail_tools if has_seen_drop_tail and leaf == "SeenArgs" else "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
             tools_at_checkpoint.remove(adapter)
+        if has_seen_expire and leaf == "SeenTail":
+            for adapter in ("tests/runner/seen-tail-vectors.sh", "verification/seen-tail/vectors.c"):
+                unchanged(repo, seen_expire_tools, revision, [adapter])
+                tools_at_checkpoint.remove(adapter)
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
-            unchanged(repo, seen_drop_tail_tools if has_seen_drop_tail else (idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools)), revision, [link_check])
+            unchanged(repo, seen_expire_tools if has_seen_expire else seen_drop_tail_tools if has_seen_drop_tail else (idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools)), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
@@ -2888,7 +2911,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_send_ids:
+            if has_seen_expire:
+                guard_pin = seen_expire_tools
+            elif has_gs_send_ids:
                 guard_pin = gs_send_ids_tools
             elif has_gs_send_partial:
                 guard_pin = gs_send_partial_tools
