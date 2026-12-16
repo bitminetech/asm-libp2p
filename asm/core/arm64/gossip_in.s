@@ -209,34 +209,68 @@ LOCAL_FUNCTION libp2p_gossip_in_ready
     ret
 END_FUNCTION libp2p_gossip_in_ready
 
-/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. */
-LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   80
-    mov     x19, x0
-    mov     x20, x1
-    TABLE   x21, ST_PEER_OFF
-    ldr     x22, [x27, #ST_PEER_COUNT]
-1:  cbz     x22, 9f
-    mov     x0, x21
-    GS_READY 96
-    cbz     x0, 2f
-    sub     x3, x21, x27
-    sub     x4, x19, x27
-    stp     x3, x4, [sp, #136]
-    str     x20, [sp, #152]
-    ldr     x3, [x19, #T_FLAGS]
-    lsr     x4, x3, #2
-    and     x4, x4, x20
-    lsr     x3, x3, #3
-    and     x3, x3, x20
-    stp     x4, x3, [sp, #160]
+/* libp2p_gs_announce(state, request) -> status.
+ * The request contains the peer table offset and count, topic offset, subscription
+ * bit and two negotiated extension bits. The sender gets a private record. */
+.macro GS_ANNOUNCE
+    ldr     x9, [x27, #ST_PEER_OFF]
+    ldr     x10, [x27, #ST_PEER_COUNT]
+    stp     x9, x10, [sp, #96]
+    sub     x9, x0, x27
+    stp     x9, x1, [sp, #112]
+    ldr     x10, [x0, #T_FLAGS]
+    lsr     x9, x10, #2
+    and     x9, x9, x1
+    lsr     x10, x10, #3
+    and     x10, x10, x1
+    stp     x9, x10, [sp, #128]
     mov     x0, x27
     add     x1, sp, #96
+    bl      libp2p_gs_announce
+.endm
+LOCAL_FUNCTION libp2p_gs_announce
+    stp     x29, x30, [sp, #-128]!
+    UNWIND_SAVE_FPLR_X 128
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #40]
+    ldr     x4, [x1, #8]
+    ldr     x2, [x1]
+1:  cbz     x4, 9f
+    str     x2, [sp, #88]
+    ldr     x0, [sp, #16]
+    add     x0, x0, x2
+    add     x2, x2, #P_SIZE
+    sub     x4, x4, #1
+    str     x2, [sp, #24]
+    str     x4, [sp, #32]
+    ldr     x3, [x1, #16]
+    str     x3, [sp, #96]
+    ldr     x3, [x1, #24]
+    str     x3, [sp, #104]
+    ldr     x3, [x1, #32]
+    str     x3, [sp, #112]
+    ldr     x3, [x1, #40]
+    str     x3, [sp, #120]
+    add     x1, sp, #48
+    bl      libp2p_gs_ready
+    ldr     x3, [sp, #48]
+    cbz     x3, 2f
+    ldr     x0, [sp, #16]
+    add     x1, sp, #48
     bl      libp2p_gs_send_sub
-2:  add     x21, x21, #P_SIZE
-    sub     x22, x22, #1
+2:  ldr     x2, [sp, #24]
+    ldr     x4, [sp, #32]
+    ldr     x1, [sp, #40]
     b       1b
-9:  LEAVE   80
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #128
+    UNWIND_RESTORE_FPLR_X 128
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_announce
 
 
@@ -331,7 +365,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
 END_FUNCTION libp2p_gossip_rx
 .endm
 .p2align 4
-.space 416
+.space 448
 
 /*
  * libp2p_rpc_handle(peer index, p, n) -> 1 when a PARTIAL action refers to
@@ -1595,10 +1629,7 @@ LOCAL_FUNCTION libp2p_subscribe
     b.eq    12f
     cmp     x11, x9
     b.eq    9f
-    mov     x0, x19                         /* new flags: the peers hear them */
-    mov     x1, #1
-    bl      libp2p_gs_announce
-    b       9f
+    b       5f
 11: tst     x9, #TF_SUBSCRIBED
     b.ne    9f
 12: ldr     x9, [x19, #T_FLAGS]
@@ -1668,7 +1699,7 @@ LOCAL_FUNCTION libp2p_subscribe
     b       4b
 5:  mov     x0, x19
     mov     x1, #1
-    bl      libp2p_gs_announce
+    GS_ANNOUNCE
 9:  LEAVE   0, 608
 END_FUNCTION libp2p_subscribe
 .endm
@@ -1764,7 +1795,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     b       1b
 3:  mov     x0, x19
     mov     x1, #0
-    bl      libp2p_gs_announce
+    GS_ANNOUNCE
     mov     x0, x19
     bl      libp2p_topic_tidy
 9:  LEAVE   336
