@@ -197,6 +197,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("StreamPropose", "ac7f611935e09289206ce7593a2ced2cd0fff226", "26f79619426a1510bff6dc63bda63cc1645d2266"),
         ("GSPush", "415200c1b9288293f5a3d97cd53bc4f5f3823428", "7e648186645cacdd9b340cf13a43211e2cf85a65"),
         ("ChunkTake", "940da7738331a80a94a94779c733834940c8f836", "5e79d8d44c199fae92059a56cc03d77089544af8"),
+        ("GSRpc", "e7d369421ac7d7979baff1a40924a9d47f3cbdca", "1c29064217f60c2fd8ce39f3a432636c62f024ae"),
         ("OnAppScore", "19796519c56f5b9b08c7b7f1a31809f4d70e0f2a", "cfe4e76ac229dd8216b59bdc2aa6cb16bb2c33d0"),
         ("MuxRst", "ed7867bc44fda39dd6fb1b838b6795ffa4035f70", "f083b3b3d9531e4b495c1d2b7c6d064b5fcfd5ae"),
         ("PeerFind", "ebdc02c266277ad65a684f931e21d3f3bd5eb222", "9c810da984732f5e3fa84f28d214d3fd1bd50db5"),
