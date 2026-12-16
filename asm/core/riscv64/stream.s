@@ -393,31 +393,87 @@ LOCAL_FUNCTION libp2p_stream_queue
 END_FUNCTION libp2p_stream_queue
 .endm
 .p2align 4
-.space 256
+.macro STREAM_MS_OUT slot
+    sub     t0, a0, s9
+    sd      t0, \slot(sp)
+    sd      a2, (\slot+8)(sp)
+    mv      a2, a1
+    mv      a0, s9
+    addi    a1, sp, \slot
+    call    libp2p_stream_ms_out
+    xori    a0, a0, 1
+.endm
 
-/* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
-LOCAL_FUNCTION libp2p_stream_ms_out
-    ENTER   160
+/* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
+LOCAL_FUNCTION libp2p_stream_propose
+    ENTER   32
     mv      s1, a0
-    andi    t0, a1, 7
-    andi    a1, a1, -8
-    sd      a2, FL(sp)
+    ld      t0, S_PROPOSALS(s1)
+    bnez    t0, 1f
+    addi    a0, s9, ST_CONFIG
+    addi    a1, s1, S_PROP_INDEX
+    addi    a2, sp, FL
+    call    libp2p_gs_proposal
+    addi    a1, sp, FL
+    mv      a0, s1
+    li      a2, 15
+    STREAM_MS_OUT 128
+    j       9f
+1:  ld      t1, S_PROP_INDEX(s1)
+    li      t2, LIBP2P_PROTO_SIZE
+    mul     t1, t1, t2
+    add     t0, t0, t1
+    sub     t1, s1, s9
+    sd      t1, FL(sp)
     sd      t0, (FL + 8)(sp)
-    addi    a0, sp, FL
-    addi    a2, sp, (FL + 16)
-    call    libp2p_ms_put
-    ld      t0, (FL + 16)(sp)
-    sd      zero, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    sub     t0, s1, s9
-    sd      t0, (FL + 16)(sp)
     mv      a0, s9
     addi    a1, sp, FL
-    addi    a2, sp, (FL + 24)
-    call    libp2p_stream_queue
+    call    libp2p_stream_ms_proto
     xori    a0, a0, 1
-    LEAVE   160
+9:  LEAVE   32
+END_FUNCTION libp2p_stream_propose
+
+.space 112
+
+/* libp2p_stream_ms_out(state, request, source) queues the framed message.
+ * The private request contains a stream offset and a byte count. */
+LOCAL_FUNCTION libp2p_stream_ms_out
+    .option push
+    .option norvc
+    addi    sp, sp, -192
+    UNWIND_ALLOC 192
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      a0, 16(sp)
+    sd      t0, 24(sp)
+    ld      t0, 8(a1)
+    sd      t0, 32(sp)
+    sd      zero, 40(sp)
+    mv      a1, a2
+    addi    a0, sp, 32
+    addi    a2, sp, 48
+    call    libp2p_ms_put
+    ld      a0, 16(sp)
+    ld      t0, 24(sp)
+    ld      t1, 48(sp)
+    sd      zero, 32(sp)
+    sd      t1, 40(sp)
+    sd      t0, 48(sp)
+    addi    a1, sp, 32
+    addi    a2, sp, 56
+    call    libp2p_stream_queue
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 192
+    UNWIND_FREE 192
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_stream_ms_out
+.p2align 4
 
 /* libp2p_stream_ms_proto(state, request) queues a protocol ID and LF.
  * Request contains the stream and protocol entry offsets into state. */
@@ -469,7 +525,7 @@ END_FUNCTION libp2p_stream_ms_proto
  * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
  */
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -501,7 +557,7 @@ LOCAL_FUNCTION libp2p_stream_open
     mv      a0, s6
     lla     a1, 430b
     li      a2, MS_HEADER_LEN
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 112
     beqz    a0, 7f
     mv      a0, s6
     call    libp2p_stream_propose
@@ -518,7 +574,7 @@ LOCAL_FUNCTION libp2p_stream_open
     addi    a1, sp, 104
     call    libp2p_heap_free
     li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_open
 
 /*
@@ -553,35 +609,6 @@ END_FUNCTION libp2p_gs_proposal
     .ascii  "/meshsub/1.2.0\n\0"
     .ascii  "/meshsub/1.3.0\n\0"
 
-
-/* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
-LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   16
-    mv      s1, a0
-    ld      t0, S_PROPOSALS(s1)
-    bnez    t0, 1f
-    addi    a0, s9, ST_CONFIG
-    addi    a1, s1, S_PROP_INDEX
-    addi    a2, sp, FL
-    call    libp2p_gs_proposal
-    addi    a1, sp, FL
-    mv      a0, s1
-    li      a2, 15
-    call    libp2p_stream_ms_out
-    j       9f
-1:  ld      t1, S_PROP_INDEX(s1)
-    li      t2, LIBP2P_PROTO_SIZE
-    mul     t1, t1, t2
-    add     t0, t0, t1
-    sub     t1, s1, s9
-    sd      t1, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    call    libp2p_stream_ms_proto
-    xori    a0, a0, 1
-9:  LEAVE   16
-END_FUNCTION libp2p_stream_propose
 
 /* libp2p_stream_is_proposal(expected, message, result) -> status.
  * Compare the current ID with the complete message, excluding its framing. */
@@ -646,6 +673,8 @@ LOCAL_FUNCTION libp2p_stream_find_proto
     li      a0, 0
     ret
 END_FUNCTION libp2p_stream_find_proto
+.p2align 4
+.space 112
 
 /* Retain downstream placement for the reviewed stream call sites. */
 .p2align 4
@@ -860,7 +889,7 @@ END_FUNCTION libp2p_stream_reset
  * s1 stream, s2 flags.
  */
 LOCAL_FUNCTION libp2p_stream_ms
-    ENTER   48
+    ENTER   192
     mv      s1, a0
     ld      s2, S_FLAGS(s1)
     andi    t0, s2, SF_GOT_HEADER
@@ -881,7 +910,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mv      a0, s1
     lla     a1, 430b
     li      a2, MS_HEADER_LEN
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 112
     j       70f
 2:  andi    t0, s2, SF_LOCAL
     beqz    t0, 40f
@@ -988,7 +1017,7 @@ LOCAL_FUNCTION libp2p_stream_ms
 41: mv      a0, s1                          # gossipsub: echo the version
     mv      a1, s3
     li      a2, 15
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 112
     sd      zero, S_MS_LEN(s1)
     li      t0, SK_GOSSIP_IN
     sd      t0, S_KIND(s1)
@@ -1010,7 +1039,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mv      a0, s1
     lla     a1, 436b
     li      a2, 15
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 112
     sd      zero, S_MS_LEN(s1)
     li      t0, SK_IDENTIFY
     sd      t0, S_KIND(s1)
@@ -1029,8 +1058,19 @@ LOCAL_FUNCTION libp2p_stream_ms
     sub     a2, a3, a1
     addi    a1, a1, S_MS_BUF
     add     a1, a1, s1
+    /* Borrow the echo through a separate, aligned private buffer. */
+    addi    t3, sp, 160
+    li      t0, 0
+61: beq     t0, a2, 62f
+    add     t1, a1, t0
+    lbu     t2, 0(t1)
+    add     t1, t3, t0
+    sb      t2, 0(t1)
+    addi    t0, t0, 1
+    j       61b
+62: mv      a1, t3
     mv      a0, s1
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 112
     sd      zero, S_MS_LEN(s1)
     li      t0, SK_APP
     sd      t0, S_KIND(s1)
@@ -1055,15 +1095,16 @@ LOCAL_FUNCTION libp2p_stream_ms
 60: mv      a0, s1                          # na
     lla     a1, 431b
     li      a2, 3
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 112
 70: sd      zero, S_MS_LEN(s1)
     j       99f
 80: sd      zero, S_MS_LEN(s1)
     mv      a0, s1
     li      a1, LIBP2P_REASON_PROTOCOL
     call    libp2p_stream_abort
-99: LEAVE   48
+99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
+.purgem STREAM_MS_OUT
 
 /* libp2p_stream_remote_fin(stream, actions, handle) -> status.
  * Reserve the EOF record before changing either buffer. Duplicate FINs
@@ -1164,7 +1205,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
-.space 368
+.space 256
 
 /* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream

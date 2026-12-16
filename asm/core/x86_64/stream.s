@@ -382,32 +382,81 @@ LOCAL_FUNCTION libp2p_stream_queue
 END_FUNCTION libp2p_stream_queue
 .endm
 .p2align 4
-.space 352
-
-/* libp2p_stream_ms_out(stream, str, n) -> 1 when the multistream message is queued: varint(n), then the n bytes. */
-LOCAL_FUNCTION libp2p_stream_ms_out
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rax
-    and     $7, %eax
-    and     $-8, %rsi
-    mov     %rdx, 32(%rsp)
-    mov     %rax, 40(%rsp)
-    lea     32(%rsp), %rdi
-    lea     48(%rsp), %rdx
-    call    libp2p_ms_put
-    mov     48(%rsp), %rax
-    movq    $0, 32(%rsp)
-    mov     %rax, 40(%rsp)
-    sub     %r15, %rbx
-    mov     %rbx, 48(%rsp)
+.macro STREAM_MS_OUT slot
+    sub     %r15, %rdi
+    mov     %rdi, \slot(%rsp)
+    mov     %rdx, (\slot+8)(%rsp)
+    mov     %rsi, %rdx
     mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     56(%rsp), %rdx
+    lea     \slot(%rsp), %rsi
+    call    libp2p_stream_ms_out
+    xor     $(1), %eax
+.endm
+
+/*
+ * libp2p_gs_proposal(config, index, output) -> status.
+ * The validated flags count newer proposals. Saturated subtraction chooses
+ * the literal index, and the output contains 15 message bytes plus zero padding.
+ */
+LOCAL_FUNCTION libp2p_gs_proposal
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_CFG_GOSSIPSUB_V12(%rdi), %rax
+    add     LIBP2P_CFG_GOSSIPSUB_V13(%rdi), %rax
+    xor     %ecx, %ecx
+    sub     (%rsi), %rax
+    cmovb   %rcx, %rax
+    shl     $(4), %rax
+    lea     .Lgs_proposal_literals(%rip), %rcx
+    mov     (%rcx,%rax), %r8
+    mov     8(%rcx,%rax), %r9
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    xor     %eax, %eax
+    ret
+END_FUNCTION libp2p_gs_proposal
+
+    .p2align 3
+.Lgs_proposal_literals:
+    .ascii  "/meshsub/1.1.0\n\0"
+    .ascii  "/meshsub/1.2.0\n\0"
+    .ascii  "/meshsub/1.3.0\n\0"
+
+
+.p2align 4
+.space 240
+
+/* libp2p_stream_ms_out(state, request, source) queues the framed message.
+ * The private request contains a stream offset and a byte count. */
+LOCAL_FUNCTION libp2p_stream_ms_out
+    sub     $(216), %rsp
+    UNWIND_ALLOC 216
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    mov     %rdi, 32(%rsp)
+    mov     %rax, 40(%rsp)
+    mov     8(%rsi), %rax
+    mov     %rax, 48(%rsp)
+    movq    $(0), 56(%rsp)
+    mov     %rdx, %rsi
+    lea     48(%rsp), %rdi
+    lea     64(%rsp), %rdx
+    call    libp2p_ms_put
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rax
+    mov     64(%rsp), %rcx
+    movq    $(0), 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     %rax, 64(%rsp)
+    lea     48(%rsp), %rsi
+    lea     72(%rsp), %rdx
     call    libp2p_stream_queue
-    xor     $1, %eax
-    LEAVE   160
+    UNWIND_BEGIN_EPILOGUE
+    add     $(216), %rsp
+    UNWIND_FREE 216
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_ms_out
+.p2align 4
 
 /* libp2p_stream_ms_proto(state, request) queues a protocol ID and LF.
  * Request contains the stream and protocol entry offsets into state. */
@@ -453,7 +502,7 @@ END_FUNCTION libp2p_stream_ms_proto
  * rbx conn, rbp target, r12 tag, r13 proposals, X23 count, X24 stream.
  */
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -484,7 +533,7 @@ LOCAL_FUNCTION libp2p_stream_open
     mov     %rax, %rdi
     lea     430b(%rip), %rsi
     mov     $MS_HEADER_LEN, %edx
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 32
     test    %rax, %rax
     jz      7f
     mov     X24(%rsp), %rdi
@@ -503,41 +552,12 @@ LOCAL_FUNCTION libp2p_stream_open
     lea     32(%rsp), %rsi
     call    libp2p_heap_free
     xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_stream_open
-
-/*
- * libp2p_gs_proposal(config, index, output) -> status.
- * The validated flags count newer proposals. Saturated subtraction chooses
- * the literal index, and the output contains 15 message bytes plus zero padding.
- */
-LOCAL_FUNCTION libp2p_gs_proposal
-    UNWIND_END_PROLOGUE
-    mov     LIBP2P_CFG_GOSSIPSUB_V12(%rdi), %rax
-    add     LIBP2P_CFG_GOSSIPSUB_V13(%rdi), %rax
-    xor     %ecx, %ecx
-    sub     (%rsi), %rax
-    cmovb   %rcx, %rax
-    shl     $(4), %rax
-    lea     .Lgs_proposal_literals(%rip), %rcx
-    mov     (%rcx,%rax), %r8
-    mov     8(%rcx,%rax), %r9
-    mov     %r8, (%rdx)
-    mov     %r9, 8(%rdx)
-    xor     %eax, %eax
-    ret
-END_FUNCTION libp2p_gs_proposal
-
-    .p2align 3
-.Lgs_proposal_literals:
-    .ascii  "/meshsub/1.1.0\n\0"
-    .ascii  "/meshsub/1.2.0\n\0"
-    .ascii  "/meshsub/1.3.0\n\0"
-
 
 /* libp2p_stream_propose(stream) -> 1 when the proposal at S_PROP_INDEX is queued. */
 LOCAL_FUNCTION libp2p_stream_propose
-    ENTER   16
+    ENTER   32
     mov     %rdi, %rbx
     mov     S_PROPOSALS(%rbx), %rax
     test    %rax, %rax
@@ -549,7 +569,7 @@ LOCAL_FUNCTION libp2p_stream_propose
     lea     40(%rsp), %rsi
     mov     %rbx, %rdi
     mov     $15, %edx
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 56
     jmp     9f
 1:  imul    $LIBP2P_PROTO_SIZE, S_PROP_INDEX(%rbx), %rcx
     add     %rcx, %rax
@@ -560,8 +580,11 @@ LOCAL_FUNCTION libp2p_stream_propose
     mov     %r15, %rdi
     call    libp2p_stream_ms_proto
     xor     $1, %eax
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION libp2p_stream_propose
+
+.p2align 4
+.space 48
 
 /* libp2p_stream_is_proposal(expected, message, result) -> status.
  * Compare the current ID with the complete message, excluding its framing. */
@@ -845,7 +868,7 @@ END_FUNCTION libp2p_stream_reset
  * r13 the action.
  */
 LOCAL_FUNCTION libp2p_stream_ms
-    ENTER   48
+    ENTER   192
     mov     %rdi, %rbx
     mov     S_FLAGS(%rbx), %rbp
     test    $SF_GOT_HEADER, %rbp
@@ -866,7 +889,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     %rbx, %rdi
     lea     430b(%rip), %rsi
     mov     $MS_HEADER_LEN, %edx
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 32
     jmp     70f
 2:  test    $SF_LOCAL, %rbp
     jz      40f
@@ -968,7 +991,7 @@ LOCAL_FUNCTION libp2p_stream_ms
 41: mov     %rbx, %rdi                      /* gossipsub: echo the version */
     mov     %r12, %rsi
     mov     $15, %edx
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 32
     movq    $0, S_MS_LEN(%rbx)
     movq    $SK_GOSSIP_IN, S_KIND(%rbx)
     mov     %rbx, %rax
@@ -990,7 +1013,7 @@ LOCAL_FUNCTION libp2p_stream_ms
     mov     %rbx, %rdi
     lea     436b(%rip), %rsi
     mov     $15, %edx
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 32
     movq    $0, S_MS_LEN(%rbx)
     movq    $SK_IDENTIFY, S_KIND(%rbx)
     mov     %rbx, %rdi
@@ -1008,8 +1031,18 @@ LOCAL_FUNCTION libp2p_stream_ms
     lea     16(%r13,%rax), %rsi
     mov     (%r13), %rdx
     sub     %eax, %edx
+    /* Borrow the echo through a separate, aligned private buffer. */
+    lea     80(%rsp), %r8
+    xor     %ecx, %ecx
+61: cmp     %rdx, %rcx
+    je      62f
+    movzbl  (%rsi,%rcx), %eax
+    mov     %al, (%r8,%rcx)
+    inc     %rcx
+    jmp     61b
+62: mov     %r8, %rsi
     mov     %rbx, %rdi
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 32
     xor     %eax, %eax
     mov     %rax, S_MS_LEN(%rbx)
     mov     $SK_APP, %al
@@ -1034,15 +1067,16 @@ LOCAL_FUNCTION libp2p_stream_ms
 60: mov     %rbx, %rdi                      /* na */
     lea     431b(%rip), %rsi
     mov     $3, %edx
-    call    libp2p_stream_ms_out
+    STREAM_MS_OUT 32
 70: movq    $0, S_MS_LEN(%rbx)
     jmp     99f
 80: movq    $0, S_MS_LEN(%rbx)
     mov     %rbx, %rdi
     mov     $LIBP2P_REASON_PROTOCOL, %esi
     call    libp2p_stream_abort
-99: LEAVE   48
+99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
+.purgem STREAM_MS_OUT
 
 /* libp2p_stream_remote_fin(stream, actions, handle) -> status.
  * Reserve the EOF record before changing either buffer. Duplicate FINs
@@ -1141,7 +1175,7 @@ LOCAL_FUNCTION libp2p_on_open_stream
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
-.space 560
+.space 384
 
 /* libp2p_app_stream(state, handleIn, offsetOut) -> status 0. */
 LOCAL_FUNCTION libp2p_app_stream
