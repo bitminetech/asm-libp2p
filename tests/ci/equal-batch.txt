@@ -148,3 +148,4 @@ stream-ms-out StreamMsOut verification/stream-ms-out/check-linked.py vectors-run
 stream-propose StreamPropose verification/stream-propose/check-linked.py vectors-runner verification/stream-propose/vectors.sh verification/stream-propose/vectors.c
 gs-push GSPush verification/gs-push/check-linked.py vectors-runner verification/gs-push/vectors.sh verification/gs-push/vectors.c
 chunk-take ChunkTake verification/chunk-take/check-linked.py vectors-runner verification/chunk-take/vectors.sh verification/chunk-take/vectors.c
+gs-rpc GSRpc verification/gs-rpc/check-linked.py vectors-runner verification/gs-rpc/vectors.sh verification/gs-rpc/vectors.c
