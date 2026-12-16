@@ -2738,42 +2738,62 @@ LOCAL_FUNCTION libp2p_on_partial_send
 9:  LEAVE   320
 END_FUNCTION libp2p_on_partial_send
 
-/*
- * libp2p_on_partial_score(event): the application judged partial message data
- * of a peer in a topic: ACCEPT counts as a first delivery, REJECT as an
- * invalid message.
- * s1 event, s2 peer index.
- */
+/* libp2p_on_partial_score(state, request) -> status.
+ * Request holds a hashed topic query, the peer handle and the decision.
+ * Match the full connected peer header before looking up the topic.
+ * The two scorers take the same triple (peer, topic, one). */
 .macro EMIT_ON_PARTIAL_SCORE
 LOCAL_FUNCTION libp2p_on_partial_score
-    ENTER   304
-    mv      s1, a0
-    ld      a0, LIBP2P_EV_PSCORE_PEER(s1)
-    LIVE_SLOT_LOOKUP libp2p_peer, 112
-    beqz    a0, 9f
-    PEER_IDX FL
-    mv      s2, a0
-    addi    a0, s1, LIBP2P_EV_PSCORE_TOPIC
-    ld      a1, LIBP2P_EV_PSCORE_TOPIC_LEN(s1)
-    FIND_TOPIC 128
-    beqz    a0, 9f
-    TOPIC_IDX FL
-    mv      a1, a0
-    mv      a0, s2
-    ld      t0, LIBP2P_EV_PSCORE_RESULT(s1)
-    li      t1, LIBP2P_ACCEPT
-    bne     t0, t1, 1f
-    sd      a1, FL(sp)
-    li      t0, 1
-    sd      t0, (FL + 8)(sp)
-    slli    t0, a0, 48
-    sd      t0, (FL + 16)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    call    libp2p_score_valid
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    ld      a3, 272(a1)
+    slli    a4, a3, 32
+    srli    a4, a4, 32
+    ld      a5, ST_PEER_COUNT(a0)
+    bgeu    a4, a5, 9f
+    li      a5, P_SIZE
+    mul     a5, a4, a5
+    ld      a6, ST_PEER_OFF(a0)
+    add     a5, a5, a6
+    add     a5, a0, a5
+    ld      a5, 0(a5)
+    srli    a3, a3, 32
+    li      a6, 1
+    slli    a6, a6, 32
+    add     a3, a3, a6
+    bne     a5, a3, 9f
+    sd      a4, 40(sp)
+    addi    a2, sp, 48
+    call    libp2p_topic_find
+    ld      a3, 48(sp)
+    li      a4, NONE
+    beq     a3, a4, 9f
+    ld      a0, 16(sp)
+    ld      a3, 24(sp)
+    ld      a3, 280(a3)
+    li      a4, 1
+    sd      a4, 56(sp)
+    addi    a1, sp, 40
+    bne     a3, a4, 1f
+    call    libp2p_score_delivery
     j       9f
-1:  COUNT_INVALID
-9:  LEAVE   304
+1:  call    libp2p_score_invalid
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_on_partial_score
 .endm
 .p2align 4

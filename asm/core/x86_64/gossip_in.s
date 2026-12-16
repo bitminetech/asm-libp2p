@@ -2764,44 +2764,53 @@ LOCAL_FUNCTION libp2p_on_partial_send
 9:  LEAVE   320
 END_FUNCTION libp2p_on_partial_send
 
-/*
- * libp2p_on_partial_score(event): the application judged partial message data
- * of a peer in a topic: ACCEPT counts as a first delivery, REJECT as an
- * invalid message.
- * rbx event, rbp peer index.
- */
+/* libp2p_on_partial_score(state, request) -> status.
+ * Request holds a hashed topic query, the peer handle and the decision.
+ * Match the full connected peer header before looking up the topic.
+ * The two scorers take the same triple (peer, topic, one). */
 .macro EMIT_ON_PARTIAL_SCORE
 LOCAL_FUNCTION libp2p_on_partial_score
-    ENTER   304
-    mov     %rdi, %rbx
-    mov     LIBP2P_EV_PSCORE_PEER(%rbx), %rdi
-    LIVE_SLOT_LOOKUP libp2p_peer, 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rdi
-    PEER_IDX 32
-    mov     %rax, %rbp
-    lea     LIBP2P_EV_PSCORE_TOPIC(%rbx), %rdi
-    mov     LIBP2P_EV_PSCORE_TOPIC_LEN(%rbx), %rsi
-    FIND_TOPIC 48
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rdi
-    TOPIC_IDX 32
-    mov     %rax, %rsi
-    mov     %rbp, %rdi
-    cmpq    $LIBP2P_ACCEPT, LIBP2P_EV_PSCORE_RESULT(%rbx)
-    jne     1f
-    mov     %rsi, 32(%rsp)
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     272(%rsi), %rcx
+    mov     %rcx, %rdx
+    shl     $(32), %rdx
+    shr     $(32), %rdx
+    cmp     ST_PEER_COUNT(%rdi), %rdx
+    jae     9f
+    imul    $P_SIZE, %rdx, %rax
+    add     ST_PEER_OFF(%rdi), %rax
+    add     %rdi, %rax
+    shr     $(32), %rcx
+    movabs  $(0x100000000), %r8
+    add     %r8, %rcx
+    cmp     (%rax), %rcx
+    jne     9f
+    mov     %rdx, 24(%rsp)
+    lea     32(%rsp), %rdx
+    call    libp2p_topic_find
+    mov     32(%rsp), %rax
+    cmp     $NONE, %rax
+    je      9f
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rcx
+    mov     280(%rcx), %rcx
     movq    $(1), 40(%rsp)
-    shl     $(48), %rdi
-    mov     %rdi, 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_score_valid
+    lea     24(%rsp), %rsi
+    cmp     $LIBP2P_ACCEPT, %rcx
+    jne     1f
+    call    libp2p_score_delivery
     jmp     9f
-1:  COUNT_INVALID
-9:  LEAVE   304
+1:  call    libp2p_score_invalid
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_partial_score
 .endm
 .p2align 4

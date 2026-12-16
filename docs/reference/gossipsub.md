@@ -4931,40 +4931,57 @@ libp2p_on_partial_send(event)
 
 ## Function `libp2p_on_partial_score`
 
-Scores partial message data of a peer.
+Applies the application's verdict on partial message data.
 
 ### Signature
 
 ```
-libp2p_on_partial_score(event)
+libp2p_on_partial_score(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`PartialScoreEvent`](#type-partialscoreevent) |
+| `state` | in/out | Mutable instance buffer |
+| `request` | input | Separate 288-byte buffer, aligned to eight bytes |
+
+The event dispatcher packs a checked [PartialScoreEvent](#type-partialscoreevent) into the step workspace. The request starts with the topic length at byte 0 and its FNV-1a hash at byte 8. The name occupies up to 256 bytes starting at byte 16. The peer handle is at byte 272 and the verdict is at byte 280. Integer fields are little-endian u64 values.
+
+### Caller must
+
+- Provide exclusive access to state, a stable request and a private stack. Ensure the peer table, topic table and peer-topic matrix are valid.
+- Supply the checked topic bytes and their hash, and either `LIBP2P_ACCEPT` or `LIBP2P_REJECT`. Meet the memory and floating-point conditions of the selected scoring routine.
 
 ### Function does
 
-- ACCEPT: a first delivery of the peer in the topic (`libp2p_score_valid`).
-- REJECT: an invalid message of the peer in the topic (`libp2p_score_invalid`).
-- Does nothing for a peer that is not connected or a topic with no slot.
+- Checks the peer index, generation and connected status before searching the topic table by name.
+- For ACCEPT, calls `libp2p_score_delivery` with first credit one. This is the single sender case of `libp2p_score_valid`.
+- For REJECT, calls `libp2p_score_invalid` with count one.
+- Returns zero, including when the peer is stale or disconnected, the topic is absent or scoring is disabled.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the request or makes an OS call.
 
 ### Limits
 
-- Own stack use is 400 bytes on x86-64 including the return address, 400 bytes on ARM64 and 416 bytes on RISC-V.
+- Uses 80 bytes of stack on each ISA, including the x86-64 return address and excluding nested calls. RISC-V delivery uses another 64 bytes below this frame.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_on_partial_score`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- This local function takes the state pointer first and the request pointer second under the section 6 core calling convention. It returns a u64 status.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-partial-score.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnPartialScore.ARM64.equal`](../../lean/Proofs/OnPartialScoreARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnPartialScoreARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnPartialScore.X86_64.equal`](../../lean/Proofs/OnPartialScoreX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnPartialScoreX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnPartialScore.RISCV64.equal`](../../lean/Proofs/OnPartialScoreRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnPartialScoreRISCV64Equal.lean) | Linux |
 
 ## Type `Topic`
 

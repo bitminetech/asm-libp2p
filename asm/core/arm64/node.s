@@ -983,7 +983,7 @@ LOCAL_FUNCTION libp2p_event
 22:
     cmp     x9, #23
     b.ne    23f
-    bl      libp2p_on_partial_score
+    b       996f
     b       99f
 23:
     cmp     x9, #24
@@ -1033,6 +1033,33 @@ LOCAL_FUNCTION libp2p_event
     add     x1, x28, #SC_WORK
     add     x2, x1, #440
     bl      libp2p_on_topic_params
+    b       99b
+/* Marshal the checked PARTIAL_SCORE event into the private step workspace. */
+996:
+    ldr     x1, [x0, #LIBP2P_EV_PSCORE_TOPIC_LEN]
+    cmp     x1, #LIBP2P_MAX_TOPIC
+    b.hi    99b
+    add     x5, x28, #SC_WORK
+    str     x1, [x5]
+    ldp     x3, x4, [x0, #LIBP2P_EV_PSCORE_PEER]
+    stp     x3, x4, [x5, #272]
+    add     x6, x0, #LIBP2P_EV_PSCORE_TOPIC
+    add     x0, x5, #16
+    mov     x3, #0
+997:
+    cmp     x3, x1
+    b.hs    998f
+    ldrb    w4, [x6, x3]
+    strb    w4, [x0, x3]
+    add     x3, x3, #1
+    b       997b
+998:
+    mov     x1, x5
+    add     x2, x5, #8
+    bl      libp2p_hash
+    mov     x0, x27
+    add     x1, x28, #SC_WORK
+    bl      libp2p_on_partial_score
     b       99b
 END_FUNCTION libp2p_event
 .endm

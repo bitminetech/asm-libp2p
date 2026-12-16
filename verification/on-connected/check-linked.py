@@ -23,9 +23,9 @@ LENGTHS = {'arm64': 40, 'x86_64': 41, 'riscv64': 45}
 literal_address = runpy.run_path(str(ROOT / "verification/ms-is/check-linked.py"))["literal_address"]
 dispatch = runpy.run_path(str(ROOT / "verification/on-datagram/check-linked.py"))
 CALLERS = {
-    'arm64': (68, 'f100093f 540000c1 aa0003e2 aa1b03e0 10f79781', '14000064', 1, 472),
-    'x86_64': (40, '4883f802 7514 4889fa 4c89ff 488d3508e4feff', 'eb2b', 6, 397),
-    'riscv64': (60, '4309 00659b63 862a 8566 ffff3597 aec58593', 'a22d', 11, 362),
+    'arm64': (68, 'f100093f 540000c1 aa0003e2 aa1b03e0 10f79a81', '14000064', 1, 472),
+    'x86_64': (40, '4883f802 7514 4889fa 4c89ff 488d3578e4feff', 'eb2b', 6, 397),
+    'riscv64': (60, '4309 00659b63 862a 8566 ffff3597 b3c58593', 'a22d', 11, 362),
 }
 
 

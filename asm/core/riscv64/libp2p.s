@@ -814,6 +814,8 @@ EMIT_SCORE_REJECTED
 .space 512
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
+.p2align 4
+.space 112
 
 /* Preserve the direct call encodings in the verified cache and scoring helpers. */
 EMIT_CTL_IWANT
@@ -849,7 +851,7 @@ EMIT_SUBSCRIBE
 .purgem GS_ANNOUNCE
 .purgem PRUNE_TO
 .p2align 4
-.space 176
+.space 96
 EMIT_ON_PARTIAL_PEERS
 .purgem EMIT_ON_PARTIAL_PEERS
 EMIT_TOPIC_EVENT

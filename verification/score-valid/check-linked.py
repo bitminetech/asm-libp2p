@@ -35,13 +35,6 @@ PATHS = {
                 "9100e280"
             ]
         ],
-        "libp2p_on_partial_score": [
-            [
-                304,
-                "d280002a a9062be1 d3503c09 f9003be9 aa1b03e0 910183e1",
-                "14000007"
-            ]
-        ]
     },
     "x86_64": {
         "libp2p_on_validation": [
@@ -51,13 +44,6 @@ PATHS = {
                 "488d7d38"
             ]
         ],
-        "libp2p_on_partial_score": [
-            [
-                309,
-                "4889742420 48c744242801000000 48c1e730 48897c2430 4c89ff 488d742420",
-                "eb20"
-            ]
-        ]
     },
     "riscv64": {
         "libp2p_on_validation": [
@@ -67,13 +53,6 @@ PATHS = {
                 "03890513"
             ]
         ],
-        "libp2p_on_partial_score": [
-            [
-                220,
-                "f8ae 4285 fc96 03051293 e116 8566 188c",
-                "a809"
-            ]
-        ]
     }
 }
 
