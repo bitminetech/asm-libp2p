@@ -785,6 +785,8 @@ EMIT_ON_UNSUBSCRIBE
 .purgem EMIT_ON_UNSUBSCRIBE
 EMIT_SCORE_VALID
 .purgem EMIT_SCORE_VALID
+.p2align 4
+.space 16
 EMIT_DRAIN
 .purgem EMIT_DRAIN
 EMIT_SCORE_REJECTED
@@ -793,7 +795,7 @@ EMIT_SCORE_REJECTED
 /* Keep the verified GossipSub and QUIC call displacements stable. */
 /* Space formerly occupied by the subscription dispatcher. */
 .p2align 4
-.space 736
+.space 720
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
 

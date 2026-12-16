@@ -2016,7 +2016,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 240
+.space 208
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2058,9 +2058,24 @@ LOCAL_FUNCTION libp2p_on_validation
     sd      t0, SN_STATUS(s3)
     ld      t0, SC_NOW(s10)
     sd      t0, SN_VALIDATED(s3)
-2:  ld      a0, PD_PEER(s2)
-    ld      a1, PD_TOPIC(s2)
-    mv      a2, s3
+2:  li      t1, 1
+    beqz    s3, 21f
+    lwu     t1, SN_COUNT(s3)
+    addi    t1, t1, 1
+    ld      t0, SN_PEERS(s3)
+    sd      t0, (FL + 24)(sp)
+    ld      t0, (SN_PEERS + 8)(s3)
+    sd      t0, (FL + 32)(sp)
+    ld      t0, (SN_PEERS + 16)(s3)
+    sd      t0, (FL + 40)(sp)
+21: ld      t0, PD_TOPIC(s2)
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    ld      t0, PD_PEER(s2)
+    slli    t0, t0, 48
+    sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_score_valid
     addi    a0, s2, PD_ID                   # cached: the cache owns the data now
     ld      a1, PD_ID_LEN(s2)
@@ -2636,7 +2651,13 @@ LOCAL_FUNCTION libp2p_on_partial_score
     ld      t0, LIBP2P_EV_PSCORE_RESULT(s1)
     li      t1, LIBP2P_ACCEPT
     bne     t0, t1, 1f
-    li      a2, 0
+    sd      a1, FL(sp)
+    li      t0, 1
+    sd      t0, (FL + 8)(sp)
+    slli    t0, a0, 48
+    sd      t0, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_score_valid
     j       9f
 1:  COUNT_INVALID

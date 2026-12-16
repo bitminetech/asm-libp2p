@@ -302,31 +302,43 @@ LOCAL_FUNCTION libp2p_score_delivery
     ret
 END_FUNCTION libp2p_score_delivery
 
-/*
- * libp2p_score_valid(peer index, topic index, seen): an accepted message: the
- * first delivery of its sender, and mesh deliveries of the peers that sent
- * it while it was judged.
- */
+/* libp2p_score_valid(state, acceptance) -> status.
+ * Same packed list as a rejection. Only the sender earns first credit.
+ * Clear the first flag before scoring any recorded delivery. */
 .macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
-    ENTER   32
-    mov     x22, #0
-    cbz     x2, 1f
-    ldr     w22, [x2, #SN_COUNT]
-    add     x23, x2, #SN_PEERS
-1:  mov     x9, #1
-    stp     x0, x1, [sp, #96]
-2:  str     x9, [sp, #112]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x3, [x1]
+    ldr     x4, [x1, #8]
+    add     x2, x1, #22
+    str     x3, [sp, #48]
+    mov     x5, #1
+    str     x5, [sp, #56]
+1:  cbz     x4, 9f
+    ldrh    w5, [x2]
+    add     x2, x2, #2
+    sub     x4, x4, #1
+    str     x2, [sp, #24]
+    str     x4, [sp, #32]
+    str     x5, [sp, #40]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #40
     bl      libp2p_score_delivery
-    cbz     x22, 9f
-    ldrh    w9, [x23], #2
-    str     x9, [sp, #96]
-    mov     x9, #0
-    sub     x22, x22, #1
-    b       2b
-9:  LEAVE   32
+    ldr     x2, [sp, #24]
+    ldr     x4, [sp, #32]
+    str     xzr, [sp, #56]
+    b       1b
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_valid
 .endm
 .p2align 4

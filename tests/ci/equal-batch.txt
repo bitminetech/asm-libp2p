@@ -161,3 +161,4 @@ seen-expire SeenExpire verification/seen-expire/check-linked.py vectors-runner v
 mc-shift McShift verification/mc-shift/check-linked.py vectors-runner verification/mc-shift/vectors.sh verification/mc-shift/vectors.c
 score-rejected ScoreRejected verification/score-rejected/check-linked.py vectors-runner verification/score-rejected/vectors.sh verification/score-rejected/vectors.c
 score-delivery ScoreDelivery verification/score-delivery/check-linked.py vectors-runner verification/score-delivery/vectors.sh verification/score-delivery/vectors.c
+score-valid ScoreValid verification/score-valid/check-linked.py vectors-runner verification/score-valid/vectors.sh verification/score-valid/vectors.c

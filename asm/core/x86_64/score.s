@@ -331,36 +331,41 @@ LOCAL_FUNCTION libp2p_score_delivery
     ret
 END_FUNCTION libp2p_score_delivery
 
-/*
- * libp2p_score_valid(peer index, topic index, seen): an accepted message: the
- * first delivery of its sender, and mesh deliveries of the peers that sent
- * it while it was judged. r12 points to the next peer and r13 counts
- * the remaining peer slots.
- */
+/* libp2p_score_valid(state, acceptance) -> status.
+ * Same packed list as a rejection. Only the sender earns first credit.
+ * Clear the first flag before scoring any recorded delivery. */
 .macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
-    ENTER   32
-    xor     %r13d, %r13d
-    test    %rdx, %rdx
-    jz      1f
-    movl    SN_COUNT(%rdx), %r13d
-    lea     SN_PEERS(%rdx), %r12
-1:  mov     $(1), %eax
-    mov     %rdi, 32(%rsp)
-    mov     %rsi, 40(%rsp)
-2:  mov     %rax, 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_score_delivery
-    test    %r13, %r13
+    sub     $(56), %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     (%rsi), %rcx
+    mov     8(%rsi), %rdx
+    lea     22(%rsi), %rsi
+    mov     %rcx, 32(%rsp)
+    movq    $(1), 40(%rsp)
+1:  test    %rdx, %rdx
     jz      9f
-    movzwl  (%r12), %eax
-    add     $(2), %r12
-    mov     %rax, 32(%rsp)
-    xor     %eax, %eax
-    dec     %r13
-    jmp     2b
-9:  LEAVE   32
+    movzwl  (%rsi), %eax
+    add     $(2), %rsi
+    sub     $(1), %rdx
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rax, 24(%rsp)
+    mov     (%rsp), %rdi
+    lea     24(%rsp), %rsi
+    call    libp2p_score_delivery
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    movq    $(0), 40(%rsp)
+    jmp     1b
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(56), %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_valid
 .endm
 .p2align 4
