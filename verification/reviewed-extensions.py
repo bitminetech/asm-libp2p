@@ -922,6 +922,13 @@ REGISTRATIONS = (
          "verification/chunk-take/vectors.sh", "verification/chunk-take/vectors.c"), (),
     ),
     (
+        "GSRpc", "d60501b60f1a8393d999ee2d9d2539b9b4212986", "69aae116ee7ab4a7349295b51f55515de31e6072", None,
+        ("verification/gs-rpc/ExportImage.lean", "verification/gs-rpc/ReferenceVectors.lean",
+         "verification/gs-rpc/check.py", "verification/gs-rpc/check-linked.py",
+         "verification/gs-rpc/vectors.sh", "verification/gs-rpc/vectors.c",
+         "verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1709,6 +1716,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "HeapFree": "verification/heap-free/check-linked.py",
         "QReset": "verification/qreset/callers.json",
     }
+    has_gs_rpc = (repo / "lean/Reference/GSRpc.lean").is_file()
+    gs_rpc_tools = "69aae116ee7ab4a7349295b51f55515de31e6072"
+    gs_rpc_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSAlloc": "verification/gs-alloc/check-linked.py",
+        "GSPush": "verification/gs-push/check-linked.py",
+        "PBBytes": "verification/pb-bytes/check-linked.py",
+        "KeyProto": "verification/pb-varint/check-linked.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1751,7 +1768,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_chunk_take and leaf in chunk_take_changes:
+        if has_gs_rpc and leaf in gs_rpc_changes:
+            relocated = gs_rpc_changes[leaf]
+            unchanged(repo, gs_rpc_tools, revision, [relocated])
+        elif has_chunk_take and leaf in chunk_take_changes:
             relocated = chunk_take_changes[leaf]
             unchanged(repo, chunk_take_tools, revision, [relocated])
         elif has_gs_push and leaf in gs_push_changes:
@@ -2436,7 +2456,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         tools_at_checkpoint = [path for path in tools if path != relocated]
         if has_pb_bytes and leaf == "KeyProto":
             placement = "verification/pb-varint/reviewed-placement.json"
-            unchanged(repo, "f9d623b3e2ef8b6105002f423d979e4fffc830a3" if has_gs_push else pb_bytes_tools, revision, [placement])
+            unchanged(repo, gs_rpc_tools if has_gs_rpc else ("f9d623b3e2ef8b6105002f423d979e4fffc830a3" if has_gs_push else pb_bytes_tools), revision, [placement])
             tools_at_checkpoint.remove(placement)
         # These native Mach-O links must emit the map consumed by the
         # vector image check. Only the added linker flag may differ.
@@ -2683,7 +2703,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_chunk_take:
+            if has_gs_rpc:
+                guard_pin = gs_rpc_tools
+            elif has_chunk_take:
                 guard_pin = chunk_take_tools
             elif has_gs_push:
                 guard_pin = gs_push_tools
