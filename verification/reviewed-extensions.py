@@ -1058,6 +1058,12 @@ REGISTRATIONS = (
          "verification/conn-new/vectors.sh", "verification/conn-new/vectors.c"), (),
     ),
     (
+        "StreamNew", "18c01bc5403f59b53f50dd61f616e1c6041220b3", "904bc38e8386bb45fdd6da3a379662cf9a37f02c", None,
+        ("verification/stream-new/ExportImage.lean", "verification/stream-new/ReferenceVectors.lean",
+         "verification/stream-new/check.py", "verification/stream-new/check-linked.py",
+         "verification/stream-new/vectors.sh", "verification/stream-new/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1925,6 +1931,24 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_stream_new = (repo / "lean/Reference/StreamNew.lean").is_file()
+    stream_new_tools = "904bc38e8386bb45fdd6da3a379662cf9a37f02c"
+    stream_new_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "AllocSlot": "verification/alloc-slot/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "QReset": "verification/qreset/callers.json",
+        "StreamAt": "tests/verify/stream_at_linked_image.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "QStreamBind": "verification/qstream-bind/check-linked.py",
+        "StreamAbort": "verification/stream-abort/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamMsOut": "verification/stream-ms-out/check-linked.py",
+        "StreamPropose": "verification/stream-propose/check-linked.py",
+        "MuxFind": "verification/mux-find/check-linked.py",
+        "MuxRst": "verification/mux-rst/check-linked.py",
+    }
     has_conn_new = (repo / "lean/Reference/ConnNew.lean").is_file()
     conn_new_tools = "46c2f09fdfff8841d24fef811c0a38e15b09ed18"
     conn_new_changes = {
@@ -2168,7 +2192,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_new and leaf in conn_new_changes:
+        if has_stream_new and leaf in stream_new_changes:
+            relocated = stream_new_changes[leaf]
+            unchanged(repo, stream_new_tools, revision, [relocated])
+        elif has_conn_new and leaf in conn_new_changes:
             relocated = conn_new_changes[leaf]
             unchanged(repo, conn_new_tools, revision, [relocated])
         elif has_on_stream_write and leaf in on_stream_write_changes:
@@ -3135,7 +3162,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             if has_reset:
                 link_check = "verification/qconn-of/check-linked.py"
                 pin = conn_free_tools if has_conn_free else qreset_opened_pin
-                unchanged(repo, conn_new_tools if has_conn_new else pin, revision, [link_check])
+                pin = conn_new_tools if has_conn_new else pin
+                unchanged(repo, stream_new_tools if has_stream_new else pin, revision, [link_check])
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
@@ -3188,7 +3216,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_new:
+            if has_stream_new:
+                guard_pin = stream_new_tools
+            elif has_conn_new:
                 guard_pin = conn_new_tools
             elif has_on_stream_write:
                 guard_pin = on_stream_write_tools
