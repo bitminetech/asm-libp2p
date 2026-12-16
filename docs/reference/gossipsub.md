@@ -4410,39 +4410,64 @@ libp2p_sort_score(list, count)
 
 ## Function `libp2p_add_from_list`
 
-Adds the first peers of the LIST of the scratch to a mesh.
+Adds the first `count` entries of a peer list to a topic mesh in list order.
 
 ### Signature
 
 ```
-libp2p_add_from_list(topic, count)
+libp2p_add_from_list(state, request, list) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | input | u64: a topic slot index |
-| `count` | input | u64 |
+| `state` | input/output | Exclusive node state including its heap |
+| `request` | input | Three aligned u64 words holding topic index, count and current time in milliseconds |
+| `list` | input | Array of `count` aligned little-endian u32 peer indices |
+
+### Returns
+
+Status 0, including for an empty list.
+
+### Caller must
+
+- Supply up to 65,535 distinct peers. All must be outside the mesh and fit in the remaining capacity.
+- Supply separate request and list buffers and protect them, the code and the return address from writes.
+- Establish the [mesh insertion preconditions](#function-libp2p_mesh_add) for each successive peer in the state left by earlier insertions.
 
 ### Function does
 
-- Adds each with `libp2p_mesh_add`.
+- Reads each index, saves its progress and calls `libp2p_mesh_add` with a private 64-byte request containing the peer, topic and timestamp.
+- Continues after a rejected or unallocated GRAFT. Earlier membership changes remain effective.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the request or list, calls the OS or invokes callbacks.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+The [model](../models/add-from-list.md) bounds the trace by 10 + 7,053 × count instructions, including nested calls.
+Allow 192 bytes below the incoming stack pointer and the caller's return address on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_add_from_list`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `topic`, `count`.
+- Role L0. Local symbol `libp2p_add_from_list` uses the core ABI in ARCHITECTURE.md section 6.
+- Pass state, request and list pointers in that order. The integer result register holds the status.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/AddFromList.lean) threads memory through the [mesh insertion model](../models/mesh-add.md).
+
+### Proofs
+
+- The theorems cover ordered insertion, nested calls, ABI preservation, memory safety, termination, concurrency, public trace, disclosure, timing and effects.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.AddFromList.ARM64.equal`](../../lean/Proofs/AddFromListARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/AddFromListARM64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.AddFromList.X86_64.equal`](../../lean/Proofs/AddFromListX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/AddFromListX86_64Equal.lean) | Linux, Windows and macOS |
+| [`Libp2p.AddFromList.RISCV64.equal`](../../lean/Proofs/AddFromListRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/AddFromListRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mesh_maintain`
 
