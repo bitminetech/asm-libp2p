@@ -1519,61 +1519,111 @@ END_FUNCTION libp2p_gs_rpc
     add     a0, s9, a0
 .endm
 
-/*
- * libp2p_gs_send_sub(peer, topic, subscribe): an RPC with one SubOpts:
- * subscribe (1) and topicid (2); for a subscription, requestsPartial (3) and
- * supportsSendingPartial (4) when our partial flags of the topic have them.
- * s1 peer, s2 topic, s3 subscribe, s4 inner size, s5 chunk, s6 flags.
- */
+/* libp2p_gs_send_sub(state, request) -> status.
+ * Words 0..4 are RPC workspace, 5..6 peer and topic offsets, 7 subscribe,
+ * 8 requestsPartial and 9 supportsSendingPartial, each gated by subscribe. */
 LOCAL_FUNCTION libp2p_gs_send_sub
-    ENTER   48
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    li      s6, 0
-    beqz    s3, 1f
-    ld      t0, T_FLAGS(s2)
-    srli    t0, t0, 2
-    andi    s6, t0, 3                       # LIBP2P_PARTIAL_*
-1:  li      a0, 2
-    ld      a1, T_LEN(s2)
-    PB_SIZE_CALL 112, 128, 1
-    addi    s4, a0, 2                       # subscribe (field 1, a varint 0 or 1), topicid (field 2)
-    andi    t0, s6, 1                       # 2 bytes for each partial field
-    slli    t0, t0, 1
-    add     s4, s4, t0
-    srli    t0, s6, 1
-    slli    t0, t0, 1
-    add     s4, s4, t0
-    mv      a0, s1
-    mv      a2, s4
-    li      a3, 1
-    RESERVE_RPC
-    mv      s5, a1
-    li      t0, 0x08
-    sb      t0, 0(a0)
-    sb      s3, 1(a0)
-    addi    a0, a0, 2
-    li      a1, 2
-    addi    a2, s2, T_NAME
-    ld      a3, T_LEN(s2)
-    PB_BYTES_CALL 112
-    li      t1, 1
-    andi    t0, s6, 1
-    beqz    t0, 2f
-    li      t0, 0x18                        # requestsPartial: true
-    sb      t0, 0(a0)
-    sb      t1, 1(a0)
-    addi    a0, a0, 2
-2:  andi    t0, s6, 2
-    beqz    t0, 3f
-    li      t0, 0x20                        # supportsSendingPartial: true
-    sb      t0, 0(a0)
-    sb      t1, 1(a0)
-3:  mv      a0, s1
-    mv      a1, s5
-    PUSH_CHUNK
-9:  LEAVE   48
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a2, 48(a1)
+    add     a2, a0, a2
+    ld      a2, T_LEN(a2)
+    addi    a3, a2, 1
+1:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 1b
+    ld      a2, 64(a1)
+    add     a3, a3, a2
+    add     a3, a3, a2
+    ld      a2, 72(a1)
+    add     a3, a3, a2
+    add     a3, a3, a2
+    ld      a2, 56(a1)
+    addi    a3, a3, 1
+2:  addi    a3, a3, 1
+    srli    a2, a2, 7
+    bnez    a2, 2b
+    sd      a3, 16(a1)
+    li      a2, 1
+    sd      a2, 24(a1)
+    call    libp2p_gs_rpc
+    ld      a1, 16(sp)
+    ld      a2, 8(a1)
+    beqz    a2, 9f
+    ld      a3, 8(sp)
+    add     a2, a3, a2
+    li      a4, 8
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 56(a1)
+    li      a6, 128
+3:  bltu    a4, a6, 4f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       3b
+4:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    li      a4, 18
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 48(a1)
+    add     a4, a3, a4
+    ld      a4, T_LEN(a4)
+5:  bltu    a4, a6, 6f
+    ori     a5, a4, 128
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    srli    a4, a4, 7
+    j       5b
+6:  sb      a4, 0(a2)
+    addi    a2, a2, 1
+    ld      a4, 48(a1)
+    add     a4, a3, a4
+    ld      a5, T_LEN(a4)
+    addi    a4, a4, T_NAME
+7:  beqz    a5, 8f
+    lbu     a6, 0(a4)
+    sb      a6, 0(a2)
+    addi    a4, a4, 1
+    addi    a2, a2, 1
+    addi    a5, a5, -1
+    j       7b
+8:  ld      a4, 64(a1)
+    beqz    a4, 10f
+    li      a5, 24
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+10: ld      a4, 72(a1)
+    beqz    a4, 11f
+    li      a5, 32
+    sb      a5, 0(a2)
+    addi    a2, a2, 1
+    sb      a4, 0(a2)
+    addi    a2, a2, 1
+11: mv      a0, a3
+    ld      a3, 40(a1)
+    sd      a3, 8(a1)
+    call    libp2p_gs_push
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gs_send_sub
 
 /*
@@ -1705,7 +1755,7 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4
-.space 160
+.space 96
 
 /* libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message: data (field 2) and topic (field 4). */
 LOCAL_FUNCTION libp2p_gs_send_msg
@@ -2066,26 +2116,8 @@ LOCAL_FUNCTION libp2p_gs_idontwant
 9:  LEAVE   32
 END_FUNCTION libp2p_gs_idontwant
 
-/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. */
-LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   16
-    mv      s1, a0
-    mv      s2, a1
-    TABLE   s3, ST_PEER_OFF
-    ld      s4, ST_PEER_COUNT(s9)
-1:  beqz    s4, 9f
-    mv      a0, s3
-    GS_READY FL
-    beqz    a0, 2f
-    mv      a0, s3
-    mv      a1, s1
-    mv      a2, s2
-    call    libp2p_gs_send_sub
-2:  addi    s3, s3, P_SIZE
-    addi    s4, s4, -1
-    j       1b
-9:  LEAVE   16
-END_FUNCTION libp2p_gs_announce
+.p2align 4
+.space 80
 
 .include "gossip_in.s"
 .include "heartbeat.s"

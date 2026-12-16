@@ -123,7 +123,7 @@ END_FUNCTION libp2p_gossip_peer_down
  * IDONTWANT.
  */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   48
+    ENTER   80
     mv      s4, a0
     ld      a0, S_PEER(s4)
     PEER_AT FL
@@ -152,14 +152,26 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
     ld      t0, T_FLAGS(s2)
     andi    t0, t0, TF_SUBSCRIBED
     beqz    t0, 2f
-    mv      a0, s1
-    mv      a1, s2
     li      a2, 1
+    sub     a3, s1, s9
+    sub     a4, s2, s9
+    sd      a3, 152(sp)
+    sd      a4, 160(sp)
+    sd      a2, 168(sp)
+    ld      a3, T_FLAGS(s2)
+    srli    a4, a3, 2
+    and     a4, a4, a2
+    srli    a3, a3, 3
+    and     a3, a3, a2
+    sd      a4, 176(sp)
+    sd      a3, 184(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_gs_send_sub
 2:  addi    s2, s2, T_SIZE
     addi    s3, s3, -1
     j       1b
-9:  LEAVE   48
+9:  LEAVE   80
 END_FUNCTION libp2p_gossip_out_ready
 
 /*
@@ -202,6 +214,38 @@ LOCAL_FUNCTION libp2p_gossip_in_ready
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_gossip_in_ready
+
+/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. */
+LOCAL_FUNCTION libp2p_gs_announce
+    ENTER   80
+    mv      s1, a0
+    mv      s2, a1
+    TABLE   s3, ST_PEER_OFF
+    ld      s4, ST_PEER_COUNT(s9)
+1:  beqz    s4, 9f
+    mv      a0, s3
+    GS_READY FL
+    beqz    a0, 2f
+    sub     a3, s3, s9
+    sub     a4, s1, s9
+    sd      a3, 152(sp)
+    sd      a4, 160(sp)
+    sd      s2, 168(sp)
+    ld      a3, T_FLAGS(s1)
+    srli    a4, a3, 2
+    and     a4, a4, s2
+    srli    a3, a3, 3
+    and     a3, a3, s2
+    sd      a4, 176(sp)
+    sd      a3, 184(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    call    libp2p_gs_send_sub
+2:  addi    s3, s3, P_SIZE
+    addi    s4, s4, -1
+    j       1b
+9:  LEAVE   80
+END_FUNCTION libp2p_gs_announce
 
 
 /* ---------------------------------------------------------------- RPC reader */
@@ -295,7 +339,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
 END_FUNCTION libp2p_gossip_rx
 .endm
 .p2align 4
-.space 432
+.space 288
 
 /*
  * libp2p_rpc_handle(peer index, p, n) -> 1 when a PARTIAL action refers to

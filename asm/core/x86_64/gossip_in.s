@@ -120,7 +120,7 @@ END_FUNCTION libp2p_gossip_peer_down
  * IDONTWANT.
  */
 LOCAL_FUNCTION libp2p_gossip_out_ready
-    ENTER   48
+    ENTER   80
     mov     %rdi, %r13
     mov     S_PEER(%rdi), %rdi
     PEER_AT 32
@@ -151,14 +151,29 @@ LOCAL_FUNCTION libp2p_gossip_out_ready
     je      2f
     testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
     jz      2f
+    mov     $(1), %edx
     mov     %rbx, %rdi
+    sub     %r15, %rdi
     mov     %rbp, %rsi
-    mov     $1, %edx
+    sub     %r15, %rsi
+    mov     %rdi, 72(%rsp)
+    mov     %rsi, 80(%rsp)
+    mov     %rdx, 88(%rsp)
+    mov     T_FLAGS(%rbp), %rax
+    shr     $(2), %rax
+    mov     %rax, %rcx
+    and     %rdx, %rcx
+    shr     $(1), %rax
+    and     %rdx, %rax
+    mov     %rcx, 96(%rsp)
+    mov     %rax, 104(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gs_send_sub
 2:  add     $T_SIZE, %rbp
     dec     %r12
     jmp     1b
-9:  LEAVE   48
+9:  LEAVE   80
 END_FUNCTION libp2p_gossip_out_ready
 
 /*
@@ -194,6 +209,43 @@ LOCAL_FUNCTION libp2p_gossip_in_ready
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_gossip_in_ready
+
+/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. rbx topic, rbp subscribe, r12 peer, r13 left. */
+LOCAL_FUNCTION libp2p_gs_announce
+    ENTER   80
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    TABLE   %r12, ST_PEER_OFF
+    mov     ST_PEER_COUNT(%r15), %r13
+1:  test    %r13, %r13
+    jz      9f
+    mov     %r12, %rdi
+    GS_READY 32
+    test    %rax, %rax
+    jz      2f
+    mov     %r12, %rdi
+    sub     %r15, %rdi
+    mov     %rbx, %rsi
+    sub     %r15, %rsi
+    mov     %rdi, 72(%rsp)
+    mov     %rsi, 80(%rsp)
+    mov     %rbp, 88(%rsp)
+    mov     T_FLAGS(%rbx), %rax
+    shr     $(2), %rax
+    mov     %rax, %rcx
+    and     %rbp, %rcx
+    shr     $(1), %rax
+    and     %rbp, %rax
+    mov     %rcx, 96(%rsp)
+    mov     %rax, 104(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_gs_send_sub
+2:  add     $P_SIZE, %r12
+    dec     %r13
+    jmp     1b
+9:  LEAVE   80
+END_FUNCTION libp2p_gs_announce
 
 
 /* ---------------------------------------------------------------- RPC reader */
@@ -302,7 +354,7 @@ LOCAL_FUNCTION libp2p_gossip_rx
 END_FUNCTION libp2p_gossip_rx
 .endm
 .p2align 4
-.space 752
+.space 576
 
 /*
  * libp2p_rpc_handle(peer index, p, n) -> 1 when a PARTIAL action refers to

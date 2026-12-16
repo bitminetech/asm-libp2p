@@ -152,3 +152,4 @@ gs-rpc GSRpc verification/gs-rpc/check-linked.py vectors-runner verification/gs-
 gs-send-ext GSSendExt verification/gs-send-ext/check-linked.py vectors-runner verification/gs-send-ext/vectors.sh verification/gs-send-ext/vectors.c
 gs-send-graft GSSendGraft verification/gs-send-graft/check-linked.py vectors-runner verification/gs-send-graft/vectors.sh verification/gs-send-graft/vectors.c
 gs-send-prune GSSendPrune verification/gs-send-prune/check-linked.py vectors-runner verification/gs-send-prune/vectors.sh verification/gs-send-prune/vectors.c
+gs-send-sub GSSendSub verification/gs-send-sub/check-linked.py vectors-runner verification/gs-send-sub/vectors.sh verification/gs-send-sub/vectors.c

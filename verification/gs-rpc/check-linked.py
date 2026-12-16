@@ -24,7 +24,7 @@ LENGTHS = {"arm64": 52, "x86_64": 57, "riscv64": 52}
 # Each caller passes the state and a stack request, then loads the returned chunk.
 PATHS = {
     "arm64": {
-        "libp2p_gs_send_sub": [(160, "aa1603e2 d2800023 a9070fe2 aa1b03e0 910183e1", "f94033e1")],
+        "libp2p_gs_send_sub": [(100, "b5ffffc2 f9000823 d2800022 f9000c22", "f9400fe1")],
         "libp2p_gs_send_ext": [(40, "d2800082 f9000822 d2800062 f9000c22", "f9400fe1")],
         "libp2p_gs_send_partial": [(376, "aa1603e2 d2800143 a9070fe2 aa1b03e0 910183e1", "f94033e1")],
         "libp2p_gs_send_msg": [(200, "aa1703e2 d2800043 a9070fe2 aa1b03e0 910183e1", "f94033e1")],
@@ -33,7 +33,7 @@ PATHS = {
         "libp2p_gs_send_ids": [(308, "aa1303e0 d2800063 a9070fe2 aa1b03e0 910183e1", "f94033e1")],
     },
     "x86_64": {
-        "libp2p_gs_send_sub": [(163, "4889df b901000000 4889542430 48894c2438 4c89ff 488d742420", "488b542420")],
+        "libp2p_gs_send_sub": [(98, "75f3 48894e10 ba01000000 48895618", "488b742408")],
         "libp2p_gs_send_ext": [(43, "ba04000000 48895610 ba03000000 48895618", "488b742408")],
         "libp2p_gs_send_partial": [(413, "4c89ea b90a000000 4889542430 48894c2438 4c89ff 488d742420", "488b542420")],
         "libp2p_gs_send_msg": [(202, "4889df b902000000 4889542430 48894c2438 4c89ff 488d742420", "488b542420")],
@@ -42,7 +42,7 @@ PATHS = {
         "libp2p_gs_send_ids": [(342, "4889df b903000000 4889542430 48894c2438 4c89ff 488d742420", "488b542420")],
     },
     "riscv64": {
-        "libp2p_gs_send_sub": [(126, "8652 4685 e132 e536 8566 188c", "75c6")],
+        "libp2p_gs_send_sub": [(100, "fe061ce3 00d5b823 00100613 00c5bc23", "01013583")],
         "libp2p_gs_send_ext": [(40, "00400613 00c5b823 00300613 00c5bc23", "01013583")],
         "libp2p_gs_send_partial": [(264, "8652 46a9 e132 e536 8566 188c", "75c6")],
         "libp2p_gs_send_msg": [(134, "8656 4689 e132 e536 8566 188c", "75c6")],

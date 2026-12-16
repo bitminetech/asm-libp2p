@@ -1470,55 +1470,109 @@ END_FUNCTION libp2p_gs_rpc
     add     %r15, %rax
 .endm
 
-/*
- * libp2p_gs_send_sub(peer, topic, subscribe): an RPC with one SubOpts:
- * subscribe (1) and topicid (2); for a subscription, requestsPartial (3) and
- * supportsSendingPartial (4) when our partial flags of the topic have them.
- * rbx peer, rbp topic, r12 subscribe, r13 flags, X23 chunk.
- */
+/* libp2p_gs_send_sub(state, request) -> status.
+ * Words 0..4 are RPC workspace, 5..6 peer and topic offsets, 7 subscribe,
+ * 8 requestsPartial and 9 supportsSendingPartial, each gated by subscribe. */
 LOCAL_FUNCTION libp2p_gs_send_sub
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    xor     %r13d, %r13d
-    test    %r12, %r12
-    jz      1f
-    mov     T_FLAGS(%rbp), %r13
-    shr     $2, %r13
-    and     $3, %r13d                       /* LIBP2P_PARTIAL_* */
-1:  mov     $2, %edi
-    mov     T_LEN(%rbp), %rsi
-    PB_SIZE_CALL 32, 48, 1
-    lea     2(%rax), %rdx                   /* subscribe (field 1, a varint 0 or 1), topicid (field 2) */
-    mov     %r13, %rax                      /* 2 bytes for each partial field */
-    and     $1, %eax
-    lea     (%rdx,%rax,2), %rdx
-    mov     %r13, %rax
-    shr     $1, %rax
-    lea     (%rdx,%rax,2), %rdx
-    mov     %rbx, %rdi
-    mov     $1, %ecx
-    RESERVE_RPC
-    mov     %rdx, X23(%rsp)
-    movb    $0x08, (%rax)
-    movb    %r12b, 1(%rax)
-    lea     2(%rax), %rdi
-    mov     $2, %esi
-    lea     T_NAME(%rbp), %rdx
-    mov     T_LEN(%rbp), %rcx
-    PB_BYTES_CALL 32
-    test    $1, %r13
-    jz      2f
-    movw    $0x0118, (%rax)                 /* requestsPartial: true */
-    add     $2, %rax
-2:  test    $2, %r13
-    jz      3f
-    movw    $0x0120, (%rax)                 /* supportsSendingPartial: true */
-3:  mov     %rbx, %rdi
-    mov     X23(%rsp), %rsi
-    PUSH_CHUNK
-9:  LEAVE   48
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     48(%rsi), %rdx
+    add     %rdi, %rdx
+    mov     T_LEN(%rdx), %rdx
+    mov     %rdx, %rcx
+    add     $(1), %rcx
+1:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     1b
+    mov     64(%rsi), %rdx
+    add     %rdx, %rcx
+    add     %rdx, %rcx
+    mov     72(%rsi), %rdx
+    add     %rdx, %rcx
+    add     %rdx, %rcx
+    mov     56(%rsi), %rdx
+    add     $(1), %rcx
+2:  add     $(1), %rcx
+    shr     $(7), %rdx
+    test    %rdx, %rdx
+    jnz     2b
+    mov     %rcx, 16(%rsi)
+    mov     $(1), %edx
+    mov     %rdx, 24(%rsi)
+    call    libp2p_gs_rpc
+    mov     8(%rsp), %rsi
+    mov     8(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    mov     (%rsp), %rdi
+    add     %rdi, %rdx
+    movb    $(8), (%rdx)
+    add     $(1), %rdx
+    mov     56(%rsi), %rcx
+3:  cmp     $(128), %rcx
+    jb      4f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     3b
+4:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    movb    $(18), (%rdx)
+    add     $(1), %rdx
+    mov     48(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     T_LEN(%rcx), %rcx
+5:  cmp     $(128), %rcx
+    jb      6f
+    mov     %rcx, %rax
+    or      $(128), %rax
+    mov     %al, (%rdx)
+    add     $(1), %rdx
+    shr     $(7), %rcx
+    jmp     5b
+6:  mov     %cl, (%rdx)
+    add     $(1), %rdx
+    mov     48(%rsi), %rcx
+    add     %rdi, %rcx
+    mov     T_LEN(%rcx), %rax
+    add     $(T_NAME), %rcx
+7:  test    %rax, %rax
+    jz      8f
+    movzbl  (%rcx), %r8d
+    mov     %r8b, (%rdx)
+    add     $(1), %rcx
+    add     $(1), %rdx
+    sub     $(1), %rax
+    jmp     7b
+8:  mov     64(%rsi), %rcx
+    test    %rcx, %rcx
+    jz      10f
+    movb    $(24), (%rdx)
+    add     $(1), %rdx
+    mov     %cl, (%rdx)
+    add     $(1), %rdx
+10: mov     72(%rsi), %rcx
+    test    %rcx, %rcx
+    jz      11f
+    movb    $(32), (%rdx)
+    add     $(1), %rdx
+    mov     %cl, (%rdx)
+    add     $(1), %rdx
+11: mov     40(%rsi), %rcx
+    mov     %rcx, 8(%rsi)
+    call    libp2p_gs_push
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_send_sub
 
 /*
@@ -1652,7 +1706,7 @@ LOCAL_FUNCTION libp2p_gs_send_partial
 END_FUNCTION libp2p_gs_send_partial
 .endm
 .p2align 4
-.space 64
+.space 112
 
 /*
  * libp2p_gs_send_msg(peer, topic, data, n): an RPC that publishes one message:
@@ -2023,28 +2077,8 @@ LOCAL_FUNCTION libp2p_gs_idontwant
 9:  LEAVE   32
 END_FUNCTION libp2p_gs_idontwant
 
-/* libp2p_gs_announce(topic, subscribe): our subscription change, to every gossipsub peer. rbx topic, rbp subscribe, r12 peer, r13 left. */
-LOCAL_FUNCTION libp2p_gs_announce
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    TABLE   %r12, ST_PEER_OFF
-    mov     ST_PEER_COUNT(%r15), %r13
-1:  test    %r13, %r13
-    jz      9f
-    mov     %r12, %rdi
-    GS_READY 32
-    test    %rax, %rax
-    jz      2f
-    mov     %r12, %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    call    libp2p_gs_send_sub
-2:  add     $P_SIZE, %r12
-    dec     %r13
-    jmp     1b
-9:  LEAVE   16
-END_FUNCTION libp2p_gs_announce
+.p2align 4
+.space 48
 
 .include "gossip_in.s"
 .include "heartbeat.s"

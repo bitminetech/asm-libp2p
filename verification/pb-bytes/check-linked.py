@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the protobuf byte writer and its 20 incoming adapters."""
+"""Check the protobuf byte writer and its 19 incoming adapters."""
 
 import argparse
 import hashlib
@@ -25,9 +25,6 @@ CALLERS = {
         ("libp2p_sign_static", "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10303ff", (
             ((696, 768), "f900a7e0 f90093e1 f90097e3 92400844 f9009be4 92400804 f9009fe4 927df041 927df002 910483e0 91008003 libp2p_pb_bytes f940a7e0 f940a3e1 8b010000"),
         )),
-        ("libp2p_gs_send_sub", "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", (
-            ((212,), "f90047e0 f90033e1 f90037e3 92400844 f9003be4 92400804 f9003fe4 927df041 927df002 910183e0 91008003 libp2p_pb_bytes f94047e0 f94043e1 8b010000"),
-        )),
         ("libp2p_gs_send_msg", "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", (
             ((236, 308), "f90047e0 f90033e1 f90037e3 92400844 f9003be4 92400804 f9003fe4 927df041 927df002 910183e0 91008003 libp2p_pb_bytes f94047e0 f94043e1 8b010000"),
         )),
@@ -45,9 +42,6 @@ CALLERS = {
         ("libp2p_sign_static", "53 55 4154 4155 4156 4157 4881ec88010000", (
             ((898, 1019), "4889bc2408010000 4889b424e0000000 48898c24e8000000 4889d6 4883e207 48899424f0000000 4889fa 4883e707 4889bc24f8000000 4883e6f8 4883e2f8 488dbc24e0000000 488d8c2400010000 libp2p_pb_bytes 488b842408010000 4803842400010000"),
         )),
-        ("libp2p_gs_send_sub", "53 55 4154 4155 4156 4157 4883ec58", (
-            ((218,), "48897c2448 4889742420 48894c2428 4889d6 4883e207 4889542430 4889fa 4883e707 48897c2438 4883e6f8 4883e2f8 488d7c2420 488d4c2440 libp2p_pb_bytes 488b442448 4803442440"),
-        )),
         ("libp2p_gs_send_msg", "53 55 4154 4155 4156 4157 4883ec58", (
             ((248, 336), "48897c2448 4889742420 48894c2428 4889d6 4883e207 4889542430 4889fa 4883e707 48897c2438 4883e6f8 4883e2f8 488d7c2420 488d4c2440 libp2p_pb_bytes 488b442448 4803442440"),
         )),
@@ -64,9 +58,6 @@ CALLERS = {
     "riscv64": (
         ("libp2p_sign_static", "7145 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((454, 506), "eeaa fa2e fe36 00767713 e2ba 00757713 e6ba ff867593 ff857613 1a08 02050693 libp2p_pb_bytes 6576 65d6 952e"),
-        )),
-        ("libp2p_gs_send_sub", "7135 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
-            ((162,), "ed2a f8ae fcb6 00767713 e13a 00757713 e53a ff867593 ff857613 1888 02050693 libp2p_pb_bytes 656a 65ca 952e"),
         )),
         ("libp2p_gs_send_msg", "7135 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((154, 206), "ed2a f8ae fcb6 00767713 e13a 00757713 e53a ff867593 ff857613 1888 02050693 libp2p_pb_bytes 656a 65ca 952e"),
@@ -113,7 +104,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
                         raise ValueError(f"{runner}: mismatched call in {name}")
                     expected.add(addr)
                     evidence.append(dict(caller=name, offset=addr-start, resume=cursor-start))
-    if len(expected) != 20:
+    if len(expected) != 19:
         raise ValueError(f"{runner}: missing or overlapping pb-bytes adapters")
     for addr, _, op in listing:
         branch = BRANCH.match(op)
