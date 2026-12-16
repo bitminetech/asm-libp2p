@@ -916,6 +916,12 @@ REGISTRATIONS = (
          "verification/gs-push/vectors.sh", "verification/gs-push/vectors.c"), (),
     ),
     (
+        "ChunkTake", "252ea5a4d51b7a0632d85bafe088896fa1c6a96a", "758d1a30c24b620ed56171f8dfa94aa380e88286", None,
+        ("verification/chunk-take/ExportImage.lean", "verification/chunk-take/ReferenceVectors.lean",
+         "verification/chunk-take/check.py", "verification/chunk-take/check-linked.py",
+         "verification/chunk-take/vectors.sh", "verification/chunk-take/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1695,6 +1701,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PBBytes": "verification/pb-bytes/check-linked.py",
         "KeyProto": "verification/pb-varint/check-linked.py",
     }
+    has_chunk_take = (repo / "lean/Reference/ChunkTake.lean").is_file()
+    chunk_take_tools = "758d1a30c24b620ed56171f8dfa94aa380e88286"
+    chunk_take_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "QReset": "verification/qreset/callers.json",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1737,7 +1751,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_push and leaf in gs_push_changes:
+        if has_chunk_take and leaf in chunk_take_changes:
+            relocated = chunk_take_changes[leaf]
+            unchanged(repo, chunk_take_tools, revision, [relocated])
+        elif has_gs_push and leaf in gs_push_changes:
             relocated = gs_push_changes[leaf]
             unchanged(repo, gs_push_tools, revision, [relocated])
         elif has_stream_propose and leaf in stream_propose_changes:
@@ -2546,7 +2563,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(checker)
         if leaf == "QEvent" and has_close:
             link_check = "verification/qevent/check-linked.py"
-            pin = on_datagram_tools if has_on_datagram else (qreset_link_pin if has_reset else qclose_link_pin)
+            pin = chunk_take_tools if has_chunk_take else (on_datagram_tools if has_on_datagram else (qreset_link_pin if has_reset else qclose_link_pin))
             unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
             predecessor = "QRoom"
@@ -2666,7 +2683,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_push:
+            if has_chunk_take:
+                guard_pin = chunk_take_tools
+            elif has_gs_push:
                 guard_pin = gs_push_tools
             elif has_stream_propose:
                 guard_pin = stream_propose_tools
