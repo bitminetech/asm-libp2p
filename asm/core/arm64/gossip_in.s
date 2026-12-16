@@ -1338,7 +1338,11 @@ LOCAL_FUNCTION libp2p_mesh_add
     str     x9, [x21, #T_MESH]
     mov     x0, x19
     PEER_AT 96
-    mov     x1, x21
+    sub     x2, x0, x27
+    sub     x3, x21, x27
+    stp     x2, x3, [sp, #136]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_gs_send_graft
     LEAVE   64
 END_FUNCTION libp2p_mesh_add
@@ -1574,7 +1578,7 @@ LOCAL_FUNCTION libp2p_subscribe
 END_FUNCTION libp2p_subscribe
 .endm
 .p2align 4
-.space 512
+.space 496
 
 /* Clear each selected fanout flag and decrement the topic's count. */
 LOCAL_FUNCTION libp2p_fanout_clear_topic
