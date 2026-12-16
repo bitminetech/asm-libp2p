@@ -255,40 +255,51 @@ LOCAL_FUNCTION libp2p_score_invalid
 END_FUNCTION libp2p_score_invalid
 .endm
 .p2align 4
-.space 144
+.space 208
 
-/*
- * libp2p_score_delivery(peer index, topic index, first): a valid delivery of
- * the peer in the topic: with first, P2 + 1 up to its cap; in the mesh,
- * P3 + 1 up to its cap.
- */
+/* libp2p_score_delivery(state, request) -> status.
+ * Request contains three u64 words for the peer, topic and first-delivery
+ * flag. The first and mesh counters have independent eligibility and caps. */
 LOCAL_FUNCTION libp2p_score_delivery
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x0, x1
-    TOPIC_PARAMS 96, 9f
-    mov     x22, x0
-    mov     x0, x19
-    mov     x1, x20
-    PEER_TOPIC_AT 96
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x1, #8]
+    ldr     x3, [x0, #(ST_CONFIG + LIBP2P_CFG_SCORING)]
+    cbz     x3, 5f
+    ldr     x3, [x0, #ST_TOPIC_OFF]
+    mov     x4, #T_SIZE
+    madd    x3, x2, x4, x3
+    add     x3, x0, x3
+    ldr     x4, [x3, #T_USED]
+    cbz     x4, 5f
+    ldr     x4, [x3, #T_FLAGS]
+    tbnz    x4, #1, 6f
+5:  mov     x0, #0
+    ret
+6:  mov     x6, x3
+    ldr     x3, [x1]
+    ldr     x4, [x0, #ST_TOPIC_COUNT]
+    madd    x2, x3, x4, x2
+    ldr     x3, [x0, #ST_PT_OFF]
+    mov     x4, #PT_SIZE
+    madd    x3, x2, x4, x3
+    add     x0, x0, x3
+    ldr     x2, [x1, #16]
     fmov    d2, #1.0
-    cbz     x21, 1f
+    cbz     x2, 1f
     ldr     d0, [x0, #PT_FIRST]
     fadd    d0, d0, d2
-    ldr     d1, [x22, #LIBP2P_TP_FIRST_CAP]
+    ldr     d1, [x6, #(T_PARAMS + LIBP2P_TP_FIRST_CAP)]
     fmin    d0, d0, d1
     str     d0, [x0, #PT_FIRST]
-1:  ldr     x9, [x0, #PT_FLAGS]
-    tst     x9, #PTF_MESH
-    b.eq    9f
+1:  ldr     x3, [x0, #PT_FLAGS]
+    tbz     x3, #1, 5b
     ldr     d0, [x0, #PT_MESH_DEL]
     fadd    d0, d0, d2
-    ldr     d1, [x22, #LIBP2P_TP_MESH_CAP]
+    ldr     d1, [x6, #(T_PARAMS + LIBP2P_TP_MESH_CAP)]
     fmin    d0, d0, d1
     str     d0, [x0, #PT_MESH_DEL]
-9:  LEAVE   32
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_score_delivery
 
 /*
@@ -298,23 +309,24 @@ END_FUNCTION libp2p_score_delivery
  */
 .macro EMIT_SCORE_VALID
 LOCAL_FUNCTION libp2p_score_valid
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x2, #1
+    ENTER   32
+    mov     x22, #0
+    cbz     x2, 1f
+    ldr     w22, [x2, #SN_COUNT]
+    add     x23, x2, #SN_PEERS
+1:  mov     x9, #1
+    stp     x0, x1, [sp, #96]
+2:  str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_score_delivery
-    cbz     x21, 9f
-    ldr     w22, [x21, #SN_COUNT]
-    add     x23, x21, #SN_PEERS
-1:  cbz     x22, 9f
-    ldrh    w0, [x23], #2
-    mov     x1, x20
-    mov     x2, #0
-    bl      libp2p_score_delivery
+    cbz     x22, 9f
+    ldrh    w9, [x23], #2
+    str     x9, [sp, #96]
+    mov     x9, #0
     sub     x22, x22, #1
-    b       1b
-9:  LEAVE   0
+    b       2b
+9:  LEAVE   32
 END_FUNCTION libp2p_score_valid
 .endm
 .p2align 4
@@ -402,9 +414,10 @@ LOCAL_FUNCTION libp2p_score_duplicate
     ldr     x10, [x0, #LIBP2P_TP_MESH_WINDOW_MS]
     cmp     x9, x10
     b.hi    9f
-    mov     x0, x19
-    mov     x1, x21
-    mov     x2, #0
+    stp     x19, x21, [sp, #96]
+    str     xzr, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_score_delivery
     b       9f
 3:  cmp     x9, #SS_INVALID

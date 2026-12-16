@@ -280,40 +280,65 @@ libp2p_score_invalid(state, request) -> status
 
 ## Function `libp2p_score_delivery`
 
-Counts a valid delivery of a peer in a topic.
+Credits the peer for a valid delivery on a topic.
 
 ### Signature
 
 ```
-libp2p_score_delivery(peer, topic, first)
+libp2p_score_delivery(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
-| `first` | input | u64: 1 for the first delivery |
+| `state` | state | Initialized [State](node.md#type-state) with topic and peer-topic tables |
+| `request` | input | 24 bytes containing little-endian u64 peer index, topic index and first-delivery flag at offsets 0, 8 and 16 |
+
+### Returns
+
+- Zero, including when neither counter changes.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers. Keep the request readable and immutable and own State exclusively throughout the call.
+- Supply in-range indices, valid table geometry and a first-delivery flag of zero or one. Use the default floating-point environment.
 
 ### Function does
 
-- When the topic has parameters: with `first`, adds 1 to P2 up to its cap; in the mesh, adds 1 to P3 up to its cap.
+- Skips scoring if disabled, if the topic is unused or if the topic has no scoring parameters.
+- On a first delivery, adds one to P2 and clamps the result to the topic's first-delivery cap. Independently, when the peer belongs to the mesh, adds one to P3 and clamps the result to the mesh-delivery cap.
 
 ### Function never
 
-- Makes an OS call.
+- Changes other State bytes, modifies the request, allocates memory or calls the OS.
+
+### Effects
+
+- Adds in binary64 with nearest-even rounding. The minimum propagates NaNs and chooses negative zero on a signed-zero tie. Exception flags accumulate across both updates.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most two counter updates. Stack use including incoming return storage is zero bytes on ARM64, eight bytes on x86-64 and 64 bytes on RISC-V. RISC-V uses at most 1,328 modeled instructions including both additions.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_score_delivery`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`, `first`.
+- Role L0. The local symbol `libp2p_score_delivery` takes pointers to State and the request in signature order under the core ABI.
+
+### Reference
+
+- The [delivery reference](../../lean/Reference/ScoreDelivery.lean) specifies eligibility, rounding and capping. See the [model and source pins](../models/score-delivery.md).
+
+### Proofs
+
+- `equal` covers status, both counters, sticky flags, memory, ABI, termination, concurrency, public trace, disclosure, timing and effects.
+- [Reference cases](../../verification/score-delivery/ReferenceVectors.lean) cover the independent gates and special values. [Direct vectors](../../verification/score-delivery/vectors.c) compare the entire State and request and check accrued flags.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreDelivery.ARM64.equal`](../../lean/Proofs/ScoreDeliveryARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDeliveryARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreDelivery.X86_64.equal`](../../lean/Proofs/ScoreDeliveryX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDeliveryX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreDelivery.RISCV64.equal`](../../lean/Proofs/ScoreDeliveryRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDeliveryRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_score_valid`
 
