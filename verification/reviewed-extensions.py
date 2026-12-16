@@ -929,6 +929,12 @@ REGISTRATIONS = (
          "verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"), (),
     ),
     (
+        "GSSendExt", "0b14b83a8d13c249500d392992a91bf1c724deb6", "4651933a5eb5f5eb33b285a0bc0ff41de888f7b4", None,
+        ("verification/gs-send-ext/ExportImage.lean", "verification/gs-send-ext/ReferenceVectors.lean",
+         "verification/gs-send-ext/check.py", "verification/gs-send-ext/check-linked.py",
+         "verification/gs-send-ext/vectors.sh", "verification/gs-send-ext/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1726,6 +1732,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PBBytes": "verification/pb-bytes/check-linked.py",
         "KeyProto": "verification/pb-varint/check-linked.py",
     }
+    has_gs_send_ext = (repo / "lean/Reference/GSSendExt.lean").is_file()
+    gs_send_ext_tools = "4651933a5eb5f5eb33b285a0bc0ff41de888f7b4"
+    gs_send_ext_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GSRpc": "verification/gs-rpc/check-linked.py",
+        "GSPush": "verification/gs-push/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
     has_app_score = (repo / "lean/Reference/OnAppScore.lean").is_file()
     app_score_tools = "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4"
     app_score_changes = {
@@ -1768,7 +1783,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gs_rpc and leaf in gs_rpc_changes:
+        if has_gs_send_ext and leaf in gs_send_ext_changes:
+            relocated = gs_send_ext_changes[leaf]
+            unchanged(repo, gs_send_ext_tools, revision, [relocated])
+        elif has_gs_rpc and leaf in gs_rpc_changes:
             relocated = gs_rpc_changes[leaf]
             unchanged(repo, gs_rpc_tools, revision, [relocated])
         elif has_chunk_take and leaf in chunk_take_changes:
@@ -2703,7 +2721,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gs_rpc:
+            if has_gs_send_ext:
+                guard_pin = gs_send_ext_tools
+            elif has_gs_rpc:
                 guard_pin = gs_rpc_tools
             elif has_chunk_take:
                 guard_pin = chunk_take_tools
