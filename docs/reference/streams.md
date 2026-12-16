@@ -505,41 +505,63 @@ libp2p_stream_ms_out(stream, str, n) -> 1 or 0
 
 ## Function `libp2p_stream_ms_proto`
 
-Queues the multistream message of a protocol ID.
+Queues one multistream proposal from the stream's protocol list.
 
 ### Signature
 
 ```
-libp2p_stream_ms_proto(stream, bytes, n) -> 1 or 0
+libp2p_stream_ms_proto(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `bytes` | input | n bytes, no newline |
-| `n` | input | u64: at most `LIBP2P_MAX_PROTOCOL` |
+| `state` | state | Exclusive node state including the stream, its proposals and the heap |
+| `request` | input | Two aligned little-endian u64 offsets in state, first the [stream](#type-stream) and then its protocol entry |
+
+### Returns
+
+- Returns 0 after queueing the frame. Returns 1 (`BUFFER_TOO_SMALL`) when no free block can hold it.
+
+### Caller must
+
+- Establish independent bounds for both aligned buffers, keep them separate and provide private stack space. The protocol entry occupies 136 bytes including a u64 count of at most 128 followed by the ID without a terminating newline.
+- Supply a live proposal entry and stream, valid heap and queue metadata, and space in the pending byte counter for the frame. Meet the [entry requirements](../../lean/Requirements/StreamMsProto.lean) and [model assumptions](../models/stream-ms-proto.md).
 
 ### Function does
 
-- Encodes the protocol ID with `libp2p_ms_put_proto` and passes the frame with a private queue request to `libp2p_stream_queue`.
-- Gives 1 when it is queued, else 0.
+- Encodes the length of the ID plus one as an unsigned varint, followed by the ID and a newline. Queues the complete frame through [the stream queue](#function-libp2p_stream_queue).
+- Leaves the node state unchanged on allocation failure.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the request, retains the borrow, writes a partial chunk, sends data directly or makes an OS call.
+
+### Effects
+
+- On success the stream owns the new send chunk. The caller keeps the proposal entry.
 
 ### Limits
 
-- Stack of its own: 256 bytes on x86-64 (return address included), 256 bytes on ARM64, 272 bytes on RISC-V.
+- For an ID of n bytes and a frame of f bytes, f is at most 131. The modeled instruction bound is 2700 + 6n + 6f on ARM64 and x86-64 and 2700 + 7n + 6f on RISC-V.
+- Including nested calls and the incoming x86-64 return address, the stack bounds are 296 bytes on x86-64, 240 on ARM64 and 224 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_ms_proto`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `stream`, `bytes`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`.
+
+### Reference
+
+- [Protocol framing and queueing](../../lean/Reference/StreamMsProto.lean) and [model assumptions](../models/stream-ms-proto.md).
+
+### Proofs
+
+- `equal` covers encoded bytes, queue updates and failure, preservation, traces and resource bounds for [x86-64](../../lean/Requirements/StreamMsProtoX86_64Equal.lean), [ARM64](../../lean/Requirements/StreamMsProtoARM64Equal.lean) and [RISC-V](../../lean/Requirements/StreamMsProtoRISCV64Equal.lean).
+- The registered theorems are [X86_64.equal](../../lean/Proofs/StreamMsProtoX86_64Equal.lean), [ARM64.equal](../../lean/Proofs/StreamMsProtoARM64Equal.lean) and [RISCV64.equal](../../lean/Proofs/StreamMsProtoRISCV64Equal.lean) in `Libp2p.StreamMsProto`.
 
 ## Function `libp2p_stream_open`
 
