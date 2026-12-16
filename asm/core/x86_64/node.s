@@ -977,7 +977,7 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 22: cmp     $(23), %rax
     jne     23f
-    call    libp2p_on_partial_score
+    jmp     996f
     jmp     99f
 23: cmp     $(24), %rax
     jne     99f
@@ -1023,6 +1023,34 @@ LOCAL_FUNCTION libp2p_event
     lea     SC_WORK(%r14), %rsi
     lea     440(%rsi), %rdx
     call    libp2p_on_topic_params
+    jmp     99b
+/* Marshal the checked PARTIAL_SCORE event into the private step workspace. */
+996:
+    mov     LIBP2P_EV_PSCORE_TOPIC_LEN(%rdi), %rsi
+    cmp     $LIBP2P_MAX_TOPIC, %rsi
+    ja      99b
+    lea     SC_WORK(%r14), %r8
+    mov     %rsi, (%r8)
+    mov     LIBP2P_EV_PSCORE_PEER(%rdi), %rax
+    mov     %rax, 272(%r8)
+    mov     LIBP2P_EV_PSCORE_RESULT(%rdi), %rax
+    mov     %rax, 280(%r8)
+    xor     %ecx, %ecx
+997:
+    cmp     %rsi, %rcx
+    jae     998f
+    movb    LIBP2P_EV_PSCORE_TOPIC(%rdi,%rcx), %al
+    movb    %al, 16(%r8,%rcx)
+    inc     %rcx
+    jmp     997b
+998:
+    lea     16(%r8), %rdi
+    mov     %r8, %rsi
+    lea     8(%r8), %rdx
+    call    libp2p_hash
+    mov     %r15, %rdi
+    lea     SC_WORK(%r14), %rsi
+    call    libp2p_on_partial_score
     jmp     99b
 END_FUNCTION libp2p_event
 .endm

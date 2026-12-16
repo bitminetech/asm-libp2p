@@ -123,7 +123,20 @@ theorem reg28 (t : Machine) (value : Address) (known : t.regs.get? .x28 = some v
 theorem put28 (t : Machine) (value : Address) :
     (wX_bits (.Regidx 28) value).run t = .ok () (put t .x28 value) := rfl
 
+def Present (s t : Machine) : Prop :=
+  ∀ r, (∃ w, s.regs.get? r = some w) → ∃ w, t.regs.get? r = some w
+
+theorem Present.set {s t : Machine} (h : Present s t) (r : Register) (v : RegisterType r) :
+    Present s (put t r v) := by
+  intro i hi
+  by_cases e : i = r
+  · subst i
+    exact ⟨v,read_put _ _ _⟩
+  · rw [read_put_other _ _ _ _ e]
+    exact h i hi
+
 structure Live (p : Placement) (s : Machine) (base : Address) (t : Machine) (i : Fin 29) : Prop where
+  present : Present s t
   stable : Stable p s t
   image : ImageMapped (p.view t) base
   pc : t.regs.get? .PC = some (sitePC base i)
@@ -132,7 +145,7 @@ theorem Live.written {p : Placement} {s t : Machine} {base : Address} {i j : Fin
     (h : Live p s base t i) (r : Register) (v : RegisterType r) (changed : volatile r = true)
     (next : (siteAt i).offset + (siteAt i).encoding.width = (siteAt j).offset) :
     Live p s base (writeAdvanced base i t r v) j := by
-  refine ⟨stable_written _ changed h.stable, h.image, ?_⟩
+  refine ⟨((h.present.set .nextPC _).set r v).set .PC _,stable_written _ changed h.stable, h.image, ?_⟩
   rw [pc_written, sequentialTarget, sitePC, sitePC, BitVec.add_assoc,
     ← BitVec.ofNat_add, next]
 

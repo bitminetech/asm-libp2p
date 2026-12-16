@@ -25,7 +25,7 @@ theorem finish {p : Placement} {s t : Machine} {base state query out stop : Addr
     (ret : (siteAt j).scalar = .JALR (0,.Regidx 1,.Regidx 0))
     (silent : i.val ∉ [0, 2, 3, 8, 9, 17, 18, 26]) (quiet : j.val ∉ [0, 2, 3, 8, 9, 17, 18, 26]) :
     ∃ final, ClosedExecution base stop (PeerSafe p base state query out stop q) t
-      [event base i,event base j] final ∧ Stable p s final ∧
+      [event base i,event base j] final ∧ Stable p s final ∧ Present s final ∧
       final.regs.get? .x10 = some (sign_extend (m := 64) imm) ∧ final.mem = t.mem := by
   let v := sign_extend (m := 64) imm
   let u := writeAdvanced base i t .x10 v
@@ -36,18 +36,18 @@ theorem finish {p : Placement} {s t : Machine} {base state query out stop : Addr
   rw [observe_quiet _ _ _ silent] at h
   rw [observe_quiet _ _ _ quiet] at r
   refine ⟨jumpAdvanced base j u stop, h _ _ (r _ _ (.done _ (pc_jumped _ _ _ _))),
-    stable_jump l.stable, ?_, rfl⟩
+    stable_jump l.stable, ((l.present.set .nextPC _).set .nextPC _).set .PC _, ?_, rfl⟩
   rw [reg_jumped _ _ _ _ _ (by decide) (by decide)]
   exact read_written_same _ _ _ _ _ (by decide)
 
 theorem Live.jumped {p : Placement} {s t : Machine} {base : Address} {i j : Fin 29}
     (l : Live p s base t i) : Live p s base (jumpAdvanced base i t (sitePC base j)) j :=
-  ⟨stable_jump l.stable, l.image, pc_jumped _ _ _ _⟩
+  ⟨((l.present.set .nextPC _).set .nextPC _).set .PC _,stable_jump l.stable, l.image, pc_jumped _ _ _ _⟩
 
 theorem Live.fallen {p : Placement} {s t : Machine} {base : Address} {i j : Fin 29}
     (l : Live p s base t i) (next : (siteAt i).offset + (siteAt i).encoding.width = (siteAt j).offset) :
     Live p s base (fallthrough base i t) j := by
-  refine ⟨stable_fallthrough l.stable, l.image, ?_⟩
+  refine ⟨(l.present.set .nextPC _).set .PC _,stable_fallthrough l.stable, l.image, ?_⟩
   rw [pc_fallen, sequentialTarget, sitePC, sitePC, BitVec.add_assoc, ← BitVec.ofNat_add, next]
 
 theorem test7 {p : Placement} {s t : Machine} {base state query out stop : Address}

@@ -39,7 +39,7 @@ theorem setup {p : Placement} {s : Machine} {base state query out stop : Address
       Live p s base t 7 ∧ Saved s t state query out q 0 := by
   let m0 := s
   have l0 : Live p s base m0 0 :=
-    ⟨Stable.refl p s, b.image, by simpa [m0, sitePC, siteAt, sites] using b.pc⟩
+    ⟨fun _ g => g,Stable.refl p s, b.image, by simpa [m0, sitePC, siteAt, sites] using b.pc⟩
   obtain ⟨table,count,head,_,_⟩ := b.data
   have stateSpan : state.toNat + q.extent ≤ 2^64 := b.stateExtent
   have size := b.valid.header

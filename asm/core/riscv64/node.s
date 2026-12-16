@@ -960,7 +960,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 22: li      t1, 23
     bne     a1, t1, 23f
-    call    libp2p_on_partial_score
+    nop                         # retain the checked event dispatch offsets
+    j       996f
     j       99f
 23: li      t1, 24
     bne     a1, t1, 99f
@@ -1007,6 +1008,36 @@ LOCAL_FUNCTION libp2p_event
     addi    a1, s10, SC_WORK
     addi    a2, a1, 440
     call    libp2p_on_topic_params
+    j       99b
+/* Marshal the checked PARTIAL_SCORE event into the private step workspace. */
+996:
+    ld      a1, LIBP2P_EV_PSCORE_TOPIC_LEN(a0)
+    li      t0, LIBP2P_MAX_TOPIC
+    bltu    t0, a1, 99b
+    addi    a5, s10, SC_WORK
+    sd      a1, 0(a5)
+    ld      t0, LIBP2P_EV_PSCORE_PEER(a0)
+    sd      t0, 272(a5)
+    ld      t0, LIBP2P_EV_PSCORE_RESULT(a0)
+    sd      t0, 280(a5)
+    addi    t0, a0, LIBP2P_EV_PSCORE_TOPIC
+    addi    a0, a5, 16
+    mv      t1, a0
+997:
+    beqz    a1, 998f
+    lbu     t2, 0(t0)
+    sb      t2, 0(t1)
+    addi    t0, t0, 1
+    addi    t1, t1, 1
+    addi    a1, a1, -1
+    j       997b
+998:
+    mv      a1, a5
+    addi    a2, a5, 8
+    call    libp2p_hash
+    mv      a0, s9
+    addi    a1, s10, SC_WORK
+    call    libp2p_on_partial_score
     j       99b
 END_FUNCTION libp2p_event
 .endm

@@ -101,7 +101,18 @@ theorem Live.stored_next {p : Placement} {s t : Machine} {base state query out s
     Live p s base (stored i base (p.physical out) v t) j := by
   have ready : Stable p s (prepared base i t) := live.stable.put .nextPC _ rfl
   have code : ImageMapped (p.view (prepared base i t)) base := live.image
-  refine ⟨(stable_patch entry ready v).put .PC _ rfl, ?_, ?_⟩
+  have reg : Present s (VarintLength.RISCV64.patchWord (prepared base i t) (p.physical out) v) := by
+    have h : Present s (prepared base i t) := live.present.set .nextPC _
+    unfold VarintLength.RISCV64.patchWord
+    generalize List.range 8 = xs
+    generalize prepared base i t = u at h ⊢
+    induction xs generalizing u with
+    | nil => exact h
+    | cons _ _ ih =>
+      rw [List.foldl_cons]
+      apply ih
+      exact h
+  refine ⟨reg.set .PC _,(stable_patch entry ready v).put .PC _ rfl, ?_, ?_⟩
   · exact patched_image entry code v
   · rw [stored, read_put, sequentialTarget, sitePC, sitePC, BitVec.add_assoc, ← BitVec.ofNat_add, next]
 
