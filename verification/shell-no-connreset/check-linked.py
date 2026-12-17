@@ -54,7 +54,7 @@ def thunk(isa, address, code):
     return (address & ~4095) + (delta << 12) + ((load >> 10) & 4095) * 8
 
 
-def check(target, runner, objdump, nm, readobj, model):
+def check(target, runner, objdump, nm, readobj, model, *, nested=False):
     system, isa = target.split("-", 1)
     names = run(nm, "--defined-only", str(runner))
     start = symbol(names, SYMBOL)
@@ -65,7 +65,7 @@ def check(target, runner, objdump, nm, readobj, model):
     import_slot(readobj, runner, slot)
     relocations = shared["relocation_addresses"](system, runner, objdump, readobj)
     arm = isa == "arm64"
-    raw = bytes(json.loads(model.read_text())[isa])
+    raw = bytes(json.loads(model.read_text())[isa + ("-no-connreset" if nested else "")])
 
     def code(at, widths):
         end = at + sum(widths)
@@ -94,17 +94,19 @@ def check(target, runner, objdump, nm, readobj, model):
     if thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("native thunk does not resolve to the checked import")
 
-    caller = symbol(names, "libp2p_shell_udp_socket") + (92 if arm else 84)
-    setup = shared["instruction_bytes"](isa, "910183e0" if arm else "488d7c2430")
+    caller = symbol(names, "libp2p_shell_udp_socket") + (60 if arm else 57)
+    setup = shared["instruction_bytes"](isa, "f9400be0" if arm else "488b7c2420")
     site = code(caller - len(setup), [len(setup), size])
     if site[:-size] != setup or call_target(isa, caller, site[-size:]) != start:
         raise ValueError("wrong socket buffer or reset suppression call from udp_socket")
     previous = caller - (12 if arm else 15)
     if call_target(isa, previous, code(previous, [size])) != symbol(names, "libp2p_shell_nonblock"):
         raise ValueError("wrong preceding nonblocking request")
-    checks = bytes.fromhex("a00000b5" if arm else "4885c0750f")
+    checks = bytes.fromhex("800000b5" if arm else "4885c0750c")
     if code(previous + size, [4] if arm else [3, 2]) != checks:
         raise ValueError("incorrect branch after nonblocking request")
+    if nested:
+        return start
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
     print(f"{target} {SYMBOL} {start:#x}..{start + len(raw):#x} sha256 {digest}")
 

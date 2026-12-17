@@ -101,7 +101,14 @@
 
 /* rax = a non-blocking TCP socket of family rdi, or minus the error. */
 .macro OS_SOCKET
+    mov     %rdi, L_SA(%rsp)
+    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
+    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
+    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
+    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
+    lea     L_SA(%rsp), %rdi
     call    libp2p_shell_socket
+    mov     L_SA(%rsp), %rax
 .endm
 
 /* setsockopt(rdi, rsi, rdx) to the int 1 (at L_ONE). */
@@ -115,7 +122,14 @@
 
 /* rax = a non-blocking UDP socket of family rdi, or minus the error. */
 .macro OS_UDP_SOCKET
+    mov     %rdi, L_SA(%rsp)
+    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
+    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
+    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
+    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
+    lea     L_SA(%rsp), %rdi
     call    libp2p_shell_udp_socket
+    mov     L_SA(%rsp), %rax
 .endm
 
 /* setsockopt(rdi, rsi, rdx) to the int value (at L_ONE). */
@@ -347,34 +361,55 @@ Lprepare_import:
     .set _libp2p_shell_prepare_probe, libp2p_shell_prepare
 .endif
 
-/* libp2p_shell_socket(family) -> a prepared TCP socket, or minus errno. rbx socket, rbp error. */
+/* libp2p_shell_socket(context) -> status.
+ * Replace the public family word with the owned socket or the negative
+ * native error. Preserve the first error across cleanup. */
 LOCAL_FUNCTION libp2p_shell_socket
-    SENTER  FRAME_BIG
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     (%rdi), %rdi
     mov     $OS_SOCK_STREAM, %esi
     xor     %edx, %edx
-    CALL_GLOBAL socket
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     %rax, %rbx
-    mov     %rax, L_SA(%rsp)
-    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
-    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
-    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
-    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
-    lea     L_SA(%rsp), %rdi
-    lea     (L_SA + 40)(%rsp), %rsi
+    call    LtcpCtorOpen
+    movslq  %eax, %rax
+    mov     (%rsp), %rdi
+    mov     %rax, (%rdi)
+    cmp     $-1, %rax
+    je      8f
+    lea     40(%rdi), %rsi
     call    libp2p_shell_prepare
-    mov     (L_SA + 40)(%rsp), %rax
-    OS_RET_INT
-    IF_ERROR_NEG 8f
-    mov     %rbx, %rax
-    jmp     9f
-8:  mov     %rax, %rbp
-    mov     %rbx, %rdi
-    CALL_GLOBAL close
-    mov     %rbp, %rax
-9:  SLEAVE  FRAME_BIG
+    mov     (%rsp), %rdi
+    mov     40(%rdi), %rax
+    test    %rax, %rax
+    jz      9f
+8:  call    LtcpCtorError
+    mov     (%rax), %eax
+    neg     %rax
+    mov     (%rsp), %rdx
+    mov     (%rdx), %rdi
+    mov     %rax, (%rdx)
+    cmp     $-1, %rdi
+    je      9f
+    call    LtcpCtorClose
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_socket
+LtcpCtorOpen:
+    jmp       _socket
+LtcpCtorError:
+    jmp       ___error
+LtcpCtorClose:
+    jmp       _close
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_socket_probe
+    .set _libp2p_shell_socket_probe, libp2p_shell_socket
+.endif
 
 /* libp2p_shell_accept_one(listener, sockaddr, length) -> a prepared new socket, or minus errno. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_accept_one
@@ -403,34 +438,55 @@ LOCAL_FUNCTION libp2p_shell_accept_one
 9:  SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_accept_one
 
-/* libp2p_shell_udp_socket(family) -> a prepared UDP socket, or minus errno. rbx socket, rbp error. */
+/* libp2p_shell_udp_socket(context) -> status.
+ * Replace the public family word with the owned socket or the negative
+ * native error. Preserve the first error across cleanup. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
-    SENTER  FRAME_BIG
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     (%rdi), %rdi
     mov     $OS_SOCK_DGRAM, %esi
     xor     %edx, %edx
-    CALL_GLOBAL socket
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     %rax, %rbx
-    mov     %rax, L_SA(%rsp)
-    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
-    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
-    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
-    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
-    lea     L_SA(%rsp), %rdi
-    lea     (L_SA + 40)(%rsp), %rsi
+    call    LudpCtorOpen
+    movslq  %eax, %rax
+    mov     (%rsp), %rdi
+    mov     %rax, (%rdi)
+    cmp     $-1, %rax
+    je      8f
+    lea     40(%rdi), %rsi
     call    libp2p_shell_prepare
-    mov     (L_SA + 40)(%rsp), %rax
-    OS_RET_INT
-    IF_ERROR_NEG 8f
-    mov     %rbx, %rax
-    jmp     9f
-8:  mov     %rax, %rbp
-    mov     %rbx, %rdi
-    CALL_GLOBAL close
-    mov     %rbp, %rax
-9:  SLEAVE  FRAME_BIG
+    mov     (%rsp), %rdi
+    mov     40(%rdi), %rax
+    test    %rax, %rax
+    jz      9f
+8:  call    LudpCtorError
+    mov     (%rax), %eax
+    neg     %rax
+    mov     (%rsp), %rdx
+    mov     (%rdx), %rdi
+    mov     %rax, (%rdx)
+    cmp     $-1, %rdi
+    je      9f
+    call    LudpCtorClose
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_udp_socket
+LudpCtorOpen:
+    jmp       _socket
+LudpCtorError:
+    jmp       ___error
+LudpCtorClose:
+    jmp       _close
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_udp_socket_probe
+    .set _libp2p_shell_udp_socket_probe, libp2p_shell_udp_socket
+.endif
 
 /* ---------------------------------------------------------------- Addresses */
 

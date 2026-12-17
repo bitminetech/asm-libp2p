@@ -112,7 +112,10 @@
 
 /* x0 = a non-blocking TCP socket of family x0, or minus the error. */
 .macro OS_SOCKET
+    str     x0, [sp, #96]
+    add     x0, sp, #96
     bl      libp2p_shell_socket
+    ldr     x0, [sp, #96]
 .endm
 
 /* setsockopt(x0, x1, x2) to the int 1 (at sp + 248). */
@@ -127,7 +130,10 @@
 
 /* x0 = a non-blocking UDP socket of family x0, or minus the error. */
 .macro OS_UDP_SOCKET
+    str     x0, [sp, #96]
+    add     x0, sp, #96
     bl      libp2p_shell_udp_socket
+    ldr     x0, [sp, #96]
 .endm
 
 /* setsockopt(x0, x1, x2) to the int value (at sp + 248). */
@@ -370,29 +376,49 @@ END_FUNCTION libp2p_shell_nonblock
     .set libp2p_shell_nonblock_probe, libp2p_shell_nonblock
 .endif
 
-/* libp2p_shell_socket(family) -> a non-blocking TCP socket, or minus the error. */
+/* libp2p_shell_socket(context) -> status.
+ * Replace the public family word with the owned socket or the negative
+ * native error. Preserve the first error across cleanup. */
 LOCAL_FUNCTION libp2p_shell_socket
-    SENTER  16
-    mov     w1, #OS_SOCK_STREAM
-    mov     w2, #OS_IPPROTO_TCP
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x0, [x0]
+    mov     x1, #OS_SOCK_STREAM
+    mov     x2, #OS_IPPROTO_TCP
     CALL_GLOBAL socket
-    OS_RET_SOCKET
-    IF_ERROR_NEG 9f
-    mov     x19, x0
-    str     x19, [sp, #96]
-    add     x0, sp, #96
+    ldr     x9, [sp, #16]
+    str     x0, [x9]
+    add     x10, x0, #1
+    cbz     x10, 8f
+    mov     x0, x9
     bl      libp2p_shell_nonblock
-    cbnz    x0, 8f
-    mov     x0, x19
-    b       9f
+    cbz     x0, 9f
 8:  CALL_GLOBAL WSAGetLastError
-    mov     w20, w0
-    neg     x20, x20
-    mov     x0, x19
+    mov     w10, w0
+    ldr     x9, [sp, #16]
+    ldr     x0, [x9]
+    neg     x10, x10
+    str     x10, [x9]
+    add     x10, x0, #1
+    cbz     x10, 9f
     CALL_GLOBAL closesocket
-    mov     x0, x20
-9:  SLEAVE  16
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_socket
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_socket_probe
+    .set libp2p_shell_socket_probe, libp2p_shell_socket
+.endif
+/* Keep checked Winsock import displacements stable. */
+.space 48
 
 /* libp2p_shell_accept_one(listener, sockaddr, length) -> a non-blocking new socket, or minus the error. */
 LOCAL_FUNCTION libp2p_shell_accept_one
@@ -489,31 +515,50 @@ END_FUNCTION libp2p_shell_no_connreset
     .set libp2p_shell_no_connreset_probe, libp2p_shell_no_connreset
 .endif
 
-/* libp2p_shell_udp_socket(family) -> a non-blocking UDP socket with no WSAECONNRESET, or minus the error. */
+/* libp2p_shell_udp_socket(context) -> status.
+ * Replace the public family word with the owned socket or the negative
+ * native error. Preserve the first error across cleanup. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
-    SENTER  16
-    mov     w1, #OS_SOCK_DGRAM
-    mov     w2, #OS_IPPROTO_UDP
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x0, [x0]
+    mov     x1, #OS_SOCK_DGRAM
+    mov     x2, #OS_IPPROTO_UDP
     CALL_GLOBAL socket
-    OS_RET_SOCKET
-    IF_ERROR_NEG 9f
-    mov     x19, x0
-    str     x19, [sp, #96]
-    add     x0, sp, #96
+    ldr     x9, [sp, #16]
+    str     x0, [x9]
+    add     x10, x0, #1
+    cbz     x10, 8f
+    mov     x0, x9
     bl      libp2p_shell_nonblock
     cbnz    x0, 8f
-    add     x0, sp, #96
-    bl      libp2p_shell_no_connreset       /* reads still work without it: not an error */
-    mov     x0, x19
+    ldr     x0, [sp, #16]
+    bl      libp2p_shell_no_connreset
     b       9f
 8:  CALL_GLOBAL WSAGetLastError
-    mov     w20, w0
-    neg     x20, x20
-    mov     x0, x19
+    mov     w10, w0
+    ldr     x9, [sp, #16]
+    ldr     x0, [x9]
+    neg     x10, x10
+    str     x10, [x9]
+    add     x10, x0, #1
+    cbz     x10, 9f
     CALL_GLOBAL closesocket
-    mov     x0, x20
-9:  SLEAVE  16
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_udp_socket
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_udp_socket_probe
+    .set libp2p_shell_udp_socket_probe, libp2p_shell_udp_socket
+.endif
 
 /* ---------------------------------------------------------------- Addresses */
 

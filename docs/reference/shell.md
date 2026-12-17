@@ -1274,16 +1274,37 @@ Opens a non-blocking TCP socket.
 ### Signature
 
 ```
-libp2p_shell_socket(family) -> socket
+libp2p_shell_socket(context) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `family` | input | u64: the native address family |
+| `context` | exclusive resource context | 8-byte aligned array of little-endian u64 words |
 
 ### Function does
+
+- Read the public native address family in word zero and attempt to acquire one fresh TCP socket. The caller has already committed to consuming the outcome.
+- On macOS the caller supplies six words. Words one through four contain 4, 4, 2, 1 for the checked `libp2p_shell_prepare` setters. Word five is a private result slot for preparation.
+- On Windows the caller supplies one word and an active Winsock session. Apply `libp2p_shell_nonblock` to a successful acquisition.
+- On setup failure capture the thread error, release the acquired socket once and preserve the original error. Acquisition failure skips setup and close.
+
+### Outputs
+
+- Return status zero for all declared outcomes. Replace word zero with the acquired handle or the 64-bit negation of the zero-extended native error. Success transfers one exclusive socket to the caller. Failure transfers none.
+
+### Limits
+
+- The caller provides the complete context, disjoint from the private stack, executable code, return storage and thread error cell. Calls are serialized through return.
+- Local frame size is 32 bytes on ARM64 and 8 bytes on Darwin x86-64 or 40 bytes on Windows x86-64. Including nested library frames, reserve 96 bytes on Darwin ARM64, 64 bytes on Windows ARM64, 64 bytes on Darwin x86-64 or 96 bytes on Windows x86-64 below the entry stack pointer. Reserve the x86-64 return slot and native stack separately.
+
+### ABI
+
+- L0, macOS and Windows, local symbol `libp2p_shell_socket`.
+- The core ABI passes one context pointer in x0 or rdi. Calls to named OS boundaries use the native ABI. No supplied pointer survives the invocation.
+
+## Function does
 
 - Opens the socket, then macOS: `libp2p_shell_prepare`; Windows: `libp2p_shell_nonblock`.
 - Closes it again when that fails.
@@ -1655,16 +1676,37 @@ Opens a non-blocking UDP socket.
 ### Signature
 
 ```
-libp2p_shell_udp_socket(family) -> socket
+libp2p_shell_udp_socket(context) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `family` | input | u64: the native address family |
+| `context` | exclusive resource context | 8-byte aligned array of little-endian u64 words |
 
 ### Function does
+
+- Read the public native address family in word zero and attempt to acquire one fresh UDP socket. The caller has already committed to consuming the outcome.
+- On macOS the caller supplies six words. Words one through four contain 4, 4, 2, 1 for the checked `libp2p_shell_prepare` setters. Word five is a private result slot for preparation.
+- On Windows the caller supplies one word and an active Winsock session. Apply `libp2p_shell_nonblock` to a successful acquisition. After successful setup, attempt reset suppression with `libp2p_shell_no_connreset`. A suppression error leaves the socket usable with the previous reporting policy.
+- On setup failure capture the thread error, release the acquired socket once and preserve the original error. Acquisition failure skips setup and close.
+
+### Outputs
+
+- Return status zero for all declared outcomes. Replace word zero with the acquired handle or the 64-bit negation of the zero-extended native error. Success transfers one exclusive socket to the caller. Failure transfers none.
+
+### Limits
+
+- The caller provides the complete context, disjoint from the private stack, executable code, return storage and thread error cell. Calls are serialized through return.
+- Local frame size is 32 bytes on ARM64 and 8 bytes on Darwin x86-64 or 40 bytes on Windows x86-64. Including nested library frames, reserve 96 bytes on Darwin ARM64, 64 bytes on Windows ARM64, 64 bytes on Darwin x86-64 or 144 bytes on Windows x86-64 below the entry stack pointer. Reserve the x86-64 return slot and native stack separately.
+
+### ABI
+
+- L0, macOS and Windows, local symbol `libp2p_shell_udp_socket`.
+- The core ABI passes one context pointer in x0 or rdi. Calls to named OS boundaries use the native ABI. No supplied pointer survives the invocation.
+
+## Function does
 
 - Opens the socket, then macOS: `libp2p_shell_prepare`; Windows: `libp2p_shell_nonblock`, then `libp2p_shell_no_connreset`.
 - Closes it again when `libp2p_shell_prepare` or `libp2p_shell_nonblock` fails.

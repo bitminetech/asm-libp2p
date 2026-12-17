@@ -122,7 +122,10 @@
 
 /* rax = a non-blocking TCP socket of family rdi, or minus the error. */
 .macro OS_SOCKET
+    mov     %rdi, (%rsp)
+    mov     %rsp, %rdi
     call    libp2p_shell_socket
+    mov     (%rsp), %rax
 .endm
 
 /* setsockopt(rdi, rsi, rdx) to the int 1 (at L_ONE). */
@@ -139,7 +142,10 @@
 
 /* rax = a non-blocking UDP socket of family rdi, or minus the error. */
 .macro OS_UDP_SOCKET
+    mov     %rdi, (%rsp)
+    mov     %rsp, %rdi
     call    libp2p_shell_udp_socket
+    mov     (%rsp), %rax
 .endm
 
 /* setsockopt(rdi, rsi, rdx) to the int value (at L_ONE). */
@@ -387,31 +393,47 @@ END_FUNCTION libp2p_shell_nonblock
     .set libp2p_shell_nonblock_probe, libp2p_shell_nonblock
 .endif
 
-/* libp2p_shell_socket(family) -> a non-blocking TCP socket, or minus the error. rbx socket, rbp error. */
+/* libp2p_shell_socket(context) -> status.
+ * Replace the public family word with the owned socket or the negative
+ * native error. Preserve the first error across cleanup. */
 LOCAL_FUNCTION libp2p_shell_socket
-    SENTER  FRAME_SMALL
-    mov     %edi, %ecx
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    mov     (%rdi), %rcx
     mov     $OS_SOCK_STREAM, %edx
     mov     $OS_IPPROTO_TCP, %r8d
     CALL_GLOBAL socket
-    OS_RET_SOCKET
-    IF_ERROR_NEG 9f
-    mov     %rax, %rbx
-    mov     %rax, LOC(%rsp)
-    lea     LOC(%rsp), %rdi
+    mov     32(%rsp), %rdi
+    mov     %rax, (%rdi)
+    cmp     $-1, %rax
+    je      8f
     call    libp2p_shell_nonblock
     test    %rax, %rax
-    jnz     8f
-    mov     %rbx, %rax
-    jmp     9f
+    jz      9f
 8:  CALL_GLOBAL WSAGetLastError
-    mov     %eax, %ebp
-    neg     %rbp
-    mov     %rbx, %rcx
+    mov     %eax, %eax
+    neg     %rax
+    mov     32(%rsp), %rdx
+    mov     (%rdx), %rcx
+    mov     %rax, (%rdx)
+    cmp     $-1, %rcx
+    je      9f
     CALL_GLOBAL closesocket
-    mov     %rbp, %rax
-9:  SLEAVE  FRAME_SMALL
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_socket
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_socket_probe
+    .set libp2p_shell_socket_probe, libp2p_shell_socket
+.endif
+/* Keep checked Winsock import displacements stable. */
+.space 32
 
 /* libp2p_shell_accept_one(listener, sockaddr, length) -> a non-blocking new socket, or minus the error. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_accept_one
@@ -513,33 +535,50 @@ END_FUNCTION libp2p_shell_no_connreset
     .set libp2p_shell_no_connreset_probe, libp2p_shell_no_connreset
 .endif
 
-/* libp2p_shell_udp_socket(family) -> a non-blocking UDP socket with no WSAECONNRESET, or minus the error. rbx socket, rbp error. */
+/* libp2p_shell_udp_socket(context) -> status.
+ * Replace the public family word with the owned socket or the negative
+ * native error. Preserve the first error across cleanup. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
-    SENTER  FRAME_SMALL
-    mov     %edi, %ecx
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    mov     (%rdi), %rcx
     mov     $OS_SOCK_DGRAM, %edx
     mov     $OS_IPPROTO_UDP, %r8d
     CALL_GLOBAL socket
-    OS_RET_SOCKET
-    IF_ERROR_NEG 9f
-    mov     %rax, %rbx
-    mov     %rax, LOC(%rsp)
-    lea     LOC(%rsp), %rdi
+    mov     32(%rsp), %rdi
+    mov     %rax, (%rdi)
+    cmp     $-1, %rax
+    je      8f
     call    libp2p_shell_nonblock
     test    %rax, %rax
     jnz     8f
-    lea     LOC(%rsp), %rdi
-    call    libp2p_shell_no_connreset       /* reads still work without it: not an error */
-    mov     %rbx, %rax
+    mov     32(%rsp), %rdi
+    call    libp2p_shell_no_connreset
     jmp     9f
 8:  CALL_GLOBAL WSAGetLastError
-    mov     %eax, %ebp
-    neg     %rbp
-    mov     %rbx, %rcx
+    mov     %eax, %eax
+    neg     %rax
+    mov     32(%rsp), %rdx
+    mov     (%rdx), %rcx
+    mov     %rax, (%rdx)
+    cmp     $-1, %rcx
+    je      9f
     CALL_GLOBAL closesocket
-    mov     %rbp, %rax
-9:  SLEAVE  FRAME_SMALL
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_udp_socket
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_udp_socket_probe
+    .set libp2p_shell_udp_socket_probe, libp2p_shell_udp_socket
+.endif
+/* Keep checked Winsock import displacements stable. */
+.space 16
 
 /* ---------------------------------------------------------------- Addresses */
 
