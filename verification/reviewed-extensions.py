@@ -2042,6 +2042,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_candidates = (repo / "lean/Reference/Candidates.lean").is_file()
     candidates_tools = "5db8f8f725b8717d66e3be312dfd55bcd5d0c54c"
     candidates_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "GsReady": "tests/verify/gs_ready_linked_image.py",
