@@ -26,9 +26,9 @@ NESTED = {
 }
 CALLERS = {
     "arm64": {
-        "libp2p_on_publish": (1000, 96, 608, "a9ba7bfd",
+        "libp2p_on_publish": (1196, 96, 608, "a9ba7bfd",
             "aa1503e1 f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2", "f9403be0"),
-        "libp2p_on_validation": (448, 96, 192, "a9b47bfd",
+        "libp2p_on_validation": (644, 96, 256, "a9b07bfd",
             "f9400a81 f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2", "f9403be0"),
         "libp2p_on_partial_peers": (396, 272, 608, "a9ba7bfd",
             "aa1503e1 f9008be0 f9008fe1 aa1b03e0 910443e1 910483e2", "f94093e0 aa0003fa"),
@@ -36,9 +36,9 @@ CALLERS = {
             "aa1303e1 f90043e0 f90047e1 aa1b03e0 910203e1 910243e2", "f9404be0"),
     },
     "x86_64": {
-        "libp2p_on_publish": (1140, 32, 584, "4881ec48020000",
+        "libp2p_on_publish": (1390, 32, 584, "4881ec48020000",
             "4c89e6 48897c2420 4889742428 4c89ff 488d742420 488d542430", "488b442430 4885c0"),
-        "libp2p_on_validation": (535, 32, 136, "4881ec88000000",
+        "libp2p_on_validation": (785, 32, 200, "4881ecc8000000",
             "488b7510 48897c2420 4889742428 4c89ff 488d742420 488d542430", "488b442430 4885c0"),
         "libp2p_on_partial_peers": (425, 208, 584, "4881ec48020000",
             "4c89e6 4889bc24d0000000 4889b424d8000000 4c89ff 488db424d0000000 488d9424e0000000", "488b8424e0000000 4889442418"),
@@ -46,9 +46,9 @@ CALLERS = {
             "4889de 48897c2440 4889742448 4c89ff 488d742440 488d542450", "488b442450 4885c0"),
     },
     "riscv64": {
-        "libp2p_on_publish": (680, 112, 656, "d7010113",
+        "libp2p_on_publish": (808, 112, 656, "d7010113",
             "85ce f8aa fcae 8566 188c 0110", "650a"),
-        "libp2p_on_validation": (342, 112, 208, "7155",
+        "libp2p_on_validation": (470, 112, 272, "716d",
             "01093583 f8aa fcae 8566 188c 0110", "650a"),
         "libp2p_on_partial_peers": (306, 288, 656, "d7010113",
             "85ce f22a f62e 8566 120c 1a10", "7552 8c2a"),

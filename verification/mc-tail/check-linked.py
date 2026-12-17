@@ -41,25 +41,40 @@ X86 = (
 # prologue, pointer setup, immediate result use, and the next consumer.
 CALLERS = {
     "x86_64": {
-        "libp2p_mc_put": (232, 40, 57,
-            "53 55 4154 4155 4156 4157 4881ece8000000 4889fb 4889f5 4989d4 4989cd 4c890424 498b8710060000 493b8778050000 7255",
-            "4c89ff 488d742428",
-            "488b442428 4885c0 743e 4c01f8 488b4830 48894c2420 488b4c2428 48894c2440 498b8f78050000 4801c9 48894c2428 498b8f88050000 48894c2438 4c89ff 488d742420",
-            "libp2p_mc_drop_tail"),
+        "libp2p_on_publish": (584, 176, 1171,
+            "53 55 4154 4155 4156 4157 4881ec48020000",
+            "488b442428 498b8f08060000 48894c2438 48c744244000000000 4889442448 48894c2450 498b8710060000 493b8778050000 7222 4c89ff 488db424b0000000",
+            "488b8424b0000000 498b440730 4889442440 488b442438 480faf442458 4801442460 4c89ff 488d742420",
+            "libp2p_mc_put"),
+        "libp2p_on_validation": (200, 176, 551,
+            "53 55 4154 4155 4156 4157 4881ecc8000000",
+            "488b442428 498b8f08060000 48894c2438 48c744244000000000 4889442448 48894c2450 498b8710060000 493b8778050000 7222 4c89ff 488db424b0000000",
+            "488b8424b0000000 498b440730 4889442440 488b442438 480faf442458 4801442460 4c89ff 488d742420",
+            "libp2p_mc_put"),
     },
     "arm64": {
-        "libp2p_mc_put": (288, 104, 72,
-            "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3 aa0103f4 aa0203f5 aa0303f6 aa0403f7 f9430b69 f942bf6a eb0a013f 54000263",
-            "aa1b03e0 9101a3e1",
-            "f94037e0 b40001c0 8b000360 f9401809 f90033e9 f94037e9 f90043e9 f942bf69 d37ff929 f90037e9 f942c769 f9003fe9 aa1b03e0 910183e1",
-            "libp2p_mc_drop_tail"),
+        "libp2p_on_publish": (608, 240, 992,
+            "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10983ff",
+            "f94037e9 f943076a f9003fea f90043ff a908abe9 f9430b69 f942bf6b eb0b013f 54000103 aa1b03e0 9103c3e1",
+            "f9407be9 8b090369 f9401929 f90043e9 f94053e9 f9403fea f9404feb 9b0b2549 f90053e9 aa1b03e0 910183e1",
+            "libp2p_mc_put"),
+        "libp2p_on_validation": (256, 240, 448,
+            "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+            "f94037e9 f943076a f9003fea f90043ff a908abe9 f9430b69 f942bf6b eb0b013f 54000103 aa1b03e0 9103c3e1",
+            "f9407be9 8b090369 f9401929 f90043e9 f94053e9 f9403fea f9404feb 9b0b2549 f90053e9 aa1b03e0 910183e1",
+            "libp2p_mc_put"),
     },
     "riscv64": {
-        "libp2p_mc_put": (304, 120, 54,
-            "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 84aa 892e 89b2 8a36 8aba 610cb283 578cb303 0262e963",
-            "8566 18ac",
-            "7566 c115 9566 03053283 f896 72e6 e916 578cb283 0286 fc96 588cb283 e516 8566 188c",
-            "libp2p_mc_drop_tail"),
+        "libp2p_on_publish": (656, 256, 664,
+            "d7010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "72e6 608cb303 e51a e902 ed16 f11a 610cb283 578cb303 0062eb63 8566 020c",
+            "6292 92e6 0302b283 e916 72ca 632a 73aa 02730333 929a f916 8566 188c",
+            "libp2p_mc_put"),
+        "libp2p_on_validation": (272, 256, 338,
+            "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "72e6 608cb303 e51a e902 ed16 f11a 610cb283 578cb303 0062eb63 8566 020c",
+            "6292 92e6 0302b283 e916 72ca 632a 73aa 02730333 929a f916 8566 188c",
+            "libp2p_mc_put"),
     },
 }
 
@@ -144,6 +159,8 @@ def verify_vector_callers(runner, system, isa, nm, objdump):
             caller = "_" + caller
         entry = vector_address(runner, system, nm, caller)
         names = ["libp2p_mc_" + suffix]
+        if suffix == "put":
+            names = ["libp2p_hash", "libp2p_mc_args", "libp2p_mc_tail", "libp2p_mc_put"]
         if suffix == "drop_tail":
             names = ["libp2p_mc_tail", "libp2p_mc_drop_tail"]
         if suffix == "find":
@@ -152,7 +169,7 @@ def verify_vector_callers(runner, system, isa, nm, objdump):
             names = ["libp2p_mc_args", "libp2p_hash", "libp2p_mc_find"]
         expected = [vector_address(runner, system, nm, name) for name in names]
         instructions = disassembly(runner, objdump, isa, f"--start-address={entry:#x}",
-                                   f"--stop-address={entry + 224:#x}")
+                                   f"--stop-address={entry + 512:#x}")
         calls = []
         for _, _, instruction in instructions:
             if instruction.split()[0] in {"ret", "retq"}:

@@ -887,7 +887,7 @@ EMIT_HEAP_ALLOC
 EMIT_CONN_NEW
 .purgem EMIT_CONN_NEW
 .p2align 4
-.space 176
+.space 48
 EMIT_ON_OPEN_STREAM
 .purgem EMIT_ON_OPEN_STREAM
 .p2align 4

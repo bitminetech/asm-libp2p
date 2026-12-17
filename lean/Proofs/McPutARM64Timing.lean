@@ -1,0 +1,7 @@
+import Requirements.McPutARM64Equal
+
+namespace Libp2p.McPut.ARM64
+
+theorem timing : instructions.all timingSafe = true := by decide +kernel
+
+end Libp2p.McPut.ARM64

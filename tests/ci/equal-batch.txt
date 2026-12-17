@@ -177,3 +177,4 @@ score-duplicate ScoreDuplicate verification/score-duplicate/check-linked.py vect
 on-accepted OnAccepted verification/on-accepted/check-linked.py vectors-runner verification/on-accepted/vectors.sh verification/on-accepted/vectors.c
 on-dial OnDial verification/on-dial/check-linked.py vectors-runner verification/on-dial/vectors.sh verification/on-dial/vectors.c
 seen-add SeenAdd verification/seen-add/check-linked.py vectors-runner verification/seen-add/vectors.sh verification/seen-add/vectors.c
+mc-put McPut verification/mc-put/check-linked.py vectors-runner verification/mc-put/vectors.sh verification/mc-put/vectors.c

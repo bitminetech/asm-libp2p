@@ -919,73 +919,80 @@ END_FUNCTION libp2p_mc_drop_tail
 91:
 .endm
 
-/*
- * libp2p_mc_put(id, n, topic, data, length): a message in the current window of
- * the cache, which now owns the heap block of its data. When the cache is
- * full the oldest entry goes first.
- */
+/* libp2p_mc_put(state, request) -> status. The request includes views for
+ * index insertion at +8 and eviction at +32, followed by the new row. */
 LOCAL_FUNCTION libp2p_mc_put
-    ENTER   192
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    mov     x23, x4
-    ldr     x9, [x27, #ST_MC_USED]
-    ldr     x10, [x27, #ST_MC_COUNT]
-    cmp     x9, x10
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    ldr     x4, [x0, #ST_MC_USED]
+    ldr     x5, [x0, #ST_MC_COUNT]
+    cmp     x4, x5
     b.lo    1f
-    DROP_MC_TAIL
-1:  ldr     x24, [x27, #ST_MC_HEAD]
-    mov     x0, x27
-    add     x1, sp, #256
-    add     x2, sp, #264
-    add     x3, sp, #272
-    add     x4, sp, #280
-    bl      libp2p_mc_args
-    ldp     x2, x3, [sp, #272]
-    add     x2, x27, x2
-    madd    x25, x24, x3, x2
-    mov     x0, x25
-    mov     x1, x3
-    ZERO_FULL 96
-    str     x20, [x25, #MC_ID_LEN]
-    add     x0, x25, #MC_ID
-    mov     x1, x19
-    mov     x2, x20
-    COPY_PACKED 96
-    str     x21, [x25, #MC_TOPIC]
-    str     x22, [x25, #MC_DATA]
-    str     x23, [x25, #MC_DATA_LEN]
-    ldr     x9, [x27, #ST_HEARTBEATS]
-    str     x9, [x25, #MC_WINDOW]
-    mov     x9, #1
-    str     x9, [x25, #MC_USED]
-    HASH_ENTRY x25, MC_ID_LEN, MC_ID, 96
-    mov     x3, x0
-    ldr     x0, [x27, #ST_MC_INDEX_OFF]
-    add     x0, x27, x0
-    ldr     x1, [x27, #ST_MC_COUNT]
-    lsl     x1, x1, #1
-    stp     x1, x3, [sp, #96]
-    str     x24, [sp, #112]
-    add     x1, sp, #96
+    add     x1, x1, #32
+    bl      libp2p_mc_drop_tail
+1:  ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x4, [x1]
+    add     x0, x0, x4
+    add     x1, x1, #8
     bl      libp2p_idx_add
-    ldr     x9, [x27, #ST_MC_HEAD]
-    add     x9, x9, #1
-    ldr     x10, [x27, #ST_MC_COUNT]
-    cmp     x9, x10
-    csel    x9, xzr, x9, hs
-    str     x9, [x27, #ST_MC_HEAD]
-    ldr     x9, [x27, #ST_MC_USED]
-    add     x9, x9, #1
-    str     x9, [x27, #ST_MC_USED]
-    LEAVE   192
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x3, [x1, #24]
+    ldr     x4, [x1, #64]
+    add     x4, x0, x4
+    ldr     x5, [x1, #72]
+    str     x5, [x4, #0]
+    ldr     x5, [x1, #80]
+    str     x5, [x4, #8]
+    ldr     x5, [x1, #88]
+    str     x5, [x4, #16]
+    ldr     x5, [x1, #96]
+    str     x5, [x4, #24]
+    ldr     x5, [x1, #104]
+    str     x5, [x4, #32]
+    ldr     x5, [x1, #112]
+    str     x5, [x4, #40]
+    ldr     x5, [x1, #120]
+    str     x5, [x4, #48]
+    ldr     x5, [x1, #128]
+    str     x5, [x4, #56]
+    ldr     x5, [x1, #136]
+    str     x5, [x4, #64]
+    mov     x5, #1
+    str     x5, [x4, #MC_USED]
+    ldr     x5, [x1, #56]
+    add     x5, x4, x5
+    add     x4, x4, #MC_TX
+3:  str     xzr, [x4]
+    add     x4, x4, #8
+    cmp     x4, x5
+    b.ne    3b
+    ldr     x4, [x0, #ST_MC_COUNT]
+    add     x3, x3, #1
+    cmp     x3, x4
+    b.lo    2f
+    mov     x3, #0
+2:  str     x3, [x0, #ST_MC_HEAD]
+    ldr     x4, [x0, #ST_MC_USED]
+    add     x4, x4, #1
+    str     x4, [x0, #ST_MC_USED]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mc_put
 
 /* Preserve previously checked relative branches across the cache group. */
 .p2align 4
-.space 128
+.space 512
 
 .macro EMIT_MC_SHIFT
 /* libp2p_mc_shift(state) -> status. Drop each expired cache row in order.

@@ -1811,6 +1811,61 @@ EMIT_FIELD_BYTES
 .p2align 4
 .space 48
 
+/* Stage the ID before taking the mutable state borrow. The tail lookup
+ * is needed only when the next insertion replaces a live payload. */
+.macro CACHE_MESSAGE
+    str     x1, [sp, #168]
+    str     x2, [sp, #208]
+    str     x3, [sp, #216]
+    str     x4, [sp, #224]
+    ldr     x9, [x27, #ST_HEARTBEATS]
+    str     x9, [sp, #232]
+    stp     xzr, xzr, [sp, #176]
+    stp     xzr, xzr, [sp, #192]
+    add     x2, sp, #176
+    mov     x9, #0
+    cbz     x1, 72f
+71: ldrb    w10, [x0, x9]
+    strb    w10, [x2, x9]
+    add     x9, x9, #1
+    cmp     x9, x1
+    b.lo    71b
+72: mov     x0, x2
+    add     x1, sp, #168
+    add     x2, sp, #112
+    bl      libp2p_hash
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
+    add     x3, sp, #160
+    add     x4, sp, #152
+    bl      libp2p_mc_args
+    ldr     x9, [sp, #104]
+    ldr     x10, [x27, #ST_MC_HEAD]
+    str     x10, [sp, #120]
+    str     xzr, [sp, #128]
+    stp     x9, x10, [sp, #136]
+    ldr     x9, [x27, #ST_MC_USED]
+    ldr     x11, [x27, #ST_MC_COUNT]
+    cmp     x9, x11
+    b.lo    73f
+    mov     x0, x27
+    add     x1, sp, #240
+    bl      libp2p_mc_tail
+    ldr     x9, [sp, #240]
+    add     x9, x27, x9
+    ldr     x9, [x9, #MC_DATA]
+    str     x9, [sp, #128]
+73: ldr     x9, [sp, #160]
+    ldr     x10, [sp, #120]
+    ldr     x11, [sp, #152]
+    madd    x9, x10, x11, x9
+    str     x9, [sp, #160]
+    mov     x0, x27
+    add     x1, sp, #96
+    bl      libp2p_mc_put
+.endm
+
 /* Pack the index views and the checked ID before borrowing writable state.
  * The pending slot may reside in that same instance. */
 .macro INSERT_SEEN
@@ -1896,7 +1951,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     x2, x21
     mov     x3, x22
     ldr     x4, [x19, #LIBP2P_EV_PUB_DATA_LEN]
-    bl      libp2p_mc_put
+    CACHE_MESSAGE
     bl      libp2p_score_all
     CFG     x9, LIBP2P_CFG_FLOOD_PUBLISH
     cbz     x9, 2f
@@ -2106,7 +2161,7 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 304
+.space 96
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2119,7 +2174,7 @@ END_FUNCTION libp2p_on_message_id
  * x26 count.
  */
 LOCAL_FUNCTION libp2p_on_validation
-    ENTER   96
+    ENTER   160
     mov     x19, x0
     ldr     x0, [x19, #LIBP2P_EV_HANDLE]
     LIVE_SLOT_LOOKUP libp2p_pend, 96
@@ -2168,7 +2223,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ldr     x2, [x20, #PD_TOPIC]
     ldr     x3, [x20, #PD_DATA]
     ldr     x4, [x20, #PD_DATA_LEN]
-    bl      libp2p_mc_put
+    CACHE_MESSAGE
     ldr     x0, [x20, #PD_TOPIC]
     TOPIC_AT 96
     mov     x23, x0
@@ -2256,7 +2311,7 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     x0, x27
     add     x1, sp, #96
     bl      libp2p_pend_free
-9:  LEAVE   96
+9:  LEAVE   160
 END_FUNCTION libp2p_on_validation
 
 /* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */

@@ -48,15 +48,15 @@ FUNCTION test_mc_shift
     LEAVE   0
 END_FUNCTION test_mc_shift
 FUNCTION test_mc_put
-    ENTER   0
+    ENTER   160
     mov     x27, x0
     mov     x0, x1
     mov     x1, x2
     mov     x2, x3
     mov     x3, x4
     mov     x4, x5
-    bl      libp2p_mc_put
-    LEAVE   0
+    CACHE_MESSAGE
+    LEAVE   160
 END_FUNCTION test_mc_put
 ASM
         ;;
@@ -81,15 +81,15 @@ FUNCTION test_mc_shift
     LEAVE   0
 END_FUNCTION test_mc_shift
 FUNCTION test_mc_put
-    ENTER   0
+    ENTER   160
     mov     %rdi, %r15
     mov     %rsi, %rdi
     mov     %rdx, %rsi
     mov     %rcx, %rdx
     mov     %r8, %rcx
     mov     %r9, %r8
-    call    libp2p_mc_put
-    LEAVE   0
+    CACHE_MESSAGE
+    LEAVE   160
 END_FUNCTION test_mc_put
 ASM
         ;;
@@ -114,15 +114,15 @@ FUNCTION test_mc_shift
     LEAVE   0
 END_FUNCTION test_mc_shift
 FUNCTION test_mc_put
-    ENTER   0
+    ENTER   160
     mv      s9, a0
     mv      a0, a1
     mv      a1, a2
     mv      a2, a3
     mv      a3, a4
     mv      a4, a5
-    call    libp2p_mc_put
-    LEAVE   0
+    CACHE_MESSAGE
+    LEAVE   160
 END_FUNCTION test_mc_put
 ASM
         ;;
