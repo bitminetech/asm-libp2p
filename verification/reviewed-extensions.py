@@ -1172,6 +1172,11 @@ REGISTRATIONS = (
          "verification/candidates/vectors.sh", "verification/candidates/vectors.c"), (),
     ),
     (
+        "ShellWsaStart", "7a64ceb79dc840a94a21c84d336a43caf35934c9", "613b6a8437a88d41aa837248d7de6dfaf59de92f", None,
+        ("verification/shell-wsa-start/ExportImage.lean", "verification/shell-wsa-start/ReferenceVectors.lean",
+         "verification/shell-wsa-start/check.py", "verification/shell-wsa-start/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2039,6 +2044,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_wsa_start = (repo / "lean/Reference/ShellWsaStart.lean").is_file()
+    shell_wsa_start_tools = "613b6a8437a88d41aa837248d7de6dfaf59de92f"
+    shell_wsa_start_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_candidates = (repo / "lean/Reference/Candidates.lean").is_file()
     candidates_tools = "5db8f8f725b8717d66e3be312dfd55bcd5d0c54c"
     candidates_changes = {
@@ -2594,7 +2605,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_candidates and leaf in candidates_changes:
+        if has_shell_wsa_start and leaf in shell_wsa_start_changes:
+            relocated = shell_wsa_start_changes[leaf]
+            unchanged(repo, shell_wsa_start_tools, revision, [relocated])
+        elif has_candidates and leaf in candidates_changes:
             relocated = candidates_changes[leaf]
             unchanged(repo, candidates_tools, revision, [relocated])
         elif has_sort_score and leaf in sort_score_changes:
@@ -3690,7 +3704,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_candidates:
+            if has_shell_wsa_start:
+                guard_pin = shell_wsa_start_tools
+            elif has_candidates:
                 guard_pin = candidates_tools
             elif has_sort_score:
                 guard_pin = sort_score_tools
