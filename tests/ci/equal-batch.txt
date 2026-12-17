@@ -190,3 +190,4 @@ ctl-idontwant CtlIdontwant verification/ctl-idontwant/check-linked.py vectors-ru
 sort-score SortScore verification/sort-score/check-linked.py vectors-runner verification/sort-score/vectors.sh verification/sort-score/vectors.c
 candidates Candidates verification/candidates/check-linked.py vectors-runner verification/candidates/vectors.sh verification/candidates/vectors.c
 shell-wsa-start ShellWsaStart verification/shell-wsa-start/check-linked.py loop - -
+shell-wsa-end ShellWsaEnd verification/shell-wsa-end/check-linked.py loop - -

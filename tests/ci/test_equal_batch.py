@@ -145,11 +145,23 @@ class Evidence(unittest.TestCase):
                 startup.variant(target)
         self.assertEqual(CHECKS["candidates"].targets, BATCH["TARGETS"])
 
+    def test_cleanup_targets(self):
+        cleanup = CHECKS["shell-wsa-end"]
+        self.assertEqual(set(cleanup.targets), {"windows-arm64", "windows-x86_64"})
+        for target in cleanup.targets:
+            self.assertEqual(cleanup.variant(target), ("shared", []))
+            self.assertEqual(cleanup.theorems(target),
+                             [f"Libp2p.ShellWsaEnd.{target.split('-')[1].upper()}.equal"])
+        for target in set(BATCH["TARGETS"]) - set(cleanup.targets):
+            with self.assertRaises(ValueError):
+                cleanup.variant(target)
+        self.assertEqual(CHECKS["candidates"].targets, BATCH["TARGETS"])
+
     def test_registration(self):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 191)
+        self.assertEqual(len(names), 192)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),

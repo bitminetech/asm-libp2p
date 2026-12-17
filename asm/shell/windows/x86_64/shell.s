@@ -333,16 +333,32 @@ END_FUNCTION libp2p_shell_wsa_start
     .set libp2p_shell_wsa_start_probe, libp2p_shell_wsa_start
 .endif
 
-/* libp2p_shell_wsa_end(context): WSACleanup when the context started Winsock. rbx context. */
+/* Consume a started reference only when native cleanup succeeds.
+ * A failed attempt leaves the flag set for a later close. */
 LOCAL_FUNCTION libp2p_shell_wsa_end
-    SENTER  FRAME_SMALL
-    mov     %rdi, %rbx
-    cmpq    $0, LIBP2P_SH_STARTED(%rbx)
-    je      9f
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    cmpq    $0, LIBP2P_SH_STARTED(%rdi)
+    je      8f
     CALL_GLOBAL WSACleanup
-    movq    $0, LIBP2P_SH_STARTED(%rbx)
-9:  SLEAVE  FRAME_SMALL
+    test    %eax, %eax
+    mov     $LIBP2P_OS_ERROR, %eax
+    jnz     9f
+    movq    $0, LIBP2P_SH_STARTED(%rdi)
+8:  xor     %eax, %eax
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_wsa_end
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_wsa_end_probe
+    .set libp2p_shell_wsa_end_probe, libp2p_shell_wsa_end
+.endif
+/* Keep the native import displacements of adjacent checked wrappers stable. */
+.space 16
 
 /* libp2p_shell_nonblock(socket) -> 0, or minus the error: ioctlsocket FIONBIO 1. */
 LOCAL_FUNCTION libp2p_shell_nonblock

@@ -1401,13 +1401,35 @@ libp2p_shell_wsa_end(context)
 |---|---|---|
 | `context` | state | [`ShellContext`](#type-shellcontext) |
 
+### Returns
+
+- Status zero when inactive or after successful cleanup. Status 8 on native failure.
+
+### Caller must
+
+- Pass a valid eight-byte aligned context. Its started word at offset 72 is zero or one. One represents an outstanding Winsock reference owned by this context.
+- Hold exclusive access to the context. Serialize process reference changes, drain outstanding operations before final cleanup and provide native stack headroom.
+
 ### Function does
 
 - Calls WSACleanup once, when the context records a start.
 
+### Function never
+
+- Calls Winsock for an inactive context.
+- Changes any context byte outside the started word.
+
+### Effects
+
+- Successful cleanup releases one reference and clears the started word. Failure leaves the word set for retry. The close caller reports completion of socket teardown independently of this cleanup result.
+- The context and stack addresses, started flag and native success decision are public.
+
 ### Limits
 
-- Stack of its own: 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- At most 12 modeled steps on x86-64 and 16 on ARM64, including the named native API operation.
+
+
+- Stack of its own: 56 bytes on Windows x86-64, 32 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -1416,6 +1438,19 @@ libp2p_shell_wsa_end(context)
 - OS: Windows.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
 - Argument order: `context`.
+
+### Reference
+
+- The [cleanup reference](../../lean/Reference/ShellWsaEnd.lean) defines the request, status and reference count. The [Windows boundary](../models/shell-wsa-end.md) records the native assumptions.
+
+### Proofs
+
+- [`Libp2p.ShellWsaEnd.ARM64.equal`](../../lean/Requirements/ShellWsaEndARM64Equal.lean) covers all nine claims on Windows ARM64.
+- [`Libp2p.ShellWsaEnd.X86_64.equal`](../../lean/Requirements/ShellWsaEndX86_64Equal.lean) covers all nine claims on Windows x86-64.
+
+### Test vectors
+
+- The [Lean cases](../../verification/shell-wsa-end/ReferenceVectors.lean) check reference counts, inactivity and error outcomes. The [Windows loop probe](../../tests/shell/loop.c) checks repeated cleanup and guard words.
 
 ## Function `libp2p_shell_nonblock`
 
