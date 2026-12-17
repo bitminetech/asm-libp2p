@@ -771,10 +771,16 @@ LOCAL_FUNCTION libp2p_stream_data
     li      t1, SK_NEGOTIATING
     bne     t0, t1, 2f
     addi    a0, s1, S_MS_STATE
-    li      a1, S_MS_CAP
-    mv      a2, s2
-    mv      a3, s3
+    addi    a2, sp, 112
+    li      t0, S_MS_CAP
+    sd      t0, 0(a2)
+    andi    t0, s2, 7
+    sd      t0, 8(a2)
+    sd      s3, 16(a2)
+    andi    a1, s2, -8
     call    libp2p_ms_take
+    ld      a0, 136(sp)
+    ld      a1, 144(sp)
     add     s2, s2, a0
     sub     s3, s3, a0
     li      t0, 2

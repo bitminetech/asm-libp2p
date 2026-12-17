@@ -1,0 +1,51 @@
+import Proofs.ShellSizeRISCV64Steps
+import Proofs.OnStreamCloseRISCV64Ops
+import Proofs.KeepOutboundRISCV64BranchOps
+import Proofs.MsTakeRISCV64Invariant
+import Proofs.ObservedRISCV64
+import Proofs.ShellSizeRISCV64Steps
+
+noncomputable section
+namespace Libp2p.MsTake.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open VarintLength.RISCV64 (patchWord region_contains_offset address_offset)
+open MplexHeader.RISCV64 (execute_stack_adjust execute_call execute_saved_return mapped_equal
+  mapped_saved_word mapped_outside_word)
+open ConnHandle.RISCV64 (read_x1 read_x2 write_x1)
+open IdxFind.RISCV64 (reg5 reg6 reg7 reg10 reg11 reg12 reg13 reg14 reg15 reg16 reg17 put5 put6 put7 put10 put11 put12 put13 put14 put15 put16 put17 reg28 reg29 reg30 put28 put29 put30 reg31 put31)
+set_option maxRecDepth 100000
+set_option maxHeartbeats 1750000
+set_option linter.unusedSimpArgs false
+
+variable {c : Call} {p : Mapping} {s t u : Machine}
+
+variable {i j : Fin 56}
+
+theorem simZero {j : Nat} {k : Nat} (e : Boundary c p s) (_h : Fits c.q j)
+    (inv : Inv c p s t j (.check k 0))  :
+    ∃ u, Segment c.base c.caller t (blockTrace c ⟨.zero,j,0⟩) u ∧ Inv c p s u j (.report none .invalid) := by
+  have l0 : Live c p s t 38 := inv.live
+  have mem : t.mem = (data c p s j).mem := inv.mem
+  obtain ⟨r5,r7⟩ := inv.regs
+  have v7at0 : t.regs.get? .x7 = some (0) := by
+    simp (disch := decide) only [advance_other,advance_known,byte_other,store_other,redirected,proceeded,inv.r10,inv.r11,inv.r12,inv.r13,inv.r14,inv.r15,inv.r16,inv.r17,inv.r29,r5,r7]
+  have ex0 := branch38 e l0 v7at0
+  have dec0 : (0) = (0#64) := by rfl
+  dsimp only at ex0
+  rw [if_pos dec0] at ex0
+  let m1 := redirect c.base 38 51 t
+  obtain ⟨h0,l1⟩ := l0.taken (j:=51) e ex0
+  have ex1 := Observed.RISCV64.execute_addi (prepared c.base 51 m1) _ (.Regidx 0) (.Regidx 31) 2 _
+    (show (rX_bits (.Regidx 0)).run (prepared c.base 51 m1) = .ok 0#64 _ from rfl) (put31 _ _)
+  rw [BitVec.zero_add] at ex1
+  let m2 := advanceRegister c.base 51 m1 .x31 (2#64)
+  obtain ⟨h1,l2⟩ := l1.writeReg (j:=52) e .x31 (2#64) rfl (by decide) rfl ex1
+  refine ⟨m2,?_,?_⟩
+  · exact h0.recorded rfl (h1.recorded rfl (.done _))
+  refine ⟨l2,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · exact mem
+  all_goals simp (disch := decide) only [m2,m1,advance_other,advance_known,byte_other,store_other,redirected,proceeded,inv.r10,inv.r11,inv.r12,inv.r13,inv.r14,inv.r15,inv.r16,inv.r17,inv.r29,r5,r7,atStage,Outcome.code]
+  all_goals repeat' first | exact True.intro | apply And.intro | rfl
+
+end Libp2p.MsTake.RISCV64

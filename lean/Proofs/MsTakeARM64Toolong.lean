@@ -1,0 +1,33 @@
+import Proofs.MsTakeARM64Invariant
+namespace Libp2p.MsTake.ARM64
+open Arm64
+open PeerRelease.ARM64 (Contains Access Observation)
+open PeerEvict.ARM64 (Stable spAlignedOf readWordWrite)
+open VarintLength.ARM64 (ambient write8_perm write8_allPerm)
+open SeenFind (subrange)
+set_option maxRecDepth 18000
+set_option maxHeartbeats 3200000
+set_option linter.unusedSimpArgs false
+
+variable {b : Word} {s t u : State} {q : Request} {m n : Memory}
+
+theorem simToolong {j : Nat} {k : Nat} {v : Word} (e : CallBoundary b s q) (h : Fits q j)
+    (inv : Inv b s t q j (.check k v)) (nz : v ≠ 0) (long : word q.capacity - word k < v) :
+    Check b s t q ⟨.tooLong,j,0⟩ j (.report none .invalid) := by
+  obtain ⟨⟨live,ps,src,io,taken,len,available,cap,buf⟩,⟨pc,idx,acc⟩,mem,kept⟩ := inv
+  have st := intoOwned (stateStable s h)
+  have im := loaded e st
+  have amb := kept.1
+  simp [ambient] at amb
+  simp only [word] at long
+  simp [ptr,arg,actions,State.readReg64,r64,RegFile.read,word,Reg.lr,AtStage,updated,finish,put,write] at live ps src io taken len available cap buf pc idx acc mem im amb nz
+  simp [Begin,startPath,Inv,Frame,AtStage,updated,Check,blockTrace,path,event,trace,Located,roll,Kept,Outcome.code,
+      scalar,r64,address,accesses,instructions,PeerRelease.ARM64.accesses,
+      State.setPC,State.setMem,State.writeReg64,State.readReg64,State.setPState,RegFile.read,
+      RegFile.write,Reg.lr,ambient,allowed,evalAddrMode,MemWidth.bytes,extendVal,e.start,e.running,e.code,
+      OnStreamClose.ARM64.compare_z,OnStreamClose.ARM64.carry,
+      ptr,arg,actions,word,AtStage,updated,finish,put,write,
+      live,ps,src,io,taken,len,available,cap,buf,pc,idx,acc,mem,im,amb,nz,long] <;>
+    (intro i hi; simp [State.readReg64,RegFile.read,RegFile.write,keepReg i hi 0#5 (by decide),keepReg i hi 1#5 (by decide),keepReg i hi 2#5 (by decide),keepReg i hi 3#5 (by decide),keepReg i hi 4#5 (by decide),keepReg i hi 5#5 (by decide),keepReg i hi 6#5 (by decide),keepReg i hi 7#5 (by decide),keepReg i hi 8#5 (by decide),keepReg i hi 9#5 (by decide),keepReg i hi 10#5 (by decide),keepReg i hi 11#5 (by decide),keepReg i hi 12#5 (by decide),keepReg i hi 13#5 (by decide)]; simpa [State.readReg64,RegFile.read] using kept.2 i hi)
+
+end Libp2p.MsTake.ARM64

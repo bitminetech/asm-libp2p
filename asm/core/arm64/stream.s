@@ -851,10 +851,14 @@ LOCAL_FUNCTION libp2p_stream_data
     cmp     x9, #SK_NEGOTIATING
     b.ne    2f
     add     x0, x19, #S_MS_STATE
-    mov     x1, #S_MS_CAP
-    mov     x2, x20
-    mov     x3, x21
+    add     x2, sp, #96
+    mov     x9, #S_MS_CAP
+    and     x10, x20, #7
+    stp     x9, x10, [x2]
+    str     x21, [x2, #16]
+    and     x1, x20, #-8
     bl      libp2p_ms_take
+    ldp     x0, x1, [sp, #120]
     add     x20, x20, x0
     sub     x21, x21, x0
     cmp     x1, #2

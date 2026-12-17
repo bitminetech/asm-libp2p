@@ -137,69 +137,135 @@ END_FUNCTION libp2p_ms_put_proto
     .space 4
 .space 176
 
-/*
- * libp2p_ms_take(ms, cap, src, n) -> rax the bytes taken from src, rdx the
- * result: 0 when more bytes are needed, 1 when one whole message is in the
- * buffer, 2 when the bytes are not a message that fits. ms holds the
- * negotiation state, the bytes held, the varint length of the message,
- * then cap bytes of buffer. The message (its newline last) is at buffer +
- * varint length. Bytes after the message stay in src.
- * rbx ms, rbp cap, r12 src, r13 n, X23 taken, X24 the bytes held.
- */
 .set MS_STATE, 0
 .set MS_LEN, 8
 .set MS_NEED, 16
 .set MS_BUF, 24
+
+.macro EMIT_MS_TAKE
+/* libp2p_ms_take(ms, source, transfer) -> status.
+ * Transfer holds capacity, source offset, available bytes, bytes taken
+ * and outcome. Scan only the accumulated prefix, stopping at the first
+ * complete multistream message or malformed length. */
 LOCAL_FUNCTION libp2p_ms_take
+    UNWIND_END_PROLOGUE
+    mov     8(%rdx), %rax
+    add     %rax, %rsi
+    mov     MS_LEN(%rdi), %r9
+    xor     %r8d, %r8d
+1:  cmp     16(%rdx), %r8
+    jae     7f
+    cmp     (%rdx), %r9
+    jae     8f
+    movzbl  (%rsi,%r8), %eax
+    mov     %al, MS_BUF(%rdi,%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    mov     %r9, MS_LEN(%rdi)
+    xor     %r10d, %r10d
+    xor     %ecx, %ecx
+    xor     %r11d, %r11d
+2:  cmp     %r9, %r10
+    jae     1b
+    movzbl  MS_BUF(%rdi,%r10), %eax
+    add     $(1), %r10
+    cmp     $(10), %r10
+    je      3f
+    cmp     $(128), %rax
+    jb      5f
+    and     $(127), %rax
+    shl     %cl, %rax
+    add     %rax, %r11
+    add     $(7), %rcx
+    jmp     2b
+5:  shl     %cl, %rax
+    add     %rax, %r11
+    jmp     4f
+3:  test    %rax, %rax
+    jz      4f
+    and     $(254), %rax
+    cmp     $(128), %rax
+    jne     8f
+    cmp     $(10), %r9
+    je      1b
+    jmp     8f
+4:  test    %r11, %r11
+    jz      8f
+    mov     (%rdx), %rax
+    sub     %r10, %rax
+    cmp     %r11, %rax
+    jb      8f
+    add     %r10, %r11
+    cmp     %r11, %r9
+    jb      1b
+    mov     %r10, MS_NEED(%rdi)
+    movzbl  23(%rdi,%r9), %eax
+    cmp     $(10), %rax
+    jne     8f
+    mov     $(1), %eax
+    jmp     9f
+7:  xor     %eax, %eax
+    jmp     9f
+8:  mov     $(2), %eax
+9:  mov     %r8, 24(%rdx)
+    mov     %rax, 32(%rdx)
+    xor     %eax, %eax
+    ret
+END_FUNCTION libp2p_ms_take
+.endm
+
+/*
+ * libp2p_conn_plain(conn, p, n): plaintext of a transport message: multistream
+ * messages for the muxer first, then muxer frames.
+ */
+LOCAL_FUNCTION libp2p_conn_plain
     ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    mov     %rcx, %r13
-    movq    $0, X23(%rsp)
-1:  mov     X23(%rsp), %rax
-    cmp     %r13, %rax
-    jae     7f
-    mov     MS_LEN(%rbx), %rcx
-    cmp     %rbp, %rcx
-    jae     8f
-    movzbl  (%r12,%rax), %edx
-    movb    %dl, MS_BUF(%rbx,%rcx)
-    inc     %rcx
-    mov     %rcx, MS_LEN(%rbx)
-    mov     %rcx, X24(%rsp)
-    inc     %rax
-    mov     %rax, X23(%rsp)
-    lea     MS_BUF(%rbx), %rdi
-    lea     (%rdi,%rcx), %rsi
-    VARINT_GET
-    cmp     $NONE, %rdx
+1:  test    %r12, %r12
+    jz      9f
+    movl    C_PHASE(%rbx), %eax
+    cmp     $PH_MUXER, %eax
+    jne     2f
+    lea     C_MS_STATE(%rbx), %rdi
+    lea     32(%rsp), %rdx
+    movq    $C_MS_CAP, (%rdx)
+    mov     %r12, 16(%rdx)
+    mov     %rbp, %rsi
+    and     $(-8), %rsi
+    mov     %rbp, %rax
+    and     $(7), %rax
+    mov     %rax, 8(%rdx)
+    call    libp2p_ms_take
+    mov     56(%rsp), %rax
+    mov     64(%rsp), %rdx
+    add     %rax, %rbp
+    sub     %rax, %r12
+    cmp     $2, %rdx
     je      8f
     test    %rdx, %rdx
-    jz      1b
-    test    %rax, %rax
-    jz      8f
-    mov     %rbp, %rcx
-    sub     %rdx, %rcx
-    cmp     %rcx, %rax
-    ja      8f
-    lea     (%rax,%rdx), %rcx
-    cmp     %rcx, X24(%rsp)
-    jb      1b
-    mov     %rdx, MS_NEED(%rbx)
-    mov     X24(%rsp), %rcx
-    cmpb    $10, (MS_BUF - 1)(%rbx,%rcx)
-    jne     8f
-    mov     X23(%rsp), %rax
-    mov     $1, %edx
-    jmp     9f
-7:  mov     X23(%rsp), %rax
-    xor     %edx, %edx
-    jmp     9f
-8:  mov     X23(%rsp), %rax
-    mov     $2, %edx
+    jz      9f
+    mov     %rbx, %rdi
+    call    libp2p_conn_ms
+    jmp     1b
+2:  cmp     $PH_OPEN, %eax
+    jne     9f
+    mov     %rbx, %rdi
+    mov     %rbp, %rsi
+    mov     %r12, %rdx
+    call    libp2p_mux_feed
+    add     %rax, %rbp
+    sub     %rax, %r12
+    jmp     1b
+8:  mov     %rbx, %rdi
+    mov     $LIBP2P_REASON_HANDSHAKE, %esi
+    call    libp2p_conn_close
 9:  LEAVE   48
-END_FUNCTION libp2p_ms_take
+END_FUNCTION libp2p_conn_plain
+.p2align 4
+.space 80
+
 
 /* libp2p_ms_is(ms, bytes, length, result) -> status. */
 LOCAL_FUNCTION libp2p_ms_is
@@ -1021,10 +1087,17 @@ LOCAL_FUNCTION libp2p_conn_process
     test    %rax, %rax
     jz      80f
     lea     C_MS_STATE(%rbx), %rdi
-    mov     $C_MS_CAP, %esi
-    mov     %rcx, %rdx
-    mov     %rax, %rcx
+    lea     32(%rsp), %rdx
+    movq    $C_MS_CAP, (%rdx)
+    mov     %rax, 16(%rdx)
+    mov     %rcx, %rsi
+    and     $(-8), %rsi
+    mov     %rcx, %rax
+    and     $(7), %rax
+    mov     %rax, 8(%rdx)
     call    libp2p_ms_take
+    mov     56(%rsp), %rax
+    mov     64(%rsp), %rdx
     add     %rax, %rbp
     cmp     $2, %rdx
     je      90f
@@ -1101,48 +1174,9 @@ LOCAL_FUNCTION libp2p_conn_process
 99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
-/*
- * libp2p_conn_plain(conn, p, n): plaintext of a transport message: multistream
- * messages for the muxer first, then muxer frames.
- */
-LOCAL_FUNCTION libp2p_conn_plain
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-1:  test    %r12, %r12
-    jz      9f
-    movl    C_PHASE(%rbx), %eax
-    cmp     $PH_MUXER, %eax
-    jne     2f
-    lea     C_MS_STATE(%rbx), %rdi
-    mov     $C_MS_CAP, %esi
-    mov     %rbp, %rdx
-    mov     %r12, %rcx
-    call    libp2p_ms_take
-    add     %rax, %rbp
-    sub     %rax, %r12
-    cmp     $2, %rdx
-    je      8f
-    test    %rdx, %rdx
-    jz      9f
-    mov     %rbx, %rdi
-    call    libp2p_conn_ms
-    jmp     1b
-2:  cmp     $PH_OPEN, %eax
-    jne     9f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    call    libp2p_mux_feed
-    add     %rax, %rbp
-    sub     %rax, %r12
-    jmp     1b
-8:  mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_HANDSHAKE, %esi
-    call    libp2p_conn_close
-9:  LEAVE   0
-END_FUNCTION libp2p_conn_plain
+/* Keep the adjacent muxer proposal image fixed. */
+.p2align 4
+.space 112
 
 /* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
  * Reserve the whole pair before publishing either transport frame. */
