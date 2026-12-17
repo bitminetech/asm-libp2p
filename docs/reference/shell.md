@@ -1211,8 +1211,16 @@ Sets nonblocking mode or close-on-exec on Darwin.
 
 ### ABI
 
-- Role L0, local symbol libp2p_shell_fcntl, macOS only.
+- Role: L0.
+- OS: macOS.
+- Symbol: `libp2p_shell_fcntl`, local to its object.
 - Section 6 buffer arguments in signature order. The native service uses the Darwin calling convention.
+
+### Effects
+
+- The flags and error follow the [descriptor reference](../../lean/Reference/ShellFcntl.lean). All inputs and results are public. The owner holds the descriptor and its open file description exclusively.
+- The [Darwin service](../models/shell-fcntl.md) is synchronous. It retains no storage and submits no work. A failed setter leaves both flags unchanged.
+- At most 16 modeled steps on ARM64 and 14 on x86-64, including the named import operation.
 
 ## Function `libp2p_shell_prepare`
 
