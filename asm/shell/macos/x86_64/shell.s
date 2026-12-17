@@ -267,17 +267,36 @@
 
 /* ---------------------------------------------------------------- libSystem */
 
-/*
- * libp2p_shell_fcntl(socket, command, value) -> the result, or minus errno.
- * fcntl is variadic: al holds the vector registers used, 0.
- */
+/* libp2p_shell_fcntl(socket, command, value, result) -> status.
+ * The result word carries the low 32 bits of the native int, including
+ * the error sentinel. The caller translates errno before another call. */
 LOCAL_FUNCTION libp2p_shell_fcntl
-    SENTER  FRAME_SMALL
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     %rcx, (%rsp)
+    mov     (%rdi), %rdi
+    mov     (%rsi), %rsi
+    mov     (%rdx), %rdx
     xor     %eax, %eax
-    CALL_GLOBAL fcntl
-    OS_RET_INT
-    SLEAVE  FRAME_SMALL
+    call    Lfcntl_import
+    mov     %eax, %eax
+    mov     (%rsp), %rcx
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_fcntl
+/* The checked tail branch binds this local entry to the libSystem stub. */
+Lfcntl_import:
+    jmp       _fcntl
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_fcntl_probe
+    .set _libp2p_shell_fcntl_probe, libp2p_shell_fcntl
+.endif
 
 /*
  * libp2p_shell_prepare(socket) -> 0, or minus errno: the socket becomes
@@ -286,14 +305,30 @@ END_FUNCTION libp2p_shell_fcntl
 LOCAL_FUNCTION libp2p_shell_prepare
     SENTER  FRAME_BIG
     mov     %rdi, %rbx
+    mov     %rdi, L_SA(%rsp)
     mov     $OS_F_SETFL, %esi
     mov     $OS_O_NONBLOCK, %edx
+    mov     %rsi, (L_SA + 8)(%rsp)
+    mov     %rdx, (L_SA + 16)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     8(%rdi), %rsi
+    lea     16(%rdi), %rdx
+    lea     24(%rdi), %rcx
     call    libp2p_shell_fcntl
+    mov     (L_SA + 24)(%rsp), %rax
+    OS_RET_INT
     IF_ERROR_NEG 9f
-    mov     %rbx, %rdi
     mov     $OS_F_SETFD, %esi
     mov     $OS_FD_CLOEXEC, %edx
+    mov     %rsi, (L_SA + 8)(%rsp)
+    mov     %rdx, (L_SA + 16)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     8(%rdi), %rsi
+    lea     16(%rdi), %rdx
+    lea     24(%rdi), %rcx
     call    libp2p_shell_fcntl
+    mov     (L_SA + 24)(%rsp), %rax
+    OS_RET_INT
     IF_ERROR_NEG 9f
     mov     %rbx, %rdi
     mov     $OS_SOL_SOCKET, %esi

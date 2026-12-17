@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLES = runpy.run_path(str(ROOT / "tests/runner/tick_tables.py"))
 TARGETS = sorted(f"{system}-{isa}" for system, isa in TABLES["SUPPORTED"])
 BATCHES = 6
+MACOS_NATIVE = {"shell-fcntl": "fcntl"}
 WINDOWS_WINSOCK = {"shell-wsa-start": "WSAStartup", "shell-wsa-end": "WSACleanup",
                    "shell-nonblock": "ioctlsocket", "shell-no-connreset": "WSAIoctl",
                    "shell-poll": "WSAPoll+KERNEL32!Sleep"}
@@ -40,12 +41,14 @@ class Check(NamedTuple):
     def targets(self):
         if self.name in WINDOWS_WINSOCK:
             return ("windows-arm64", "windows-x86_64")
+        if self.name in MACOS_NATIVE:
+            return ("macos-arm64", "macos-x86_64")
         return TARGETS
 
     def variant(self, target):
         if target not in self.targets:
             raise ValueError(f"{self.function} has no registration for {target}")
-        if self.name in WINDOWS_WINSOCK:
+        if self.name in WINDOWS_WINSOCK or self.name in MACOS_NATIVE:
             return "shared", []
         system, isa = target.split("-")
         if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event") or (self.mode != "loop" and self.name != "observed"):
@@ -184,7 +187,9 @@ def receipt(item, target, folder, commit, revision, image):
     check_proof(item, target, folder / (key + ".log"), commit, revision)
     return dict(function=item.function, proof="equal", theorems=item.theorems(target),
                 target=target, profile=target + (f"/WS2_32!{WINDOWS_WINSOCK[item.name]}"
-                                                if item.name in WINDOWS_WINSOCK else "/ordinary-user-memory"),
+                                                if item.name in WINDOWS_WINSOCK else
+                                                f"/libSystem!{MACOS_NATIVE[item.name]}"
+                                                if item.name in MACOS_NATIVE else "/ordinary-user-memory"),
                 candidate=commit, expected=revision, model_sha256=digest(folder / (key + ".json")),
                 runner_sha256=check_image(item, target, image), image=image)
 

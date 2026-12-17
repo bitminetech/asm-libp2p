@@ -1183,37 +1183,36 @@ libp2p_shell_poll_events(index, array, output) -> status
 
 ## Function `libp2p_shell_fcntl`
 
-Calls `fcntl` with one integer argument.
+Sets nonblocking mode or close-on-exec on Darwin.
 
 ### Signature
 
-```
-libp2p_shell_fcntl(socket, command, value) -> result
-```
+    libp2p_shell_fcntl(socket, command, value, result) -> status
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `socket` | input | u64 |
-| `command` | input | u64 |
-| `value` | input | u64 |
+| socket | input | pointer to u64 |
+| command | input | pointer to u64 |
+| value | input | pointer to u64 |
+| result | output | pointer to u64 |
 
 ### Function does
 
-- Passes the variadic value as Darwin wants it: on the stack on ARM64, in a register with al = 0 on x86-64.
+- The socket owner supplies F_SETFL with O_NONBLOCK or F_SETFD with FD_CLOEXEC.
+- The wrapper places the variadic word on the stack on ARM64 and in rdx with al zero on x86-64.
+- The wrapper returns status zero and stores the native 32-bit return value zero-extended in the result word. On failure the result is 0xffffffff and errno is available to the caller.
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 32 bytes on macOS ARM64 (x86-64 return address included). OS calls add their own.
+- The caller holds the descriptor stable and supplies eight-byte aligned words. The result is disjoint from the inputs and all four words are disjoint from the private frame.
+- Stack use is 24 bytes on x86-64 including both return addresses, and 32 bytes on ARM64. The native service uses additional stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_shell_fcntl`, local to its object.
-- OS: macOS.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention. It returns the result, or minus the error number, not a status.
-- Argument order: `socket`, `command`, `value`.
+- Role L0, local symbol libp2p_shell_fcntl, macOS only.
+- Section 6 buffer arguments in signature order. The native service uses the Darwin calling convention.
 
 ## Function `libp2p_shell_prepare`
 
