@@ -1130,6 +1130,12 @@ REGISTRATIONS = (
          "verification/ms-take/vectors.sh", "verification/ms-take/vectors.c"), (),
     ),
     (
+        "PbNext", "2e9d727bd53ab955273a0529090b099215ed4177", "45411681814d68112c72a7a40bc390093fd9a41d", None,
+        ("verification/pb-next/ExportImage.lean", "verification/pb-next/ReferenceVectors.lean",
+         "verification/pb-next/check.py", "verification/pb-next/check-linked.py",
+         "verification/pb-next/vectors.sh", "verification/pb-next/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1997,6 +2003,37 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_pb_next = (repo / "lean/Reference/PbNext.lean").is_file()
+    pb_next_tools = "45411681814d68112c72a7a40bc390093fd9a41d"
+    pb_next_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "AllocSlot": "verification/alloc-slot/check-linked.py",
+        "Dontwant": "verification/dontwant/check-linked.py",
+        "DwRing": "verification/dw-ring/check-linked.py",
+        "GSSendIds": "verification/gs-send-ids/check-linked.py",
+        "GSSendMsg": "verification/gs-send-msg/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "HeapAlloc": "verification/heap-alloc/check-linked.py",
+        "McFind": "verification/mc-find/check-linked.py",
+        "McSent": "verification/mc-sent/check-linked.py",
+        "PartialFlags": "verification/partial-flags/check-linked.py",
+        "PeerId": "verification/peer-id/check-linked.py",
+        "PeerTopic": "verification/peer-topic/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "ScoreInvalid": "verification/score-invalid/check-linked.py",
+        "SeenFind": "verification/seen-find/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "TopicGet": "verification/topic-get/check-linked.py",
+    }
     has_ms_take = (repo / "lean/Reference/MsTake.lean").is_file()
     ms_take_tools = "f251004c2e5fa031ecdf3ba677682e338dcb1132"
     ms_take_changes = {
@@ -2426,7 +2463,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ms_take and leaf in ms_take_changes:
+        if has_pb_next and leaf in pb_next_changes:
+            relocated = pb_next_changes[leaf]
+            unchanged(repo, pb_next_tools, revision, [relocated])
+        elif has_ms_take and leaf in ms_take_changes:
             relocated = ms_take_changes[leaf]
             unchanged(repo, ms_take_tools, revision, [relocated])
         elif has_q_reset and leaf in q_reset_changes:
@@ -3499,7 +3539,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ms_take:
+            if has_pb_next:
+                guard_pin = pb_next_tools
+            elif has_ms_take:
                 guard_pin = ms_take_tools
             elif has_q_reset:
                 guard_pin = q_reset_tools
