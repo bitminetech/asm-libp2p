@@ -1,0 +1,75 @@
+import Proofs.ShellUdpSocketX86_64WindowsSegments
+import Models.ShellUdpSocketX86_64WindowsBoundary
+import Proofs.PeerEvictX86_64Memory
+import Proofs.ShellNonblockX86_64Equal
+import Proofs.ShellNoConnresetX86_64Equal
+namespace Libp2p.ShellUdpSocket.X86_64.Windows
+open X86 hiding Region
+open PeerRelease.X86_64 (Rights)
+open VarintPut.X86_64 (Region Observation)
+open PeerEvict.X86_64 (Stable readStored)
+set_option maxRecDepth 16000
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+variable {r : Rights} {b : Word} {s t u v : Cpu} {m n : Mem} {fd : Word} {err : Code}
+
+theorem loaded {n : Mem} (e : Boundary r b s) (h : Stable (owned s) s.mem n) :
+    ImageLoaded b n := by
+  unfold ImageLoaded
+  rw [← e.codeImage]
+  apply List.map_congr_left
+  intro i hi
+  apply congrArg UInt8.ofBitVec
+  exact h _ fun hz => (e.separate _ hz).1 ⟨i,List.mem_range.mp hi,rfl⟩
+
+
+def saved (s : Cpu) := s.mem.writeSize .q (slot s) (context s)
+def pushed (s : Cpu) (m : Mem) (pc : Word) := m.writeSize .q (outerLink s) pc
+def Saved (s : Cpu) (m : Mem) :=
+  Stable (owned s) s.mem m ∧ m.readSize .q (slot s) = context s
+
+theorem startSaved (s : Cpu) : Saved s (saved s) :=
+  ⟨(show Stable (owned s) s.mem s.mem from fun _ _ => rfl).word (fun _ a => .inl a),readStored _ _ _⟩
+
+theorem Saved.next (e : Boundary r b s) (h : Saved s m) (g : Stable (transient s) m n) :
+    Saved s n := by
+  refine ⟨?_,(g.read (fun _ inside => e.stackFree _ inside)).trans h.2⟩
+  exact fun p hp => (g p (fun a => hp (.inr a))).trans (h.1 p hp)
+
+theorem pushOK (s : Cpu) (m : Mem) (pc : Word) : Stable (work s) m (pushed s m pc) :=
+  (show Stable (work s) m m from fun _ _ => rfl).word (fun _ a => .inr (.inr (.inl a)))
+
+theorem held (e : Boundary r b s) (g : Stable (work s) m n) :
+    n.readSize .q (context s) = m.readSize .q (context s) :=
+  g.read fun _ ha => (e.independent _ ha).2
+
+theorem geometry (s : Cpu) : outerLink s + 8 = frame s := by
+  simp [outerLink,BitVec.sub_eq_add_neg,BitVec.add_assoc]
+
+
+def Stored (s : Cpu) (m : Mem) (fd : Word) :=
+  Saved s m ∧ m.readSize .q (context s) = fd
+
+theorem Saved.store (e : Boundary r b s) (h : Saved s m) (value : Word) :
+    Stored s (m.writeSize .q (context s) value) value :=
+  ⟨h.next e ((show Stable (transient s) m m from fun _ _ => rfl).word
+    (fun _ a => .inl a)),readStored _ _ _⟩
+
+theorem Saved.work (e : Boundary r b s) (h : Saved s m) (g : Stable (work s) m n) :
+    Saved s n :=
+  h.next e (fun p hp => g p (fun a => hp (.inr a)))
+
+theorem Stored.work (e : Boundary r b s) (h : Stored s m fd) (g : Stable (work s) m n) :
+    Stored s n fd :=
+  ⟨h.1.work e g,(held e g).trans h.2⟩
+
+
+theorem Saved.push (e : Boundary r b s) (h : Saved s m) (dest : Word) :
+    Saved s (pushed s m dest) :=
+  h.work e (pushOK s m dest)
+
+theorem Stored.push (e : Boundary r b s) (h : Stored s m fd) (dest : Word) :
+    Stored s (pushed s m dest) fd :=
+  h.work e (pushOK s m dest)
+
+end Libp2p.ShellUdpSocket.X86_64.Windows

@@ -182,11 +182,23 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 item.variant(target)
 
+    def test_shell_udp_socket(self):
+        item = CHECKS["shell-udp-socket"]
+        self.assertEqual(set(item.targets), {"macos-arm64", "macos-x86_64", "windows-arm64", "windows-x86_64"})
+        for target in item.targets:
+            system, isa = target.split("-")
+            platform = "Windows" if system == "windows" else "MacOS"
+            self.assertEqual(item.variant(target), ("shared", []))
+            self.assertEqual(item.theorems(target), [f"Libp2p.ShellUdpSocket.{isa.upper()}.{platform}.equal"])
+        for target in set(BATCH["TARGETS"]) - set(item.targets):
+            with self.assertRaises(ValueError):
+                item.variant(target)
+
     def test_registration(self):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 198)
+        self.assertEqual(len(names), 199)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),

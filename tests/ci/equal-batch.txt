@@ -197,3 +197,4 @@ shell-poll ShellPollWindows verification/shell-poll/check-linked.py loop - -
 shell-fcntl ShellFcntl verification/shell-fcntl/check-linked.py loop - -
 shell-prepare ShellPrepare verification/shell-prepare/check-linked.py loop - -
 shell-socket ShellSocket verification/shell-socket/check-linked.py loop - -
+shell-udp-socket ShellUdpSocket verification/shell-udp-socket/check-linked.py loop - -
