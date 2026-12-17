@@ -1154,6 +1154,12 @@ REGISTRATIONS = (
          "verification/mux-end-frame/vectors.sh", "verification/mux-end-frame/vectors.c"), (),
     ),
     (
+        "CtlIdontwant", "d25eb4ac633385e0dc44cad3cd756df2adaa51dc", "43be415a2c580ea4d2aa04ace654576ddaad008e", None,
+        ("verification/ctl-idontwant/ExportImage.lean", "verification/ctl-idontwant/ReferenceVectors.lean",
+         "verification/ctl-idontwant/check.py", "verification/ctl-idontwant/check-linked.py",
+         "verification/ctl-idontwant/vectors.sh", "verification/ctl-idontwant/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2021,6 +2027,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_ctl_idontwant = (repo / "lean/Reference/CtlIdontwant.lean").is_file()
+    ctl_idontwant_tools = "43be415a2c580ea4d2aa04ace654576ddaad008e"
+    ctl_idontwant_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "DwRing": "verification/dw-ring/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
+        "CtlExtensions": "verification/ctl-extensions/check-linked.py",
+    }
     has_mux_end_frame = (repo / "lean/Reference/MuxEndFrame.lean").is_file()
     mux_end_frame_tools = "03afb7219a8248a76417e65df925aab47c5be443"
     mux_end_frame_changes = {
@@ -2524,7 +2540,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mux_end_frame and leaf in mux_end_frame_changes:
+        if has_ctl_idontwant and leaf in ctl_idontwant_changes:
+            relocated = ctl_idontwant_changes[leaf]
+            unchanged(repo, ctl_idontwant_tools, revision, [relocated])
+        elif has_mux_end_frame and leaf in mux_end_frame_changes:
             relocated = mux_end_frame_changes[leaf]
             unchanged(repo, mux_end_frame_tools, revision, [relocated])
         elif has_ctl_extensions and leaf in ctl_extensions_changes:
@@ -3611,7 +3630,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mux_end_frame:
+            if has_ctl_idontwant:
+                guard_pin = ctl_idontwant_tools
+            elif has_mux_end_frame:
                 guard_pin = mux_end_frame_tools
             elif has_ctl_extensions:
                 guard_pin = ctl_extensions_tools
