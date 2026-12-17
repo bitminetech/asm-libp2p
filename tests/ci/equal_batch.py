@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLES = runpy.run_path(str(ROOT / "tests/runner/tick_tables.py"))
 TARGETS = sorted(f"{system}-{isa}" for system, isa in TABLES["SUPPORTED"])
 BATCHES = 6
+WINDOWS_WINSOCK = {"shell-wsa-start"}
 
 
 class Check(NamedTuple):
@@ -33,7 +34,17 @@ class Check(NamedTuple):
     def direct(self):
         return self.script != "-" and not self.script.endswith("-linux.sh")
 
+    @property
+    def targets(self):
+        if self.name in WINDOWS_WINSOCK:
+            return ("windows-arm64", "windows-x86_64")
+        return TARGETS
+
     def variant(self, target):
+        if target not in self.targets:
+            raise ValueError(f"{self.function} has no registration for {target}")
+        if self.name in WINDOWS_WINSOCK:
+            return "shared", []
         system, isa = target.split("-")
         if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event") or (self.mode != "loop" and self.name != "observed"):
             return "shared", []
@@ -82,6 +93,8 @@ def execute(target):
     suffix = ".exe" if system == "windows" else ""
     prefix = ["qemu-riscv64"] if isa == "riscv64" else []
     for item in CHECKS:
+        if target not in item.targets:
+            continue
         if item.direct:
             binary, flags = item.name + "-test", []
         elif item.mode == "loop":
@@ -168,14 +181,14 @@ def receipt(item, target, folder, commit, revision, image):
     key, _ = item.variant(target)
     check_proof(item, target, folder / (key + ".log"), commit, revision)
     return dict(function=item.function, proof="equal", theorems=item.theorems(target),
-                target=target, profile=target + "/ordinary-user-memory",
+                target=target, profile=target + ("/WS2_32!WSAStartup" if item.name == "shell-wsa-start" else "/ordinary-user-memory"),
                 candidate=commit, expected=revision, model_sha256=digest(folder / (key + ".json")),
                 runner_sha256=check_image(item, target, image), image=image)
 
 
 def replay(item, folder, commit, revision):
     folder.mkdir()
-    for key, flags in dict(item.variant(target) for target in TARGETS).items():
+    for key, flags in dict(item.variant(target) for target in item.targets).items():
         model = folder / (key + ".json")
         if flags:
             script = ROOT / f"tests/verification/check-{item.name}-pinned.py"
@@ -206,7 +219,7 @@ def replay(item, folder, commit, revision):
                "-v", f"{folder}:/models:ro", "-w", "/src", "libp2p-linked",
                "python3", "-I", "/expected/tests/ci/equal_batch.py", "images", item.name]
     images = json.loads(subprocess.check_output(command, text=True))
-    for target in TARGETS:
+    for target in item.targets:
         data = receipt(item, target, folder, commit, revision, images[target])
         (folder / (target + ".receipt")).write_text(json.dumps(data, sort_keys=True) + "\n")
         print("PASS", target, item.function, data["runner_sha256"], flush=True)
@@ -242,7 +255,7 @@ def checked_targets(reports, commit, revision, writer):
     valid = set()
     for item in CHECKS:
         folder = reports / item.name
-        for target in TARGETS:
+        for target in item.targets:
             path = folder / (target + ".receipt")
             if path.is_symlink() or not path.is_file():
                 continue
@@ -318,8 +331,9 @@ def report(reports, commit, revision, writer):
                 sys.exit("Missing fresh table for " + function)
             text = text.replace(blank, TABLES["table"](*args, verified))
         document.write_text(text)
-    print(f"Accepted {len(verified)} / {len(CHECKS) * len(TARGETS)} batch target proofs")
-    return len(verified) == len(CHECKS) * len(TARGETS)
+    expected = {(c.function, *target.split("-")) for c in CHECKS for target in c.targets}
+    print(f"Accepted {len(verified)} / {len(expected)} batch target proofs")
+    return verified == expected
 
 
 def main():
@@ -347,7 +361,7 @@ def main():
     elif args.mode == "images":
         item = next(item for item in CHECKS if item.name == args.name)
         print(json.dumps({t: linked(item, t, Path("/models", item.variant(t)[0] + ".json"))
-                          for t in TARGETS}))
+                          for t in item.targets}))
     elif args.mode == "batch":
         batch(args.index, args.reports, args.commit, args.revision)
     elif not report(args.reports, args.commit, args.revision, args.writer):

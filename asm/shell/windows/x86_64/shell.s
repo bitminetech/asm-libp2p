@@ -306,23 +306,32 @@
 
 /* ---------------------------------------------------------------- Winsock */
 
-.set WS_DATA, LOC                   /* WSADATA */
-.set WS_FRAME, LOC + OS_WSADATA_SIZE + 8
+.set WS_DATA, 32                    /* after the native shadow space */
+.set WS_FRAME, WS_DATA + OS_WSADATA_SIZE + 8
 
-/* libp2p_shell_wsa_start(context) -> status: WSAStartup 2.2; the context records it. rbx context. */
+/* The native Windows ABI preserves the incoming core context pointer in rdi. */
 LOCAL_FUNCTION libp2p_shell_wsa_start
-    SENTER  WS_FRAME
-    mov     %rdi, %rbx
+    sub     $WS_FRAME, %rsp
+    UNWIND_ALLOC WS_FRAME
+    UNWIND_END_PROLOGUE
     mov     $OS_WINSOCK_VERSION, %ecx
     lea     WS_DATA(%rsp), %rdx
     CALL_GLOBAL WSAStartup
     test    %eax, %eax
     mov     $LIBP2P_OS_ERROR, %eax
     jnz     9f
-    movq    $1, LIBP2P_SH_STARTED(%rbx)
+    movq    $1, LIBP2P_SH_STARTED(%rdi)
     xor     %eax, %eax
-9:  SLEAVE  WS_FRAME
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $WS_FRAME, %rsp
+    UNWIND_FREE WS_FRAME
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_wsa_start
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_wsa_start_probe
+    .set libp2p_shell_wsa_start_probe, libp2p_shell_wsa_start
+.endif
 
 /* libp2p_shell_wsa_end(context): WSACleanup when the context started Winsock. rbx context. */
 LOCAL_FUNCTION libp2p_shell_wsa_end

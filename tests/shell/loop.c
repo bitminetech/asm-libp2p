@@ -793,7 +793,32 @@ static void check_shell_address(void) {
     puts("FUNCTION libp2p_shell_address PASS");
 }
 
+#ifdef _WIN32
+LIBP2P_ABI uint64_t libp2p_shell_wsa_start_probe(uint64_t *context);
+
+static void check_shell_wsa_start(void) {
+    _Static_assert(sizeof(WSADATA) == 408, "unexpected Windows SDK layout");
+    uint64_t storage[12], expected[12];
+    for (unsigned trial = 0; trial < 8; ++trial) {
+        memset(storage, (int)(0x39 + trial), sizeof storage);
+        storage[10] = 0;
+        memcpy(expected, storage, sizeof storage);
+        expected[10] = 1;
+        uint64_t status = libp2p_shell_wsa_start_probe(storage + 1);
+        if (status != 0) fail("WSAStartup 2.2");
+        if (WSACleanup() != 0) fail("unbalanced WSAStartup");
+        if (memcmp(storage, expected, sizeof storage)) fail("WSAStartup context or guard");
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    if (argc == 2 && strcmp(argv[1], "--wsa-start-only") == 0) {
+        check_shell_wsa_start();
+        return 0;
+    }
+#endif
     if (argc == 2 && strcmp(argv[1], "--address-only") == 0) {
         check_shell_address();
         return 0;

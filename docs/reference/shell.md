@@ -1330,14 +1330,39 @@ libp2p_shell_wsa_start(context) -> status
 |---|---|---|
 | `context` | state | [`ShellContext`](#type-shellcontext) |
 
+### Returns
+
+- Status zero acquires one Winsock reference. Status 8 reports a failed startup.
+
+### Caller must
+
+- Pass a fresh eight-byte aligned context with its started word at offset 72 set to zero.
+- Grant exclusive access to the context and a private stack, including native call headroom.
+- Use the Windows Winsock 2.2 profile outside loader callbacks. Reserve one cleanup obligation for a successful startup.
+
 ### Function does
 
 - Calls WSAStartup and records that it started.
 - Gives `LIBP2P_OK`, or `LIBP2P_OS_ERROR` when WSAStartup fails.
 
+### Function never
+
+- Changes context bytes other than the started word.
+- Retains the address of the temporary WSADATA buffer.
+- Acquires a Winsock reference or changes the context on failure.
+
+### Effects
+
+- Calls WS2_32!WSAStartup once with version 2.2 and a private 408-byte WSADATA buffer.
+- Sets the started word to one on success. All native error codes map to status 8.
+- Treats the buffer addresses, request and native success decision as public.
+
 ### Limits
 
-- Stack of its own: 528 bytes on Windows x86-64, 448 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- At most 12 modeled steps on x86-64 and 19 on ARM64, including the named native API operation.
+
+
+- Stack of its own: 472 bytes on Windows x86-64, 448 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -1346,6 +1371,19 @@ libp2p_shell_wsa_start(context) -> status
 - OS: Windows.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention. It returns a status.
 - Argument order: `context`.
+
+### Reference
+
+- The [startup reference](../../lean/Reference/ShellWsaStart.lean) defines the request, status and reference count. The [Windows boundary](../models/shell-wsa-start.md) records the native assumptions.
+
+### Proofs
+
+- [`Libp2p.ShellWsaStart.ARM64.equal`](../../lean/Requirements/ShellWsaStartARM64Equal.lean) covers all nine claims on Windows ARM64.
+- [`Libp2p.ShellWsaStart.X86_64.equal`](../../lean/Requirements/ShellWsaStartX86_64Equal.lean) covers all nine claims on Windows x86-64.
+
+### Test vectors
+
+- The [Lean cases](../../verification/shell-wsa-start/ReferenceVectors.lean) cover successful acquisition and nonzero results. The [Windows loop probe](../../tests/shell/loop.c) checks the context and balances every successful call with cleanup.
 
 ## Function `libp2p_shell_wsa_end`
 
