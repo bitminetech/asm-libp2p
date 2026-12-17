@@ -1207,6 +1207,11 @@ REGISTRATIONS = (
          "verification/shell-prepare/check.py", "verification/shell-prepare/check-linked.py"), (),
     ),
     (
+        "ShellSocket", "b5f9694909ea066a277164ff8218f46a4626134e", "64ead440b58de9fe1f83ebfae672968709390369", None,
+        ("verification/shell-socket/ExportImage.lean", "verification/shell-socket/ReferenceVectors.lean",
+         "verification/shell-socket/check.py", "verification/shell-socket/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2074,6 +2079,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_socket = (repo / "lean/Reference/ShellSocket.lean").is_file()
+    shell_socket_tools = "64ead440b58de9fe1f83ebfae672968709390369"
+    shell_socket_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ShellPrepare": "verification/shell-prepare/check-linked.py",
+        "ShellNonblock": "verification/shell-nonblock/check-linked.py",
+        "ShellNoConnreset": "verification/shell-no-connreset/check-linked.py",
+    }
     has_shell_prepare = (repo / "lean/Reference/ShellPrepare.lean").is_file()
     shell_prepare_tools = "295665500e13938c7725820a66937da307a8e29c"
     shell_prepare_changes = {
@@ -2672,7 +2686,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_prepare and leaf in shell_prepare_changes:
+        if has_shell_socket and leaf in shell_socket_changes:
+            relocated = shell_socket_changes[leaf]
+            unchanged(repo, shell_socket_tools, revision, [relocated])
+        elif has_shell_prepare and leaf in shell_prepare_changes:
             relocated = shell_prepare_changes[leaf]
             unchanged(repo, shell_prepare_tools, revision, [relocated])
         elif has_shell_fcntl and leaf in shell_fcntl_changes:
@@ -3789,7 +3806,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_prepare:
+            if has_shell_socket:
+                guard_pin = shell_socket_tools
+            elif has_shell_prepare:
                 guard_pin = shell_prepare_tools
             elif has_shell_fcntl:
                 guard_pin = shell_fcntl_tools
