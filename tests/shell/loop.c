@@ -954,6 +954,58 @@ static void check_shell_fcntl(void) {
 LIBP2P_ABI uint64_t libp2p_shell_socket_probe(uint64_t *);
 LIBP2P_ABI uint64_t libp2p_shell_udp_socket_probe(uint64_t *);
 
+LIBP2P_ABI uint64_t libp2p_shell_accept_one_probe(uint64_t *, uint64_t *, uint64_t *);
+
+static void check_accept_one(void) {
+#ifdef _WIN32
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data)) fail("accept WSAStartup");
+#else
+    typedef int handle;
+    typedef socklen_t size_type;
+#define release_socket close
+#endif
+    uint64_t ctx[] = {11, 0, 4, 4, 2, 1, 0, 13};
+    uint64_t peer[18] = {0}, length[] = {23, 128, 29};
+    peer[0] = 17;
+    peer[17] = 19;
+#ifdef __APPLE__
+    handle listener = socket(AF_INET, SOCK_STREAM, 0);
+    handle client = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in local;
+    memset(&local, 0, sizeof local);
+    local.sin_family = AF_INET;
+    unsigned char *ip = (unsigned char *)&local.sin_addr;
+    ip[0] = 127;
+    ip[3] = 1;
+    size_type len = sizeof local;
+    if (bind(listener, (struct sockaddr *)&local, len) || listen(listener, 1) ||
+        getsockname(listener, (struct sockaddr *)&local, &len) ||
+        connect(client, (struct sockaddr *)&local, len)) fail("accept loopback");
+    ctx[1] = (uint64_t)listener;
+    if (libp2p_shell_accept_one_probe(ctx+1, peer+1, length+1) ||
+        (int64_t)ctx[1] < 0 || ctx[1] == (uint64_t)listener ||
+        length[1] != sizeof local || ((struct sockaddr_in *)(peer+1))->sin_family != AF_INET)
+        fail("accepted peer");
+#ifndef _WIN32
+    int fl = fcntl((int)ctx[1], F_GETFL), flags = fcntl((int)ctx[1], F_GETFD);
+    if (fl < 0 || flags < 0 || !(fl & O_NONBLOCK) || !(flags & FD_CLOEXEC)) fail("accepted flags");
+#endif
+    if (release_socket((handle)ctx[1]) || release_socket(client) || release_socket(listener))
+        fail("accept close");
+#endif
+    ctx[1] = UINT64_MAX;
+    length[1] = 128;
+    if (libp2p_shell_accept_one_probe(ctx+1, peer+1, length+1) || (int64_t)ctx[1] >= 0)
+        fail("invalid listener");
+    if (ctx[0] != 11 || ctx[2] != 4 || ctx[3] != 4 || ctx[4] != 2 || ctx[5] != 1 || ctx[7] != 13 ||
+        peer[0] != 17 || peer[17] != 19 || length[0] != 23 || length[2] != 29) fail("accept frame");
+#ifdef _WIN32
+    if (WSACleanup()) fail("accept WSACleanup");
+#endif
+#undef release_socket
+}
+
 static void check_socket_ctor(int udp) {
 #ifdef _WIN32
     WSADATA data;
@@ -991,6 +1043,18 @@ static void check_socket_ctor(int udp) {
 
 int main(int argc, char **argv) {
 #if defined(__APPLE__) || defined(_WIN32)
+    if (argc == 2 && strcmp(argv[1], "--accept-one-only") == 0) {
+        check_accept_one();
+#ifdef _WIN32
+        echo_out = malloc(ECHO_LEN);
+        echo_in = malloc(ECHO_LEN);
+        if (!echo_out || !echo_in) fail("memory");
+        round_(1, 1, LIBP2P_KEY_ED25519, LIBP2P_KEY_SECP256K1, 0);
+        free(echo_in);
+        free(echo_out);
+#endif
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--socket-only") == 0) {
         check_socket_ctor(0);
         return 0;

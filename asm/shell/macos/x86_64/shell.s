@@ -411,32 +411,55 @@ LtcpCtorClose:
     .set _libp2p_shell_socket_probe, libp2p_shell_socket
 .endif
 
-/* libp2p_shell_accept_one(listener, sockaddr, length) -> a prepared new socket, or minus errno. rbx socket, rbp error. */
+/* libp2p_shell_accept_one(context, address, length) -> status.
+ * Accept at most one connection. The original listener stays open.
+ * The peer address is consumable only after successful setup. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  FRAME_BIG
-    CALL_GLOBAL accept
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     %rax, %rbx
-    mov     %rax, L_SA(%rsp)
-    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
-    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
-    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
-    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
-    lea     L_SA(%rsp), %rdi
-    lea     (L_SA + 40)(%rsp), %rsi
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     (%rdi), %rdi
+    call    LacceptCtorOpen
+    movslq  %eax, %rax
+    mov     (%rsp), %rdi
+    mov     %rax, (%rdi)
+    cmp     $-1, %rax
+    je      8f
+    lea     40(%rdi), %rsi
     call    libp2p_shell_prepare
-    mov     (L_SA + 40)(%rsp), %rax
-    OS_RET_INT
-    IF_ERROR_NEG 8f
-    mov     %rbx, %rax
-    jmp     9f
-8:  mov     %rax, %rbp
-    mov     %rbx, %rdi
-    CALL_GLOBAL close
-    mov     %rbp, %rax
-9:  SLEAVE  FRAME_BIG
+    mov     (%rsp), %rdi
+    mov     40(%rdi), %rax
+    test    %rax, %rax
+    jz      9f
+8:  call    LacceptCtorError
+    mov     (%rax), %eax
+    neg     %rax
+    mov     (%rsp), %rdx
+    mov     (%rdx), %rdi
+    mov     %rax, (%rdx)
+    cmp     $-1, %rdi
+    je      9f
+    call    LacceptCtorClose
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_accept_one
+LacceptCtorOpen:
+    jmp       _accept
+LacceptCtorError:
+    jmp       ___error
+LacceptCtorClose:
+    jmp       _close
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_accept_one_probe
+    .set _libp2p_shell_accept_one_probe, libp2p_shell_accept_one
+.endif
+/* Keep adjacent verified entries at their registered displacements. */
+.space 80
 
 /* libp2p_shell_udp_socket(context) -> status.
  * Replace the public family word with the owned socket or the negative
@@ -1589,10 +1612,16 @@ LOCAL_FUNCTION libp2p_shell_accept
     cmp     $LIBP2P_EV_ACCEPTED_SIZE, %rax
     jb      9f
     movq    $128, L_SALEN(%rsp)
-    mov     %r12, %rdi
+    mov     %r12, L_ERRLEN(%rsp)
+    movq    $OS_F_SETFL, L_ERRVAL(%rsp)
+    movq    $OS_O_NONBLOCK, L_ONE(%rsp)
+    movq    $OS_F_SETFD, L_S0(%rsp)
+    movq    $OS_FD_CLOEXEC, L_S1(%rsp)
+    lea     L_ERRLEN(%rsp), %rdi
     lea     L_SA(%rsp), %rsi
     lea     L_SALEN(%rsp), %rdx
     OS_ACCEPT
+    mov     L_ERRLEN(%rsp), %rax
     IF_ERROR_NEG 9f
     mov     %rax, (%r13,%r14,8)
     mov     %rax, %r15

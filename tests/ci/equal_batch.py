@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLES = runpy.run_path(str(ROOT / "tests/runner/tick_tables.py"))
 TARGETS = sorted(f"{system}-{isa}" for system, isa in TABLES["SUPPORTED"])
 BATCHES = 6
-CONSTRUCTORS = ("shell-socket", "shell-udp-socket")
+CONSTRUCTORS = ("shell-socket", "shell-udp-socket", "shell-accept-one")
 MACOS_NATIVE = {"shell-fcntl": "fcntl", "shell-prepare": "fcntl+setsockopt"}
 WINDOWS_WINSOCK = {"shell-wsa-start": "WSAStartup", "shell-wsa-end": "WSACleanup",
                    "shell-nonblock": "ioctlsocket", "shell-no-connreset": "WSAIoctl",
@@ -195,6 +195,8 @@ def receipt(item, target, folder, commit, revision, image):
             profile = "/WS2_32!socket+ioctlsocket+WSAGetLastError+closesocket"
             if item.name == "shell-udp-socket":
                 profile += "+WSAIoctl"
+        if item.name == "shell-accept-one":
+            profile = profile.replace("!socket+", "!accept+")
     elif item.name in WINDOWS_WINSOCK:
         profile = "/WS2_32!" + WINDOWS_WINSOCK[item.name]
     elif item.name in MACOS_NATIVE:

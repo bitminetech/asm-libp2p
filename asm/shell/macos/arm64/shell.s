@@ -409,34 +409,57 @@ LtcpCtorClose:
     .set _libp2p_shell_socket_probe, libp2p_shell_socket
 .endif
 
-/* libp2p_shell_accept_one(listener, sockaddr, length) -> a prepared new socket, or minus errno. */
+/* libp2p_shell_accept_one(context, address, length) -> status.
+ * Accept at most one connection. The original listener stays open.
+ * The peer address is consumable only after successful setup. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  48
-    CALL_GLOBAL accept
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     x19, x0
-    str     x0, [sp, #96]
-    mov     x9, #OS_F_SETFL
-    mov     x10, #OS_O_NONBLOCK
-    stp     x9, x10, [sp, #104]
-    mov     x9, #OS_F_SETFD
-    mov     x10, #OS_FD_CLOEXEC
-    stp     x9, x10, [sp, #120]
-    add     x0, sp, #96
-    add     x1, sp, #136
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x0, [x0]
+    bl      LacceptCtorOpen
+    sxtw    x0, w0
+    ldr     x9, [sp, #16]
+    str     x0, [x9]
+    add     x10, x0, #1
+    cbz     x10, 8f
+    mov     x0, x9
+    add     x1, x9, #40
     bl      libp2p_shell_prepare
-    ldr     x0, [sp, #136]
-    OS_RET_INT
-    IF_ERROR_NEG 8f
-    mov     x0, x19
-    b       9f
-8:  mov     x20, x0
-    mov     x0, x19
-    CALL_GLOBAL close
-    mov     x0, x20
-9:  SLEAVE  48
+    ldr     x9, [sp, #16]
+    ldr     x10, [x9, #40]
+    cbz     x10, 9f
+8:  bl      LacceptCtorError
+    ldr     w10, [x0]
+    ldr     x9, [sp, #16]
+    ldr     x0, [x9]
+    neg     x10, x10
+    str     x10, [x9]
+    add     x10, x0, #1
+    cbz     x10, 9f
+    bl      LacceptCtorClose
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_accept_one
+LacceptCtorOpen:
+    b       _accept
+LacceptCtorError:
+    b       ___error
+LacceptCtorClose:
+    b       _close
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_accept_one_probe
+    .set _libp2p_shell_accept_one_probe, libp2p_shell_accept_one
+.endif
+/* Keep adjacent verified entries at their registered displacements. */
+.space 64
 
 /* libp2p_shell_udp_socket(context) -> status.
  * Replace the public family word with the owned socket or the negative
@@ -1576,7 +1599,7 @@ END_FUNCTION libp2p_shell_wait
  * Without a free place or event room, the socket waits in the backlog.
  */
 LOCAL_FUNCTION libp2p_shell_accept
-    SENTER  160
+    SENTER  192
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -1597,10 +1620,18 @@ LOCAL_FUNCTION libp2p_shell_accept
     b.lo    9f
     mov     x9, #128
     str     x9, [sp, #224]
-    mov     x0, x21
+    str     x21, [sp, #232]
+    mov     x9, #OS_F_SETFL
+    mov     x10, #OS_O_NONBLOCK
+    stp     x9, x10, [sp, #240]
+    mov     x9, #OS_F_SETFD
+    mov     x10, #OS_FD_CLOEXEC
+    stp     x9, x10, [sp, #256]
+    add     x0, sp, #232
     add     x1, sp, #96
     add     x2, sp, #224
     OS_ACCEPT
+    ldr     x0, [sp, #232]
     IF_ERROR_NEG 9f
     str     x0, [x22, x23, lsl #3]
     mov     x24, x0
@@ -1624,7 +1655,7 @@ LOCAL_FUNCTION libp2p_shell_accept
     mov     x2, x1
     add     x1, sp, #224
     bl      libp2p_shell_address
-9:  SLEAVE  160
+9:  SLEAVE  192
 END_FUNCTION libp2p_shell_accept
 
 /* libp2p_shell_close(context) -> status: closes every socket. */

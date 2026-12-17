@@ -1326,37 +1326,44 @@ libp2p_shell_socket(context) -> status
 
 ## Function `libp2p_shell_accept_one`
 
-Accepts one socket and makes it non-blocking.
+Accepts one connection and prepares its socket for non-blocking I/O.
 
 ### Signature
 
 ```
-libp2p_shell_accept_one(listener, sockaddr, length) -> socket
+libp2p_shell_accept_one(context, address, length) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `listener` | input | u64 |
-| `sockaddr` | output | 128 bytes |
-| `length` | state | u64: bytes of `sockaddr` |
+| `context` | exclusive resource context | one native listener word on Windows or six words on macOS |
+| `address` | native address storage | 128 writable bytes |
+| `length` | state | u64 initially 128, with a native four-byte length in the low half |
 
 ### Function does
 
-- Accepts, then prepares the socket as `libp2p_shell_socket` does.
+- Reserve a free accepting slot and event space in the caller before invoking this operation. The original listener stays open and remains owned by the caller.
+- Pass the listener and exact address and length pointers to accept. On macOS the caller supplies 4, 4, 2, 1 in context words one through four and a temporary word at index five for `libp2p_shell_prepare`. On Windows the caller provides an active Winsock session and the accepted socket goes through `libp2p_shell_nonblock`.
+- If accept fails, read the thread error without touching another socket. If preparation fails, capture the error before closing the newly accepted socket exactly once.
+
+### Outputs
+
+- Return status zero after processing the native outcome. Replace context word zero with the prepared handle or the negative of the zero-extended native error. A prepared handle transfers to the caller together with the peer address and length. On failure the peer storage is scratch and must be ignored.
 
 ### Limits
 
-- Stack of its own: 304 bytes on macOS x86-64, 144 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Supply three disjoint eight-byte aligned buffers and serialize access to the listener, thread error and accepting context. All other context words except the macOS temporary retain their input values.
+- The wrapper allocates 32 bytes on ARM64, 8 on Darwin x86-64 and 40 on Windows x86-64. Including nested library frames reserve 96 bytes on Darwin ARM64, 64 on Windows ARM64, 64 on Darwin x86-64 and 96 on Windows x86-64 below the entry stack pointer. Account separately for the x86-64 return slot and native stack.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_accept_one`, local to its object.
 - OS: macOS, Windows.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention. It returns the socket, or minus the error number, not a status.
-- Argument order: `listener`, `sockaddr`, `length`.
+- Convention: the core ABI for each ISA and the platform convention for named OS APIs.
+- Argument order: `context`, `address`, `length`.
 
 ## Function `libp2p_shell_wsa_start`
 

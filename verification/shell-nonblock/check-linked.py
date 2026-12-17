@@ -94,15 +94,13 @@ def check(target, runner, objdump, nm, readobj, model, *, nested=False):
     if thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("native thunk does not resolve to the checked import")
 
-    for name, a, x in (("accept_one", 72, 65), ("socket", 48, 42), ("udp_socket", 48, 42)):
+    for name, a, x in (("accept_one", 40, 37), ("socket", 48, 42), ("udp_socket", 48, 42)):
         caller = symbol(names, "libp2p_shell_" + name) + (a if arm else x)
-        if name == "accept_one":
-            setup = ["f90033f3", "910183e0"] if arm else ["4889442430", "488d7c2430"]
-        elif arm:
+        if arm:
             setup = ["f9400be9", "f9000120", "9100040a",
-                     "b400008a" if name == "socket" else "b40000ea", "aa0903e0"]
+                     "b400008a" if name != "udp_socket" else "b40000ea", "aa0903e0"]
         else:
-            setup = ["488b7c2420", "488907", "4883f8ff", "740a" if name == "socket" else "7416"]
+            setup = ["488b7c2420", "488907", "4883f8ff", "740a" if name != "udp_socket" else "7416"]
         expected = b"".join(shared["instruction_bytes"](isa, op) for op in setup)
         site = code(caller - len(expected), [len(op) // 2 for op in setup] + [size])
         if site[:-size] != expected or call_target(isa, caller, site[-size:]) != start:
