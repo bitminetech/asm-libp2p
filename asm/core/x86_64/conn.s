@@ -573,46 +573,82 @@ END_FUNCTION libp2p_conn_send_close
 
 /* ---------------------------------------------------------------- Shell events */
 
-/* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
+/* libp2p_on_accepted(state, event, actions, clock) -> status.
+ * ConnNew sets DIALING in the high word. Advance it to SECURITY, preserving
+ * the low generation word. Publish each fixed record only once complete.
+ * Release an allocated connection if its ADOPT record does not fit. */
 .macro EMIT_ON_ACCEPTED
 LOCAL_FUNCTION libp2p_on_accepted
-    ENTER   160
-    mov     %rdi, %rbx
-    xor     %edi, %edi
-    CONN_NEW
-    test    %rax, %rax
-    jnz     1f
-    mov     $LIBP2P_ACTION_REFUSE, %edi
-    mov     $LIBP2P_ACT_REFUSE_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     LIBP2P_EV_TOKEN(%rbx), %rcx
-    mov     %rcx, LIBP2P_ACT_TOKEN(%rax)
-    jmp     9f
-1:  mov     %rax, %rbp
-    lea     C_ADDR(%rbp), %rdi
-    lea     LIBP2P_EV_ACCEPTED_ADDR(%rbx), %rsi
-    mov     $LIBP2P_ADDR_SIZE, %edx
-    COPY_DIRECT 40, %rbp, %rbx, C_SIZE, LIBP2P_EV_ACCEPTED_SIZE
-    movl    $PH_SECURITY, C_PHASE(%rbp)
-    mov     $LIBP2P_ACTION_ADOPT, %edi
-    mov     $LIBP2P_ACT_ADOPT_SIZE, %esi
-    APPEND_ACTION 32
-    mov     %rax, %r12
-    test    %r12, %r12
-    jz      8f
-    mov     LIBP2P_EV_TOKEN(%rbx), %rcx
-    mov     %rcx, LIBP2P_ACT_TOKEN(%r12)
-    CONN_HANDLE %rbp, %r12, LIBP2P_ACT_ADOPT_CONN, 40
-    jmp     9f
-8:  mov     %rbp, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
-    mov     %r15, %rdi
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     (%rcx), %rax
+    movq    $(0), 32(%rsp)
+    mov     %rax, 40(%rsp)
     lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_conn_new
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     48(%rsp), %rcx
+    mov     LIBP2P_BL_COUNT(%rdx), %r8
+    lea     LIBP2P_BL_FIXED(%r8), %r9
+    mov     LIBP2P_BL_SIZE(%rdx), %r10
+    sub     %r9, %r10
+    add     %rdx, %r9
+    mov     LIBP2P_EV_TOKEN(%rsi), %r11
+    test    %rcx, %rcx
+    jnz     1f
+    cmp     $LIBP2P_ACT_REFUSE_SIZE, %r10
+    jb      9f
+    movq    $LIBP2P_ACT_REFUSE_SIZE, (%r9)
+    movq    $LIBP2P_ACTION_REFUSE, 8(%r9)
+    mov     %r11, LIBP2P_ACT_TOKEN(%r9)
+    add     $LIBP2P_ACT_REFUSE_SIZE, %r8
+    mov     %r8, LIBP2P_BL_COUNT(%rdx)
+    jmp     9f
+1:  add     %rdi, %rcx
+    mov     LIBP2P_EV_ACCEPTED_ADDR(%rsi), %rax
+    mov     %rax, C_ADDR(%rcx)
+    mov     (LIBP2P_EV_ACCEPTED_ADDR + 8)(%rsi), %rax
+    mov     %rax, (C_ADDR + 8)(%rcx)
+    mov     (LIBP2P_EV_ACCEPTED_ADDR + 16)(%rsi), %rax
+    mov     %rax, (C_ADDR + 16)(%rcx)
+    mov     (LIBP2P_EV_ACCEPTED_ADDR + 24)(%rsi), %rax
+    mov     %rax, (C_ADDR + 24)(%rcx)
+    mov     (%rcx), %rsi
+    movabs  $(0x200000000), %rax
+    add     %rsi, %rax
+    mov     %rax, (%rcx)
+    cmp     $LIBP2P_ACT_ADOPT_SIZE, %r10
+    jb      8f
+    mov     48(%rsp), %rcx
+    sub     ST_CONN_OFF(%rdi), %rcx
+    movabs  $HANDLE_CONN_SCALE, %rax
+    imul    %rax, %rcx
+    shl     $(27), %rcx
+    shr     $(32), %rcx
+    shl     $(32), %rsi
+    or      %rsi, %rcx
+    movq    $LIBP2P_ACT_ADOPT_SIZE, (%r9)
+    movq    $LIBP2P_ACTION_ADOPT, 8(%r9)
+    mov     %r11, LIBP2P_ACT_TOKEN(%r9)
+    mov     %rcx, LIBP2P_ACT_ADOPT_CONN(%r9)
+    add     $LIBP2P_ACT_ADOPT_SIZE, %r8
+    mov     %r8, LIBP2P_BL_COUNT(%rdx)
+    jmp     9f
+8:  lea     48(%rsp), %rsi
     call    libp2p_conn_free
-9:  LEAVE   160
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4

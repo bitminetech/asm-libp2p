@@ -857,6 +857,10 @@ LOCAL_FUNCTION libp2p_event
     ld      a1, LIBP2P_EV_KIND(a0)
     li      t1, 1
     bne     a1, t1, 1f
+    mv      a1, a0
+    mv      a0, s9
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_on_accepted
     j       99f
 1:  li      t1, 2

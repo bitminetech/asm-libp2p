@@ -571,43 +571,77 @@ END_FUNCTION libp2p_conn_send_close
 
 /* ---------------------------------------------------------------- Shell events */
 
-/* libp2p_on_accepted(event): a new inbound connection: ADOPT it, or REFUSE it when no slot is free. */
+/* libp2p_on_accepted(state, event, actions, clock) -> status.
+ * ConnNew sets DIALING in the high word. Advance it to SECURITY, preserving
+ * the low generation word. Publish each fixed record only once complete.
+ * Release an allocated connection if its ADOPT record does not fit. */
 .macro EMIT_ON_ACCEPTED
 LOCAL_FUNCTION libp2p_on_accepted
-    ENTER   160
-    mov     x19, x0
-    mov     x0, #0
-    CONN_NEW
-    cbnz    x0, 1f
-    mov     x0, #LIBP2P_ACTION_REFUSE
-    mov     x1, #LIBP2P_ACT_REFUSE_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 9f
-    ldr     x9, [x19, #LIBP2P_EV_TOKEN]
-    str     x9, [x0, #LIBP2P_ACT_TOKEN]
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    ldr     x4, [x3]
+    stp     xzr, x4, [sp, #40]
+    add     x1, sp, #40
+    add     x2, sp, #56
+    bl      libp2p_conn_new
+    ldp     x0, x1, [sp, #16]
+    ldr     x2, [sp, #32]
+    ldr     x3, [sp, #56]
+    ldr     x4, [x2, #LIBP2P_BL_COUNT]
+    add     x5, x4, #LIBP2P_BL_FIXED
+    ldr     x6, [x2, #LIBP2P_BL_SIZE]
+    sub     x6, x6, x5
+    add     x5, x2, x5
+    ldr     x7, [x1, #LIBP2P_EV_TOKEN]
+    cbnz    x3, 1f
+    cmp     x6, #LIBP2P_ACT_REFUSE_SIZE
+    b.lo    9f
+    mov     x8, #LIBP2P_ACT_REFUSE_SIZE
+    mov     x9, #LIBP2P_ACTION_REFUSE
+    stp     x8, x9, [x5]
+    str     x7, [x5, #LIBP2P_ACT_TOKEN]
+    add     x4, x4, #LIBP2P_ACT_REFUSE_SIZE
+    str     x4, [x2, #LIBP2P_BL_COUNT]
     b       9f
-1:  mov     x20, x0
-    add     x0, x20, #C_ADDR
-    add     x1, x19, #LIBP2P_EV_ACCEPTED_ADDR
-    mov     x2, #LIBP2P_ADDR_SIZE
-    COPY_DIRECT 96, x20, x19, C_SIZE, LIBP2P_EV_ACCEPTED_SIZE
-    mov     w9, #PH_SECURITY
-    str     w9, [x20, #C_PHASE]
-    mov     x0, #LIBP2P_ACTION_ADOPT
-    mov     x1, #LIBP2P_ACT_ADOPT_SIZE
-    APPEND_ACTION 96
-    mov     x21, x0
-    cbz     x21, 8f
-    ldr     x9, [x19, #LIBP2P_EV_TOKEN]
-    str     x9, [x21, #LIBP2P_ACT_TOKEN]
-    CONN_HANDLE x20, x21, LIBP2P_ACT_ADOPT_CONN, 96
+1:  add     x8, x0, x3
+    ldp     x9, x10, [x1, #LIBP2P_EV_ACCEPTED_ADDR]
+    stp     x9, x10, [x8, #C_ADDR]
+    ldp     x9, x10, [x1, #(LIBP2P_EV_ACCEPTED_ADDR + 16)]
+    stp     x9, x10, [x8, #(C_ADDR + 16)]
+    ldr     x9, [x8]
+    mov     x10, #2
+    add     x10, x9, x10, lsl #32
+    str     x10, [x8]
+    cmp     x6, #LIBP2P_ACT_ADOPT_SIZE
+    b.lo    8f
+    ldr     x10, [x0, #ST_CONN_OFF]
+    sub     x3, x3, x10
+    movz    x10, #(HANDLE_CONN_SCALE & 0xffff)
+    movk    x10, #((HANDLE_CONN_SCALE >> 16) & 0xffff), lsl #16
+    movk    x10, #(HANDLE_CONN_SCALE >> 32), lsl #32
+    mul     x3, x3, x10
+    ubfx    x3, x3, #5, #32
+    orr     x3, x3, x9, lsl #32
+    mov     x8, #LIBP2P_ACT_ADOPT_SIZE
+    mov     x9, #LIBP2P_ACTION_ADOPT
+    stp     x8, x9, [x5]
+    stp     x7, x3, [x5, #LIBP2P_ACT_TOKEN]
+    add     x4, x4, #LIBP2P_ACT_ADOPT_SIZE
+    str     x4, [x2, #LIBP2P_BL_COUNT]
     b       9f
-8:  sub     x10, x20, x27
-    str     x10, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+8:  add     x1, sp, #56
     bl      libp2p_conn_free
-9:  LEAVE   160
+9:  mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_accepted
 .endm
 .p2align 4
