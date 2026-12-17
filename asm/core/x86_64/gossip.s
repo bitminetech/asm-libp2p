@@ -1157,48 +1157,53 @@ LOCAL_FUNCTION libp2p_promise_add
 END_FUNCTION libp2p_promise_add
 
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
+.macro EMIT_RPC_CONTROL
 LOCAL_FUNCTION libp2p_rpc_control
-    ENTER   0
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
 1:  mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    libp2p_pb_next
-    cmp     $1, %rax
+    PB_NEXT 32, %rbp
+    cmp     $(1), %rax
     jne     9f
     mov     %r8, %rbp
-    cmp     $2, %rcx
+    cmp     $(2), %rcx
     jne     1b
     mov     %rdx, %r9
     mov     %rdi, %rdx
     mov     %rbx, %rdi
-    cmp     $1, %r9
+    cmp     $(1), %r9
     jne     2f
     call    libp2p_ctl_ihave
     jmp     1b
-2:  cmp     $2, %r9
+2:  cmp     $(2), %r9
     jne     3f
     call    libp2p_ctl_iwant
     jmp     1b
-3:  cmp     $3, %r9
+3:  cmp     $(3), %r9
     jne     4f
     call    libp2p_ctl_graft
     jmp     1b
-4:  cmp     $4, %r9
+4:  cmp     $(4), %r9
     jne     5f
     call    libp2p_ctl_prune
     jmp     1b
-5:  cmp     $5, %r9
+5:  cmp     $(5), %r9
     jne     6f
     call    libp2p_ctl_idontwant
     jmp     1b
-6:  cmp     $6, %r9
+6:  cmp     $(6), %r9
     jne     1b
     call    libp2p_ctl_extensions
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_rpc_control
+.endm
+
+.p2align 4
+.space 160
 
 /* Keep the reviewed GossipInReady call displacements. */
 .p2align 4
@@ -2205,5 +2210,4 @@ END_FUNCTION libp2p_gs_idontwant
 
 .include "gossip_in.s"
 .include "heartbeat.s"
-.purgem SEND_IDS
 .include "score.s"

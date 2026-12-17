@@ -804,8 +804,8 @@ EMIT_ON_PARTIAL_SCORE
 .space 48
 
 /* Preserve the direct call encodings in the verified cache and scoring helpers. */
-EMIT_CTL_IWANT
-.purgem EMIT_CTL_IWANT
+.p2align 4
+.space 480
 EMIT_ON_MESSAGE_ID
 .purgem EMIT_ON_MESSAGE_ID
 
@@ -821,9 +821,8 @@ EMIT_SCORE_INVALID
 .purgem EMIT_SCORE_INVALID
 .purgem ADD_TO_COUNTER
 
-EMIT_RPC_SUB
-.purgem EMIT_RPC_SUB
-.purgem NOTIFY_PEER_TOPIC
+.p2align 4
+.space 928
 EMIT_ON_UNSUBSCRIBE
 .purgem EMIT_ON_UNSUBSCRIBE
 .p2align 4
@@ -879,13 +878,10 @@ EMIT_ON_OPEN_STREAM
 .space 48
 EMIT_GOSSIP_RX
 .purgem EMIT_GOSSIP_RX
-EMIT_RPC_MSG
-.purgem EMIT_RPC_MSG
+.p2align 4
+.space 1328
 EMIT_ON_PUBLISH
 .purgem EMIT_ON_PUBLISH
-.purgem GET_TOPIC
-.purgem COUNT_INVALID
-.purgem HEAP_ALLOC
 
 EMIT_GS_ALLOC
 .purgem EMIT_GS_ALLOC
@@ -928,3 +924,35 @@ EMIT_QUIC_ACTION
 
 EMIT_MS_TAKE
 .purgem EMIT_MS_TAKE
+
+/* Keep the checked call displacements outside the expanded reader frames. */
+EMIT_NOISE_PAYLOAD
+.purgem EMIT_NOISE_PAYLOAD
+EMIT_RPC_CONTROL
+.purgem EMIT_RPC_CONTROL
+EMIT_RPC_HANDLE
+.purgem EMIT_RPC_HANDLE
+EMIT_FIELD_BYTES
+.purgem EMIT_FIELD_BYTES
+EMIT_RPC_SUB
+.purgem EMIT_RPC_SUB
+EMIT_RPC_MSG
+.purgem EMIT_RPC_MSG
+EMIT_CTL_EXTENSIONS
+.purgem EMIT_CTL_EXTENSIONS
+EMIT_RPC_PARTIAL
+.purgem EMIT_RPC_PARTIAL
+EMIT_CTL_PRUNE
+.purgem EMIT_CTL_PRUNE
+EMIT_CTL_IHAVE
+.purgem EMIT_CTL_IHAVE
+EMIT_CTL_IWANT
+.purgem EMIT_CTL_IWANT
+EMIT_CTL_IDONTWANT
+.purgem EMIT_CTL_IDONTWANT
+.purgem NOTIFY_PEER_TOPIC
+.purgem GET_TOPIC
+.purgem HEAP_ALLOC
+.purgem COUNT_INVALID
+.purgem SEND_IDS
+.purgem PB_NEXT

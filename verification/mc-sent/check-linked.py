@@ -25,17 +25,17 @@ LENGTHS = {"arm64": 23, "x86_64": 25, "riscv64": 25}
 # and the branch that consumes the result word.
 CALLS = {
     "arm64": (
-        ("libp2p_ctl_iwant", 192, 96, 352, "a9b47bfd",
-         "f941c369 a90627f3 aa1703e0 910183e1 9101c3e2", "f9403be9 b4fff7e9"),
+        ("libp2p_ctl_iwant", 240, 96, 408, "a9b17bfd",
+         "f941c369 a90627f3 aa1703e0 910183e1 9101c3e2", "f9403be9 b4fff629"),
     ),
     "x86_64": (
-        ("libp2p_ctl_iwant", 136, 32, 383, "4881ec88000000",
+        ("libp2p_ctl_iwant", 184, 32, 498, "4881ecb8000000",
          "498b8780030000 48895c2420 4889442428 488b3c24 488d742420 488d542430",
-         "48837c243000 0f84e1feffff"),
+         "48837c243000 0f846efeffff"),
     ),
     "riscv64": (
-        ("libp2p_ctl_iwant", 208, 112, 242, "7155",
-         "380cb283 f8a6 fc96 8556 188c 0110", "628a f4028ae3"),
+        ("libp2p_ctl_iwant", 256, 112, 288, "7111",
+         "380cb283 f8a6 fc96 8556 188c 0110", "628a f20283e3"),
     ),
 }
 
