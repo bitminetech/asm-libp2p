@@ -900,6 +900,10 @@ LOCAL_FUNCTION libp2p_event
 6:
     cmp     x9, #7
     b.ne    7f
+    mov     x1, x0
+    mov     x0, x27
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_on_dial
     b       99f
 7:

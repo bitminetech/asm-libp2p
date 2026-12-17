@@ -175,3 +175,4 @@ yamux-stream YamuxStream verification/yamux-stream/check-linked.py vectors-runne
 on-partial-score OnPartialScore verification/on-partial-score/check-linked.py vectors-runner verification/on-partial-score/vectors.sh verification/on-partial-score/vectors.c
 score-duplicate ScoreDuplicate verification/score-duplicate/check-linked.py vectors-runner verification/score-duplicate/vectors.sh verification/score-duplicate/vectors.c
 on-accepted OnAccepted verification/on-accepted/check-linked.py vectors-runner verification/on-accepted/vectors.sh verification/on-accepted/vectors.c
+on-dial OnDial verification/on-dial/check-linked.py vectors-runner verification/on-dial/vectors.sh verification/on-dial/vectors.c
