@@ -1148,6 +1148,12 @@ REGISTRATIONS = (
          "verification/ctl-extensions/vectors.sh", "verification/ctl-extensions/vectors.c"), (),
     ),
     (
+        "MuxEndFrame", "2d73c6784fd70bbb061a7ff43db80990c314e7e1", "03afb7219a8248a76417e65df925aab47c5be443", None,
+        ("verification/mux-end-frame/ExportImage.lean", "verification/mux-end-frame/ReferenceVectors.lean",
+         "verification/mux-end-frame/check.py", "verification/mux-end-frame/check-linked.py",
+         "verification/mux-end-frame/vectors.sh", "verification/mux-end-frame/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2015,6 +2021,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_mux_end_frame = (repo / "lean/Reference/MuxEndFrame.lean").is_file()
+    mux_end_frame_tools = "03afb7219a8248a76417e65df925aab47c5be443"
+    mux_end_frame_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamAt": "tests/verify/stream_at_linked_image.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamKill": "verification/stream-kill/check-linked.py",
+        "StreamRemoteFin": "verification/stream-remote-fin/check-linked.py",
+        "StreamNew": "verification/stream-new/check-linked.py",
+        "MuxRst": "verification/mux-rst/check-linked.py",
+        "MuxFind": "verification/mux-find/check-linked.py",
+        "YamuxStream": "verification/yamux-stream/check-linked.py",
+    }
     has_ctl_extensions = (repo / "lean/Reference/CtlExtensions.lean").is_file()
     ctl_extensions_tools = "c3c9fc698533084cd0a11e5afc00a6fab3128679"
     ctl_extensions_changes = {
@@ -2503,7 +2524,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ctl_extensions and leaf in ctl_extensions_changes:
+        if has_mux_end_frame and leaf in mux_end_frame_changes:
+            relocated = mux_end_frame_changes[leaf]
+            unchanged(repo, mux_end_frame_tools, revision, [relocated])
+        elif has_ctl_extensions and leaf in ctl_extensions_changes:
             relocated = ctl_extensions_changes[leaf]
             unchanged(repo, ctl_extensions_tools, revision, [relocated])
         elif has_field_bytes and leaf in field_bytes_changes:
@@ -3587,7 +3611,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ctl_extensions:
+            if has_mux_end_frame:
+                guard_pin = mux_end_frame_tools
+            elif has_ctl_extensions:
                 guard_pin = ctl_extensions_tools
             elif has_field_bytes:
                 guard_pin = field_bytes_tools
