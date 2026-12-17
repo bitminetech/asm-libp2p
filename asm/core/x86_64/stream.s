@@ -238,7 +238,7 @@ END_FUNCTION libp2p_stream_new
 
 /* Supply state-relative links and snapshots before freeing owned blocks.
  * A zero successor link or peer row suppresses that update. */
-.macro RELEASE_STREAM off
+.macro PACK_STREAM off
     lea     \off(%rsp), %rsi
     mov     %rdi, %rax
     sub     %r15, %rax
@@ -305,7 +305,22 @@ END_FUNCTION libp2p_stream_new
     mov     P_FLAGS(%r15,%rax), %rcx
     mov     %rcx, 152(%rsi)
 84: mov     %r15, %rdi
+.endm
+
+.macro RELEASE_STREAM off
+    PACK_STREAM \off
     call    libp2p_stream_free
+.endm
+
+.macro KILL_STREAM
+    PACK_STREAM 32
+    mov     88(%rsi), %rax
+    shl     $(32), %rax
+    or      24(%rsi), %rax
+    mov     %rax, 160(%rsi)
+    movq    $LIBP2P_REASON_CLOSED, 168(%rsi)
+    mov     SC_ACTIONS(%r14), %rdx
+    call    libp2p_stream_kill
 .endm
 
 /* libp2p_stream_free(state, request) -> status. Release the queue and the
@@ -389,51 +404,62 @@ LOCAL_FUNCTION libp2p_stream_free
 END_FUNCTION libp2p_stream_free
 .endm
 
-/*
- * libp2p_stream_kill(stream, reason): the stream ends at once: an application
- * stream gives STREAM_RESET (not when it was closed both ways, as nothing
- * was lost), an application stream still negotiating gives STREAM_FAILED;
- * then the slot is free.
- */
+/* libp2p_stream_kill(state, request, actions) -> status.
+ * Append a reset unless both directions finished, or a failed open for
+ * a local application negotiation. Release the stream on every path. */
 .macro EMIT_STREAM_KILL
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     S_FLAGS(%rbx), %rax
-    mov     S_KIND(%rbx), %rcx
-    cmp     $SK_APP, %rcx
+    sub     $(8), %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     S_FLAGS(%rcx), %rax
+    mov     S_KIND(%rcx), %r11
+    mov     LIBP2P_BL_SIZE(%rdx), %r8
+    mov     LIBP2P_BL_OFFSET(%rdx), %r9
+    mov     LIBP2P_BL_COUNT(%rdx), %r10
+    add     %r10, %r9
+    sub     %r9, %r8
+    add     %rdx, %r9
+    cmp     $SK_APP, %r11
     jne     1f
     test    $SF_REPORTED, %rax
-    jz      8f
-    mov     %rax, %rdx
-    not     %rdx
-    test    $(SF_FIN_SENT | SF_REMOTE_FIN), %rdx    /* closed both ways: nothing was lost */
-    jz      8f
-    mov     $LIBP2P_ACTION_STREAM_RESET, %edi
-    mov     $LIBP2P_ACT_STREAM_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, %r12
-    STREAM_HANDLE %rbx, %r12, LIBP2P_ACT_STREAM, 40
-    jmp     8f
-1:  cmp     $SK_NEGOTIATING, %rcx
-    jne     8f
-    cmpq    $SK_APP, S_TARGET(%rbx)
-    jne     8f
+    jz      9f
+    and     $(SF_FIN_SENT | SF_REMOTE_FIN), %rax
+    cmp     $(SF_FIN_SENT | SF_REMOTE_FIN), %rax
+    je      9f
+    cmp     $LIBP2P_ACT_STREAM_SIZE, %r8
+    jb      9f
+    mov     160(%rsi), %rcx
+    mov     $LIBP2P_ACT_STREAM_SIZE, %eax
+    mov     $LIBP2P_ACTION_STREAM_RESET, %r11d
+    jmp     2f
+1:  test    %r11, %r11
+    jnz     9f
     test    $SF_LOCAL, %rax
-    jz      8f
-    movq    $LIBP2P_ACTION_STREAM_FAILED, 32(%rsp)
-    mov     S_TAG(%rbx), %rax
-    mov     %rax, 40(%rsp)
-    mov     %rbp, 48(%rsp)
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_stream_failed
-8:  mov     %rbx, %rdi
-    RELEASE_STREAM 32
-    LEAVE   160
+    jz      9f
+    mov     S_TARGET(%rcx), %r11
+    cmp     $SK_APP, %r11
+    jne     9f
+    cmp     $LIBP2P_ACT_FAILED_SIZE, %r8
+    jb      9f
+    mov     168(%rsi), %rax
+    mov     S_TAG(%rcx), %rcx
+    mov     %rax, LIBP2P_ACT_REASON(%r9)
+    mov     $LIBP2P_ACT_FAILED_SIZE, %eax
+    mov     $LIBP2P_ACTION_STREAM_FAILED, %r11d
+2:  add     %rax, %r10
+    mov     %r10, LIBP2P_BL_COUNT(%rdx)
+    mov     %rax, LIBP2P_ACT_SIZE(%r9)
+    mov     %r11, LIBP2P_ACT_KIND(%r9)
+    mov     %rcx, LIBP2P_ACT_STREAM(%r9)
+9:  call    libp2p_stream_free
+    UNWIND_BEGIN_EPILOGUE
+    add     $(8), %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_kill
 .endm
 .p2align 4

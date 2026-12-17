@@ -459,8 +459,9 @@ END_FUNCTION libp2p_conn_out
  * reported, DIAL_FAILED; then the receive buffer.
  * s1 conn, s2 reason, s3 peer index, s4 peer.
  */
+.macro EMIT_CONN_TEARDOWN
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   32
+    ENTER   176
     mv      s1, a0
     mv      s2, a1
 1:  ld      t0, C_STREAM_HEAD(s1)           # the streams
@@ -470,8 +471,7 @@ LOCAL_FUNCTION libp2p_conn_teardown
     li      t2, S_SIZE
     mul     t0, t0, t2
     add     a0, t1, t0
-    li      a1, LIBP2P_REASON_CLOSED
-    call    libp2p_stream_kill
+    KILL_STREAM
     j       1b
 2:  ld      s3, C_PEER(s1)
     li      t0, NONE
@@ -536,8 +536,11 @@ LOCAL_FUNCTION libp2p_conn_teardown
     sd      zero, C_RX_LEN(s1)
     sd      zero, C_OUT_LEN(s1)
     sd      zero, C_OUT_RAW(s1)
-    LEAVE   32
+    LEAVE   176
 END_FUNCTION libp2p_conn_teardown
+.endm
+.p2align 4
+.space 384
 
 /*
  * libp2p_conn_close(conn, reason): ends a live connection: teardown, then a

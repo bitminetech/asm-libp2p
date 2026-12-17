@@ -18,7 +18,7 @@ LEAF = "libp2p_peer_other"
 # outcome load, zero test and native-address reconstruction to the linked code.
 CALLERS = {
     "arm64": {
-        "libp2p_conn_teardown": ("a9b87bfd", 164,
+        "libp2p_conn_teardown": ("a9af7bfd", 440,
             "cb1b026c a90633f5 aa1b03e0 910183e1 9101c3e2",
             "f9403be0 b40002a0 8b000360"),
         "libp2p_on_disconnect": ("a9b87bfd", 136,
@@ -29,7 +29,7 @@ CALLERS = {
             "f9403be0 b40000a0 8b000360"),
     },
     "riscv64": {
-        "libp2p_conn_teardown": ("7175", 140,
+        "libp2p_conn_teardown": ("712d", 438,
             "41948e33 f8ce fcf2 8566 188c 0110",
             "650a c929 9566"),
         "libp2p_on_disconnect": ("7175", 106,
@@ -40,7 +40,7 @@ CALLERS = {
             "650a c511 9566"),
     },
     "x86_64": {
-        "libp2p_conn_teardown": ("4883ec38", 163,
+        "libp2p_conn_teardown": ("4881ecd8000000", 517,
             "4889d8 4c29f8 4c89642420 4889442428 4c89ff 488d742420 488d542430",
             "488b442430 4885c0 7458 4c01f8"),
         "libp2p_on_disconnect": ("4883ec38", 139,

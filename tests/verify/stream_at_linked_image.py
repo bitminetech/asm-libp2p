@@ -43,19 +43,19 @@ FRAMES = {
 CALLERS = {
     "x86_64": {
         "libp2p_mux_data": (72, 32, "4883ec48", None, ((88, 0),)),
-        "libp2p_mux_end_frame": (72, 32, "4883ec48", None, ((73, 0),)),
+        "libp2p_mux_end_frame": (216, 32, "4881ecd8000000", None, ((76, 0),)),
         "libp2p_mux_gather": (280, 112, "4881ec18010000", None, ((573, 1),)),
         "libp2p_quic_gather": (232, 32, "4881ece8000000", None, ((1037, 0),)),
     },
     "arm64": {
         "libp2p_mux_data": (128, 96, "a9b87bfd", None, ((92, 0),)),
-        "libp2p_mux_end_frame": (128, 96, "a9b87bfd", None, ((76, 0),)),
+        "libp2p_mux_end_frame": (272, 96, "a9af7bfd", None, ((76, 0),)),
         "libp2p_mux_gather": (336, 176, "a9b07bfd", 'd10143ff', ((492, 1),)),
         "libp2p_quic_gather": (288, 96, "a9ae7bfd", None, ((852, 0),)),
     },
     "riscv64": {
         "libp2p_mux_data": (144, 112, "7175", None, ((74, 0),)),
-        "libp2p_mux_end_frame": (144, 112, "7175", None, ((56, 0),)),
+        "libp2p_mux_end_frame": (288, 112, "712d", None, ((56, 0),)),
         "libp2p_mux_gather": (352, 192, "710d", None, ((548, 1),)),
         "libp2p_quic_gather": (304, 112, "7169", None, ((568, 0),)),
     },

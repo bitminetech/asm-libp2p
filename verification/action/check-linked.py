@@ -47,7 +47,7 @@ ADAPTERS = {
 # Owner, allocated frame bytes, request slot, direct call offset, allocation.
 CALLS = {
     "arm64": (
-        ("libp2p_conn_teardown", 128, 96, 316, "a9b87bfd"),
+        ("libp2p_conn_teardown", 272, 96, 592, "a9af7bfd"),
         ("libp2p_drain_conn", 272, 96, 192, "a9af7bfd"),
         ("libp2p_emit_gossip", 352, 96, 760, "a9aa7bfd"),
         ("libp2p_on_open_stream", 272, 96, 468, "a9af7bfd"),
@@ -59,12 +59,11 @@ CALLS = {
         ("libp2p_rpc_partial", 768, 144, 516, "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff"),
         ("libp2p_step", 112, 96, 468, "a9b97bfd"),
         ("libp2p_stream_data", 256, 96, 164, "a9b07bfd"),
-        ("libp2p_stream_kill", 256, 96, 92, "a9b07bfd"),
         ("libp2p_stream_ms", 288, 96, 276, "a9ae7bfd"),
         ("libp2p_stream_ms", 288, 96, 1008, "a9ae7bfd"),
     ),
     "x86_64": (
-        ("libp2p_conn_teardown", 56, 32, 335, "4883ec38"),
+        ("libp2p_conn_teardown", 216, 32, 689, "4881ecd8000000"),
         ("libp2p_drain_conn", 216, 32, 201, "4881ecd8000000"),
         ("libp2p_emit_gossip", 296, 32, 957, "4881ec28010000"),
         ("libp2p_on_open_stream", 216, 32, 510, "4881ecd8000000"),
@@ -76,12 +75,11 @@ CALLS = {
         ("libp2p_rpc_partial", 616, 80, 671, "4881ec68020000"),
         ("libp2p_step", 56, 32, 462, "4883ec38"),
         ("libp2p_stream_data", 200, 32, 170, "4881ecc8000000"),
-        ("libp2p_stream_kill", 200, 32, 101, "4881ecc8000000"),
         ("libp2p_stream_ms", 232, 32, 355, "4881ece8000000"),
         ("libp2p_stream_ms", 232, 32, 1267, "4881ece8000000"),
     ),
     "riscv64": (
-        ("libp2p_conn_teardown", 144, 112, 280, "7175"),
+        ("libp2p_conn_teardown", 288, 112, 578, "712d"),
         ("libp2p_drain_conn", 288, 112, 150, "712d"),
         ("libp2p_emit_gossip", 368, 112, 606, "7149"),
         ("libp2p_on_open_stream", 288, 112, 298, "712d"),
@@ -93,7 +91,6 @@ CALLS = {
         ("libp2p_rpc_partial", 688, 160, 384, "d5010113"),
         ("libp2p_step", 128, 112, 348, "7119"),
         ("libp2p_stream_data", 272, 112, 132, "716d"),
-        ("libp2p_stream_kill", 272, 112, 80, "716d"),
         ("libp2p_stream_ms", 304, 112, 240, "7169"),
         ("libp2p_stream_ms", 304, 112, 868, "7169"),
     ),
