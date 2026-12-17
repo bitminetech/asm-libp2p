@@ -93,9 +93,6 @@
     movzwl  (\base), \reg
 .endm
 
-.macro OS_CLEANUP context
-.endm
-
 /* rax = a non-blocking TCP socket of family rdi, or minus the error. */
 .macro OS_SOCKET
     mov     $(OS_SOCK_STREAM | OS_SOCK_NONBLOCK | OS_SOCK_CLOEXEC), %esi
@@ -1414,54 +1411,53 @@ LOCAL_FUNCTION libp2p_shell_accept
 9:  SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_accept
 
-/* libp2p_shell_close(context) -> status: closes every socket. rbx context, rbp i, r12 entry. */
+/* libp2p_shell_close(context) -> status: closes every socket. */
 FUNCTION libp2p_shell_close
-    SENTER  FRAME_SMALL
-    mov     %rdi, %rbx
-    xor     %ebp, %ebp
-1:  cmp     LIBP2P_SH_LISTENERS(%rbx), %rbp
-    jae     2f
-    mov     LIBP2P_SH_LISTEN(%rbx,%rbp,8), %rdi
+    sub     $72, %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    movq    $0, LIBP2P_SH_LISTENERS(%rdi)
+    movq    $0, LIBP2P_SH_UDPS(%rdi)
+    lea     LIBP2P_SH_LISTEN(%rdi), %rsi
+    mov     $24, %ecx
+    xor     %edx, %edx
+1:  mov     (%rsi), %rdi
+    movq    $NONE_SOCKET, (%rsi)
+    cmp     $0, %rdx
+    jne     3f
+    add     $8, %rsi
+    cmp     $21, %rcx
+    jne     4f
+    add     $32, %rsi                      /* skip startup, poll, entries, UDP count */
+    jmp     4f
+3:  movq    $0, LIBP2P_SE_STATE(%rsi)
+    add     %rdx, %rsi
+4:  cmp     $NONE_SOCKET, %rdi
+    je      5f
+    mov     %rsi, 40(%rsp)
+    mov     %rcx, 48(%rsp)
+    mov     %rdx, 56(%rsp)
     OS_CLOSE
-    inc     %rbp
+    mov     40(%rsp), %rsi
+    mov     48(%rsp), %rcx
+    mov     56(%rsp), %rdx
+5:  sub     $1, %rcx
+    jne     1b
+    mov     32(%rsp), %rdi
+    cmp     $0, %rdx
+    jne     6f
+    mov     LIBP2P_SH_ENTRIES(%rdi), %rsi
+    add     %rdi, %rsi
+    mov     LIBP2P_SH_CAPACITY(%rdi), %rcx
+    mov     LIBP2P_SH_STRIDE(%rdi), %rdx
     jmp     1b
-2:  movq    $0, LIBP2P_SH_LISTENERS(%rbx)
-    xor     %ebp, %ebp
-3:  cmp     $LIBP2P_SHELL_ACCEPTING, %rbp
-    jae     4f
-    mov     LIBP2P_SH_FIXED(%rbx,%rbp,8), %rdi
-    cmp     $NONE_SOCKET, %rdi
-    je      31f
-    OS_CLOSE
-    movq    $NONE_SOCKET, LIBP2P_SH_FIXED(%rbx,%rbp,8)
-31: inc     %rbp
-    jmp     3b
-4:  xor     %ebp, %ebp
-5:  cmp     LIBP2P_SH_CAPACITY(%rbx), %rbp
-    jae     6f
-    mov     LIBP2P_SH_STRIDE(%rbx), %r12
-    imul    %rbp, %r12
-    add     LIBP2P_SH_ENTRIES(%rbx), %r12
-    add     %rbx, %r12
-    cmpq    $0, LIBP2P_SE_STATE(%r12)
-    je      51f
-    mov     LIBP2P_SE_SOCKET(%r12), %rdi
-    OS_CLOSE
-    movq    $NONE_SOCKET, LIBP2P_SE_SOCKET(%r12)
-    movq    $0, LIBP2P_SE_STATE(%r12)
-51: inc     %rbp
-    jmp     5b
-6:  xor     %ebp, %ebp                      /* UDP sockets */
-61: cmp     LIBP2P_SH_UDPS(%rbx), %rbp
-    jae     62f
-    mov     LIBP2P_SH_UDP(%rbx,%rbp,8), %rdi
-    OS_CLOSE
-    inc     %rbp
-    jmp     61b
-62: movq    $0, LIBP2P_SH_UDPS(%rbx)
-    OS_CLEANUP %rbx
-    xor     %eax, %eax
-    SLEAVE  FRAME_SMALL
+6:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $72, %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_close
 
 /* ---------------------------------------------------------------- Poll entries, clock */

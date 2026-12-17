@@ -92,9 +92,6 @@
     lhu     \reg, 0(\base)
 .endm
 
-.macro OS_CLEANUP context
-.endm
-
 /* a0 = a non-blocking TCP socket of family a0, or minus the error. */
 .macro OS_SOCKET
     li      a1, (OS_SOCK_STREAM | OS_SOCK_NONBLOCK | OS_SOCK_CLOEXEC)
@@ -1486,68 +1483,57 @@ LOCAL_FUNCTION libp2p_shell_accept
 9:  SLEAVE  160
 END_FUNCTION libp2p_shell_accept
 
-/* libp2p_shell_close(context) -> status: closes every socket. s1 context, s2 i, s3 table or entry. */
+/* libp2p_shell_close(context) -> status: closes every socket. */
 FUNCTION libp2p_shell_close
-    SENTER  0
-    mv      s1, a0
-    li      s2, 0
-1:  ld      t0, LIBP2P_SH_LISTENERS(s1)
-    bgeu    s2, t0, 2f
-    addi    t1, s1, LIBP2P_SH_LISTEN
-    slli    t2, s2, 3
-    add     t1, t1, t2
-    ld      a0, 0(t1)
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 56(sp)
+    UNWIND_SAVE ra, 56
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      zero, LIBP2P_SH_LISTENERS(a0)
+    sd      zero, LIBP2P_SH_UDPS(a0)
+    addi    a6, a0, LIBP2P_SH_LISTEN
+    li      a7, 24
+    li      a4, 0
+1:  ld      a0, 0(a6)
+    li      a5, NONE_SOCKET
+    sd      a5, 0(a6)
+    bnez    a4, 3f
+    addi    a6, a6, 8
+    addi    a5, a7, -21
+    bnez    a5, 4f
+    addi    a6, a6, 32                     # skip startup, poll, entries, UDP count
+    j       4f
+3:  sd      zero, LIBP2P_SE_STATE(a6)
+    add     a6, a6, a4
+4:  addi    a5, a0, 1
+    beqz    a5, 5f
+    sd      a6, 24(sp)
+    sd      a7, 32(sp)
+    sd      a4, 40(sp)
     OS_CLOSE
-    addi    s2, s2, 1
+    ld      a6, 24(sp)
+    ld      a7, 32(sp)
+    ld      a4, 40(sp)
+5:  addi    a7, a7, -1
+    bnez    a7, 1b
+    ld      a0, 16(sp)
+    bnez    a4, 6f
+    ld      a6, LIBP2P_SH_ENTRIES(a0)
+    add     a6, a0, a6
+    ld      a7, LIBP2P_SH_CAPACITY(a0)
+    ld      a4, LIBP2P_SH_STRIDE(a0)
     j       1b
-2:  sd      zero, LIBP2P_SH_LISTENERS(s1)
-    addi    s3, s1, LIBP2P_SH_FIXED
-    li      s2, 0
-3:  li      t0, LIBP2P_SHELL_ACCEPTING
-    bgeu    s2, t0, 4f
-    slli    t1, s2, 3
-    add     t1, s3, t1
-    ld      a0, 0(t1)
-    li      t2, NONE_SOCKET
-    beq     a0, t2, 31f
-    OS_CLOSE
-    slli    t1, s2, 3
-    add     t1, s3, t1
-    li      t2, NONE_SOCKET
-    sd      t2, 0(t1)
-31: addi    s2, s2, 1
-    j       3b
-4:  li      s2, 0
-5:  ld      t0, LIBP2P_SH_CAPACITY(s1)
-    bgeu    s2, t0, 6f
-    ld      t1, LIBP2P_SH_ENTRIES(s1)
-    add     t1, s1, t1
-    ld      t2, LIBP2P_SH_STRIDE(s1)
-    mul     s3, s2, t2
-    add     s3, s3, t1
-    ld      t0, LIBP2P_SE_STATE(s3)
-    beqz    t0, 51f
-    ld      a0, LIBP2P_SE_SOCKET(s3)
-    OS_CLOSE
-    li      t0, NONE_SOCKET
-    sd      t0, LIBP2P_SE_SOCKET(s3)
-    sd      zero, LIBP2P_SE_STATE(s3)
-51: addi    s2, s2, 1
-    j       5b
-6:  li      s2, 0                           # UDP sockets
-61: ld      t0, LIBP2P_SH_UDPS(s1)
-    bgeu    s2, t0, 62f
-    addi    t1, s1, LIBP2P_SH_UDP
-    slli    t2, s2, 3
-    add     t1, t1, t2
-    ld      a0, 0(t1)
-    OS_CLOSE
-    addi    s2, s2, 1
-    j       61b
-62: sd      zero, LIBP2P_SH_UDPS(s1)
-    OS_CLEANUP s1
-    li      a0, LIBP2P_OK
-    SLEAVE  0
+6:  li      a0, LIBP2P_OK
+    ld      ra, 56(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    ret
+    .option pop
 END_FUNCTION libp2p_shell_close
 
 /* libp2p_shell_poll_set(&socket, &events, &index, array) -> status. */

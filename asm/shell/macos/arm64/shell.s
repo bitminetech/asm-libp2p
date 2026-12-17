@@ -91,9 +91,6 @@
     ldrb    \reg, [\base, #1]
 .endm
 
-.macro OS_CLEANUP context
-.endm
-
 /* x0 = a non-blocking TCP socket of family x0, or minus the error. */
 .macro OS_SOCKET
     str     x0, [sp, #96]
@@ -1694,61 +1691,57 @@ END_FUNCTION libp2p_shell_accept
 
 /* libp2p_shell_close(context) -> status: closes every socket. */
 FUNCTION libp2p_shell_close
-    SENTER  0
-    mov     x19, x0
-    mov     x20, #0
-1:  ldr     x9, [x19, #LIBP2P_SH_LISTENERS]
-    cmp     x20, x9
-    b.hs    2f
-    add     x10, x19, #LIBP2P_SH_LISTEN
-    ldr     x0, [x10, x20, lsl #3]
-    OS_CLOSE
-    add     x20, x20, #1
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     xzr, [x0, #LIBP2P_SH_LISTENERS]
+    str     xzr, [x0, #LIBP2P_SH_UDPS]
+    add     x6, x0, #LIBP2P_SH_LISTEN
+    mov     x7, #24
+    mov     x4, #0
+1:  ldr     x0, [x6]
+    mov     x5, #NONE_SOCKET
+    str     x5, [x6]
+    cbnz    x4, 3f
+    add     x6, x6, #8
+    sub     x5, x7, #21
+    cbnz    x5, 4f
+    add     x6, x6, #32                    /* skip startup, poll, entries, UDP count */
+    b       4f
+3:  str     xzr, [x6, #LIBP2P_SE_STATE]
+    add     x6, x6, x4
+4:  add     x5, x0, #1
+    cbz     x5, 5f
+    str     x6, [sp, #24]
+    str     x7, [sp, #32]
+    str     x4, [sp, #40]
+    bl      LcontextClose
+    ldr     x6, [sp, #24]
+    ldr     x7, [sp, #32]
+    ldr     x4, [sp, #40]
+5:  sub     x7, x7, #1
+    cbnz    x7, 1b
+    ldr     x0, [sp, #16]
+    cbnz    x4, 6f
+    ldr     x6, [x0, #LIBP2P_SH_ENTRIES]
+    add     x6, x0, x6
+    ldr     x7, [x0, #LIBP2P_SH_CAPACITY]
+    ldr     x4, [x0, #LIBP2P_SH_STRIDE]
     b       1b
-2:  str     xzr, [x19, #LIBP2P_SH_LISTENERS]
-    add     x21, x19, #LIBP2P_SH_FIXED
-    mov     x20, #0
-3:  cmp     x20, #LIBP2P_SHELL_ACCEPTING
-    b.hs    4f
-    ldr     x0, [x21, x20, lsl #3]
-    cmn     x0, #1
-    b.eq    31f
-    OS_CLOSE
-    mov     x9, #NONE_SOCKET
-    str     x9, [x21, x20, lsl #3]
-31: add     x20, x20, #1
-    b       3b
-4:  mov     x20, #0
-5:  ldr     x9, [x19, #LIBP2P_SH_CAPACITY]
-    cmp     x20, x9
-    b.hs    6f
-    ldr     x10, [x19, #LIBP2P_SH_ENTRIES]
-    add     x10, x19, x10
-    ldr     x11, [x19, #LIBP2P_SH_STRIDE]
-    madd    x21, x20, x11, x10
-    ldr     x9, [x21, #LIBP2P_SE_STATE]
-    cbz     x9, 51f
-    ldr     x0, [x21, #LIBP2P_SE_SOCKET]
-    OS_CLOSE
-    mov     x9, #NONE_SOCKET
-    str     x9, [x21, #LIBP2P_SE_SOCKET]
-    str     xzr, [x21, #LIBP2P_SE_STATE]
-51: add     x20, x20, #1
-    b       5b
-6:  mov     x20, #0                         /* UDP sockets */
-61: ldr     x9, [x19, #LIBP2P_SH_UDPS]
-    cmp     x20, x9
-    b.hs    62f
-    add     x10, x19, #LIBP2P_SH_UDP
-    ldr     x0, [x10, x20, lsl #3]
-    OS_CLOSE
-    add     x20, x20, #1
-    b       61b
-62: str     xzr, [x19, #LIBP2P_SH_UDPS]
-    OS_CLEANUP x19
-    mov     x0, #LIBP2P_OK
-    SLEAVE  0
+6:  mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_close
+LcontextClose:
+    b       _close
+    /* Preserve the verified native call displacements. */
+    .space 188
 
 /* libp2p_shell_poll_set(&socket, &events, &index, array) -> status. */
 LOCAL_FUNCTION libp2p_shell_poll_set
