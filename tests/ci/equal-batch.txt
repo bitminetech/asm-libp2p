@@ -187,3 +187,4 @@ field-bytes FieldBytes verification/field-bytes/check-linked.py vectors-runner v
 ctl-extensions CtlExtensions verification/ctl-extensions/check-linked.py vectors-runner verification/ctl-extensions/vectors.sh verification/ctl-extensions/vectors.c
 mux-end-frame MuxEndFrame verification/mux-end-frame/check-linked.py vectors-runner verification/mux-end-frame/vectors.sh verification/mux-end-frame/vectors.c
 ctl-idontwant CtlIdontwant verification/ctl-idontwant/check-linked.py vectors-runner verification/ctl-idontwant/vectors.sh verification/ctl-idontwant/vectors.c
+sort-score SortScore verification/sort-score/check-linked.py vectors-runner verification/sort-score/vectors.sh verification/sort-score/vectors.c

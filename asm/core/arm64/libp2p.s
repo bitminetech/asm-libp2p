@@ -913,8 +913,11 @@ EMIT_CONN_TEARDOWN
 .purgem EMIT_CONN_TEARDOWN
 EMIT_MUX_END_FRAME
 .purgem EMIT_MUX_END_FRAME
+/* Reuse the reserved space without shifting checked call spans. */
+EMIT_SORT_SCORE
+.purgem EMIT_SORT_SCORE
 .p2align 4
-.space 400
+.space 160
 EMIT_Q_RESET
 .purgem EMIT_Q_RESET
 EMIT_QUIC_ACTION
