@@ -289,55 +289,77 @@ Lfcntl_import:
     .set _libp2p_shell_fcntl_probe, libp2p_shell_fcntl
 .endif
 
-/*
- * libp2p_shell_prepare(socket) -> 0, or minus errno: the socket becomes
- * non-blocking and close-on-exec, without SIGPIPE.
- */
+/* libp2p_shell_prepare(request, result) -> status.
+ * Request holds the descriptor and two Darwin setter pairs. Stop on the
+ * first failed native operation. The caller consumes errno before close. */
 LOCAL_FUNCTION libp2p_shell_prepare
-    SENTER  160
-    mov     x19, x0
-    str     x0, [sp, #96]
-    mov     x1, #OS_F_SETFL
-    mov     x2, #OS_O_NONBLOCK
-    stp     x1, x2, [sp, #104]
-    add     x0, sp, #96
-    add     x1, sp, #104
-    add     x2, sp, #112
-    add     x3, sp, #120
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #16
+    UNWIND_ALLOC 16
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp]
+    mov     x3, x1
+    add     x1, x0, #8
+    add     x2, x0, #16
     bl      libp2p_shell_fcntl
-    ldr     x0, [sp, #120]
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     x1, #OS_F_SETFD
-    mov     x2, #OS_FD_CLOEXEC
-    stp     x1, x2, [sp, #104]
-    add     x0, sp, #96
-    add     x1, sp, #104
-    add     x2, sp, #112
-    add     x3, sp, #120
+    ldp     x0, x3, [sp]
+    ldr     x9, [x3]
+    cbnz    x9, 9f
+    add     x1, x0, #24
+    add     x2, x0, #32
     bl      libp2p_shell_fcntl
-    ldr     x0, [sp, #120]
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     x0, x19
-    mov     w1, #OS_SOL_SOCKET
-    MOV32   x2, OS_SO_NOSIGPIPE
-    OS_SETSOCKOPT_ONE
-    IF_ERROR_NEG 9f
-    mov     x0, #0
-9:  SLEAVE  160
+    ldp     x0, x3, [sp]
+    ldr     x9, [x3]
+    cbnz    x9, 9f
+    add     x3, x0, #32
+    ldr     x0, [x0]
+    mov     x1, #OS_SOL_SOCKET
+    mov     x2, #OS_SO_NOSIGPIPE
+    mov     x4, #4
+    bl      Lprepare_import
+    mov     w0, w0
+    ldr     x9, [sp, #8]
+    str     x0, [x9]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #16
+    UNWIND_FREE 16
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_prepare
+Lprepare_import:
+    b       _setsockopt
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_prepare_probe
+    .set _libp2p_shell_prepare_probe, libp2p_shell_prepare
+.endif
 
 /* libp2p_shell_socket(family) -> a prepared TCP socket, or minus errno. */
 LOCAL_FUNCTION libp2p_shell_socket
-    SENTER  0
+    SENTER  48
     mov     w1, #OS_SOCK_STREAM
     mov     w2, #0
     CALL_GLOBAL socket
     OS_RET_INT
     IF_ERROR_NEG 9f
     mov     x19, x0
+    str     x0, [sp, #96]
+    mov     x9, #OS_F_SETFL
+    mov     x10, #OS_O_NONBLOCK
+    stp     x9, x10, [sp, #104]
+    mov     x9, #OS_F_SETFD
+    mov     x10, #OS_FD_CLOEXEC
+    stp     x9, x10, [sp, #120]
+    add     x0, sp, #96
+    add     x1, sp, #136
     bl      libp2p_shell_prepare
+    ldr     x0, [sp, #136]
+    OS_RET_INT
     IF_ERROR_NEG 8f
     mov     x0, x19
     b       9f
@@ -345,17 +367,28 @@ LOCAL_FUNCTION libp2p_shell_socket
     mov     x0, x19
     CALL_GLOBAL close
     mov     x0, x20
-9:  SLEAVE  0
+9:  SLEAVE  48
 END_FUNCTION libp2p_shell_socket
 
 /* libp2p_shell_accept_one(listener, sockaddr, length) -> a prepared new socket, or minus errno. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  0
+    SENTER  48
     CALL_GLOBAL accept
     OS_RET_INT
     IF_ERROR_NEG 9f
     mov     x19, x0
+    str     x0, [sp, #96]
+    mov     x9, #OS_F_SETFL
+    mov     x10, #OS_O_NONBLOCK
+    stp     x9, x10, [sp, #104]
+    mov     x9, #OS_F_SETFD
+    mov     x10, #OS_FD_CLOEXEC
+    stp     x9, x10, [sp, #120]
+    add     x0, sp, #96
+    add     x1, sp, #136
     bl      libp2p_shell_prepare
+    ldr     x0, [sp, #136]
+    OS_RET_INT
     IF_ERROR_NEG 8f
     mov     x0, x19
     b       9f
@@ -363,19 +396,30 @@ LOCAL_FUNCTION libp2p_shell_accept_one
     mov     x0, x19
     CALL_GLOBAL close
     mov     x0, x20
-9:  SLEAVE  0
+9:  SLEAVE  48
 END_FUNCTION libp2p_shell_accept_one
 
 /* libp2p_shell_udp_socket(family) -> a prepared UDP socket, or minus errno. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
-    SENTER  0
+    SENTER  48
     mov     w1, #OS_SOCK_DGRAM
     mov     w2, #0
     CALL_GLOBAL socket
     OS_RET_INT
     IF_ERROR_NEG 9f
     mov     x19, x0
+    str     x0, [sp, #96]
+    mov     x9, #OS_F_SETFL
+    mov     x10, #OS_O_NONBLOCK
+    stp     x9, x10, [sp, #104]
+    mov     x9, #OS_F_SETFD
+    mov     x10, #OS_FD_CLOEXEC
+    stp     x9, x10, [sp, #120]
+    add     x0, sp, #96
+    add     x1, sp, #136
     bl      libp2p_shell_prepare
+    ldr     x0, [sp, #136]
+    OS_RET_INT
     IF_ERROR_NEG 8f
     mov     x0, x19
     b       9f
@@ -383,7 +427,7 @@ LOCAL_FUNCTION libp2p_shell_udp_socket
     mov     x0, x19
     CALL_GLOBAL close
     mov     x0, x20
-9:  SLEAVE  0
+9:  SLEAVE  48
 END_FUNCTION libp2p_shell_udp_socket
 
 /* ---------------------------------------------------------------- Addresses */

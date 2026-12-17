@@ -1224,35 +1224,48 @@ Sets nonblocking mode or close-on-exec on Darwin.
 
 ## Function `libp2p_shell_prepare`
 
-Makes a socket non-blocking and close-on-exec, without SIGPIPE.
+Makes a newly opened Darwin socket nonblocking and close-on-exec and suppresses SIGPIPE.
 
 ### Signature
 
 ```
-libp2p_shell_prepare(socket) -> 0 or error
+libp2p_shell_prepare(request, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `socket` | input | u64 |
+| `request` | input | five u64 words |
+| `result` | output | one u64 word |
+
+### Caller must
+
+- Supply a descriptor followed by the two command and value pairs F_SETFL, O_NONBLOCK, F_SETFD, FD_CLOEXEC. Their Darwin encodings are 4, 4, 2, 1.
+- Pass eight-byte aligned, disjoint buffers. Provide read access to both buffers and write access to the result.
+- Hold the socket and its open file description exclusively throughout the operation. A caller that receives an error for a newly acquired socket reads errno and closes that socket.
 
 ### Function does
 
-- Sets O_NONBLOCK and FD_CLOEXEC with `fcntl`, and SO_NOSIGPIPE.
+- Calls [descriptor control](#function-libp2p_shell_fcntl) for each pair in order and then sets SO_NOSIGPIPE using the last input word as a native integer one.
+- Stops on the first failure. Earlier successful settings persist until the owner closes the socket. The function neither closes the socket nor retains a pointer.
+- Returns status zero with the zero-extended native result in the output. Zero means success. The value 0xffffffff means failure with errno available to the owner. Initial output bytes have no effect.
 
 ### Limits
 
-- Stack of its own: 304 bytes on macOS x86-64, 256 bytes on macOS ARM64 (x86-64 return address included). OS calls add their own.
+- At most 61 modeled instructions on x86-64 and 63 on ARM64, including the called code and three named operations.
+- Private stack including the nested wrapper and return slots uses 56 bytes on x86-64 and 64 on ARM64. Native services require additional stack space.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_prepare`, local to its object.
 - OS: macOS.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention. It returns 0, or minus the error number, not a status.
-- Argument order: `socket`.
+- The core calling convention applies to both buffer arguments in signature order. The native services follow Darwin conventions.
+
+### Reference
+
+The [interaction reference](../../lean/Reference/ShellPrepare.lean) tracks each request and flag change. The [Darwin model](../models/shell-prepare.md) details the native boundary and assumptions.
 
 ## Function `libp2p_shell_socket`
 
@@ -1277,7 +1290,7 @@ libp2p_shell_socket(family) -> socket
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 304 bytes on macOS x86-64, 144 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -1311,7 +1324,7 @@ libp2p_shell_accept_one(listener, sockaddr, length) -> socket
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 304 bytes on macOS x86-64, 144 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -1658,7 +1671,7 @@ libp2p_shell_udp_socket(family) -> socket
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 304 bytes on macOS x86-64, 144 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
