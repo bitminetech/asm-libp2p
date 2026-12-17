@@ -298,58 +298,74 @@ Lfcntl_import:
     .set _libp2p_shell_fcntl_probe, libp2p_shell_fcntl
 .endif
 
-/*
- * libp2p_shell_prepare(socket) -> 0, or minus errno: the socket becomes
- * non-blocking and close-on-exec, without SIGPIPE. rbx socket.
- */
+/* libp2p_shell_prepare(request, result) -> status.
+ * Request holds the descriptor and two Darwin setter pairs. Stop on the
+ * first failed native operation. The caller consumes errno before close. */
 LOCAL_FUNCTION libp2p_shell_prepare
-    SENTER  FRAME_BIG
-    mov     %rdi, %rbx
-    mov     %rdi, L_SA(%rsp)
-    mov     $OS_F_SETFL, %esi
-    mov     $OS_O_NONBLOCK, %edx
-    mov     %rsi, (L_SA + 8)(%rsp)
-    mov     %rdx, (L_SA + 16)(%rsp)
-    lea     L_SA(%rsp), %rdi
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rsi, %rcx
     lea     8(%rdi), %rsi
     lea     16(%rdi), %rdx
-    lea     24(%rdi), %rcx
     call    libp2p_shell_fcntl
-    mov     (L_SA + 24)(%rsp), %rax
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     $OS_F_SETFD, %esi
-    mov     $OS_FD_CLOEXEC, %edx
-    mov     %rsi, (L_SA + 8)(%rsp)
-    mov     %rdx, (L_SA + 16)(%rsp)
-    lea     L_SA(%rsp), %rdi
-    lea     8(%rdi), %rsi
-    lea     16(%rdi), %rdx
-    lea     24(%rdi), %rcx
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rcx
+    mov     (%rcx), %rax
+    test    %rax, %rax
+    jnz     9f
+    lea     24(%rdi), %rsi
+    lea     32(%rdi), %rdx
     call    libp2p_shell_fcntl
-    mov     (L_SA + 24)(%rsp), %rax
-    OS_RET_INT
-    IF_ERROR_NEG 9f
-    mov     %rbx, %rdi
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rcx
+    mov     (%rcx), %rax
+    test    %rax, %rax
+    jnz     9f
+    lea     32(%rdi), %rcx
+    mov     (%rdi), %rdi
     mov     $OS_SOL_SOCKET, %esi
     mov     $OS_SO_NOSIGPIPE, %edx
-    OS_SETSOCKOPT_ONE
-    IF_ERROR_NEG 9f
-    xor     %eax, %eax
-9:  SLEAVE  FRAME_BIG
+    mov     $4, %r8d
+    call    Lprepare_import
+    mov     %eax, %eax
+    mov     8(%rsp), %rcx
+    mov     %rax, (%rcx)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_prepare
+Lprepare_import:
+    jmp       _setsockopt
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_prepare_probe
+    .set _libp2p_shell_prepare_probe, libp2p_shell_prepare
+.endif
 
 /* libp2p_shell_socket(family) -> a prepared TCP socket, or minus errno. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_socket
-    SENTER  FRAME_SMALL
+    SENTER  FRAME_BIG
     mov     $OS_SOCK_STREAM, %esi
     xor     %edx, %edx
     CALL_GLOBAL socket
     OS_RET_INT
     IF_ERROR_NEG 9f
     mov     %rax, %rbx
-    mov     %rax, %rdi
+    mov     %rax, L_SA(%rsp)
+    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
+    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
+    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
+    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 40)(%rsp), %rsi
     call    libp2p_shell_prepare
+    mov     (L_SA + 40)(%rsp), %rax
+    OS_RET_INT
     IF_ERROR_NEG 8f
     mov     %rbx, %rax
     jmp     9f
@@ -357,18 +373,26 @@ LOCAL_FUNCTION libp2p_shell_socket
     mov     %rbx, %rdi
     CALL_GLOBAL close
     mov     %rbp, %rax
-9:  SLEAVE  FRAME_SMALL
+9:  SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_socket
 
 /* libp2p_shell_accept_one(listener, sockaddr, length) -> a prepared new socket, or minus errno. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  FRAME_SMALL
+    SENTER  FRAME_BIG
     CALL_GLOBAL accept
     OS_RET_INT
     IF_ERROR_NEG 9f
     mov     %rax, %rbx
-    mov     %rax, %rdi
+    mov     %rax, L_SA(%rsp)
+    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
+    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
+    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
+    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 40)(%rsp), %rsi
     call    libp2p_shell_prepare
+    mov     (L_SA + 40)(%rsp), %rax
+    OS_RET_INT
     IF_ERROR_NEG 8f
     mov     %rbx, %rax
     jmp     9f
@@ -376,20 +400,28 @@ LOCAL_FUNCTION libp2p_shell_accept_one
     mov     %rbx, %rdi
     CALL_GLOBAL close
     mov     %rbp, %rax
-9:  SLEAVE  FRAME_SMALL
+9:  SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_accept_one
 
 /* libp2p_shell_udp_socket(family) -> a prepared UDP socket, or minus errno. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
-    SENTER  FRAME_SMALL
+    SENTER  FRAME_BIG
     mov     $OS_SOCK_DGRAM, %esi
     xor     %edx, %edx
     CALL_GLOBAL socket
     OS_RET_INT
     IF_ERROR_NEG 9f
     mov     %rax, %rbx
-    mov     %rax, %rdi
+    mov     %rax, L_SA(%rsp)
+    movq    $OS_F_SETFL, (L_SA + 8)(%rsp)
+    movq    $OS_O_NONBLOCK, (L_SA + 16)(%rsp)
+    movq    $OS_F_SETFD, (L_SA + 24)(%rsp)
+    movq    $OS_FD_CLOEXEC, (L_SA + 32)(%rsp)
+    lea     L_SA(%rsp), %rdi
+    lea     (L_SA + 40)(%rsp), %rsi
     call    libp2p_shell_prepare
+    mov     (L_SA + 40)(%rsp), %rax
+    OS_RET_INT
     IF_ERROR_NEG 8f
     mov     %rbx, %rax
     jmp     9f
@@ -397,7 +429,7 @@ LOCAL_FUNCTION libp2p_shell_udp_socket
     mov     %rbx, %rdi
     CALL_GLOBAL close
     mov     %rbp, %rax
-9:  SLEAVE  FRAME_SMALL
+9:  SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_udp_socket
 
 /* ---------------------------------------------------------------- Addresses */

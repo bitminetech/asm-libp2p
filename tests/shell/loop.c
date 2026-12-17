@@ -906,6 +906,30 @@ static void check_shell_wsa_start(void) {
 LIBP2P_ABI uint64_t libp2p_shell_fcntl_probe(const uint64_t *, const uint64_t *,
                                            const uint64_t *, uint64_t *);
 
+LIBP2P_ABI uint64_t libp2p_shell_prepare_probe(const uint64_t *, uint64_t *);
+
+static void check_shell_prepare(void) {
+    for (unsigned i = 0; i < 16; ++i) {
+        int fd = socket(AF_INET, i & 1 ? SOCK_DGRAM : SOCK_STREAM, 0);
+        if (fd < 0) fail("prepare socket");
+        uint64_t args[5] = {(uint64_t)fd, F_SETFL, O_NONBLOCK, F_SETFD, FD_CLOEXEC};
+        uint64_t copy[5], out[3] = {11, UINT64_MAX, 13};
+        memcpy(copy, args, sizeof args);
+        if (libp2p_shell_prepare_probe(args, out + 1) || out[1])
+            fail("prepare outcome");
+        int option = 0, fl = fcntl(fd, F_GETFL), flags = fcntl(fd, F_GETFD);
+        socklen_t size = sizeof option;
+        if (fl < 0 || flags < 0 || !(fl & O_NONBLOCK) || !(flags & FD_CLOEXEC) ||
+            getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &option, &size) || !option)
+            fail("prepare options");
+        if (memcmp(copy, args, sizeof args) || close(fd)) fail("prepare input or close");
+        args[0] = UINT32_MAX;
+        if (libp2p_shell_prepare_probe(args, out + 1) ||
+            errno != EBADF || out[1] != UINT32_MAX || out[0] != 11 || out[2] != 13)
+            fail("prepare rejected descriptor");
+    }
+}
+
 static void check_shell_fcntl(void) {
     for (unsigned i = 0; i < 8; ++i) {
         int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -928,6 +952,10 @@ static void check_shell_fcntl(void) {
 
 int main(int argc, char **argv) {
 #ifdef __APPLE__
+    if (argc == 2 && strcmp(argv[1], "--prepare-only") == 0) {
+        check_shell_prepare();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--fcntl-only") == 0) {
         check_shell_fcntl();
         return 0;

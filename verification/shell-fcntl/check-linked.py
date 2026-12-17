@@ -26,7 +26,7 @@ def symbol(names, key):
     return int(values[0], 16)
 
 
-def imports(objdump, runner):
+def imports(objdump, runner, native=NATIVE):
     table = run(objdump, "--macho", "--indirect-symbols", str(runner))
     section = None
     matches = {}
@@ -35,14 +35,14 @@ def imports(objdump, runner):
         if header:
             section = header[1]
         fields = line.split()
-        if fields and fields[-1] == NATIVE:
+        if fields and fields[-1] == native:
             if section in matches:
-                raise ValueError("ambiguous fcntl indirect symbol")
+                raise ValueError("ambiguous Darwin indirect symbol")
             matches[section] = int(fields[0], 16)
     entry = matches.pop("__stubs")
     slots = [matches[k] for k in ("__la_symbol_ptr", "__got") if k in matches]
     if len(slots) != 1:
-        raise ValueError("expected one Darwin fcntl import pointer")
+        raise ValueError("expected one Darwin import pointer")
     return entry, slots[0]
 
 
@@ -60,7 +60,7 @@ def thunk(isa, address, code):
     return (address & ~4095) + (delta << 12) + ((load >> 10) & 4095) * 8
 
 
-def check(target, runner, objdump, nm, readobj, model, shell_object):
+def check(target, runner, objdump, nm, readobj, model, shell_object, *, nested=False):
     system, isa = target.split("-", 1)
     names = run(nm, "--defined-only", str(runner))
     probe = "_" + SYMBOL + "_probe"
@@ -72,7 +72,7 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
     entry, slot = imports(objdump, runner)
     relocations = shared["relocation_addresses"](system, runner, objdump, readobj)
     arm = isa == "arm64"
-    raw = bytes(json.loads(model.read_text())[isa])
+    raw = bytes(json.loads(model.read_text())[isa + ("-fcntl" if nested else "")])
 
     def code(at, widths):
         end = at + sum(widths)
@@ -112,23 +112,28 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
     if dest != entry or thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("Darwin veneer does not resolve to fcntl")
 
+    if prepare != symbol(names, "_libp2p_shell_prepare_probe"):
+        raise ValueError("unexpected fcntl to prepare entry mapping")
     for first in (True, False):
         if arm:
-            caller = prepare + (64 if first else 128)
-            args = ["f90033e0", "d2800081", "d2800082"] if first else ["d2800041", "d2800022"]
-            args += ["a9068be1", "910183e0", "9101a3e1", "9101c3e2", "9101e3e3"]
-            load = "f9403fe0"
+            caller = prepare + (28 if first else 52)
+            args = ["a90007e0", "aa0103e3", "91002001", "91004002"] if first else [
+                "a9400fe0", "f9400069", "b5000209", "91006001", "91008002"]
+            load = ["a9400fe0", "f9400069"]
         else:
-            caller = prepare + (62 if first else 140)
-            args = ["48897c2430", "be04000000", "ba04000000"] if first else ["be02000000", "ba01000000"]
-            args += ["4889742438", "4889542440", "488d7c2430", "488d7708", "488d5710", "488d4f18"]
-            load = "488b442448"
+            caller = prepare + (24 if first else 54)
+            args = ["48893c24", "4889742408", "4889f1", "488d7708", "488d5710"] if first else [
+                "488b3c24", "488b4c2408", "488b01", "4885c0", "7544", "488d7718", "488d5720"]
+            load = ["488b3c24", "488b4c2408", "488b01"]
         expected = b"".join(shared["instruction_bytes"](isa, op) for op in args)
         site = code(caller - len(expected), [len(op) // 2 for op in args] + [size])
         if site[:-size] != expected or call_target(isa, caller, site[-size:]) != start:
             raise ValueError("wrong buffer arguments or setter call from prepare")
-        if code(caller + size, [len(load) // 2]) != shared["instruction_bytes"](isa, load):
+        if code(caller + size, [len(op) // 2 for op in load]) != b"".join(
+                shared["instruction_bytes"](isa, op) for op in load):
             raise ValueError("prepare does not consume the fcntl result")
+    if nested:
+        return start
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
     print(f"{target} {SYMBOL} {start:#x}..{start + len(raw):#x} sha256 {digest}")
 
