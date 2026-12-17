@@ -94,11 +94,13 @@ def check(target, runner, objdump, nm, readobj, model):
     if thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("native thunk does not resolve to the checked import")
 
-    caller = symbol(names, "libp2p_shell_init") + (204 if arm else 244)
-    setup = shared["instruction_bytes"](isa, "aa1403e0" if arm else "4889ef")
-    site = code(caller - len(setup), [len(setup), size])
-    if site[:len(setup)] != setup or call_target(isa, caller, site[len(setup):]) != start:
-        raise ValueError("incorrect context argument or startup call from shell_init")
+    caller = symbol(names, "libp2p_shell_init") + (160 if arm else 161)
+    setup = ["f900243f", "aa0103e0"] if arm else ["48894748", "488b7c2430"]
+    words = [shared["instruction_bytes"](isa, token) for token in setup]
+    before = b"".join(words)
+    site = code(caller - len(before), [len(x) for x in words] + [size])
+    if site[:-size] != before or call_target(isa, caller, site[-size:]) != start:
+        raise ValueError("incorrect fresh flag, context argument or startup call from shell_init")
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
     print(f"{target} {SYMBOL} {start:#x}..{start + len(raw):#x} sha256 {digest}")
 

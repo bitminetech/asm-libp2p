@@ -54,7 +54,7 @@ class Check(NamedTuple):
         if self.name in CONSTRUCTORS or self.name in WINDOWS_WINSOCK or self.name in MACOS_NATIVE:
             return "shared", []
         system, isa = target.split("-")
-        if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event", "shell-drop", "shell-clock") or (self.mode != "loop" and self.name != "observed"):
+        if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event", "shell-drop", "shell-clock", "shell-init") or (self.mode != "loop" and self.name != "observed"):
             return "shared", []
         flags = ["--architecture", isa]
         if self.name in ("shell-address", "shell-sockaddr"):
@@ -69,7 +69,7 @@ class Check(NamedTuple):
         if (self.name in CONSTRUCTORS or self.name in ("shell-address", "shell-sockaddr")
                 or (self.name in ("shell-drop", "shell-clock") and isa != "riscv64")):
             prefix += "." + {"linux": "Linux", "macos": "MacOS", "windows": "Windows"}[system]
-        elif self.name in ("shell-poll-events", "shell-poll-set") and isa != "riscv64":
+        elif self.name in ("shell-poll-events", "shell-poll-set", "shell-init") and isa != "riscv64":
             prefix += ".Windows" if system == "windows" else ".POSIX"
         names = [prefix + ".equal"]
         if self.name in ("mplex", "pb-varint", "q-acked", "app-stream"):
@@ -198,6 +198,8 @@ def receipt(item, target, folder, commit, revision, image):
                 profile += "+WSAIoctl"
         if item.name == "shell-accept-one":
             profile = profile.replace("!socket+", "!accept+")
+    elif item.name == "shell-init" and target.startswith("windows-"):
+        profile = "/WS2_32!WSAStartup"
     elif item.name == "shell-clock":
         profile = {"windows": "/kernel32!QPC+QPF+FileTime/bcrypt!BCryptGenRandom",
                    "macos": "/libSystem!clock_gettime_nsec_np+getentropy",

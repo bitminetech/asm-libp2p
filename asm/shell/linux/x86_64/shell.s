@@ -93,11 +93,6 @@
     movzwl  (\base), \reg
 .endm
 
-/* rax = the status of starting the OS sockets: nothing to start. */
-.macro OS_STARTUP context
-    xor     %eax, %eax
-.endm
-
 .macro OS_CLEANUP context
 .endm
 
@@ -414,58 +409,51 @@ END_FUNCTION libp2p_shell_size
  * The size field of the context gives its bytes.
  */
 FUNCTION libp2p_shell_init
-    SENTER  (FRAME_SMALL + 48)
-    mov     %rsi, %rbp
-    lea     LOC(%rsp), %rsi
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rsi, 48(%rsp)
+    mov     %rsp, %rsi
     call    libp2p_shell_layout
     test    %rax, %rax
-    jnz     9f
+    jne     9f
     mov     $LIBP2P_BUFFER_TOO_SMALL, %eax
-    mov     LOC(%rsp), %rdx
-    cmp     %rdx, LIBP2P_SH_SIZE(%rbp)
+    mov     48(%rsp), %rdi
+    mov     (%rdi), %rcx
+    cmp     (%rsp), %rcx
     jb      9f
-    mov     (LOC + 8)(%rsp), %rdx
-    mov     %rdx, LIBP2P_SH_CAPACITY(%rbp)
-    mov     (LOC + 16)(%rsp), %rdx
-    mov     %rdx, LIBP2P_SH_BUFFER(%rbp)
-    mov     (LOC + 24)(%rsp), %rdx
-    mov     %rdx, LIBP2P_SH_STRIDE(%rbp)
-    mov     (LOC + 32)(%rsp), %rdx
-    mov     %rdx, LIBP2P_SH_POLL(%rbp)
-    mov     (LOC + 40)(%rsp), %rdx
-    mov     %rdx, LIBP2P_SH_ENTRIES(%rbp)
-    movq    $0, LIBP2P_SH_LISTENERS(%rbp)
-    lea     LIBP2P_SH_LISTEN(%rbp), %rax
-    mov     $LIBP2P_SH_MAX_LISTEN, %ecx
-1:  movq    $NONE_SOCKET, (%rax)
-    add     $8, %rax
-    dec     %rcx
-    jnz     1b
-    movq    $0, LIBP2P_SH_UDPS(%rbp)        /* UDP sockets */
-    lea     LIBP2P_SH_UDP(%rbp), %rax
-    mov     $LIBP2P_SH_MAX_UDP, %ecx
-11: movq    $NONE_SOCKET, (%rax)
-    add     $8, %rax
-    dec     %rcx
-    jnz     11b
-    lea     LIBP2P_SH_FIXED(%rbp), %rax     /* accepted sockets */
-    mov     $LIBP2P_SHELL_ACCEPTING, %ecx
-2:  movq    $NONE_SOCKET, (%rax)
-    add     $8, %rax
-    dec     %rcx
-    jnz     2b
-    mov     LIBP2P_SH_ENTRIES(%rbp), %rax
-    add     %rbp, %rax
-    mov     LIBP2P_SH_CAPACITY(%rbp), %rcx
-    mov     LIBP2P_SH_STRIDE(%rbp), %rdx
-3:  movq    $NONE_SOCKET, LIBP2P_SE_SOCKET(%rax)
-    movq    $0, LIBP2P_SE_STATE(%rax)
-    movq    $0, LIBP2P_SE_LEN(%rax)
-    add     %rdx, %rax
-    dec     %rcx
-    jnz     3b
-    OS_STARTUP %rbp                         /* rax = status */
-9:  SLEAVE  (FRAME_SMALL + 48)
+    /* Fill all 28 slots, then install the fields between the arrays. */
+    mov     $NONE_SOCKET, %rdx
+    lea     LIBP2P_SH_LISTEN(%rdi), %rsi
+    mov     $28, %ecx
+1:  mov     %rdx, (%rsi)
+    add     $8, %rsi
+    sub     $1, %rcx
+    jne     1b
+    mov     8(%rsp), %rcx
+    mov     16(%rsp), %r8
+    mov     24(%rsp), %r9
+    mov     32(%rsp), %r10
+    mov     40(%rsp), %rsi
+    xor     %eax, %eax
+    mov     %rcx, LIBP2P_SH_CAPACITY(%rdi)
+    mov     %r8, LIBP2P_SH_BUFFER(%rdi)
+    mov     %r9, LIBP2P_SH_STRIDE(%rdi)
+    mov     %rax, LIBP2P_SH_LISTENERS(%rdi)
+    mov     %r10, LIBP2P_SH_POLL(%rdi)
+    mov     %rsi, LIBP2P_SH_ENTRIES(%rdi)
+    mov     %rax, LIBP2P_SH_UDPS(%rdi)
+    add     %rdi, %rsi
+2:  mov     %rdx, LIBP2P_SE_SOCKET(%rsi)
+    mov     %rax, LIBP2P_SE_STATE(%rsi)
+    mov     %rax, LIBP2P_SE_LEN(%rsi)
+    add     %r9, %rsi
+    sub     $1, %rcx
+    jne     2b
+    mov     %rax, LIBP2P_SH_STARTED(%rdi)
+9:  add     $56, %rsp
+    UNWIND_FREE 56
+    ret
 END_FUNCTION libp2p_shell_init
 
 /* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */

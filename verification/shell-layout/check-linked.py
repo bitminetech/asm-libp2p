@@ -14,30 +14,31 @@ shared = runpy.run_path(str(root / "tests/runner/check_yamux_linked_images.py"))
 call_target = runpy.run_path(str(root / "verification/mplex-header/check-linked.py"))["call_target"]
 # Bind the stack output pointer, preserved context and status check at shell_init.
 SETUP = {
-    "arm64": ("a9046bf9 a90573fb aa0103f4 910183e1", "b5000520"),
-    "riscv64": ("ecea f0ee 892e 188c", "e941"),
-    "x86_64": ("4889f5 488d742430", "4885c0"),
+    "arm64": ("a9bb7bfd 910003fd f9000be1 910083e1", "b5000460"),
+    "riscv64": ("fc010113 02113c23 02b13823 00010593", "08051463"),
+    "x86_64": ("4883ec38 4889742430 4889e6", "4885c0 0f8582000000"),
 }
 
 
 def caller(runner, objdump, isa, start, relocations, system):
     before, after = SETUP[isa]
-    if system == "windows" and isa == "arm64":
-        after = "b5000540"
+    if system == "windows":
+        after = "b5000480" if isa == "arm64" else "4885c0 0f858c000000"
     sequence = [shared["instruction_bytes"](isa, ins) for ins in before.split()]
-    continuation = shared["instruction_bytes"](isa, after)
+    continuation = [shared["instruction_bytes"](isa, ins) for ins in after.split()]
     listing = list(shared["instructions"](run(objdump, "-d", str(runner)), isa))
     found = []
     for i, (pc, raw, op, operands) in enumerate(listing):
-        if op not in {"callq", "call", "bl", "jal"} or i < len(sequence) or i + 1 >= len(listing):
+        if op not in {"callq", "call", "bl", "jal"} or i < len(sequence) or i + len(continuation) >= len(listing):
             continue
         rows = listing[i - len(sequence):i]
         if [r[1] for r in rows] != sequence:
             continue
-        if call_target(isa, pc, raw) != start or listing[i + 1][1] != continuation:
+        checked = [r[1] for r in listing[i + 1:i + 1 + len(continuation)]]
+        if call_target(isa, pc, raw) != start or checked != continuation:
             raise ValueError(f"{runner}: changed shell call or result handling at {pc:#x}")
         position = rows[0][0]
-        for address, data, _, _ in listing[i - len(sequence):i + 2]:
+        for address, data, _, _ in listing[i - len(sequence):i + 1 + len(continuation)]:
             if address != position or any(address < r + 8 and r < address + len(data) for r in relocations):
                 raise ValueError(f"{runner}: discontinuous or relocated shell call at {address:#x}")
             position += len(data)
