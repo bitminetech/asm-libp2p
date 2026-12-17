@@ -32,8 +32,8 @@ def check(target, runner, objdump, nm, readobj, model, shell_object, *, nested=F
     obj = run(nm, "--defined-only", str(shell_object))
     if symbol(obj, SYMBOL) != symbol(obj, probe):
         raise ValueError("native probe must alias the production entry")
-    nested = callee["check"](target, runner, objdump, nm, readobj, model, shell_object, nested=True)
-    if nested != start - (64 if isa == "arm64" else 48):
+    setter = callee["check"](target, runner, objdump, nm, readobj, model, shell_object, nested=True)
+    if setter != start - (64 if isa == "arm64" else 48):
         raise ValueError("wrong placement of fcntl relative to prepare")
     entry, slot = callee["imports"](objdump, runner, NATIVE)
     relocations = shared["relocation_addresses"](system, runner, objdump, readobj)
