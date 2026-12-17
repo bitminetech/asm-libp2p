@@ -1,3 +1,27 @@
+/* Borrow list storage from this step. The transfer words are the peer
+ * count, row stride in bytes, required flags, rejected flags, score floor
+ * and current time. The first word receives the number of matches. */
+.macro CANDIDATES slot
+    mov     %rsi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    movsd   %xmm0, (\slot + 32)(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, (\slot + 40)(%rsp)
+    mov     ST_PEER_COUNT(%r15), %rax
+    mov     %rax, \slot(%rsp)
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    shl     $(6), %rax
+    mov     %rax, (\slot + 8)(%rsp)
+    TABLE   %rsi, ST_PT_OFF
+    shl     $(6), %rdi
+    add     %rdi, %rsi
+    TABLE   %rdi, ST_PEER_OFF
+    lea     \slot(%rsp), %rdx
+    SCR     %rcx, SC_LIST
+    call    libp2p_candidates
+    mov     \slot(%rsp), %rax
+.endm
+
 /*
  * gossipsub of the x86-64 core (/meshsub/1.1.0 with StrictNoSign, the
  * IDONTWANT of /meshsub/1.2.0, the Extensions control message of
@@ -2205,8 +2229,9 @@ END_FUNCTION libp2p_gs_send_ids
  * that send us partial messages of the topic (libp2p_sends_partial).
  * rbx pending, rbp list, r12 count, r13 i.
  */
+.macro EMIT_GS_IDONTWANT
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     mov     (ST_CONFIG + LIBP2P_CFG_IDONTWANT_THRESHOLD)(%r15), %rax
     test    %rax, %rax
@@ -2218,12 +2243,12 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     mov     %rax, (%rcx)
     mov     PD_ID_LEN(%rbx), %rax
     mov     %rax, 8(%rcx)
-    movabs  $0xFFF0000000000000, %rax       /* the mesh, at any score: -infinity */
+    movabs  $(0xFFF0000000000000), %rax       /* the mesh, at any score: -infinity */
     movq    %rax, %xmm0
     mov     PD_TOPIC(%rbx), %rdi
     mov     $PTF_MESH, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r12
     SCR     %rbp, SC_LIST
     xor     %r13d, %r13d
@@ -2243,12 +2268,15 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     mov     %rax, %rdi
     xor     %esi, %esi
     SCR     %rdx, SC_IDS
-    mov     $1, %ecx
+    mov     $(1), %ecx
     SEND_IDS 5, SC_PLAIN
 2:  inc     %r13
     jmp     1b
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_idontwant
+.endm
+.p2align 4
+.space 400
 
 .p2align 4
 .space 48

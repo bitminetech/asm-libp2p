@@ -1488,74 +1488,106 @@ LOCAL_FUNCTION libp2p_mesh_remove
     LEAVE   64
 END_FUNCTION libp2p_mesh_remove
 
-/*
- * libp2p_candidates(topic index, need flags, refuse flags, floor) -> the count
- * of peers in the list at SC_LIST (u32 peer indexes): gossipsub peers
- * subscribed to the topic whose entry has every need flag and no refuse
- * flag, whose score is at or above floor (xmm0), and, when the backoff bit
- * of refuse is set, outside a backoff.
- * rbx topic index, rbp need, r12 refuse, r13 peer index, X23 count,
- * X24 list, X25 peer; 32(%rsp) the floor.
- */
+/* libp2p_candidates(peers, column, transfer, list) -> status 0.
+ * Scan the peer records and one topic column in peer order. Comparing
+ * the integer keys rejects only a strictly lower, ordered score. */
 .set CAND_BACKOFF, 0x100
 .set CAND_OUTBOUND, 0x200               /* need: outbound peers only */
+.macro EMIT_CANDIDATES
 LOCAL_FUNCTION libp2p_candidates
-    ENTER   80
-    movsd   %xmm0, 32(%rsp)
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    or      $PTF_SUBSCRIBED, %rbp
-    mov     %rdx, %r12
-    xor     %r13d, %r13d
-    movq    $0, X23(%rsp)
-    SCR     %rax, SC_LIST
-    mov     %rax, X24(%rsp)
-1:  cmp     ST_PEER_COUNT(%r15), %r13
+    UNWIND_END_PROLOGUE
+    mov     $(0), %r8d
+    mov     $(0), %r9d
+1:  mov     (%rdx), %rax
+    cmp     %rax, %r8
     jae     9f
-    mov     %r13, %rdi
-    PEER_AT (32 + 16)
-    mov     %rax, X25(%rsp)
-    mov     %rax, %rdi
-    GS_READY (32 + 16)
-    test    %rax, %rax
-    jz      2f
-    mov     X25(%rsp), %rax
-    movsd   P_SCORE(%rax), %xmm0
-    movsd   32(%rsp), %xmm1
-    ucomisd %xmm0, %xmm1
-    ja      2f
-    test    $CAND_OUTBOUND, %rbp
-    jz      11f
-    testq   $PF_OUTBOUND, P_FLAGS(%rax)
-    jz      2f
-11: mov     %r13, %rdi
-    mov     %rbx, %rsi
-    PEER_TOPIC_AT 80
-    mov     PT_FLAGS(%rax), %rcx
-    mov     %rbp, %rdx
-    and     $0xFF, %rdx
-    mov     %rcx, %r8
-    and     %rdx, %r8
-    cmp     %rdx, %r8
+    mov     P_STATE(%rdi), %r10d
+    cmp     $PS_CONNECTED, %r10
     jne     2f
-    mov     %r12, %rdx
-    and     $0xFF, %rdx
-    test    %rdx, %rcx
-    jnz     2f
-    test    $CAND_BACKOFF, %r12
-    jz      12f
-    mov     SC_NOW(%r14), %rdx
-    cmp     PT_BACKOFF(%rax), %rdx
+    mov     P_FLAGS(%rdi), %r10
+    test    $PF_GOSSIP, %r10
+    je      2f
+    mov     P_GS_OUT(%rdi), %r11
+    cmp     $(-1), %r11
+    je      2f
+    mov     16(%rdx), %r11
+    test    $CAND_OUTBOUND, %r11
+    je      3f
+    test    $PF_OUTBOUND, %r10
+    je      2f
+3:  mov     PT_FLAGS(%rsi), %r10
+    mov     16(%rdx), %r11
+    or      $PTF_SUBSCRIBED, %r11
+    and     $(0xff), %r11
+    mov     %r10, %rax
+    and     %r11, %rax
+    cmp     %r11, %rax
+    jne     2f
+    mov     24(%rdx), %r11
+    mov     %r11, %rax
+    and     $(0xff), %rax
+    test    %rax, %r10
+    jne     2f
+    test    $CAND_BACKOFF, %r11
+    je      4f
+    mov     PT_BACKOFF(%rsi), %r10
+    mov     40(%rdx), %r11
+    cmp     %r10, %r11
     jb      2f
-12: mov     X24(%rsp), %rax
-    mov     X23(%rsp), %rcx
-    movl    %r13d, (%rax,%rcx,4)
-    incq    X23(%rsp)
-2:  inc     %r13
+4:  mov     P_SCORE(%rdi), %r10
+    movabs  $(0x8000000000000000), %rax
+    cmp     %rax, %r10
+    jb      11f
+    movabs  $(0xfff0000000000000), %rax
+    cmp     %r10, %rax
+    jb      12f
+    mov     $(0), %eax
+    sub     %r10, %rax
+    mov     %rax, %r10
+    jmp     13f
+11: movabs  $(0x7ff0000000000000), %rax
+    cmp     %r10, %rax
+    jb      12f
+    movabs  $(0x8000000000000000), %rax
+    add     %rax, %r10
+    jmp     13f
+12: mov     $(-1), %r10
+13:
+    mov     32(%rdx), %r11
+    movabs  $(0x8000000000000000), %rax
+    cmp     %rax, %r11
+    jb      21f
+    movabs  $(0xfff0000000000000), %rax
+    cmp     %r11, %rax
+    jb      22f
+    mov     $(0), %eax
+    sub     %r11, %rax
+    mov     %rax, %r11
+    jmp     23f
+21: movabs  $(0x7ff0000000000000), %rax
+    cmp     %r11, %rax
+    jb      22f
+    movabs  $(0x8000000000000000), %rax
+    add     %rax, %r11
+    jmp     23f
+22: mov     $(0), %r11
+23:
+    cmp     %r11, %r10
+    jb      2f
+    mov     %r8d, (%rcx,%r9,4)
+    add     $(1), %r9
+2:  add     $(1), %r8
+    add     $P_SIZE, %rdi
+    mov     8(%rdx), %rax
+    add     %rax, %rsi
     jmp     1b
-9:  mov     X23(%rsp), %rax
-    LEAVE   80
+9:  mov     %r9, (%rdx)
+    mov     $(0), %eax
+    ret
 END_FUNCTION libp2p_candidates
+.endm
+.p2align 4
+.space 384
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). rbx list, rbp count. */
 LOCAL_FUNCTION libp2p_shuffle
@@ -1646,7 +1678,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     %rbp, %rdi
     mov     $PTF_FANOUT, %esi
     mov     $CAND_BACKOFF, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, X23(%rsp)
     SCR     %r13, SC_LIST
     movq    $(0), X24(%rsp)
@@ -1680,7 +1712,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     %rbp, %rdi
     xor     %esi, %esi
     mov     $(PTF_MESH | CAND_BACKOFF), %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, X23(%rsp)
     mov     %r13, %rdi
     mov     %rax, %rsi
@@ -1943,7 +1975,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     %rax, %r13
     mov     LIBP2P_EV_PUB_TOPIC_LEN(%rbx), %rcx /* the data follows the topic, at a multiple of 8 */
     add     $(7), %rcx
-    and     $-8, %rcx
+    and     $(-8), %rcx
     lea     LIBP2P_EV_PUB_TOPIC(%rbx,%rcx), %rsi
     lea     (%r15,%r13), %rdi
     mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %rdx
@@ -1966,7 +1998,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     %r12, %rdi
     xor     %esi, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     jmp     6f
 2:  testq   $TF_SUBSCRIBED, T_FLAGS(%rbp)
     jz      3f
@@ -1975,7 +2007,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     %r12, %rdi
     mov     $PTF_MESH, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     jmp     6f
 3:  mov     %rbp, %rdi                      /* the fanout */
     mov     %r12, %rsi
@@ -2054,19 +2086,20 @@ END_FUNCTION libp2p_on_publish
  * random. Our last publish to the topic is now.
  * rbx topic, rbp topic index, r12 list, r13 count, X23 i.
  */
+.macro EMIT_FANOUT_LIST
 LOCAL_FUNCTION libp2p_fanout_list
-    ENTER   32
+    ENTER   48
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     SC_NOW(%r14), %rax
     mov     %rax, T_FANOUT_LAST(%rbx)
-    cmpq    $0, T_FANOUT(%rbx)
+    cmpq    $(0), T_FANOUT(%rbx)
     jne     5f
     movsd   (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(%r15), %xmm0
     mov     %rbp, %rdi
     xor     %esi, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
     SCR     %r12, SC_LIST
     mov     %r12, %rdi
@@ -2075,7 +2108,7 @@ LOCAL_FUNCTION libp2p_fanout_list
     mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rcx
     cmp     %rcx, %r13
     cmovae  %rcx, %r13
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
 4:  mov     X23(%rsp), %rax
     cmp     %r13, %rax
     jae     5f
@@ -2086,14 +2119,17 @@ LOCAL_FUNCTION libp2p_fanout_list
     incq    T_FANOUT(%rbx)
     incq    X23(%rsp)
     jmp     4b
-5:  movabs  $0xFFF0000000000000, %rax       /* the fanout, at any score: -infinity */
+5:  movabs  $(0xFFF0000000000000), %rax       /* the fanout, at any score: -infinity */
     movq    %rax, %xmm0
     mov     %rbp, %rdi
     mov     $PTF_FANOUT, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
-    LEAVE   32
+    CANDIDATES 32
+    LEAVE   48
 END_FUNCTION libp2p_fanout_list
+.endm
+.p2align 4
+.space 256
 
 /*
  * libp2p_on_message_id(event): the ID of a message waiting for one. Seen
@@ -2193,6 +2229,7 @@ END_FUNCTION libp2p_on_message_id
  * rbx event, rbp pending, r12 seen, r13 result, X23 topic, X24 i, X25 list,
  * X26 count.
  */
+.macro EMIT_ON_VALIDATION
 LOCAL_FUNCTION libp2p_on_validation
     ENTER   160
     mov     %rdi, %rbx
@@ -2251,16 +2288,16 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     PD_TOPIC(%rbp), %rdi
     TOPIC_AT 32
     mov     %rax, X23(%rsp)
-    movabs  $0xFFF0000000000000, %rax
+    movabs  $(0xFFF0000000000000), %rax
     movq    %rax, %xmm0
     mov     PD_TOPIC(%rbp), %rdi
     mov     $PTF_MESH, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 112
     mov     %rax, X26(%rsp)
     SCR     %rax, SC_LIST
     mov     %rax, X25(%rsp)
-    movq    $0, X24(%rsp)
+    movq    $(0), X24(%rsp)
 3:  mov     X24(%rsp), %rax
     cmp     X26(%rsp), %rax
     jae     4f
@@ -2286,7 +2323,7 @@ LOCAL_FUNCTION libp2p_on_validation
     lea     32(%rsp), %rdi
     lea     48(%rsp), %rdx
     call    libp2p_seen_delivered
-    cmpq    $0, 48(%rsp)
+    cmpq    $(0), 48(%rsp)
     jnz     31f
     mov     X24(%rsp), %rax
     mov     X25(%rsp), %rcx
@@ -2320,7 +2357,7 @@ LOCAL_FUNCTION libp2p_on_validation
     call    libp2p_gs_send_msg
 31: incq    X24(%rsp)
     jmp     3b
-4:  movq    $0, PD_DATA(%rbp)
+4:  movq    $(0), PD_DATA(%rbp)
     jmp     8f
 5:  cmp     $LIBP2P_REJECT, %r13
     jne     6f
@@ -2357,6 +2394,9 @@ LOCAL_FUNCTION libp2p_on_validation
     call    libp2p_pend_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_validation
+.endm
+.p2align 4
+.space 1248
 
 /* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */
 LOCAL_FUNCTION libp2p_seen_delivered
@@ -2614,7 +2654,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mov     %r12, %rdi
     mov     $PTF_MESH, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     jmp     2f
 1:  mov     %rbp, %rdi
     mov     %r12, %rsi

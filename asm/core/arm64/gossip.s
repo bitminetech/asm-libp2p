@@ -1,3 +1,24 @@
+/* Borrow list storage from this step. The transfer words are the peer
+ * count, row stride in bytes, required flags, rejected flags, score floor
+ * and current time. The first word receives the number of matches. */
+.macro CANDIDATES slot
+    stp     x1, x2, [sp, #(\slot + 16)]
+    str     d0, [sp, #(\slot + 32)]
+    ldr     x9, [x28, #SC_NOW]
+    str     x9, [sp, #(\slot + 40)]
+    ldr     x9, [x27, #ST_PEER_COUNT]
+    ldr     x10, [x27, #ST_TOPIC_COUNT]
+    lsl     x10, x10, #6
+    stp     x9, x10, [sp, #\slot]
+    TABLE   x1, ST_PT_OFF
+    add     x1, x1, x0, lsl #6
+    TABLE   x0, ST_PEER_OFF
+    add     x2, sp, #\slot
+    SCR     x3, SC_LIST
+    bl      libp2p_candidates
+    ldr     x0, [sp, #\slot]
+.endm
+
 /*
  * gossipsub of the ARM64 core (/meshsub/1.1.0 with StrictNoSign, the
  * IDONTWANT of /meshsub/1.2.0, the Extensions control message of
@@ -2213,8 +2234,9 @@ END_FUNCTION libp2p_gs_send_ids
  * that send us partial messages of the topic (libp2p_sends_partial).
  * x19 pending, x20 list, x21 count, x22 i.
  */
+.macro EMIT_GS_IDONTWANT
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   32
+    ENTER   48
     mov     x19, x0
     CFG     x9, LIBP2P_CFG_IDONTWANT_THRESHOLD
     cbz     x9, 9f
@@ -2231,7 +2253,7 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     ldr     x0, [x19, #PD_TOPIC]
     mov     x1, #PTF_MESH
     mov     x2, #0
-    bl      libp2p_candidates
+    CANDIDATES 96
     mov     x21, x0
     SCR     x20, SC_LIST
     mov     x22, #0
@@ -2255,8 +2277,11 @@ LOCAL_FUNCTION libp2p_gs_idontwant
     SEND_IDS 5, SC_PLAIN
 2:  add     x22, x22, #1
     b       1b
-9:  LEAVE   32
+9:  LEAVE   48
 END_FUNCTION libp2p_gs_idontwant
+.endm
+.p2align 4
+.space 432
 
 .p2align 4
 .space 80

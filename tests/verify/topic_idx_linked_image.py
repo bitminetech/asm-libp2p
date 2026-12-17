@@ -86,7 +86,7 @@ CALLERS = {
         "libp2p_subscribe": (656, 112, "d7010113", (238,)),
         "libp2p_on_unsubscribe": (448, 112, "7121", (160,)),
         "libp2p_on_publish": (656, 144, "d7010113", (274,)),
-        "libp2p_on_partial_peers": (656, 176, "d7010113", (174,)),
+        "libp2p_on_partial_peers": (656, 176, "d7010113", (176,)),
         "libp2p_on_partial_send": (432, 112, "7161", (218,)),
     },
 }

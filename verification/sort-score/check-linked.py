@@ -23,26 +23,26 @@ LENGTHS = {"arm64": 58, "x86_64": 62, "riscv64": 66}
 
 CALLS = {
     "arm64": [
-        ("libp2p_mesh_maintain", "a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 464,
+        ("libp2p_mesh_maintain", "a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 624,
          "aa1503e0 f9004bf6 910243e1 f9429b62 8b020362",
          "f9418779 eb16033f 9a963339"),
-        ("libp2p_mesh_maintain", "a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 812,
+        ("libp2p_mesh_maintain", "a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 1212,
          "aa1503e0 f9004bf6 910243e1 f9429b62 8b020362",
          "d341fec9 f9004be9 aa1503e0"),
     ],
     "x86_64": [
-        ("libp2p_mesh_maintain", "53 55 4154 4155 4156 4157 4883ec68", 552,
+        ("libp2p_mesh_maintain", "53 55 4154 4155 4156 4157 4883ec68", 750,
          "4c89e7 4c896c2450 488d742450 498b9730050000 4c01fa",
          "498b8708030000 4c39e8 490f43c5 498d3c84"),
-        ("libp2p_mesh_maintain", "53 55 4154 4155 4156 4157 4883ec68", 1000,
+        ("libp2p_mesh_maintain", "53 55 4154 4155 4156 4157 4883ec68", 1497,
          "4c89e7 4c896c2450 488d742450 498b9730050000 4c01fa",
          "4c89e8 48d1e8 4889442450 4c89e7"),
     ],
     "riscv64": [
-        ("libp2p_mesh_maintain", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 322,
+        ("libp2p_mesh_maintain", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 434,
          "854e f152 110c 530cb603 9666",
          "308cbb83 014be363 8bd2 002b9513"),
-        ("libp2p_mesh_maintain", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 606,
+        ("libp2p_mesh_maintain", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 886,
          "854e f152 110c 530cb603 9666",
          "001a5293 f116 854e 110c"),
     ],
