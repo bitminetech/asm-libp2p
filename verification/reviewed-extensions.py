@@ -1124,6 +1124,12 @@ REGISTRATIONS = (
          "verification/q-reset/vectors.sh", "verification/q-reset/vectors.c"), (),
     ),
     (
+        "MsTake", "8bc815bcc9c1c17aaad25bf530e3902935dd33ca", "f251004c2e5fa031ecdf3ba677682e338dcb1132", None,
+        ("verification/ms-take/ExportImage.lean", "verification/ms-take/ReferenceVectors.lean",
+         "verification/ms-take/check.py", "verification/ms-take/check-linked.py",
+         "verification/ms-take/vectors.sh", "verification/ms-take/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1991,6 +1997,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_ms_take = (repo / "lean/Reference/MsTake.lean").is_file()
+    ms_take_tools = "f251004c2e5fa031ecdf3ba677682e338dcb1132"
+    ms_take_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "ConnLive": "tests/verify/conn_live_linked_image.py",
+        "ConnProposeMuxer": "verification/conn-propose-muxer/check-linked.py",
+        "StreamAbort": "verification/stream-abort/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+    }
     has_q_reset = (repo / "lean/Reference/QuicStreamReset.lean").is_file()
     q_reset_tools = "b8999a1917e8365fe28ba833ef0e552784871ca6"
     q_reset_changes = {
@@ -2409,7 +2426,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_q_reset and leaf in q_reset_changes:
+        if has_ms_take and leaf in ms_take_changes:
+            relocated = ms_take_changes[leaf]
+            unchanged(repo, ms_take_tools, revision, [relocated])
+        elif has_q_reset and leaf in q_reset_changes:
             relocated = q_reset_changes[leaf]
             unchanged(repo, q_reset_tools, revision, [relocated])
         elif has_stream_kill and leaf in stream_kill_changes:
@@ -3381,7 +3401,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_q_reset:
+            if has_ms_take:
+                SHARED["unchanged"](repo, ms_take_tools, revision, [checker])
+            elif has_q_reset:
                 SHARED["unchanged"](repo, q_reset_tools, revision, [checker])
             elif has_stream_kill:
                 SHARED["unchanged"](repo, stream_kill_tools, revision, [checker])
@@ -3477,7 +3499,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_q_reset:
+            if has_ms_take:
+                guard_pin = ms_take_tools
+            elif has_q_reset:
                 guard_pin = q_reset_tools
             elif has_stream_kill:
                 guard_pin = stream_kill_tools
