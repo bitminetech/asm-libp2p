@@ -1160,7 +1160,7 @@ REGISTRATIONS = (
          "verification/ctl-idontwant/vectors.sh", "verification/ctl-idontwant/vectors.c"), (),
     ),
     (
-        "SortScore", "0fc8f437cf306cea0704f8910ab30784596ee0dd", "a5b813e4cc8ae164016fb4129358e83c921094c6", None,
+        "SortScore", "0fc8f437cf306cea0704f8910ab30784596ee0dd", "fb4ead5dcb144e4adfbf3237a58cd060180a6934", None,
         ("verification/sort-score/ExportImage.lean", "verification/sort-score/ReferenceVectors.lean",
          "verification/sort-score/check.py", "verification/sort-score/check-linked.py",
          "verification/sort-score/vectors.sh", "verification/sort-score/vectors.c"), (),
@@ -2034,7 +2034,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_sort_score = (repo / "lean/Reference/SortScore.lean").is_file()
-    sort_score_tools = "a5b813e4cc8ae164016fb4129358e83c921094c6"
+    sort_score_tools = "fb4ead5dcb144e4adfbf3237a58cd060180a6934"
     sort_score_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
