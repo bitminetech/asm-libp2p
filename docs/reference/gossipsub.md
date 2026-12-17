@@ -3223,40 +3223,69 @@ libp2p_rpc_handle(peer, p, n) -> 1 or 0
 
 ## Function `libp2p_field_bytes`
 
-Finds the first field of wire type 2 with a number.
+Finds the first length-delimited field with the requested number.
 
 ### Signature
 
 ```
-libp2p_field_bytes(p, end, field) -> start, length
+libp2p_field_bytes(source, transfer) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the bytes up to `end` |
-| `end` | input | u64 |
-| `field` | input | u64 |
+| `source` | input | Aligned bytes with an independently established extent of at least `offset + count` bytes |
+| `transfer` | state | Three consecutive little-endian u64 words, 24 bytes |
+
+The transfer words initially contain the byte offset, available byte count and requested field number. The offset ranges from zero to seven.
+
+### Returns
+
+- Status zero on every valid call, including malformed input.
+
+### Caller must
+
+- Supply both arguments at eight-byte aligned addresses with accessible extents that fit without wrapping. Establish the slice bounds independently of its contents.
+- Give the reader exclusive read and write access to the transfer record. Keep it disjoint from the input, code, constants, stack and return address.
+- Meet the core ABI and supply a valid executable return address outside the function. On x86-64 the return slot must be readable.
+- Treat the addresses, count, offset, requested number and input bytes as public for the execution trace.
 
 ### Function does
 
-- Gives the start and length of the field, or start 0 when there is none or a field is not well formed.
+- Reads fields in order using the [field reader rules](peer-ids.md#function-libp2p_pb_next). Skips scalars and length-delimited fields with other numbers.
+- On the first match, writes the byte position of its payload relative to `source + offset` and its length. Even a zero-length match has a positive position.
+- On exhaustion or a malformed field before a match, writes zero for both results. Ignores all bytes after a match.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the source, reads outside the slice, retains a pointer or makes an OS call.
+
+### Effects
+
+- Replaces only the first two transfer words and preserves the requested field number.
 
 ### Limits
 
-- Own stack use is 144 bytes on x86-64 including the return address, 144 bytes on ARM64 and 160 bytes on RISC-V.
+- Uses eight stack bytes on x86-64 for the return address and none on ARM64 or RISC-V.
+- Retires at most `16 + 580 * (count + 1)` instructions. Every skipped field advances the cursor.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_field_bytes`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the start in x0, rax or a0 and the length in x1, rdx or a1.
-- Argument order: `p`, `end`, `field`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `source`, `transfer`.
+
+### Reference
+
+- The [field search](../../lean/Reference/FieldBytes.lean) uses the [EthLib varint adapter](../../lean/Reference/VarintGet.lean) and EthLib byte readers. See the [model and checks](../models/field-bytes.md).
+
+### Proofs
+
+- [`Libp2p.FieldBytes.ARM64.equal`](../../lean/Requirements/FieldBytesARM64Equal.lean) covers all nine claims for ARM64.
+- [`Libp2p.FieldBytes.X86_64.equal`](../../lean/Requirements/FieldBytesX86_64Equal.lean) covers all nine claims for x86-64.
+- [`Libp2p.FieldBytes.RISCV64.equal`](../../lean/Requirements/FieldBytesRISCV64Equal.lean) covers all nine claims for RISC-V.
 
 ## Function `libp2p_peer_topic`
 

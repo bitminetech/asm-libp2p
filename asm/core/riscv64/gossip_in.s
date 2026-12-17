@@ -456,33 +456,6 @@ END_FUNCTION libp2p_rpc_handle
 .p2align 4
 .space 224
 
-/*
- * libp2p_field_bytes(p, end, field) -> a0 the start and a1 the length of the
- * first type 2 field with the number, or a0 = 0.
- */
-.macro EMIT_FIELD_BYTES
-LOCAL_FUNCTION libp2p_field_bytes
-    ENTER   48
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-1:  mv      a0, s1
-    mv      a1, s2
-    PB_NEXT 112, s1
-    li      t0, 1
-    bne     a0, t0, 8f
-    mv      s1, a5
-    bne     a1, s3, 1b
-    li      t0, 2
-    bne     a2, t0, 1b
-    mv      a0, a3
-    mv      a1, a4
-    j       9f
-8:  li      a0, 0
-    li      a1, 0
-9:  LEAVE   48
-END_FUNCTION libp2p_field_bytes
-.endm
 .p2align 4
 .space 64
 
@@ -1078,11 +1051,19 @@ END_FUNCTION libp2p_prune_to
 LOCAL_FUNCTION libp2p_ctl_graft
     ENTER   368
     mv      s1, a0
-    mv      a0, a1
-    add     a1, a1, a2
-    li      a2, 1
+    mv      s2, a1
+    andi    a0, s2, -8
+    andi    t0, s2, 7
+    sd      t0, 112(sp)
+    sd      a2, 120(sp)
+    li      t0, 1
+    sd      t0, 128(sp)
+    addi    a1, sp, 112
     call    libp2p_field_bytes
+    ld      a0, 112(sp)
+    ld      a1, 120(sp)
     beqz    a0, 9f
+    add     a0, s2, a0
     FIND_TOPIC 192
     beqz    a0, 9f
     mv      s2, a0
@@ -1205,7 +1186,7 @@ END_FUNCTION libp2p_ctl_prune
 .endm
 
 .p2align 4
-.space 336
+.space 320
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
 .macro FIND_CACHE off, metadata, lookup
@@ -1278,11 +1259,19 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     ld      t0, P_IHAVE_IDS(s4)
     bgeu    t0, s7, 9f
     sub     s7, s7, t0
-    mv      a0, s2
-    mv      a1, s3
-    li      a2, 1
+    sub     a2, s3, s2
+    andi    a0, s2, -8
+    andi    t0, s2, 7
+    sd      t0, 112(sp)
+    sd      a2, 120(sp)
+    li      t0, 1
+    sd      t0, 128(sp)
+    addi    a1, sp, 112
     call    libp2p_field_bytes
+    ld      a0, 112(sp)
+    ld      a1, 120(sp)
     beqz    a0, 9f
+    add     a0, s2, a0
     FIND_TOPIC 176
     beqz    a0, 9f
     mv      s8, a0
