@@ -871,6 +871,10 @@ LOCAL_FUNCTION libp2p_event
     mov     LIBP2P_EV_KIND(%rdi), %rax
     cmp     $(1), %rax
     jne     1f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_on_accepted
     jmp     90f
 1:  cmp     $(2), %rax

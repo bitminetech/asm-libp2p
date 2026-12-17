@@ -676,19 +676,29 @@ Takes a new inbound connection, or refuses it.
 ### Signature
 
 ```
-libp2p_on_accepted(event)
+libp2p_on_accepted(state, event, actions, clock) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`AcceptedEvent`](#type-acceptedevent) |
+| `state` | in/out | Instance buffer |
+| `event` | input | Checked [AcceptedEvent](#type-acceptedevent) |
+| `actions` | in/out | Action list with a 24-byte header |
+| `clock` | input | Eight-byte buffer holding the current time in milliseconds |
+
+### Caller must
+
+- Pass aligned buffers with exclusive access to state and the action list. Keep the event and clock readable and separate from writes.
+- Set the action-list offset to 24 and supply a valid byte count divisible by eight. Match the table and heap metadata required by [connection allocation](#function-libp2p_conn_new) and, on rollback, [release](#function-libp2p_conn_free).
 
 ### Function does
 
-- Takes a connection slot in phase SECURITY with the address, and gives ADOPT with the token and the handle.
-- Gives REFUSE with the token when no slot is free.
+- Tries to allocate an inbound TCP connection. If allocation fails, appends a 24-byte REFUSE with the event token when it fits.
+- Copies the 32-byte address into the new slot, changes its phase to SECURITY, and appends a 32-byte ADOPT with the token and connection handle when it fits.
+- Releases the new connection and its receive buffer if ADOPT cannot fit. Leaves the action list unchanged when the required record cannot fit.
+- Returns `LIBP2P_OK` on every path. The action list carries the socket decision.
 
 ### Function never
 
@@ -696,14 +706,16 @@ libp2p_on_accepted(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The handler uses 80 bytes of private stack on every ISA, including the return address on x86-64. Nested calls need their own stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_accepted`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The local L0 symbol `libp2p_on_accepted` uses the core ABI in section 6 of ARCHITECTURE.md.
+- The four pointer arguments are `state`, `event`, `actions`, and `clock`, in that order.
+
+### Verification
+
+The [model notes](../models/on-accepted.md) describe the machine assumptions, trace and checks for the [reference](../../lean/Reference/OnAccepted.lean).
 
 ## Function `libp2p_on_dial`
 

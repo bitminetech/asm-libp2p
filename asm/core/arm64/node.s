@@ -861,6 +861,10 @@ LOCAL_FUNCTION libp2p_event
     ldr     x9, [x0, #LIBP2P_EV_KIND]
     cmp     x9, #1
     b.ne    1f
+    mov     x1, x0
+    mov     x0, x27
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_on_accepted
     b       99f
 1:

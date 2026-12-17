@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HANDLE = runpy.run_path(str(ROOT / "tests/verify/handle_linked_image.py"))
 RELOCATION = runpy.run_path(str(ROOT / "verification/mplex-header/check-linked.py"))
 SYMBOL = "libp2p_conn_handle"
-CALLERS = ("conn_close", "on_accepted", "on_dial", "drain_conn", "quic_gather", "drain")
+CALLERS = ("conn_close", "on_dial", "drain_conn", "quic_gather", "drain")
 
 # Caller frames and the portable setup/copy sequences. Addresses are
 # function-relative. Each branch is re-encoded to its actual destination.
@@ -24,28 +24,28 @@ SITES = {
         "setup": "4c29f8 4889442428 4c89ff 488d742428 488d542430",
         "quic": "4c29f8 4889442448 4c89ff 488d742448 488d542450",
         "slots": (40, 72), "frames": ("4883ec38", "4881ecc8000000", "4881ece8000000"),
-        "sources": ("4889d8", "4889e8", "4889e8", "4889d8", "4889d8"),
+        "sources": ("4889d8", "4889e8", "4889d8", "4889d8"),
         "loads": ("488b442430", "488b442450"),
-        "destinations": ("48894510", "4989442418", "4989442410", "48894510", "4989442410"),
-        "offsets": (0x94, 0x1c7, 0x2ba, 0x444, 0xba),
+        "destinations": ("48894510", "4989442410", "48894510", "4989442410"),
+        "offsets": (0x94, 0x2ba, 0x444, 0xba),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
         "quic": "f90043e3 aa1b03e0 910203e1 910223e2",
         "slots": (96, 128), "frames": ("a9b97bfd", "a9b07bfd", "a9ae7bfd"),
-        "sources": ("cb1b0263", "cb1b0283", "cb1b0283", "cb1b0263", "cb1b0263"),
+        "sources": ("cb1b0263", "cb1b0283", "cb1b0263", "cb1b0263"),
         "loads": ("f94037e3", "f94047e3"),
-        "destinations": ("f9000a83", "f9000ea3", "f9000aa3", "f9000a83", "f9000aa3"),
-        "offsets": (0xa8, 0x194, 0x258, 0x3e8, 0xa0),
+        "destinations": ("f9000a83", "f9000aa3", "f9000a83", "f9000aa3"),
+        "offsets": (0xa8, 0x258, 0x3e8, 0xa0),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
         "quic": "e916 8566 090c 0930",
         "slots": (112, 144), "frames": ("7119", "716d", "7169"),
-        "sources": ("419482b3", "419902b3", "419902b3", "419482b3", "419482b3"),
+        "sources": ("419482b3", "419902b3", "419482b3", "419482b3"),
         "loads": ("72e6", "62ea"),
-        "destinations": ("00593823", "0059bc23", "0059b823", "00593823", "005b3823"),
-        "offsets": (0x84, 0x10c, 0x18a, 0x282, 0x84),
+        "destinations": ("00593823", "0059b823", "00593823", "005b3823"),
+        "offsets": (0x84, 0x18a, 0x282, 0x84),
     },
 }
 
