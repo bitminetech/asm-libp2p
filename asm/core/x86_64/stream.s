@@ -312,13 +312,17 @@ END_FUNCTION libp2p_stream_new
     call    libp2p_stream_free
 .endm
 
-.macro KILL_STREAM
+.macro PACK_KILL
     PACK_STREAM 32
     mov     88(%rsi), %rax
     shl     $(32), %rax
     or      24(%rsi), %rax
     mov     %rax, 160(%rsi)
     movq    $LIBP2P_REASON_CLOSED, 168(%rsi)
+.endm
+
+.macro KILL_STREAM
+    PACK_KILL
     mov     SC_ACTIONS(%r14), %rdx
     call    libp2p_stream_kill
 .endm

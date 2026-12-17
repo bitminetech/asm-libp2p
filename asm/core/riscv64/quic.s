@@ -536,8 +536,9 @@ LOCAL_FUNCTION libp2p_quic_actions
 END_FUNCTION libp2p_quic_actions
 
 /* libp2p_quic_action(action): one action of asm-quic: a direct call for each kind. */
+.macro EMIT_QUIC_ACTION
 LOCAL_FUNCTION libp2p_quic_action
-    ENTER   QACK_SIZE
+    ENTER   224
     ld      t0, QUIC_ACT_KIND(a0)
     li      t1, QUIC_ACTION_SEND
     bne     t0, t1, 1f
@@ -579,6 +580,34 @@ LOCAL_FUNCTION libp2p_quic_action
     j       9f
 8:  li      t1, QUIC_ACTION_STREAM_RESET
     bne     t0, t1, 10f
+    addi    a1, sp, FL
+    ld      t0, QUIC_ACT_STREAM(a0)
+    sd      t0, 176(a1)
+    slli    t0, t0, 32
+    srli    t0, t0, 32
+    sd      t0, 184(a1)
+    ld      t1, ST_STREAM_COUNT(s9)
+    bgeu    t0, t1, 85f
+    ld      t2, ST_QMAP_OFF(s9)
+    add     t2, t2, s9
+    slli    t0, t0, 2
+    add     t2, t2, t0
+    lwu     t0, 0(t2)
+    sd      t0, 192(a1)
+    bgeu    t0, t1, 85f
+    ld      t2, ST_STREAM_OFF(s9)
+    li      t3, S_SIZE
+    mul     t0, t0, t3
+    add     a0, t2, t0
+    add     a0, a0, s9
+    lwu     t0, S_USED(a0)
+    sd      t0, 200(a1)
+    beqz    t0, 85f
+    ld      t0, S_ID(a0)
+    sd      t0, 208(a1)
+    PACK_KILL
+85: mv      a0, s9
+    ld      a2, SC_ACTIONS(s10)
     call    libp2p_q_reset
     j       9f
 10: li      t1, QUIC_ACTION_STREAM_ACKED
@@ -590,8 +619,11 @@ LOCAL_FUNCTION libp2p_quic_action
     addi    a0, sp, FL
     mv      a1, s9
     call    libp2p_q_acked
-9:  LEAVE   QACK_SIZE
+9:  LEAVE   224
 END_FUNCTION libp2p_quic_action
+.endm
+.p2align 4
+.space 224
 
 /* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
@@ -899,26 +931,54 @@ END_FUNCTION libp2p_q_fin
 .p2align 4
 .space 64
 
-/* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
+/* libp2p_q_reset(state, request, actions) -> status.
+ * Reject stale mappings before enqueueing a reset and releasing the slot. */
 .macro EMIT_Q_RESET
 LOCAL_FUNCTION libp2p_q_reset
-    ENTER   176
-    ld      s1, QUIC_ACT_STREAM(a0)
-    sd      s1, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
-    call    libp2p_qstream_of
-    ld      a0, (FL + 8)(sp)
-    beqz    a0, 9f
-    add     a0, s9, a0
-    mv      s2, a0
-    TABLE   a0, ST_QEV_OFF
-    addi    a1, sp, FL
-    call    libp2p_qreset
-    mv      a0, s2
-    KILL_STREAM
-9:  LEAVE   176
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      a3, ST_STREAM_COUNT(a0)
+    ld      a4, 184(a1)
+    bgeu    a4, a3, 9f
+    ld      a4, 192(a1)
+    bgeu    a4, a3, 9f
+    ld      a4, 200(a1)
+    beqz    a4, 9f
+    ld      a4, 208(a1)
+    ld      a5, 176(a1)
+    bne     a4, a5, 9f
+    ld      a6, ST_QEV_OFF(a0)
+    add     a6, a0, a6
+    ld      a7, 0(a6)
+    ld      t0, LIBP2P_BL_COUNT(a6)
+    sub     a7, a7, t0
+    li      t1, (LIBP2P_BL_FIXED + QUIC_EV_RESET_SIZE)
+    bltu    a7, t1, 8f
+    add     t2, a6, t0
+    addi    t2, t2, LIBP2P_BL_FIXED
+    addi    t0, t0, QUIC_EV_RESET_SIZE
+    sd      t0, LIBP2P_BL_COUNT(a6)
+    li      t3, QUIC_EV_RESET_SIZE
+    sd      t3, QUIC_EV_SIZE(t2)
+    li      t3, QUIC_EVENT_STREAM_RESET
+    sd      t3, QUIC_EV_KIND(t2)
+    sd      a5, QUIC_EV_STREAM(t2)
+    sd      zero, 24(t2)
+8:  call    libp2p_stream_kill
+9:  li      a0, LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_q_reset
 .endm
 .p2align 4

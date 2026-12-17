@@ -247,7 +247,7 @@ END_FUNCTION libp2p_stream_handle
     call    libp2p_stream_free
 .endm
 
-.macro KILL_STREAM
+.macro PACK_KILL
     PACK_STREAM 112
     ld      t0, 88(a1)
     ld      t1, 24(a1)
@@ -256,6 +256,10 @@ END_FUNCTION libp2p_stream_handle
     sd      t0, 160(a1)
     li      t0, LIBP2P_REASON_CLOSED
     sd      t0, 168(a1)
+.endm
+
+.macro KILL_STREAM
+    PACK_KILL
     ld      a2, SC_ACTIONS(s10)
     call    libp2p_stream_kill
 .endm
