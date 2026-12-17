@@ -243,11 +243,12 @@
 1001:
 .endm
 
-/* WSAPoll(rdi, rsi, timeout rdx ms) -> the ready count, or 0 after waiting when WSAPoll fails. */
+/* Pass the count, saved timeout and output by address. */
 .macro OS_POLL
-    mov     $(0x7FFFFFFF), %ecx
-    cmp     %rcx, %rdx
-    cmovae  %rcx, %rdx
+    mov     %r13, L_SA(%rsp)
+    lea     L_SA(%rsp), %rsi
+    lea     24(%rsi), %rdx
+    lea     16(%rsi), %rcx
     call    libp2p_shell_poll
 .endm
 
@@ -435,25 +436,39 @@ LOCAL_FUNCTION libp2p_shell_accept_one
 9:  SLEAVE  FRAME_SMALL
 END_FUNCTION libp2p_shell_accept_one
 
-/*
- * libp2p_shell_poll(array, count, timeout ms) -> the ready count. When
- * WSAPoll fails, as it may when no entry holds a socket, it waits the
- * timeout with Sleep and gives 0. rbx timeout.
- */
+/* libp2p_shell_poll(array, count, timeout, ready) -> status.
+ * On native failure wait the requested interval and report zero. */
 LOCAL_FUNCTION libp2p_shell_poll
-    SENTER  FRAME_SMALL
-    mov     %rdx, %rbx
-    WIN3    WSAPoll
-    movslq  %eax, %rax
-    cmp     $-1, %rax
-    jne     9f
-    mov     %ebx, %ecx
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rcx, 32(%rsp)
+    mov     %rdi, %rcx
+    mov     (%rdx), %r8
+    mov     %r8, 40(%rsp)
+    mov     (%rsi), %rdx
+    CALL_GLOBAL WSAPoll
+    test    %eax, %eax
+    jns     9f
+    mov     40(%rsp), %rcx
     CALL_GLOBAL Sleep
     xor     %eax, %eax
-9:  SLEAVE  FRAME_SMALL
+9:  mov     %eax, %eax
+    mov     32(%rsp), %rcx
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_poll
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_poll_probe
+    .set libp2p_shell_poll_probe, libp2p_shell_poll
+.endif
 
-/* The stack of libp2p_shell_no_connreset: nine arguments of WSAIoctl, its input and its byte count. */
+/* Stack arguments and local buffers for WSAIoctl. */
 .set ARG7, 48
 .set ARG8, 56
 .set ARG9, 64
@@ -1374,7 +1389,7 @@ END_FUNCTION libp2p_shell_perform
  * socket holds (at most 65536 bytes, while the event list has room),
  * CLOSED when a socket ends, and DATAGRAM for each datagram of a UDP socket.
  * rbx context, rbp events, r12 poll array, r13 poll count, r14 i, r15
- * entry; L_S0 listeners, L_S1 the timeout then the revents, L_S2 a size or
+ * entry; L_S0 listeners, L_S1 the revents, L_S2 a size or
  * an error, L_S3 the event.
  */
 FUNCTION libp2p_shell_wait
@@ -1382,7 +1397,10 @@ FUNCTION libp2p_shell_wait
     mov     %rdi, %rbx
     mov     %rdx, %rbp
     mov     (%rsi), %rax                    /* timeout */
-    mov     %rax, L_S1(%rsp)
+    mov     $0x7fffffff, %ecx
+    cmp     %rcx, %rax
+    cmovae  %rcx, %rax
+    mov     %rax, (L_SA + 24)(%rsp)
     mov     LIBP2P_SH_POLL(%rbx), %r12
     add     %rbx, %r12
     xor     %r13d, %r13d
@@ -1450,11 +1468,8 @@ FUNCTION libp2p_shell_wait
     inc     %r14
     jmp     51b
 52: mov     %r12, %rdi
-    mov     %r13, %rsi
-    mov     L_S1(%rsp), %rdx
     OS_POLL
-    IF_ERROR_NEG 90f
-    test    %rax, %rax
+    cmpq    $0, (L_SA + 16)(%rsp)
     jz      90f
 
     /* Listeners: accept while there is room. */

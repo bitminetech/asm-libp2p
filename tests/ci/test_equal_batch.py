@@ -135,7 +135,8 @@ class Evidence(unittest.TestCase):
 
     def test_winsock_targets(self):
         for name, ns in (("shell-wsa-start", "ShellWsaStart"), ("shell-wsa-end", "ShellWsaEnd"),
-                         ("shell-nonblock", "ShellNonblock"), ("shell-no-connreset", "ShellNoConnreset")):
+                         ("shell-nonblock", "ShellNonblock"), ("shell-no-connreset", "ShellNoConnreset"),
+                         ("shell-poll", "ShellPollWindows")):
             item = CHECKS[name]
             self.assertEqual(set(item.targets), {"windows-arm64", "windows-x86_64"})
             for target in item.targets:
@@ -151,7 +152,7 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 194)
+        self.assertEqual(len(names), 195)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),

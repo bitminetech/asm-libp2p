@@ -1525,33 +1525,73 @@ Waits with WSAPoll, or sleeps when it fails.
 ### Signature
 
 ```
-libp2p_shell_poll(array, count, timeout) -> ready
+libp2p_shell_poll(array, count, timeout)
+Outputs: ready
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `array` | state | WSAPOLLFD entries |
+| `array` | resource context | Native WSAPOLLFD entries |
 | `count` | input | u64 |
-| `timeout` | input | u64: ms, at most 2^31 - 1 |
+| `timeout` | input | u64 milliseconds, at most 2^31 - 1 |
+
+### Outputs
+
+| Name | Role | Type |
+|---|---|---|
+| `ready` | output | u64 number of ready entries |
+
+### Returns
+
+- Status zero, including after the fallback wait.
+
+### Caller must
+
+- Pass eight-byte aligned pointers to count, timeout and ready words and a native array of count readable and writable 16-byte entries. Count and timeout must fit in a nonnegative signed 32-bit integer.
+- Keep the input words stable and supply a disjoint output and stack with native call headroom. Hold a Winsock reference, own the array exclusively and keep the socket references stable. Invalid entries can cause a native error.
 
 ### Function does
 
-- Gives the ready count of WSAPoll.
-- When WSAPoll fails, as it does when no entry holds a socket, sleeps the timeout and gives 0.
+- Polls the entries with the supplied timeout. On success, writes the number of entries with nonzero returned events.
+- On a poll error, calls Sleep with the original timeout and writes zero.
+
+### Function never
+
+- Changes the count, timeout, socket handles, requested event bits or descriptor padding.
+- Closes a socket, submits asynchronous work or retries a failed poll.
+
+### Effects
+
+- Only the two returned-event bytes at offset 10 in each array entry can change. Ignore these bytes on poll failure. Calls complete synchronously and release all borrowed storage.
+- The addresses, descriptors, count, timeout, returned events, ready count and native error decision are public.
 
 ### Limits
 
-- Stack of its own: 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- At most 20 modeled steps on x86-64 and 18 on ARM64 including native operations. Scheduling and native waiting time are external.
+- Stack use is 72 bytes on Windows x86-64 including both return addresses and 32 bytes on Windows ARM64. Native implementations add their own stack.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_poll`, local to its object.
 - OS: Windows.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention. It returns the ready count, not a status.
-- Argument order: `array`, `count`, `timeout`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
+- Argument order: `array`, `count`, `timeout`, `ready`.
+
+### Reference
+
+- The [poll reference](../../lean/Reference/ShellPollWindows.lean) defines the outcome, changed bytes and sleep request. The [Windows boundary](../models/shell-poll.md) records the native assumptions.
+
+### Proofs
+
+- [`Libp2p.ShellPollWindows.ARM64.equal`](../../lean/Requirements/ShellPollWindowsARM64Equal.lean) covers all nine claims on Windows ARM64.
+- [`Libp2p.ShellPollWindows.X86_64.equal`](../../lean/Requirements/ShellPollWindowsX86_64Equal.lean) covers all nine claims on Windows x86-64.
+
+### Test vectors
+
+- The [Lean cases](../../verification/shell-poll/ReferenceVectors.lean) check event counts, timeouts and errors. The [loop probe](../../tests/shell/loop.c) checks native polling and guards.
 
 ## Function `libp2p_shell_udp_read`
 

@@ -796,6 +796,27 @@ static void check_shell_address(void) {
 #ifdef _WIN32
 LIBP2P_ABI uint64_t libp2p_shell_wsa_start_probe(uint64_t *context);
 
+LIBP2P_ABI uint64_t libp2p_shell_poll_probe(WSAPOLLFD *, const uint64_t *, const uint64_t *, uint64_t *);
+
+static void check_shell_poll(void) {
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa)) fail("poll startup");
+    _Static_assert(sizeof(WSAPOLLFD) == 16, "WSAPOLLFD layout");
+    SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s == INVALID_SOCKET) fail("poll socket");
+    for (unsigned trial = 0; trial < 8; ++trial) {
+        uint64_t count = 1, ms = trial & 1, result[3] = {13, UINT64_MAX, 17};
+        WSAPOLLFD fd = {trial & 2 ? INVALID_SOCKET : s, POLLRDNORM, 0};
+        if (libp2p_shell_poll_probe(&fd, &count, &ms, result + 1)) fail("poll status");
+        if (count != 1 || ms != (trial & 1) || result[0] != 13 || result[2] != 17)
+            fail("poll input or guard");
+        if (result[1] > 1 || (result[1] && !fd.revents)) fail("poll result");
+        if (fd.fd != (trial & 2 ? INVALID_SOCKET : s) || fd.events != POLLRDNORM)
+            fail("poll descriptor");
+    }
+    if (closesocket(s) || WSACleanup()) fail("poll cleanup");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_no_connreset_probe(const uint64_t *handle);
 
 static void check_shell_no_connreset(void) {
@@ -877,6 +898,10 @@ static void check_shell_wsa_start(void) {
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
+    if (argc == 2 && strcmp(argv[1], "--poll-only") == 0) {
+        check_shell_poll();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--no-connreset-only") == 0) {
         check_shell_no_connreset();
         return 0;
