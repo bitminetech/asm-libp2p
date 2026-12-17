@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("SeenAdd", "04a889d01599de0362fd5658b742314d0d3084d4", "fb53a599f7dbd71d5a4d8145bc01a29611d36a4c"),
         ("OnDial", "4d8860c11b1044e356cdb4a0c0949657b861ef68", "edf230abad80d95a171cc8a3ae5c4dec8335a7f9"),
         ("OnAccepted", "da77e5c6fe2be89972718d6c07c21c19f702107c", "807ba27ac525463c1f10ad1cd9e6ae0635899f93"),
         ("ScoreDuplicate", "122b3111b68cf998e4ec00de97f2c151cc926b69", "56d0cfbf38d919b730bb8036d3482da8c93fb5d2"),
