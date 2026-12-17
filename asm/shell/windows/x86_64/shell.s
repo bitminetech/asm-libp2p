@@ -435,28 +435,47 @@ END_FUNCTION libp2p_shell_socket
 /* Keep checked Winsock import displacements stable. */
 .space 32
 
-/* libp2p_shell_accept_one(listener, sockaddr, length) -> a non-blocking new socket, or minus the error. rbx socket, rbp error. */
+/* libp2p_shell_accept_one(context, address, length) -> status.
+ * Accept at most one connection. The original listener stays open.
+ * The peer address is consumable only after successful setup. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  FRAME_SMALL
-    WIN3    accept
-    OS_RET_SOCKET
-    IF_ERROR_NEG 9f
-    mov     %rax, %rbx
-    mov     %rax, LOC(%rsp)
-    lea     LOC(%rsp), %rdi
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    mov     (%rdi), %rcx
+    mov     %rdx, %r8
+    mov     %rsi, %rdx
+    CALL_GLOBAL accept
+    mov     32(%rsp), %rdi
+    mov     %rax, (%rdi)
+    cmp     $-1, %rax
+    je      8f
     call    libp2p_shell_nonblock
     test    %rax, %rax
-    jnz     8f
-    mov     %rbx, %rax
-    jmp     9f
+    jz      9f
 8:  CALL_GLOBAL WSAGetLastError
-    mov     %eax, %ebp
-    neg     %rbp
-    mov     %rbx, %rcx
+    mov     %eax, %eax
+    neg     %rax
+    mov     32(%rsp), %rdx
+    mov     (%rdx), %rcx
+    mov     %rax, (%rdx)
+    cmp     $-1, %rcx
+    je      9f
     CALL_GLOBAL closesocket
-    mov     %rbp, %rax
-9:  SLEAVE  FRAME_SMALL
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_accept_one
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_accept_one_probe
+    .set libp2p_shell_accept_one_probe, libp2p_shell_accept_one
+.endif
+/* Keep adjacent verified entries at their registered displacements. */
+.space 32
 
 /* libp2p_shell_poll(array, count, timeout, ready) -> status.
  * On native failure wait the requested interval and report zero. */
@@ -1663,10 +1682,9 @@ END_FUNCTION libp2p_shell_wait
  */
 LOCAL_FUNCTION libp2p_shell_accept
     SENTER  FRAME_BIG
-    mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     %rdx, %r12
-    lea     LIBP2P_SH_FIXED(%rbx), %r13
+    mov     %rdx, 40(%rsp)
+    lea     LIBP2P_SH_FIXED(%rdi), %r13
     xor     %r14d, %r14d
 1:  cmp     $LIBP2P_SHELL_ACCEPTING, %r14
     jae     9f
@@ -1677,14 +1695,14 @@ LOCAL_FUNCTION libp2p_shell_accept
 2:  mov     %rbp, %rdi
     lea     L_SA(%rsp), %rsi
     call    libp2p_shell_room
-    mov     L_SA(%rsp), %rax
-    cmp     $LIBP2P_EV_ACCEPTED_SIZE, %rax
+    cmpq    $LIBP2P_EV_ACCEPTED_SIZE, L_SA(%rsp)
     jb      9f
     movq    $128, L_SALEN(%rsp)
-    mov     %r12, %rdi
+    lea     40(%rsp), %rdi
     lea     L_SA(%rsp), %rsi
     lea     L_SALEN(%rsp), %rdx
     OS_ACCEPT
+    mov     40(%rsp), %rax
     IF_ERROR_NEG 9f
     mov     %rax, (%r13,%r14,8)
     mov     %rax, %r15
@@ -1703,9 +1721,8 @@ LOCAL_FUNCTION libp2p_shell_accept
     test    %rax, %rax
     jnz     9f
     mov     %r15, LIBP2P_EV_TOKEN(%r12)
-    lea     LIBP2P_EV_ACCEPTED_ADDR(%r12), %rsi
+    lea     LIBP2P_EV_ACCEPTED_ADDR(%r12), %rdx
     lea     L_SA(%rsp), %rdi
-    mov     %rsi, %rdx
     lea     L_SALEN(%rsp), %rsi
     call    libp2p_shell_address
 9:  SLEAVE  FRAME_BIG

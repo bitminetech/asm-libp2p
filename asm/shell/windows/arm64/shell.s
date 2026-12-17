@@ -420,27 +420,47 @@ END_FUNCTION libp2p_shell_socket
 /* Keep checked Winsock import displacements stable. */
 .space 48
 
-/* libp2p_shell_accept_one(listener, sockaddr, length) -> a non-blocking new socket, or minus the error. */
+/* libp2p_shell_accept_one(context, address, length) -> status.
+ * Accept at most one connection. The original listener stays open.
+ * The peer address is consumable only after successful setup. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  16
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    ldr     x0, [x0]
     CALL_GLOBAL accept
-    OS_RET_SOCKET
-    IF_ERROR_NEG 9f
-    mov     x19, x0
-    str     x19, [sp, #96]
-    add     x0, sp, #96
+    ldr     x9, [sp, #16]
+    str     x0, [x9]
+    add     x10, x0, #1
+    cbz     x10, 8f
+    mov     x0, x9
     bl      libp2p_shell_nonblock
-    cbnz    x0, 8f
-    mov     x0, x19
-    b       9f
+    cbz     x0, 9f
 8:  CALL_GLOBAL WSAGetLastError
-    mov     w20, w0
-    neg     x20, x20
-    mov     x0, x19
+    mov     w10, w0
+    ldr     x9, [sp, #16]
+    ldr     x0, [x9]
+    neg     x10, x10
+    str     x10, [x9]
+    add     x10, x0, #1
+    cbz     x10, 9f
     CALL_GLOBAL closesocket
-    mov     x0, x20
-9:  SLEAVE  16
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_accept_one
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_accept_one_probe
+    .set libp2p_shell_accept_one_probe, libp2p_shell_accept_one
+.endif
+/* Keep adjacent verified entries at their registered displacements. */
+.space 48
 
 /* libp2p_shell_poll(array, count, timeout, ready) -> status.
  * On native failure wait the requested interval and report zero. */
@@ -1664,11 +1684,12 @@ LOCAL_FUNCTION libp2p_shell_accept
     cmp     x0, #LIBP2P_EV_ACCEPTED_SIZE
     b.lo    9f
     mov     x9, #128
-    str     x9, [sp, #224]
-    mov     x0, x21
+    stp     x9, x21, [sp, #224]
+    add     x0, sp, #232
     add     x1, sp, #96
     add     x2, sp, #224
     OS_ACCEPT
+    ldr     x0, [sp, #232]
     IF_ERROR_NEG 9f
     str     x0, [x22, x23, lsl #3]
     mov     x24, x0
@@ -1687,9 +1708,8 @@ LOCAL_FUNCTION libp2p_shell_accept
     bl      libp2p_shell_event
     cbnz    x0, 9f
     str     x24, [x25, #LIBP2P_EV_TOKEN]
-    add     x1, x25, #LIBP2P_EV_ACCEPTED_ADDR
+    add     x2, x25, #LIBP2P_EV_ACCEPTED_ADDR
     add     x0, sp, #96
-    mov     x2, x1
     add     x1, sp, #224
     bl      libp2p_shell_address
 9:  SLEAVE  160

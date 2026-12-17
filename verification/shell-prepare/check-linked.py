@@ -78,20 +78,10 @@ def check(target, runner, objdump, nm, readobj, model, shell_object, *, nested=F
     if dest != entry or thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("Darwin veneer does not resolve to setsockopt")
 
-    if arm:
-        args = ["f90033e0", "d2800089", "d280008a", "a906abe9", "d2800049", "d280002a",
-                "a907abe9", "910183e0", "910223e1"]
-        load = "f94047e0"
-    else:
-        args = ["4889442430", "48c744243804000000", "48c744244004000000", "48c744244802000000",
-                "48c744245001000000", "488d7c2430", "488d742458"]
-        load = "488b442458"
-    for name, a, x in (("accept_one", 100, 103), ("socket", 56, 43), ("udp_socket", 56, 43)):
+    for name, a, x in (("accept_one", 48, 36), ("socket", 56, 43), ("udp_socket", 56, 43)):
         addr = start + symbol(obj, "libp2p_shell_" + name) - symbol(obj, SYMBOL)
         caller = addr + (a if arm else x)
-        if name == "accept_one":
-            setup, result = args, [load]
-        elif arm:
+        if arm:
             setup = ["f9400be9", "f9000120", "9100040a", "b40000ea", "aa0903e0", "9100a121"]
             result = ["f9400be9", "f940152a"]
         else:
