@@ -216,12 +216,17 @@
 1001:
 .endm
 
-/* WSAPoll(x0, x1, timeout x2 ms) -> ready count, or 0 after waiting when WSAPoll fails. */
+/* Clamp the native timeout, then pass the count, timeout and output by address. */
 .macro OS_POLL
     mov     x9, #0x7FFFFFFF
     cmp     x2, x9
     csel    x2, x2, x9, lo
+    stp     x22, x2, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #104
+    add     x3, sp, #112
     bl      libp2p_shell_poll
+    ldr     x0, [sp, #112]
 .endm
 
 /* Frame: x29, x30, x19-x28, then locals. */
@@ -411,23 +416,39 @@ LOCAL_FUNCTION libp2p_shell_accept_one
 9:  SLEAVE  16
 END_FUNCTION libp2p_shell_accept_one
 
-/*
- * libp2p_shell_poll(array, count, timeout ms) -> the ready count. When
- * WSAPoll fails, as it may when no entry holds a socket, it waits the
- * timeout with Sleep and gives 0.
- */
+/* libp2p_shell_poll(array, count, timeout, ready) -> status.
+ * On native failure wait the requested interval and report zero. */
 LOCAL_FUNCTION libp2p_shell_poll
-    SENTER  0
-    mov     x19, x2
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x2]
+    stp     x2, x3, [sp, #16]
+    ldr     x1, [x1]
     CALL_GLOBAL WSAPoll
-    sxtw    x0, w0
-    cmn     x0, #1
-    b.ne    9f
-    mov     w0, w19
+    tbz     w0, #31, 9f
+    ldr     x0, [sp, #16]
     CALL_GLOBAL Sleep
     mov     x0, #0
-9:  SLEAVE  0
+9:  mov     w0, w0
+    ldr     x9, [sp, #24]
+    str     x0, [x9]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_poll
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_poll_probe
+    .set libp2p_shell_poll_probe, libp2p_shell_poll
+.endif
+
+/* Preserve the import offsets of neighboring checked wrappers. */
+.space 32
 
 /*
  * libp2p_shell_no_connreset(&socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
@@ -1420,10 +1441,8 @@ FUNCTION libp2p_shell_wait
     add     x23, x23, #1
     b       51b
 52: mov     x0, x21
-    mov     x1, x22
     mov     x2, x26
     OS_POLL
-    IF_ERROR_NEG 90f
     cbz     x0, 90f
 
     /* Listeners: accept while there is room. */
