@@ -360,17 +360,34 @@ END_FUNCTION libp2p_shell_wsa_end
 /* Keep the native import displacements of adjacent checked wrappers stable. */
 .space 16
 
-/* libp2p_shell_nonblock(socket) -> 0, or minus the error: ioctlsocket FIONBIO 1. */
+/* libp2p_shell_nonblock(&socket) returns status. The caller reads
+ * WSAGetLastError immediately on failure, before releasing the socket. */
 LOCAL_FUNCTION libp2p_shell_nonblock
-    SENTER  FRAME_BIG
-    movl    $(1), L_ONE(%rsp)
-    mov     %rdi, %rcx
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rcx
     mov     $OS_FIONBIO, %edx
-    lea     L_ONE(%rsp), %r8
+    lea     32(%rsp), %r8
+    movq    $1, 32(%rsp)
     CALL_GLOBAL ioctlsocket
-    OS_RET_INT
-    SLEAVE  FRAME_BIG
+    test    %eax, %eax
+    mov     $LIBP2P_OS_ERROR, %eax
+    jnz     9f
+    xor     %eax, %eax
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_nonblock
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_nonblock_probe
+    .set libp2p_shell_nonblock_probe, libp2p_shell_nonblock
+.endif
+
+/* Preserve the import offsets of the preceding verified wrappers. */
+.space 16
 
 /* libp2p_shell_socket(family) -> a non-blocking TCP socket, or minus the error. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_socket
@@ -382,12 +399,16 @@ LOCAL_FUNCTION libp2p_shell_socket
     OS_RET_SOCKET
     IF_ERROR_NEG 9f
     mov     %rax, %rbx
-    mov     %rax, %rdi
+    mov     %rax, LOC(%rsp)
+    lea     LOC(%rsp), %rdi
     call    libp2p_shell_nonblock
-    IF_ERROR_NEG 8f
+    test    %rax, %rax
+    jnz     8f
     mov     %rbx, %rax
     jmp     9f
-8:  mov     %rax, %rbp
+8:  CALL_GLOBAL WSAGetLastError
+    mov     %eax, %ebp
+    neg     %rbp
     mov     %rbx, %rcx
     CALL_GLOBAL closesocket
     mov     %rbp, %rax
@@ -401,12 +422,16 @@ LOCAL_FUNCTION libp2p_shell_accept_one
     OS_RET_SOCKET
     IF_ERROR_NEG 9f
     mov     %rax, %rbx
-    mov     %rax, %rdi
+    mov     %rax, LOC(%rsp)
+    lea     LOC(%rsp), %rdi
     call    libp2p_shell_nonblock
-    IF_ERROR_NEG 8f
+    test    %rax, %rax
+    jnz     8f
     mov     %rbx, %rax
     jmp     9f
-8:  mov     %rax, %rbp
+8:  CALL_GLOBAL WSAGetLastError
+    mov     %eax, %ebp
+    neg     %rbp
     mov     %rbx, %rcx
     CALL_GLOBAL closesocket
     mov     %rbp, %rax
@@ -476,14 +501,18 @@ LOCAL_FUNCTION libp2p_shell_udp_socket
     OS_RET_SOCKET
     IF_ERROR_NEG 9f
     mov     %rax, %rbx
-    mov     %rax, %rdi
+    mov     %rax, LOC(%rsp)
+    lea     LOC(%rsp), %rdi
     call    libp2p_shell_nonblock
-    IF_ERROR_NEG 8f
+    test    %rax, %rax
+    jnz     8f
     mov     %rbx, %rdi
     call    libp2p_shell_no_connreset       /* reads still work without it: not an error */
     mov     %rbx, %rax
     jmp     9f
-8:  mov     %rax, %rbp
+8:  CALL_GLOBAL WSAGetLastError
+    mov     %eax, %ebp
+    neg     %rbp
     mov     %rbx, %rcx
     CALL_GLOBAL closesocket
     mov     %rbp, %rax

@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLES = runpy.run_path(str(ROOT / "tests/runner/tick_tables.py"))
 TARGETS = sorted(f"{system}-{isa}" for system, isa in TABLES["SUPPORTED"])
 BATCHES = 6
-WINDOWS_WINSOCK = {"shell-wsa-start": "WSAStartup", "shell-wsa-end": "WSACleanup"}
+WINDOWS_WINSOCK = {"shell-wsa-start": "WSAStartup", "shell-wsa-end": "WSACleanup",
+                   "shell-nonblock": "ioctlsocket"}
 
 
 class Check(NamedTuple):

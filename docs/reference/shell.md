@@ -1270,7 +1270,7 @@ libp2p_shell_socket(family) -> socket
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -1304,7 +1304,7 @@ libp2p_shell_accept_one(listener, sockaddr, length) -> socket
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
@@ -1459,30 +1459,64 @@ Makes a socket non-blocking.
 ### Signature
 
 ```
-libp2p_shell_nonblock(socket) -> 0 or error
+libp2p_shell_nonblock(socket)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `socket` | input | u64: a SOCKET |
+| `socket` | input | u64 SOCKET handle |
+
+### Returns
+
+- Status zero on success. Status 8 on failure, with the native thread error available to the caller.
+
+### Caller must
+
+- Pass an eight-byte aligned input buffer containing a socket handle. Provide private stack space, including native call headroom.
+- Hold a Winsock reference. Own any live socket exclusively for the duration of this request. An invalid handle can yield a native error.
 
 ### Function does
 
 - Calls ioctlsocket with FIONBIO 1.
 
+### Function never
+
+- Changes the input buffer, closes the socket or submits asynchronous work.
+
+### Effects
+
+- On success the socket becomes nonblocking. On failure the mode remains unchanged. The creating or accepting caller reads the last error before closing the failed socket.
+- The addresses, handle and native success decision are public.
+
 ### Limits
 
-- Stack of its own: 304 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- At most 13 modeled steps on x86-64 and 16 on ARM64, including the named native operation.
+
+
+- Stack of its own: 56 bytes on Windows x86-64, 32 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shell_nonblock`, local to its object.
 - OS: Windows.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention. It returns 0, or minus the Winsock error, not a status.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
 - Argument order: `socket`.
+
+### Reference
+
+- The [mode reference](../../lean/Reference/ShellNonblock.lean) defines the request, status and outcome. The [Windows boundary](../models/shell-nonblock.md) records the native assumptions.
+
+### Proofs
+
+- [`Libp2p.ShellNonblock.ARM64.equal`](../../lean/Requirements/ShellNonblockARM64Equal.lean) covers all nine claims on Windows ARM64.
+- [`Libp2p.ShellNonblock.X86_64.equal`](../../lean/Requirements/ShellNonblockX86_64Equal.lean) covers all nine claims on Windows x86-64.
+
+### Test vectors
+
+- The [Lean cases](../../verification/shell-nonblock/ReferenceVectors.lean) check full-width handles, prior modes and native results. The [Windows loop probe](../../tests/shell/loop.c) covers TCP, UDP, repeated requests, invalid handles and guard words.
 
 ## Function `libp2p_shell_poll`
 
@@ -1577,7 +1611,7 @@ libp2p_shell_udp_socket(family) -> socket
 
 ### Limits
 
-- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 

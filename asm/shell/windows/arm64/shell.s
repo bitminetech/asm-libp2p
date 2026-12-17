@@ -336,54 +336,79 @@ END_FUNCTION libp2p_shell_wsa_end
 /* Keep the native import displacements of adjacent checked wrappers stable. */
 .space 16
 
-/* libp2p_shell_nonblock(socket) -> 0, or minus the error: ioctlsocket FIONBIO 1. */
+/* libp2p_shell_nonblock(&socket) returns status. The caller reads
+ * WSAGetLastError immediately on failure, before releasing the socket. */
 LOCAL_FUNCTION libp2p_shell_nonblock
-    SENTER  16
-    mov     w9, #1
-    str     w9, [sp, #96]
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x0, [x0]
+    mov     x9, #1
+    str     x9, [sp, #16]
     MOV32   x1, OS_FIONBIO
-    add     x2, sp, #96
+    add     x2, sp, #16
     CALL_GLOBAL ioctlsocket
-    OS_RET_INT
-    SLEAVE  16
+    mov     x9, #LIBP2P_OS_ERROR
+    cbnz    w0, 9f
+    mov     x9, #0
+9:  mov     x0, x9
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_nonblock
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_nonblock_probe
+    .set libp2p_shell_nonblock_probe, libp2p_shell_nonblock
+.endif
 
 /* libp2p_shell_socket(family) -> a non-blocking TCP socket, or minus the error. */
 LOCAL_FUNCTION libp2p_shell_socket
-    SENTER  0
+    SENTER  16
     mov     w1, #OS_SOCK_STREAM
     mov     w2, #OS_IPPROTO_TCP
     CALL_GLOBAL socket
     OS_RET_SOCKET
     IF_ERROR_NEG 9f
     mov     x19, x0
+    str     x19, [sp, #96]
+    add     x0, sp, #96
     bl      libp2p_shell_nonblock
-    IF_ERROR_NEG 8f
+    cbnz    x0, 8f
     mov     x0, x19
     b       9f
-8:  mov     x20, x0
+8:  CALL_GLOBAL WSAGetLastError
+    mov     w20, w0
+    neg     x20, x20
     mov     x0, x19
     CALL_GLOBAL closesocket
     mov     x0, x20
-9:  SLEAVE  0
+9:  SLEAVE  16
 END_FUNCTION libp2p_shell_socket
 
 /* libp2p_shell_accept_one(listener, sockaddr, length) -> a non-blocking new socket, or minus the error. */
 LOCAL_FUNCTION libp2p_shell_accept_one
-    SENTER  0
+    SENTER  16
     CALL_GLOBAL accept
     OS_RET_SOCKET
     IF_ERROR_NEG 9f
     mov     x19, x0
+    str     x19, [sp, #96]
+    add     x0, sp, #96
     bl      libp2p_shell_nonblock
-    IF_ERROR_NEG 8f
+    cbnz    x0, 8f
     mov     x0, x19
     b       9f
-8:  mov     x20, x0
+8:  CALL_GLOBAL WSAGetLastError
+    mov     w20, w0
+    neg     x20, x20
     mov     x0, x19
     CALL_GLOBAL closesocket
     mov     x0, x20
-9:  SLEAVE  0
+9:  SLEAVE  16
 END_FUNCTION libp2p_shell_accept_one
 
 /*
@@ -438,24 +463,28 @@ END_FUNCTION libp2p_shell_no_connreset
 
 /* libp2p_shell_udp_socket(family) -> a non-blocking UDP socket with no WSAECONNRESET, or minus the error. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
-    SENTER  0
+    SENTER  16
     mov     w1, #OS_SOCK_DGRAM
     mov     w2, #OS_IPPROTO_UDP
     CALL_GLOBAL socket
     OS_RET_SOCKET
     IF_ERROR_NEG 9f
     mov     x19, x0
+    str     x19, [sp, #96]
+    add     x0, sp, #96
     bl      libp2p_shell_nonblock
-    IF_ERROR_NEG 8f
+    cbnz    x0, 8f
     mov     x0, x19
     bl      libp2p_shell_no_connreset       /* reads still work without it: not an error */
     mov     x0, x19
     b       9f
-8:  mov     x20, x0
+8:  CALL_GLOBAL WSAGetLastError
+    mov     w20, w0
+    neg     x20, x20
     mov     x0, x19
     CALL_GLOBAL closesocket
     mov     x0, x20
-9:  SLEAVE  0
+9:  SLEAVE  16
 END_FUNCTION libp2p_shell_udp_socket
 
 /* ---------------------------------------------------------------- Addresses */
