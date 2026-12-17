@@ -1637,14 +1637,33 @@ libp2p_shell_no_connreset(socket)
 |---|---|---|
 | `socket` | input | u64 |
 
+### Returns
+
+- Status zero after successful suppression. Status 8 reports a failed native request. The socket creation caller treats this setting as optional.
+
+### Caller must
+
+- Pass an eight-byte aligned buffer containing a Windows socket handle. Provide private stack space with native headroom.
+- Hold a Winsock reference. Own any live UDP socket exclusively during the request. The API can reject an invalid handle.
+
 ### Function does
 
-- `WSAIoctl` SIO_UDP_CONNRESET with FALSE: an ICMP port unreachable then does not fail the next `recvfrom`.
-- Ignores a failure: reads still work.
+- Requests that Winsock stop reporting ICMP port unreachable as WSAECONNRESET on this socket.
+
+### Function never
+
+- Changes the input buffer or closes the socket.
+- Registers a callback or leaves a pending operation.
+
+### Effects
+
+- Issues one synchronous WSAIoctl with SIO_UDP_CONNRESET and a four-byte FALSE value. The reporting setting remains unchanged if the request fails.
+- The handle, buffer and stack addresses and native success decision are public.
 
 ### Limits
 
-- Stack of its own: 96 bytes on Windows x86-64, 48 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- At most 21 modeled steps including the native call.
+- The wrapper uses 104 stack bytes on Windows x86-64, including both return addresses, and 32 on Windows ARM64. The native implementation adds its own stack.
 
 ### ABI
 
@@ -1653,6 +1672,19 @@ libp2p_shell_no_connreset(socket)
 - OS: Windows.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
 - Argument order: `socket`.
+
+### Reference
+
+- The [reset reference](../../lean/Reference/ShellNoConnreset.lean) defines the request and outcome. The [Windows boundary](../models/shell-no-connreset.md) records the native assumptions.
+
+### Proofs
+
+- [`Libp2p.ShellNoConnreset.ARM64.equal`](../../lean/Requirements/ShellNoConnresetARM64Equal.lean) covers all nine claims on Windows ARM64.
+- [`Libp2p.ShellNoConnreset.X86_64.equal`](../../lean/Requirements/ShellNoConnresetX86_64Equal.lean) covers all nine claims on Windows x86-64.
+
+### Test vectors
+
+- The [Lean cases](../../verification/shell-no-connreset/ReferenceVectors.lean) check full-width handles, prior settings and native outcomes. The [Windows loop probe](../../tests/shell/loop.c) checks repeated calls, invalid sockets and input guard words.
 
 ## Type `ShellParams`
 
