@@ -1240,14 +1240,15 @@ LOCAL_FUNCTION libp2p_promise_add
 END_FUNCTION libp2p_promise_add
 
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
+.macro EMIT_RPC_CONTROL
 LOCAL_FUNCTION libp2p_rpc_control
-    ENTER   0
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
 1:  mv      a0, s2
     mv      a1, s3
-    call    libp2p_pb_next
+    PB_NEXT 112, s2
     li      t0, 1
     bne     a0, t0, 9f
     mv      s2, a5
@@ -1281,8 +1282,12 @@ LOCAL_FUNCTION libp2p_rpc_control
     bne     t1, t0, 1b
     call    libp2p_ctl_extensions
     j       1b
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_rpc_control
+.endm
+
+.p2align 4
+.space 176
 
 /* Keep the reviewed GossipInReady call displacements. */
 .p2align 4
@@ -2317,5 +2322,4 @@ END_FUNCTION libp2p_gs_idontwant
 
 .include "gossip_in.s"
 .include "heartbeat.s"
-.purgem SEND_IDS
 .include "score.s"

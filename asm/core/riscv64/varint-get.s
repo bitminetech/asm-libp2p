@@ -38,74 +38,99 @@ LOCAL_FUNCTION libp2p_varint_get
     ret
 END_FUNCTION libp2p_varint_get
 
-/*
- * libp2p_pb_next(p, end) -> a0: 1 for a field, 0 at the end, NONE when the bytes
- * are not well formed; a1 the field number, a2 the wire type, a3 the value
- * (varint, 32- or 64-bit) or the start of the bytes (type 2), a4 the length
- * of the bytes, a5 the position after the field.
- */
+/* One field, with relative offsets into the input. A zero saved key
+ * selects the first varint. Fixed values are read one byte at a time. */
 LOCAL_FUNCTION libp2p_pb_next
-    ENTER   48
-    mv      s1, a0
-    mv      s2, a1
-    bgeu    s1, s2, 80f
-    VARINT_GET
-    beqz    a1, 90f
-    li      t0, NONE
-    beq     a1, t0, 90f
-    add     s1, s1, a1
-    srli    s3, a0, 3
-    andi    s4, a0, 7
-    beqz    s3, 90f
-    bnez    s4, 1f
-    mv      a0, s1                          # varint
-    mv      a1, s2
-    VARINT_GET
-    beqz    a1, 90f
-    li      t0, NONE
-    beq     a1, t0, 90f
-    mv      a3, a0
+    UNWIND_END_PROLOGUE
+.option push
+.option norvc
+10: ld      a6, 0(a1)
+    add     a0, a0, a6
+    ld      t3, 8(a1)
+    li      a3, 0
+    li      t4, 0
+    beq     t3, zero, 36f
+11: li      a4, 0
+    li      a5, 0
+12: bgeu    a3, t3, 35f
+13: add     t0, a0, a3
+    lbu     a6, 0(t0)
+    addi    a3, a3, 1
+    li      t0, 63
+    beq     a4, t0, 16f
+14: mv      a7, a6
+    andi    a7, a7, 127
+    sll     a7, a7, a4
+    add     a5, a5, a7
+    li      t0, 128
+    bltu    a6, t0, 17f
+15: addi    a4, a4, 7
+    j       12b
+16: bne     a6, zero, 35f
+17: bne     t4, zero, 30f
+18: li      t0, 8
+    bltu    a5, t0, 35f
+19: mv      t4, a5
+    mv      a6, a5
+    andi    a6, a6, 7
+    beq     a6, zero, 11b
+20: li      t0, 2
+    beq     a6, t0, 11b
+21: li      t0, 1
+    beq     a6, t0, 25f
+22: li      t0, 5
+    bne     a6, t0, 35f
+23: sub     t3, t3, a3
+    li      t0, 4
+    bltu    t3, t0, 35f
+24: li      t3, 32
+    j       27f
+25: sub     t3, t3, a3
+    li      t0, 8
+    bltu    t3, t0, 35f
+26: li      t3, 64
+27: li      a5, 0
     li      a4, 0
-    add     a5, s1, a1
-    j       70f
-1:  li      t0, 1
-    bne     s4, t0, 2f
-    sub     t0, s2, s1                      # 64-bit
-    li      t1, 8
-    bltu    t0, t1, 90f
-    LE64    a3, s1, 8, t2, t1
+28: add     t0, a0, a3
+    lbu     a6, 0(t0)
+    sll     a6, a6, a4
+    add     a5, a5, a6
+    addi    a3, a3, 1
+    addi    a4, a4, 8
+    bne     a4, t3, 28b
+29: j       33f
+30: mv      a6, t4
+    andi    a6, a6, 7
+    beq     a6, zero, 33f
+31: sub     t3, t3, a3
+    bltu    t3, a5, 35f
+32: mv      a4, a3
+    add     a3, a3, a5
+    j       34f
+33: mv      a4, a5
+    li      a5, 0
+34: li      t3, 1
+    j       38f
+35: li      t3, -1
+    j       37f
+36: li      t3, 0
+37: li      t4, 0
     li      a4, 0
-    addi    a5, s1, 8
-    j       70f
-2:  li      t0, 5
-    bne     s4, t0, 3f
-    sub     t0, s2, s1                      # 32-bit
-    li      t1, 4
-    bltu    t0, t1, 90f
-    LE64    a3, s1, 4, t2, t1
-    li      a4, 0
-    addi    a5, s1, 4
-    j       70f
-3:  li      t0, 2
-    bne     s4, t0, 90f
-    mv      a0, s1                          # length-delimited
-    mv      a1, s2
-    VARINT_GET
-    beqz    a1, 90f
-    li      t0, NONE
-    beq     a1, t0, 90f
-    add     a3, s1, a1
-    sub     t0, s2, a3
-    bltu    t0, a0, 90f
-    mv      a4, a0
-    add     a5, a3, a0
-70: li      a0, 1
-    mv      a1, s3
-    mv      a2, s4
-    j       99f
-80: li      a0, 0
-    mv      a5, s1
-    j       99f
-90: li      a0, NONE
-99: LEAVE   48
+    li      a5, 0
+    li      a3, 0
+38: mv      a6, t4
+    andi    a6, a6, 7
+    srli    t4, t4, 3
+    sd      t3, 0(a1)
+    sd      t4, 8(a1)
+    sd      a6, 16(a1)
+    sd      a4, 24(a1)
+    sd      a5, 32(a1)
+    sd      a3, 40(a1)
+    li      a0, 0
+    ret
+.option pop
 END_FUNCTION libp2p_pb_next
+
+/* Keep the protocol literals at their reviewed offsets. */
+.space 86

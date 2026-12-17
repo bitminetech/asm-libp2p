@@ -217,41 +217,71 @@ The [model and trust inventory](../models/varint-get.md) specifies the artifact 
 
 ## Function `libp2p_pb_next`
 
-Reads the next field of a protobuf message.
+Reads a protobuf field from the start of an unvalidated byte slice.
 
 ### Signature
 
 ```
-libp2p_pb_next(p, end) -> found, field, type, value, length, next
+libp2p_pb_next(source, transfer) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the bytes up to `end` |
-| `end` | input | u64: the address after the message |
+| `source` | input | Aligned bytes with an independently established extent of at least `offset + count` bytes |
+| `transfer` | state | Six consecutive little-endian u64 words, 48 bytes |
+
+At entry the first two words are the byte offset and available byte count. The offset ranges from zero to seven. The remaining words may contain any values. On return the six words hold `found`, field number, wire type, value, length and next position, in order. Positions are byte offsets relative to the start of the slice at `source + offset`.
+
+### Returns
+
+- Status zero on every valid call, including malformed input.
+
+### Caller must
+
+- Supply both arguments at eight-byte aligned addresses with accessible extents that fit without wrapping. Establish the slice bounds independently of its contents.
+- Give the reader exclusive read and write access to the transfer record. Keep it disjoint from the input, code, constants, stack and return address.
+- Meet the core ABI and supply a valid executable return address outside the function. On x86-64 the return slot must be readable.
+- Treat the addresses, count, offset and input bytes as public for the execution trace.
 
 ### Function does
 
-- Gives found 1 and the field: its number, its wire type, its value (varint, 64-bit or 32-bit) or the start of its bytes (type 2), the length of its bytes, and the position after it.
-- Gives found 0 at the end of the message.
-- Gives found `NONE` for field number 0, a wire type other than 0, 1, 2 or 5, a bad varint, or a field past `end`.
+- Returns `found = 1` for a field with a positive field number. The next position is the first byte after the field.
+- For wire type 0, returns a varint value below 2^63. For types 1 and 5, returns a little-endian 64-bit or 32-bit value. The length is zero for each scalar.
+- For type 2, returns the start and length of the byte slice in the value and length words.
+- Returns `found = 0` for an empty input and `found = NONE` for field zero, another wire type, an invalid varint or a field that runs past the input. Clears all five other words in both cases.
+- Accepts nonminimal encodings within the varint reader’s range. Only zero may end a ten-byte varint.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the source, reads outside the slice, retains a pointer or makes an OS call.
+
+### Effects
+
+- Replaces the six transfer words. The caller decides how to handle an invalid field.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Uses eight stack bytes on x86-64 for the return address and none on ARM64 or RISC-V.
+- Reads at most 20 bytes and retires at most 568 instructions. A length-delimited field requires reading only its key and length.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_pb_next`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns found, field, type, value, length and next in x0 to x5 on ARM64, a0 to a5 on RISC-V, and rax, rdx, rcx, rsi, rdi and r8 on x86-64.
-- Argument order: `p`, `end`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `source`, `transfer`.
+
+### Reference
+
+- The [field reader](../../lean/Reference/PbNext.lean) uses the [EthLib varint adapter](../../lean/Reference/VarintGet.lean) and EthLib byte readers. See the [model and checks](../models/pb-next.md).
+
+### Proofs
+
+- [`Libp2p.PbNext.ARM64.equal`](../../lean/Requirements/PbNextARM64Equal.lean) covers all nine claims for ARM64.
+- [`Libp2p.PbNext.X86_64.equal`](../../lean/Requirements/PbNextX86_64Equal.lean) covers all nine claims for x86-64.
+- [`Libp2p.PbNext.RISCV64.equal`](../../lean/Requirements/PbNextRISCV64Equal.lean) covers all nine claims for RISC-V.
 
 ## Function `libp2p_pb_bytes`
 

@@ -699,3 +699,22 @@ LOCAL_FUNCTION libp2p_low_s
 8:  mov     x0, #LIBP2P_INVALID_SCALAR
     ret
 END_FUNCTION libp2p_low_s
+
+/* Pass the trusted extent and start offset. Rebase only byte slices. */
+.macro PB_NEXT slot, cursor
+    subs    x2, x1, x0
+    csel    x2, x2, xzr, hs
+    and     x3, x0, #7
+    and     x0, x0, #-8
+    add     x1, sp, #\slot
+    stp     x3, x2, [x1]
+    bl      libp2p_pb_next
+    add     x6, sp, #\slot
+    ldp     x0, x1, [x6]
+    ldp     x2, x3, [x6, #16]
+    ldp     x4, x5, [x6, #32]
+    add     x5, x5, \cursor
+    cmp     x2, #2
+    add     x6, x3, \cursor
+    csel    x3, x6, x3, eq
+.endm

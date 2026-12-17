@@ -423,7 +423,7 @@ libp2p_noise_payload(conn, p, n, rs) -> 0 or 1
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Own stack use is 160 bytes on x86-64 including the return address, 160 bytes on ARM64 and 176 bytes on RISC-V.
 
 ### ABI
 

@@ -369,66 +369,67 @@ END_FUNCTION libp2p_noise_begin
  * rbx conn, rbp position, r12 end, r13 rs, X23 key, X24 key length,
  * X25 signature, X26 signature length; 32(%rsp) the key type.
  */
+.macro EMIT_NOISE_PAYLOAD
 LOCAL_FUNCTION libp2p_noise_payload
-    ENTER   16
+    ENTER   64
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
     mov     %rcx, %r13
-    movq    $0, X23(%rsp)
-    movq    $0, X25(%rsp)
+    movq    $(0), X23(%rsp)
+    movq    $(0), X25(%rsp)
 1:  mov     %rbp, %rdi                      /* the payload fields */
     mov     %r12, %rsi
-    call    libp2p_pb_next
+    PB_NEXT 48, %rbp
     test    %rax, %rax
     jz      3f
     cmp     $NONE, %rax
     je      8f
     mov     %r8, %rbp
-    cmp     $2, %rcx
+    cmp     $(2), %rcx
     jne     1b
-    cmp     $1, %rdx
+    cmp     $(1), %rdx
     jne     2f
     mov     %rsi, X23(%rsp)                 /* identity_key */
     mov     %rdi, X24(%rsp)
     jmp     1b
-2:  cmp     $2, %rdx
+2:  cmp     $(2), %rdx
     jne     1b
     mov     %rsi, X25(%rsp)                 /* identity_sig */
     mov     %rdi, X26(%rsp)
     jmp     1b
-3:  cmpq    $0, X23(%rsp)
+3:  cmpq    $(0), X23(%rsp)
     je      8f
-    cmpq    $0, X25(%rsp)
+    cmpq    $(0), X25(%rsp)
     je      8f
     mov     X23(%rsp), %rbp                 /* the PublicKey fields */
     mov     X24(%rsp), %r12
     add     %rbp, %r12
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
     movq    $NONE, X24(%rsp)
-    movq    $0, 32(%rsp)
+    movq    $(0), 32(%rsp)
 4:  mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    libp2p_pb_next
+    PB_NEXT 48, %rbp
     test    %rax, %rax
     jz      6f
     cmp     $NONE, %rax
     je      8f
     mov     %r8, %rbp
-    cmp     $1, %rdx
+    cmp     $(1), %rdx
     jne     5f
     test    %rcx, %rcx
     jnz     8f
     mov     %rsi, 32(%rsp)                  /* Type */
     jmp     4b
-5:  cmp     $2, %rdx
+5:  cmp     $(2), %rdx
     jne     4b
-    cmp     $2, %rcx
+    cmp     $(2), %rcx
     jne     8f
     mov     %rsi, X23(%rsp)                 /* Data */
     mov     %rdi, X24(%rsp)
     jmp     4b
-6:  cmpq    $0, X23(%rsp)
+6:  cmpq    $(0), X23(%rsp)
     je      8f
     mov     32(%rsp), %rdi
     mov     X23(%rsp), %rsi
@@ -445,16 +446,20 @@ LOCAL_FUNCTION libp2p_noise_payload
     mov     %rax, 32(%rsp)
     mov     X23(%rsp), %rsi
     mov     %rsi, %rax
-    and     $7, %eax
+    and     $(7), %eax
     mov     %rax, 40(%rsp)
     and     $-8, %rsi
     lea     32(%rsp), %rdi
     lea     C_RID_LEN(%rbx), %rdx
     call    libp2p_peer_id
     jmp     9f
-8:  mov     $1, %eax
-9:  LEAVE   16
+8:  mov     $(1), %eax
+9:  LEAVE   64
 END_FUNCTION libp2p_noise_payload
+.endm
+
+.p2align 4
+.space 384
 
 /*
  * libp2p_noise_split(conn): Split: (k1, k2) = HKDF(ck, empty); the initiator

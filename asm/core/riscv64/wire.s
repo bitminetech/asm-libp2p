@@ -766,3 +766,28 @@ END_FUNCTION libp2p_low_s
 
 /* Preserve previously checked calls across the wire section. */
 .space 512
+
+/* Pass the trusted extent and start offset. Rebase only byte slices. */
+.macro PB_NEXT slot, cursor
+    sltu    t0, a1, a0
+    addi    t0, t0, -1
+    sub     a1, a1, a0
+    and     a1, a1, t0
+    andi    a2, a0, 7
+    andi    a0, a0, -8
+    sd      a2, \slot(sp)
+    sd      a1, \slot+8(sp)
+    addi    a1, sp, \slot
+    call    libp2p_pb_next
+    ld      a0, \slot(sp)
+    ld      a1, \slot+8(sp)
+    ld      a2, \slot+16(sp)
+    ld      a3, \slot+24(sp)
+    ld      a4, \slot+32(sp)
+    ld      a5, \slot+40(sp)
+    add     a5, a5, \cursor
+    li      t0, 2
+    bne     a2, t0, 91f
+    add     a3, a3, \cursor
+91:
+.endm

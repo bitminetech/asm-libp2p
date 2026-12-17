@@ -396,8 +396,9 @@ END_FUNCTION libp2p_noise_begin
  * x19 conn, x20 position, x21 end, x22 rs, x23 key, x24 key length,
  * x25 signature, x26 signature length.
  */
+.macro EMIT_NOISE_PAYLOAD
 LOCAL_FUNCTION libp2p_noise_payload
-    ENTER   16
+    ENTER   64
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -406,7 +407,7 @@ LOCAL_FUNCTION libp2p_noise_payload
     mov     x25, #0
 1:  mov     x0, x20                         /* the payload fields */
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 112, x20
     cbz     x0, 3f
     cmn     x0, #1
     b.eq    8f
@@ -432,7 +433,7 @@ LOCAL_FUNCTION libp2p_noise_payload
     str     xzr, [sp, #96]
 4:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 112, x20
     cbz     x0, 6f
     cmn     x0, #1
     b.eq    8f
@@ -469,8 +470,12 @@ LOCAL_FUNCTION libp2p_noise_payload
     bl      libp2p_peer_id
     b       9f
 8:  mov     x0, #1
-9:  LEAVE   16
+9:  LEAVE   64
 END_FUNCTION libp2p_noise_payload
+.endm
+
+.p2align 4
+.space 352
 
 /*
  * libp2p_noise_split(conn): Split: (k1, k2) = HKDF(ck, empty); the initiator

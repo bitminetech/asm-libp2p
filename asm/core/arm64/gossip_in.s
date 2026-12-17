@@ -380,8 +380,9 @@ END_FUNCTION libp2p_gossip_rx
  * RPC. After the first RPC, the extensions of the peer are known.
  * x19 peer index, x20 p, x21 end, x22 peer, x23 result.
  */
+.macro EMIT_RPC_HANDLE
 LOCAL_FUNCTION libp2p_rpc_handle
-    ENTER   32
+    ENTER   80
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -399,7 +400,7 @@ LOCAL_FUNCTION libp2p_rpc_handle
     b.mi    8f
 1:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 128, x20
     cmp     x0, #1
     b.ne    8f
     mov     x20, x5
@@ -430,8 +431,12 @@ LOCAL_FUNCTION libp2p_rpc_handle
     orr     x9, x9, #PF_EXT_SEEN
     str     x9, [x22, #P_FLAGS]
 9:  mov     x0, x23
-    LEAVE   32
+    LEAVE   80
 END_FUNCTION libp2p_rpc_handle
+.endm
+
+.p2align 4
+.space 288
 
 /*
  * libp2p_field_bytes(p, end, field) -> x0 the start and x1 the length of the
@@ -439,13 +444,13 @@ END_FUNCTION libp2p_rpc_handle
  */
 .macro EMIT_FIELD_BYTES
 LOCAL_FUNCTION libp2p_field_bytes
-    ENTER   0
+    ENTER   48
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
 1:  mov     x0, x19
     mov     x1, x20
-    bl      libp2p_pb_next
+    PB_NEXT 96, x19
     cmp     x0, #1
     b.ne    8f
     mov     x19, x5
@@ -458,7 +463,7 @@ LOCAL_FUNCTION libp2p_field_bytes
     b       9f
 8:  mov     x0, #0
     mov     x1, #0
-9:  LEAVE   0
+9:  LEAVE   48
 END_FUNCTION libp2p_field_bytes
 .endm
 .p2align 4
@@ -533,7 +538,7 @@ END_FUNCTION libp2p_peer_topic
  */
 .macro EMIT_RPC_SUB
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   0, 608
+    ENTER   48, 608
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -542,7 +547,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     mov     x26, #0
 1:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 704, x20
     cmp     x0, #1
     b.ne    2f
     mov     x20, x5
@@ -638,7 +643,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     NOTIFY_PEER_TOPIC
     mov     x0, x25
     bl      libp2p_topic_tidy
-9:  LEAVE   0, 608
+9:  LEAVE   48, 608
 END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
@@ -655,7 +660,7 @@ END_FUNCTION libp2p_rpc_sub
  */
 .macro EMIT_RPC_MSG
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   0, 640
+    ENTER   48, 640
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -665,7 +670,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
     mov     x26, #0
 1:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 736, x20
     cmp     x0, #1
     b.ne    2f
     mov     x20, x5
@@ -754,7 +759,7 @@ LOCAL_FUNCTION libp2p_rpc_msg
 70: mov     x0, x19                         /* invalid */
     mov     x1, x21
     COUNT_INVALID
-9:  LEAVE   0, 640
+9:  LEAVE   48, 640
 END_FUNCTION libp2p_rpc_msg
 .endm
 .p2align 4
@@ -770,8 +775,9 @@ END_FUNCTION libp2p_rpc_msg
  * a behaviour penalty. partialMessages (field 10) set marks the peer.
  * x19 peer index, x20 p, x21 end, x22 peer, x23 partialMessages.
  */
+.macro EMIT_CTL_EXTENSIONS
 LOCAL_FUNCTION libp2p_ctl_extensions
-    ENTER   32
+    ENTER   80
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -791,7 +797,7 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     mov     x23, #0
 2:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 128, x20
     cmp     x0, #1
     b.ne    3f
     mov     x20, x5
@@ -805,8 +811,12 @@ LOCAL_FUNCTION libp2p_ctl_extensions
     ldr     x9, [x22, #P_FLAGS]
     orr     x9, x9, #PF_PARTIAL
     str     x9, [x22, #P_FLAGS]
-9:  LEAVE   32
+9:  LEAVE   80
 END_FUNCTION libp2p_ctl_extensions
+.endm
+
+.p2align 4
+.space 224
 
 /*
  * libp2p_rpc_partial(peer index, p, n) -> 1 when a PARTIAL action refers to
@@ -820,8 +830,9 @@ END_FUNCTION libp2p_ctl_extensions
  * x25 group length, x26 action. sp + 96: metadata, then message (address
  * and length each); sp + 128: the peer's flags; sp + 136: our topic flags.
  */
+.macro EMIT_RPC_PARTIAL
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   0, 672
+    ENTER   48, 672
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -839,7 +850,7 @@ LOCAL_FUNCTION libp2p_rpc_partial
     b.eq    9f
 1:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 768, x20
     cmp     x0, #1
     b.ne    2f
     mov     x20, x5
@@ -924,8 +935,12 @@ LOCAL_FUNCTION libp2p_rpc_partial
     COPY_PACKED (96 + 128)
     mov     x26, #1
 9:  mov     x0, x26
-    LEAVE   0, 672
+    LEAVE   48, 672
 END_FUNCTION libp2p_rpc_partial
+.endm
+
+.p2align 4
+.space 1040
 
 /*
  * libp2p_backoff_secs(ms, seconds): two aligned little-endian u64 words.
@@ -1104,8 +1119,9 @@ END_FUNCTION libp2p_ctl_graft
  * prune_backoff. Exchanged peers are not used.
  * x19 peer index, x20 p, x21 end, x22 topic name, x23 length, x24 backoff ms.
  */
+.macro EMIT_CTL_PRUNE
 LOCAL_FUNCTION libp2p_ctl_prune
-    ENTER   336
+    ENTER   384
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -1113,7 +1129,7 @@ LOCAL_FUNCTION libp2p_ctl_prune
     CFG     x24, LIBP2P_CFG_PRUNE_BACKOFF_MS
 1:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 432, x20
     cmp     x0, #1
     b.ne    2f
     mov     x20, x5
@@ -1157,8 +1173,12 @@ LOCAL_FUNCTION libp2p_ctl_prune
     cmp     x10, x9
     csel    x9, x10, x9, hi
     str     x9, [x20, #PT_BACKOFF]
-9:  LEAVE   336
+9:  LEAVE   384
 END_FUNCTION libp2p_ctl_prune
+.endm
+
+.p2align 4
+.space 448
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
 .macro FIND_CACHE off, metadata, lookup
@@ -1208,8 +1228,9 @@ END_FUNCTION libp2p_ctl_prune
  * promise.
  * x19 peer index, x20 p, x21 end, x22 peer, x23 list, x24 count, x25 room.
  */
+.macro EMIT_CTL_IHAVE
 LOCAL_FUNCTION libp2p_ctl_ihave
-    ENTER   352
+    ENTER   400
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -1250,7 +1271,7 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     b.hs    3f
     mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 448, x20
     cmp     x0, #1
     b.ne    3f
     mov     x20, x5
@@ -1301,8 +1322,12 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     add     x0, sp, #96
     TABLE   x1, ST_PROMISE_OFF
     bl      libp2p_promise_add
-9:  LEAVE   352
+9:  LEAVE   400
 END_FUNCTION libp2p_ctl_ihave
+.endm
+
+.p2align 4
+.space 832
 
 /*
  * libp2p_ctl_iwant(peer index, p, n): an IWANT from a peer at or above
@@ -1312,7 +1337,7 @@ END_FUNCTION libp2p_ctl_ihave
  */
 .macro EMIT_CTL_IWANT
 LOCAL_FUNCTION libp2p_ctl_iwant
-    ENTER   96
+    ENTER   144
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -1325,7 +1350,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     b.mi    9f
 1:  mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 192, x20
     cmp     x0, #1
     b.ne    9f
     mov     x20, x5
@@ -1367,7 +1392,7 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     add     x1, sp, #96
     bl      libp2p_gs_send_msg
     b       1b
-9:  LEAVE   96
+9:  LEAVE   144
 END_FUNCTION libp2p_ctl_iwant
 .endm
 .p2align 4
@@ -1382,8 +1407,9 @@ END_FUNCTION libp2p_ctl_iwant
  * x19 peer index, x20 p, x21 end, x22 peer, x23 IDs left, x24 ring,
  * x25 slots, x26 entry.
  */
+.macro EMIT_CTL_IDONTWANT
 LOCAL_FUNCTION libp2p_ctl_idontwant
-    ENTER   192
+    ENTER   240
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -1405,7 +1431,7 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
 1:  cbz     x23, 9f
     mov     x0, x20
     mov     x1, x21
-    bl      libp2p_pb_next
+    PB_NEXT 288, x20
     cmp     x0, #1
     b.ne    9f
     mov     x20, x5
@@ -1432,8 +1458,12 @@ LOCAL_FUNCTION libp2p_ctl_idontwant
     mov     x2, x4
     COPY_PACKED (96 + 32)
     b       1b
-9:  LEAVE   192
+9:  LEAVE   240
 END_FUNCTION libp2p_ctl_idontwant
+.endm
+
+.p2align 4
+.space 544
 
 /* ---------------------------------------------------------------- Mesh */
 
@@ -1806,8 +1836,8 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
 9:  LEAVE   336
 END_FUNCTION libp2p_on_unsubscribe
 .endm
-EMIT_FIELD_BYTES
-.purgem EMIT_FIELD_BYTES
+.p2align 4
+.space 128
 .p2align 4
 .space 48
 

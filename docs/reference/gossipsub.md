@@ -3212,7 +3212,7 @@ libp2p_rpc_handle(peer, p, n) -> 1 or 0
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 176 bytes on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V.
 
 ### ABI
 
@@ -3249,7 +3249,7 @@ libp2p_field_bytes(p, end, field) -> start, length
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 144 bytes on x86-64 including the return address, 144 bytes on ARM64 and 160 bytes on RISC-V.
 
 ### ABI
 
@@ -3349,7 +3349,7 @@ libp2p_rpc_sub(peer, p, n)
 
 ### Limits
 
-- Own stack use is 640 bytes on x86-64 including the return address, 704 bytes on ARM64 and 656 bytes on RISC-V.
+- Own stack use is 688 bytes on x86-64 including the return address, 752 bytes on ARM64 and 704 bytes on RISC-V.
 
 ### ABI
 
@@ -3390,7 +3390,7 @@ libp2p_rpc_msg(peer, p, n)
 
 ### Limits
 
-- Own stack use is 640 bytes on x86-64 including the return address, 736 bytes on ARM64 and 656 bytes on RISC-V.
+- Own stack use is 688 bytes on x86-64 including the return address, 784 bytes on ARM64 and 704 bytes on RISC-V.
 
 ### ABI
 
@@ -3427,7 +3427,7 @@ libp2p_rpc_control(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 144 bytes on x86-64 including the return address, 144 bytes on ARM64 and 160 bytes on RISC-V.
 
 ### ABI
 
@@ -3465,7 +3465,7 @@ libp2p_ctl_extensions(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 176 bytes on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V.
 
 ### ABI
 
@@ -3506,7 +3506,7 @@ libp2p_rpc_partial(peer, p, n) -> 1 or 0
 
 ### Limits
 
-- Own stack use is 672 bytes on x86-64 including the return address, 768 bytes on ARM64 and 688 bytes on RISC-V.
+- Own stack use is 720 bytes on x86-64 including the return address, 816 bytes on ARM64 and 736 bytes on RISC-V.
 
 ### ABI
 
@@ -3681,7 +3681,7 @@ libp2p_ctl_prune(peer, p, n)
 
 ### Limits
 
-- Own stack use is 432 bytes on x86-64 including the return address, 432 bytes on ARM64 and 448 bytes on RISC-V.
+- Own stack use is 480 bytes on x86-64 including the return address, 480 bytes on ARM64 and 496 bytes on RISC-V.
 
 ### ABI
 
@@ -3720,7 +3720,7 @@ libp2p_ctl_ihave(peer, p, n)
 
 ### Limits
 
-- Own stack use is 448 bytes on x86-64 including the return address, 448 bytes on ARM64 and 464 bytes on RISC-V.
+- Own stack use is 496 bytes on x86-64 including the return address, 496 bytes on ARM64 and 512 bytes on RISC-V.
 
 ### ABI
 
@@ -3759,7 +3759,7 @@ libp2p_ctl_iwant(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- Own stack use is 240 bytes on x86-64 including the return address, 240 bytes on ARM64 and 256 bytes on RISC-V.
 
 ### ABI
 
@@ -3801,7 +3801,7 @@ libp2p_ctl_idontwant(peer, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 336 bytes on x86-64 including the return address, 336 bytes on ARM64 and 352 bytes on RISC-V.
 
 ### ABI
 
