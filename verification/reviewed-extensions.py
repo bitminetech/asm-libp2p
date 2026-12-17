@@ -2080,7 +2080,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_shell_socket = (repo / "lean/Reference/ShellSocket.lean").is_file()
-    shell_socket_tools = "64ead440b58de9fe1f83ebfae672968709390369"
+    shell_socket_tools = "527516f37ba1b42b7723f6aa3b5ba2e6a93248a1"
     shell_socket_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
