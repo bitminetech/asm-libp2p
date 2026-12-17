@@ -3222,7 +3222,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_on_partial_score:
+            if has_on_accepted:
+                SHARED["unchanged"](repo, "f476b3411dc470249fc49be622d7c7e54656091f", revision, [checker])
+            elif has_on_partial_score:
                 SHARED["unchanged"](repo, "9059033d87577e73d67516d1dadd2ea96ec90e51", revision, [checker])
             elif has_conn_new:
                 # This checker now pins the explicit connection request ABI.
