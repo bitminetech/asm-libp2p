@@ -1160,6 +1160,12 @@ REGISTRATIONS = (
          "verification/ctl-idontwant/vectors.sh", "verification/ctl-idontwant/vectors.c"), (),
     ),
     (
+        "SortScore", "0fc8f437cf306cea0704f8910ab30784596ee0dd", "a5b813e4cc8ae164016fb4129358e83c921094c6", None,
+        ("verification/sort-score/ExportImage.lean", "verification/sort-score/ReferenceVectors.lean",
+         "verification/sort-score/check.py", "verification/sort-score/check-linked.py",
+         "verification/sort-score/vectors.sh", "verification/sort-score/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2027,6 +2033,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_sort_score = (repo / "lean/Reference/SortScore.lean").is_file()
+    sort_score_tools = "a5b813e4cc8ae164016fb4129358e83c921094c6"
+    sort_score_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ListScore": "tests/verify/list_score_linked_image.py",
+        "KeepOutbound": "tests/verify/keep_outbound_linked_image.py",
+        "AddFromList": "verification/add-from-list/check-linked.py",
+        "PruneTo": "verification/prune-to/check-linked.py",
+    }
     has_ctl_idontwant = (repo / "lean/Reference/CtlIdontwant.lean").is_file()
     ctl_idontwant_tools = "43be415a2c580ea4d2aa04ace654576ddaad008e"
     ctl_idontwant_changes = {
@@ -2540,7 +2556,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ctl_idontwant and leaf in ctl_idontwant_changes:
+        if has_sort_score and leaf in sort_score_changes:
+            relocated = sort_score_changes[leaf]
+            unchanged(repo, sort_score_tools, revision, [relocated])
+        elif has_ctl_idontwant and leaf in ctl_idontwant_changes:
             relocated = ctl_idontwant_changes[leaf]
             unchanged(repo, ctl_idontwant_tools, revision, [relocated])
         elif has_mux_end_frame and leaf in mux_end_frame_changes:
@@ -3630,7 +3649,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ctl_idontwant:
+            if has_sort_score:
+                guard_pin = sort_score_tools
+            elif has_ctl_idontwant:
                 guard_pin = ctl_idontwant_tools
             elif has_mux_end_frame:
                 guard_pin = mux_end_frame_tools
