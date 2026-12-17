@@ -741,51 +741,6 @@ END_FUNCTION libp2p_rpc_msg
 .p2align 4
 .space 80
 
-/*
- * libp2p_ctl_extensions(peer index, p, n): the Extensions control message of
- * a peer. Only its first RPC on the stream may hold one, once; another costs
- * a behaviour penalty. partialMessages (field 10) set marks the peer.
- * x19 peer index, x20 p, x21 end, x22 peer, x23 partialMessages.
- */
-.macro EMIT_CTL_EXTENSIONS
-LOCAL_FUNCTION libp2p_ctl_extensions
-    ENTER   80
-    mov     x19, x0
-    mov     x20, x1
-    add     x21, x1, x2
-    mov     x0, x19
-    PEER_AT 96
-    mov     x22, x0
-    ldr     x9, [x22, #P_FLAGS]
-    tst     x9, #(PF_EXT_SEEN | PF_EXT_GOT)
-    b.eq    1f
-    mov     x0, x22                         /* not the first: a protocol violation */
-    add     x0, x0, #P_BEHAVIOUR
-    adr     x1, .Llibp2p_penalty_one
-    bl      libp2p_behaviour_penalty
-    b       9f
-1:  orr     x9, x9, #PF_EXT_GOT
-    str     x9, [x22, #P_FLAGS]
-    mov     x23, #0
-2:  mov     x0, x20
-    mov     x1, x21
-    PB_NEXT 128, x20
-    cmp     x0, #1
-    b.ne    3f
-    mov     x20, x5
-    cmp     x1, #10
-    b.ne    2b
-    cbnz    x2, 2b
-    cmp     x3, #0
-    cset    x23, ne
-    b       2b
-3:  cbz     x23, 9f
-    ldr     x9, [x22, #P_FLAGS]
-    orr     x9, x9, #PF_PARTIAL
-    str     x9, [x22, #P_FLAGS]
-9:  LEAVE   80
-END_FUNCTION libp2p_ctl_extensions
-.endm
 
 .p2align 4
 .space 224

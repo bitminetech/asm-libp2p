@@ -45,6 +45,7 @@ END_FUNCTION libp2p_varint_get
  * selects the first varint. Fixed values are read one byte at a time. */
 LOCAL_FUNCTION libp2p_pb_next
     UNWIND_END_PROLOGUE
+.set CTL_KEEP_LAST, 0
 .include "pb-field.inc"
 38: mov     %r11, %r9
     and     $7, %r9

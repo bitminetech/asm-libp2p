@@ -1219,7 +1219,24 @@ LOCAL_FUNCTION libp2p_rpc_control
     b       1b
 6:  cmp     x9, #6
     b.ne    1b
+    mov     x23, x1
+    mov     x24, x2
+    PEER_AT 96
+    mov     x22, x0
+    and     x0, x23, #-8
+    and     x3, x23, #7
+    add     x1, sp, #96
+    stp     x3, x24, [x1]
+    ldr     x4, [x22, #P_FLAGS]
+    mov     x5, #1
+    stp     x4, x5, [x1, #16]
+    ldr     x4, [x22, #P_BEHAVIOUR]
+    str     x4, [x1, #32]
     bl      libp2p_ctl_extensions
+    ldr     x4, [sp, #112]
+    ldr     x5, [sp, #128]
+    str     x4, [x22, #P_FLAGS]
+    str     x5, [x22, #P_BEHAVIOUR]
     b       1b
 9:  LEAVE   48
 END_FUNCTION libp2p_rpc_control
