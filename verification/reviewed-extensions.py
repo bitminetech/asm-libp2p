@@ -1166,6 +1166,12 @@ REGISTRATIONS = (
          "verification/sort-score/vectors.sh", "verification/sort-score/vectors.c"), (),
     ),
     (
+        "Candidates", "3d7791b68a9ac680a553fb531e7e2447d51f04b6", "5db8f8f725b8717d66e3be312dfd55bcd5d0c54c", None,
+        ("verification/candidates/ExportImage.lean", "verification/candidates/ReferenceVectors.lean",
+         "verification/candidates/check.py", "verification/candidates/check-linked.py",
+         "verification/candidates/vectors.sh", "verification/candidates/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2033,6 +2039,37 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_candidates = (repo / "lean/Reference/Candidates.lean").is_file()
+    candidates_tools = "5db8f8f725b8717d66e3be312dfd55bcd5d0c54c"
+    candidates_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "GsReady": "tests/verify/gs_ready_linked_image.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ListScore": "tests/verify/list_score_linked_image.py",
+        "PartialFlags": "verification/partial-flags/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+        "SendsPartial": "verification/sends-partial/check-linked.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "WantsPartial": "verification/wants-partial/check-linked.py",
+        "KeepOutbound": "tests/verify/keep_outbound_linked_image.py",
+        "FanoutClearTopic": "tests/verify/fanout_clear_topic_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "GSSendMsg": "verification/gs-send-msg/check-linked.py",
+        "Dontwant": "verification/dontwant/check-linked.py",
+        "GSSendIds": "verification/gs-send-ids/check-linked.py",
+        "ScoreRejected": "verification/score-rejected/check-linked.py",
+        "MeshAdd": "verification/mesh-add/check-linked.py",
+        "AddFromList": "verification/add-from-list/check-linked.py",
+        "PruneTo": "verification/prune-to/check-linked.py",
+        "GSAnnounce": "verification/gs-announce/check-linked.py",
+        "McPut": "verification/mc-put/check-linked.py",
+        "SortScore": "verification/sort-score/check-linked.py",
+    }
     has_sort_score = (repo / "lean/Reference/SortScore.lean").is_file()
     sort_score_tools = "fb4ead5dcb144e4adfbf3237a58cd060180a6934"
     sort_score_changes = {
@@ -2556,7 +2593,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_sort_score and leaf in sort_score_changes:
+        if has_candidates and leaf in candidates_changes:
+            relocated = candidates_changes[leaf]
+            unchanged(repo, candidates_tools, revision, [relocated])
+        elif has_sort_score and leaf in sort_score_changes:
             relocated = sort_score_changes[leaf]
             unchanged(repo, sort_score_tools, revision, [relocated])
         elif has_ctl_idontwant and leaf in ctl_idontwant_changes:
@@ -3649,7 +3689,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_sort_score:
+            if has_candidates:
+                guard_pin = candidates_tools
+            elif has_sort_score:
                 guard_pin = sort_score_tools
             elif has_ctl_idontwant:
                 guard_pin = ctl_idontwant_tools
