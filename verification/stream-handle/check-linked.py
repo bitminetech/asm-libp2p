@@ -23,7 +23,7 @@ SITES = {
         "sources": ("4889d8",) * 4 + ("4889e8",),
         "loads": ("488b442430", "488b442450"),
         "destinations": ('4989442410', '49894510', '49894510', '49894510', '4989442418'),
-        "offsets": (162, 238, 423, 1335, 228),
+        "offsets": (165, 238, 423, 1335, 228),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
@@ -183,8 +183,8 @@ def check_callers(runner, target, isa, entry, listing, nm):
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
         match = int(function == "stream_ms")
-        frame_class = 2 if match else int(function == "stream_data")
-        frame = (EMIT_FRAME[isa] if function in ("quic_emit", "stream_kill")
+        frame_class = 2 if match else int(function in ("stream_data", "stream_kill"))
+        frame = (EMIT_FRAME[isa] if function == "quic_emit"
                  else spec["frames"][frame_class])
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved

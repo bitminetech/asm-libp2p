@@ -234,94 +234,156 @@ END_FUNCTION libp2p_stream_new
 .p2align 4
 .space 64
 
-/*
- * libp2p_stream_free(stream): unlinks the stream from its connection and frees
- * its queue, its RPC buffer and its proposals. A gossipsub stream is taken
- * off its peer.
- */
+/* Supply state-relative links and snapshots before freeing owned blocks.
+ * A zero successor link or peer row suppresses that update. */
+.macro RELEASE_STREAM off
+    add     x1, sp, #\off
+    sub     x9, x0, x27
+    str     x9, [x1]
+    ldr     x10, [x0, #S_RPC_BUF]
+    ldr     x11, [x0, #S_PROPOSALS]
+    stp     x10, x11, [x1, #8]
+    ldr     x12, [x27, #ST_STREAM_OFF]
+    sub     x9, x9, x12
+    movz    x10, #(HANDLE_STREAM_SCALE & 0xffff)
+    movk    x10, #((HANDLE_STREAM_SCALE >> 16) & 0xffff), lsl #16
+    movk    x10, #(HANDLE_STREAM_SCALE >> 32), lsl #32
+    mul     x9, x9, x10
+    ubfx    x9, x9, #5, #32
+    str     x9, [x1, #24]
+    ldr     x9, [x0, #S_CONN]
+    ldr     x10, [x27, #ST_CONN_OFF]
+    mov     x11, #C_SIZE
+    madd    x9, x9, x11, x10
+    str     x9, [x1, #32]
+    add     x10, x27, x9
+    ldr     x11, [x10, #C_STREAMS]
+    ldr     x13, [x10, #C_CURSOR]
+    stp     x11, x13, [x1, #112]
+    ldr     x11, [x10, #C_MX_STREAM]
+    str     x11, [x1, #128]
+    ldr     x10, [x0, #S_NEXT]
+    ldr     x11, [x0, #S_PREV]
+    stp     x10, x11, [x1, #96]
+    mov     x13, #S_SIZE
+    add     x9, x9, #C_STREAM_HEAD
+    madd    x14, x11, x13, x12
+    add     x14, x14, #S_NEXT
+    cmn     x11, #1
+    csel    x14, x9, x14, eq
+    madd    x15, x10, x13, x12
+    add     x15, x15, #S_PREV
+    cmn     x10, #1
+    csel    x15, xzr, x15, eq
+    stp     x14, x15, [x1, #40]
+    ldr     x9, [x0, #S_FLAGS]
+    ldr     x10, [x0, #S_Q_TAIL]
+    stp     x9, x10, [x1, #64]
+    ldr     x9, [x0, #S_Q_BYTES]
+    ldr     w10, [x0, #S_GEN]
+    stp     x9, x10, [x1, #80]
+    str     xzr, [x1, #56]
+    ldr     x9, [x0, #S_KIND]
+    sub     x9, x9, #SK_GOSSIP_IN
+    cmp     x9, #(SK_GOSSIP_OUT - SK_GOSSIP_IN)
+    b.hi    84f
+    ldr     x9, [x0, #S_PEER]
+    cmn     x9, #1
+    b.eq    84f
+    mov     x10, #P_SIZE
+    ldr     x11, [x27, #ST_PEER_OFF]
+    madd    x9, x9, x10, x11
+    str     x9, [x1, #56]
+    add     x9, x27, x9
+    ldr     x10, [x9, #P_GS_OUT]
+    ldr     x11, [x9, #P_GS_IN]
+    stp     x10, x11, [x1, #136]
+    ldr     x9, [x9, #P_FLAGS]
+    str     x9, [x1, #152]
+84: mov     x0, x27
+    bl      libp2p_stream_free
+.endm
+
+/* libp2p_stream_free(state, request) -> status. Release the queue and the
+ * two optional allocations. Restore inactive slot data before unlinking. */
+.macro EMIT_STREAM_FREE
 LOCAL_FUNCTION libp2p_stream_free
-    ENTER   32
-    mov     x19, x0
-    STREAM_CONNECTION 96
-    mov     x20, x0
-    mov     x0, x19
-    STREAM_INDEX 96
-    mov     x21, x0
-    ldr     x9, [x19, #S_NEXT]
-    ldr     x10, [x19, #S_PREV]
-    cmn     x10, #1
-    b.eq    1f
-    mov     x0, x10
-    STREAM_AT 96
-    str     x9, [x0, #S_NEXT]
-    b       2f
-1:  str     x9, [x20, #C_STREAM_HEAD]
-2:  cmn     x9, #1
-    b.eq    3f
-    mov     x0, x9
-    STREAM_AT 96
-    str     x10, [x0, #S_PREV]
-3:  ldr     x9, [x20, #C_STREAMS]
-    sub     x9, x9, #1
-    str     x9, [x20, #C_STREAMS]
-    ldr     x9, [x20, #C_CURSOR]
-    cmp     x9, x21
-    b.ne    4f
-    mov     x9, #NONE
-    str     x9, [x20, #C_CURSOR]
-4:  ldr     x9, [x20, #C_MX_STREAM]
-    cmp     x9, x21
-    b.ne    5f
-    mov     x9, #NONE
-    str     x9, [x20, #C_MX_STREAM]
-5:  ldr     x0, [x19, #S_Q_HEAD]            /* the queue */
-    cmn     x0, #1
-    b.eq    6f
-    add     x9, x27, x0
-    ldr     x22, [x9, #(CH_NEXT - HB_HEADER)]
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    bl      libp2p_stream_reset
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    add     x1, x1, #8
     bl      libp2p_heap_free
-    str     x22, [x19, #S_Q_HEAD]
-    b       5b
-6:  ldr     x0, [x19, #S_RPC_BUF]
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    add     x1, x1, #16
     bl      libp2p_heap_free
-    ldr     x0, [x19, #S_PROPOSALS]
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_heap_free
-    ldr     x9, [x19, #S_KIND]              /* a gossipsub stream leaves its peer */
-    cmp     x9, #SK_GOSSIP_IN
-    b.lo    8f
-    cmp     x9, #SK_GOSSIP_OUT
-    b.hi    8f
-    ldr     x10, [x19, #S_PEER]
-    cmn     x10, #1
-    b.eq    8f
-    TABLE   x11, ST_PEER_OFF
-    mov     x12, #P_SIZE
-    madd    x11, x10, x12, x11
-    ldr     x12, [x11, #P_GS_OUT]
-    cmp     x12, x21
-    b.ne    7f
-    mov     x12, #NONE
-    str     x12, [x11, #P_GS_OUT]
-    ldr     x12, [x11, #P_FLAGS]
-    and     x12, x12, #~(PF_GOSSIP | PF_HELLO | PF_IDONTWANT)
-    str     x12, [x11, #P_FLAGS]
-7:  ldr     x12, [x11, #P_GS_IN]
-    cmp     x12, x21
-    b.ne    8f
-    mov     x12, #NONE
-    str     x12, [x11, #P_GS_IN]
-8:  str     wzr, [x19, #S_USED]
-    LEAVE   32
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x2, [x1]
+    add     x2, x0, x2
+    ldr     x3, [x1, #64]
+    str     x3, [x2, #S_FLAGS]
+    ldr     x3, [x1, #72]
+    str     x3, [x2, #S_Q_TAIL]
+    ldr     x3, [x1, #80]
+    str     x3, [x2, #S_Q_BYTES]
+    ldr     x3, [x1, #88]
+    str     x3, [x2]
+    ldr     x2, [x1, #40]
+    add     x2, x0, x2
+    ldr     x3, [x1, #96]
+    str     x3, [x2]
+    ldr     x2, [x1, #48]
+    cbz     x2, 1f
+    add     x2, x0, x2
+    ldr     x3, [x1, #104]
+    str     x3, [x2]
+1:  ldr     x2, [x1, #32]
+    add     x2, x0, x2
+    ldr     x3, [x1, #112]
+    sub     x3, x3, #1
+    str     x3, [x2, #C_STREAMS]
+    ldr     x4, [x1, #24]
+    mov     x5, #NONE
+    ldr     x3, [x1, #120]
+    cmp     x3, x4
+    csel    x3, x5, x3, eq
+    str     x3, [x2, #C_CURSOR]
+    ldr     x3, [x1, #128]
+    cmp     x3, x4
+    csel    x3, x5, x3, eq
+    str     x3, [x2, #C_MX_STREAM]
+    ldr     x2, [x1, #56]
+    cbz     x2, 2f
+    add     x2, x0, x2
+    ldr     x3, [x1, #136]
+    cmp     x3, x4
+    csel    x3, x5, x3, eq
+    str     x3, [x2, #P_GS_OUT]
+    ldr     x3, [x1, #152]
+    mov     x6, #~(PF_GOSSIP | PF_HELLO | PF_IDONTWANT)
+    and     x6, x3, x6
+    csel    x3, x6, x3, eq
+    str     x3, [x2, #P_FLAGS]
+    ldr     x3, [x1, #144]
+    cmp     x3, x4
+    csel    x3, x5, x3, eq
+    str     x3, [x2, #P_GS_IN]
+2:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_free
+.endm
 
 /*
  * libp2p_stream_kill(stream, reason): the stream ends at once: an application
@@ -329,8 +391,9 @@ END_FUNCTION libp2p_stream_free
  * was lost), an application stream still negotiating gives STREAM_FAILED;
  * then the slot is free.
  */
+.macro EMIT_STREAM_KILL
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   32
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     ldr     x9, [x19, #S_FLAGS]
@@ -364,9 +427,12 @@ LOCAL_FUNCTION libp2p_stream_kill
     add     x1, sp, #96
     bl      libp2p_stream_failed
 8:  mov     x0, x19
-    bl      libp2p_stream_free
-    LEAVE   32
+    RELEASE_STREAM 96
+    LEAVE   160
 END_FUNCTION libp2p_stream_kill
+.endm
+.p2align 4
+.space 768
 
 /* libp2p_stream_failed(actions, request) -> status: STREAM_FAILED with the tag of an outbound application stream. */
 LOCAL_FUNCTION libp2p_stream_failed
@@ -566,8 +632,9 @@ END_FUNCTION libp2p_stream_ms_proto
  * proposal are queued. proposals is a heap block of ProtocolEntry values
  * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
  */
+.macro EMIT_STREAM_OPEN
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   32
+    ENTER   160
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -607,7 +674,7 @@ LOCAL_FUNCTION libp2p_stream_open
     mov     x0, x24
     b       9f
 7:  mov     x0, x24                         /* no heap: the stream goes */
-    bl      libp2p_stream_free
+    RELEASE_STREAM 96
     mov     x0, #0
     b       9f
 8:  mov     x0, x22
@@ -616,8 +683,11 @@ LOCAL_FUNCTION libp2p_stream_open
     add     x1, sp, #96
     bl      libp2p_heap_free
     mov     x0, #0
-9:  LEAVE   32
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_open
+.endm
+.p2align 4
+.space 304
 
 /*
  * libp2p_gs_proposal(config, index, output) -> status.
@@ -1160,7 +1230,6 @@ LOCAL_FUNCTION libp2p_stream_ms
     ABORT_STREAM x19, LIBP2P_REASON_PROTOCOL
 99: LEAVE   192
 END_FUNCTION libp2p_stream_ms
-.purgem STREAM_MS_OUT
 .p2align 4
 .space 16
 

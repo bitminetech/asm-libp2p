@@ -236,84 +236,158 @@ END_FUNCTION libp2p_stream_new
 .p2align 4
 .space 48
 
-/*
- * libp2p_stream_free(stream): unlinks the stream from its connection and frees
- * its queue, its RPC buffer and its proposals. A gossipsub stream is taken
- * off its peer.
- * rbx stream, rbp conn, r12 index, r13 next, X23 prev.
- */
+/* Supply state-relative links and snapshots before freeing owned blocks.
+ * A zero successor link or peer row suppresses that update. */
+.macro RELEASE_STREAM off
+    lea     \off(%rsp), %rsi
+    mov     %rdi, %rax
+    sub     %r15, %rax
+    mov     %rax, (%rsi)
+    mov     S_RPC_BUF(%rdi), %rcx
+    mov     %rcx, 8(%rsi)
+    mov     S_PROPOSALS(%rdi), %rcx
+    mov     %rcx, 16(%rsi)
+    mov     ST_STREAM_OFF(%r15), %r8
+    sub     %r8, %rax
+    movabs  $HANDLE_STREAM_SCALE, %rcx
+    imul    %rcx, %rax
+    shr     $(5), %rax
+    mov     %eax, %eax
+    mov     %rax, 24(%rsi)
+    imul    $C_SIZE, S_CONN(%rdi), %rax
+    add     ST_CONN_OFF(%r15), %rax
+    mov     %rax, 32(%rsi)
+    mov     C_STREAMS(%r15,%rax), %rcx
+    mov     %rcx, 112(%rsi)
+    mov     C_CURSOR(%r15,%rax), %rcx
+    mov     %rcx, 120(%rsi)
+    mov     C_MX_STREAM(%r15,%rax), %rcx
+    mov     %rcx, 128(%rsi)
+    add     $C_STREAM_HEAD, %rax
+    mov     S_PREV(%rdi), %rcx
+    mov     %rcx, 104(%rsi)
+    imul    $S_SIZE, %rcx, %rdx
+    lea     S_NEXT(%r8,%rdx), %rdx
+    cmp     $NONE, %rcx
+    cmove   %rax, %rdx
+    mov     %rdx, 40(%rsi)
+    xor     %eax, %eax
+    mov     S_NEXT(%rdi), %rcx
+    mov     %rcx, 96(%rsi)
+    imul    $S_SIZE, %rcx, %rdx
+    lea     S_PREV(%r8,%rdx), %rdx
+    cmp     $NONE, %rcx
+    cmove   %rax, %rdx
+    mov     %rdx, 48(%rsi)
+    mov     %rax, 56(%rsi)
+    mov     S_FLAGS(%rdi), %rax
+    mov     %rax, 64(%rsi)
+    mov     S_Q_TAIL(%rdi), %rax
+    mov     %rax, 72(%rsi)
+    mov     S_Q_BYTES(%rdi), %rax
+    mov     %rax, 80(%rsi)
+    mov     S_GEN(%rdi), %eax
+    mov     %rax, 88(%rsi)
+    mov     S_KIND(%rdi), %rax
+    sub     $SK_GOSSIP_IN, %rax
+    cmp     $(SK_GOSSIP_OUT - SK_GOSSIP_IN), %rax
+    ja      84f
+    mov     S_PEER(%rdi), %rax
+    cmp     $NONE, %rax
+    je      84f
+    imul    $P_SIZE, %rax, %rax
+    add     ST_PEER_OFF(%r15), %rax
+    mov     %rax, 56(%rsi)
+    mov     P_GS_OUT(%r15,%rax), %rcx
+    mov     %rcx, 136(%rsi)
+    mov     P_GS_IN(%r15,%rax), %rcx
+    mov     %rcx, 144(%rsi)
+    mov     P_FLAGS(%r15,%rax), %rcx
+    mov     %rcx, 152(%rsi)
+84: mov     %r15, %rdi
+    call    libp2p_stream_free
+.endm
+
+/* libp2p_stream_free(state, request) -> status. Release the queue and the
+ * two optional allocations. Restore inactive slot data before unlinking. */
+.macro EMIT_STREAM_FREE
 LOCAL_FUNCTION libp2p_stream_free
-    ENTER   32
-    mov     %rdi, %rbx
-    STREAM_CONNECTION 32
-    mov     %rax, %rbp
-    mov     %rbx, %rdi
-    STREAM_INDEX 32
-    mov     %rax, %r12
-    mov     S_NEXT(%rbx), %r13
-    mov     S_PREV(%rbx), %rax
-    mov     %rax, X23(%rsp)
-    cmp     $NONE, %rax
-    je      1f
-    mov     %rax, %rdi
-    STREAM_AT 32
-    mov     %r13, S_NEXT(%rax)
-    jmp     2f
-1:  mov     %r13, C_STREAM_HEAD(%rbp)
-2:  cmp     $NONE, %r13
-    je      3f
-    mov     %r13, %rdi
-    STREAM_AT 32
-    mov     X23(%rsp), %rcx
-    mov     %rcx, S_PREV(%rax)
-3:  decq    C_STREAMS(%rbp)
-    cmp     C_CURSOR(%rbp), %r12
-    jne     4f
-    movq    $NONE, C_CURSOR(%rbp)
-4:  cmp     C_MX_STREAM(%rbp), %r12
-    jne     5f
-    movq    $NONE, C_MX_STREAM(%rbp)
-5:  mov     S_Q_HEAD(%rbx), %rdi            /* the queue */
-    cmp     $NONE, %rdi
-    je      6f
-    mov     (CH_NEXT - HB_HEADER)(%r15,%rdi), %r13
-    mov     %rdi, 64(%rsp)
-    mov     %r15, %rdi
-    lea     64(%rsp), %rsi
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    call    libp2p_stream_reset
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     $(8), %rsi
     call    libp2p_heap_free
-    mov     %r13, S_Q_HEAD(%rbx)
-    jmp     5b
-6:  mov     S_RPC_BUF(%rbx), %rdi
-    mov     %rdi, 64(%rsp)
-    mov     %r15, %rdi
-    lea     64(%rsp), %rsi
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     $(16), %rsi
     call    libp2p_heap_free
-    mov     S_PROPOSALS(%rbx), %rdi
-    mov     %rdi, 64(%rsp)
-    mov     %r15, %rdi
-    lea     64(%rsp), %rsi
-    call    libp2p_heap_free
-    mov     S_KIND(%rbx), %rax              /* a gossipsub stream leaves its peer */
-    cmp     $SK_GOSSIP_IN, %rax
-    jb      8f
-    cmp     $SK_GOSSIP_OUT, %rax
-    ja      8f
-    mov     S_PEER(%rbx), %rax
-    cmp     $NONE, %rax
-    je      8f
-    imul    $P_SIZE, %rax, %rcx
-    add     ST_PEER_OFF(%r15), %rcx
-    add     %r15, %rcx
-    cmp     P_GS_OUT(%rcx), %r12
-    jne     7f
-    movq    $NONE, P_GS_OUT(%rcx)
-    andq    $~(PF_GOSSIP | PF_HELLO | PF_IDONTWANT), P_FLAGS(%rcx)
-7:  cmp     P_GS_IN(%rcx), %r12
-    jne     8f
-    movq    $NONE, P_GS_IN(%rcx)
-8:  movl    $0, S_USED(%rbx)
-    LEAVE   32
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     (%rsi), %rdx
+    add     %rdi, %rdx
+    mov     64(%rsi), %rcx
+    mov     %rcx, S_FLAGS(%rdx)
+    mov     72(%rsi), %rcx
+    mov     %rcx, S_Q_TAIL(%rdx)
+    mov     80(%rsi), %rcx
+    mov     %rcx, S_Q_BYTES(%rdx)
+    mov     88(%rsi), %rcx
+    mov     %rcx, (%rdx)
+    mov     40(%rsi), %rdx
+    add     %rdi, %rdx
+    mov     96(%rsi), %rcx
+    mov     %rcx, (%rdx)
+    mov     48(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      1f
+    add     %rdi, %rdx
+    mov     104(%rsi), %rcx
+    mov     %rcx, (%rdx)
+1:  mov     32(%rsi), %rdx
+    add     %rdi, %rdx
+    mov     112(%rsi), %rcx
+    sub     $(1), %rcx
+    mov     %rcx, C_STREAMS(%rdx)
+    mov     24(%rsi), %r8
+    mov     $NONE, %r9
+    mov     120(%rsi), %rcx
+    cmp     %r8, %rcx
+    cmove   %r9, %rcx
+    mov     %rcx, C_CURSOR(%rdx)
+    mov     128(%rsi), %rcx
+    cmp     %r8, %rcx
+    cmove   %r9, %rcx
+    mov     %rcx, C_MX_STREAM(%rdx)
+    mov     56(%rsi), %rdx
+    test    %rdx, %rdx
+    jz      2f
+    add     %rdi, %rdx
+    mov     136(%rsi), %rcx
+    mov     152(%rsi), %rax
+    mov     %rax, %r10
+    and     $(~(PF_GOSSIP | PF_HELLO | PF_IDONTWANT)), %r10
+    cmp     %r8, %rcx
+    cmove   %r9, %rcx
+    cmove   %r10, %rax
+    mov     %rcx, P_GS_OUT(%rdx)
+    mov     %rax, P_FLAGS(%rdx)
+    mov     144(%rsi), %rcx
+    cmp     %r8, %rcx
+    cmove   %r9, %rcx
+    mov     %rcx, P_GS_IN(%rdx)
+2:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_free
+.endm
 
 /*
  * libp2p_stream_kill(stream, reason): the stream ends at once: an application
@@ -321,8 +395,9 @@ END_FUNCTION libp2p_stream_free
  * was lost), an application stream still negotiating gives STREAM_FAILED;
  * then the slot is free.
  */
+.macro EMIT_STREAM_KILL
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   32
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     S_FLAGS(%rbx), %rax
@@ -357,9 +432,12 @@ LOCAL_FUNCTION libp2p_stream_kill
     lea     32(%rsp), %rsi
     call    libp2p_stream_failed
 8:  mov     %rbx, %rdi
-    call    libp2p_stream_free
-    LEAVE   32
+    RELEASE_STREAM 32
+    LEAVE   160
 END_FUNCTION libp2p_stream_kill
+.endm
+.p2align 4
+.space 800
 
 /* libp2p_stream_failed(actions, request) -> status: STREAM_FAILED with the tag of an outbound application stream. */
 LOCAL_FUNCTION libp2p_stream_failed
@@ -1553,8 +1631,9 @@ END_FUNCTION libp2p_identify
  * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
  * rbx conn, rbp target, r12 tag, r13 proposals, X23 count, X24 stream.
  */
+.macro EMIT_STREAM_OPEN
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   32
+    ENTER   160
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -1564,14 +1643,14 @@ LOCAL_FUNCTION libp2p_stream_open
     testq   $CF_QUIC, C_FLAGS(%rbx)
     jnz     1f
     mov     C_MX_NEXT_ID(%rbx), %rsi
-    mov     $1, %eax
-    mov     $2, %ecx
+    mov     $(1), %eax
+    mov     $(2), %ecx
     testq   $CF_YAMUX, C_FLAGS(%rbx)
     cmovnz  %rcx, %rax
     add     %rsi, %rax
     mov     %rax, C_MX_NEXT_ID(%rbx)
 1:  mov     %rbx, %rdi
-    mov     $1, %edx
+    mov     $(1), %edx
     STREAM_NEW
     test    %rax, %rax
     jz      8f
@@ -1596,7 +1675,7 @@ LOCAL_FUNCTION libp2p_stream_open
     mov     X24(%rsp), %rax
     jmp     9f
 7:  mov     X24(%rsp), %rdi                 /* no heap: the stream goes */
-    call    libp2p_stream_free
+    RELEASE_STREAM 32
     xor     %eax, %eax
     jmp     9f
 8:  mov     %r13, %rdi
@@ -1605,8 +1684,10 @@ LOCAL_FUNCTION libp2p_stream_open
     lea     32(%rsp), %rsi
     call    libp2p_heap_free
     xor     %eax, %eax
-9:  LEAVE   32
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_open
-.purgem STREAM_MS_OUT
+.endm
+.p2align 4
+.space 320
 .p2align 4
 .space 816

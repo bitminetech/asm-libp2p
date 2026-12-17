@@ -164,89 +164,177 @@ END_FUNCTION libp2p_stream_handle
 .p2align 4
 .space 272
 
-/*
- * libp2p_stream_free(stream): unlinks the stream from its connection and frees
- * its queue, its RPC buffer and its proposals. A gossipsub stream is taken
- * off its peer.
- * s1 stream, s2 conn, s3 index, s5 next, s6 previous.
- */
+/* Supply state-relative links and snapshots before freeing owned blocks.
+ * A zero successor link or peer row suppresses that update. */
+.macro RELEASE_STREAM off
+    addi    a1, sp, \off
+    sub     t0, a0, s9
+    sd      t0, 0(a1)
+    ld      t1, S_RPC_BUF(a0)
+    sd      t1, 8(a1)
+    ld      t1, S_PROPOSALS(a0)
+    sd      t1, 16(a1)
+    ld      t2, ST_STREAM_OFF(s9)
+    sub     t0, t0, t2
+    li      t1, HANDLE_STREAM_SCALE
+    mul     t0, t0, t1
+    slli    t0, t0, 27
+    srli    t0, t0, 32
+    sd      t0, 24(a1)
+    ld      t0, S_CONN(a0)
+    li      t1, C_SIZE
+    mul     t0, t0, t1
+    ld      t1, ST_CONN_OFF(s9)
+    add     t0, t0, t1
+    sd      t0, 32(a1)
+    add     t1, s9, t0
+    ld      a2, C_STREAMS(t1)
+    sd      a2, 112(a1)
+    ld      a2, C_CURSOR(t1)
+    sd      a2, 120(a1)
+    ld      a2, C_MX_STREAM(t1)
+    sd      a2, 128(a1)
+    addi    t0, t0, C_STREAM_HEAD
+    li      a2, NONE
+    li      a3, S_SIZE
+    ld      t1, S_PREV(a0)
+    sd      t1, 104(a1)
+    beq     t1, a2, 82f
+    mul     t0, t1, a3
+    add     t0, t0, t2
+    addi    t0, t0, S_NEXT
+82: sd      t0, 40(a1)
+    li      t0, 0
+    ld      t1, S_NEXT(a0)
+    sd      t1, 96(a1)
+    beq     t1, a2, 83f
+    mul     t0, t1, a3
+    add     t0, t0, t2
+    addi    t0, t0, S_PREV
+83: sd      t0, 48(a1)
+    sd      zero, 56(a1)
+    ld      t0, S_FLAGS(a0)
+    sd      t0, 64(a1)
+    ld      t0, S_Q_TAIL(a0)
+    sd      t0, 72(a1)
+    ld      t0, S_Q_BYTES(a0)
+    sd      t0, 80(a1)
+    lwu     t0, S_GEN(a0)
+    sd      t0, 88(a1)
+    ld      t0, S_KIND(a0)
+    addi    t0, t0, -SK_GOSSIP_IN
+    li      t1, SK_GOSSIP_OUT - SK_GOSSIP_IN
+    bltu    t1, t0, 84f
+    ld      t0, S_PEER(a0)
+    beq     t0, a2, 84f
+    li      t1, P_SIZE
+    mul     t0, t0, t1
+    ld      t1, ST_PEER_OFF(s9)
+    add     t0, t0, t1
+    sd      t0, 56(a1)
+    add     t0, s9, t0
+    ld      t1, P_GS_OUT(t0)
+    sd      t1, 136(a1)
+    ld      t1, P_GS_IN(t0)
+    sd      t1, 144(a1)
+    ld      t1, P_FLAGS(t0)
+    sd      t1, 152(a1)
+84: mv      a0, s9
+    call    libp2p_stream_free
+.endm
+
+/* libp2p_stream_free(state, request) -> status. Release the queue and the
+ * two optional allocations. Restore inactive slot data before unlinking. */
+.macro EMIT_STREAM_FREE
 LOCAL_FUNCTION libp2p_stream_free
-    ENTER   32
-    mv      s1, a0
-    STREAM_CONNECTION 112
-    mv      s2, a0
-    mv      a0, s1
-    STREAM_INDEX FL
-    mv      s3, a0
-    ld      s5, S_NEXT(s1)
-    ld      s6, S_PREV(s1)
-    li      t0, NONE
-    beq     s6, t0, 1f
-    mv      a0, s6
-    STREAM_AT FL
-    sd      s5, S_NEXT(a0)
-    j       2f
-1:  sd      s5, C_STREAM_HEAD(s2)
-2:  li      t0, NONE
-    beq     s5, t0, 3f
-    mv      a0, s5
-    STREAM_AT FL
-    sd      s6, S_PREV(a0)
-3:  ld      t0, C_STREAMS(s2)
-    addi    t0, t0, -1
-    sd      t0, C_STREAMS(s2)
-    li      t1, NONE
-    ld      t0, C_CURSOR(s2)
-    bne     t0, s3, 4f
-    sd      t1, C_CURSOR(s2)
-4:  ld      t0, C_MX_STREAM(s2)
-    bne     t0, s3, 5f
-    sd      t1, C_MX_STREAM(s2)
-5:  ld      a0, S_Q_HEAD(s1)                # the queue
-    li      t0, NONE
-    beq     a0, t0, 6f
-    add     t0, s9, a0
-    ld      s4, (CH_NEXT - HB_HEADER)(t0)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    call    libp2p_stream_reset
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    addi    a1, a1, 8
     call    libp2p_heap_free
-    sd      s4, S_Q_HEAD(s1)
-    j       5b
-6:  ld      a0, S_RPC_BUF(s1)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    addi    a1, a1, 16
     call    libp2p_heap_free
-    ld      a0, S_PROPOSALS(s1)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
-    call    libp2p_heap_free
-    ld      t0, S_KIND(s1)                  # a gossipsub stream leaves its peer
-    li      t1, SK_GOSSIP_IN
-    bltu    t0, t1, 8f
-    li      t1, SK_GOSSIP_OUT
-    bltu    t1, t0, 8f
-    ld      t1, S_PEER(s1)
-    li      t2, NONE
-    beq     t1, t2, 8f
-    TABLE   t3, ST_PEER_OFF
-    li      t4, P_SIZE
-    mul     t1, t1, t4
-    add     t3, t3, t1
-    ld      t4, P_GS_OUT(t3)
-    bne     t4, s3, 7f
-    sd      t2, P_GS_OUT(t3)
-    ld      t4, P_FLAGS(t3)
-    andi    t4, t4, ~(PF_GOSSIP | PF_HELLO | PF_IDONTWANT)
-    sd      t4, P_FLAGS(t3)
-7:  ld      t4, P_GS_IN(t3)
-    bne     t4, s3, 8f
-    sd      t2, P_GS_IN(t3)
-8:  sw      zero, S_USED(s1)
-    LEAVE   32
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      a2, 0(a1)
+    add     a2, a0, a2
+    ld      a3, 64(a1)
+    sd      a3, S_FLAGS(a2)
+    ld      a3, 72(a1)
+    sd      a3, S_Q_TAIL(a2)
+    ld      a3, 80(a1)
+    sd      a3, S_Q_BYTES(a2)
+    ld      a3, 88(a1)
+    sd      a3, 0(a2)
+    ld      a2, 40(a1)
+    add     a2, a0, a2
+    ld      a3, 96(a1)
+    sd      a3, 0(a2)
+    ld      a2, 48(a1)
+    beqz    a2, 1f
+    add     a2, a0, a2
+    ld      a3, 104(a1)
+    sd      a3, 0(a2)
+1:  ld      a2, 32(a1)
+    add     a2, a0, a2
+    ld      a3, 112(a1)
+    addi    a3, a3, -1
+    sd      a3, C_STREAMS(a2)
+    ld      a4, 24(a1)
+    ld      a3, 120(a1)
+    xor     a5, a3, a4
+    seqz    a5, a5
+    neg     a5, a5
+    or      a3, a3, a5
+    sd      a3, C_CURSOR(a2)
+    ld      a3, 128(a1)
+    xor     a5, a3, a4
+    seqz    a5, a5
+    neg     a5, a5
+    or      a3, a3, a5
+    sd      a3, C_MX_STREAM(a2)
+    ld      a2, 56(a1)
+    beqz    a2, 2f
+    add     a2, a0, a2
+    ld      a3, 136(a1)
+    xor     a5, a3, a4
+    seqz    a5, a5
+    neg     a5, a5
+    or      a3, a3, a5
+    sd      a3, P_GS_OUT(a2)
+    ld      a3, 152(a1)
+    andi    a5, a5, (PF_GOSSIP | PF_HELLO | PF_IDONTWANT)
+    not     a5, a5
+    and     a3, a3, a5
+    sd      a3, P_FLAGS(a2)
+    ld      a3, 144(a1)
+    xor     a5, a3, a4
+    seqz    a5, a5
+    neg     a5, a5
+    or      a3, a3, a5
+    sd      a3, P_GS_IN(a2)
+2:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_stream_free
+.endm
 
 /*
  * libp2p_stream_kill(stream, reason): the stream ends at once: an application
@@ -254,8 +342,9 @@ END_FUNCTION libp2p_stream_free
  * was lost), an application stream still negotiating gives STREAM_FAILED;
  * then the slot is free.
  */
+.macro EMIT_STREAM_KILL
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   32
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     ld      t0, S_FLAGS(s1)
@@ -290,9 +379,12 @@ LOCAL_FUNCTION libp2p_stream_kill
     addi    a1, sp, FL
     call    libp2p_stream_failed
 8:  mv      a0, s1
-    call    libp2p_stream_free
-    LEAVE   32
+    RELEASE_STREAM 112
+    LEAVE   160
 END_FUNCTION libp2p_stream_kill
+.endm
+.p2align 4
+.space 592
 
 /* libp2p_stream_failed(actions, request) -> status: STREAM_FAILED with the tag of an outbound application stream. */
 LOCAL_FUNCTION libp2p_stream_failed
@@ -1627,8 +1719,9 @@ END_FUNCTION libp2p_stream_new
  * proposal are queued. proposals is a heap block of ProtocolEntry values
  * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
  */
+.macro EMIT_STREAM_OPEN
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   32
+    ENTER   160
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -1669,7 +1762,7 @@ LOCAL_FUNCTION libp2p_stream_open
     mv      a0, s6
     j       9f
 7:  mv      a0, s6                          # no heap: the stream goes
-    call    libp2p_stream_free
+    RELEASE_STREAM 112
     li      a0, 0
     j       9f
 8:  mv      a0, s4
@@ -1678,8 +1771,10 @@ LOCAL_FUNCTION libp2p_stream_open
     addi    a1, sp, 104
     call    libp2p_heap_free
     li      a0, 0
-9:  LEAVE   32
+9:  LEAVE   160
 END_FUNCTION libp2p_stream_open
-.purgem STREAM_MS_OUT
+.endm
+.p2align 4
+.space 240
 .p2align 4
 .space 48

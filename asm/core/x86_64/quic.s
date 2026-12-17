@@ -1028,13 +1028,14 @@ END_FUNCTION libp2p_quic_emit
  * dead streams are freed.
  * rbx conn, rbp connections left, r12 stream index, r13 stream, X23 result.
  */
+.macro EMIT_QUIC_GATHER
 LOCAL_FUNCTION libp2p_quic_gather
     ENTER   192
     TABLE   %rbx, ST_CONN_OFF
     mov     ST_CONN_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
     jz      8f
-    cmpl    $0, C_PHASE(%rbx)
+    cmpl    $(0), C_PHASE(%rbx)
     je      5f
     testq   $CF_QUIC, C_FLAGS(%rbx)
     jz      5f
@@ -1090,18 +1091,21 @@ LOCAL_FUNCTION libp2p_quic_gather
     testq   $SF_DEAD, S_FLAGS(%r13)
     jz      41f
     mov     %r13, %rdi
-    call    libp2p_stream_free
-41: cmpq    $0, X23(%rsp)
+    RELEASE_STREAM 32
+41: cmpq    $(0), X23(%rsp)
     jne     7f
     jmp     4b
 5:  add     $C_SIZE, %rbx
     dec     %rbp
     jmp     1b
-7:  mov     $1, %eax
+7:  mov     $(1), %eax
     jmp     9f
 8:  xor     %eax, %eax
 9:  LEAVE   192
 END_FUNCTION libp2p_quic_gather
+.endm
+.p2align 4
+.space 1152
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

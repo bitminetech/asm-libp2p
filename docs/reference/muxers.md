@@ -877,7 +877,7 @@ libp2p_mux_gather(conn, dst, room) -> bytes
 
 ### Limits
 
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- The frame occupies 336 bytes on x86-64 including the return address, 336 bytes on ARM64 and 352 bytes on RISC-V.
 
 ### ABI
 

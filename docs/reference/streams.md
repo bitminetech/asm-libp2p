@@ -274,26 +274,34 @@ libp2p_stream_new(state, request, out) -> status
 
 ## Function `libp2p_stream_free`
 
-Frees a stream slot and what it owns.
+Releases a live stream slot and the allocations it owns.
 
 ### Signature
 
 ```
-libp2p_stream_free(stream)
+libp2p_stream_free(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
+| `state` | state | Node state buffer including connection, stream and peer tables and the heap |
+| `request` | input | Twenty u64 words describing the stream before release |
+
+### Caller must
+
+- Supply disjoint, eight-byte aligned buffers and a live slot on the connection’s stream list. The queue, RPC and proposal blocks must have distinct nonzero offsets when present.
+- Snapshot the stream offset, RPC and proposals heap offsets, stream index, connection offset, predecessor link offset, successor link offset and gossip peer offset. Use the connection head for the first link of the list and zero for absent successor or peer offsets. All offsets are relative to the state base.
+- Follow these with the flags, queue tail, queued byte count, generation, next and previous indices, live count, drain cursor and current frame index. When there is a gossip peer, the final three words hold its outbound index, inbound index and flags.
+- Maintain the [table, list and heap invariants](../../lean/Requirements/StreamFree.lean) throughout the snapshot and give the function exclusive access to the state.
 
 ### Function does
 
-- Unlinks the stream from its connection, and from the drain cursor and the current muxer frame.
-- Frees its queue, its RPC buffer and its proposals.
-- Takes a gossipsub stream off its peer: for our stream, the peer is no longer ready for gossip.
-- Marks the slot free.
+- Releases the queue through stream reset, then frees the RPC and proposals allocations. Restores the retired slot’s flags, queue tail and queued byte count and clears the used bit while retaining the generation.
+- Repairs both links, decrements the live count and clears the drain cursor and current frame index when they name this stream.
+- For a gossip stream with a peer, clears each matching stream index. A matching outbound index also clears the peer’s gossip readiness bits.
+- Returns status zero.
 
 ### Function never
 
@@ -305,14 +313,23 @@ libp2p_stream_free(stream)
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The function’s own frame uses 32 bytes on each ISA, including the return address on x86-64. The queue determines the number of heap releases.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_free`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`.
+- Uses the core ABI in section 6 of ARCHITECTURE.md and receives pointers to `state` and `request` in that order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/stream-free.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamFree.ARM64.equal`](../../lean/Proofs/StreamFreeARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamFreeARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamFree.X86_64.equal`](../../lean/Proofs/StreamFreeX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamFreeX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamFree.RISCV64.equal`](../../lean/Proofs/StreamFreeRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamFreeRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_stream_kill`
 
@@ -343,7 +360,7 @@ libp2p_stream_kill(stream, reason)
 
 ### Limits
 
-- The frame occupies 128 bytes on x86-64 including the return address, 128 bytes on ARM64 and 144 bytes on RISC-V.
+- The frame occupies 256 bytes on x86-64 including the return address, 256 bytes on ARM64 and 272 bytes on RISC-V.
 
 ### ABI
 
@@ -637,7 +654,7 @@ libp2p_stream_open(conn, target, tag, proposals, count) -> stream
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The frame occupies 256 bytes on x86-64 including the return address, 256 bytes on ARM64 and 272 bytes on RISC-V.
 
 ### ABI
 
