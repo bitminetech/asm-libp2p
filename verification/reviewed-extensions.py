@@ -1237,6 +1237,11 @@ REGISTRATIONS = (
          "verification/shell-init/check.py", "verification/shell-init/check-linked.py"), (),
     ),
     (
+        "ShellClose", "09b2a783bb2bfdae53732740ff836a0a5759a692", "fdef4a25b9732435c3912c6e20adc94ab841bd22", None,
+        ("verification/shell-close/ExportImage.lean", "verification/shell-close/ReferenceVectors.lean",
+         "verification/shell-close/check.py", "verification/shell-close/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2104,6 +2109,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_close = (repo / "lean/Reference/ShellClose.lean").is_file()
+    shell_close_tools = "fdef4a25b9732435c3912c6e20adc94ab841bd22"
+    shell_close_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ShellWsaEnd": "verification/shell-wsa-end/check-linked.py",
+    }
     has_shell_init = (repo / "lean/Reference/ShellInit.lean").is_file()
     shell_init_tools = "37f47f91bda48caec43f484f7e961ad2bdfd57b0"
     shell_init_changes = {
@@ -2747,7 +2759,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_init and leaf in shell_init_changes:
+        if has_shell_close and leaf in shell_close_changes:
+            relocated = shell_close_changes[leaf]
+            unchanged(repo, shell_close_tools, revision, [relocated])
+        elif has_shell_init and leaf in shell_init_changes:
             relocated = shell_init_changes[leaf]
             unchanged(repo, shell_init_tools, revision, [relocated])
         elif has_shell_clock and leaf in shell_clock_changes:
@@ -3882,7 +3897,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_init:
+            if has_shell_close:
+                guard_pin = shell_close_tools
+            elif has_shell_init:
                 guard_pin = shell_init_tools
             elif has_shell_clock:
                 guard_pin = shell_clock_tools
