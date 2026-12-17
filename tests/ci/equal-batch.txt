@@ -183,3 +183,4 @@ stream-kill StreamKill verification/stream-kill/check-linked.py vectors-runner v
 q-reset QuicStreamReset verification/q-reset/check-linked.py vectors-runner verification/q-reset/vectors.sh verification/q-reset/vectors.c
 ms-take MsTake verification/ms-take/check-linked.py vectors-runner verification/ms-take/vectors.sh verification/ms-take/vectors.c
 pb-next PbNext verification/pb-next/check-linked.py vectors-runner verification/pb-next/vectors.sh verification/pb-next/vectors.c
+field-bytes FieldBytes verification/field-bytes/check-linked.py vectors-runner verification/field-bytes/vectors.sh verification/field-bytes/vectors.c

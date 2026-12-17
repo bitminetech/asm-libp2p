@@ -449,34 +449,6 @@ END_FUNCTION libp2p_rpc_handle
 .p2align 4
 .space 240
 
-/*
- * libp2p_field_bytes(p, end, field) -> rax the start and rdx the length of the
- * first type 2 field with the number, or rax = 0.
- */
-.macro EMIT_FIELD_BYTES
-LOCAL_FUNCTION libp2p_field_bytes
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-1:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    PB_NEXT 32, %rbx
-    cmp     $(1), %rax
-    jne     8f
-    mov     %r8, %rbx
-    cmp     %r12, %rdx
-    jne     1b
-    cmp     $(2), %rcx
-    jne     1b
-    mov     %rsi, %rax
-    mov     %rdi, %rdx
-    jmp     9f
-8:  xor     %eax, %eax
-    xor     %edx, %edx
-9:  LEAVE   48
-END_FUNCTION libp2p_field_bytes
-.endm
 .p2align 4
 .space 16
 
@@ -1094,14 +1066,21 @@ END_FUNCTION libp2p_prune_to
 LOCAL_FUNCTION libp2p_ctl_graft
     ENTER   368
     mov     %rdi, %rbx
-    mov     %rsi, %rdi
-    lea     (%rsi,%rdx), %rsi
-    mov     $1, %edx
+    mov     %rsi, %rbp
+    mov     %rbp, %rdi
+    and     $(-8), %rdi
+    mov     %rbp, %rax
+    and     $(7), %rax
+    mov     %rax, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    movq    $(1), 48(%rsp)
+    lea     32(%rsp), %rsi
     call    libp2p_field_bytes
+    mov     32(%rsp), %rax
+    mov     40(%rsp), %rsi
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rdi
-    mov     %rdx, %rsi
+    lea     (%rbp,%rax), %rdi
     FIND_TOPIC 112
     test    %rax, %rax
     jz      9f
@@ -1232,7 +1211,7 @@ END_FUNCTION libp2p_ctl_prune
 .endm
 
 .p2align 4
-.space 432
+.space 384
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
 .macro FIND_CACHE off, metadata, lookup
@@ -1305,14 +1284,22 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     sub     P_IHAVE_IDS(%r13), %rax
     jbe     9f
     mov     %rax, X25(%rsp)
+    mov     %r12, %rdx
+    sub     %rbp, %rdx
     mov     %rbp, %rdi
-    mov     %r12, %rsi
-    mov     $(1), %edx
+    and     $(-8), %rdi
+    mov     %rbp, %rax
+    and     $(7), %rax
+    mov     %rax, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    movq    $(1), 48(%rsp)
+    lea     32(%rsp), %rsi
     call    libp2p_field_bytes
+    mov     32(%rsp), %rax
+    mov     40(%rsp), %rsi
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rdi
-    mov     %rdx, %rsi
+    lea     (%rbp,%rax), %rdi
     FIND_TOPIC 96
     test    %rax, %rax
     jz      9f

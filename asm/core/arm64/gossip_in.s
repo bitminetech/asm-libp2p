@@ -438,34 +438,6 @@ END_FUNCTION libp2p_rpc_handle
 .p2align 4
 .space 288
 
-/*
- * libp2p_field_bytes(p, end, field) -> x0 the start and x1 the length of the
- * first type 2 field with the number, or x0 = 0.
- */
-.macro EMIT_FIELD_BYTES
-LOCAL_FUNCTION libp2p_field_bytes
-    ENTER   48
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-1:  mov     x0, x19
-    mov     x1, x20
-    PB_NEXT 96, x19
-    cmp     x0, #1
-    b.ne    8f
-    mov     x19, x5
-    cmp     x1, x21
-    b.ne    1b
-    cmp     x2, #2
-    b.ne    1b
-    mov     x0, x3
-    mov     x1, x4
-    b       9f
-8:  mov     x0, #0
-    mov     x1, #0
-9:  LEAVE   48
-END_FUNCTION libp2p_field_bytes
-.endm
 .p2align 4
 .space 48
 
@@ -1044,14 +1016,17 @@ END_FUNCTION libp2p_prune_to
 LOCAL_FUNCTION libp2p_ctl_graft
     ENTER   368
     mov     x19, x0
-    add     x1, x1, x2
-    mov     x9, x1
-    sub     x1, x9, x2
-    mov     x0, x1
-    mov     x1, x9
-    mov     x2, #1
+    mov     x20, x1
+    and     x3, x20, #7
+    and     x0, x20, #-8
+    add     x1, sp, #96
+    stp     x3, x2, [x1]
+    mov     x4, #1
+    str     x4, [x1, #16]
     bl      libp2p_field_bytes
+    ldp     x0, x1, [sp, #96]
     cbz     x0, 9f
+    add     x0, x20, x0
     FIND_TOPIC 176
     cbz     x0, 9f
     mov     x20, x0
@@ -1178,7 +1153,7 @@ END_FUNCTION libp2p_ctl_prune
 .endm
 
 .p2align 4
-.space 448
+.space 432
 
 /* Stage the packed ID and cache geometry in 88 bytes of caller stack. */
 .macro FIND_CACHE off, metadata, lookup
@@ -1251,11 +1226,17 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     ldr     x9, [x22, #P_IHAVE_IDS]
     subs    x25, x25, x9
     b.ls    9f
-    mov     x0, x20
-    mov     x1, x21
-    mov     x2, #1
+    sub     x2, x21, x20
+    and     x3, x20, #7
+    and     x0, x20, #-8
+    add     x1, sp, #96
+    stp     x3, x2, [x1]
+    mov     x4, #1
+    str     x4, [x1, #16]
     bl      libp2p_field_bytes
+    ldp     x0, x1, [sp, #96]
     cbz     x0, 9f
+    add     x0, x20, x0
     FIND_TOPIC 160
     cbz     x0, 9f
     mov     x26, x0
