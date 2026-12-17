@@ -23,6 +23,12 @@
 #else
 #include <netinet/in.h>
 #include <poll.h>
+#ifdef __APPLE__
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 #endif
 
 #include "../runner/libp2p.h"
@@ -896,7 +902,37 @@ static void check_shell_wsa_start(void) {
 }
 #endif
 
+#ifdef __APPLE__
+LIBP2P_ABI uint64_t libp2p_shell_fcntl_probe(const uint64_t *, const uint64_t *,
+                                           const uint64_t *, uint64_t *);
+
+static void check_shell_fcntl(void) {
+    for (unsigned i = 0; i < 8; ++i) {
+        int fd = socket(AF_INET, SOCK_DGRAM, 0);
+        if (fd < 0) fail("fcntl socket");
+        uint64_t args[3] = {(uint64_t)fd, i & 1 ? F_SETFD : F_SETFL, i & 1 ? FD_CLOEXEC : O_NONBLOCK};
+        uint64_t copy[3], out[3] = {11, UINT64_MAX, 13};
+        memcpy(copy, args, sizeof args);
+        if (libp2p_shell_fcntl_probe(args, args + 1, args + 2, out + 1) || out[1])
+            fail("fcntl setting");
+        int flags = fcntl(fd, i & 1 ? F_GETFD : F_GETFL);
+        if (flags < 0 || !(flags & (int)args[2])) fail("fcntl flag");
+        if (memcmp(copy, args, sizeof args) || close(fd)) fail("fcntl input or close");
+        args[0] = UINT32_MAX;
+        if (libp2p_shell_fcntl_probe(args, args + 1, args + 2, out + 1) ||
+            errno != EBADF || out[1] != UINT32_MAX || out[0] != 11 || out[2] != 13)
+            fail("fcntl rejected descriptor");
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
+#ifdef __APPLE__
+    if (argc == 2 && strcmp(argv[1], "--fcntl-only") == 0) {
+        check_shell_fcntl();
+        return 0;
+    }
+#endif
 #ifdef _WIN32
     if (argc == 2 && strcmp(argv[1], "--poll-only") == 0) {
         check_shell_poll();

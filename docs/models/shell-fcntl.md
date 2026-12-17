@@ -1,0 +1,9 @@
+# Darwin descriptor control
+
+The [socket owner requirements](https://github.com/bitminetech/asm-libp2p/blob/abc9a147f2ba59b918ec8743435501cbfe4064fd/docs/reference/shell.md#function-libp2p_shell_prepare), [Darwin fcntl](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fcntl.2.html) and [Apple ARM64 calling convention](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms) define the [reference](../../lean/Reference/ShellFcntl.lean).
+
+The owner uses (4,4) to set O_NONBLOCK on a newly opened socket and (2,1) to set FD_CLOEXEC. The reference tracks these two flags. It assumes exclusive ownership of the socket, its open file description, input and output storage, and the private stack during each operation. The descriptor, setter and locations are public.
+
+The [ARM64](../../lean/Models/ShellFcntlARM64Contract.lean) and [x86-64](../../lean/Models/ShellFcntlX86_64Contract.lean) contracts require a synchronous native call with no callbacks or retained pointers. The native service begins at the import veneer. It returns zero after setting the requested flag or minus one with the original flags and a thread-local error. On success the model ignores errno. The caller reads errno on failure before another native call. Native runtime storage, loader resolution, scheduling and native stack space are external. On ARM64 the callee can overwrite the variadic argument slot.
+
+The proofs cover the instructions through the native call and all continuations including volatile clobbers, stack and output writes, zero extension, ABI restoration and the public trace. The [linked check](../../verification/shell-fcntl/check-linked.py) verifies the production entry and probe alias, both caller setups and result loads, wrapper bytes, veneer jump and indirect stub through the fcntl import pointer. The pinned ISA models, LLVM object tools, Darwin loader and native contract are trusted.

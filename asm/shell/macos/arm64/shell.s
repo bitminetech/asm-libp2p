@@ -253,10 +253,9 @@
 
 /* ---------------------------------------------------------------- libSystem */
 
-/*
- * libp2p_shell_fcntl(socket, command, value) -> the result, or minus errno.
- * Darwin passes the variadic third argument of fcntl on the stack.
- */
+/* libp2p_shell_fcntl(socket, command, value, result) -> status.
+ * The result word carries the low 32 bits of the native int, including
+ * the error sentinel. The caller translates errno before another call. */
 LOCAL_FUNCTION libp2p_shell_fcntl
     stp     x29, x30, [sp, #-16]!
     UNWIND_SAVE_FPLR_X 16
@@ -265,9 +264,15 @@ LOCAL_FUNCTION libp2p_shell_fcntl
     sub     sp, sp, #16
     UNWIND_ALLOC 16
     UNWIND_END_PROLOGUE
-    str     x2, [sp]
-    CALL_GLOBAL fcntl
-    OS_RET_INT
+    ldr     x2, [x2]
+    stp     x2, x3, [sp]
+    ldr     x0, [x0]
+    ldr     x1, [x1]
+    bl      Lfcntl_import
+    mov     w0, w0
+    ldr     x9, [sp, #8]
+    str     x0, [x9]
+    mov     x0, #0
     UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #16
     UNWIND_FREE 16
@@ -276,6 +281,13 @@ LOCAL_FUNCTION libp2p_shell_fcntl
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_shell_fcntl
+/* The checked tail branch binds this local entry to the libSystem stub. */
+Lfcntl_import:
+    b       _fcntl
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_fcntl_probe
+    .set _libp2p_shell_fcntl_probe, libp2p_shell_fcntl
+.endif
 
 /*
  * libp2p_shell_prepare(socket) -> 0, or minus errno: the socket becomes
@@ -284,14 +296,28 @@ END_FUNCTION libp2p_shell_fcntl
 LOCAL_FUNCTION libp2p_shell_prepare
     SENTER  160
     mov     x19, x0
+    str     x0, [sp, #96]
     mov     x1, #OS_F_SETFL
     mov     x2, #OS_O_NONBLOCK
+    stp     x1, x2, [sp, #104]
+    add     x0, sp, #96
+    add     x1, sp, #104
+    add     x2, sp, #112
+    add     x3, sp, #120
     bl      libp2p_shell_fcntl
+    ldr     x0, [sp, #120]
+    OS_RET_INT
     IF_ERROR_NEG 9f
-    mov     x0, x19
     mov     x1, #OS_F_SETFD
     mov     x2, #OS_FD_CLOEXEC
+    stp     x1, x2, [sp, #104]
+    add     x0, sp, #96
+    add     x1, sp, #104
+    add     x2, sp, #112
+    add     x3, sp, #120
     bl      libp2p_shell_fcntl
+    ldr     x0, [sp, #120]
+    OS_RET_INT
     IF_ERROR_NEG 9f
     mov     x0, x19
     mov     w1, #OS_SOL_SOCKET
