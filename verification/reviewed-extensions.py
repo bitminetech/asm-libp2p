@@ -2006,6 +2006,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_pb_next = (repo / "lean/Reference/PbNext.lean").is_file()
     pb_next_tools = "45411681814d68112c72a7a40bc390093fd9a41d"
     pb_next_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "Handle": "tests/verify/handle_linked_image.py",
@@ -3441,7 +3442,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_ms_take:
+            if has_pb_next:
+                SHARED["unchanged"](repo, "07d962a0924a0b1344bf654348f9690e0d8425df", revision, [checker])
+            elif has_ms_take:
                 SHARED["unchanged"](repo, "735cf2aeb1e417ffee80705994f1f9d1d9e9e00d", revision, [checker])
             elif has_q_reset:
                 SHARED["unchanged"](repo, q_reset_tools, revision, [checker])
