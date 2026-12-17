@@ -1106,6 +1106,12 @@ REGISTRATIONS = (
          "verification/mc-put/vectors.sh", "verification/mc-put/vectors.c"), (),
     ),
     (
+        "StreamFree", "c89a2bb958fc4103dbb6a9a9cdb28f9ad28c5263", "cba1688a612221622d4d3ccd48c78f79a71b1d16", None,
+        ("verification/stream-free/ExportImage.lean", "verification/stream-free/ReferenceVectors.lean",
+         "verification/stream-free/check.py", "verification/stream-free/check-linked.py",
+         "verification/stream-free/vectors.sh", "verification/stream-free/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1973,6 +1979,24 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_stream_free = (repo / "lean/Reference/StreamFree.lean").is_file()
+    stream_free_tools = "cba1688a612221622d4d3ccd48c78f79a71b1d16"
+    stream_free_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "QClose": "verification/qclose/check-linked.py",
+        "StreamAt": "tests/verify/stream_at_linked_image.py",
+        "StreamConn": "tests/verify/stream_conn_linked_image.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "StreamFailed": "verification/stream-failed/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamMsOut": "verification/stream-ms-out/check-linked.py",
+        "StreamNew": "verification/stream-new/check-linked.py",
+        "StreamPropose": "verification/stream-propose/check-linked.py",
+        "StreamReset": "verification/stream-reset/check-linked.py",
+    }
     has_mc_put = (repo / "lean/Reference/McPut.lean").is_file()
     mc_put_tools = "90b8abd9df1c83dae281d9fe1c472b23d846dc3e"
     mc_put_changes = {
@@ -2347,7 +2371,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mc_put and leaf in mc_put_changes:
+        if has_stream_free and leaf in stream_free_changes:
+            relocated = stream_free_changes[leaf]
+            unchanged(repo, stream_free_tools, revision, [relocated])
+        elif has_mc_put and leaf in mc_put_changes:
             relocated = mc_put_changes[leaf]
             unchanged(repo, mc_put_tools, revision, [relocated])
         elif has_seen_add and leaf in seen_add_changes:
@@ -3265,7 +3292,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(checker)
         if leaf == "QEvent" and has_close:
             link_check = "verification/qevent/check-linked.py"
-            pin = chunk_take_tools if has_chunk_take else (on_datagram_tools if has_on_datagram else (qreset_link_pin if has_reset else qclose_link_pin))
+            pin = stream_free_tools if has_stream_free else chunk_take_tools if has_chunk_take else (on_datagram_tools if has_on_datagram else (qreset_link_pin if has_reset else qclose_link_pin))
             unchanged(repo, pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
             predecessor = "QRoom"
@@ -3398,7 +3425,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mc_put:
+            if has_stream_free:
+                guard_pin = stream_free_tools
+            elif has_mc_put:
                 guard_pin = mc_put_tools
             elif has_seen_add:
                 guard_pin = seen_add_tools
