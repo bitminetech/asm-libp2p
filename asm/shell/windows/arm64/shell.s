@@ -297,6 +297,10 @@ LOCAL_FUNCTION libp2p_shell_wsa_start
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_shell_wsa_start
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_wsa_start_probe
+    .set libp2p_shell_wsa_start_probe, libp2p_shell_wsa_start
+.endif
 
 /* libp2p_shell_wsa_end(context): WSACleanup when the context started Winsock. */
 LOCAL_FUNCTION libp2p_shell_wsa_end

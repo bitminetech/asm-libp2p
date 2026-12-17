@@ -133,11 +133,23 @@ class Evidence(unittest.TestCase):
                 if provider in names and dependency in names:
                     self.assertLess(names.index(provider), names.index(dependency))
 
+    def test_winsock_targets(self):
+        startup = CHECKS["shell-wsa-start"]
+        self.assertEqual(set(startup.targets), {"windows-arm64", "windows-x86_64"})
+        for target in startup.targets:
+            self.assertEqual(startup.variant(target), ("shared", []))
+            self.assertEqual(startup.theorems(target),
+                             [f"Libp2p.ShellWsaStart.{target.split('-')[1].upper()}.equal"])
+        for target in set(BATCH["TARGETS"]) - set(startup.targets):
+            with self.assertRaises(ValueError):
+                startup.variant(target)
+        self.assertEqual(CHECKS["candidates"].targets, BATCH["TARGETS"])
+
     def test_registration(self):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 190)
+        self.assertEqual(len(names), 191)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),
