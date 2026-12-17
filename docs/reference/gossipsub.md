@@ -4654,7 +4654,7 @@ libp2p_sort_score(list, count, peers) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `list` | state | Array of packed little-endian u32 peer slot indexes |
+| `list` | state | Borrowed region of `SC_LIST` with packed little-endian u32 peer slot indexes |
 | `count` | input | One little-endian u64 |
 | `peers` | input | Array of 184-byte peer records |
 
@@ -4665,7 +4665,7 @@ libp2p_sort_score(list, count, peers) -> status
 ### Caller must
 
 - Establish the list and table extents from actual storage without address wraparound.
-- Supply a four-byte aligned writable list and eight-byte aligned inputs.
+- Supply eight-byte aligned buffer bases and a writable list region in heartbeat scratch.
 - Keep the list separate from the inputs, code and stack.
 - Supply initialized entries with indexes below the table capacity.
 - Keep the scores and count stable and grant exclusive access to the list.
