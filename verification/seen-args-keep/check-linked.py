@@ -14,24 +14,26 @@ ROOT, TARGETS = shared["ROOT"], shared["TARGETS"]
 linked_address = shared["linked_address"]
 text_bytes = shared["text_bytes"]
 disassembly = shared["disassembly"]
-FRAMES = {
-    "x86_64": ("53", "55", "4154", "4155", "4156", "4157", "4881ecc8000000"),
-    "arm64": ("a9b07bfd", "910003fd", "a90153f3", "a9025bf5", "a90363f7", "a9046bf9", "a90573fb"),
-    "riscv64": ("716d", "e006", "e422", "e826", "ec4a", "f04e", "f452", "f856",
-                "fc5a", "e0de", "e4e2", "e8e6", "ecea", "f0ee"),
-}
-
 ENTRY = "libp2p_seen_args_keep"
-CALLER = "libp2p_seen_add"
-# The caller loads the hash result before the spill and argument setup. It then
-# reconstitutes the index pointer and packs the index insertion request.
 CALLS = {
-    "arm64": (0x1f4, 256, 96, "f9403be0 f9003be0 91158360 910183e1",
-              "f94033e0 8b000360 f9003ff7 9101a3e1"),
-    "x86_64": (0x22c, 200, 40, "488b442438 4889442438 498dbf60050000 488d742428",
-               "488b7c2428 4c01ff 488b1424 4889542440 488d742430"),
-    "riscv64": (0x14a, 272, 112, "650a e12a 560c8513 188c",
-                "7546 9566 e556 18ac"),
+    "arm64": (
+        ("libp2p_on_publish", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10983ff", 780, 608, 96,
+         "91158360 910183e1", "f94037e9 f942ff6a f9003fea a9082be9 d2800c09 f9004be9 aa1b03e0 910183e1 910363e2"),
+        ("libp2p_on_message_id", "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 748, 256, 96,
+         "91158360 910183e1", "f94037e9 f942ff6a f9003fea a9082be9 d2800c09 f9004be9 aa1b03e0 910183e1 910363e2"),
+    ),
+    "x86_64": (
+        ("libp2p_on_publish", "53 55 4154 4155 4156 4157 4881ec48020000", 888, 584, 32,
+         "498dbf60050000 488d742420", "488b442428 498b8ff8050000 48894c2438 4889442440 48894c2448 48c744245060000000 4c89ff 488d742420 488d942498000000"),
+        ("libp2p_on_message_id", "53 55 4154 4155 4156 4157 4881ecc8000000", 828, 200, 32,
+         "498dbf60050000 488d742420", "488b442428 498b8ff8050000 48894c2438 4889442440 48894c2448 48c744245060000000 4c89ff 488d742420 488d942498000000"),
+    ),
+    "riscv64": (
+        ("libp2p_on_publish", "d7010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 524, 656, 112,
+         "560c8513 188c", "72e6 5f8cb303 e51a e916 ed1a 06000293 f116 8566 188c 11b0"),
+        ("libp2p_on_message_id", "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 492, 272, 112,
+         "560c8513 188c", "72e6 5f8cb303 e51a e916 ed1a 06000293 f116 8566 188c 11b0"),
+    ),
 }
 X86 = (
     "mov rax, qword ptr [rdi + 0x8]", "mov r8, qword ptr [rdi]",
@@ -42,15 +44,17 @@ BRANCH = re.compile(r"^(callq?|bl|jal|j|jmpq?|b) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)"
 
 
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
-    offset, frame, slot, setup, result = CALLS[isa]
-    caller = linked_address(runner, target, 1, nm, CALLER)
-    sites = {address: index for index, (address, _, _) in enumerate(listing)}
-    start = sites[caller]
-    prologue = FRAMES[isa]
-    if tuple(row[1] for row in listing[start:start + len(prologue)]) != prologue or slot % 8 or slot + 32 > frame:
-        raise ValueError(f"{runner}: {CALLER} does not reserve the registered result and hash spill")
+    positions = {address: j for j, (address, _, _) in enumerate(listing)}
+    expected = {}
+    for symbol, frame_pin, offset, frame, slot, setup, result in CALLS[isa]:
+        caller = linked_address(runner, target, 1, nm, symbol)
+        start = positions[caller]
+        prologue = frame_pin.split()
+        if [row[1] for row in listing[start:start+len(prologue)]] != prologue or slot % 8 or slot + 128 > frame:
+            raise ValueError(f"{runner}: {symbol} does not reserve the request and output")
+        expected[caller + offset] = (symbol, offset, frame, slot, setup, result)
     hash_entry = linked_address(runner, target, 1, nm, "libp2p_hash")
-    insert_entry = linked_address(runner, target, 1, nm, "libp2p_idx_add")
+    insert_entry = linked_address(runner, target, 1, nm, "libp2p_seen_add")
 
     def is_call(operation, destination):
         branch = BRANCH.match(operation)
@@ -64,23 +68,24 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         destination = int(branch[2], 16)
         if not leaf <= destination < leaf + length:
             continue
-        if (destination != leaf or address != caller + offset or
+        if (destination != leaf or address not in expected or
                 branch[1] not in {"call", "callq", "bl", "jal"}):
             raise ValueError(f"{runner}: unexpected branch into {ENTRY} at {address:#x}")
+        symbol, offset, frame, slot, setup, result = expected.pop(address)
         before = setup.split()
         after = result.split()
         if ([row[1] for row in listing[index - len(before):index]] != before or
                 [row[1] for row in listing[index + 1:index + 1 + len(after)]] != after):
-            raise ValueError(f"{runner}: changed {CALLER} arguments or result loads")
+            raise ValueError(f"{runner}: changed {symbol} arguments or result loads")
         if not (is_call(listing[index - len(before) - 1][2], hash_entry) and
                 is_call(listing[index + len(after) + 1][2], insert_entry)):
             raise ValueError(f"{runner}: expected linked hash source and index-insertion consumer")
-        edges.append({"caller": CALLER, "offset": offset, "frame": frame,
+        edges.append({"caller": symbol, "offset": offset, "frame": frame,
                       "output_slot": slot, "hash_slot": slot + 16,
                       "setup": before, "result": after,
-                      "hash_callee": "libp2p_hash", "index_callee": "libp2p_idx_add"})
-    if len(edges) != 1:
-        raise ValueError(f"{runner}: expected one call to {ENTRY}, got {len(edges)}")
+                      "hash_callee": "libp2p_hash", "index_callee": "libp2p_seen_add"})
+    if expected or len(edges) != 2:
+        raise ValueError(f"{runner}: expected two calls to {ENTRY}, got {len(edges)}")
     return edges
 
 

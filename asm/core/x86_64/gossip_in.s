@@ -1906,6 +1906,45 @@ EMIT_FIELD_BYTES
 .p2align 4
 .space 48
 
+/* Pack the index views and the checked ID before borrowing writable state.
+ * The pending slot may reside in that same instance. */
+.macro INSERT_SEEN
+    mov     %rsi, 88(%rsp)
+    mov     %rdx, 144(%rsp)
+    mov     %rcx, 136(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 128(%rsp)
+    xor     %eax, %eax
+    mov     %rax, 96(%rsp)
+    mov     %rax, 104(%rsp)
+    mov     %rax, 112(%rsp)
+    mov     %rax, 120(%rsp)
+    test    %rsi, %rsi
+    jz      72f
+71: mov     (%rdi,%rax), %cl
+    mov     %cl, 96(%rsp,%rax)
+    inc     %rax
+    cmp     %rsi, %rax
+    jb      71b
+72: lea     96(%rsp), %rdi
+    lea     88(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_hash
+    lea     ST_SEEN_COUNT(%r15), %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_seen_args_keep
+    mov     40(%rsp), %rax
+    mov     ST_SEEN_HEAD(%r15), %rcx
+    mov     %rcx, 56(%rsp)
+    mov     %rax, 64(%rsp)
+    mov     %rcx, 72(%rsp)
+    movq    $SN_SIZE, 80(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     152(%rsp), %rdx
+    call    libp2p_seen_add
+.endm
+
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
  * seen (valid), cached, and sent: with flood_publish to every subscribed
@@ -1951,7 +1990,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     LIBP2P_EV_PUB_ID_LEN(%rbx), %rsi
     mov     %r12, %rdx
     mov     $SS_VALID, %ecx
-    call    libp2p_seen_add
+    INSERT_SEEN
     lea     LIBP2P_EV_PUB_ID(%rbx), %rdi
     mov     LIBP2P_EV_PUB_ID_LEN(%rbx), %rsi
     mov     %r12, %rdx
@@ -2164,12 +2203,8 @@ LOCAL_FUNCTION libp2p_on_message_id
     mov     PD_ID_LEN(%rbp), %rsi
     mov     PD_TOPIC(%rbp), %rdx
     mov     $SS_PENDING, %ecx
-    call    libp2p_seen_add
-    sub     ST_SEEN_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $SN_SIZE, %ecx
-    div     %rcx
+    INSERT_SEEN
+    mov     152(%rsp), %rax
     mov     %rax, PD_SEEN(%rbp)
     movl    $PDS_WAIT_VERDICT, PD_STATE(%rbp)
     mov     %rbp, %rdi

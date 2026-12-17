@@ -21,24 +21,23 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 
 LENGTHS = {"arm64": 22, "x86_64": 25, "riscv64": 27}
 
-# Each caller reserves the three consecutive request words in its local frame.
+# SeenAdd forwards request[8:32]. McPut stages the three words on its stack.
 SEEN = "libp2p_seen_add"
 CACHE = "libp2p_mc_put"
 CALLS = {
     "arm64": (
-        (SEEN, 256, 104, 520, "a9b07bfd", "f94033e0 8b000360 f9003ff7 9101a3e1", "f942ff69 91000529"),
+        (SEEN, 48, 8, 84, "a9bd7bfd", "f9400be0 f9400fe1 f9400024 8b040000 91002021", "f9400be0 f9400fe1 f94013e2"),
         (CACHE, 288, 96, 548, "a9ae7bfd",
          "f942c360 8b000360 f942bf61 d37ff821 a9060fe1 f9003bf8 910183e1", "f9430769 91000529"),
     ),
     "x86_64": (
-        (SEEN, 200, 48, 583, "4881ecc8000000",
-         "488b7c2428 4c01ff 488b1424 4889542440 488d742430", "498b87f8050000 48ffc0"),
+        (SEEN, 40, 8, 79, "4883ec28", "e891c00000 488b3c24 488b742408 48033e 4883c608", "488b3c24 488b742408 488b542410"),
         (CACHE, 232, 40, 649, "4881ece8000000",
          "498bbf80050000 4c01ff 498bb778050000 48d1e6 4889742428 48894c2430 488b542408 4889542438 488d742428",
          "498b8708060000 48ffc0"),
     ),
     "riscv64": (
-        (SEEN, 272, 120, 342, "716d", "7546 9566 e556 18ac", "5f8cb283 0285"),
+        (SEEN, 48, 8, 80, "fd010113", "00813503 01013583 0005b703 00e50533 00858593", "00813503 01013583 01813603"),
         (CACHE, 304, 112, 350, "7169",
          "580cb503 9566 578cb583 0586 f8ae fcb6 e15a 188c", "608cb283 0285"),
     ),
@@ -50,9 +49,9 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
     expected = {}
     for symbol, frame, slot, offset, prologue, setup, continuation in CALLS[isa]:
         caller = linked_address(runner, target, 1, nm, symbol)
-        entry = indices[caller] + (6 if isa == "x86_64" else 0)
-        needed = 24
-        if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:
+        entry = indices[caller] + (6 if symbol == CACHE and isa == "x86_64" else 0)
+        extent = 120 if symbol == SEEN else frame
+        if listing[entry][1] != prologue or slot % 8 != 0 or slot + 24 > extent:
             raise ValueError(f"{runner}: changed local frame of {symbol}")
         expected[caller + offset] = (symbol, frame, slot, offset, setup.split(), continuation.split())
 
@@ -76,7 +75,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         if before != setup or after != continuation:
             raise ValueError(f"{runner}: changed {symbol} request setup or continuation")
         edges.append({"caller": symbol, "offset": offset, "frame": frame,
-                      "request_offset": slot,
+                      "request_offset": slot, "request_base": "request" if symbol == SEEN else "stack",
                       "setup": setup, "continuation": continuation})
     if expected:
         raise ValueError(f"{runner}: missing the original calls to {ENTRY}")

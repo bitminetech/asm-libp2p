@@ -759,7 +759,7 @@ Four disjoint 8-byte aligned little-endian u64 buffers in this order: `index_off
 
 - Reads three u64 words at state byte offsets 1384 (index offset), 1376 (capacity), and 1368 (entries offset).
 - Writes those offsets, twice the capacity, and the 96-byte stride to their respective outputs, then returns status 0.
-- Leaves state bytes unchanged. The two callers reconstruct native addresses locally from the returned offsets before invoking the index functions.
+- Leaves state bytes unchanged. Lookup callers put the offsets in their own request buffers.
 
 ### Function never
 
@@ -968,70 +968,94 @@ libp2p_seen_tail(state, entry_offset) -> status
 
 ## Function `libp2p_seen_add`
 
-Adds a message ID to the seen cache.
+Adds one message ID to the seen ring and returns its slot through the output buffer.
 
 ### Signature
 
 ```
-libp2p_seen_add(id, n, topic, status) -> seen
+libp2p_seen_add(state, request, entry) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | n bytes |
-| `n` | input | u64: 1 to `LIBP2P_MAX_MSG_ID` |
-| `topic` | input | u64: a topic slot index |
-| `status` | input | u64: `SS_PENDING` or `SS_VALID` |
+| `state` | input and output | Initialized [State](node.md#type-state) |
+| `request` | input | 120 bytes |
+| `entry` | output | One u64 slot number, zero based |
+
+All buffers are disjoint and eight-byte aligned. The request uses little-endian u64 words except for the ID bytes.
+
+| Offset | Field |
+|---|---|
+| 0 | State-relative index offset |
+| 8 | Twice the ring capacity |
+| 16 | FNV-1a-64 digest over the declared ID bytes |
+| 24 | Current ring head |
+| 32, 40, 48 | Index slot count, current head, and entry stride 96 |
+| 56 | ID length from 1 through 32 |
+| 64 | 32 ID bytes, zero padded |
+| 96 | First observation time |
+| 104 | `SS_PENDING` or `SS_VALID` |
+| 112 | Topic slot as a zero-extended u32 |
+
+### Requirements
+
+- Use the [seen cache layout](#function-libp2p_seen_find). Keep the head below capacity and occupancy at most capacity. Request fields must agree with state.
+- Hold exclusive write access through return and keep the request stable. Keep the code, return address and private stack separate from borrowed buffers.
+- For a full ring supply a [valid deletion probe](#function-libp2p_seen_drop_tail) for the oldest row. Supply [valid insertion cells](#function-libp2p_idx_add) from the index after any deletion. The index must have a vacancy at insertion.
 
 ### Function does
 
-- Drops the oldest entry when the ring is full.
-- Writes the entry at the head of the ring, first seen now, with no deliverers, and adds it to the index.
+- If the ring is full, removes the entry at the current head from the index and decrements occupancy.
+- Inserts the head into the index and writes its number to `entry`. Initializes the entire 96-byte row with the ID, time, status and topic. Clears deliverers and reserved bytes.
+- Advances the head modulo capacity, increments occupancy and returns status zero.
 
 ### Function never
 
-- Makes an OS call.
+- Calls the OS or retains a borrowed pointer.
 
-### Limits
+### Effects and limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+The caller may observe the updated index, row, head, occupancy and slot after return. Operation timing can reveal the probe paths and the full and wrap decisions. The instruction bound is `720 + 2016 * capacity` including callees. Each ISA uses 48 private stack bytes including the incoming return address on x86-64. On x86-64 a nested call also uses eight bytes for its own return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_seen_add`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the entry, not a status.
-- Argument order: `id`, `n`, `topic`, `status`.
+- The first three core arguments are the state, request and output pointers. The normal core status register returns zero.
+
+### Reference and proofs
+
+The [reference](../../lean/Reference/SeenAdd.lean) composes eviction, index insertion, row initialization and publication. The [model notes](../models/seen-add.md) describe assumptions, tested cases and linked-code checks.
+
+- [ARM64](../../lean/Requirements/SeenAddARM64Equal.lean)
+- [x86-64](../../lean/Requirements/SeenAddX86_64Equal.lean)
+- [RISC-V](../../lean/Requirements/SeenAddRISCV64Equal.lean)
 
 ## Function `libp2p_seen_args_keep`
 
-Gives the seen index and its slots, keeping two registers.
+Prepares the first two request words for seen insertion.
 
 ### Signature
 
 ```
-libp2p_seen_args_keep() -> index, slots
+libp2p_seen_args_keep(layout, result) -> status
 ```
 
-### Function does
+### Arguments and effects
 
-- Gives the index and its slots, and changes no other register.
-
-### Function never
-
-- Makes an OS call.
+The read-only layout buffer holds capacity and index offset. The writable result buffer receives the index offset and twice the capacity. Both are disjoint, eight-byte aligned buffers of two little-endian u64 words. The caller supplies valid seen-cache metadata. This function leaves the source and the hash word following the result unchanged, returns zero and makes no OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+The x86-64 stack uses eight bytes for the return address. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_seen_args_keep`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the values in x0 and x1 on ARM64, a0 and a1 on RISC-V, and rdi and rsi on x86-64.
+- The first two core registers carry layout and result pointers. The normal core status register returns zero.
 
 ## Function `libp2p_seen_expire`
 

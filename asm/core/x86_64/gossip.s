@@ -639,88 +639,76 @@ LOCAL_FUNCTION libp2p_seen_tail
     ret
 END_FUNCTION libp2p_seen_tail
 
-/* Pack the request after the metadata outputs. The bounded signed
- * difference head - used needs a single wrap correction. */
-.macro DROP_SEEN_TAIL
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    lea     56(%rsp), %r8
-    call    libp2p_seen_args
-    mov     ST_SEEN_HEAD(%r15), %rax
-    sub     ST_SEEN_USED(%r15), %rax
-    mov     %rax, %rcx
-    sar     $(63), %rcx
-    and     ST_SEEN_COUNT(%r15), %rcx
-    add     %rcx, %rax
-    mov     32(%rsp), %rdi
-    lea     40(%rsp), %rsi
-    mov     48(%rsp), %rdx
-    mov     %rax, 48(%rsp)
-    add     %r15, %rdi
-    add     %r15, %rdx
-    lea     ST_SEEN_USED(%r15), %rcx
-    call    libp2p_seen_drop_tail
-.endm
-
-/*
- * libp2p_seen_add(id, n, topic, status) -> the new seen entry, first seen now,
- * with no deliverers. When the ring is full the oldest entry goes first.
- * rbx id, rbp n, r12 topic, r13 status, X23 head, X24 entry.
- */
+/* libp2p_seen_add(state, request, entry) -> status.
+ * The fixed request includes insertion and eviction descriptors and a
+ * zero-padded ID. When full, the head is also the oldest occupied slot. */
 LOCAL_FUNCTION libp2p_seen_add
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     ST_SEEN_USED(%r15), %rax
-    cmp     ST_SEEN_COUNT(%r15), %rax
+    sub     $(40), %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     ST_SEEN_USED(%rdi), %rax
+    cmp     ST_SEEN_COUNT(%rdi), %rax
     jb      1f
-    DROP_SEEN_TAIL
-1:  mov     ST_SEEN_HEAD(%r15), %rax
-    mov     %rax, X23(%rsp)
-    imul    $SN_SIZE, %rax, %rax
-    add     ST_SEEN_OFF(%r15), %rax
-    add     %r15, %rax
-    mov     %rax, X24(%rsp)
-    mov     %rax, %rdi
-    mov     $SN_SIZE, %esi
-    ZERO_FULL 40
-    mov     X24(%rsp), %rax
-    mov     %rbp, SN_ID_LEN(%rax)
-    lea     SN_ID(%rax), %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    COPY_PACKED 40
-    mov     X24(%rsp), %rax
-    mov     SC_NOW(%r14), %rcx
-    mov     %rcx, SN_TIME(%rax)
-    mov     %r13, SN_STATUS(%rax)
-    movl    %r12d, SN_TOPIC(%rax)
-    mov     X24(%rsp), %rax
-    HASH_ENTRY %rax, SN_ID_LEN, SN_ID, 56
-    mov     %rax, 56(%rsp)
-    lea     ST_SEEN_COUNT(%r15), %rdi
-    lea     40(%rsp), %rsi
-    call    libp2p_seen_args_keep
-    mov     40(%rsp), %rdi
-    add     %r15, %rdi
-    mov     X23(%rsp), %rdx
-    mov     %rdx, 64(%rsp)
-    lea     48(%rsp), %rsi
+    lea     ST_SEEN_USED(%rdi), %rcx
+    mov     ST_SEEN_OFF(%rdi), %rdx
+    add     %rdi, %rdx
+    add     (%rsi), %rdi
+    add     $(32), %rsi
+    call    libp2p_seen_drop_tail
+1:  mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     (%rsi), %rdi
+    add     $(8), %rsi
     call    libp2p_idx_add
-    mov     ST_SEEN_HEAD(%r15), %rax
-    inc     %rax
-    cmp     ST_SEEN_COUNT(%r15), %rax
-    jb      2f
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsi), %rcx
+    mov     %rcx, (%rdx)
+    imul    $SN_SIZE, %rcx, %r8
+    add     ST_SEEN_OFF(%rdi), %r8
+    add     %rdi, %r8
+    mov     56(%rsi), %rax
+    mov     %rax, 0(%r8)
+    mov     64(%rsi), %rax
+    mov     %rax, 8(%r8)
+    mov     72(%rsi), %rax
+    mov     %rax, 16(%r8)
+    mov     80(%rsi), %rax
+    mov     %rax, 24(%r8)
+    mov     88(%rsi), %rax
+    mov     %rax, 32(%r8)
+    mov     96(%rsi), %rax
+    mov     %rax, 40(%r8)
+    mov     104(%rsi), %rax
+    mov     %rax, 48(%r8)
+    mov     112(%rsi), %rax
+    mov     %rax, 64(%r8)
     xor     %eax, %eax
-2:  mov     %rax, ST_SEEN_HEAD(%r15)
-    incq    ST_SEEN_USED(%r15)
-    mov     X24(%rsp), %rax
-    LEAVE   160
+    mov     %rax, 56(%r8)
+    mov     %rax, 72(%r8)
+    mov     %rax, 80(%r8)
+    mov     %rax, 88(%r8)
+    add     $(1), %rcx
+    cmp     ST_SEEN_COUNT(%rdi), %rcx
+    jb      2f
+    xor     %ecx, %ecx
+2:  mov     %rcx, ST_SEEN_HEAD(%rdi)
+    mov     ST_SEEN_USED(%rdi), %rax
+    add     $(1), %rax
+    mov     %rax, ST_SEEN_USED(%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(40), %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_seen_add
+.p2align 4
+.space 400
 
 /* libp2p_seen_args_keep(layout, result): aligned two-word buffers.
    layout = {capacity, index offset}; result = {index offset, 2 * capacity}.

@@ -1870,6 +1870,46 @@ EMIT_FIELD_BYTES
 .p2align 4
 .space 48
 
+/* Pack the index views and the checked ID before borrowing writable state.
+ * The pending slot may reside in that same instance. */
+.macro INSERT_SEEN
+    sd      a1, (FL + 56)(sp)
+    sd      a2, (FL + 112)(sp)
+    sd      a3, (FL + 104)(sp)
+    ld      t0, SC_NOW(s10)
+    sd      t0, (FL + 96)(sp)
+    sd      zero, (FL + 64)(sp)
+    sd      zero, (FL + 72)(sp)
+    sd      zero, (FL + 80)(sp)
+    sd      zero, (FL + 88)(sp)
+    addi    a2, sp, (FL + 64)
+    beqz    a1, 72f
+71: lbu     t0, 0(a0)
+    sb      t0, 0(a2)
+    addi    a0, a0, 1
+    addi    a2, a2, 1
+    addi    a1, a1, -1
+    bnez    a1, 71b
+72: addi    a0, sp, (FL + 64)
+    addi    a1, sp, (FL + 56)
+    addi    a2, sp, (FL + 16)
+    call    libp2p_hash
+    addi    a0, s9, ST_SEEN_COUNT
+    addi    a1, sp, FL
+    call    libp2p_seen_args_keep
+    ld      t0, (FL + 8)(sp)
+    ld      t1, ST_SEEN_HEAD(s9)
+    sd      t1, (FL + 24)(sp)
+    sd      t0, (FL + 32)(sp)
+    sd      t1, (FL + 40)(sp)
+    li      t0, SN_SIZE
+    sd      t0, (FL + 48)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 120)
+    call    libp2p_seen_add
+.endm
+
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
  * seen (valid), cached, and sent: with flood_publish to every subscribed
@@ -1912,7 +1952,7 @@ LOCAL_FUNCTION libp2p_on_publish
     ld      a1, LIBP2P_EV_PUB_ID_LEN(s1)
     mv      a2, s3
     li      a3, SS_VALID
-    call    libp2p_seen_add
+    INSERT_SEEN
     addi    a0, s1, LIBP2P_EV_PUB_ID
     ld      a1, LIBP2P_EV_PUB_ID_LEN(s1)
     mv      a2, s3
@@ -2120,11 +2160,8 @@ LOCAL_FUNCTION libp2p_on_message_id
     ld      a1, PD_ID_LEN(s2)
     ld      a2, PD_TOPIC(s2)
     li      a3, SS_PENDING
-    call    libp2p_seen_add
-    TABLE   t0, ST_SEEN_OFF
-    sub     t0, a0, t0
-    li      t1, SN_SIZE
-    divu    t0, t0, t1
+    INSERT_SEEN
+    ld      t0, (FL + 120)(sp)
     sd      t0, PD_SEEN(s2)
     li      t0, PDS_WAIT_VERDICT
     sw      t0, PD_STATE(s2)

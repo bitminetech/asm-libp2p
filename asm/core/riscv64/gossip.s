@@ -674,85 +674,86 @@ LOCAL_FUNCTION libp2p_seen_tail
     ret
 END_FUNCTION libp2p_seen_tail
 
-/* Pack the request after the metadata outputs. The bounded signed
- * difference head - used needs a single wrap correction. */
-.macro DROP_SEEN_TAIL
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, FL+8
-    addi    a3, sp, FL+16
-    addi    a4, sp, FL+24
-    call    libp2p_seen_args
-    ld      t0, ST_SEEN_HEAD(s9)
-    ld      t1, ST_SEEN_USED(s9)
-    ld      t2, ST_SEEN_COUNT(s9)
-    sub     t0, t0, t1
-    srai    t1, t0, 63
-    and     t1, t1, t2
-    add     t0, t0, t1
-    ld      a0, FL(sp)
-    addi    a1, sp, FL+8
-    ld      a2, FL+16(sp)
-    sd      t0, FL+16(sp)
-    add     a0, s9, a0
-    add     a2, s9, a2
-    addi    a3, s9, ST_SEEN_USED
-    call    libp2p_seen_drop_tail
-.endm
-
-/*
- * libp2p_seen_add(id, n, topic, status) -> the new seen entry, first seen now,
- * with no deliverers. When the ring is full the oldest entry goes first.
- */
+/* libp2p_seen_add(state, request, entry) -> status.
+ * The fixed request includes insertion and eviction descriptors and a
+ * zero-padded ID. When full, the head is also the oldest occupied slot. */
 LOCAL_FUNCTION libp2p_seen_add
-    ENTER   160
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    ld      t0, ST_SEEN_USED(s9)
-    ld      t1, ST_SEEN_COUNT(s9)
-    bltu    t0, t1, 1f
-    DROP_SEEN_TAIL
-1:  ld      s5, ST_SEEN_HEAD(s9)
-    TABLE   s6, ST_SEEN_OFF
-    li      t0, SN_SIZE
-    mul     t0, s5, t0
-    add     s6, s6, t0
-    mv      a0, s6
-    li      a1, SN_SIZE
-    ZERO_FULL FL
-    sd      s2, SN_ID_LEN(s6)
-    addi    a0, s6, SN_ID
-    mv      a1, s1
-    mv      a2, s2
-    COPY_PACKED FL
-    ld      t0, SC_NOW(s10)
-    sd      t0, SN_TIME(s6)
-    sd      s4, SN_STATUS(s6)
-    sw      s3, SN_TOPIC(s6)
-    HASH_ENTRY s6, SN_ID_LEN, SN_ID, (FL + 16)
-    sd      a0, (FL + 16)(sp)
-    addi    a0, s9, ST_SEEN_COUNT
-    addi    a1, sp, FL
-    call    libp2p_seen_args_keep
-    ld      a0, FL(sp)
-    add     a0, s9, a0
-    sd      s5, (FL + 24)(sp)
-    addi    a1, sp, (FL + 8)
+    .option push
+    .option norvc
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    sd      a2, 24(sp)
+    ld      a4, ST_SEEN_USED(a0)
+    ld      a5, ST_SEEN_COUNT(a0)
+    bltu    a4, a5, 1f
+    addi    a3, a0, ST_SEEN_USED
+    ld      a2, ST_SEEN_OFF(a0)
+    add     a2, a0, a2
+    ld      a4, 0(a1)
+    add     a0, a0, a4
+    addi    a1, a1, 32
+    call    libp2p_seen_drop_tail
+1:  ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      a4, 0(a1)
+    add     a0, a0, a4
+    addi    a1, a1, 8
     call    libp2p_idx_add
-    ld      t0, ST_SEEN_HEAD(s9)
-    addi    t0, t0, 1
-    ld      t1, ST_SEEN_COUNT(s9)
-    bltu    t0, t1, 2f
-    li      t0, 0
-2:  sd      t0, ST_SEEN_HEAD(s9)
-    ld      t0, ST_SEEN_USED(s9)
-    addi    t0, t0, 1
-    sd      t0, ST_SEEN_USED(s9)
-    mv      a0, s6
-    LEAVE   160
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      a2, 24(sp)
+    ld      a3, 24(a1)
+    sd      a3, 0(a2)
+    ld      a4, ST_SEEN_OFF(a0)
+    li      a5, SN_SIZE
+    mul     a5, a3, a5
+    add     a4, a5, a4
+    add     a4, a0, a4
+    ld      a5, 56(a1)
+    sd      a5, 0(a4)
+    ld      a5, 64(a1)
+    sd      a5, 8(a4)
+    ld      a5, 72(a1)
+    sd      a5, 16(a4)
+    ld      a5, 80(a1)
+    sd      a5, 24(a4)
+    ld      a5, 88(a1)
+    sd      a5, 32(a4)
+    ld      a5, 96(a1)
+    sd      a5, 40(a4)
+    ld      a5, 104(a1)
+    sd      a5, 48(a4)
+    ld      a5, 112(a1)
+    sd      a5, 64(a4)
+    sd      zero, 56(a4)
+    sd      zero, 72(a4)
+    sd      zero, 80(a4)
+    sd      zero, 88(a4)
+    ld      a4, ST_SEEN_COUNT(a0)
+    addi    a3, a3, 1
+    bltu    a3, a4, 2f
+    li      a3, 0
+2:  sd      a3, ST_SEEN_HEAD(a0)
+    ld      a4, ST_SEEN_USED(a0)
+    addi    a4, a4, 1
+    sd      a4, ST_SEEN_USED(a0)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_seen_add
+.p2align 4
+.space 160
 
 /* libp2p_seen_args_keep(layout, result): aligned two-word buffers.
    layout = {capacity, index offset}; result = {index offset, 2 * capacity}.

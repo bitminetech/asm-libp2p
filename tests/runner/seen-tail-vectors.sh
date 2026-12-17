@@ -33,43 +33,57 @@ ASM
     case "$isa" in
         arm64) cat >> "$out/seen-tail-test.s" <<'ASM'
 FUNCTION test_seen_add
-    ENTER   0
+    ENTER   160
     mov     x27, x0
     mov     x28, x1
     mov     x0, x2
     mov     x1, x3
     mov     x2, x4
     mov     x3, x5
-    bl      libp2p_seen_add
-    LEAVE   0
+    INSERT_SEEN
+    ldr     x9, [sp, #216]
+    ldr     x10, [x27, #ST_SEEN_OFF]
+    mov     x11, #SN_SIZE
+    madd    x0, x9, x11, x10
+    add     x0, x27, x0
+    LEAVE   160
 END_FUNCTION test_seen_add
 ASM
         ;;
         x86_64) cat >> "$out/seen-tail-test.s" <<'ASM'
 FUNCTION test_seen_add
-    ENTER   0
+    ENTER   160
     mov     %rdi, %r15
     mov     %rsi, %r14
     mov     %rdx, %rdi
     mov     %rcx, %rsi
     mov     %r8, %rdx
     mov     %r9, %rcx
-    call    libp2p_seen_add
-    LEAVE   0
+    INSERT_SEEN
+    imul    $SN_SIZE, 152(%rsp), %rax
+    add     ST_SEEN_OFF(%r15), %rax
+    add     %r15, %rax
+    LEAVE   160
 END_FUNCTION test_seen_add
 ASM
         ;;
         riscv64) cat >> "$out/seen-tail-test.s" <<'ASM'
 FUNCTION test_seen_add
-    ENTER   0
+    ENTER   160
     mv      s9, a0
     mv      s10, a1
     mv      a0, a2
     mv      a1, a3
     mv      a2, a4
     mv      a3, a5
-    call    libp2p_seen_add
-    LEAVE   0
+    INSERT_SEEN
+    ld      t0, (FL + 120)(sp)
+    li      t1, SN_SIZE
+    mul     t0, t0, t1
+    ld      t1, ST_SEEN_OFF(s9)
+    add     t0, t0, t1
+    add     a0, s9, t0
+    LEAVE   160
 END_FUNCTION test_seen_add
 ASM
         ;;
