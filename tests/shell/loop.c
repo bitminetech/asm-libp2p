@@ -796,6 +796,24 @@ static void check_shell_address(void) {
 #ifdef _WIN32
 LIBP2P_ABI uint64_t libp2p_shell_wsa_start_probe(uint64_t *context);
 
+LIBP2P_ABI uint64_t libp2p_shell_wsa_end_probe(uint64_t *context);
+
+static void check_shell_wsa_end(void) {
+    uint64_t storage[12], expected[12];
+    for (unsigned trial = 0; trial < 8; ++trial) {
+        memset(storage, (int)(0x72 + trial), sizeof storage);
+        storage[10] = 0;
+        memcpy(expected, storage, sizeof storage);
+        if (libp2p_shell_wsa_end_probe(storage + 1)) fail("cleanup of inactive context");
+        if (memcmp(storage, expected, sizeof storage)) fail("inactive context changed");
+        if (libp2p_shell_wsa_start_probe(storage + 1)) fail("startup before cleanup");
+        if (libp2p_shell_wsa_end_probe(storage + 1)) fail("cleanup of active context");
+        if (memcmp(storage, expected, sizeof storage)) fail("cleanup context or guard");
+        if (libp2p_shell_wsa_end_probe(storage + 1)) fail("repeated cleanup");
+        if (memcmp(storage, expected, sizeof storage)) fail("repeated cleanup changed context");
+    }
+}
+
 static void check_shell_wsa_start(void) {
     _Static_assert(sizeof(WSADATA) == 408, "unexpected Windows SDK layout");
     uint64_t storage[12], expected[12];
@@ -814,6 +832,10 @@ static void check_shell_wsa_start(void) {
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
+    if (argc == 2 && strcmp(argv[1], "--wsa-end-only") == 0) {
+        check_shell_wsa_end();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--wsa-start-only") == 0) {
         check_shell_wsa_start();
         return 0;

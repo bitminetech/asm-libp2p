@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLES = runpy.run_path(str(ROOT / "tests/runner/tick_tables.py"))
 TARGETS = sorted(f"{system}-{isa}" for system, isa in TABLES["SUPPORTED"])
 BATCHES = 6
-WINDOWS_WINSOCK = {"shell-wsa-start"}
+WINDOWS_WINSOCK = {"shell-wsa-start": "WSAStartup", "shell-wsa-end": "WSACleanup"}
 
 
 class Check(NamedTuple):
@@ -181,7 +181,8 @@ def receipt(item, target, folder, commit, revision, image):
     key, _ = item.variant(target)
     check_proof(item, target, folder / (key + ".log"), commit, revision)
     return dict(function=item.function, proof="equal", theorems=item.theorems(target),
-                target=target, profile=target + ("/WS2_32!WSAStartup" if item.name == "shell-wsa-start" else "/ordinary-user-memory"),
+                target=target, profile=target + (f"/WS2_32!{WINDOWS_WINSOCK[item.name]}"
+                                                if item.name in WINDOWS_WINSOCK else "/ordinary-user-memory"),
                 candidate=commit, expected=revision, model_sha256=digest(folder / (key + ".json")),
                 runner_sha256=check_image(item, target, image), image=image)
 
