@@ -1500,8 +1500,8 @@ The request contains little-endian u64 words except for the ID bytes.
 
 ### ABI
 
-- Role L0.
-- The symbol `libp2p_mc_put` is local to its object.
+- Role: L0.
+- Symbol: `libp2p_mc_put`, local to its object.
 - The core ABI passes the state pointer first and the request pointer second.
 - The core status register returns zero.
 
