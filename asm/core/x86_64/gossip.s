@@ -1196,7 +1196,24 @@ LOCAL_FUNCTION libp2p_rpc_control
     jmp     1b
 6:  cmp     $(6), %r9
     jne     1b
+    PEER_AT 32
+    mov     %rax, %r13
+    mov     %rsi, %rdi
+    and     $(-8), %rdi
+    and     $(7), %rsi
+    mov     %rsi, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    mov     P_FLAGS(%r13), %rax
+    mov     %rax, 48(%rsp)
+    movq    $(1), 56(%rsp)
+    mov     P_BEHAVIOUR(%r13), %rax
+    mov     %rax, 64(%rsp)
+    lea     32(%rsp), %rsi
     call    libp2p_ctl_extensions
+    mov     48(%rsp), %rax
+    mov     %rax, P_FLAGS(%r13)
+    mov     64(%rsp), %rax
+    mov     %rax, P_BEHAVIOUR(%r13)
     jmp     1b
 9:  LEAVE   48
 END_FUNCTION libp2p_rpc_control

@@ -3467,41 +3467,70 @@ libp2p_rpc_control(peer, p, n)
 
 ## Function `libp2p_ctl_extensions`
 
-Handles the Extensions control message of a peer.
+Handles a peer’s ControlExtensions message.
 
 ### Signature
 
 ```
-libp2p_ctl_extensions(peer, p, n)
+libp2p_ctl_extensions(source, transfer) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `p` | input | n bytes: ControlExtensions |
-| `n` | input | u64 |
+| `source` | input | Aligned bytes with an independently established extent of at least `offset + count` bytes |
+| `transfer` | state | Five consecutive little-endian words, 40 bytes |
+
+The transfer record holds the starting byte offset (zero through seven), available byte count, peer flags, an increment of one, and the binary64 P7 counter. The first four words are u64. The caller takes the flags and counter from the peer slot and copies the results back.
+
+### Returns
+
+- Status zero on every valid call, including malformed input.
+
+### Caller must
+
+- Supply both arguments at eight-byte aligned addresses with accessible extents that fit without wrapping. Establish the slice bounds independently of its contents.
+- Give the reader exclusive read and write access to the transfer record. Keep it disjoint from the input, code, constants, stack and return address.
+- Meet the core ABI and supply a valid executable return address outside the function. On x86-64 the return slot must be readable.
+- Treat the addresses, count, offset, flags, counter and input bytes as public for the execution trace.
+- Supply the [behaviour penalty](scoring.md#function-libp2p_behaviour_penalty) floating-point environment, including nearest-even rounding, gradual underflow and masked exceptions.
 
 ### Function does
 
-- The first one in the first RPC on the stream: marks the peer PF_EXT_GOT, and PF_PARTIAL when partialMessages (field 10) is true.
-- Any other: one behaviour penalty (P7).
+- If either `PF_EXT_SEEN` or `PF_EXT_GOT` is set, add one to P7 using the behaviour penalty rules. Keep the flags unchanged.
+- Otherwise set `PF_EXT_GOT`. Read complete fields in order using the [protobuf field rules](peer-ids.md#function-libp2p_pb_next). Stop at the first malformed field or the end of the slice. The last complete varint for field ten determines the value of `partialMessages`. An absent value means false.
+- Set `PF_PARTIAL` when that value is nonzero. Preserve all previously set flags and the P7 counter on this first-message path.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the source, reads outside its declared slice, retains a pointer or makes an OS call.
+
+### Effects
+
+- Writes only the flags word or the counter word. The counter update can accrue floating-point exception flags.
 
 ### Limits
 
-- Own stack use is 176 bytes on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V.
+- Uses eight stack bytes on x86-64 for the return address and none on ARM64 or RISC-V.
+- Retires at most `641 + 580 * (count + 1)` instructions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ctl_extensions`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `p`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `source`, `transfer`.
+
+### Reference
+
+- The [extension handler](../../lean/Reference/CtlExtensions.lean) uses the EthLib-backed field reader and the binary64 penalty reference. See the [model and checks](../models/ctl-extensions.md).
+
+### Proofs
+
+- [`Libp2p.CtlExtensions.ARM64.equal`](../../lean/Requirements/CtlExtensionsARM64Equal.lean) covers all nine claims for ARM64.
+- [`Libp2p.CtlExtensions.X86_64.equal`](../../lean/Requirements/CtlExtensionsX86_64Equal.lean) covers all nine claims for x86-64.
+- [`Libp2p.CtlExtensions.RISCV64.equal`](../../lean/Requirements/CtlExtensionsRISCV64Equal.lean) covers all nine claims for RISC-V.
 
 ## Function `libp2p_rpc_partial`
 

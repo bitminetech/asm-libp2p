@@ -1280,7 +1280,26 @@ LOCAL_FUNCTION libp2p_rpc_control
     j       1b
 6:  li      t0, 6
     bne     t1, t0, 1b
+    mv      s5, a1
+    mv      s6, a2
+    PEER_AT 112
+    mv      s4, a0
+    andi    a0, s5, -8
+    andi    t0, s5, 7
+    sd      t0, 112(sp)
+    sd      s6, 120(sp)
+    ld      t0, P_FLAGS(s4)
+    sd      t0, 128(sp)
+    li      t0, 1
+    sd      t0, 136(sp)
+    ld      t0, P_BEHAVIOUR(s4)
+    sd      t0, 144(sp)
+    addi    a1, sp, 112
     call    libp2p_ctl_extensions
+    ld      t0, 128(sp)
+    sd      t0, P_FLAGS(s4)
+    ld      t0, 144(sp)
+    sd      t0, P_BEHAVIOUR(s4)
     j       1b
 9:  LEAVE   48
 END_FUNCTION libp2p_rpc_control

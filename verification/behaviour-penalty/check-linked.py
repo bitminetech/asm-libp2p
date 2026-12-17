@@ -14,11 +14,11 @@ qevent = runpy.run_path(str(ROOT / "verification/qevent/check-linked.py"))
 stream = runpy.run_path(str(ROOT / "verification/stream/check-linked.py"))
 call_target = stream["RELOCATION"]["call_target"]
 LEAF = "libp2p_behaviour_penalty"
-CALLERS = ("libp2p_ctl_extensions", "libp2p_ctl_graft", "libp2p_heartbeat")
+CALLERS = ("libp2p_ctl_graft", "libp2p_heartbeat")
 SITES = {
-    "arm64": ((0x6C,), (0x178, 0x1a4), (0xAC,)),
-    "x86_64": ((0x6E,), (0x1bb, 0x1ef), (0xCD,)),
-    "riscv64": ((0x56,), (0x11c, 0x144), (0x8C,)),
+    "arm64": ((0x178, 0x1a4), (0xAC,)),
+    "x86_64": ((0x1bb, 0x1ef), (0xCD,)),
+    "riscv64": ((0x11c, 0x144), (0x8C,)),
 }
 JUMP = {"arm64": "b", "x86_64": "jmp", "riscv64": "j"}
 

@@ -15,10 +15,18 @@
     add     $1, %rdx
     cmp     $63, %rcx
     je      16f
+.if CTL_KEEP_LAST
+14: mov     %r9, %r10
+    and     $127, %r10
+    shl     %cl, %r10
+    add     %r10, %r8
+    mov     8(%rsi), %r10
+.else
 14: mov     %r9, %rax
     and     $127, %rax
     shl     %cl, %rax
     add     %rax, %r8
+.endif
     cmp     $128, %r9
     jb      17f
 15: add     $7, %rcx
