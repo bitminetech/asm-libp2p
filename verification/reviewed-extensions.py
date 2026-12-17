@@ -1232,6 +1232,11 @@ REGISTRATIONS = (
          "verification/shell-clock/check.py", "verification/shell-clock/check-linked.py"), (),
     ),
     (
+        "ShellInit", "160e9ecfc1dfcad184b16b8b19ced555e8f81ad6", "37f47f91bda48caec43f484f7e961ad2bdfd57b0", None,
+        ("verification/shell-init/ExportImage.lean", "verification/shell-init/ReferenceVectors.lean",
+         "verification/shell-init/check.py", "verification/shell-init/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2099,6 +2104,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_init = (repo / "lean/Reference/ShellInit.lean").is_file()
+    shell_init_tools = "37f47f91bda48caec43f484f7e961ad2bdfd57b0"
+    shell_init_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ShellLayout": "verification/shell-layout/check-linked.py",
+        "ShellWsaStart": "verification/shell-wsa-start/check-linked.py",
+    }
     has_shell_clock = (repo / "lean/Reference/ShellClock.lean").is_file()
     shell_clock_tools = "ce56a330fa3c3deca4bd090104c5f3618a8b3ac5"
     shell_clock_changes = {
@@ -2734,7 +2747,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_clock and leaf in shell_clock_changes:
+        if has_shell_init and leaf in shell_init_changes:
+            relocated = shell_init_changes[leaf]
+            unchanged(repo, shell_init_tools, revision, [relocated])
+        elif has_shell_clock and leaf in shell_clock_changes:
             relocated = shell_clock_changes[leaf]
             unchanged(repo, shell_clock_tools, revision, [relocated])
         elif has_shell_drop and leaf in shell_drop_changes:
@@ -3866,7 +3882,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_clock:
+            if has_shell_init:
+                guard_pin = shell_init_tools
+            elif has_shell_clock:
                 guard_pin = shell_clock_tools
             elif has_shell_drop:
                 guard_pin = shell_drop_tools
