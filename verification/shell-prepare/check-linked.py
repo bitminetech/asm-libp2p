@@ -24,7 +24,7 @@ symbol = callee["symbol"]
 thunk = callee["thunk"]
 
 
-def check(target, runner, objdump, nm, readobj, model, shell_object):
+def check(target, runner, objdump, nm, readobj, model, shell_object, *, nested=False):
     system, isa = target.split("-", 1)
     names = run(nm, "--defined-only", str(runner))
     probe = "_" + SYMBOL + "_probe"
@@ -38,7 +38,7 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
     entry, slot = callee["imports"](objdump, runner, NATIVE)
     relocations = shared["relocation_addresses"](system, runner, objdump, readobj)
     arm = isa == "arm64"
-    raw = bytes(json.loads(model.read_text())[isa])
+    raw = bytes(json.loads(model.read_text())[isa + ("-prepare" if nested else "")])
 
     def code(at, widths):
         end = at + sum(widths)
@@ -86,15 +86,26 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
         args = ["4889442430", "48c744243804000000", "48c744244004000000", "48c744244802000000",
                 "48c744245001000000", "488d7c2430", "488d742458"]
         load = "488b442458"
-    expected = b"".join(shared["instruction_bytes"](isa, op) for op in args)
-    for name, a, x in (("socket", 108, 110), ("accept_one", 100, 103), ("udp_socket", 108, 110)):
+    for name, a, x in (("accept_one", 100, 103), ("socket", 56, 43), ("udp_socket", 56, 43)):
         addr = start + symbol(obj, "libp2p_shell_" + name) - symbol(obj, SYMBOL)
         caller = addr + (a if arm else x)
-        site = code(caller - len(expected), [len(op) // 2 for op in args] + [size])
+        if name == "accept_one":
+            setup, result = args, [load]
+        elif arm:
+            setup = ["f9400be9", "f9000120", "9100040a", "b40000ea", "aa0903e0", "9100a121"]
+            result = ["f9400be9", "f940152a"]
+        else:
+            setup = ["488b3c24", "488907", "4883f8ff", "7416", "488d7728"]
+            result = ["488b3c24", "488b4728"]
+        expected = b"".join(shared["instruction_bytes"](isa, op) for op in setup)
+        site = code(caller - len(expected), [len(op) // 2 for op in setup] + [size])
         if site[:-size] != expected or call_target(isa, caller, site[-size:]) != start:
             raise ValueError(f"wrong preparation inputs from {name}")
-        if code(caller + size, [len(load) // 2]) != shared["instruction_bytes"](isa, load):
+        if code(caller + size, [len(op) // 2 for op in result]) != b"".join(
+                shared["instruction_bytes"](isa, op) for op in result):
             raise ValueError(f"wrong native result load from {name}")
+    if nested:
+        return start
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
     print(f"{target} {SYMBOL} {start:#x}..{start + len(raw):#x} sha256 {digest}")
 

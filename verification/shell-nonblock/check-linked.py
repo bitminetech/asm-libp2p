@@ -26,7 +26,7 @@ def symbol(names, key):
     return int(values[0], 16)
 
 
-def import_slot(readobj, runner, expected):
+def import_slot(readobj, runner, expected, native=NATIVE):
     info = run(readobj, "--file-headers", "--coff-imports", str(runner))
     base = int(re.search(r"ImageBase: (0x[0-9a-fA-F]+)", info)[1], 16)
     slots = []
@@ -34,10 +34,10 @@ def import_slot(readobj, runner, expected):
         if re.search(r"^\s*Name: WS2_32\.dll\s*$", block, re.I | re.M):
             rva = int(re.search(r"ImportAddressTableRVA: (0x[0-9a-fA-F]+)", block)[1], 16)
             for index, entry in enumerate(re.findall(r"^\s*Symbol: (.*)$", block, re.M)):
-                if entry.split(" (")[0] == NATIVE:
+                if entry.split(" (")[0] == native:
                     slots.append(base + rva + 8 * index)
     if slots != [expected]:
-        raise ValueError(f"{runner}: the import does not identify WS2_32!{NATIVE}")
+        raise ValueError(f"{runner}: the import does not identify WS2_32!{native}")
 
 
 def thunk(isa, address, code):
@@ -54,7 +54,7 @@ def thunk(isa, address, code):
     return (address & ~4095) + (delta << 12) + ((load >> 10) & 4095) * 8
 
 
-def check(target, runner, objdump, nm, readobj, model):
+def check(target, runner, objdump, nm, readobj, model, *, nested=False):
     system, isa = target.split("-", 1)
     names = run(nm, "--defined-only", str(runner))
     start = symbol(names, SYMBOL)
@@ -65,7 +65,7 @@ def check(target, runner, objdump, nm, readobj, model):
     import_slot(readobj, runner, slot)
     relocations = shared["relocation_addresses"](system, runner, objdump, readobj)
     arm = isa == "arm64"
-    raw = bytes(json.loads(model.read_text())[isa])
+    raw = bytes(json.loads(model.read_text())[isa + ("-nonblock" if nested else "")])
 
     def code(at, widths):
         end = at + sum(widths)
@@ -94,13 +94,21 @@ def check(target, runner, objdump, nm, readobj, model):
     if thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("native thunk does not resolve to the checked import")
 
-    setup = ["f90033f3", "910183e0"] if arm else ["4889442430", "488d7c2430"]
-    expected = b"".join(shared["instruction_bytes"](isa, op) for op in setup)
-    for name, a, x in (("socket", 80, 69), ("accept_one", 72, 65), ("udp_socket", 80, 69)):
+    for name, a, x in (("accept_one", 72, 65), ("socket", 48, 42), ("udp_socket", 48, 42)):
         caller = symbol(names, "libp2p_shell_" + name) + (a if arm else x)
-        site = code(caller - len(expected), [4, 4, size] if arm else [5, 5, size])
+        if name == "accept_one":
+            setup = ["f90033f3", "910183e0"] if arm else ["4889442430", "488d7c2430"]
+        elif arm:
+            setup = ["f9400be9", "f9000120", "9100040a",
+                     "b400008a" if name == "socket" else "b40000ea", "aa0903e0"]
+        else:
+            setup = ["488b7c2420", "488907", "4883f8ff", "740a" if name == "socket" else "7416"]
+        expected = b"".join(shared["instruction_bytes"](isa, op) for op in setup)
+        site = code(caller - len(expected), [len(op) // 2 for op in setup] + [size])
         if site[:-size] != expected or call_target(isa, caller, site[-size:]) != start:
             raise ValueError(f"wrong socket buffer or nonblocking call from {name}")
+    if nested:
+        return start
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
     print(f"{target} {SYMBOL} {start:#x}..{start + len(raw):#x} sha256 {digest}")
 

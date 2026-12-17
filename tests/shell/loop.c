@@ -950,7 +950,56 @@ static void check_shell_fcntl(void) {
 }
 #endif
 
+#if defined(__APPLE__) || defined(_WIN32)
+LIBP2P_ABI uint64_t libp2p_shell_socket_probe(uint64_t *);
+LIBP2P_ABI uint64_t libp2p_shell_udp_socket_probe(uint64_t *);
+
+static void check_socket_ctor(int udp) {
+#ifdef _WIN32
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data)) fail("constructor WSAStartup");
+#endif
+    for (unsigned i = 0; i < 16; ++i) {
+        uint64_t ctx[] = {11, i & 1 ? AF_INET : 0xffff, 4, 4, 2, 1, UINT64_MAX, 13};
+        uint64_t status = udp ? libp2p_shell_udp_socket_probe(ctx + 1)
+                              : libp2p_shell_socket_probe(ctx + 1);
+        if (status || ctx[0] != 11 || ctx[2] != 4 || ctx[3] != 4 ||
+            ctx[4] != 2 || ctx[5] != 1 || ctx[7] != 13) fail("constructor frame");
+        if (!(i & 1)) {
+            if ((int64_t)ctx[1] >= 0) fail("constructor family rejection");
+            continue;
+        }
+        int kind = 0;
+#ifdef _WIN32
+        int size = sizeof kind;
+        if (getsockopt((SOCKET)ctx[1], SOL_SOCKET, SO_TYPE, (char *)&kind, &size) ||
+            closesocket((SOCKET)ctx[1])) fail("constructor socket");
+#else
+        int fd = (int)ctx[1];
+        socklen_t size = sizeof kind;
+        int fl = fcntl(fd, F_GETFL), flags = fcntl(fd, F_GETFD);
+        if (fl < 0 || flags < 0 || !(fl & O_NONBLOCK) || !(flags & FD_CLOEXEC) ||
+            getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &size) || close(fd)) fail("constructor socket");
+#endif
+        if (kind != (udp ? SOCK_DGRAM : SOCK_STREAM)) fail("constructor type");
+    }
+#ifdef _WIN32
+    if (WSACleanup()) fail("constructor WSACleanup");
+#endif
+}
+#endif
+
 int main(int argc, char **argv) {
+#if defined(__APPLE__) || defined(_WIN32)
+    if (argc == 2 && strcmp(argv[1], "--socket-only") == 0) {
+        check_socket_ctor(0);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--udp-socket-only") == 0) {
+        check_socket_ctor(1);
+        return 0;
+    }
+#endif
 #ifdef __APPLE__
     if (argc == 2 && strcmp(argv[1], "--prepare-only") == 0) {
         check_shell_prepare();

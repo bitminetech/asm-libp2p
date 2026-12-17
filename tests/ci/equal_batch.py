@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLES = runpy.run_path(str(ROOT / "tests/runner/tick_tables.py"))
 TARGETS = sorted(f"{system}-{isa}" for system, isa in TABLES["SUPPORTED"])
 BATCHES = 6
+CONSTRUCTORS = ("shell-socket",)
 MACOS_NATIVE = {"shell-fcntl": "fcntl", "shell-prepare": "fcntl+setsockopt"}
 WINDOWS_WINSOCK = {"shell-wsa-start": "WSAStartup", "shell-wsa-end": "WSACleanup",
                    "shell-nonblock": "ioctlsocket", "shell-no-connreset": "WSAIoctl",
@@ -39,6 +40,8 @@ class Check(NamedTuple):
 
     @property
     def targets(self):
+        if self.name in CONSTRUCTORS:
+            return ("macos-arm64", "macos-x86_64", "windows-arm64", "windows-x86_64")
         if self.name in WINDOWS_WINSOCK:
             return ("windows-arm64", "windows-x86_64")
         if self.name in MACOS_NATIVE:
@@ -48,7 +51,7 @@ class Check(NamedTuple):
     def variant(self, target):
         if target not in self.targets:
             raise ValueError(f"{self.function} has no registration for {target}")
-        if self.name in WINDOWS_WINSOCK or self.name in MACOS_NATIVE:
+        if self.name in CONSTRUCTORS or self.name in WINDOWS_WINSOCK or self.name in MACOS_NATIVE:
             return "shared", []
         system, isa = target.split("-")
         if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event") or (self.mode != "loop" and self.name != "observed"):
@@ -63,7 +66,7 @@ class Check(NamedTuple):
     def theorems(self, target):
         system, isa = target.split("-")
         prefix = f"Libp2p.{self.namespace}.{isa.upper()}"
-        if self.name in ("shell-address", "shell-sockaddr"):
+        if self.name in CONSTRUCTORS or self.name in ("shell-address", "shell-sockaddr"):
             prefix += "." + {"linux": "Linux", "macos": "MacOS", "windows": "Windows"}[system]
         elif self.name in ("shell-poll-events", "shell-poll-set") and isa != "riscv64":
             prefix += ".Windows" if system == "windows" else ".POSIX"
@@ -185,11 +188,21 @@ def linked(item, target, model):
 def receipt(item, target, folder, commit, revision, image):
     key, _ = item.variant(target)
     check_proof(item, target, folder / (key + ".log"), commit, revision)
+    if item.name in CONSTRUCTORS:
+        if target.startswith("macos-"):
+            profile = "/libSystem!socket+fcntl+setsockopt+__error+close"
+        else:
+            profile = "/WS2_32!socket+ioctlsocket+WSAGetLastError+closesocket"
+            if item.name == "shell-udp-socket":
+                profile += "+WSAIoctl"
+    elif item.name in WINDOWS_WINSOCK:
+        profile = "/WS2_32!" + WINDOWS_WINSOCK[item.name]
+    elif item.name in MACOS_NATIVE:
+        profile = "/libSystem!" + MACOS_NATIVE[item.name]
+    else:
+        profile = "/ordinary-user-memory"
     return dict(function=item.function, proof="equal", theorems=item.theorems(target),
-                target=target, profile=target + (f"/WS2_32!{WINDOWS_WINSOCK[item.name]}"
-                                                if item.name in WINDOWS_WINSOCK else
-                                                f"/libSystem!{MACOS_NATIVE[item.name]}"
-                                                if item.name in MACOS_NATIVE else "/ordinary-user-memory"),
+                target=target, profile=target + profile,
                 candidate=commit, expected=revision, model_sha256=digest(folder / (key + ".json")),
                 runner_sha256=check_image(item, target, image), image=image)
 
