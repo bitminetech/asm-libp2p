@@ -1697,8 +1697,7 @@ LOCAL_FUNCTION libp2p_shell_accept
     mov     x2, #OS_TCP_NODELAY
     OS_SETSOCKOPT_ONE
     mov     x0, x20
-    ldr     x25, [x20, #LIBP2P_BL_OFFSET]
-    ldr     x9, [x20, #LIBP2P_BL_COUNT]
+    ldp     x25, x9, [x20, #LIBP2P_BL_OFFSET]
     add     x25, x25, x9
     add     x25, x20, x25
     mov     x9, #LIBP2P_EV_ACCEPTED_SIZE
@@ -1708,8 +1707,9 @@ LOCAL_FUNCTION libp2p_shell_accept
     bl      libp2p_shell_event
     cbnz    x0, 9f
     str     x24, [x25, #LIBP2P_EV_TOKEN]
-    add     x2, x25, #LIBP2P_EV_ACCEPTED_ADDR
+    add     x1, x25, #LIBP2P_EV_ACCEPTED_ADDR
     add     x0, sp, #96
+    mov     x2, x1
     add     x1, sp, #224
     bl      libp2p_shell_address
 9:  SLEAVE  160
