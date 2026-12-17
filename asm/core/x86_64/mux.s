@@ -934,8 +934,9 @@ END_FUNCTION libp2p_mplex_emit
  * rbx conn, rbp position, r12 end, r13 stream index, X23 streams left,
  * X24 stream, X25 next index. Extra: 32(%rsp) the start.
  */
+.macro EMIT_MUX_GATHER
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   32, 80
+    ENTER   160, 80
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -947,7 +948,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     jz      2f
     mov     %r12, %rcx
     sub     %rbp, %rcx
-    cmp     $12, %rcx
+    cmp     $(12), %rcx
     jb      9f
     dec     %rax
     mov     %rax, C_PING_COUNT(%rbx)
@@ -964,7 +965,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     jz      5f
     mov     %r12, %rcx
     sub     %rbp, %rcx
-    cmp     $12, %rcx
+    cmp     $(12), %rcx
     jb      9f
     dec     %rax
     mov     %rax, C_RSTS(%rbx)
@@ -981,7 +982,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     jz      5f
     mov     %r12, %rcx
     sub     %rbp, %rcx
-    cmp     $16, %rcx
+    cmp     $(16), %rcx
     jb      9f
     dec     %rax
     mov     %rax, C_RSTS(%rbx)
@@ -997,7 +998,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     mov     C_STREAM_HEAD(%rbx), %r13
 51: mov     C_STREAMS(%rbx), %rax
     mov     %rax, X23(%rsp)
-6:  cmpq    $0, X23(%rsp)
+6:  cmpq    $(0), X23(%rsp)
     je      8f
     cmp     $NONE, %r13
     jne     61f
@@ -1024,17 +1025,17 @@ LOCAL_FUNCTION libp2p_mux_gather
 621: mov    %rax, %rbp
     mov     %r12, %rax                      /* out of room: resume here next time */
     sub     %rbp, %rax
-    cmp     $32, %rax
+    cmp     $(32), %rax
     jae     63f
     mov     %r13, C_CURSOR(%rbx)
     jmp     64f
 63: mov     X24(%rsp), %rdi
     testq   $SF_DEAD, S_FLAGS(%rdi)
     jz      64f
-    call    libp2p_stream_free
+    RELEASE_STREAM 112
 64: mov     %r12, %rax
     sub     %rbp, %rax
-    cmp     $32, %rax
+    cmp     $(32), %rax
     jb      9f
     mov     X25(%rsp), %r13
     decq    X23(%rsp)
@@ -1042,8 +1043,11 @@ LOCAL_FUNCTION libp2p_mux_gather
 8:  movq    $NONE, C_CURSOR(%rbx)
 9:  mov     %rbp, %rax
     sub     32(%rsp), %rax
-    LEAVE   32, 80
+    LEAVE   160, 80
 END_FUNCTION libp2p_mux_gather
+.endm
+.p2align 4
+.space 784
 
 /* ---------------------------------------------------------------- Drain */
 

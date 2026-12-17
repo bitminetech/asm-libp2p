@@ -963,8 +963,9 @@ END_FUNCTION libp2p_mplex_emit
  * s1 conn, s2 position, s3 end, s4 stream index, s5 streams visited,
  * s6 stream, s7 next. The start at sp + FL.
  */
+.macro EMIT_MUX_GATHER
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   32, 80
+    ENTER   160, 80
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -1061,7 +1062,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     andi    t0, t0, SF_DEAD
     beqz    t0, 64f
     mv      a0, s6
-    call    libp2p_stream_free
+    RELEASE_STREAM 192
 64: sub     t0, s3, s2
     li      t1, 32
     bltu    t0, t1, 9f
@@ -1072,8 +1073,11 @@ LOCAL_FUNCTION libp2p_mux_gather
     sd      t0, C_CURSOR(s1)
 9:  ld      t0, FL(sp)
     sub     a0, s2, t0
-    LEAVE   32, 80
+    LEAVE   160, 80
 END_FUNCTION libp2p_mux_gather
+.endm
+.p2align 4
+.space 720
 
 /* ---------------------------------------------------------------- Drain */
 

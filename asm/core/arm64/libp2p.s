@@ -898,3 +898,17 @@ EMIT_IDENTIFY
 .purgem RESERVE_RPC
 EMIT_GS_RPC
 .purgem EMIT_GS_RPC
+
+/* Keep the checked calls in the existing stream and mux layout fixed. */
+EMIT_STREAM_FREE
+.purgem EMIT_STREAM_FREE
+EMIT_STREAM_KILL
+.purgem EMIT_STREAM_KILL
+EMIT_STREAM_OPEN
+.purgem EMIT_STREAM_OPEN
+EMIT_MUX_GATHER
+.purgem EMIT_MUX_GATHER
+EMIT_QUIC_GATHER
+.purgem EMIT_QUIC_GATHER
+.purgem RELEASE_STREAM
+.purgem STREAM_MS_OUT

@@ -1,0 +1,74 @@
+import Proofs.StreamFreeRISCV64Frame
+noncomputable section
+namespace Libp2p.StreamFree.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open VarintLength.RISCV64 (patchWord region_contains_offset address_offset)
+open MplexHeader.RISCV64 (execute_stack_adjust execute_call execute_saved_return mapped_equal
+  mapped_saved_word mapped_outside_word)
+open ConnHandle.RISCV64 (read_x1 read_x2 write_x1)
+open IdxFind.RISCV64 (reg5 reg6 reg7 reg10 reg11 reg12 reg13 reg14 reg15 reg16 reg17 put5 put6 put7 put10 put11 put12 put13 put14 put15 put16 put17)
+set_option maxRecDepth 100000
+set_option maxHeartbeats 6000000
+set_option linter.unusedSimpArgs false
+
+variable {c : Call} {p : Mapping} {s t u : Machine}
+
+
+open SeenFind (AtByte)
+
+theorem spillChange (e : Boundary c p s) : Delta p c.localMem.Contains s (spills c p s) := by
+  have step {a : Word} {m : Machine} (d : Delta p c.localMem.Contains s m)
+      (ok : c.localWord a) (v : Word) := Delta.word e d (.inl ok) (stackWord e ok) v
+  exact step (step (step (Delta.refl _ _ _) (.inl rfl : c.localWord (c.frame)) c.caller) (.inr (.inl rfl) : c.localWord (c.frame+8)) c.state) (.inr (.inr rfl) : c.localWord (c.frame+16)) c.request
+
+theorem ownedChange (e : Boundary c p s) (h : Delta p c.edits (spills c p s) t) :
+    Delta p c.owned s t :=
+  ((spillChange e).widen (fun _ g => .inl g)).chain h (fun _ h => .inr h)
+
+theorem savedAt (e : Boundary c p s) (d : Delta p c.edits (spills c p s) t)
+    (i : Nat) (hi : i+8 ≤ 32) : loadWord p t (c.frame+word i) = loadWord p (spills c p s) (c.frame+word i) := by
+  apply Delta.read e d (fun _ h => .inr h) (fun _ a => .inl (framePart e (i:=i) (by omega) a))
+  exact fun _ hx => e.reserved _ (framePart e (by omega) hx)
+
+theorem readLater (e : Boundary c p s) (m : Machine) (i j : Nat)
+    (hi : i+8 ≤ j) (hj : j+8 ≤ 32) (ok : c.writable (c.frame+word j)) (v : Word) :
+    loadWord p (storeWord p m (c.frame+word j) v) (c.frame+word i) = loadWord p m (c.frame+word i) := by
+  apply preserved e ok (fun _ a => .inl (framePart e (i:=i) (by omega) a))
+  rintro _ ⟨⟨k,hk⟩,rfl⟩ ⟨⟨l,hl⟩,eq⟩
+  unfold word at eq; bv_omega
+
+theorem keep0 (e : Boundary c p s) (d : Delta p c.edits (spills c p s) t) :
+    loadWord p t (c.frame) = c.caller := by
+  have a := savedAt e d 0 (by decide)
+  unfold spills at a
+  have a := a.trans (readLater e _ 0 16 (by decide) (by decide) (.inl (.inr (.inr rfl)) : c.writable (c.frame+16)) _)
+  have a := a.trans (readLater e _ 0 8 (by decide) (by decide) (.inl (.inr (.inl rfl)) : c.writable (c.frame+8)) _)
+  simp only [word,show BitVec.ofNat 64 0 = 0#64 from rfl,BitVec.add_zero] at a
+  exact a.trans (latest e _ (.inl (.inl rfl) : c.writable (c.frame)) _)
+
+theorem keep8 (e : Boundary c p s) (d : Delta p c.edits (spills c p s) t) :
+    loadWord p t (c.frame+8) = c.state := by
+  have a := savedAt e d 8 (by decide)
+  unfold spills at a
+  have a := a.trans (readLater e _ 8 16 (by decide) (by decide) (.inl (.inr (.inr rfl)) : c.writable (c.frame+16)) _)
+  exact a.trans (latest e _ (.inl (.inr (.inl rfl)) : c.writable (c.frame+8)) _)
+
+theorem keep16 (e : Boundary c p s) (d : Delta p c.edits (spills c p s) t) :
+    loadWord p t (c.frame+16) = c.request := by
+  have a := savedAt e d 16 (by decide)
+  unfold spills at a
+  exact a.trans (latest e _ (.inl (.inr (.inr rfl)) : c.writable (c.frame+16)) _)
+
+theorem requestAt (e : Boundary c p s) (h : Delta p c.owned s t)
+    (i : Nat) (hi : i+8 ≤ 160) :
+    loadWord p t (c.request+word i) = loadWord p s (c.request+word i) := by
+  apply mapped_equal
+  intro j hj
+  apply Delta.outside e h (fun _ a => a)
+  apply Or.inr; apply Or.inl
+  unfold word
+  rw [address_offset]
+  exact region_contains_offset _ e.requestValid _ (show i+j < 160 by omega)
+
+end Libp2p.StreamFree.RISCV64

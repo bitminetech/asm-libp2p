@@ -1030,6 +1030,7 @@ END_FUNCTION libp2p_quic_emit
  * dead streams are freed.
  * x19 conn, x20 connections left, x21 stream index, x22 stream, x23 result.
  */
+.macro EMIT_QUIC_GATHER
 LOCAL_FUNCTION libp2p_quic_gather
     ENTER   192
     TABLE   x19, ST_CONN_OFF
@@ -1097,7 +1098,7 @@ LOCAL_FUNCTION libp2p_quic_gather
     tst     x9, #SF_DEAD
     b.eq    41f
     mov     x0, x22
-    bl      libp2p_stream_free
+    RELEASE_STREAM 96
 41: cbnz    x23, 7f
     b       4b
 5:  add     x19, x19, #C_SIZE
@@ -1108,6 +1109,9 @@ LOCAL_FUNCTION libp2p_quic_gather
 8:  mov     x0, #0
 9:  LEAVE   192
 END_FUNCTION libp2p_quic_gather
+.endm
+.p2align 4
+.space 976
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

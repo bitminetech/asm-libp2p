@@ -895,8 +895,9 @@ END_FUNCTION libp2p_mplex_emit
  * stream in turn from the cursor; dead streams are freed.
  * x19 conn, x20 position, x21 end, x22 stream index, x23 streams visited.
  */
+.macro EMIT_MUX_GATHER
 LOCAL_FUNCTION libp2p_mux_gather
-    ENTER   32, 80
+    ENTER   160, 80
     mov     x19, x0
     mov     x20, x1
     add     x21, x1, x2
@@ -988,7 +989,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     tst     x9, #SF_DEAD
     b.eq    64f
     mov     x0, x24
-    bl      libp2p_stream_free
+    RELEASE_STREAM 176
 64: sub     x9, x21, x20
     cmp     x9, #32
     b.lo    9f
@@ -999,8 +1000,11 @@ LOCAL_FUNCTION libp2p_mux_gather
     str     x9, [x19, #C_CURSOR]
 9:  ldr     x9, [sp]
     sub     x0, x20, x9
-    LEAVE   32, 80
+    LEAVE   160, 80
 END_FUNCTION libp2p_mux_gather
+.endm
+.p2align 4
+.space 688
 
 /* ---------------------------------------------------------------- Drain */
 
