@@ -999,7 +999,11 @@ All buffers are disjoint and eight-byte aligned. The request uses little-endian 
 | 104 | `SS_PENDING` or `SS_VALID` |
 | 112 | Topic slot as a zero-extended u32 |
 
-### Requirements
+### Returns
+
+- `0` after committing the new entry and its index.
+
+### Caller must
 
 - Use the [seen cache layout](#function-libp2p_seen_find). Keep the head below capacity and occupancy at most capacity. Request fields must agree with state.
 - Hold exclusive write access through return and keep the request stable. Keep the code, return address and private stack separate from borrowed buffers.
@@ -1015,9 +1019,14 @@ All buffers are disjoint and eight-byte aligned. The request uses little-endian 
 
 - Calls the OS or retains a borrowed pointer.
 
-### Effects and limits
+### Effects
 
-The caller may observe the updated index, row, head, occupancy and slot after return. Operation timing can reveal the probe paths and the full and wrap decisions. The instruction bound is `720 + 2016 * capacity` including callees. Each ISA uses 48 private stack bytes including the incoming return address on x86-64. On x86-64 a nested call also uses eight bytes for its own return address.
+- The caller may observe the updated index, row, head, occupancy and slot after return. Operation timing can reveal the probe paths and the full and wrap decisions.
+
+### Limits
+
+- The instruction bound is `720 + 2016 * capacity` including callees.
+- Each ISA uses 48 private stack bytes including the incoming return address on x86-64. On x86-64 a nested call also uses eight bytes for its own return address.
 
 ### ABI
 
@@ -1025,13 +1034,15 @@ The caller may observe the updated index, row, head, occupancy and slot after re
 - Symbol: `libp2p_seen_add`, local to its object.
 - The first three core arguments are the state, request and output pointers. The normal core status register returns zero.
 
-### Reference and proofs
+### Reference
 
-The [reference](../../lean/Reference/SeenAdd.lean) composes eviction, index insertion, row initialization and publication. The [model notes](../models/seen-add.md) describe assumptions, tested cases and linked-code checks.
+- The [reference](../../lean/Reference/SeenAdd.lean) composes eviction, index insertion, row initialization and publication. The [model notes](../models/seen-add.md) describe assumptions, tested cases and linked-code checks.
 
-- [ARM64](../../lean/Requirements/SeenAddARM64Equal.lean)
-- [x86-64](../../lean/Requirements/SeenAddX86_64Equal.lean)
-- [RISC-V](../../lean/Requirements/SeenAddRISCV64Equal.lean)
+### Proofs
+
+- [`Libp2p.SeenAdd.ARM64.equal`](../../lean/Proofs/SeenAddARM64Equal.lean) proves the [requirements](../../lean/Requirements/SeenAddARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.SeenAdd.X86_64.equal`](../../lean/Proofs/SeenAddX86_64Equal.lean) proves the [requirements](../../lean/Requirements/SeenAddX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.SeenAdd.RISCV64.equal`](../../lean/Proofs/SeenAddRISCV64Equal.lean) proves the [requirements](../../lean/Requirements/SeenAddRISCV64Equal.lean) for Linux.
 
 ## Function `libp2p_seen_args_keep`
 
@@ -1043,19 +1054,54 @@ Prepares the first two request words for seen insertion.
 libp2p_seen_args_keep(layout, result) -> status
 ```
 
-### Arguments and effects
+### Arguments
 
-The read-only layout buffer holds capacity and index offset. The writable result buffer receives the index offset and twice the capacity. Both are disjoint, eight-byte aligned buffers of two little-endian u64 words. The caller supplies valid seen-cache metadata. This function leaves the source and the hash word following the result unchanged, returns zero and makes no OS call.
+| Name | Role | Type |
+|---|---|---|
+| `layout` | input | Two u64 words holding capacity and index offset |
+| `result` | output | Two u64 words |
+
+### Returns
+
+- `0` after writing the result.
+
+### Caller must
+
+- Provide valid seen-cache metadata and disjoint buffers of 16 bytes aligned to eight bytes.
+- Keep the source stable and hold the output exclusively through return.
+
+### Function does
+
+- Writes the index offset and twice the capacity to the two result words.
+
+### Function never
+
+- Changes the source or the hash word following the result.
+- Makes an OS call or retains borrowed pointers.
+
+### Effects
+
+- Only the two result words are published.
 
 ### Limits
 
-The x86-64 stack uses eight bytes for the return address. ARM64 and RISC-V use no stack space.
+- The x86-64 stack uses eight bytes for the return address. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_seen_args_keep`, local to its object.
 - The first two core registers carry layout and result pointers. The normal core status register returns zero.
+
+### Reference
+
+- [Seen index layout](../../lean/Reference/SeenArgsKeep.lean)
+
+### Proofs
+
+- [`Libp2p.SeenArgsKeep.ARM64.equal`](../../lean/Proofs/SeenArgsKeepARM64Equal.lean) proves the [requirements](../../lean/Requirements/SeenArgsKeepARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.SeenArgsKeep.X86_64.equal`](../../lean/Proofs/SeenArgsKeepX86_64Equal.lean) proves the [requirements](../../lean/Requirements/SeenArgsKeepX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.SeenArgsKeep.RISCV64.equal`](../../lean/Proofs/SeenArgsKeepRISCV64Equal.lean) proves the [requirements](../../lean/Requirements/SeenArgsKeepRISCV64Equal.lean) for Linux.
 
 ## Function `libp2p_seen_expire`
 
