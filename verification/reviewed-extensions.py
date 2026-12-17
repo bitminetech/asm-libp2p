@@ -1136,6 +1136,12 @@ REGISTRATIONS = (
          "verification/pb-next/vectors.sh", "verification/pb-next/vectors.c"), (),
     ),
     (
+        "FieldBytes", "bca53f9775f06b687c3888255887a087bdfdae4b", "a96c5018768039157648557eea6e772f0655548c", None,
+        ("verification/field-bytes/ExportImage.lean", "verification/field-bytes/ReferenceVectors.lean",
+         "verification/field-bytes/check.py", "verification/field-bytes/check-linked.py",
+         "verification/field-bytes/vectors.sh", "verification/field-bytes/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2003,6 +2009,24 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_field_bytes = (repo / "lean/Reference/FieldBytes.lean").is_file()
+    field_bytes_tools = "a96c5018768039157648557eea6e772f0655548c"
+    field_bytes_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "BehaviourPenalty": "verification/behaviour-penalty/check-linked.py",
+        "GSSendIds": "verification/gs-send-ids/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "MeshAdd": "verification/mesh-add/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "PruneTo": "verification/prune-to/check-linked.py",
+        "SeenFind": "verification/seen-find/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+    }
     has_pb_next = (repo / "lean/Reference/PbNext.lean").is_file()
     pb_next_tools = "45411681814d68112c72a7a40bc390093fd9a41d"
     pb_next_changes = {
@@ -2464,7 +2488,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_pb_next and leaf in pb_next_changes:
+        if has_field_bytes and leaf in field_bytes_changes:
+            relocated = field_bytes_changes[leaf]
+            unchanged(repo, field_bytes_tools, revision, [relocated])
+        elif has_pb_next and leaf in pb_next_changes:
             relocated = pb_next_changes[leaf]
             unchanged(repo, pb_next_tools, revision, [relocated])
         elif has_ms_take and leaf in ms_take_changes:
@@ -3542,7 +3569,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_pb_next:
+            if has_field_bytes:
+                guard_pin = field_bytes_tools
+            elif has_pb_next:
                 guard_pin = pb_next_tools
             elif has_ms_take:
                 guard_pin = ms_take_tools
