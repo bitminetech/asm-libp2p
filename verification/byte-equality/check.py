@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("QuicStreamReset", "4d2c1654bab3fd6c40d04320b3a2e36556a92671", "e08101d561ad600dbf17eedb66d060ec278da219"),
         ("StreamKill", "3acb4d4246845ac9e200d54c2d984df75b503dfb", "980897c5a20457491e6ab3b18eab25e98d19049d"),
         ("StreamFree", "c55f1386be7f5692bf70d4bde262de2479d0e821", "ad9fb19b3e7b59359742a6eda1b545b5238d4997"),
         ("McPut", "c730d93ac01bac286a6a5f2117c2a66da3acc156", "4ca4bd83ecc8c82b1b0f4f5f8620f6521794c48a"),
