@@ -1094,6 +1094,12 @@ REGISTRATIONS = (
          "verification/on-dial/vectors.sh", "verification/on-dial/vectors.c"), (),
     ),
     (
+        "SeenAdd", "d7b27c986e3e858bd56bb60248b6cb3dd8db40f9", "f376f38cc3cfe33dfdca6b353bcc7bfb0e5c5bf8", None,
+        ("verification/seen-add/ExportImage.lean", "verification/seen-add/ReferenceVectors.lean",
+         "verification/seen-add/check.py", "verification/seen-add/check-linked.py",
+         "verification/seen-add/vectors.sh", "verification/seen-add/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1961,6 +1967,24 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_seen_add = (repo / "lean/Reference/SeenAdd.lean").is_file()
+    seen_add_tools = "f376f38cc3cfe33dfdca6b353bcc7bfb0e5c5bf8"
+    seen_add_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "Dontwant": "verification/dontwant/check-linked.py",
+        "GSSendMsg": "verification/gs-send-msg/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "IdxAdd": "verification/idx-add/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "PendStatus": "verification/pend-status/check-linked.py",
+        "ScoreDuplicate": "verification/score-duplicate/check-linked.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+        "SeenDropTail": "verification/seen-drop-tail/check-linked.py",
+        "WantsPartial": "verification/wants-partial/check-linked.py",
+    }
     has_on_dial = (repo / "lean/Reference/OnDial.lean").is_file()
     on_dial_tools = "c00793ad0d782bbd2e33aca3ddf5493806f43297"
     on_dial_changes = {
@@ -2298,7 +2322,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_dial and leaf in on_dial_changes:
+        if has_seen_add and leaf in seen_add_changes:
+            relocated = seen_add_changes[leaf]
+            unchanged(repo, seen_add_tools, revision, [relocated])
+        elif has_on_dial and leaf in on_dial_changes:
             relocated = on_dial_changes[leaf]
             unchanged(repo, on_dial_tools, revision, [relocated])
         elif has_on_accepted and leaf in on_accepted_changes:
@@ -3141,11 +3168,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(adapter)
         if has_seen_expire and leaf == "SeenTail":
             for adapter in ("tests/runner/seen-tail-vectors.sh", "verification/seen-tail/vectors.c"):
-                unchanged(repo, seen_expire_tools, revision, [adapter])
+                unchanged(repo, seen_add_tools if has_seen_add else seen_expire_tools, revision, [adapter])
                 tools_at_checkpoint.remove(adapter)
         if has_idx_find and leaf == "SeenArgs":
             link_check = "verification/seen-args/check-linked.py"
-            unchanged(repo, seen_expire_tools if has_seen_expire else seen_drop_tail_tools if has_seen_drop_tail else (idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools)), revision, [link_check])
+            unchanged(repo, seen_add_tools if has_seen_add else seen_expire_tools if has_seen_expire else seen_drop_tail_tools if has_seen_drop_tail else (idx_del_tools if has_idx_del else (seen_find_tools if has_seen_find else idx_find_tools)), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_on_stream_close and leaf == "AppStream":
             callers = "verification/app-stream/callers.json"
@@ -3198,7 +3225,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
         if leaf == "SeenArgsKeep" and (repo / "lean/Reference/Hash.lean").is_file():
             link_check = "verification/seen-args-keep/check-linked.py"
-            unchanged(repo, seen_drop_tail_tools if has_seen_drop_tail else (idx_add_tools if has_idx_add else hash_review_pin), revision, [link_check])
+            unchanged(repo, seen_add_tools if has_seen_add else seen_drop_tail_tools if has_seen_drop_tail else (idx_add_tools if has_idx_add else hash_review_pin), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QClose":
             checker = "verification/qclose/check.py"
@@ -3343,7 +3370,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_dial:
+            if has_seen_add:
+                guard_pin = seen_add_tools
+            elif has_on_dial:
                 guard_pin = on_dial_tools
             elif has_on_accepted:
                 guard_pin = on_accepted_tools
