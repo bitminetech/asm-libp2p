@@ -206,42 +206,63 @@ libp2p_ms_put_proto(slice, source, encoded) -> status
 
 ## Function `libp2p_ms_take`
 
-Takes bytes until one whole multistream message is held.
+Consumes the next part of a length-prefixed multistream message.
 
 ### Signature
 
 ```
-libp2p_ms_take(ms, cap, src, n) -> taken, result
+libp2p_ms_take(ms, source, transfer) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `ms` | state | negotiation record: state, bytes held, varint length, then `cap` bytes |
-| `cap` | input | u64: bytes of the buffer |
-| `src` | input | n bytes |
-| `n` | input | u64 |
+| `ms` | state | Negotiation record with three u64 words for state, held byte count and saved prefix width, then the message buffer |
+| `source` | input | Aligned base of the source span, including any skipped leading bytes |
+| `transfer` | state | Five u64 words for capacity, source offset, available bytes, consumed bytes and outcome |
+
+### Caller must
+
+- Provide separate, eight-byte aligned spans with exclusive access to both state records.
+- Set capacity to 136 for a stream or 160 for a connection. The held count must fit the capacity.
+- Give the offset of the first available byte from the aligned base, from 0 through 7. Supply the full offset plus available length without address wrap.
 
 ### Function does
 
-- Takes one byte at a time until the varint length and that many bytes are held, and leaves the bytes after them in `src`.
-- Gives result 1 when a whole message ending with a newline is held, 0 when more bytes are needed, and 2 when the bytes are not such a message or it would not fit in `cap`.
+- Appends one byte at a time and checks the length prefix after each append.
+- Returns status zero. The last two words of `transfer` give the consumed count and outcome. Outcome 0 requests more bytes, 1 reports a complete newline-terminated message and 2 reports an invalid or oversized message.
+- Saves the prefix width on reaching the declared end of a nonempty message, including when the final byte fails the newline check.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the source, consumes the following message, or calls another function.
+
+### Effects
+
+- Publishes the held count after each copied byte. A partial or rejected frame retains the copied bytes. The caller controls when to reset or publish the record.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Uses eight stack bytes on x86-64 for the return address and none on ARM64 or RISC-V.
+- Scans up to ten prefix bytes after each append. For `n` available bytes, all three paths retire at most `27 + 180*n` instructions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ms_take`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). It returns the bytes taken in x0, rax or a0 and the result in x1, rdx or a1.
-- Argument order: `ms`, `cap`, `src`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `ms`, `source`, `transfer`.
+
+### Reference
+
+- The [incremental reader](../../lean/Reference/MsTake.lean) uses the [EthLib varint adapter](../../lean/Reference/VarintGet.lean). See the [model and checks](../models/ms-take.md).
+
+### Proofs
+
+- [`Libp2p.MsTake.ARM64.equal`](../../lean/Requirements/MsTakeARM64Equal.lean) covers all nine claims for ARM64.
+- [`Libp2p.MsTake.X86_64.equal`](../../lean/Requirements/MsTakeX86_64Equal.lean) covers all nine claims for x86-64.
+- [`Libp2p.MsTake.RISCV64.equal`](../../lean/Requirements/MsTakeRISCV64Equal.lean) covers all nine claims for RISC-V.
 
 ## Function `libp2p_ms_is`
 
@@ -1160,7 +1181,7 @@ libp2p_conn_plain(conn, p, n)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

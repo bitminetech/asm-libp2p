@@ -790,10 +790,17 @@ LOCAL_FUNCTION libp2p_stream_data
     cmp     $SK_NEGOTIATING, %rax
     jne     2f
     lea     S_MS_STATE(%rbx), %rdi
-    mov     $S_MS_CAP, %esi
-    mov     %rbp, %rdx
-    mov     %r12, %rcx
+    lea     32(%rsp), %rdx
+    movq    $S_MS_CAP, (%rdx)
+    mov     %r12, 16(%rdx)
+    mov     %rbp, %rsi
+    and     $(-8), %rsi
+    mov     %rbp, %rax
+    and     $(7), %rax
+    mov     %rax, 8(%rdx)
     call    libp2p_ms_take
+    mov     56(%rsp), %rax
+    mov     64(%rsp), %rdx
     add     %rax, %rbp
     sub     %rax, %r12
     cmp     $(2), %rdx

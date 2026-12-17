@@ -140,64 +140,129 @@ END_FUNCTION libp2p_ms_put_proto
     .space 4
 
 
-/*
- * libp2p_ms_take(ms, cap, src, n) -> a0 the bytes taken from src, a1 the
- * result: 0 when more bytes are needed, 1 when one whole message is in the
- * buffer, 2 when the bytes are not a message that fits. ms holds the
- * negotiation state, the bytes held, the varint length of the message,
- * then cap bytes of buffer. The message (its newline last) is at buffer +
- * varint length. Bytes after the message stay in src.
- * s1 ms, s2 cap, s3 src, s4 n, s5 taken, s6 bytes held.
- */
 .set MS_STATE, 0
 .set MS_LEN, 8
 .set MS_NEED, 16
 .set MS_BUF, 24
+
+.macro EMIT_MS_TAKE
+/* libp2p_ms_take(ms, source, transfer) -> status.
+ * Transfer holds capacity, source offset, available bytes, bytes taken
+ * and outcome. Scan only the accumulated prefix, stopping at the first
+ * complete multistream message or malformed length. */
+.option push
+.option norvc
 LOCAL_FUNCTION libp2p_ms_take
+    UNWIND_END_PROLOGUE
+    ld      a3, 8(a2)
+    add     a1, a1, a3
+    ld      a5, 16(a2)
+    ld      a6, 0(a2)
+    ld      a4, MS_LEN(a0)
+    addi    a7, a0, MS_BUF
+    li      a3, 0
+    li      t4, 10
+1:  bgeu    a3, a5, 7f
+    bgeu    a4, a6, 8f
+    add     t3, a1, a3
+    lbu     t3, 0(t3)
+    add     t5, a7, a4
+    sb      t3, 0(t5)
+    addi    a3, a3, 1
+    addi    a4, a4, 1
+    sd      a4, MS_LEN(a0)
+    li      t0, 0
+    li      t1, 0
+    li      t2, 0
+2:  bgeu    t0, a4, 1b
+    add     t3, a7, t0
+    lbu     t3, 0(t3)
+    addi    t0, t0, 1
+    beq     t0, t4, 3f
+    andi    t5, t3, 127
+    sll     t5, t5, t1
+    add     t2, t2, t5
+    addi    t1, t1, 7
+    andi    t3, t3, 128
+    bnez    t3, 2b
+    j       4f
+3:  beqz    t3, 4f
+    andi    t3, t3, 254
+    li      t5, 128
+    bne     t3, t5, 8f
+    beq     a4, t4, 1b
+    j       8f
+4:  beqz    t2, 8f
+    sub     t3, a6, t0
+    bltu    t3, t2, 8f
+    add     t3, t2, t0
+    bltu    a4, t3, 1b
+    sd      t0, MS_NEED(a0)
+    add     t3, a0, a4
+    lbu     t3, 23(t3)
+    bne     t3, t4, 8f
+    li      t6, 1
+    j       9f
+7:  li      t6, 0
+    j       9f
+8:  li      t6, 2
+9:  sd      a3, 24(a2)
+    sd      t6, 32(a2)
+    li      a0, 0
+    ret
+END_FUNCTION libp2p_ms_take
+.option pop
+.endm
+
+/*
+ * libp2p_conn_plain(conn, p, n): plaintext of a transport message: multistream
+ * messages for the muxer first, then muxer frames.
+ */
+LOCAL_FUNCTION libp2p_conn_plain
     ENTER   48
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    mv      s4, a3
-    li      s5, 0
-1:  bgeu    s5, s4, 7f
-    ld      s6, MS_LEN(s1)
-    bgeu    s6, s2, 8f
-    add     t0, s3, s5
-    lbu     t0, 0(t0)
-    addi    t1, s1, MS_BUF
-    add     t1, t1, s6
-    sb      t0, 0(t1)
-    addi    s6, s6, 1
-    sd      s6, MS_LEN(s1)
-    addi    s5, s5, 1
-    addi    a0, s1, MS_BUF
-    add     a1, a0, s6
-    VARINT_GET
-    li      t0, NONE
+1:  beqz    s3, 9f
+    lwu     t0, C_PHASE(s1)
+    li      t1, PH_MUXER
+    bne     t0, t1, 2f
+    addi    a0, s1, C_MS_STATE
+    addi    a2, sp, 112
+    li      t0, C_MS_CAP
+    sd      t0, 0(a2)
+    andi    t0, s2, 7
+    sd      t0, 8(a2)
+    sd      s3, 16(a2)
+    andi    a1, s2, -8
+    call    libp2p_ms_take
+    ld      a0, 136(sp)
+    ld      a1, 144(sp)
+    add     s2, s2, a0
+    sub     s3, s3, a0
+    li      t0, 2
     beq     a1, t0, 8f
-    beqz    a1, 1b
-    beqz    a0, 8f
-    sub     t0, s2, a1
-    bltu    t0, a0, 8f
-    add     t0, a0, a1
-    bltu    s6, t0, 1b
-    sd      a1, MS_NEED(s1)
-    addi    t1, s1, MS_BUF
-    add     t1, t1, s6
-    lbu     t2, -1(t1)
-    li      t0, 10
-    bne     t2, t0, 8f
-    mv      a0, s5
-    li      a1, 1
-    j       9f
-7:  mv      a0, s5
-    li      a1, 0
-    j       9f
-8:  mv      a0, s5
-    li      a1, 2
+    beqz    a1, 9f
+    mv      a0, s1
+    call    libp2p_conn_ms
+    j       1b
+2:  li      t1, PH_OPEN
+    bne     t0, t1, 9f
+    mv      a0, s1
+    mv      a1, s2
+    mv      a2, s3
+    call    libp2p_mux_feed
+    add     s2, s2, a0
+    sub     s3, s3, a0
+    j       1b
+8:  mv      a0, s1
+    li      a1, LIBP2P_REASON_HANDSHAKE
+    call    libp2p_conn_close
 9:  LEAVE   48
-END_FUNCTION libp2p_ms_take
+END_FUNCTION libp2p_conn_plain
+.p2align 4
+.space 64
+
 
 /* libp2p_ms_is(ms, bytes, length, result) -> status. */
 LOCAL_FUNCTION libp2p_ms_is
@@ -1073,10 +1138,16 @@ LOCAL_FUNCTION libp2p_conn_process
     bne     t0, t1, 2f
     beqz    s5, 80f
     addi    a0, s1, C_MS_STATE
-    li      a1, C_MS_CAP
-    mv      a2, s6
-    mv      a3, s5
+    addi    a2, sp, 112
+    li      t0, C_MS_CAP
+    sd      t0, 0(a2)
+    andi    t0, s6, 7
+    sd      t0, 8(a2)
+    sd      s5, 16(a2)
+    andi    a1, s6, -8
     call    libp2p_ms_take
+    ld      a0, 136(sp)
+    ld      a1, 144(sp)
     add     s2, s2, a0
     li      t0, 2
     beq     a1, t0, 90f
@@ -1153,46 +1224,9 @@ LOCAL_FUNCTION libp2p_conn_process
 99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
-/*
- * libp2p_conn_plain(conn, p, n): plaintext of a transport message: multistream
- * messages for the muxer first, then muxer frames.
- */
-LOCAL_FUNCTION libp2p_conn_plain
-    ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-1:  beqz    s3, 9f
-    lwu     t0, C_PHASE(s1)
-    li      t1, PH_MUXER
-    bne     t0, t1, 2f
-    addi    a0, s1, C_MS_STATE
-    li      a1, C_MS_CAP
-    mv      a2, s2
-    mv      a3, s3
-    call    libp2p_ms_take
-    add     s2, s2, a0
-    sub     s3, s3, a0
-    li      t0, 2
-    beq     a1, t0, 8f
-    beqz    a1, 9f
-    mv      a0, s1
-    call    libp2p_conn_ms
-    j       1b
-2:  li      t1, PH_OPEN
-    bne     t0, t1, 9f
-    mv      a0, s1
-    mv      a1, s2
-    mv      a2, s3
-    call    libp2p_mux_feed
-    add     s2, s2, a0
-    sub     s3, s3, a0
-    j       1b
-8:  mv      a0, s1
-    li      a1, LIBP2P_REASON_HANDSHAKE
-    call    libp2p_conn_close
-9:  LEAVE   0
-END_FUNCTION libp2p_conn_plain
+/* Keep the adjacent muxer proposal image fixed. */
+.p2align 4
+.space 128
 
 /* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
  * Reserve the whole pair before publishing either transport frame. */

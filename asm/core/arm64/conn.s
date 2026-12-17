@@ -137,66 +137,127 @@ END_FUNCTION libp2p_ms_put_proto
     .space 4
 .space 96
 
-/*
- * libp2p_ms_take(ms, cap, src, n) -> x0 the bytes taken from src, x1 the
- * result: 0 when more bytes are needed, 1 when one whole message is in the
- * buffer, 2 when the bytes are not a message that fits. ms holds the
- * negotiation state, the bytes held, the varint length of the message,
- * then cap bytes of buffer. The message (its newline last) is at buffer +
- * varint length. Bytes after the message stay in src.
- * x19 ms, x20 cap, x21 src, x22 n, x23 taken.
- */
 .set MS_STATE, 0
 .set MS_LEN, 8
 .set MS_NEED, 16
 .set MS_BUF, 24
+
+.macro EMIT_MS_TAKE
+/* libp2p_ms_take(ms, source, transfer) -> status.
+ * Transfer holds capacity, source offset, available bytes, bytes taken
+ * and outcome. Scan only the accumulated prefix, stopping at the first
+ * complete multistream message or malformed length. */
 LOCAL_FUNCTION libp2p_ms_take
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x2, #8]
+    add     x1, x1, x3
+    ldr     x5, [x2, #16]
+    ldr     x6, [x2]
+    ldr     x4, [x0, #MS_LEN]
+    add     x7, x0, #MS_BUF
+    mov     x3, #0
+1:  cmp     x3, x5
+    b.hs    7f
+    cmp     x4, x6
+    b.hs    8f
+    ldrb    w11, [x1, x3]
+    strb    w11, [x7, x4]
+    add     x3, x3, #1
+    add     x4, x4, #1
+    str     x4, [x0, #MS_LEN]
+    mov     x8, #0
+    mov     x9, #0
+    mov     x10, #0
+2:  cmp     x8, x4
+    b.hs    1b
+    ldrb    w11, [x7, x8]
+    add     x8, x8, #1
+    cmp     x8, #10
+    b.eq    3f
+    and     x12, x11, #127
+    lsl     x12, x12, x9
+    add     x10, x10, x12
+    add     x9, x9, #7
+    tbnz    w11, #7, 2b
+    b       4f
+3:  cbz     x11, 4f
+    and     x11, x11, #254
+    cmp     x11, #128
+    b.ne    8f
+    cmp     x4, #10
+    b.eq    1b
+    b       8f
+4:  cbz     x10, 8f
+    sub     x11, x6, x8
+    cmp     x11, x10
+    b.lo    8f
+    add     x11, x10, x8
+    cmp     x4, x11
+    b.lo    1b
+    str     x8, [x0, #MS_NEED]
+    add     x11, x0, #23
+    ldrb    w11, [x11, x4]
+    cmp     x11, #10
+    b.ne    8f
+    mov     x13, #1
+    b       9f
+7:  mov     x13, #0
+    b       9f
+8:  mov     x13, #2
+9:  str     x3, [x2, #24]
+    str     x13, [x2, #32]
+    mov     x0, #0
+    ret
+END_FUNCTION libp2p_ms_take
+.endm
+
+/*
+ * libp2p_conn_plain(conn, p, n): plaintext of a transport message: multistream
+ * messages for the muxer first, then muxer frames.
+ */
+LOCAL_FUNCTION libp2p_conn_plain
     ENTER   48
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
-    mov     x22, x3
-    mov     x23, #0
-1:  cmp     x23, x22
-    b.hs    7f
-    ldr     x24, [x19, #MS_LEN]
-    cmp     x24, x20
-    b.hs    8f
-    ldrb    w9, [x21, x23]
-    add     x10, x19, #MS_BUF
-    strb    w9, [x10, x24]
-    add     x24, x24, #1
-    str     x24, [x19, #MS_LEN]
-    add     x23, x23, #1
-    add     x0, x19, #MS_BUF
-    add     x1, x0, x24
-    VARINT_GET
-    cmn     x1, #1
+1:  cbz     x21, 9f
+    ldr     w9, [x19, #C_PHASE]
+    cmp     w9, #PH_MUXER
+    b.ne    2f
+    add     x0, x19, #C_MS_STATE
+    add     x2, sp, #96
+    mov     x9, #C_MS_CAP
+    and     x10, x20, #7
+    stp     x9, x10, [x2]
+    str     x21, [x2, #16]
+    and     x1, x20, #-8
+    bl      libp2p_ms_take
+    ldp     x0, x1, [sp, #120]
+    add     x20, x20, x0
+    sub     x21, x21, x0
+    cmp     x1, #2
     b.eq    8f
-    cbz     x1, 1b
-    cbz     x0, 8f
-    sub     x9, x20, x1
-    cmp     x0, x9
-    b.hi    8f
-    add     x9, x0, x1
-    cmp     x24, x9
-    b.lo    1b
-    str     x1, [x19, #MS_NEED]
-    add     x10, x19, #MS_BUF
-    sub     x11, x24, #1
-    ldrb    w12, [x10, x11]
-    cmp     w12, #10
-    b.ne    8f
-    mov     x0, x23
-    mov     x1, #1
-    b       9f
-7:  mov     x0, x23
-    mov     x1, #0
-    b       9f
-8:  mov     x0, x23
-    mov     x1, #2
+    cbz     x1, 9f
+    mov     x0, x19
+    bl      libp2p_conn_ms
+    b       1b
+2:  cmp     w9, #PH_OPEN
+    b.ne    9f
+    mov     x0, x19
+    mov     x1, x20
+    mov     x2, x21
+    bl      libp2p_mux_feed
+    add     x20, x20, x0
+    sub     x21, x21, x0
+    b       1b
+8:  mov     x0, x19
+    mov     x1, #LIBP2P_REASON_HANDSHAKE
+    bl      libp2p_conn_close
 9:  LEAVE   48
-END_FUNCTION libp2p_ms_take
+END_FUNCTION libp2p_conn_plain
+.p2align 4
+.space 96
+
 
 /* libp2p_ms_is(ms, bytes, length, result) -> status. */
 LOCAL_FUNCTION libp2p_ms_is
@@ -999,10 +1060,14 @@ LOCAL_FUNCTION libp2p_conn_process
     b.ne    2f
     cbz     x23, 80f
     add     x0, x19, #C_MS_STATE
-    mov     x1, #C_MS_CAP
-    mov     x2, x24
-    mov     x3, x23
+    add     x2, sp, #96
+    mov     x9, #C_MS_CAP
+    and     x10, x24, #7
+    stp     x9, x10, [x2]
+    str     x23, [x2, #16]
+    and     x1, x24, #-8
     bl      libp2p_ms_take
+    ldp     x0, x1, [sp, #120]
     add     x20, x20, x0
     cmp     x1, #2
     b.eq    90f
@@ -1080,46 +1145,9 @@ LOCAL_FUNCTION libp2p_conn_process
 99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
-/*
- * libp2p_conn_plain(conn, p, n): plaintext of a transport message: multistream
- * messages for the muxer first, then muxer frames.
- */
-LOCAL_FUNCTION libp2p_conn_plain
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-1:  cbz     x21, 9f
-    ldr     w9, [x19, #C_PHASE]
-    cmp     w9, #PH_MUXER
-    b.ne    2f
-    add     x0, x19, #C_MS_STATE
-    mov     x1, #C_MS_CAP
-    mov     x2, x20
-    mov     x3, x21
-    bl      libp2p_ms_take
-    add     x20, x20, x0
-    sub     x21, x21, x0
-    cmp     x1, #2
-    b.eq    8f
-    cbz     x1, 9f
-    mov     x0, x19
-    bl      libp2p_conn_ms
-    b       1b
-2:  cmp     w9, #PH_OPEN
-    b.ne    9f
-    mov     x0, x19
-    mov     x1, x20
-    mov     x2, x21
-    bl      libp2p_mux_feed
-    add     x20, x20, x0
-    sub     x21, x21, x0
-    b       1b
-8:  mov     x0, x19
-    mov     x1, #LIBP2P_REASON_HANDSHAKE
-    bl      libp2p_conn_close
-9:  LEAVE   0
-END_FUNCTION libp2p_conn_plain
+/* Keep the adjacent muxer proposal image fixed. */
+.p2align 4
+.space 176
 
 /* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
  * Reserve the whole pair before publishing either transport frame. */

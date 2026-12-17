@@ -22,9 +22,9 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 LENGTHS = {'arm64': 29, 'x86_64': 28, 'riscv64': 30}
 literal_address = runpy.run_path(str(ROOT / "verification/ms-is/check-linked.py"))["literal_address"]
 CALLERS = {
-    'arm64': (280, 'aa1303e0 10ff7581 910a8362', 'b5000b80 17ffffc1', 1),
-    'x86_64': (309, '4889df 488d3582eeffff 498d97a0020000', '4885c0 0f8580010000 e9cefeffff', 6),
-    'riscv64': (230, '8526 fffff597 2a658593 2a0c8613', 'ed69 bf15', 11),
+    'arm64': (296, 'aa1303e0 10ff7501 910a8362', 'b5000b80 17ffffbd', 1),
+    'x86_64': (342, '4889df 488d3561eeffff 498d97a0020000', '4885c0 0f8580010000 e9adfeffff', 6),
+    'riscv64': (252, '8526 fffff597 29058593 2a0c8613', 'ed69 bf39', 11),
 }
 
 
