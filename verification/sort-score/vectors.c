@@ -29,23 +29,23 @@ static double score(unsigned index) {
 
 static void check(unsigned id, const uint32_t *input, size_t len) {
     uint64_t table[N * STRIDE], saved[N * STRIDE], count = len;
-    uint32_t list[2 * N + 2], expected[2 * N + 2];
+    _Alignas(8) uint32_t list[2 * N + 4], expected[2 * N + 4];
     memset(table, 0xa5, sizeof table);
     for (unsigned i = 0; i < N; i++) table[i * STRIDE + SCORE] = bits[i];
     memcpy(saved, table, sizeof table);
     memset(list, 0x5a, sizeof list);
-    memcpy(list + 1, input, len * sizeof *input);
+    memcpy(list + 2, input, len * sizeof *input);
     memcpy(expected, list, sizeof list);
-    for (size_t i = 2; i <= len; i++) {
+    for (size_t i = 3; i <= len + 1; i++) {
         uint32_t x = expected[i];
         size_t j = i;
-        while (j > 1 && !(score(expected[j - 1]) >= score(x))) {
+        while (j > 2 && !(score(expected[j - 1]) >= score(x))) {
             expected[j] = expected[j - 1];
             j--;
         }
         expected[j] = x;
     }
-    if (test_sort_score(list + 1, &count, table) != 0 || count != len ||
+    if (test_sort_score(list + 2, &count, table) != 0 || count != len ||
         memcmp(table, saved, sizeof table) || memcmp(list, expected, sizeof list)) {
         fprintf(stderr, "SortScore case %u failed\n", id);
         exit(1);
