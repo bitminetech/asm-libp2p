@@ -1459,66 +1459,94 @@ LOCAL_FUNCTION libp2p_mesh_remove
     LEAVE   64
 END_FUNCTION libp2p_mesh_remove
 
-/*
- * libp2p_candidates(topic index, need flags, refuse flags, floor) -> the count
- * of peers in the list at SC_LIST (u32 peer indexes): gossipsub peers
- * subscribed to the topic whose entry has every need flag and no refuse
- * flag, whose score is at or above floor (fa0), and, when the backoff bit
- * of refuse is set, outside a backoff.
- * s1 topic index, s2 need, s3 refuse, s4 peer index, s5 count, s6 list,
- * s7 peer. Local: the floor at sp + FL.
- */
+/* libp2p_candidates(peers, column, transfer, list) -> status 0.
+ * Scan the peer records and one topic column in peer order. Comparing
+ * the integer keys rejects only a strictly lower, ordered score. */
 .set CAND_BACKOFF, 0x100
 .set CAND_OUTBOUND, 0x200               /* need: outbound peers only */
+.macro EMIT_CANDIDATES
 LOCAL_FUNCTION libp2p_candidates
-    ENTER   80
-    fsd     fa0, FL(sp)
-    mv      s1, a0
-    ori     s2, a1, PTF_SUBSCRIBED
-    mv      s3, a2
-    li      s4, 0
-    li      s5, 0
-    SCR     s6, SC_LIST
-1:  ld      t0, ST_PEER_COUNT(s9)
-    bgeu    s4, t0, 9f
-    mv      a0, s4
-    PEER_AT (FL + 16)
-    mv      s7, a0
-    GS_READY (FL + 16)
-    beqz    a0, 2f
-    fld     fa0, P_SCORE(s7)
-    fld     fa1, FL(sp)
-    flt.d   t0, fa0, fa1
-    bnez    t0, 2f
-    andi    t0, s2, CAND_OUTBOUND
-    beqz    t0, 11f
-    ld      t0, P_FLAGS(s7)
-    andi    t0, t0, PF_OUTBOUND
-    beqz    t0, 2f
-11: mv      a0, s4
-    mv      a1, s1
-    PEER_TOPIC_AT 160
-    ld      t0, PT_FLAGS(a0)
-    andi    t1, s2, 0xFF
-    and     t2, t0, t1
-    bne     t2, t1, 2f
-    andi    t1, s3, 0xFF
-    and     t2, t0, t1
-    bnez    t2, 2f
-    andi    t1, s3, CAND_BACKOFF
-    beqz    t1, 12f
-    ld      t0, PT_BACKOFF(a0)
-    ld      t1, SC_NOW(s10)
-    bltu    t1, t0, 2f
-12: slli    t0, s5, 2
-    add     t0, s6, t0
-    sw      s4, 0(t0)
-    addi    s5, s5, 1
-2:  addi    s4, s4, 1
+    .option push
+    .option norvc
+    li      a4, 0
+    li      a5, 0
+1:  ld      a6, 0(a2)
+    bgeu    a4, a6, 9f
+    lwu     a6, P_STATE(a0)
+    li      t1, PS_CONNECTED
+    bne     a6, t1, 2f
+    ld      a6, P_FLAGS(a0)
+    andi    a7, a6, PF_GOSSIP
+    beqz    a7, 2f
+    ld      a7, P_GS_OUT(a0)
+    li      t1, -1
+    beq     a7, t1, 2f
+    ld      a7, 16(a2)
+    andi    a7, a7, CAND_OUTBOUND
+    beqz    a7, 3f
+    andi    a6, a6, PF_OUTBOUND
+    beqz    a6, 2f
+3:  ld      a6, PT_FLAGS(a1)
+    ld      a7, 16(a2)
+    ori     a7, a7, PTF_SUBSCRIBED
+    andi    a7, a7, 0xff
+    and     t1, a6, a7
+    bne     t1, a7, 2f
+    ld      a7, 24(a2)
+    andi    t1, a7, 0xff
+    and     t1, a6, t1
+    bnez    t1, 2f
+    andi    a7, a7, CAND_BACKOFF
+    beqz    a7, 4f
+    ld      a6, PT_BACKOFF(a1)
+    ld      a7, 40(a2)
+    bltu    a7, a6, 2f
+4:  ld      a6, P_SCORE(a0)
+    li      t1, 0x8000000000000000
+    bltu    a6, t1, 11f
+    li      t1, 0xfff0000000000000
+    bltu    t1, a6, 12f
+    sub     a6, zero, a6
+    j       13f
+11: li      t1, 0x7ff0000000000000
+    bltu    t1, a6, 12f
+    li      t1, 0x8000000000000000
+    add     a6, a6, t1
+    j       13f
+12: li      a6, -1
+13:
+    ld      a7, 32(a2)
+    li      t1, 0x8000000000000000
+    bltu    a7, t1, 21f
+    li      t1, 0xfff0000000000000
+    bltu    t1, a7, 22f
+    sub     a7, zero, a7
+    j       23f
+21: li      t1, 0x7ff0000000000000
+    bltu    t1, a7, 22f
+    li      t1, 0x8000000000000000
+    add     a7, a7, t1
+    j       23f
+22: li      a7, 0
+23:
+    bltu    a6, a7, 2f
+    slli    t1, a5, 2
+    add     t1, a3, t1
+    sw      a4, 0(t1)
+    addi    a5, a5, 1
+2:  addi    a4, a4, 1
+    addi    a0, a0, P_SIZE
+    ld      a6, 8(a2)
+    add     a1, a1, a6
     j       1b
-9:  mv      a0, s5
-    LEAVE   80
+9:  sd      a5, 0(a2)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_candidates
+.endm
+.p2align 4
+.space 256
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
 LOCAL_FUNCTION libp2p_shuffle
@@ -1609,7 +1637,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mv      a0, s2
     li      a1, PTF_FANOUT
     li      a2, CAND_BACKOFF
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s5, a0
     SCR     s4, SC_LIST
     li      s6, 0
@@ -1647,7 +1675,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mv      a0, s2
     li      a1, 0
     li      a2, (PTF_MESH | CAND_BACKOFF)
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s5, a0
     mv      a0, s4
     mv      a1, s5
@@ -1937,7 +1965,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mv      a0, s3
     li      a1, 0
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     j       6f
 2:  ld      t0, T_FLAGS(s2)
     andi    t0, t0, TF_SUBSCRIBED
@@ -1947,7 +1975,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mv      a0, s3
     li      a1, PTF_MESH
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     j       6f
 3:  mv      a0, s2                          # the fanout
     mv      a1, s3
@@ -2017,8 +2045,9 @@ END_FUNCTION libp2p_on_publish
  * random. Our last publish to the topic is now.
  * s1 topic, s2 topic index, s3 list, s4 count, s5 i.
  */
+.macro EMIT_FANOUT_LIST
 LOCAL_FUNCTION libp2p_fanout_list
-    ENTER   32
+    ENTER   48
     mv      s1, a0
     mv      s2, a1
     ld      t0, SC_NOW(s10)
@@ -2029,7 +2058,7 @@ LOCAL_FUNCTION libp2p_fanout_list
     mv      a0, s2
     li      a1, 0
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     SCR     s3, SC_LIST
     mv      a0, s3
@@ -2058,9 +2087,12 @@ LOCAL_FUNCTION libp2p_fanout_list
     mv      a0, s2
     li      a1, PTF_FANOUT
     li      a2, 0
-    call    libp2p_candidates
-    LEAVE   32
+    CANDIDATES 112
+    LEAVE   48
 END_FUNCTION libp2p_fanout_list
+.endm
+.p2align 4
+.space 208
 
 /*
  * libp2p_on_message_id(event): the ID of a message waiting for one. Seen
@@ -2163,6 +2195,7 @@ END_FUNCTION libp2p_on_message_id
  * s1 event, s2 pending, s3 seen, s4 result, s5 topic, s6 i, s7 list,
  * s8 count.
  */
+.macro EMIT_ON_VALIDATION
 LOCAL_FUNCTION libp2p_on_validation
     ENTER   160
     mv      s1, a0
@@ -2226,7 +2259,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ld      a0, PD_TOPIC(s2)
     li      a1, PTF_MESH
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 192
     mv      s8, a0
     SCR     s7, SC_LIST
     li      s6, 0
@@ -2319,6 +2352,9 @@ LOCAL_FUNCTION libp2p_on_validation
     call    libp2p_pend_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_validation
+.endm
+.p2align 4
+.space 752
 
 /* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */
 LOCAL_FUNCTION libp2p_seen_delivered
@@ -2600,7 +2636,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mv      a0, s3
     li      a1, PTF_MESH
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     j       2f
 1:  mv      a0, s2
     mv      a1, s3

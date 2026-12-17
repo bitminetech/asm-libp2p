@@ -359,6 +359,7 @@ END_FUNCTION libp2p_add_from_list
     mv      a2, s3
     call    libp2p_add_from_list
 .endm
+.macro EMIT_MESH_MAINTAIN
 LOCAL_FUNCTION libp2p_mesh_maintain
     ENTER   64
     mv      s1, a0
@@ -399,7 +400,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s1
     li      a1, 0
     li      a2, (PTF_MESH | CAND_BACKOFF)
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     mv      a0, s3
     mv      a1, s4
@@ -419,7 +420,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s1
     li      a1, PTF_MESH
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     mv      a0, s3
     sd      s4, (FL + 48)(sp)
@@ -465,7 +466,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s1
     li      a1, (PTF_MESH | CAND_OUTBOUND)
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     CFG     t0, LIBP2P_CFG_D_OUT
     bgeu    a0, t0, 7f
     sub     s7, t0, a0
@@ -473,7 +474,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s1
     li      a1, CAND_OUTBOUND
     li      a2, (PTF_MESH | CAND_BACKOFF)
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     mv      a0, s3
     mv      a1, s4
@@ -496,7 +497,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      a0, s1
     li      a1, PTF_MESH
     li      a2, 0
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     li      t0, 1
     bgeu    t0, s4, 9f
@@ -527,7 +528,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 71: mv      a0, s1
     li      a1, 0
     li      a2, (PTF_MESH | CAND_BACKOFF)
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     mv      a0, s3
     mv      a1, s4
@@ -540,9 +541,11 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     ADD_LIST
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
+.endm
+.p2align 4
+.space 768
 .p2align 4
 .space 16
-.purgem ADD_LIST
 
 /*
  * libp2p_keep_outbound(list, limits, state): limits holds kept, count and
@@ -607,6 +610,7 @@ END_FUNCTION libp2p_keep_outbound
  * else peers below publish_threshold leave it and it grows to D.
  * s1 topic index, s2 topic, s3 peer index, s4 entry, s5 peer, s6 room.
  */
+.macro EMIT_FANOUT_MAINTAIN
 LOCAL_FUNCTION libp2p_fanout_maintain
     ENTER   64
     mv      s1, a0
@@ -661,7 +665,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     mv      a0, s1
     li      a1, 0
     li      a2, PTF_FANOUT
-    call    libp2p_candidates
+    CANDIDATES 112
     mv      s4, a0
     SCR     s3, SC_LIST
     mv      a0, s3
@@ -686,6 +690,9 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     j       5b
 9:  LEAVE   64
 END_FUNCTION libp2p_fanout_maintain
+.endm
+.p2align 4
+.space 384
 
 /*
  * libp2p_emit_gossip(topic index): the IDs of the topic's messages in the last
@@ -699,6 +706,7 @@ END_FUNCTION libp2p_fanout_maintain
  * count, s5 i, s6 list, s7 count then the action, s8 the first window then
  * the partial count.
  */
+.macro EMIT_EMIT_GOSSIP
 LOCAL_FUNCTION libp2p_emit_gossip
     ENTER   256
     mv      s1, a0
@@ -775,7 +783,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mv      a0, s1
     li      a1, 0
     li      a2, (PTF_MESH | PTF_FANOUT)
-    call    libp2p_candidates
+    CANDIDATES 240
     mv      s7, a0
     beqz    s7, 9f
     SCR     s6, SC_LIST
@@ -853,3 +861,6 @@ LOCAL_FUNCTION libp2p_emit_gossip
     j       8b
 9:  LEAVE   256
 END_FUNCTION libp2p_emit_gossip
+.endm
+.p2align 4
+.space 928

@@ -829,15 +829,12 @@ EMIT_ON_UNSUBSCRIBE
 EMIT_ADD_FROM_LIST
 .purgem EMIT_ADD_FROM_LIST
 .p2align 4
-EMIT_SUBSCRIBE
-.purgem EMIT_SUBSCRIBE
-.purgem JOIN_MESH
-.purgem GS_ANNOUNCE
-.purgem PRUNE_TO
+.p2align 4
+.space 720
 .p2align 4
 .space 320
-EMIT_ON_PARTIAL_PEERS
-.purgem EMIT_ON_PARTIAL_PEERS
+.p2align 4
+.space 1024
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS
@@ -846,7 +843,6 @@ EMIT_ON_TOPIC_PARAMS
 /* Keep earlier verified call displacements fixed. */
 EMIT_SEEN_DROP_TAIL
 .purgem EMIT_SEEN_DROP_TAIL
-.purgem IDX_DEL_BODY
 
 EMIT_MC_SHIFT
 .purgem EMIT_MC_SHIFT
@@ -879,18 +875,15 @@ EMIT_GOSSIP_RX
 .purgem EMIT_GOSSIP_RX
 .p2align 4
 .space 1328
-EMIT_ON_PUBLISH
-.purgem EMIT_ON_PUBLISH
+.p2align 4
+.space 1712
 
 EMIT_GS_ALLOC
 .purgem EMIT_GS_ALLOC
-.purgem ALLOC_BODY
 EMIT_STREAM_QUEUE
 .purgem EMIT_STREAM_QUEUE
 EMIT_IDENTIFY
 .purgem EMIT_IDENTIFY
-.purgem PB_BYTES_CALL
-.purgem RESERVE_RPC
 EMIT_GS_RPC
 .purgem EMIT_GS_RPC
 
@@ -940,7 +933,6 @@ EMIT_RPC_SUB
 EMIT_RPC_MSG
 .purgem EMIT_RPC_MSG
 .include "ctl-extensions.s"
-.purgem ADD_TO_COUNTER
 EMIT_RPC_PARTIAL
 .purgem EMIT_RPC_PARTIAL
 EMIT_CTL_PRUNE
@@ -950,12 +942,6 @@ EMIT_CTL_IHAVE
 EMIT_CTL_IWANT
 .purgem EMIT_CTL_IWANT
 .include "ctl-idontwant.s"
-.purgem NOTIFY_PEER_TOPIC
-.purgem GET_TOPIC
-.purgem HEAP_ALLOC
-.purgem COUNT_INVALID
-.purgem SEND_IDS
-.purgem PB_NEXT
 
 /* Emit the expanded frame callers outside the pinned relative-call spans. */
 EMIT_MUX_DATA
@@ -967,3 +953,41 @@ EMIT_MPLEX_FRAME
 .purgem END_MUX_FRAME
 .purgem PACK_KILL
 .purgem PACK_STREAM
+
+/* Keep the expanded candidate scans outside checked call displacements. */
+EMIT_GS_IDONTWANT
+.purgem EMIT_GS_IDONTWANT
+EMIT_CANDIDATES
+.purgem EMIT_CANDIDATES
+EMIT_SUBSCRIBE
+.purgem EMIT_SUBSCRIBE
+EMIT_ON_PUBLISH
+.purgem EMIT_ON_PUBLISH
+EMIT_FANOUT_LIST
+.purgem EMIT_FANOUT_LIST
+EMIT_ON_VALIDATION
+.purgem EMIT_ON_VALIDATION
+EMIT_ON_PARTIAL_PEERS
+.purgem EMIT_ON_PARTIAL_PEERS
+EMIT_MESH_MAINTAIN
+.purgem EMIT_MESH_MAINTAIN
+EMIT_FANOUT_MAINTAIN
+.purgem EMIT_FANOUT_MAINTAIN
+EMIT_EMIT_GOSSIP
+.purgem EMIT_EMIT_GOSSIP
+.purgem CANDIDATES
+.purgem ADD_LIST
+.purgem JOIN_MESH
+.purgem GS_ANNOUNCE
+.purgem PRUNE_TO
+.purgem IDX_DEL_BODY
+.purgem ALLOC_BODY
+.purgem PB_BYTES_CALL
+.purgem RESERVE_RPC
+.purgem NOTIFY_PEER_TOPIC
+.purgem GET_TOPIC
+.purgem HEAP_ALLOC
+.purgem COUNT_INVALID
+.purgem SEND_IDS
+.purgem PB_NEXT
+.purgem ADD_TO_COUNTER

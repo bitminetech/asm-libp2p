@@ -348,13 +348,14 @@ END_FUNCTION libp2p_add_from_list
     mov     %r12, %rdx
     call    libp2p_add_from_list
 .endm
+.macro EMIT_MESH_MAINTAIN
 LOCAL_FUNCTION libp2p_mesh_maintain
     ENTER   64
     mov     %rdi, %rbx
     TOPIC_AT 32
     mov     %rax, %rbp
     SCR     %r12, SC_LIST
-    movq    $0, X23(%rsp)                   /* mesh peers not ready or below 0 */
+    movq    $(0), X23(%rsp)                   /* mesh peers not ready or below 0 */
 1:  mov     X23(%rsp), %rax
     cmp     ST_PEER_COUNT(%r15), %rax
     jae     3f
@@ -392,7 +393,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rbx, %rdi
     xor     %esi, %esi
     mov     $(PTF_MESH | CAND_BACKOFF), %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, %rsi
@@ -406,12 +407,12 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rax, X24(%rsp)
     cmp     (ST_CONFIG + LIBP2P_CFG_D_HIGH)(%r15), %rax
     jbe     6f
-    movabs  $0xFFF0000000000000, %rax
+    movabs  $(0xFFF0000000000000), %rax
     movq    %rax, %xmm0
     mov     %rbx, %rdi
     mov     $PTF_MESH, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, 80(%rsp)
@@ -454,12 +455,12 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rax, X24(%rsp)
     cmp     (ST_CONFIG + LIBP2P_CFG_D_LOW)(%r15), %rax
     jb      7f
-    movabs  $0xFFF0000000000000, %rax
+    movabs  $(0xFFF0000000000000), %rax
     movq    %rax, %xmm0
     mov     %rbx, %rdi
     mov     $(PTF_MESH | CAND_OUTBOUND), %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     (ST_CONFIG + LIBP2P_CFG_D_OUT)(%r15), %rcx
     sub     %rax, %rcx
     jbe     7f
@@ -468,7 +469,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rbx, %rdi
     mov     $CAND_OUTBOUND, %esi
     mov     $(PTF_MESH | CAND_BACKOFF), %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, %rsi
@@ -487,16 +488,16 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     jnz     9f
     mov     T_MESH(%rbp), %rax
     mov     %rax, X24(%rsp)
-    cmp     $1, %rax
+    cmp     $(1), %rax
     jbe     9f
-    movabs  $0xFFF0000000000000, %rax
+    movabs  $(0xFFF0000000000000), %rax
     movq    %rax, %xmm0
     mov     %rbx, %rdi
     mov     $PTF_MESH, %esi
     xor     %edx, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
-    cmp     $1, %r13
+    cmp     $(1), %r13
     jbe     9f
     mov     %r12, %rdi
     mov     %r13, 80(%rsp)
@@ -504,7 +505,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     TABLE   %rdx, ST_PEER_OFF
     call    libp2p_sort_score
     mov     %r13, %rax
-    shr     $1, %rax
+    shr     $(1), %rax
     mov     %rax, 80(%rsp)
     mov     %r12, %rdi
     lea     80(%rsp), %rsi
@@ -520,12 +521,12 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     xorpd   %xmm1, %xmm1
     ucomisd %xmm1, %xmm0
     jae     71f
-    sub     $2, %rax
+    sub     $(2), %rax
 71: movq    %rax, %xmm0
     mov     %rbx, %rdi
     xor     %esi, %esi
     mov     $(PTF_MESH | CAND_BACKOFF), %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, %rsi
@@ -536,9 +537,11 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     ADD_LIST
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
+.endm
+.p2align 4
+.space 1184
 .p2align 4
 .space 80
-.purgem ADD_LIST
 
 /*
  * libp2p_keep_outbound(list, limits, state): limits holds kept, count and
@@ -613,6 +616,7 @@ END_FUNCTION libp2p_keep_outbound
  * rbx topic index, rbp topic, r12 peer index then the list, r13 entry then
  * the count, X23 peer then i, X24 places to fill.
  */
+.macro EMIT_FANOUT_MAINTAIN
 LOCAL_FUNCTION libp2p_fanout_maintain
     ENTER   64
     mov     %rdi, %rbx
@@ -662,7 +666,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     mov     %rbx, %rdi
     xor     %esi, %esi
     mov     $PTF_FANOUT, %edx
-    call    libp2p_candidates
+    CANDIDATES 32
     mov     %rax, %r13
     SCR     %r12, SC_LIST
     mov     %r12, %rdi
@@ -671,7 +675,7 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     mov     X24(%rsp), %rax
     cmp     %rax, %r13
     cmovae  %rax, %r13
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
 5:  mov     X23(%rsp), %rax
     cmp     %r13, %rax
     jae     9f
@@ -684,6 +688,9 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     jmp     5b
 9:  LEAVE   64
 END_FUNCTION libp2p_fanout_maintain
+.endm
+.p2align 4
+.space 544
 
 /*
  * libp2p_emit_gossip(topic index): the IDs of the topic's messages in the last
@@ -697,6 +704,7 @@ END_FUNCTION libp2p_fanout_maintain
  * count, X23 i, X24 list or the count left, X25 peers then the action,
  * X26 the first window then the partial count.
  */
+.macro EMIT_EMIT_GOSSIP
 LOCAL_FUNCTION libp2p_emit_gossip
     ENTER   256
     mov     %rdi, %rbx
@@ -714,7 +722,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     jnz     1f
     mov     $NONE, %rax                     /* mcache_gossip 0: none */
 1:  mov     %rax, X26(%rsp)
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
 2:  mov     X23(%rsp), %rax
     cmp     ST_MC_COUNT(%r15), %rax
     jae     4f
@@ -732,7 +740,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     X23(%rsp), %rax
     imul    %rcx, %rax
     add     %rdx, %rax
-    cmpq    $0, MC_USED(%rax)
+    cmpq    $(0), MC_USED(%rax)
     je      3f
     cmp     MC_TOPIC(%rax), %rbx
     jne     3f
@@ -742,7 +750,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     lea     MC_ID(%rax), %rcx
     mov     MC_ID_LEN(%rax), %rdx
     mov     %r13, %rsi
-    shl     $4, %rsi
+    shl     $(4), %rsi
     add     %r12, %rsi
     mov     %rcx, (%rsi)
     mov     %rdx, 8(%rsi)
@@ -763,10 +771,10 @@ LOCAL_FUNCTION libp2p_emit_gossip
     jbe     42f
     call    libp2p_random_below
     decq    X24(%rsp)
-    shl     $4, %rax
+    shl     $(4), %rax
     add     %r12, %rax
     mov     X24(%rsp), %rcx
-    shl     $4, %rcx
+    shl     $(4), %rcx
     add     %r12, %rcx
     mov     (%rax), %rdx
     mov     8(%rax), %rsi
@@ -782,7 +790,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     %rbx, %rdi
     xor     %esi, %esi
     mov     $(PTF_MESH | PTF_FANOUT), %edx
-    call    libp2p_candidates
+    CANDIDATES 160
     mov     %rax, X25(%rsp)
     test    %rax, %rax
     jz      9f
@@ -805,8 +813,8 @@ LOCAL_FUNCTION libp2p_emit_gossip
     cmp     %rcx, %rax
     cmovae  %rcx, %rax
     mov     %rax, X25(%rsp)
-    movq    $0, X23(%rsp)
-    movq    $0, X26(%rsp)
+    movq    $(0), X23(%rsp)
+    movq    $(0), X26(%rsp)
 6:  mov     X23(%rsp), %rax
     cmp     X25(%rsp), %rax
     jae     7f
@@ -836,7 +844,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     SEND_IDS 1, SC_PLAIN
 62: incq    X23(%rsp)
     jmp     6b
-7:  cmpq    $0, X26(%rsp)                   /* PARTIAL_GOSSIP */
+7:  cmpq    $(0), X26(%rsp)                   /* PARTIAL_GOSSIP */
     je      9f
     mov     T_LEN(%rbp), %rax
     add     $(LIBP2P_ACT_PL_TOPIC + 7), %rax
@@ -858,7 +866,7 @@ LOCAL_FUNCTION libp2p_emit_gossip
     COPY_PACKED (40 + 64)
     mov     X25(%rsp), %r12
     add     X23(%rsp), %r12                 /* the list of the action */
-    movq    $0, X23(%rsp)
+    movq    $(0), X23(%rsp)
 8:  mov     X23(%rsp), %rax
     cmp     X26(%rsp), %rax
     jae     9f
@@ -872,3 +880,6 @@ LOCAL_FUNCTION libp2p_emit_gossip
     jmp     8b
 9:  LEAVE   256
 END_FUNCTION libp2p_emit_gossip
+.endm
+.p2align 4
+.space 1552

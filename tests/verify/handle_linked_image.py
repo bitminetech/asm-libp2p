@@ -156,9 +156,9 @@ PARTIAL_FLAGS_CALL_OFFSETS = {
 # WantsPartial changes the call setup earlier in these two callers.
 # Their Handle frames, arguments, results, and resolved targets are unchanged.
 WANTS_PARTIAL_CALL_OFFSETS = {
-    "x86_64": {"on_partial_peers": 1151, "emit_gossip": 1500},
-    "arm64": {"on_partial_peers": 916, "emit_gossip": 1172},
-    "riscv64": {"on_partial_peers": 662, "emit_gossip": 866},
+    "x86_64": {"on_partial_peers": 1252, "emit_gossip": 1621},
+    "arm64": {"on_partial_peers": 996, "emit_gossip": 1252},
+    "riscv64": {"on_partial_peers": 720, "emit_gossip": 922},
 }
 
 

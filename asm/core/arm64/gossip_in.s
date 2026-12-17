@@ -1404,66 +1404,101 @@ LOCAL_FUNCTION libp2p_mesh_remove
     LEAVE   64
 END_FUNCTION libp2p_mesh_remove
 
-/*
- * libp2p_candidates(topic index, need flags, refuse flags, floor) -> the count
- * of peers in the list at SC_LIST (u32 peer indexes): gossipsub peers
- * subscribed to the topic whose entry has every need flag and no refuse
- * flag, whose score is at or above floor (d0), and, when the backoff bit
- * of refuse is set, outside a backoff.
- * x19 topic index, x20 need, x21 refuse, x22 peer index, x23 count, x24 list.
- */
+/* libp2p_candidates(peers, column, transfer, list) -> status 0.
+ * Scan the peer records and one topic column in peer order. Comparing
+ * the integer keys rejects only a strictly lower, ordered score. */
 .set CAND_BACKOFF, 0x100
 .set CAND_OUTBOUND, 0x200               /* need: outbound peers only */
+.macro EMIT_CANDIDATES
 LOCAL_FUNCTION libp2p_candidates
-    ENTER   80
-    str     d0, [sp, #96]
-    mov     x19, x0
-    orr     x20, x1, #PTF_SUBSCRIBED
-    mov     x21, x2
-    mov     x22, #0
-    mov     x23, #0
-    SCR     x24, SC_LIST
-1:  ldr     x9, [x27, #ST_PEER_COUNT]
-    cmp     x22, x9
+    UNWIND_END_PROLOGUE
+    mov     x4, #0
+    mov     x5, #0
+1:  ldr     x6, [x2]
+    cmp     x4, x6
     b.hs    9f
-    mov     x0, x22
-    PEER_AT (96 + 16)
-    mov     x25, x0
-    GS_READY (96 + 16)
-    cbz     x0, 2f
-    ldr     d0, [x25, #P_SCORE]
-    ldr     d1, [sp, #96]
-    fcmp    d0, d1
-    b.mi    2f
-    tst     x20, #CAND_OUTBOUND
-    b.eq    11f
-    ldr     x9, [x25, #P_FLAGS]
-    tst     x9, #PF_OUTBOUND
+    ldr     w6, [x0, #P_STATE]
+    cmp     x6, #PS_CONNECTED
+    b.ne    2f
+    ldr     x6, [x0, #P_FLAGS]
+    and     x7, x6, #PF_GOSSIP
+    cbz     x7, 2f
+    ldr     x7, [x0, #P_GS_OUT]
+    mov     x9, #-1
+    cmp     x7, x9
     b.eq    2f
-11: mov     x0, x22
-    mov     x1, x19
-    PEER_TOPIC_AT 144
-    ldr     x9, [x0, #PT_FLAGS]
-    and     x10, x20, #0xFF
-    and     x11, x9, x10
-    cmp     x11, x10
+    ldr     x7, [x2, #16]
+    and     x7, x7, #CAND_OUTBOUND
+    cbz     x7, 3f
+    and     x6, x6, #PF_OUTBOUND
+    cbz     x6, 2f
+3:  ldr     x6, [x1, #PT_FLAGS]
+    ldr     x7, [x2, #16]
+    orr     x7, x7, #PTF_SUBSCRIBED
+    and     x7, x7, #0xff
+    and     x9, x6, x7
+    cmp     x9, x7
     b.ne    2f
-    and     x10, x21, #0xFF
-    tst     x9, x10
-    b.ne    2f
-    tst     x21, #CAND_BACKOFF
-    b.eq    12f
-    ldr     x9, [x0, #PT_BACKOFF]
-    ldr     x10, [x28, #SC_NOW]
-    cmp     x10, x9
+    ldr     x7, [x2, #24]
+    and     x9, x7, #0xff
+    and     x9, x6, x9
+    cbnz    x9, 2f
+    and     x7, x7, #CAND_BACKOFF
+    cbz     x7, 4f
+    ldr     x6, [x1, #PT_BACKOFF]
+    ldr     x7, [x2, #40]
+    cmp     x7, x6
     b.lo    2f
-12: str     w22, [x24, x23, lsl #2]
-    add     x23, x23, #1
-2:  add     x22, x22, #1
+4:  ldr     x6, [x0, #P_SCORE]
+    mov     x9, #0x8000000000000000
+    cmp     x6, x9
+    b.lo    11f
+    mov     x9, #0xfff0000000000000
+    cmp     x9, x6
+    b.lo    12f
+    sub     x6, xzr, x6
+    b       13f
+11: mov     x9, #0x7ff0000000000000
+    cmp     x9, x6
+    b.lo    12f
+    mov     x9, #0x8000000000000000
+    add     x6, x6, x9
+    b       13f
+12: mov     x6, #-1
+13:
+    ldr     x7, [x2, #32]
+    mov     x9, #0x8000000000000000
+    cmp     x7, x9
+    b.lo    21f
+    mov     x9, #0xfff0000000000000
+    cmp     x9, x7
+    b.lo    22f
+    sub     x7, xzr, x7
+    b       23f
+21: mov     x9, #0x7ff0000000000000
+    cmp     x9, x7
+    b.lo    22f
+    mov     x9, #0x8000000000000000
+    add     x7, x7, x9
+    b       23f
+22: mov     x7, #0
+23:
+    cmp     x6, x7
+    b.lo    2f
+    str     w4, [x3, x5, lsl #2]
+    add     x5, x5, #1
+2:  add     x4, x4, #1
+    add     x0, x0, #P_SIZE
+    ldr     x6, [x2, #8]
+    add     x1, x1, x6
     b       1b
-9:  mov     x0, x23
-    LEAVE   80
+9:  str     x5, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION libp2p_candidates
+.endm
+.p2align 4
+.space 336
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
 LOCAL_FUNCTION libp2p_shuffle
@@ -1552,7 +1587,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     x0, x20
     mov     x1, #PTF_FANOUT
     mov     x2, #CAND_BACKOFF
-    bl      libp2p_candidates
+    CANDIDATES 96
     mov     x23, x0
     SCR     x22, SC_LIST
     mov     x24, #0
@@ -1588,7 +1623,7 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     x0, x20
     mov     x1, #0
     mov     x2, #(PTF_MESH | CAND_BACKOFF)
-    bl      libp2p_candidates
+    CANDIDATES 96
     mov     x23, x0
     mov     x0, x22
     mov     x1, x23
@@ -1862,7 +1897,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     x0, x21
     mov     x1, #0
     mov     x2, #0
-    bl      libp2p_candidates
+    CANDIDATES 96
     b       6f
 2:  ldr     x9, [x20, #T_FLAGS]
     tst     x9, #TF_SUBSCRIBED
@@ -1872,7 +1907,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     x0, x21
     mov     x1, #PTF_MESH
     mov     x2, #0
-    bl      libp2p_candidates
+    CANDIDATES 96
     b       6f
 3:  mov     x0, x20                         /* the fanout */
     mov     x1, x21
@@ -1934,8 +1969,9 @@ END_FUNCTION libp2p_on_publish
  * random. Our last publish to the topic is now.
  * x19 topic, x20 topic index, x21 list, x22 count, x23 i.
  */
+.macro EMIT_FANOUT_LIST
 LOCAL_FUNCTION libp2p_fanout_list
-    ENTER   32
+    ENTER   48
     mov     x19, x0
     mov     x20, x1
     ldr     x9, [x28, #SC_NOW]
@@ -1946,7 +1982,7 @@ LOCAL_FUNCTION libp2p_fanout_list
     mov     x0, x20
     mov     x1, #0
     mov     x2, #0
-    bl      libp2p_candidates
+    CANDIDATES 96
     mov     x22, x0
     SCR     x21, SC_LIST
     mov     x0, x21
@@ -1974,9 +2010,12 @@ LOCAL_FUNCTION libp2p_fanout_list
     mov     x0, x20
     mov     x1, #PTF_FANOUT
     mov     x2, #0
-    bl      libp2p_candidates
-    LEAVE   32
+    CANDIDATES 96
+    LEAVE   48
 END_FUNCTION libp2p_fanout_list
+.endm
+.p2align 4
+.space 272
 
 /*
  * libp2p_on_message_id(event): the ID of a message waiting for one. Seen
@@ -2076,6 +2115,7 @@ END_FUNCTION libp2p_on_message_id
  * x19 event, x20 pending, x21 seen, x22 result, x23 topic, x24 i, x25 list,
  * x26 count.
  */
+.macro EMIT_ON_VALIDATION
 LOCAL_FUNCTION libp2p_on_validation
     ENTER   160
     mov     x19, x0
@@ -2135,7 +2175,7 @@ LOCAL_FUNCTION libp2p_on_validation
     ldr     x0, [x20, #PD_TOPIC]
     mov     x1, #PTF_MESH
     mov     x2, #0
-    bl      libp2p_candidates
+    CANDIDATES 176
     mov     x26, x0
     SCR     x25, SC_LIST
     mov     x24, #0
@@ -2216,6 +2256,9 @@ LOCAL_FUNCTION libp2p_on_validation
     bl      libp2p_pend_free
 9:  LEAVE   160
 END_FUNCTION libp2p_on_validation
+.endm
+.p2align 4
+.space 992
 
 /* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */
 LOCAL_FUNCTION libp2p_seen_delivered
@@ -2474,7 +2517,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mov     x0, x21
     mov     x1, #PTF_MESH
     mov     x2, #0
-    bl      libp2p_candidates
+    CANDIDATES 96
     b       2f
 1:  mov     x0, x20
     mov     x1, x21

@@ -1786,6 +1786,7 @@ libp2p_pend_status(actions, request) -> status
 
 ### Test vectors
 
+- The [candidate reference cases](../../verification/candidates/ReferenceVectors.lean) and [assembly vectors](../../verification/candidates/vectors.c) exercise 6,482 combinations of membership, readiness, score, stride and deadline, including empty and singleton tables.
 - The [score reference cases](../../verification/sort-score/ReferenceVectors.lean) and [assembly vectors](../../verification/sort-score/vectors.c) check 5,837 lists against floating-point comparisons. Cases include repeated indexes, ties, subnormals, infinities and NaNs.
 - The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
@@ -1985,6 +1986,7 @@ libp2p_promise_drop_peer(state, peer) -> status
 
 ### Test vectors
 
+- The [candidate reference cases](../../verification/candidates/ReferenceVectors.lean) and [assembly vectors](../../verification/candidates/vectors.c) exercise 6,482 combinations of membership, readiness, score, stride and deadline, including empty and singleton tables.
 - The [score reference cases](../../verification/sort-score/ReferenceVectors.lean) and [assembly vectors](../../verification/sort-score/vectors.c) check 5,837 lists against floating-point comparisons. Cases include repeated indexes, ties, subnormals, infinities and NaNs.
 - The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
@@ -2869,7 +2871,7 @@ libp2p_gs_idontwant(pending)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -3137,6 +3139,7 @@ and the [GossipSub specification](https://github.com/libp2p/specs/tree/c750236de
 
 ### Test vectors
 
+- The [candidate reference cases](../../verification/candidates/ReferenceVectors.lean) and [assembly vectors](../../verification/candidates/vectors.c) exercise 6,482 combinations of membership, readiness, score, stride and deadline, including empty and singleton tables.
 - The [score reference cases](../../verification/sort-score/ReferenceVectors.lean) and [assembly vectors](../../verification/sort-score/vectors.c) check 5,837 lists against floating-point comparisons. Cases include repeated indexes, ties, subnormals, infinities and NaNs.
 - The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
@@ -4000,42 +4003,74 @@ libp2p_mesh_remove(peer, topic)
 
 ## Function `libp2p_candidates`
 
-Lists the peers of a topic that pass a filter.
+Lists eligible peers in increasing slot order for one topic.
 
 ### Signature
 
 ```
-libp2p_candidates(topic, need, refuse, floor) -> count
+libp2p_candidates(peers, column, transfer, list) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | input | u64: a topic slot index |
-| `need` | input | u64: entry flags that must be set; `CAND_OUTBOUND`: outbound peers only |
-| `refuse` | input | u64: entry flags that must be clear; `CAND_BACKOFF`: no peer within a backoff |
-| `floor` | input | f64 in d0, xmm0 or fa0 |
+| `peers` | input | Array of 184-byte peer records |
+| `column` | input | First 64-byte entry for the selected topic in the peer-topic table |
+| `transfer` | state | Six little-endian u64 words |
+| `list` | output | Packed little-endian u32 peer indexes |
+
+### Returns
+
+- Status zero on every valid call. The first transfer word gives the number of matches.
+
+### Caller must
+
+- Supply eight-byte aligned buffers with valid extents and no address wraparound.
+- Set the six transfer words to the peer count, row stride in bytes, required flags, rejected flags, binary64 score floor bits and current time.
+- Provide one peer record and one accessible topic entry per slot. The row stride is 64 times the number of topics.
+- Reserve space for one index per peer. Keep the transfer and list buffers disjoint from each other, the inputs, code and stack.
+- Hold the inputs stable and grant exclusive access to the two writable buffers.
 
 ### Function does
 
-- Writes to the LIST of the scratch the peers that are ready, subscribed to the topic, with every need flag and no refuse flag, and a heartbeat score at or above `floor`.
-- Gives their count.
+- Selects peers in state 1 with flag 2 set and an outbound GossipSub stream other than the all-ones sentinel.
+- Requires peer flag 1 when the required mask includes `CAND_OUTBOUND` (512).
+- Requires subscription and every requested low-byte membership bit. Excludes any rejected low-byte bit.
+- When the rejected mask includes `CAND_BACKOFF` (256), excludes peers whose backoff deadline exceeds the current time.
+- Excludes a peer when its heartbeat score compares strictly below the floor. An unordered comparison does not exclude a peer.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function or accesses the operating system.
+
+### Effects
+
+- Writes matching indexes to the list prefix and replaces the first transfer word with the result length.
+- Uses public table data, masks, scores, time and addresses for branch and memory access decisions.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The peer and topic counts are each at most 65,536. A selected topic requires at least one topic.
+- The instruction bound for `n` peer slots is `10 + 96 * n`.
+- The x86-64 return address occupies eight bytes. ARM64 and RISC-V use no stack space.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_candidates`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the count, not a status.
-- Argument order: `topic`, `need`, `refuse`, `floor`.
+- Convention: core ABI with four buffer pointers and an integer status.
+- Argument order: `peers`, `column`, `transfer`, `list`.
+
+### Reference
+
+- The [Lean filter](../../lean/Reference/Candidates.lean) applies the [pinned selection rules](../models/candidates.md).
+
+### Proofs
+
+- [`Libp2p.Candidates.ARM64.equal`](../../lean/Requirements/CandidatesARM64Equal.lean) covers all nine claims for ARM64.
+- [`Libp2p.Candidates.X86_64.equal`](../../lean/Requirements/CandidatesX86_64Equal.lean) covers all nine claims for x86-64.
+- [`Libp2p.Candidates.RISCV64.equal`](../../lean/Requirements/CandidatesRISCV64Equal.lean) covers all nine claims for RISC-V.
 
 ## Function `libp2p_shuffle`
 
@@ -4260,6 +4295,7 @@ the final zero count and preservation of all other state and input bytes.
 
 ### Test vectors
 
+- The [candidate reference cases](../../verification/candidates/ReferenceVectors.lean) and [assembly vectors](../../verification/candidates/vectors.c) exercise 6,482 combinations of membership, readiness, score, stride and deadline, including empty and singleton tables.
 - The [score reference cases](../../verification/sort-score/ReferenceVectors.lean) and [assembly vectors](../../verification/sort-score/vectors.c) check 5,837 lists against floating-point comparisons. Cases include repeated indexes, ties, subnormals, infinities and NaNs.
 - The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
@@ -4374,7 +4410,7 @@ libp2p_fanout_list(topic, index) -> count
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -5682,6 +5718,7 @@ A peer joined or left a topic.
 
 ## Test vectors
 
+- The [candidate reference cases](../../verification/candidates/ReferenceVectors.lean) and [assembly vectors](../../verification/candidates/vectors.c) exercise 6,482 combinations of membership, readiness, score, stride and deadline, including empty and singleton tables.
 - The [score reference cases](../../verification/sort-score/ReferenceVectors.lean) and [assembly vectors](../../verification/sort-score/vectors.c) check 5,837 lists against floating-point comparisons. Cases include repeated indexes, ties, subnormals, infinities and NaNs.
 - The [seen eviction reference cases](../../verification/seen-drop-tail/ReferenceVectors.lean) and [direct vectors](../../verification/seen-drop-tail/vectors.c) check empty, partial and full rings, wraparound, collisions, reinsertion, guard bytes and unchanged inputs.
 - The [index deletion reference cases](../../verification/idx-del/ReferenceVectors.lean) and [direct vectors](../../verification/idx-del/vectors.c) compare gap repair with reinsertion. They cover collisions, wraparound, absent entries, non-power-of-two capacities and lengths from 0 through 32.
