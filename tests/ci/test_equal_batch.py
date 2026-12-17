@@ -134,34 +134,24 @@ class Evidence(unittest.TestCase):
                     self.assertLess(names.index(provider), names.index(dependency))
 
     def test_winsock_targets(self):
-        startup = CHECKS["shell-wsa-start"]
-        self.assertEqual(set(startup.targets), {"windows-arm64", "windows-x86_64"})
-        for target in startup.targets:
-            self.assertEqual(startup.variant(target), ("shared", []))
-            self.assertEqual(startup.theorems(target),
-                             [f"Libp2p.ShellWsaStart.{target.split('-')[1].upper()}.equal"])
-        for target in set(BATCH["TARGETS"]) - set(startup.targets):
-            with self.assertRaises(ValueError):
-                startup.variant(target)
-        self.assertEqual(CHECKS["candidates"].targets, BATCH["TARGETS"])
-
-    def test_cleanup_targets(self):
-        cleanup = CHECKS["shell-wsa-end"]
-        self.assertEqual(set(cleanup.targets), {"windows-arm64", "windows-x86_64"})
-        for target in cleanup.targets:
-            self.assertEqual(cleanup.variant(target), ("shared", []))
-            self.assertEqual(cleanup.theorems(target),
-                             [f"Libp2p.ShellWsaEnd.{target.split('-')[1].upper()}.equal"])
-        for target in set(BATCH["TARGETS"]) - set(cleanup.targets):
-            with self.assertRaises(ValueError):
-                cleanup.variant(target)
+        for name, ns in (("shell-wsa-start", "ShellWsaStart"), ("shell-wsa-end", "ShellWsaEnd"),
+                         ("shell-nonblock", "ShellNonblock")):
+            item = CHECKS[name]
+            self.assertEqual(set(item.targets), {"windows-arm64", "windows-x86_64"})
+            for target in item.targets:
+                self.assertEqual(item.variant(target), ("shared", []))
+                self.assertEqual(item.theorems(target),
+                                 [f"Libp2p.{ns}.{target.split('-')[1].upper()}.equal"])
+            for target in set(BATCH["TARGETS"]) - set(item.targets):
+                with self.assertRaises(ValueError):
+                    item.variant(target)
         self.assertEqual(CHECKS["candidates"].targets, BATCH["TARGETS"])
 
     def test_registration(self):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 192)
+        self.assertEqual(len(names), 193)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),
