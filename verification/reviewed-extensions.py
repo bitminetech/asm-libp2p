@@ -1142,6 +1142,12 @@ REGISTRATIONS = (
          "verification/field-bytes/vectors.sh", "verification/field-bytes/vectors.c"), (),
     ),
     (
+        "CtlExtensions", "2a8c513ee30dd7497b272166ff2cbb41d5ea3baa", "c3c9fc698533084cd0a11e5afc00a6fab3128679", None,
+        ("verification/ctl-extensions/ExportImage.lean", "verification/ctl-extensions/ReferenceVectors.lean",
+         "verification/ctl-extensions/check.py", "verification/ctl-extensions/check-linked.py",
+         "verification/ctl-extensions/vectors.sh", "verification/ctl-extensions/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2009,6 +2015,15 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_ctl_extensions = (repo / "lean/Reference/CtlExtensions.lean").is_file()
+    ctl_extensions_tools = "c3c9fc698533084cd0a11e5afc00a6fab3128679"
+    ctl_extensions_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "BehaviourPenalty": "verification/behaviour-penalty/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
+    }
     has_field_bytes = (repo / "lean/Reference/FieldBytes.lean").is_file()
     field_bytes_tools = "a96c5018768039157648557eea6e772f0655548c"
     field_bytes_changes = {
@@ -2488,7 +2503,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_field_bytes and leaf in field_bytes_changes:
+        if has_ctl_extensions and leaf in ctl_extensions_changes:
+            relocated = ctl_extensions_changes[leaf]
+            unchanged(repo, ctl_extensions_tools, revision, [relocated])
+        elif has_field_bytes and leaf in field_bytes_changes:
             relocated = field_bytes_changes[leaf]
             unchanged(repo, field_bytes_tools, revision, [relocated])
         elif has_pb_next and leaf in pb_next_changes:
@@ -3569,7 +3587,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_field_bytes:
+            if has_ctl_extensions:
+                guard_pin = ctl_extensions_tools
+            elif has_field_bytes:
                 guard_pin = field_bytes_tools
             elif has_pb_next:
                 guard_pin = pb_next_tools
