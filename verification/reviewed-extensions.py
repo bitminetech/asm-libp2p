@@ -3402,7 +3402,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             if has_on_connected:
                 pin = on_connected_tools
             if has_ms_take:
-                SHARED["unchanged"](repo, ms_take_tools, revision, [checker])
+                SHARED["unchanged"](repo, "735cf2aeb1e417ffee80705994f1f9d1d9e9e00d", revision, [checker])
             elif has_q_reset:
                 SHARED["unchanged"](repo, q_reset_tools, revision, [checker])
             elif has_stream_kill:
