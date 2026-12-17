@@ -129,7 +129,7 @@ def validate(args):
         def reviewed(revision):
             data = subprocess.check_output(["git", "-C", str(args.candidate), "show", f"{revision}:{path}"])
             return requirement_bytes(data)
-        source_pin = "b45797d529660f10085667951b5c257ae5dff38d"
+        source_pin = "3fc3d4b0aa2ab7f3f44186fba21c74ac5c4c61c2"
         if path == "docs/reference/connections.md":
             source_pin = "ffa5f7bbd9a22f2df2ea4d335c7d80d9f98c1cd7"
         if reviewed(source_pin) != reviewed(args.commit):
