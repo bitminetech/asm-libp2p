@@ -1301,8 +1301,11 @@ libp2p_shell_socket(context) -> status
 
 ### ABI
 
-- L0, macOS and Windows, local symbol `libp2p_shell_socket`.
-- The core ABI passes one context pointer in x0 or rdi. Calls to named OS boundaries use the native ABI. No supplied pointer survives the invocation.
+- Role: L0.
+- Symbol: `libp2p_shell_socket`, local to its object.
+- OS: macOS, Windows.
+- Convention: the core ABI passes one context pointer in x0 or rdi. Calls to named OS boundaries use the native ABI. No supplied pointer survives the invocation.
+- Argument order: `context`.
 
 ## Function does
 
@@ -1703,8 +1706,11 @@ libp2p_shell_udp_socket(context) -> status
 
 ### ABI
 
-- L0, macOS and Windows, local symbol `libp2p_shell_udp_socket`.
-- The core ABI passes one context pointer in x0 or rdi. Calls to named OS boundaries use the native ABI. No supplied pointer survives the invocation.
+- Role: L0.
+- Symbol: `libp2p_shell_udp_socket`, local to its object.
+- OS: macOS, Windows.
+- Convention: the core ABI passes one context pointer in x0 or rdi. Calls to named OS boundaries use the native ABI. No supplied pointer survives the invocation.
+- Argument order: `context`.
 
 ## Function does
 
