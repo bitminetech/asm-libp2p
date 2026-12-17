@@ -426,12 +426,18 @@ libp2p_shell_clock(tick) -> status
 - `LIBP2P_OK`: `tick` holds the time and the bytes.
 - `LIBP2P_OS_ERROR`: The clock or the random source failed.
 
+### Caller must
+
+- Provide an exclusive, writable and readable 56-byte Tick at an eight-byte-aligned address. Keep it separate from code, stack, return storage and other live objects.
+- Provide the synchronous [clock and entropy services](../models/shell-clock.md). Discard the whole output on failure. Protect the entropy bytes even on a failed call.
+
 ### Function does
 
 - Writes the monotonic time in ms and in microseconds, from one reading of the clock, and the Unix time in seconds.
 - Linux: `clock_gettime` of CLOCK_MONOTONIC and of CLOCK_REALTIME, and `getrandom`.
 - macOS: `clock_gettime_nsec_np` of CLOCK_MONOTONIC and of CLOCK_REALTIME, and `getentropy`.
 - Windows: `QueryPerformanceCounter` over `QueryPerformanceFrequency`, `GetSystemTimeAsFileTime`, and `BCryptGenRandom` with the system RNG.
+- Writes entropy last. A short read, a failed native operation or a zero Darwin clock result returns `LIBP2P_OS_ERROR`. The function leaves no pending work.
 
 ### Function never
 
@@ -439,7 +445,8 @@ libp2p_shell_clock(tick) -> status
 
 ### Limits
 
-- Stack of its own: 304 bytes on Linux x86-64, 112 bytes on Linux ARM64, 128 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 304 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Linux uses no stack on ARM64 or RISC-V and eight bytes on x86-64. Darwin and Windows use 32 bytes on ARM64 and 56 bytes on x86-64. These bounds count return addresses and the space reserved for native calls. Native callees use additional stack.
+- At most 53 retired instructions and OS transitions combined, excluding the internals of native calls. No retry loop.
 
 ### ABI
 
@@ -447,6 +454,24 @@ libp2p_shell_clock(tick) -> status
 - Symbol: `libp2p_shell_clock` (`_libp2p_shell_clock` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
 - Argument order: `tick`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/ShellClock.lean) follows the [pinned boundary requirements](https://github.com/bitminetech/asm-libp2p/blob/ef18adfcf06b64b6d4a87d8aaa19a4b94d2061ae/docs/reference/shell.md#function-libp2p_shell_clock). The [model](../models/shell-clock.md) records the OS and caller assumptions.
+
+### Proofs
+
+- [Libp2p.ShellClock.X86_64.Linux.equal](../../lean/Requirements/ShellClockX86_64LinuxEqual.lean) covers Linux on X86_64.
+- [Libp2p.ShellClock.X86_64.MacOS.equal](../../lean/Requirements/ShellClockX86_64MacOSEqual.lean) covers macOS on X86_64.
+- [Libp2p.ShellClock.X86_64.Windows.equal](../../lean/Requirements/ShellClockX86_64WindowsEqual.lean) covers Windows on X86_64.
+- [Libp2p.ShellClock.ARM64.Linux.equal](../../lean/Requirements/ShellClockARM64LinuxEqual.lean) covers Linux on ARM64.
+- [Libp2p.ShellClock.ARM64.MacOS.equal](../../lean/Requirements/ShellClockARM64MacOSEqual.lean) covers macOS on ARM64.
+- [Libp2p.ShellClock.ARM64.Windows.equal](../../lean/Requirements/ShellClockARM64WindowsEqual.lean) covers Windows on ARM64.
+- [Libp2p.ShellClock.RISCV64.equal](../../lean/Requirements/ShellClockRISCV64Equal.lean) covers Linux on RISCV64.
+
+### Test vectors
+
+The [Lean vectors](../../verification/shell-clock/ReferenceVectors.lean) cover 2,048 samples per OS, including failed reads, partial entropy, conversion remainders, high return bits and counters whose scaling requires more than 64 bits. The [native probe](../../tests/shell/loop.c) checks 512 successive ticks for stack-adjacent buffer damage, timestamp order, unit conversion and a nonzero epoch.
 
 ## Function `libp2p_shell_sockaddr`
 

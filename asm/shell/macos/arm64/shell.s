@@ -1789,34 +1789,47 @@ END_FUNCTION libp2p_shell_poll_events
     .set _libp2p_shell_poll_events_probe, libp2p_shell_poll_events
 .endif
 
-/*
- * libp2p_shell_clock(tick) -> status: the monotonic time in microseconds
- * and in ms, the Unix time in seconds (clock_gettime_nsec_np) and 32 random
- * bytes (getentropy); LIBP2P_OS_ERROR when one fails.
- */
+/* libp2p_shell_clock(tick) -> status.
+ * Read both clocks before requesting entropy. The 32-byte entropy area
+ * doubles as temporary clock storage until the final native write.
+ * A failed invocation leaves the output invalid. */
 FUNCTION libp2p_shell_clock
-    SENTER  0
-    mov     x19, x0
-    mov     x20, #LIBP2P_OS_ERROR
-    mov     w0, #OS_CLOCK_MONOTONIC
-    CALL_GLOBAL clock_gettime_nsec_np
-    cbz     x0, 9f
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    mov     x0, #OS_CLOCK_MONOTONIC
+    bl      LtickClock
+    cbz     x0, 8f
+    ldr     x6, [sp, #16]
     mov     x9, #1000
     udiv    x0, x0, x9
-    str     x0, [x19, #LIBP2P_TICK_US]
+    str     x0, [x6, #LIBP2P_TICK_US]
     udiv    x0, x0, x9
-    str     x0, [x19, #LIBP2P_TICK_NOW]
-    mov     w0, #OS_CLOCK_REALTIME
-    CALL_GLOBAL clock_gettime_nsec_np
-    cbz     x0, 9f
+    str     x0, [x6, #LIBP2P_TICK_NOW]
+    mov     x0, #OS_CLOCK_REALTIME
+    bl      LtickClock
+    cbz     x0, 8f
+    ldr     x6, [sp, #16]
     MOV32   x9, 1000000000
     udiv    x0, x0, x9
-    str     x0, [x19, #LIBP2P_TICK_UNIX]
-    add     x0, x19, #LIBP2P_TICK_ENTROPY
+    str     x0, [x6, #LIBP2P_TICK_UNIX]
+    add     x0, x6, #LIBP2P_TICK_ENTROPY
     mov     x1, #32
-    CALL_GLOBAL getentropy
-    cbnz    w0, 9f
-    mov     x20, #LIBP2P_OK
-9:  mov     x0, x20
-    SLEAVE  0
+    bl      LtickRandom
+    cbnz    w0, 8f
+    mov     x0, #LIBP2P_OK
+    b       9f
+8:  mov     x0, #LIBP2P_OS_ERROR
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_clock
+LtickClock:
+    b       _clock_gettime_nsec_np
+LtickRandom:
+    b       _getentropy

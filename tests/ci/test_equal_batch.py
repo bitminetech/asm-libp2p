@@ -217,11 +217,22 @@ class Evidence(unittest.TestCase):
             self.assertEqual(item.variant(target), ("shared", []))
             self.assertEqual(item.theorems(target), [f"Libp2p.ShellDrop.{isa.upper()}{suffix}.equal"])
 
+    def test_shell_clock(self):
+        item = CHECKS["shell-clock"]
+        self.assertEqual(set(item.targets), set(BATCH["TARGETS"]))
+        for target in item.targets:
+            system, isa = target.split("-")
+            suffix = {"windows": ".Windows", "linux": ".Linux", "macos": ".MacOS"}[system]
+            if isa == "riscv64":
+                suffix = ""
+            self.assertEqual(item.variant(target), ("shared", []))
+            self.assertEqual(item.theorems(target), [f"Libp2p.ShellClock.{isa.upper()}{suffix}.equal"])
+
     def test_registration(self):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 201)
+        self.assertEqual(len(names), 202)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),

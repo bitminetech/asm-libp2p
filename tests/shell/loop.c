@@ -1091,7 +1091,30 @@ static void check_drop(void) {
 #endif
 }
 
+static void check_clock(void) {
+    struct {
+        uint64_t before;
+        libp2p_tick tick;
+        uint64_t after;
+    } out;
+    uint64_t previous = 0;
+    for (unsigned i = 0; i < 512; ++i) {
+        memset(&out, (int)i, sizeof out);
+        out.before = 23;
+        out.after = 37;
+        if (libp2p_shell_clock(&out.tick) != 0 ||
+            out.before != 23 || out.after != 37 ||
+            out.tick.now != out.tick.us / 1000 || out.tick.us < previous ||
+            !out.tick.unix_time) fail("clock tick");
+        previous = out.tick.us;
+    }
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--clock-only") == 0) {
+        check_clock();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--drop-only") == 0) {
         check_drop();
         return 0;

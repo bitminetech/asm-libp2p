@@ -1596,49 +1596,43 @@ END_FUNCTION libp2p_shell_poll_events
     .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
 .endif
 
-/*
- * libp2p_shell_clock(tick) -> status: the monotonic time in ms and in
- * microseconds, the Unix time in seconds, and 32 random bytes
- * (clock_gettime and getrandom); LIBP2P_OS_ERROR when one fails.
- * s1 tick, s2 random bytes so far. Locals: the timespec at sp + FL.
- */
+/* libp2p_shell_clock(tick) -> status.
+ * Read both clocks before requesting entropy. The 32-byte entropy area
+ * doubles as temporary clock storage until the final native write.
+ * A failed invocation leaves the output invalid. */
 FUNCTION libp2p_shell_clock
-    SENTER  16
-    mv      s1, a0
+    .option push
+    .option norvc
+    mv      a6, a0
     li      a0, OS_CLOCK_MONOTONIC
-    addi    a1, sp, FL
+    addi    a1, a6, LIBP2P_TICK_ENTROPY
     SYSCALL SYS_CLOCK_GETTIME
-    IF_ERROR_NEG 8f
-    ld      t0, FL(sp)
-    ld      t1, (FL + 8)(sp)
-    li      t2, 1000000
-    mul     t0, t0, t2
-    li      t2, 1000
-    divu    t1, t1, t2
-    add     t0, t0, t1
-    sd      t0, LIBP2P_TICK_US(s1)
-    divu    t0, t0, t2
-    sd      t0, LIBP2P_TICK_NOW(s1)
+    bnez    a0, 8f
+    ld      a3, LIBP2P_TICK_ENTROPY(a6)
+    ld      a4, (LIBP2P_TICK_ENTROPY + 8)(a6)
+    li      a5, 1000
+    mul     a3, a3, a5
+    mul     a3, a3, a5
+    divu    a4, a4, a5
+    add     a3, a3, a4
+    sd      a3, LIBP2P_TICK_US(a6)
+    divu    a3, a3, a5
+    sd      a3, LIBP2P_TICK_NOW(a6)
     li      a0, OS_CLOCK_REALTIME
-    addi    a1, sp, FL
+    addi    a1, a6, LIBP2P_TICK_ENTROPY
     SYSCALL SYS_CLOCK_GETTIME
-    IF_ERROR_NEG 8f
-    ld      t0, FL(sp)
-    sd      t0, LIBP2P_TICK_UNIX(s1)
-    li      s2, 0
-1:  li      t0, 32
-    bgeu    s2, t0, 2f
-    addi    a0, s1, LIBP2P_TICK_ENTROPY
-    add     a0, a0, s2
+    bnez    a0, 8f
+    ld      a3, LIBP2P_TICK_ENTROPY(a6)
+    sd      a3, LIBP2P_TICK_UNIX(a6)
+    addi    a0, a6, LIBP2P_TICK_ENTROPY
     li      a1, 32
-    sub     a1, a1, s2
     li      a2, 0
     SYSCALL SYS_GETRANDOM
-    IF_ERROR_NEG 8f
-    add     s2, s2, a0
-    j       1b
-2:  li      a0, LIBP2P_OK
-    j       9f
+    li      a1, 32
+    bne     a0, a1, 8f
+    li      a0, LIBP2P_OK
+    ret
 8:  li      a0, LIBP2P_OS_ERROR
-9:  SLEAVE  16
+    ret
+    .option pop
 END_FUNCTION libp2p_shell_clock
