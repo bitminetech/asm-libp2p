@@ -1100,6 +1100,12 @@ REGISTRATIONS = (
          "verification/seen-add/vectors.sh", "verification/seen-add/vectors.c"), (),
     ),
     (
+        "McPut", "1b776ed18e9f86c0dad3b0f0ae0811987b59357a", "90b8abd9df1c83dae281d9fe1c472b23d846dc3e", None,
+        ("verification/mc-put/ExportImage.lean", "verification/mc-put/ReferenceVectors.lean",
+         "verification/mc-put/check.py", "verification/mc-put/check-linked.py",
+         "verification/mc-put/vectors.sh", "verification/mc-put/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1967,6 +1973,25 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_mc_put = (repo / "lean/Reference/McPut.lean").is_file()
+    mc_put_tools = "90b8abd9df1c83dae281d9fe1c472b23d846dc3e"
+    mc_put_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "Dontwant": "verification/dontwant/check-linked.py",
+        "GSSendMsg": "verification/gs-send-msg/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "IdxAdd": "verification/idx-add/check-linked.py",
+        "McDropTail": "verification/mc-drop-tail/check-linked.py",
+        "Pend": "verification/pend/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "ScoreRejected": "verification/score-rejected/check-linked.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+        "WantsPartial": "verification/wants-partial/check-linked.py",
+    }
     has_seen_add = (repo / "lean/Reference/SeenAdd.lean").is_file()
     seen_add_tools = "f376f38cc3cfe33dfdca6b353bcc7bfb0e5c5bf8"
     seen_add_changes = {
@@ -2322,7 +2347,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_seen_add and leaf in seen_add_changes:
+        if has_mc_put and leaf in mc_put_changes:
+            relocated = mc_put_changes[leaf]
+            unchanged(repo, mc_put_tools, revision, [relocated])
+        elif has_seen_add and leaf in seen_add_changes:
             relocated = seen_add_changes[leaf]
             unchanged(repo, seen_add_tools, revision, [relocated])
         elif has_on_dial and leaf in on_dial_changes:
@@ -3156,7 +3184,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(path)
         if has_conn_out and leaf == "McTail":
             link_check = "verification/mc-tail/check-linked.py"
-            unchanged(repo, mc_shift_tools if has_mc_shift and leaf == "McTail" else mc_drop_tail_tools if has_mc_drop_tail else (idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388")), revision, [link_check])
+            unchanged(repo, mc_put_tools if has_mc_put and leaf in ("McArgs", "McTail") else mc_shift_tools if has_mc_shift and leaf == "McTail" else mc_drop_tail_tools if has_mc_drop_tail else (idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else "140a942021e556115a46043c7db99f1994343388")), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if has_conn_out and leaf in ("SeenArgs", "McArgs", "McTail"):
             adapter = {
@@ -3164,7 +3192,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 "McArgs": "tests/runner/mc-args-vectors.sh",
                 "McTail": "tests/runner/mc-tail-vectors.sh",
             }[leaf]
-            unchanged(repo, mc_shift_tools if has_mc_shift and leaf == "McTail" else mc_drop_tail_tools if has_mc_drop_tail and leaf in ("McArgs","McTail") else seen_drop_tail_tools if has_seen_drop_tail and leaf == "SeenArgs" else "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
+            unchanged(repo, mc_put_tools if has_mc_put and leaf in ("McArgs", "McTail") else mc_shift_tools if has_mc_shift and leaf == "McTail" else mc_drop_tail_tools if has_mc_drop_tail and leaf in ("McArgs","McTail") else seen_drop_tail_tools if has_seen_drop_tail and leaf == "SeenArgs" else "f0869bfbb1c6e060db23c7d45dce872f28f0c326", revision, [adapter])
             tools_at_checkpoint.remove(adapter)
         if has_seen_expire and leaf == "SeenTail":
             for adapter in ("tests/runner/seen-tail-vectors.sh", "verification/seen-tail/vectors.c"):
@@ -3321,7 +3349,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
-            unchanged(repo, mc_drop_tail_tools if has_mc_drop_tail else (idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else (mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin)))), revision, [link_check])
+            unchanged(repo, mc_put_tools if has_mc_put else mc_drop_tail_tools if has_mc_drop_tail else (idx_del_tools if has_idx_del else (heap_free_tools if has_heap_free else (mc_find_tools if has_mc_find else (idx_find_tools if has_idx_find else mc_tail_guard_pin)))), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "NoiseNonce":
             tick_generator = "tests/runner/tick_tables.py"
@@ -3370,7 +3398,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_seen_add:
+            if has_mc_put:
+                guard_pin = mc_put_tools
+            elif has_seen_add:
                 guard_pin = seen_add_tools
             elif has_on_dial:
                 guard_pin = on_dial_tools
