@@ -710,12 +710,17 @@ libp2p_on_accepted(state, event, actions, clock) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_on_accepted` uses the core ABI in section 6 of ARCHITECTURE.md.
+- Role: L0.
+- The local symbol `libp2p_on_accepted` uses the core ABI in section 6 of ARCHITECTURE.md.
 - The four pointer arguments are `state`, `event`, `actions`, and `clock`, in that order.
 
 ### Verification
 
 The [model notes](../models/on-accepted.md) describe the machine assumptions, trace and checks for the [reference](../../lean/Reference/OnAccepted.lean).
+
+- [`Libp2p.OnAccepted.ARM64.equal`](../../lean/Proofs/OnAcceptedARM64Equal.lean) proves the [requirements](../../lean/Requirements/OnAcceptedARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.OnAccepted.X86_64.equal`](../../lean/Proofs/OnAcceptedX86_64Equal.lean) proves the [requirements](../../lean/Requirements/OnAcceptedX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.OnAccepted.RISCV64.equal`](../../lean/Proofs/OnAcceptedRISCV64Equal.lean) proves the [requirements](../../lean/Requirements/OnAcceptedRISCV64Equal.lean) for Linux.
 
 ## Function `libp2p_on_dial`
 
