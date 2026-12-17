@@ -42,7 +42,8 @@ EDGES = {
         ("on_unsubscribe", 0x5c, "aa0203e0 910243e1 91002022", "aa1b03e0 910243e1 91044022"),
         ("on_partial_send", 0xd0, "aa0203e0 910203e1 91002022", "aa1b03e0 910203e1 91044022"),
         ("event", 0x2e8, "f9401001 f104003f 54fffa88 91070385 f90000a1 a9411003 a91110a3 9100a006 910040a0 d2800003 eb01007f 540000a2 386368c4 38236804 91000463 17fffffb aa0503e1 910020a2", "aa1b03e0 91070381"),
-        ("seen_add", 0x1e0, "91000301 91002300 9101c3e2", "f9403be0 f9003be0"),
+        ("on_publish", 0x300, "aa0203e0 910263e1 9101c3e2", "91158360 910183e1"),
+        ("on_message_id", 0x2e0, "aa0203e0 910263e1 9101c3e2", "91158360 910183e1"),
         ("mc_put", 0x1fc, "91000321 91002320 910183e2", "f94033e0 aa0003e3"),
     ),
     "x86_64": (
@@ -60,7 +61,8 @@ EDGES = {
         ("on_unsubscribe", 0x4d, "4889d7 488d742450 488d5608", "4c89ff 488d742450 488d9610010000"),
         ("on_partial_send", 0xd3, "4889d7 488d742440 488d5608", "4c89ff 488d742440 488d9610010000"),
         ("event", 0x28d, "488b7720 4881fe00010000 0f875cffffff 4d8d86c0010000 498930 488b4710 49898010010000 488b4718 49898018010000 31c9 4839f1 730e 8a440f28 4188440810 48ffc1 ebed 498d7810 4c89c6 498d5008", "4c89ff 498db6c0010000"),
-        ("seen_add", 0x211, "488d30 488d7808 488d542438", "488b442438 4889442438"),
+        ("on_publish", 0x367, "488d7c2460 488d742458 488d542430", "498dbf60050000 488d742420"),
+        ("on_message_id", 0x32b, "488d7c2460 488d742458 488d542430", "498dbf60050000 488d742420"),
         ("mc_put", 0x24f, "488d30 488d7808 488d542428", "488b442428 4889c1"),
     ),
     "riscv64": (
@@ -78,7 +80,8 @@ EDGES = {
         ("on_unsubscribe", 0x4e, "8532 110c 00858613", "8566 110c 11058613"),
         ("on_partial_send", 0x9e, "8532 090c 00858613", "8566 090c 11058613"),
         ("event", 0x254, "710c 10000293 f6b2e5e3 1c0d0793 e38c 01053283 1057b823 01853283 1057bc23 02850293 01078513 832a c989 0002c383 00730023 0285 0305 15fd bfc5 85be 00878613", "8566 1c0d0593"),
-        ("seen_add", 0x13c, "85da 008b0513 0110", "650a e12a"),
+        ("on_publish", 0x202, "1908 112c 0110", "560c8513 188c"),
+        ("on_message_id", 0x1e2, "1908 112c 0110", "560c8513 188c"),
         ("mc_put", 0x142, "85de 008b8513 1890", "7546 86aa"),
     ),
 }
@@ -110,7 +113,7 @@ FRAMES = {
             "f104003f 54000348 f9004be1 910283e2 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb aa0203e0 910243e1 91002022"),
         "on_partial_send": ("a9a67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 0x98,
             "f104003f 54000348 f90043e1 910243e2 d2800003 eb01007f 540000a2 38636804 38236844 91000463 17fffffb aa0203e0 910203e1 91002022"),
-        "seen_add": ("a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
+        "on_message_id": ("a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
         "mc_put": ("a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", None, ""),
     },
     "x86_64": {
@@ -138,7 +141,7 @@ FRAMES = {
             "4881fe00010000 7762 4889742450 488d542460 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4889d7 488d742450 488d5608"),
         "on_partial_send": ("53 55 4154 4155 4156 4157 4881ec68010000", 0xa2,
             "4881fe00010000 7762 4889742440 488d542450 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4889d7 488d742440 488d5608"),
-        "seen_add": ("53 55 4154 4155 4156 4157 4881ecc8000000", None, ""),
+        "on_message_id": ("53 55 4154 4155 4156 4157 4881ecc8000000", None, ""),
         "mc_put": ("53 55 4154 4155 4156 4157 4881ece8000000", None, ""),
     },
     "riscv64": {
@@ -166,7 +169,7 @@ FRAMES = {
             "10000293 04b2eb63 f12e 1910 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8532 110c 00858613"),
         "on_partial_send": ("7161 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 0x70,
             "10000293 04b2eb63 e92e 1110 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8532 090c 00858613"),
-        "seen_add": ("716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
+        "on_message_id": ("716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
         "mc_put": ("7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", None, ""),
     },
 }
@@ -266,8 +269,8 @@ def check_callers(runner, target, isa, listing, leaf, size, nm):
                 [row[1] for row in listing[at + 1:at + 1 + len(use)]] != use):
             raise ValueError(f"{runner}: {name}+{offset:#x} argument or result use differs")
         edges.append(dict(caller="libp2p_" + name, offset=offset, setup=setup, result=use))
-    if expected or len(edges) != 20:
-        raise ValueError(f"{runner}: expected twenty linked hash calls")
+    if expected or len(edges) != 21:
+        raise ValueError(f"{runner}: expected twenty-one linked hash calls")
     return edges
 
 

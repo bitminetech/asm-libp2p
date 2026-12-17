@@ -1811,6 +1811,43 @@ EMIT_FIELD_BYTES
 .p2align 4
 .space 48
 
+/* Pack the index views and the checked ID before borrowing writable state.
+ * The pending slot may reside in that same instance. */
+.macro INSERT_SEEN
+    str     x1, [sp, #152]
+    str     x2, [sp, #208]
+    str     x3, [sp, #200]
+    ldr     x9, [x28, #SC_NOW]
+    str     x9, [sp, #192]
+    stp     xzr, xzr, [sp, #160]
+    stp     xzr, xzr, [sp, #176]
+    add     x2, sp, #160
+    mov     x9, #0
+    cbz     x1, 72f
+71: ldrb    w10, [x0, x9]
+    strb    w10, [x2, x9]
+    add     x9, x9, #1
+    cmp     x9, x1
+    b.lo    71b
+72: mov     x0, x2
+    add     x1, sp, #152
+    add     x2, sp, #112
+    bl      libp2p_hash
+    add     x0, x27, #ST_SEEN_COUNT
+    add     x1, sp, #96
+    bl      libp2p_seen_args_keep
+    ldr     x9, [sp, #104]
+    ldr     x10, [x27, #ST_SEEN_HEAD]
+    str     x10, [sp, #120]
+    stp     x9, x10, [sp, #128]
+    mov     x9, #SN_SIZE
+    str     x9, [sp, #144]
+72: mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #216
+    bl      libp2p_seen_add
+.endm
+
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
  * seen (valid), cached, and sent: with flood_publish to every subscribed
@@ -1853,7 +1890,7 @@ LOCAL_FUNCTION libp2p_on_publish
     ldr     x1, [x19, #LIBP2P_EV_PUB_ID_LEN]
     mov     x2, x21
     mov     x3, #SS_VALID
-    bl      libp2p_seen_add
+    INSERT_SEEN
     add     x0, x19, #LIBP2P_EV_PUB_ID
     ldr     x1, [x19, #LIBP2P_EV_PUB_ID_LEN]
     mov     x2, x21
@@ -2050,11 +2087,8 @@ LOCAL_FUNCTION libp2p_on_message_id
     ldr     x1, [x20, #PD_ID_LEN]
     ldr     x2, [x20, #PD_TOPIC]
     mov     x3, #SS_PENDING
-    bl      libp2p_seen_add
-    TABLE   x9, ST_SEEN_OFF
-    sub     x9, x0, x9
-    mov     x10, #SN_SIZE
-    udiv    x9, x9, x10
+    INSERT_SEEN
+    ldr     x9, [sp, #216]
     str     x9, [x20, #PD_SEEN]
     mov     w9, #PDS_WAIT_VERDICT
     str     w9, [x20, #PD_STATE]

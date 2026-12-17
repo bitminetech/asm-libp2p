@@ -647,84 +647,82 @@ LOCAL_FUNCTION libp2p_seen_tail
     ret
 END_FUNCTION libp2p_seen_tail
 
-/* Pack the request after the metadata outputs. The bounded signed
- * difference head - used needs a single wrap correction. */
-.macro DROP_SEEN_TAIL
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #104
-    add     x3, sp, #112
-    add     x4, sp, #120
-    bl      libp2p_seen_args
-    ldr     x9, [x27, #ST_SEEN_HEAD]
-    ldr     x10, [x27, #ST_SEEN_USED]
-    ldr     x11, [x27, #ST_SEEN_COUNT]
-    subs    x9, x9, x10
-    add     x10, x9, x11
-    csel    x9, x9, x10, hs
-    ldr     x0, [sp, #96]
-    ldr     x2, [sp, #112]
-    add     x0, x27, x0
-    add     x2, x27, x2
-    str     x9, [sp, #112]
-    add     x1, sp, #104
-    add     x3, x27, #ST_SEEN_USED
-    bl      libp2p_seen_drop_tail
-.endm
-
-/*
- * libp2p_seen_add(id, n, topic, status) -> the new seen entry, first seen now,
- * with no deliverers. When the ring is full the oldest entry goes first.
- */
+/* libp2p_seen_add(state, request, entry) -> status.
+ * The fixed request includes insertion and eviction descriptors and a
+ * zero-padded ID. When full, the head is also the oldest occupied slot. */
 LOCAL_FUNCTION libp2p_seen_add
-    ENTER   160
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    ldr     x9, [x27, #ST_SEEN_USED]
-    ldr     x10, [x27, #ST_SEEN_COUNT]
-    cmp     x9, x10
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    ldr     x4, [x0, #ST_SEEN_USED]
+    ldr     x5, [x0, #ST_SEEN_COUNT]
+    cmp     x4, x5
     b.lo    1f
-    DROP_SEEN_TAIL
-1:  ldr     x23, [x27, #ST_SEEN_HEAD]
-    TABLE   x24, ST_SEEN_OFF
-    mov     x9, #SN_SIZE
-    madd    x24, x23, x9, x24
-    mov     x0, x24
-    mov     x1, #SN_SIZE
-    ZERO_FULL 96
-    str     x20, [x24, #SN_ID_LEN]
-    add     x0, x24, #SN_ID
-    mov     x1, x19
-    mov     x2, x20
-    COPY_PACKED 96
-    ldr     x9, [x28, #SC_NOW]
-    str     x9, [x24, #SN_TIME]
-    str     x22, [x24, #SN_STATUS]
-    str     w21, [x24, #SN_TOPIC]
-    HASH_ENTRY x24, SN_ID_LEN, SN_ID, 112
-    str     x0, [sp, #112]
-    add     x0, x27, #ST_SEEN_COUNT
-    add     x1, sp, #96
-    bl      libp2p_seen_args_keep
-    ldr     x0, [sp, #96]
-    add     x0, x27, x0
-    str     x23, [sp, #120]
-    add     x1, sp, #104
+    add     x3, x0, #ST_SEEN_USED
+    ldr     x2, [x0, #ST_SEEN_OFF]
+    add     x2, x0, x2
+    ldr     x4, [x1]
+    add     x0, x0, x4
+    add     x1, x1, #32
+    bl      libp2p_seen_drop_tail
+1:  ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x4, [x1]
+    add     x0, x0, x4
+    add     x1, x1, #8
     bl      libp2p_idx_add
-    ldr     x9, [x27, #ST_SEEN_HEAD]
-    add     x9, x9, #1
-    ldr     x10, [x27, #ST_SEEN_COUNT]
-    cmp     x9, x10
-    csel    x9, xzr, x9, hs
-    str     x9, [x27, #ST_SEEN_HEAD]
-    ldr     x9, [x27, #ST_SEEN_USED]
-    add     x9, x9, #1
-    str     x9, [x27, #ST_SEEN_USED]
-    mov     x0, x24
-    LEAVE   160
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x2, [sp, #32]
+    ldr     x3, [x1, #24]
+    str     x3, [x2]
+    ldr     x4, [x0, #ST_SEEN_OFF]
+    mov     x5, #SN_SIZE
+    madd    x4, x3, x5, x4
+    add     x4, x0, x4
+    ldr     x5, [x1, #56]
+    str     x5, [x4, #0]
+    ldr     x5, [x1, #64]
+    str     x5, [x4, #8]
+    ldr     x5, [x1, #72]
+    str     x5, [x4, #16]
+    ldr     x5, [x1, #80]
+    str     x5, [x4, #24]
+    ldr     x5, [x1, #88]
+    str     x5, [x4, #32]
+    ldr     x5, [x1, #96]
+    str     x5, [x4, #40]
+    ldr     x5, [x1, #104]
+    str     x5, [x4, #48]
+    ldr     x5, [x1, #112]
+    str     x5, [x4, #64]
+    str     xzr, [x4, #56]
+    str     xzr, [x4, #72]
+    str     xzr, [x4, #80]
+    str     xzr, [x4, #88]
+    ldr     x4, [x0, #ST_SEEN_COUNT]
+    add     x3, x3, #1
+    cmp     x3, x4
+    b.lo    2f
+    mov     x3, #0
+2:  str     x3, [x0, #ST_SEEN_HEAD]
+    ldr     x4, [x0, #ST_SEEN_USED]
+    add     x4, x4, #1
+    str     x4, [x0, #ST_SEEN_USED]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_seen_add
+.p2align 4
+.space 336
 
 /* libp2p_seen_args_keep(layout, result): aligned two-word buffers.
    layout = {capacity, index offset}; result = {index offset, 2 * capacity}.

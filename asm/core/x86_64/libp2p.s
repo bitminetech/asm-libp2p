@@ -796,15 +796,16 @@ EMIT_SCORE_REJECTED
 /* Keep the verified GossipSub and QUIC call displacements stable. */
 /* Space formerly occupied by the subscription dispatcher. */
 .p2align 4
-.space 752
+EMIT_CTL_IWANT
+.purgem EMIT_CTL_IWANT
+.p2align 4
+.space 208
 EMIT_ON_PARTIAL_SCORE
 .purgem EMIT_ON_PARTIAL_SCORE
 .p2align 4
-.space 128
+.space 528
 
 /* Preserve the direct call encodings in the verified cache and scoring helpers. */
-EMIT_CTL_IWANT
-.purgem EMIT_CTL_IWANT
 EMIT_ON_MESSAGE_ID
 .purgem EMIT_ON_MESSAGE_ID
 
@@ -873,7 +874,7 @@ EMIT_HEAP_ALLOC
 EMIT_CONN_NEW
 .purgem EMIT_CONN_NEW
 .p2align 4
-.space 400
+.space 240
 EMIT_ON_OPEN_STREAM
 .purgem EMIT_ON_OPEN_STREAM
 .p2align 4
