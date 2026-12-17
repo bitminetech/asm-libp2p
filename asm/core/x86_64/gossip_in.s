@@ -1906,6 +1906,60 @@ EMIT_FIELD_BYTES
 .p2align 4
 .space 48
 
+/* Stage the ID before taking the mutable state borrow. The tail lookup
+ * is needed only when the next insertion replaces a live payload. */
+.macro CACHE_MESSAGE
+    mov     %rsi, 104(%rsp)
+    mov     %rdx, 144(%rsp)
+    mov     %rcx, 152(%rsp)
+    mov     %r8, 160(%rsp)
+    mov     ST_HEARTBEATS(%r15), %rax
+    mov     %rax, 168(%rsp)
+    xor     %eax, %eax
+    mov     %rax, 112(%rsp)
+    mov     %rax, 120(%rsp)
+    mov     %rax, 128(%rsp)
+    mov     %rax, 136(%rsp)
+    test    %rsi, %rsi
+    jz      72f
+71: mov     (%rdi,%rax), %cl
+    mov     %cl, 112(%rsp,%rax)
+    inc     %rax
+    cmp     %rsi, %rax
+    jb      71b
+72: lea     112(%rsp), %rdi
+    lea     104(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_hash
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    lea     96(%rsp), %rcx
+    lea     88(%rsp), %r8
+    call    libp2p_mc_args
+    mov     40(%rsp), %rax
+    mov     ST_MC_HEAD(%r15), %rcx
+    mov     %rcx, 56(%rsp)
+    movq    $(0), 64(%rsp)
+    mov     %rax, 72(%rsp)
+    mov     %rcx, 80(%rsp)
+    mov     ST_MC_USED(%r15), %rax
+    cmp     ST_MC_COUNT(%r15), %rax
+    jb      73f
+    mov     %r15, %rdi
+    lea     176(%rsp), %rsi
+    call    libp2p_mc_tail
+    mov     176(%rsp), %rax
+    mov     MC_DATA(%r15,%rax), %rax
+    mov     %rax, 64(%rsp)
+73: mov     56(%rsp), %rax
+    imul    88(%rsp), %rax
+    add     %rax, 96(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    call    libp2p_mc_put
+.endm
+
 /* Pack the index views and the checked ID before borrowing writable state.
  * The pending slot may reside in that same instance. */
 .macro INSERT_SEEN
@@ -1996,7 +2050,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     %r12, %rdx
     mov     %r13, %rcx
     mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %r8
-    call    libp2p_mc_put
+    CACHE_MESSAGE
     call    libp2p_score_all
     cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_FLOOD_PUBLISH)(%r15)
     je      2f
@@ -2083,7 +2137,7 @@ LOCAL_FUNCTION libp2p_on_publish
 END_FUNCTION libp2p_on_publish
 .endm
 .p2align 4
-.space 1424
+.space 1408
 
 /*
  * libp2p_fanout_list(topic, topic index) -> the count of the fanout peers of
@@ -2220,7 +2274,6 @@ LOCAL_FUNCTION libp2p_on_message_id
 END_FUNCTION libp2p_on_message_id
 .endm
 .p2align 4
-.space 240
 
 /*
  * libp2p_on_validation(event): the application judged a new message. ACCEPT:
@@ -2233,7 +2286,7 @@ END_FUNCTION libp2p_on_message_id
  * X26 count.
  */
 LOCAL_FUNCTION libp2p_on_validation
-    ENTER   96
+    ENTER   160
     mov     %rdi, %rbx
     mov     LIBP2P_EV_HANDLE(%rbx), %rdi
     LIVE_SLOT_LOOKUP libp2p_pend, 32
@@ -2286,7 +2339,7 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     PD_TOPIC(%rbp), %rdx
     mov     PD_DATA(%rbp), %rcx
     mov     PD_DATA_LEN(%rbp), %r8
-    call    libp2p_mc_put
+    CACHE_MESSAGE
     mov     PD_TOPIC(%rbp), %rdi
     TOPIC_AT 32
     mov     %rax, X23(%rsp)
@@ -2394,7 +2447,7 @@ LOCAL_FUNCTION libp2p_on_validation
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
     call    libp2p_pend_free
-9:  LEAVE   96
+9:  LEAVE   160
 END_FUNCTION libp2p_on_validation
 
 /* Inputs are {u64 peer, u64 count} and u16 slots[count]. The output is u64 membership. */

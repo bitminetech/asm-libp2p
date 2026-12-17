@@ -969,75 +969,82 @@ END_FUNCTION libp2p_mc_drop_tail
 91:
 .endm
 
-/*
- * libp2p_mc_put(id, n, topic, data, length): a message in the current window of
- * the cache, which now owns the heap block of its data. When the cache is
- * full the oldest entry goes first.
- */
+/* libp2p_mc_put(state, request) -> status. The request includes views for
+ * index insertion at +8 and eviction at +32, followed by the new row. */
 LOCAL_FUNCTION libp2p_mc_put
-    ENTER   192
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    mv      s5, a4
-    ld      t0, ST_MC_USED(s9)
-    ld      t1, ST_MC_COUNT(s9)
-    bltu    t0, t1, 1f
-    DROP_MC_TAIL
-1:  ld      s6, ST_MC_HEAD(s9)
-    mv      a0, s9
-    addi    a1, sp, 272
-    addi    a2, sp, 280
-    addi    a3, sp, 288
-    addi    a4, sp, 296
-    call    libp2p_mc_args
-    ld      a2, 288(sp)
-    ld      a3, 296(sp)
-    add     a2, s9, a2
-    mul     s7, s6, a3
-    add     s7, s7, a2
-    mv      a0, s7
-    mv      a1, a3
-    ZERO_FULL FL
-    sd      s2, MC_ID_LEN(s7)
-    addi    a0, s7, MC_ID
-    mv      a1, s1
-    mv      a2, s2
-    COPY_PACKED FL
-    sd      s3, MC_TOPIC(s7)
-    sd      s4, MC_DATA(s7)
-    sd      s5, MC_DATA_LEN(s7)
-    ld      t0, ST_HEARTBEATS(s9)
-    sd      t0, MC_WINDOW(s7)
-    li      t0, 1
-    sd      t0, MC_USED(s7)
-    HASH_ENTRY s7, MC_ID_LEN, MC_ID, FL
-    mv      a3, a0
-    ld      a0, ST_MC_INDEX_OFF(s9)
-    add     a0, s9, a0
-    ld      a1, ST_MC_COUNT(s9)
-    slli    a1, a1, 1
-    sd      a1, FL(sp)
-    sd      a3, (FL + 8)(sp)
-    sd      s6, (FL + 16)(sp)
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    ld      a4, ST_MC_USED(a0)
+    ld      a5, ST_MC_COUNT(a0)
+    bltu    a4, a5, 1f
+    addi    a1, a1, 32
+    call    libp2p_mc_drop_tail
+1:  ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      a4, 0(a1)
+    add     a0, a0, a4
+    addi    a1, a1, 8
     call    libp2p_idx_add
-    ld      t0, ST_MC_HEAD(s9)
-    addi    t0, t0, 1
-    ld      t1, ST_MC_COUNT(s9)
-    bltu    t0, t1, 2f
-    li      t0, 0
-2:  sd      t0, ST_MC_HEAD(s9)
-    ld      t0, ST_MC_USED(s9)
-    addi    t0, t0, 1
-    sd      t0, ST_MC_USED(s9)
-    LEAVE   192
+    ld      a0, 8(sp)
+    ld      a1, 16(sp)
+    ld      a3, 24(a1)
+    ld      a4, 64(a1)
+    add     a4, a0, a4
+    ld      a5, 72(a1)
+    sd      a5, 0(a4)
+    ld      a5, 80(a1)
+    sd      a5, 8(a4)
+    ld      a5, 88(a1)
+    sd      a5, 16(a4)
+    ld      a5, 96(a1)
+    sd      a5, 24(a4)
+    ld      a5, 104(a1)
+    sd      a5, 32(a4)
+    ld      a5, 112(a1)
+    sd      a5, 40(a4)
+    ld      a5, 120(a1)
+    sd      a5, 48(a4)
+    ld      a5, 128(a1)
+    sd      a5, 56(a4)
+    ld      a5, 136(a1)
+    sd      a5, 64(a4)
+    li      a5, 1
+    sd      a5, MC_USED(a4)
+    ld      a5, 56(a1)
+    add     a5, a4, a5
+    addi    a4, a4, MC_TX
+3:  sd      zero, 0(a4)
+    addi    a4, a4, 8
+    bne     a4, a5, 3b
+    ld      a4, ST_MC_COUNT(a0)
+    addi    a3, a3, 1
+    bltu    a3, a4, 2f
+    li      a3, 0
+2:  sd      a3, ST_MC_HEAD(a0)
+    ld      a4, ST_MC_USED(a0)
+    addi    a4, a4, 1
+    sd      a4, ST_MC_USED(a0)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_mc_put
 
 /* Preserve previously checked relative branches across the cache group. */
 .p2align 4
-.space 96
+.space 272
 
 .macro EMIT_MC_SHIFT
 /* libp2p_mc_shift(state) -> status. Drop each expired cache row in order.

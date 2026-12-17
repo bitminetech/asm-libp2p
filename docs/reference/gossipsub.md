@@ -1427,47 +1427,93 @@ The `equal` claim covers both calls, return status, ABI, memory safety, terminat
 
 ## Function `libp2p_mc_put`
 
-Puts a message in the current window of the message cache.
+Caches a message in the current heartbeat window.
 
 ### Signature
 
-```
-libp2p_mc_put(id, n, topic, data, length)
+```text
+libp2p_mc_put(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | n bytes |
-| `n` | input | u64 |
-| `topic` | input | u64: a topic slot index |
-| `data` | input | u64: heap offset of the data |
-| `length` | input | u64 |
+| `state` | state | Writable instance with the cache, index and payload heap |
+| `request` | input | 144 bytes of read-only insertion data |
+
+The request contains little-endian u64 words except for the ID bytes.
+
+| Offset | Field |
+|---|---|
+| 0 | State-relative index offset |
+| 8 | Twice the ring capacity |
+| 16 | FNV-1a-64 digest of the declared ID bytes |
+| 24 | Current head |
+| 32 | Payload offset of the oldest row when full, zero otherwise |
+| 40, 48, 56 | Index slot count, head and row stride |
+| 64 | State-relative offset of the head row |
+| 72 | ID length from 1 through 32 |
+| 80 | ID in 32 bytes with zero padding |
+| 112 | Topic slot as a zero-extended u32 |
+| 120, 128 | New payload offset and byte count |
+| 136 | Current heartbeat count |
+
+### Returns
+
+- Zero after the insertion completes.
+
+### Caller must
+
+- Supply an instance with the [configured cache layout](#function-libp2p_mc_args), a head below capacity and occupancy at most capacity.
+- Stage the ID before borrowing the state for writing.
+- Keep both buffers eight-byte aligned and mutually disjoint.
+- Keep the request stable and the instance exclusively writable through return.
+- Keep the private stack and executable code separate from borrowed memory.
+- Supply request fields matching the instance and a new payload that survives eviction.
+- When full, satisfy the [eviction conditions](#function-libp2p_mc_drop_tail) for the oldest entry.
+- Supply a [valid insertion probe](#function-libp2p_idx_add) with a vacancy after any eviction.
 
 ### Function does
 
-- Drops the oldest entry when the ring is full.
-- Writes the entry with the heartbeat count as its window, and adds it to the index.
+- When full, releases the oldest payload and removes the old entry from the index.
+- Inserts the head in the index.
+- Writes the ID, topic, payload descriptor, window and live flag to that row.
+- Clears every transmission counter in the row.
+- Advances the head modulo capacity and increases occupancy up to capacity.
 
 ### Function never
 
-- Makes an OS call.
+- Calls the OS.
+- Retains a pointer to the request.
 
 ### Effects
 
-- The cache owns the data block.
+- The cache takes ownership of the new data block.
+- Execution time and memory access patterns can reveal ring position, fullness, stride, heap operations and index probes.
 
 ### Limits
 
-- Stack of its own: 288 bytes on x86-64 (return address included), 288 bytes on ARM64, 304 bytes on RISC-V.
+- Execution takes at most `1680 + 2016 * capacity + 4 * tx` instructions including callees. Here `tx` is the number of transmission words, from 1 through 2048.
+- The function uses 32 private stack bytes per ISA, including the incoming return address on x86-64.
+- Nested calls require up to 32 more bytes on ARM64 and RV64 and 72 more bytes on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mc_put`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `id`, `n`, `topic`, `data`, `length`.
+- Role L0.
+- The symbol `libp2p_mc_put` is local to its object.
+- The core ABI passes the state pointer first and the request pointer second.
+- The core status register returns zero.
+
+### Reference
+
+- The [reference](../../lean/Reference/McPut.lean) models the ring update and heap and index changes. The [model notes](../models/mc-put.md) list the trust assumptions.
+
+### Proofs
+
+- [`Libp2p.McPut.ARM64.equal`](../../lean/Proofs/McPutARM64Equal.lean) proves the [requirements](../../lean/Requirements/McPutARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.McPut.X86_64.equal`](../../lean/Proofs/McPutX86_64Equal.lean) proves the [requirements](../../lean/Requirements/McPutX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.McPut.RISCV64.equal`](../../lean/Proofs/McPutRISCV64Equal.lean) proves the [requirements](../../lean/Requirements/McPutRISCV64Equal.lean) for Linux.
 
 ## Function `libp2p_mc_shift`
 
@@ -4317,7 +4363,7 @@ libp2p_on_validation(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The private frame uses 256 bytes on x86-64 including the incoming return address, 256 bytes on ARM64 and 272 bytes on RISC-V.
 
 ### ABI
 

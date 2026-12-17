@@ -33,11 +33,16 @@ X86 = (
 # the uses of the returned values through the consumer or entry access.
 CALLERS = {
     "x86_64": {
-        "libp2p_mc_put": (232, 192, 181,
-            "53 55 4154 4155 4156 4157 4881ece8000000",
-            "4c89ff 488db424c0000000 488d9424c8000000 488d8c24d0000000 4c8d8424d8000000",
-            "488b9424d0000000 488b8c24d8000000 4c01fa 488b442408 480fafc1 4801d0 4889442410 4889c7 4889ce",
-            None),
+        "libp2p_on_publish": (584, 32, 1103,
+            "53 55 4154 4155 4156 4157 4881ec48020000",
+            "4c89ff 488d742420 488d542428 488d4c2460 4c8d442458",
+            "488b442428 498b8f08060000 48894c2438 48c744244000000000 4889442448 48894c2450 498b8710060000 493b8778050000 7222 4c89ff 488db424b0000000",
+            "libp2p_mc_tail"),
+        "libp2p_on_validation": (200, 32, 483,
+            "53 55 4154 4155 4156 4157 4881ecc8000000",
+            "4c89ff 488d742420 488d542428 488d4c2460 4c8d442458",
+            "488b442428 498b8f08060000 48894c2438 48c744244000000000 4889442448 48894c2450 498b8710060000 493b8778050000 7222 4c89ff 488db424b0000000",
+            "libp2p_mc_tail"),
         "libp2p_emit_gossip": (296, 256, 205,
             "53 55 4154 4155 4156 4157 4881ec28010000",
             "4c89ff 488db42400010000 488d942408010000 488d8c2410010000 4c8d842418010000",
@@ -45,11 +50,16 @@ CALLERS = {
             None),
     },
     "arm64": {
-        "libp2p_mc_put": (288, 256, 160,
-            "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "aa1b03e0 910403e1 910423e2 910443e3 910463e4",
-            "a9510fe2 8b020362 9b030b19 aa1903e0 aa0303e1",
-            None),
+        "libp2p_on_publish": (608, 96, 944,
+            "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10983ff",
+            "aa1b03e0 910183e1 9101a3e2 910283e3 910263e4",
+            "f94037e9 f943076a f9003fea f90043ff a908abe9 f9430b69 f942bf6b eb0b013f 54000103 aa1b03e0 9103c3e1",
+            "libp2p_mc_tail"),
+        "libp2p_on_validation": (256, 96, 400,
+            "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+            "aa1b03e0 910183e1 9101a3e2 910283e3 910263e4",
+            "f94037e9 f943076a f9003fea f90043ff a908abe9 f9430b69 f942bf6b eb0b013f 54000103 aa1b03e0 9103c3e1",
+            "libp2p_mc_tail"),
         "libp2p_emit_gossip": (352, 320, 184,
             "a9aa7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "aa1b03e0 910503e1 910523e2 910543e3 910563e4",
@@ -57,11 +67,16 @@ CALLERS = {
             None),
     },
     "riscv64": {
-        "libp2p_mc_put": (304, 272, 110,
-            "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "8566 0a0c 0a30 1214 1238",
-            "7612 76b2 9666 02db0bb3 9bb2 855e 85b6",
-            None),
+        "libp2p_on_publish": (656, 112, 630,
+            "d7010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "8566 188c 18b0 1914 1138",
+            "72e6 608cb303 e51a e902 ed16 f11a 610cb283 578cb303 0062eb63 8566 020c",
+            "libp2p_mc_tail"),
+        "libp2p_on_validation": (272, 112, 304,
+            "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "8566 188c 18b0 1914 1138",
+            "72e6 608cb303 e51a e902 ed16 f11a 610cb283 578cb303 0062eb63 8566 020c",
+            "libp2p_mc_tail"),
         "libp2p_emit_gossip": (368, 336, 116,
             "7149 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "8566 0a8c 0ab0 1294 12b8",
@@ -78,8 +93,10 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     for caller, (frame, first, offset, prologue, setup, result, consumer) in CALLERS[isa].items():
-        slots = tuple(range(first, first + 32, 8))
-        if first % 8 or first + 32 > frame:
+        # CACHE_MESSAGE writes the entry offset and stride after the index fields.
+        fields = (0, 8, 64, 56) if consumer == "libp2p_mc_tail" else (0, 8, 16, 24)
+        slots = tuple(first + i for i in fields)
+        if any(i % 8 or i + 8 > frame for i in slots):
             raise ValueError(f"{caller}: invalid output stack slots")
         address = linked_address(runner, target, offset + 4, nm, caller)
         start = positions[address]

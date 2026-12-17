@@ -32,7 +32,7 @@ X86 = (
 # validation, the pending-entry test in the message handler, and the result consumers.
 CALLS = {
     "x86_64": {
-        VALIDATION: (136, 32, 0x1fd, "4881ec88000000",
+        VALIDATION: (200, 32, 0x1fd, "4881ecc8000000",
             "8b0481 4889442420 31c9 488d742438 4d85e4 740a 418b4c2444 498d742448 "
             "48894c2428 488d7c2420 488d542430", "48837c243000 0f85b1000000"),
         SCORING: (200, 32, 0x254, "4881ecc8000000",
@@ -40,7 +40,7 @@ CALLS = {
             "4c89e1 4c29f9 48894c2438 498b4610 4889442440 4c89ff 488d742420 e866c7ffff"),
     },
     "arm64": {
-        VALIDATION: (192, 96, 0x1ac, "a9b47bfd",
+        VALIDATION: (256, 96, 0x1ac, "a9b07bfd",
             "b8787b29 f90033e9 d280000a 9101e3e1 b4000075 b94046aa 910122a1 f90037ea "
             "910183e0 9101c3e2", "f9403be9 b50003a9"),
         SCORING: (256, 96, 0x234, "a9b07bfd",
@@ -48,7 +48,7 @@ CALLS = {
             "cb1b02a9 f9400b8a a907abe9 aa1b03e0 910183e1 97fff2a9"),
     },
     "riscv64": {
-        VALIDATION: (208, 112, 0x14c, "7155",
+        VALIDATION: (272, 112, 0x14c, "716d",
             "0002e283 f896 4301 012c 00098663 0449e303 04898593 fc9a 1888 0110",
             "628a 06029263"),
         SCORING: (272, 112, 0x168, "716d",
@@ -59,7 +59,7 @@ CALLS = {
 
 
 WANTS_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
-WANTS_PARTIAL_VALIDATION_SITE = {"x86_64": 0x261, "arm64": 0x1f4, "riscv64": 0x180}
+WANTS_PARTIAL_VALIDATION_SITE = {"x86_64": 0x35b, "arm64": 0x2b8, "riscv64": 0x200}
 
 
 def caller_edge(runner, target, isa, leaf, length, nm, listing):

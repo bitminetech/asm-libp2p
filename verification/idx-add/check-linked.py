@@ -21,25 +21,24 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 
 LENGTHS = {"arm64": 22, "x86_64": 25, "riscv64": 27}
 
-# SeenAdd forwards request[8:32]. McPut stages the three words on its stack.
+# Both adapters forward request[8:32] after restoring their two pointers.
 SEEN = "libp2p_seen_add"
 CACHE = "libp2p_mc_put"
 CALLS = {
     "arm64": (
         (SEEN, 48, 8, 84, "a9bd7bfd", "f9400be0 f9400fe1 f9400024 8b040000 91002021", "f9400be0 f9400fe1 f94013e2"),
-        (CACHE, 288, 96, 548, "a9ae7bfd",
-         "f942c360 8b000360 f942bf61 d37ff821 a9060fe1 f9003bf8 910183e1", "f9430769 91000529"),
+        (CACHE, 32, 8, 60, "a9be7bfd",
+         "f9400be0 f9400fe1 f9400024 8b040000 91002021", "f9400be0 f9400fe1 f9400c23"),
     ),
     "x86_64": (
         (SEEN, 40, 8, 79, "4883ec28", "e891c00000 488b3c24 488b742408 48033e 4883c608", "488b3c24 488b742408 488b542410"),
-        (CACHE, 232, 40, 649, "4881ece8000000",
-         "498bbf80050000 4c01ff 498bb778050000 48d1e6 4889742428 48894c2430 488b542408 4889542438 488d742428",
-         "498b8708060000 48ffc0"),
+        (CACHE, 24, 8, 54, "4883ec18",
+         "488b3c24 488b742408 48033e 4883c608", "488b3c24 488b742408 488b4e18"),
     ),
     "riscv64": (
         (SEEN, 48, 8, 80, "fd010113", "00813503 01013583 0005b703 00e50533 00858593", "00813503 01013583 01813603"),
-        (CACHE, 304, 112, 350, "7169",
-         "580cb503 9566 578cb583 0586 f8ae fcb6 e15a 188c", "608cb283 0285"),
+        (CACHE, 32, 8, 56, "fe010113",
+         "00813503 01013583 0005b703 00e50533 00858593", "00813503 01013583 0185b683"),
     ),
 }
 
@@ -49,8 +48,8 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
     expected = {}
     for symbol, frame, slot, offset, prologue, setup, continuation in CALLS[isa]:
         caller = linked_address(runner, target, 1, nm, symbol)
-        entry = indices[caller] + (6 if symbol == CACHE and isa == "x86_64" else 0)
-        extent = 120 if symbol == SEEN else frame
+        entry = indices[caller]
+        extent = 120 if symbol == SEEN else 144
         if listing[entry][1] != prologue or slot % 8 != 0 or slot + 24 > extent:
             raise ValueError(f"{runner}: changed local frame of {symbol}")
         expected[caller + offset] = (symbol, frame, slot, offset, setup.split(), continuation.split())

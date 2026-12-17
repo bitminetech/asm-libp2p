@@ -904,80 +904,76 @@ END_FUNCTION libp2p_mc_drop_tail
 91:
 .endm
 
-/*
- * libp2p_mc_put(id, n, topic, data, length): a message in the current window of
- * the cache, which now owns the heap block of its data. When the cache is
- * full the oldest entry goes first.
- * rbx id, rbp n, r12 topic, r13 data, X23 length, X24 head, X25 entry.
- */
+/* libp2p_mc_put(state, request) -> status. The request includes views for
+ * index insertion at +8 and eviction at +32, followed by the new row. */
 LOCAL_FUNCTION libp2p_mc_put
-    ENTER   192
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, X23(%rsp)
-    mov     ST_MC_USED(%r15), %rax
-    cmp     ST_MC_COUNT(%r15), %rax
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     ST_MC_USED(%rdi), %rax
+    cmp     ST_MC_COUNT(%rdi), %rax
     jb      1f
-    DROP_MC_TAIL
-1:  mov     ST_MC_HEAD(%r15), %rax
-    mov     %rax, X24(%rsp)
-    mov     %r15, %rdi
-    lea     192(%rsp), %rsi
-    lea     200(%rsp), %rdx
-    lea     208(%rsp), %rcx
-    lea     216(%rsp), %r8
-    call    libp2p_mc_args
-    mov     208(%rsp), %rdx
-    mov     216(%rsp), %rcx
-    add     %r15, %rdx
-    mov     X24(%rsp), %rax
-    imul    %rcx, %rax
-    add     %rdx, %rax
-    mov     %rax, X25(%rsp)
-    mov     %rax, %rdi
-    mov     %rcx, %rsi
-    ZERO_FULL 40
-    mov     X25(%rsp), %rax
-    mov     %rbp, MC_ID_LEN(%rax)
-    lea     MC_ID(%rax), %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    COPY_PACKED 40
-    mov     X25(%rsp), %rax
-    mov     %r12, MC_TOPIC(%rax)
-    mov     %r13, MC_DATA(%rax)
-    mov     X23(%rsp), %rcx
-    mov     %rcx, MC_DATA_LEN(%rax)
-    mov     ST_HEARTBEATS(%r15), %rcx
-    mov     %rcx, MC_WINDOW(%rax)
-    movq    $(1), MC_USED(%rax)
-    HASH_ENTRY %rax, MC_ID_LEN, MC_ID, 40
-    mov     %rax, %rcx
-    mov     ST_MC_INDEX_OFF(%r15), %rdi
-    add     %r15, %rdi
-    mov     ST_MC_COUNT(%r15), %rsi
-    shl     $(1), %rsi
-    mov     %rsi, 40(%rsp)
-    mov     %rcx, 48(%rsp)
-    mov     X24(%rsp), %rdx
-    mov     %rdx, 56(%rsp)
-    lea     40(%rsp), %rsi
+    add     $(32), %rsi
+    call    libp2p_mc_drop_tail
+1:  mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    add     (%rsi), %rdi
+    add     $(8), %rsi
     call    libp2p_idx_add
-    mov     ST_MC_HEAD(%r15), %rax
-    inc     %rax
-    cmp     ST_MC_COUNT(%r15), %rax
-    jb      2f
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     24(%rsi), %rcx
+    mov     64(%rsi), %r8
+    add     %rdi, %r8
+    mov     72(%rsi), %rax
+    mov     %rax, 0(%r8)
+    mov     80(%rsi), %rax
+    mov     %rax, 8(%r8)
+    mov     88(%rsi), %rax
+    mov     %rax, 16(%r8)
+    mov     96(%rsi), %rax
+    mov     %rax, 24(%r8)
+    mov     104(%rsi), %rax
+    mov     %rax, 32(%r8)
+    mov     112(%rsi), %rax
+    mov     %rax, 40(%r8)
+    mov     120(%rsi), %rax
+    mov     %rax, 48(%r8)
+    mov     128(%rsi), %rax
+    mov     %rax, 56(%r8)
+    mov     136(%rsi), %rax
+    mov     %rax, 64(%r8)
+    mov     $1, %eax
+    mov     %rax, MC_USED(%r8)
+    mov     56(%rsi), %r9
+    add     %r8, %r9
+    add     $MC_TX, %r8
     xor     %eax, %eax
-2:  mov     %rax, ST_MC_HEAD(%r15)
-    incq    ST_MC_USED(%r15)
-    LEAVE   192
+3:  mov     %rax, (%r8)
+    add     $8, %r8
+    cmp     %r9, %r8
+    jne     3b
+    add     $(1), %rcx
+    cmp     ST_MC_COUNT(%rdi), %rcx
+    jb      2f
+    xor     %ecx, %ecx
+2:  mov     %rcx, ST_MC_HEAD(%rdi)
+    mov     ST_MC_USED(%rdi), %rax
+    add     $(1), %rax
+    mov     %rax, ST_MC_USED(%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mc_put
 
 /* Preserve previously checked relative branches across the cache group. */
 .p2align 4
-.space 64
+.space 544
 
 .macro EMIT_MC_SHIFT
 /* libp2p_mc_shift(state) -> status. Drop each expired cache row in order.
