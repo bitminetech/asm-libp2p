@@ -147,24 +147,6 @@ ABORT_CALLS = {
     ]
 }
 
-FIN_CALLS = {
-    "arm64": {
-        "libp2p_mux_end_frame": (
-            "a9af7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2", 436, "aa1403e0 f9400781 9101a3e2"),
-    },
-    "x86_64": {
-        "libp2p_mux_end_frame": (
-            "53 55 4154 4155 4156 4157 4881ecd8000000",
-            "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428", 529, "4889ef 498b7608 488d542428"),
-    },
-    "riscv64": {
-        "libp2p_mux_end_frame": (
-            "712d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "419902b3 f896 8566 188c 18b0", 416, "854a 008d3583 18b0"),
-    },
-}
-
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rax, qword ptr [rsi]"),
     (7, "mov qword ptr [rsp + 0x20], rax"), (12, "mov rax, qword ptr [rdi + 0x520]"),
@@ -200,15 +182,6 @@ def check_callers(runner, target, isa, entry, listing, nm):
             [row[1] for row in listing[at_call + 1:at_call + 3]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result copy differs")
         calls.append({"caller": owner, "address": call_address, "input_slot": spec["slots"][match]})
-    for owner, (prologue, setup, offset, continuation) in FIN_CALLS[isa].items():
-        start = HANDLE["linked_address"](runner, target, 1, nm, owner)
-        index = locations[start]
-        site = locations[start+offset]
-        if ([x[1] for x in listing[index:index+len(prologue.split())]] != prologue.split() or
-            [x[1] for x in listing[site-len(setup.split()):site]] != setup.split() or
-            [x[1] for x in listing[site+1:site+4]] != continuation.split()):
-            raise ValueError(f"{target}: {owner} frame or FIN argument setup differs")
-        calls.append({"caller": owner, "address": start+offset, "input_slot": spec["slots"][0]})
     for owner, offset, prologue, setup, continuation in ABORT_CALLS[isa]:
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]

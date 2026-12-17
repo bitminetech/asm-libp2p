@@ -113,7 +113,7 @@ libp2p_mux_data(conn, p, n) -> taken
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses 288 bytes of stack on x86-64 including the return address, 288 bytes on ARM64 and 304 bytes on RISC-V.
 
 ### ABI
 
@@ -124,40 +124,71 @@ libp2p_mux_data(conn, p, n) -> taken
 
 ## Function `libp2p_mux_end_frame`
 
-Acts on the end flags of a frame that ended.
+Detach the completed frame and handle its peer reset or end of stream.
 
 ### Signature
 
 ```
-libp2p_mux_end_frame(conn)
+libp2p_mux_end_frame(state, request, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `state` | State | Node state containing the connection, stream table, peers and heap |
+| `request` | Input | 192-byte snapshot described below |
+| `actions` | State | Application action list |
+
+### Returns
+
+Returns zero after consuming the frame, including when a notification cannot fit.
+
+### Caller must
+
+- Supply disjoint eight-byte aligned buffers and exclusive access to the node and action list.
+- Put the connection's state-relative byte offset at 176. Put zero at 184 for a missing stream, or the zero-extended u32 used field of the selected row. A present index must be in range and a live row must belong to this connection.
+- For RST on a live row, supply the [stream termination descriptor](streams.md#function-libp2p_stream_kill) in the first 176 bytes. Use reason `LIBP2P_REASON_CLOSED` and set the descriptor's current stream at 128 to `NONE`, as observed after detachment.
+- For FIN without RST on a live row, supply the row byte offset at zero and the generation-qualified stream handle at 160. Meet the [remote FIN requirements](streams.md#function-libp2p_stream_remote_fin) for the stream and action list.
 
 ### Function does
 
-- RST: ends the stream with `libp2p_stream_kill` and the reason CLOSED.
-- FIN: `libp2p_stream_remote_fin`.
-- Forgets the stream of the frame.
+- Clears the connection's current stream, including when the stream is missing or inactive.
+- On a live row with RST, calls `libp2p_stream_kill`. RST takes precedence over FIN.
+- On a live row with FIN alone, calls `libp2p_stream_remote_fin`. If its required EOF notification does not fit, the stream flags and action list stay unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the request, delivers two notifications for one frame or calls the OS.
+
+### Effects
+
+- May release a stream and its allocations or update its flags. The caller publishes any appended action.
 
 ### Limits
 
-- The frame occupies 272 bytes on x86-64 including the return address, 272 bytes on ARM64 and 288 bytes on RISC-V.
+- Uses a 16-byte frame per ISA including the x86-64 return address. Release work depends on the queue length.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_mux_end_frame`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`.
+- Uses the section 6 core ABI with pointers in signature order.
+
+### Reference
+
+- The [reference](../../lean/Reference/MuxEndFrame.lean) composes detachment, termination and remote FIN. The [requirements](../../lean/Requirements/MuxEndFrame.lean) connect the snapshot to the selected stream and require reset priority.
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/mux-end-frame.md).
+- [Reference vectors](../../verification/mux-end-frame/ReferenceVectors.lean) and [direct vectors](../../verification/mux-end-frame/vectors.c) cover 15,360 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MuxEndFrame.ARM64.equal`](../../lean/Proofs/MuxEndFrameARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxEndFrameARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MuxEndFrame.X86_64.equal`](../../lean/Proofs/MuxEndFrameX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxEndFrameX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MuxEndFrame.RISCV64.equal`](../../lean/Proofs/MuxEndFrameRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxEndFrameRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mux_find`
 
@@ -399,7 +430,7 @@ libp2p_yamux_frame(conn)
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Uses 288 bytes of stack on x86-64 including the return address, 288 bytes on ARM64 and 304 bytes on RISC-V.
 
 ### ABI
 
@@ -543,7 +574,7 @@ libp2p_mplex_frame(conn, header, length)
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Uses 288 bytes of stack on x86-64 including the return address, 288 bytes on ARM64 and 304 bytes on RISC-V.
 
 ### ABI
 

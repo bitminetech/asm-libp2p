@@ -185,3 +185,4 @@ ms-take MsTake verification/ms-take/check-linked.py vectors-runner verification/
 pb-next PbNext verification/pb-next/check-linked.py vectors-runner verification/pb-next/vectors.sh verification/pb-next/vectors.c
 field-bytes FieldBytes verification/field-bytes/check-linked.py vectors-runner verification/field-bytes/vectors.sh verification/field-bytes/vectors.c
 ctl-extensions CtlExtensions verification/ctl-extensions/check-linked.py vectors-runner verification/ctl-extensions/vectors.sh verification/ctl-extensions/vectors.c
+mux-end-frame MuxEndFrame verification/mux-end-frame/check-linked.py vectors-runner verification/mux-end-frame/vectors.sh verification/mux-end-frame/vectors.c

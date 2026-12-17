@@ -39,8 +39,32 @@ END_FUNCTION libp2p_mux_feed
  * frame go to its stream (with the yamux window counted); when the frame
  * ends, its flags act. rbx conn, rbp p, r12 taken, r13 stream.
  */
+.macro END_MUX_FRAME
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 208(%rsp)
+    movq    $(0), 216(%rsp)
+    mov     C_MX_STREAM(%rbx), %rax
+    cmp     $NONE, %rax
+    je      85f
+    imul    $S_SIZE, %rax, %rax
+    add     ST_STREAM_OFF(%r15), %rax
+    lea     (%r15,%rax), %rdi
+    mov     S_USED(%rdi), %ecx
+    test    %ecx, %ecx
+    je      85f
+    mov     %rcx, 216(%rsp)
+    PACK_KILL
+    movq    $NONE, 128(%rsi)
+85: mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    call    libp2p_mux_end_frame
+.endm
+
+.macro EMIT_MUX_DATA
 LOCAL_FUNCTION libp2p_mux_data
-    ENTER   32
+    ENTER   192
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     C_MX_REMAIN(%rbx), %rax
@@ -62,47 +86,50 @@ LOCAL_FUNCTION libp2p_mux_data
     mov     %rbp, %rsi
     mov     %r12, %rdx
     call    libp2p_stream_data
-2:  cmpq    $0, C_MX_REMAIN(%rbx)
+2:  cmpq    $(0), C_MX_REMAIN(%rbx)
     jne     9f
-    mov     %rbx, %rdi
-    call    libp2p_mux_end_frame
+    END_MUX_FRAME
 9:  mov     %r12, %rax
-    LEAVE   32
+    LEAVE   192
 END_FUNCTION libp2p_mux_data
+.endm
+.p2align 4
+.space 192
 
-/* libp2p_mux_end_frame(conn): a frame ended: its FIN or RST acts on its stream. */
+/* Finish a frame using the explicit state, packed stream snapshot and
+ * action list. Release observes the already cleared current-stream field. */
 .macro EMIT_MUX_END_FRAME
 LOCAL_FUNCTION libp2p_mux_end_frame
-    ENTER   176
-    mov     %rdi, %rbx
-    mov     C_MX_STREAM(%rbx), %rdi
-    movq    $NONE, C_MX_STREAM(%rbx)
-    cmp     $NONE, %rdi
+    sub     $(8), %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     176(%rsi), %r8
+    add     %rdi, %r8
+    mov     $NONE, %r9
+    mov     %r9, C_MX_STREAM(%r8)
+    mov     184(%rsi), %r9
+    cmp     $(0), %r9
     je      9f
-    STREAM_AT 32
-    mov     %rax, %rbp
-    cmpl    $(0), S_USED(%rbp)
+    mov     C_MX_FLAGS(%r8), %r9
+    test    $YF_RST, %r9
+    jne     8f
+    test    $YF_FIN, %r9
     je      9f
-    mov     C_MX_FLAGS(%rbx), %r12
-    test    $YF_RST, %r12
-    jz      1f
-    mov     %rbp, %rdi                      /* the peer reset the stream */
-    KILL_STREAM
-    jmp     9f
-1:  test    $YF_FIN, %r12
-    jz      9f
-    mov     %rbp, %rax
-    sub     %r15, %rax
-    mov     %rax, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    call    libp2p_stream_handle
-    mov     %rbp, %rdi
-    mov     SC_ACTIONS(%r14), %rsi
-    lea     40(%rsp), %rdx
+    mov     0(%rsi), %r8
+    add     %r8, %rdi
+    mov     %rsi, %r8
+    add     $(160), %r8
+    mov     %rdx, %rsi
+    mov     %r8, %rdx
     call    libp2p_stream_remote_fin
-9:  LEAVE   176
+    jmp     9f
+8:  call    libp2p_stream_kill
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(8), %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mux_end_frame
 .endm
 .p2align 4
@@ -219,15 +246,16 @@ END_FUNCTION libp2p_yamux_feed
  * ID and length, big endian.
  * rbx conn, rbp type, r12 flags, r13 ID, X23 length, X24 stream.
  */
+.macro EMIT_YAMUX_FRAME
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   32
+    ENTER   192
     mov     %rdi, %rbx
     lea     C_MX_HDR(%rbx), %rax
-    cmpb    $0, (%rax)
+    cmpb    $(0), (%rax)
     jne     80f
     movzbl  1(%rax), %ebp
     movzbl  2(%rax), %r12d
-    shl     $8, %r12d
+    shl     $(8), %r12d
     movzbl  3(%rax), %ecx
     or      %ecx, %r12d
     movl    4(%rax), %r13d
@@ -240,7 +268,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     test    $YF_SYN, %r12                   /* a ping: answer it */
     jz      99f
     mov     C_PING_COUNT(%rbx), %rdx
-    cmp     $4, %rdx
+    cmp     $(4), %rdx
     jae     99f
     movl    %ecx, C_PINGS(%rbx,%rdx,4)
     inc     %rdx
@@ -262,7 +290,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     mov     %r13, 40(%rsp)
     mov     %r12, %rax
     and     $YF_SYN, %rax
-    xor     $1, %rax
+    xor     $(1), %rax
     mov     %rax, 48(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
@@ -294,21 +322,21 @@ LOCAL_FUNCTION libp2p_yamux_frame
     mov     %rcx, C_MX_REMAIN(%rbx)
     test    %rcx, %rcx
     jnz     99f
-    mov     %rbx, %rdi
-    call    libp2p_mux_end_frame
-    jmp     99f
+    jmp     41f
 4:  mov     X24(%rsp), %rax                 /* a window update */
     test    %rax, %rax
     jz      41f
     mov     X23(%rsp), %rcx
     add     %rcx, S_SEND_WIN(%rax)
-41: mov     %rbx, %rdi
-    call    libp2p_mux_end_frame
+41: END_MUX_FRAME
     jmp     99f
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
-99: LEAVE   32
+99: LEAVE   192
 END_FUNCTION libp2p_yamux_frame
+.endm
+.p2align 4
+.space 416
 
 /*
  * libp2p_yamux_stream(state, request, out) returns status zero.
@@ -456,7 +484,7 @@ END_FUNCTION libp2p_mplex_feed
  */
 .macro EMIT_MPLEX_FRAME
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   32
+    ENTER   192
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     shr     $(3), %rbp
@@ -510,12 +538,11 @@ LOCAL_FUNCTION libp2p_mplex_frame
     mov     %rax, C_MX_FLAGS(%rbx)
 9:  cmpq    $(0), C_MX_REMAIN(%rbx)
     jne     99f
-    mov     %rbx, %rdi
-    call    libp2p_mux_end_frame
+    END_MUX_FRAME
     jmp     99f
 80: mov     %rbx, %rdi
     call    libp2p_mux_error
-99: LEAVE   32
+99: LEAVE   192
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4

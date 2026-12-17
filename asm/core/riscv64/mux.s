@@ -40,8 +40,33 @@ END_FUNCTION libp2p_mux_feed
  * stream (with the yamux window counted); when the frame ends, its flags
  * act.
  */
+.macro END_MUX_FRAME
+    sub     t0, s1, s9
+    sd      t0, 288(sp)
+    sd      zero, 296(sp)
+    ld      t0, C_MX_STREAM(s1)
+    li      t1, NONE
+    beq     t0, t1, 85f
+    li      t1, S_SIZE
+    mul     t0, t0, t1
+    ld      t1, ST_STREAM_OFF(s9)
+    add     t0, t0, t1
+    add     a0, s9, t0
+    lwu     t1, S_USED(a0)
+    beqz    t1, 85f
+    sd      t1, 296(sp)
+    PACK_KILL
+    li      t0, NONE
+    sd      t0, 128(a1)
+85: mv      a0, s9
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    call    libp2p_mux_end_frame
+.endm
+
+.macro EMIT_MUX_DATA
 LOCAL_FUNCTION libp2p_mux_data
-    ENTER   32
+    ENTER   192
     mv      s1, a0
     mv      s2, a1
     ld      t0, C_MX_REMAIN(s1)
@@ -71,45 +96,53 @@ LOCAL_FUNCTION libp2p_mux_data
     call    libp2p_stream_data
 3:  ld      t0, C_MX_REMAIN(s1)
     bnez    t0, 9f
-    mv      a0, s1
-    call    libp2p_mux_end_frame
+    END_MUX_FRAME
 9:  mv      a0, s3
-    LEAVE   32
+    LEAVE   192
 END_FUNCTION libp2p_mux_data
+.endm
+.p2align 4
+.space 176
 
-/* libp2p_mux_end_frame(conn): a frame ended: its FIN or RST acts on its stream. */
+/* Finish a frame using the explicit state, packed stream snapshot and
+ * action list. Release observes the already cleared current-stream field. */
 .macro EMIT_MUX_END_FRAME
 LOCAL_FUNCTION libp2p_mux_end_frame
-    ENTER   176
-    mv      s1, a0
-    ld      t0, C_MX_STREAM(s1)
-    li      t1, NONE
-    sd      t1, C_MX_STREAM(s1)
-    beq     t0, t1, 9f
-    mv      a0, t0
-    STREAM_AT FL
-    mv      s2, a0
-    lwu     t0, S_USED(s2)
-    beqz    t0, 9f
-    ld      s3, C_MX_FLAGS(s1)
-    andi    t0, s3, YF_RST
-    beqz    t0, 1f
-    mv      a0, s2                          # the peer reset the stream
-    KILL_STREAM
-    j       9f
-1:  andi    t0, s3, YF_FIN
-    beqz    t0, 9f
-    sub     t0, s2, s9
-    sd      t0, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
-    call    libp2p_stream_handle
-    mv      a0, s2
-    ld      a1, SC_ACTIONS(s10)
-    addi    a2, sp, (FL + 8)
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    ld      a3, 176(a1)
+    add     a3, a0, a3
+    li      a4, NONE
+    sd      a4, C_MX_STREAM(a3)
+    ld      a4, 184(a1)
+    beqz    a4, 9f
+    ld      a4, C_MX_FLAGS(a3)
+    andi    a5, a4, YF_RST
+    bnez    a5, 8f
+    andi    a5, a4, YF_FIN
+    beqz    a5, 9f
+    ld      a3, 0(a1)
+    add     a0, a0, a3
+    addi    a3, a1, 160
+    mv      a1, a2
+    mv      a2, a3
     call    libp2p_stream_remote_fin
-9:  LEAVE   176
+    j       9f
+8:  call    libp2p_stream_kill
+9:  li      a0, LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_mux_end_frame
 .endm
 .p2align 4
@@ -236,8 +269,9 @@ END_FUNCTION libp2p_yamux_feed
  * ID and length, big endian.
  * s1 conn, s2 type, s3 flags, s4 ID, s5 length, s6 stream.
  */
+.macro EMIT_YAMUX_FRAME
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   32
+    ENTER   192
     mv      s1, a0
     addi    t0, s1, C_MX_HDR
     lbu     t1, 0(t0)
@@ -299,20 +333,20 @@ LOCAL_FUNCTION libp2p_yamux_frame
     bltu    t0, s5, 80f
 31: sd      s5, C_MX_REMAIN(s1)
     bnez    s5, 99f
-    mv      a0, s1
-    call    libp2p_mux_end_frame
-    j       99f
+    j       41f
 4:  beqz    s6, 41f                         # a window update
     ld      t0, S_SEND_WIN(s6)
     add     t0, t0, s5
     sd      t0, S_SEND_WIN(s6)
-41: mv      a0, s1
-    call    libp2p_mux_end_frame
+41: END_MUX_FRAME
     j       99f
 80: mv      a0, s1
     call    libp2p_mux_error
-99: LEAVE   32
+99: LEAVE   192
 END_FUNCTION libp2p_yamux_frame
+.endm
+.p2align 4
+.space 384
 
 /*
  * libp2p_yamux_stream(state, request, out) returns status zero.
@@ -463,7 +497,7 @@ END_FUNCTION libp2p_mplex_feed
  */
 .macro EMIT_MPLEX_FRAME
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   32
+    ENTER   192
     mv      s1, a0
     srli    s2, a1, 3
     andi    s3, a1, 7
@@ -514,12 +548,11 @@ LOCAL_FUNCTION libp2p_mplex_frame
 3:  sd      t1, C_MX_FLAGS(s1)
 9:  ld      t0, C_MX_REMAIN(s1)
     bnez    t0, 99f
-    mv      a0, s1
-    call    libp2p_mux_end_frame
+    END_MUX_FRAME
     j       99f
 80: mv      a0, s1
     call    libp2p_mux_error
-99: LEAVE   32
+99: LEAVE   192
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
