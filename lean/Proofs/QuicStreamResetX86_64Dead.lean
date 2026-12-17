@@ -1,0 +1,46 @@
+import Proofs.QuicStreamResetX86_64Check
+namespace Libp2p.QuicStreamReset.X86_64
+open X86 hiding Region
+open PeerRelease.X86_64 (Rights)
+open VarintPut.X86_64 (Observation Region)
+open PeerEvict.X86_64 (Stable asRegion readStored)
+open SeenFind (subrange AtByte)
+set_option maxRecDepth 20000
+set_option maxHeartbeats 4800000
+set_option linter.unusedSimpArgs false
+
+variable {r : Rights} {b : Val} {s t u : Cpu} {q : Request}
+
+
+theorem pathDead (e : Boundary r b s q) (key : q.key < q.count) (index : q.index < q.count) (live : q.live = 0#64) :
+    Check r b s q := by
+  have gdonePC := e.donePC
+  have ginvokePC := e.invokePC
+  have gcalleePC := e.calleePC
+  obtain ⟨a0,a1,a2,a3,a45,a678⟩ := e.fields
+  have hit : ¬matched q := by simp [matched,key,index,live]
+  have g2 := e.r0
+  have f0 := a0
+  have g3 := e.r1
+  have f1 := a1
+  have g4 := e.r2 key
+  have f2 := a2 key
+  have g5 := e.r3 key index
+  have f3 := a3 key index
+  simp [ptr,arg,actions,frame,read,write,atList,dest,BitVec.sub_eq_add_neg,BitVec.add_assoc] at gdonePC ginvokePC gcalleePC g2 f0 g3 f1 g4 f2 g5 f3
+  have keyTest : ¬q.count.toNat ≤ q.key.toNat := by bv_omega
+  have indexTest : ¬q.count.toNat ≤ q.index.toNat := by bv_omega
+  simp [Check,path,entry,event,trace,Located,roll,effect,Kept,load,store,callEffect,permits,
+      observationAt,instructions,sites,offsets,OnStreamClose.X86_64.branch,OnStreamClose.X86_64.cmp,
+      Cpu.setReg,Regs.set,Regs.get,Cpu.setFlags,Cpu.setRip,Cpu.setRipChecked,
+      Value.uval,Value.isZero,Cpu.undefBit,Value.writeView,ret,read,write,BitVec.sub_eq_add_neg,BitVec.add_assoc,e.codeImage,e.entry,e.live,
+      OnStreamClose.X86_64.logic_ne,OnStreamClose.X86_64.logic_e,below,unequal,
+      ShellSize.X86_64.trunc_quad,
+      (show Value.trunc .d 32#64 = 32#64 by decide),(show Value.trunc .d 12#64 = 12#64 by decide),
+      (show Value.trunc .d 24#64 = 24#64 by decide),(show Value.trunc .d 15#64 = 15#64 by decide),frame,linked,ptr,arg,actions,aboveEq,keyTest,indexTest,OnStreamClose.X86_64.zero,
+      (show Value.trunc .d 6#64 = 6#64 by decide),(show Value.trunc .d 0#64 = 0#64 by decide),
+      BitVec.add_comm q.events s.regs.rdi,swap q.events s.regs.rdi,
+      pending,notify,enqueue,atList,dest,
+      key,index,live,hit,gdonePC,ginvokePC,gcalleePC,g2,f0,g3,f1,g4,f2,g5,f3]
+
+end Libp2p.QuicStreamReset.X86_64

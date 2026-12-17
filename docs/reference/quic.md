@@ -845,6 +845,7 @@ libp2p_quic_action(action)
 ### Function does
 
 - SEND, CONNECTED, DIAL_FAILED, CLOSED, STREAM_OPENED, STREAM_DATA, STREAM_FIN, STREAM_RESET, STREAM_ACKED: a direct call to `libp2p_q_<kind>`.
+- Before STREAM_RESET, snapshots the requested handle and each accessible lookup field. For a live row it also prepares the stream termination descriptor.
 - WAKEUP: keeps its time, in microseconds, for `libp2p_quic_pump`.
 - Skips any other kind.
 
@@ -854,7 +855,7 @@ libp2p_quic_action(action)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 320 bytes on x86-64 (return address included), 320 bytes on ARM64, 336 bytes on RISC-V.
 
 ### ABI
 
@@ -1177,39 +1178,67 @@ libp2p_q_fin(state, actions, action) -> status
 
 ## Function `libp2p_q_reset`
 
-Ends a stream that the peer reset.
+Ends a live stream after a peer reset.
 
 ### Signature
 
 ```
-libp2p_q_reset(action)
+libp2p_q_reset(state, request, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic STREAM_RESET action |
+| `state` | state | Node state including stream records, heap, QUIC map and event list |
+| `request` | input | 216-byte snapshot described below |
+| `actions` | state | Application action list |
+
+### Caller must
+
+- Supply separate, eight-byte aligned buffers. Keep both lists private during the call.
+- Snapshot the requested u64 QUIC handle and its zero-extended low 32 bits at offsets 176 and 184. For an in-range key, place the mapped u32 index in the next u64. For an in-range index, supply the u32 live field in the next u64. For a live row, supply its u64 id at offset 208.
+- For a matching row, put the [stream termination request](streams.md#function-libp2p_stream_kill) with reason `LIBP2P_REASON_CLOSED` in the first 176 bytes. Supply the initialized QUIC event list beyond the map with offset 24 and an aligned count within capacity.
 
 ### Function does
 
-- Finds the stream of the handle.
-- Adds an asm-quic STREAM_RESET for our side, then `libp2p_stream_kill` with `LIBP2P_REASON_CLOSED`.
+- Returns zero without changes for an out-of-range key or index, a dead row or a different id.
+- For a match, appends a 32-byte STREAM_RESET event with the requested handle and code zero if it fits.
+- Calls `libp2p_stream_kill` for a match even if the QUIC event list is full. Returns zero.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or reads a snapshot field beyond the failed lookup stage.
+
+### Effects
+
+- Releases the selected stream and its allocations. May extend the QUIC event and application action lists. The caller publishes the lists.
 
 ### Limits
 
-- The frame occupies 272 bytes on x86-64 including the return address, 272 bytes on ARM64 and 288 bytes on RISC-V.
+- Uses a 16-byte frame on each ISA including the x86-64 return address. The number of queued nodes bounds the release work.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_q_reset`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- Uses the section 6 core ABI with pointers in signature order.
+
+### Reference
+
+- The [reference](../../lean/Reference/QuicStreamReset.lean) uses the [QUIC lookup](../../lean/Reference/QStreamOf.lean), [reset event](../../lean/Reference/QReset.lean) and [termination](../../lean/Reference/StreamKill.lean) definitions.
+- The [requirements](../../lean/Requirements/QuicStreamReset.lean) relate the dispatcher snapshot to the initialized state and specify both capacity outcomes.
+
+### Proofs
+
+- `equal` covers the transition, ABI, memory safety, termination, concurrency, public trace, disclosure, timing and effects under the [model assumptions](../models/q-reset.md).
+- [Reference vectors](../../verification/q-reset/ReferenceVectors.lean) and [direct vectors](../../verification/q-reset/vectors.c) cover 15,360 cases.
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QuicStreamReset.ARM64.equal`](../../lean/Proofs/QuicStreamResetARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicStreamResetARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QuicStreamReset.X86_64.equal`](../../lean/Proofs/QuicStreamResetX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicStreamResetX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QuicStreamReset.RISCV64.equal`](../../lean/Proofs/QuicStreamResetRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicStreamResetRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_q_acked`
 

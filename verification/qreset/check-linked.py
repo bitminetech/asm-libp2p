@@ -21,7 +21,7 @@ RESET = "libp2p_qreset"
 RESERVE = "libp2p_qevent"
 CALLS = {"call", "callq", "bl", "jal"}
 CALL_SITE = {"x86_64": 45, "arm64": 36, "riscv64": 26}
-EXPECTED_CALLERS = {"libp2p_q_opened", "libp2p_q_reset", "libp2p_quic_emit"}
+EXPECTED_CALLERS = {"libp2p_q_opened", "libp2p_quic_emit"}
 
 
 def transfer(operation, pattern):

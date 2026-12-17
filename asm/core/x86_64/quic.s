@@ -485,8 +485,9 @@ LOCAL_FUNCTION libp2p_quic_actions
 END_FUNCTION libp2p_quic_actions
 
 /* libp2p_quic_action(action): one action of asm-quic: a direct call for each kind. */
+.macro EMIT_QUIC_ACTION
 LOCAL_FUNCTION libp2p_quic_action
-    ENTER   QACK_SIZE
+    ENTER   224
     mov     QUIC_ACT_KIND(%rdi), %rax
     cmp     $QUIC_ACTION_SEND, %rax
     jne     1f
@@ -528,6 +529,32 @@ LOCAL_FUNCTION libp2p_quic_action
     jmp     9f
 8:  cmp     $QUIC_ACTION_STREAM_RESET, %rax
     jne     10f
+    lea     32(%rsp), %rsi
+    mov     QUIC_ACT_STREAM(%rdi), %rax
+    mov     %rax, 176(%rsi)
+    mov     %eax, %ecx
+    mov     %rcx, 184(%rsi)
+    mov     ST_STREAM_COUNT(%r15), %r8
+    cmp     %r8, %rcx
+    jae     85f
+    mov     ST_QMAP_OFF(%r15), %rax
+    add     %r15, %rax
+    mov     (%rax,%rcx,4), %ecx
+    mov     %rcx, 192(%rsi)
+    cmp     %r8, %rcx
+    jae     85f
+    imul    $S_SIZE, %rcx, %rdi
+    add     ST_STREAM_OFF(%r15), %rdi
+    add     %r15, %rdi
+    mov     S_USED(%rdi), %eax
+    mov     %rax, 200(%rsi)
+    test    %rax, %rax
+    jz      85f
+    mov     S_ID(%rdi), %rax
+    mov     %rax, 208(%rsi)
+    PACK_KILL
+85: mov     %r15, %rdi
+    mov     SC_ACTIONS(%r14), %rdx
     call    libp2p_q_reset
     jmp     9f
 10: cmp     $QUIC_ACTION_STREAM_ACKED, %rax
@@ -539,8 +566,11 @@ LOCAL_FUNCTION libp2p_quic_action
     lea     32(%rsp), %rdi
     mov     %r15, %rsi
     call    libp2p_q_acked
-9:  LEAVE   QACK_SIZE
+9:  LEAVE   224
 END_FUNCTION libp2p_quic_action
+.endm
+.p2align 4
+.space 224
 
 /* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
@@ -859,27 +889,53 @@ END_FUNCTION libp2p_q_fin
 .endm
 .p2align 4
 
-/* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
+/* libp2p_q_reset(state, request, actions) -> status.
+ * Reject stale mappings before enqueueing a reset and releasing the slot. */
 .macro EMIT_Q_RESET
 LOCAL_FUNCTION libp2p_q_reset
-    ENTER   176
-    mov     QUIC_ACT_STREAM(%rdi), %rbx
-    mov     %rbx, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    call    libp2p_qstream_of
-    mov     40(%rsp), %rax
-    test    %rax, %rax
+    sub     $(8), %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     ST_STREAM_COUNT(%rdi), %r8
+    mov     184(%rsi), %r9
+    cmp     %r8, %r9
+    jae     9f
+    mov     192(%rsi), %r9
+    cmp     %r8, %r9
+    jae     9f
+    mov     200(%rsi), %r9
+    test    %r9, %r9
     jz      9f
-    add     %r15, %rax
-    mov     %rax, %rbp
-    TABLE   %rdi, ST_QEV_OFF
-    lea     32(%rsp), %rsi
-    call    libp2p_qreset
-    mov     %rbp, %rdi
-    KILL_STREAM
-9:  LEAVE   176
+    mov     208(%rsi), %r9
+    mov     176(%rsi), %r10
+    cmp     %r10, %r9
+    jne     9f
+    mov     ST_QEV_OFF(%rdi), %r9
+    add     %rdi, %r9
+    mov     (%r9), %r11
+    mov     LIBP2P_BL_COUNT(%r9), %rcx
+    sub     %rcx, %r11
+    cmp     $(LIBP2P_BL_FIXED + QUIC_EV_RESET_SIZE), %r11
+    jb      8f
+    mov     %r9, %r8
+    add     %rcx, %r8
+    add     $LIBP2P_BL_FIXED, %r8
+    add     $QUIC_EV_RESET_SIZE, %rcx
+    mov     %rcx, LIBP2P_BL_COUNT(%r9)
+    mov     $QUIC_EV_RESET_SIZE, %eax
+    mov     %rax, QUIC_EV_SIZE(%r8)
+    mov     $QUIC_EVENT_STREAM_RESET, %eax
+    mov     %rax, QUIC_EV_KIND(%r8)
+    mov     %r10, QUIC_EV_STREAM(%r8)
+    xor     %eax, %eax
+    mov     %rax, 24(%r8)
+8:  call    libp2p_stream_kill
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(8), %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_reset
 .endm
 .p2align 4

@@ -308,13 +308,17 @@ END_FUNCTION libp2p_stream_new
     bl      libp2p_stream_free
 .endm
 
-.macro KILL_STREAM
+.macro PACK_KILL
     PACK_STREAM 96
     ldr     x9, [x1, #88]
     ldr     x10, [x1, #24]
     orr     x9, x10, x9, lsl #32
     mov     x10, #LIBP2P_REASON_CLOSED
     stp     x9, x10, [x1, #160]
+.endm
+
+.macro KILL_STREAM
+    PACK_KILL
     ldr     x2, [x28, #SC_ACTIONS]
     bl      libp2p_stream_kill
 .endm

@@ -1,0 +1,97 @@
+import Proofs.QuicStreamResetRISCV64Called
+noncomputable section
+namespace Libp2p.QuicStreamReset.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open VarintLength.RISCV64 (patchWord region_contains_offset address_offset)
+open MplexHeader.RISCV64 (execute_stack_adjust execute_call execute_saved_return mapped_equal
+  mapped_saved_word mapped_outside_word)
+open ConnHandle.RISCV64 (read_x1 read_x2 write_x1)
+open IdxFind.RISCV64 (reg28 put28 reg5 reg6 reg7 reg10 reg11 reg12 reg13 reg14 reg15 reg16 reg17 put5 put6 put7 put10 put11 put12 put13 put14 put15 put16 put17)
+set_option maxRecDepth 100000
+set_option maxHeartbeats 6000000
+set_option linter.unusedSimpArgs false
+
+variable {c : Call} {p : Mapping} {s t u : Machine}
+
+theorem stepKey (e : Boundary c p s) (key : ¬c.q.key < c.q.count) :
+    ∃ t, Segment c.base c.caller s (route c) t ∧ Miss c p s t := by
+  have path : route c = pathKey c := by simp [route,key]
+  obtain ⟨f0,f1,f2,f3,f45,f678⟩ := e.inputs
+  have pc : s.regs.get? .PC = some (sitePC c.base 0) := by
+    change s.regs.get? .PC = some (c.base+0#64)
+    rw [BitVec.add_zero]; exact e.pc
+  have l0 : Live c p s s 0 := ⟨Stable.refl _ _,e.image,pc⟩
+  have input : (prepared c.base 0 s).regs.get? .x2 = some c.stack := by
+    rw [prepare_read (by decide)]; exact e.stackPtr
+  have ex := execute_stack_adjust (prepared c.base 0 s) c.stack (-16#12) input
+  have adjust : c.stack + (-16#12).signExtend 64 = c.frame := by
+    rw [Call.frame,BitVec.sub_eq_add_neg]; rfl
+  rw [adjust] at ex
+  let m1 := advanceRegister c.base 0 s .x2 c.frame
+  obtain ⟨first,l1⟩ := l0.writeReg (j := 1) e .x2 c.frame rfl (by decide) rfl ex
+  have r0 : Recorded c (event c.base 0) s m1 := first.recorded rfl
+  have sp1 : m1.regs.get? .x2 = some c.frame := advance_known _ _ _ _ _ (by decide)
+  have val1 : m1.regs.get? .x1 = some c.caller := by
+    rw [advance_other _ _ _ _ _ _ (by decide) (by decide) (by decide)]
+    exact e.returnPtr
+  let m2 := storeAdvanced p c.base 1 m1 c.frame c.caller
+  obtain ⟨h1,l2⟩ := l1.store (j := 2) (word := c.caller) (ptr := c.frame) (a := c.frame) e
+    (.Regidx 1) (.Regidx 2) 0 rfl (.inl rfl) (frame_aligned e.stackAligned) (BitVec.add_zero _)
+    (read_x2 _ _ (by rw [prepare_read (by decide)]; exact sp1))
+    (read_x1 _ _ (by rw [prepare_read (by decide)]; exact val1)) rfl
+  have r1 : Recorded c (event c.base 1 (some (c.frame,8))) m1 m2 := by
+    apply h1.recorded
+    change event c.base 1 ((m1.regs.get? .x2).map (fun x => (x + 0#64,8))) = _
+    rw [sp1]; simp
+  have ptr2 : m2.regs.get? .x10 = some (c.state) := by
+    simp (disch := decide) only [m2,m1,advance_other,advance_known,store_other,proceeded,redirected,e.statePtr,e.requestPtr,e.actionPtr]
+  have field2 : c.field (c.state+1320) := (.inl rfl)
+  have ok2 : c.readable (c.state+1320) 8 := ⟨rfl,.inr field2⟩
+  have read2 : loadWord p m2 (c.state+1320) = c.q.count := by
+    have eq2 : m2.mem = (spills c p s).mem := rfl
+    rw [sameRead p eq2,readField e field2]
+    exact f0
+  let m3 := advanceRegister c.base 2 m2 .x13 (c.q.count)
+  obtain ⟨h2,l3⟩ := l2.load (j:=3) (ptr:=c.state) (a:=c.state+1320) (word:=c.q.count) e
+    (.Regidx 10) (.Regidx 13) 1320 .x13 (fun x => x) rfl ok2 (alignRead e ok2) rfl
+    (reg10 _ _ ((prepare_read (by decide)).trans ptr2))
+    read2 put13 rfl (by decide) rfl
+  have r2 : Recorded c (event c.base 2 (some (c.state+1320,8))) m2 m3 := by
+    apply h2.recorded
+    change event c.base 2 ((m2.regs.get? .x10).map (fun y => (y + (1320#64),8))) = _
+    rw [ptr2]; rfl
+  have ptr3 : m3.regs.get? .x11 = some (c.request) := by
+    simp (disch := decide) only [m3,m2,m1,advance_other,advance_known,store_other,proceeded,redirected,e.statePtr,e.requestPtr,e.actionPtr]
+  have field3 : c.field (c.request+184) := (.inr (.inl rfl))
+  have ok3 : c.readable (c.request+184) 8 := ⟨rfl,.inr field3⟩
+  have read3 : loadWord p m3 (c.request+184) = c.q.key := by
+    have eq3 : m3.mem = (spills c p s).mem := rfl
+    rw [sameRead p eq3,readField e field3]
+    exact f1
+  let m4 := advanceRegister c.base 3 m3 .x14 (c.q.key)
+  obtain ⟨h3,l4⟩ := l3.load (j:=4) (ptr:=c.request) (a:=c.request+184) (word:=c.q.key) e
+    (.Regidx 11) (.Regidx 14) 184 .x14 (fun x => x) rfl ok3 (alignRead e ok3) rfl
+    (reg11 _ _ ((prepare_read (by decide)).trans ptr3))
+    read3 put14 rfl (by decide) rfl
+  have r3 : Recorded c (event c.base 3 (some (c.request+184,8))) m3 m4 := by
+    apply h3.recorded
+    change event c.base 3 ((m3.regs.get? .x11).map (fun y => (y + (184#64),8))) = _
+    rw [ptr3]; rfl
+  have left4 : m4.regs.get? .x14 = some (c.q.key) := by
+    simp (disch := decide) only [m4,m3,m2,m1,advance_other,advance_known,store_other,proceeded,redirected,e.statePtr,e.requestPtr,e.actionPtr]
+  have right4 : m4.regs.get? .x13 = some (c.q.count) := by
+    simp (disch := decide) only [m4,m3,m2,m1,advance_other,advance_known,store_other,proceeded,redirected,e.statePtr,e.requestPtr,e.actionPtr]
+  let m5 := redirect c.base 4 30 m4
+  have ex4 := branch4 e l4 left4 right4
+  dsimp only at ex4
+  erw [if_pos key] at ex4
+  obtain ⟨h4,l5⟩ := l4.taken (j:=30) e ex4
+  have r4 : Recorded c (event c.base 4) m4 m5 := h4.recorded rfl
+  have sp : m5.regs.get? .x2 = some (c.frame) := by
+    simp (disch := decide) only [m5,m4,m3,m2,m1,advance_other,advance_known,store_other,proceeded,redirected,e.statePtr,e.requestPtr,e.actionPtr]
+  have done : Miss c p s m5 := ⟨l5,sp,rfl⟩
+  rw [path]
+  exact ⟨_,r0 (r1 (r2 (r3 (r4 (.done _))))),done⟩
+
+end Libp2p.QuicStreamReset.RISCV64
