@@ -890,6 +890,10 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 6:  li      t1, 7
     bne     a1, t1, 7f
+    mv      a1, a0
+    mv      a0, s9
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_on_dial
     j       99f
 7:  li      t1, 8

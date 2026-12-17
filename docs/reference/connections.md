@@ -724,26 +724,36 @@ The [model notes](../models/on-accepted.md) describe the machine assumptions, tr
 
 ## Function `libp2p_on_dial`
 
-Starts a dial the application asked for.
+Starts an outbound TCP or QUIC connection.
 
 ### Signature
 
 ```
-libp2p_on_dial(event)
+libp2p_on_dial(state, event, actions, clock) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`DialEvent`](#type-dialevent) |
+| `state` | in/out | Instance buffer |
+| `event` | input | Checked [DialEvent](#type-dialevent) |
+| `actions` | in/out | Action list with a 24-byte header |
+| `clock` | input | Eight-byte buffer holding the current time in milliseconds |
+
+### Caller must
+
+- Pass aligned buffers with exclusive access to state and the action list. Keep the event and clock readable and separate from writes.
+- Set the action-list offset to 24 and supply a valid byte count divisible by eight. Match the table and heap metadata required by [connection allocation](#function-libp2p_conn_new) and, on rollback, [release](#function-libp2p_conn_free).
+- Supply a DIAL event of at least 128 bytes with a peer ID length from 0 through 48. Enable QUIC before requesting a QUIC dial.
 
 ### Function does
 
-- Takes a connection slot of the transport of the event with the tag, the address and the expected peer ID.
-- TCP: gives DIAL with its handle.
-- QUIC: keeps the UDP socket ID and marks the dial new; `libp2p_quic_gather` writes the asm-quic DIAL.
-- Gives DIAL_FAILED with the reason LIMIT when no slot is free.
+- Allocates an outbound connection for the requested transport. If allocation fails and 32 bytes are available, appends DIAL_FAILED with the tag and reason LIMIT.
+- Stores the tag, address, peer ID length and exactly the declared peer ID bytes in the new slot.
+- For TCP, appends a 56-byte DIAL with the handle and address. If the action cannot fit, releases the new slot and receive buffer.
+- For QUIC, stores the socket ID and marks the dial new. `libp2p_quic_gather` issues the asm-quic DIAL later.
+- Returns `LIBP2P_OK` on every path. Leaves the action list unchanged when no action fits.
 
 ### Function never
 
@@ -751,14 +761,21 @@ libp2p_on_dial(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The handler uses 80 bytes of private stack on every ISA, including the return address on x86-64. Nested calls need their own stack space.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_on_dial`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The local symbol `libp2p_on_dial` uses the core ABI in section 6 of ARCHITECTURE.md.
+- The four pointer arguments are `state`, `event`, `actions`, and `clock`, in that order.
+
+### Verification
+
+The [model notes](../models/on-dial.md) describe the machine assumptions, trace and checks for the [reference](../../lean/Reference/OnDial.lean).
+
+- [`Libp2p.OnDial.ARM64.equal`](../../lean/Proofs/OnDialARM64Equal.lean) proves the [requirements](../../lean/Requirements/OnDialARM64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.OnDial.X86_64.equal`](../../lean/Proofs/OnDialX86_64Equal.lean) proves the [requirements](../../lean/Requirements/OnDialX86_64Equal.lean) for Linux, macOS and Windows.
+- [`Libp2p.OnDial.RISCV64.equal`](../../lean/Proofs/OnDialRISCV64Equal.lean) proves the [requirements](../../lean/Requirements/OnDialRISCV64Equal.lean) for Linux.
 
 ## Function `libp2p_on_connected`
 

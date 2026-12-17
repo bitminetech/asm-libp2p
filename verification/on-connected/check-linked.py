@@ -23,9 +23,9 @@ LENGTHS = {'arm64': 40, 'x86_64': 41, 'riscv64': 45}
 literal_address = runpy.run_path(str(ROOT / "verification/ms-is/check-linked.py"))["literal_address"]
 dispatch = runpy.run_path(str(ROOT / "verification/on-datagram/check-linked.py"))
 CALLERS = {
-    'arm64': (84, 'f100093f 540000c1 aa0003e2 aa1b03e0 10f79a81', '14000064', 1, 488),
-    'x86_64': (54, '4883f802 7514 4889fa 4c89ff 488d357ae4feff', 'eb2b', 6, 411),
-    'riscv64': (72, '4309 00659b63 862a 8566 ffff3597 b4058593', 'a22d', 11, 374),
+    'arm64': (84, 'f100093f 540000c1 aa0003e2 aa1b03e0 10f79b01', '14000068', 1, 504),
+    'x86_64': (54, '4883f802 7514 4889fa 4c89ff 488d358ae4feff', 'eb2b', 6, 425),
+    'riscv64': (72, '4309 00659b63 862a 8566 ffff3597 b5058593', 'aa1d', 11, 386),
 }
 
 
@@ -45,7 +45,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
         index = locations[pc]
         if [row[1] for row in listing[index:index+len(seq)]] != seq:
             raise ValueError(f'{runner}: unexpected event frame or return')
-    if isa == "x86_64" and listing[locations[start+104]][1] != "e92e010000":
+    if isa == "x86_64" and listing[locations[start+104]][1] != "e93c010000":
         raise ValueError(f'{runner}: unexpected shared return jump')
     table = literal_address(isa, before[4:], reg)
     proposals = b'\x13/multistream/1.0.0\n\x07/noise\n' + bytes(4)

@@ -655,67 +655,109 @@ END_FUNCTION libp2p_on_accepted
 .space 32
 
 /*
- * libp2p_on_dial(event): the application asks for a connection: a DIAL
+ * libp2p_on_dial(state, event, actions, clock): the application asks for a connection: a DIAL
  * action for TCP, the asm-quic DIAL (written by the next round of asm-quic)
  * for QUIC, or DIAL_FAILED when no slot is free.
  */
 LOCAL_FUNCTION libp2p_on_dial
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     LIBP2P_EV_DIAL_TRANSPORT(%rbx), %rdi
-    and     $1, %rdi
-    shl     $10, %rdi
-    or      $1, %rdi
-    CONN_NEW
-    test    %rax, %rax
-    jnz     1f
-    mov     $LIBP2P_ACTION_DIAL_FAILED, %edi
-    mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     LIBP2P_EV_TAG(%rbx), %rcx
-    mov     %rcx, LIBP2P_ACT_TAG(%rax)
-    movq    $LIBP2P_REASON_LIMIT, LIBP2P_ACT_REASON(%rax)
-    jmp     9f
-1:  mov     %rax, %rbp
-    mov     LIBP2P_EV_TAG(%rbx), %rcx
-    mov     %rcx, C_TAG(%rbp)
-    lea     C_ADDR(%rbp), %rdi
-    lea     LIBP2P_EV_DIAL_ADDR(%rbx), %rsi
-    mov     $LIBP2P_ADDR_SIZE, %edx
-    COPY_DIRECT 40, %rbp, %rbx, C_SIZE, LIBP2P_EV_DIAL_SIZE
-    mov     LIBP2P_EV_DIAL_ID_LEN(%rbx), %rdx
-    mov     %rdx, C_EXP_ID_LEN(%rbp)
-    lea     C_EXP_ID(%rbp), %rdi
-    lea     LIBP2P_EV_DIAL_ID(%rbx), %rsi
-    COPY_DIRECT 40, %rbp, %rbx, C_SIZE, LIBP2P_EV_DIAL_SIZE
-    testq   $CF_QUIC, C_FLAGS(%rbp)
-    jz      2f
-    orq     $CF_QDIAL, C_FLAGS(%rbp)
-    mov     LIBP2P_EV_DIAL_SOCKET(%rbx), %rax
-    mov     %rax, C_QSOCK(%rbp)
-    jmp     9f
-2:  mov     $LIBP2P_ACTION_DIAL, %edi
-    mov     $LIBP2P_ACT_DIAL_SIZE, %esi
-    APPEND_ACTION 32
-    mov     %rax, %r12
-    test    %r12, %r12
-    jz      8f
-    CONN_HANDLE %rbp, %r12, LIBP2P_ACT_CONN, 40
-    lea     LIBP2P_ACT_DIAL_ADDR(%r12), %rdi
-    lea     C_ADDR(%rbp), %rsi
-    mov     $LIBP2P_ADDR_SIZE, %edx
-    COPY_DIRECT 40, %r12, %rbp, LIBP2P_ACT_DIAL_SIZE, C_SIZE
-    jmp     9f
-8:  mov     %rbp, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
-    mov     %r15, %rdi
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     (%rcx), %rax
+    mov     LIBP2P_EV_DIAL_TRANSPORT(%rsi), %r8
+    shl     $(10), %r8
+    add     $(1), %r8
+    mov     %r8, 32(%rsp)
+    mov     %rax, 40(%rsp)
     lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_conn_new
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     48(%rsp), %rcx
+    mov     LIBP2P_BL_COUNT(%rdx), %r8
+    lea     LIBP2P_BL_FIXED(%r8), %r9
+    mov     LIBP2P_BL_SIZE(%rdx), %r10
+    sub     %r9, %r10
+    add     %rdx, %r9
+    mov     LIBP2P_EV_TAG(%rsi), %r11
+    test    %rcx, %rcx
+    jnz     1f
+    cmp     $LIBP2P_ACT_FAILED_SIZE, %r10
+    jb      9f
+    movq    $LIBP2P_ACT_FAILED_SIZE, (%r9)
+    movq    $LIBP2P_ACTION_DIAL_FAILED, 8(%r9)
+    mov     %r11, LIBP2P_ACT_TAG(%r9)
+    movq    $LIBP2P_REASON_LIMIT, LIBP2P_ACT_REASON(%r9)
+    add     $LIBP2P_ACT_FAILED_SIZE, %r8
+    mov     %r8, LIBP2P_BL_COUNT(%rdx)
+    jmp     9f
+1:  add     %rdi, %rcx
+    mov     %r11, C_TAG(%rcx)
+    mov     LIBP2P_EV_DIAL_ADDR(%rsi), %rax
+    mov     %rax, C_ADDR(%rcx)
+    mov     (LIBP2P_EV_DIAL_ADDR + 8)(%rsi), %rax
+    mov     %rax, (C_ADDR + 8)(%rcx)
+    mov     (LIBP2P_EV_DIAL_ADDR + 16)(%rsi), %rax
+    mov     %rax, (C_ADDR + 16)(%rcx)
+    mov     (LIBP2P_EV_DIAL_ADDR + 24)(%rsi), %rax
+    mov     %rax, (C_ADDR + 24)(%rcx)
+    mov     LIBP2P_EV_DIAL_ID_LEN(%rsi), %rax
+    mov     %rax, C_EXP_ID_LEN(%rcx)
+3:  test    %rax, %rax
+    jz      4f
+    sub     $(1), %rax
+    movzbl  LIBP2P_EV_DIAL_ID(%rsi,%rax), %r11d
+    mov     %r11b, C_EXP_ID(%rcx,%rax)
+    jmp     3b
+4:  mov     LIBP2P_EV_DIAL_TRANSPORT(%rsi), %rax
+    test    %rax, %rax
+    jz      2f
+    movq    $(1 + CF_QUIC + CF_QDIAL), C_FLAGS(%rcx)
+    mov     LIBP2P_EV_DIAL_SOCKET(%rsi), %rax
+    mov     %rax, C_QSOCK(%rcx)
+    jmp     9f
+2:  mov     (%rcx), %rsi
+    cmp     $LIBP2P_ACT_DIAL_SIZE, %r10
+    jb      8f
+    mov     48(%rsp), %rcx
+    sub     ST_CONN_OFF(%rdi), %rcx
+    movabs  $HANDLE_CONN_SCALE, %rax
+    imul    %rax, %rcx
+    shl     $(27), %rcx
+    shr     $(32), %rcx
+    shl     $(32), %rsi
+    or      %rsi, %rcx
+    movq    $LIBP2P_ACT_DIAL_SIZE, (%r9)
+    movq    $LIBP2P_ACTION_DIAL, 8(%r9)
+    mov     %rcx, LIBP2P_ACT_CONN(%r9)
+    mov     8(%rsp), %rsi
+    mov     LIBP2P_EV_DIAL_ADDR(%rsi), %rax
+    mov     %rax, LIBP2P_ACT_DIAL_ADDR(%r9)
+    mov     (LIBP2P_EV_DIAL_ADDR + 8)(%rsi), %rax
+    mov     %rax, (LIBP2P_ACT_DIAL_ADDR + 8)(%r9)
+    mov     (LIBP2P_EV_DIAL_ADDR + 16)(%rsi), %rax
+    mov     %rax, (LIBP2P_ACT_DIAL_ADDR + 16)(%r9)
+    mov     (LIBP2P_EV_DIAL_ADDR + 24)(%rsi), %rax
+    mov     %rax, (LIBP2P_ACT_DIAL_ADDR + 24)(%r9)
+    add     $LIBP2P_ACT_DIAL_SIZE, %r8
+    mov     %r8, LIBP2P_BL_COUNT(%rdx)
+    jmp     9f
+8:  lea     48(%rsp), %rsi
     call    libp2p_conn_free
-9:  LEAVE   160
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_dial
+.p2align 4
+.space 560
 
 /* libp2p_on_connected(state, proposal, event) -> status.
  * The packed header must match both generation and DIALING phase. */

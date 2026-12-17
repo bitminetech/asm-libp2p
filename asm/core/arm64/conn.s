@@ -648,67 +648,101 @@ END_FUNCTION libp2p_on_accepted
 .space 112
 
 /*
- * libp2p_on_dial(event): the application asks for a connection: a DIAL
+ * libp2p_on_dial(state, event, actions, clock): the application asks for a connection: a DIAL
  * action for TCP, the asm-quic DIAL (written by the next round of asm-quic)
  * for QUIC, or DIAL_FAILED when no slot is free.
  */
 LOCAL_FUNCTION libp2p_on_dial
-    ENTER   160
-    mov     x19, x0
-    ldr     x0, [x19, #LIBP2P_EV_DIAL_TRANSPORT]
-    and     x0, x0, #1
-    lsl     x0, x0, #10
-    orr     x0, x0, #1
-    CONN_NEW
-    cbnz    x0, 1f
-    mov     x0, #LIBP2P_ACTION_DIAL_FAILED
-    mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 9f
-    ldr     x9, [x19, #LIBP2P_EV_TAG]
-    str     x9, [x0, #LIBP2P_ACT_TAG]
-    mov     x9, #LIBP2P_REASON_LIMIT
-    str     x9, [x0, #LIBP2P_ACT_REASON]
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    ldr     x4, [x3]
+    ldr     x5, [x1, #LIBP2P_EV_DIAL_TRANSPORT]
+    mov     x6, #1
+    add     x5, x6, x5, lsl #10
+    stp     x5, x4, [sp, #40]
+    add     x1, sp, #40
+    add     x2, sp, #56
+    bl      libp2p_conn_new
+    ldp     x0, x1, [sp, #16]
+    ldr     x2, [sp, #32]
+    ldr     x3, [sp, #56]
+    ldr     x4, [x2, #LIBP2P_BL_COUNT]
+    add     x5, x4, #LIBP2P_BL_FIXED
+    ldr     x6, [x2, #LIBP2P_BL_SIZE]
+    sub     x6, x6, x5
+    add     x5, x2, x5
+    ldr     x7, [x1, #LIBP2P_EV_TAG]
+    cbnz    x3, 1f
+    cmp     x6, #LIBP2P_ACT_FAILED_SIZE
+    b.lo    9f
+    mov     x8, #LIBP2P_ACT_FAILED_SIZE
+    mov     x9, #LIBP2P_ACTION_DIAL_FAILED
+    stp     x8, x9, [x5]
+    mov     x10, #LIBP2P_REASON_LIMIT
+    stp     x7, x10, [x5, #LIBP2P_ACT_TAG]
+    add     x4, x4, #LIBP2P_ACT_FAILED_SIZE
+    str     x4, [x2, #LIBP2P_BL_COUNT]
     b       9f
-1:  mov     x20, x0
-    ldr     x9, [x19, #LIBP2P_EV_TAG]
-    str     x9, [x20, #C_TAG]
-    add     x0, x20, #C_ADDR
-    add     x1, x19, #LIBP2P_EV_DIAL_ADDR
-    mov     x2, #LIBP2P_ADDR_SIZE
-    COPY_DIRECT 96, x20, x19, C_SIZE, LIBP2P_EV_DIAL_SIZE
-    ldr     x9, [x19, #LIBP2P_EV_DIAL_ID_LEN]
-    str     x9, [x20, #C_EXP_ID_LEN]
-    add     x0, x20, #C_EXP_ID
-    add     x1, x19, #LIBP2P_EV_DIAL_ID
-    mov     x2, x9
-    COPY_DIRECT 96, x20, x19, C_SIZE, LIBP2P_EV_DIAL_SIZE
-    ldr     x9, [x20, #C_FLAGS]
-    tst     x9, #CF_QUIC
-    b.eq    2f
-    orr     x9, x9, #CF_QDIAL
-    str     x9, [x20, #C_FLAGS]
-    ldr     x9, [x19, #LIBP2P_EV_DIAL_SOCKET]
-    str     x9, [x20, #C_QSOCK]
+1:  add     x8, x0, x3
+    str     x7, [x8, #C_TAG]
+    ldp     x9, x10, [x1, #LIBP2P_EV_DIAL_ADDR]
+    stp     x9, x10, [x8, #C_ADDR]
+    ldp     x9, x10, [x1, #(LIBP2P_EV_DIAL_ADDR + 16)]
+    stp     x9, x10, [x8, #(C_ADDR + 16)]
+    ldr     x9, [x1, #LIBP2P_EV_DIAL_ID_LEN]
+    str     x9, [x8, #C_EXP_ID_LEN]
+    add     x10, x1, #LIBP2P_EV_DIAL_ID
+    add     x11, x8, #C_EXP_ID
+3:  cbz     x9, 4f
+    sub     x9, x9, #1
+    ldrb    w12, [x10, x9]
+    strb    w12, [x11, x9]
+    b       3b
+4:  ldr     x9, [x1, #LIBP2P_EV_DIAL_TRANSPORT]
+    cbz     x9, 2f
+    mov     x10, #(1 + CF_QUIC + CF_QDIAL)
+    str     x10, [x8, #C_FLAGS]
+    ldr     x10, [x1, #LIBP2P_EV_DIAL_SOCKET]
+    str     x10, [x8, #C_QSOCK]
     b       9f
-2:  mov     x0, #LIBP2P_ACTION_DIAL
-    mov     x1, #LIBP2P_ACT_DIAL_SIZE
-    APPEND_ACTION 96
-    mov     x21, x0
-    cbz     x21, 8f
-    CONN_HANDLE x20, x21, LIBP2P_ACT_CONN, 96
-    add     x0, x21, #LIBP2P_ACT_DIAL_ADDR
-    add     x1, x20, #C_ADDR
-    mov     x2, #LIBP2P_ADDR_SIZE
-    COPY_DIRECT 96, x21, x20, LIBP2P_ACT_DIAL_SIZE, C_SIZE
+2:  ldr     x9, [x8]
+    cmp     x6, #LIBP2P_ACT_DIAL_SIZE
+    b.lo    8f
+    ldr     x10, [x0, #ST_CONN_OFF]
+    sub     x3, x3, x10
+    movz    x10, #(HANDLE_CONN_SCALE & 0xffff)
+    movk    x10, #((HANDLE_CONN_SCALE >> 16) & 0xffff), lsl #16
+    movk    x10, #(HANDLE_CONN_SCALE >> 32), lsl #32
+    mul     x3, x3, x10
+    ubfx    x3, x3, #5, #32
+    orr     x3, x3, x9, lsl #32
+    mov     x8, #LIBP2P_ACT_DIAL_SIZE
+    mov     x9, #LIBP2P_ACTION_DIAL
+    stp     x8, x9, [x5]
+    str     x3, [x5, #LIBP2P_ACT_CONN]
+    ldp     x9, x10, [x1, #LIBP2P_EV_DIAL_ADDR]
+    stp     x9, x10, [x5, #LIBP2P_ACT_DIAL_ADDR]
+    ldp     x9, x10, [x1, #(LIBP2P_EV_DIAL_ADDR + 16)]
+    stp     x9, x10, [x5, #(LIBP2P_ACT_DIAL_ADDR + 16)]
+    add     x4, x4, #LIBP2P_ACT_DIAL_SIZE
+    str     x4, [x2, #LIBP2P_BL_COUNT]
     b       9f
-8:  sub     x10, x20, x27
-    str     x10, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+8:  add     x1, sp, #56
     bl      libp2p_conn_free
-9:  LEAVE   160
+9:  mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_dial
+.p2align 4
+.space 480
 
 /* libp2p_on_connected(state, proposal, event) -> status.
  * The packed header must match both generation and DIALING phase. */
