@@ -838,36 +838,74 @@ libp2p_shell_conn_event(events, request) -> status
 
 ## Function `libp2p_shell_drop`
 
-Closes the socket of a connection and gives CLOSED.
+Ends one connection and appends CLOSED to the event list.
 
 ### Signature
 
 ```
-libp2p_shell_drop(entry, events, error)
+libp2p_shell_drop(entry, events, error) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `entry` | state | [`ShellEntry`](#type-shellentry) |
-| `events` | state | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
-| `error` | input | u64: the OS error, or 0 |
+| `entry` | resource context | The 32-byte header of a [ShellEntry](#type-shellentry) |
+| `events` | state | [ByteList](node.md#type-bytelist) of [Event](node.md#type-event) values |
+| `error` | input | u64 OS error or zero on an orderly disconnect |
+
+### Returns
+
+Returns 0 after publishing the record and releasing the socket. Returns 1 when fewer than 32 bytes remain. The caller can retry with more room.
+
+### Caller must
+
+- Supply a live, exclusively owned socket without outstanding operations, concurrent users or blocking linger. The native close must complete and consume the descriptor. Use a valid descriptor in the native range and initialize Winsock on Windows.
+- Borrow separate, nonwrapping, eight-byte-aligned buffers and protect them from concurrent mutation. Keep them separate from code, return storage and the stack frame.
+- Supply a list with a 24-byte header. The offset and used count are multiples of eight. The offset is at least 24 and offset plus count fits within the accessible extent.
+- Reserve space before performing other irreversible work whose outcome requires this event.
 
 ### Function does
 
-- Closes the socket, frees the entry, and gives CLOSED with the error.
+- Checks capacity before changing any memory outside its private stack frame.
+- Appends the four words 32, 6, connection handle and error. Increases the used count by 32.
+- Sets the socket to NONE and clears state and pending length. Calls native close exactly once on the original socket.
+
+### Function never
+
+- Changes caller memory or closes the socket on failure.
+- Changes the connection handle, send-buffer contents, input error, earlier events or bytes past the appended record.
+- Retains a pointer or retries a close.
+
+### Effects
+
+The caller owns the event list. On success the context no longer owns the socket. The error word describes the disconnect. A diagnostic from the native close does not replace it.
 
 ### Limits
 
-- Stack of its own: 128 bytes on Linux x86-64, 128 bytes on Linux ARM64, 144 bytes on Linux RISC-V, 128 bytes on macOS x86-64, 128 bytes on macOS ARM64, 128 bytes on Windows x86-64, 128 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+At most 32 modeled steps including one native boundary. Linux allocates no private frame. macOS and Windows use 16 bytes on ARM64 and 48 bytes on x86-64 including the native return link. The incoming x86-64 return slot takes eight more bytes. Native internals and waiting time are outside these bounds.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_shell_drop`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
-- Argument order: `entry`, `events`, `error`.
+The local L0 symbol `libp2p_shell_drop` uses the core ABI with three pointers in signature order. The native calls follow their platform ABI.
+
+### Reference
+
+The [reference](../../lean/Reference/ShellDrop.lean) uses the [pinned release contract](https://github.com/bitminetech/asm-libp2p/blob/bfac85b05eb6414ef202ad724197a104aab57e34/docs/reference/shell.md#function-libp2p_shell_drop) and the [connection event layout](../../lean/Reference/ShellConnEvent.lean). The [model](../models/shell-drop.md) records OS assumptions and trace boundaries.
+
+### Proofs
+
+- [Libp2p.ShellDrop.X86_64.Linux.equal](../../lean/Requirements/ShellDropX86_64LinuxEqual.lean) covers Linux on X86_64.
+- [Libp2p.ShellDrop.X86_64.MacOS.equal](../../lean/Requirements/ShellDropX86_64MacOSEqual.lean) covers macOS on X86_64.
+- [Libp2p.ShellDrop.X86_64.Windows.equal](../../lean/Requirements/ShellDropX86_64WindowsEqual.lean) covers Windows on X86_64.
+- [Libp2p.ShellDrop.ARM64.Linux.equal](../../lean/Requirements/ShellDropARM64LinuxEqual.lean) covers Linux on ARM64.
+- [Libp2p.ShellDrop.ARM64.MacOS.equal](../../lean/Requirements/ShellDropARM64MacOSEqual.lean) covers macOS on ARM64.
+- [Libp2p.ShellDrop.ARM64.Windows.equal](../../lean/Requirements/ShellDropARM64WindowsEqual.lean) covers Windows on ARM64.
+- [Libp2p.ShellDrop.RISCV64.equal](../../lean/Requirements/ShellDropRISCV64Equal.lean) covers Linux on RISCV64.
+
+### Test vectors
+
+The [Lean cases](../../verification/shell-drop/ReferenceVectors.lean) and [native probes](../../tests/shell/loop.c) use 256 layouts and values, each with one short and one sufficient capacity. They check all event words, the entire header, unchanged surrounding bytes and both status codes. The probes check socket liveness before and after release.
 
 ## Function `libp2p_shell_flush`
 

@@ -815,28 +815,55 @@ END_FUNCTION libp2p_shell_conn_event
 
 /* ---------------------------------------------------------------- Sockets */
 
-/*
- * libp2p_shell_drop(entry, events, error): closes the socket of a
- * connection and gives CLOSED with the error.
- */
+/* libp2p_shell_drop(entry, events, error) -> status.
+ * Reserve the complete CLOSED record before consuming the owned socket.
+ * No close or state change on insufficient room. */
 LOCAL_FUNCTION libp2p_shell_drop
-    SENTER  32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    ldr     x0, [x19, #LIBP2P_SE_SOCKET]
-    OS_CLOSE
-    mov     x9, #NONE_SOCKET
-    str     x9, [x19, #LIBP2P_SE_SOCKET]
-    str     xzr, [x19, #LIBP2P_SE_STATE]
-    str     xzr, [x19, #LIBP2P_SE_LEN]
-    mov     x0, x20
-    mov     x1, #LIBP2P_EVENT_CLOSED
-    ldr     x2, [x19, #LIBP2P_SE_HANDLE]
-    mov     x3, x21
-    EMIT_CONN_EVENT
-    SLEAVE  32
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1, #LIBP2P_BL_SIZE]
+    ldr     x4, [x1, #LIBP2P_BL_OFFSET]
+    ldr     x5, [x1, #LIBP2P_BL_COUNT]
+    mov     x6, #32
+    add     x4, x4, x5
+    sub     x3, x3, x4
+    cmp     x3, x6
+    b.lo    8f
+    ldr     x7, [x0, #LIBP2P_SE_HANDLE]
+    ldr     x2, [x2]
+    ldr     x8, [x0, #LIBP2P_SE_SOCKET]
+    add     x4, x1, x4
+    add     x5, x5, x6
+    str     x5, [x1, #LIBP2P_BL_COUNT]
+    str     x6, [x4]
+    mov     x6, #LIBP2P_EVENT_CLOSED
+    str     x6, [x4, #8]
+    str     x7, [x4, #16]
+    str     x2, [x4, #24]
+    mov     x6, #-1
+    str     x6, [x0, #LIBP2P_SE_SOCKET]
+    str     xzr, [x0, #LIBP2P_SE_STATE]
+    str     xzr, [x0, #LIBP2P_SE_LEN]
+    mov     x0, x8
+    bl      LdropClose
+    mov     x0, #0
+    b       9f
+8:  mov     x0, #1
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_drop
+LdropClose:
+    b       _close
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_drop_probe
+    .set _libp2p_shell_drop_probe, libp2p_shell_drop
+.endif
 
 /*
  * libp2p_shell_flush(entry, events): writes what the send buffer holds,
@@ -888,6 +915,8 @@ LOCAL_FUNCTION libp2p_shell_flush
     mov     x2, x23
 81: mov     x0, x19
     mov     x1, x20
+    str     x2, [sp, #96]
+    add     x2, sp, #96
     bl      libp2p_shell_drop
 9:  SLEAVE  48
 END_FUNCTION libp2p_shell_flush
@@ -1273,6 +1302,8 @@ FUNCTION libp2p_shell_perform
     mov     x0, x23                         /* more than the buffer holds: the connection ends */
     mov     x1, x20
     mov     x2, #OS_EINVAL
+    str     x2, [sp, #96]
+    add     x2, sp, #96
     bl      libp2p_shell_drop
     b       80f
 31: add     x0, sp, #96                     /* append job for a SEND action */
@@ -1310,6 +1341,8 @@ FUNCTION libp2p_shell_perform
     mov     x0, x23
     mov     x1, x20
     mov     x2, #0
+    str     x2, [sp, #96]
+    add     x2, sp, #96
     bl      libp2p_shell_drop
     b       80f
 41: mov     x0, x20                         /* no socket: CLOSED all the same */
@@ -1561,6 +1594,8 @@ FUNCTION libp2p_shell_wait
 84: mov     x2, #0                          /* the peer closed */
 85: mov     x0, x24
     mov     x1, x20
+    str     x2, [sp, #96]
+    add     x2, sp, #96
     bl      libp2p_shell_drop
 89: add     x23, x23, #1
     b       8b

@@ -23,10 +23,10 @@
 #else
 #include <netinet/in.h>
 #include <poll.h>
+#include <sys/socket.h>
 #ifdef __APPLE__
 #include <errno.h>
 #include <fcntl.h>
-#include <sys/socket.h>
 #include <unistd.h>
 #endif
 #endif
@@ -1041,7 +1041,61 @@ static void check_socket_ctor(int udp) {
 }
 #endif
 
+LIBP2P_ABI uint64_t libp2p_shell_drop_probe(uint64_t *, uint64_t *, const uint64_t *);
+
+static void check_drop(void) {
+#ifdef _WIN32
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data)) fail("drop WSAStartup");
+    typedef SOCKET drop_socket;
+    typedef int drop_size;
+#else
+    typedef int drop_socket;
+    typedef socklen_t drop_size;
+#endif
+    for (unsigned i = 0; i < 256; ++i) {
+        drop_socket fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd == (drop_socket)-1) fail("drop socket");
+        uint64_t error[] = {1, i & 1 ? UINT64_MAX - i : 0, 3};
+        uint64_t ctx[] = {11, (uint64_t)fd, UINT64_MAX - i, 1 + (i & 1), i, 13};
+        uint64_t ev[24], original[24], entry[6];
+        size_t offset = 3 + ((i >> 1) & 3), count = (i >> 3) & 7;
+        size_t cursor = offset + count;
+        for (size_t j = 0; j < 24; ++j) ev[j] = UINT64_MAX - j;
+        ev[0] = cursor * 8 + (i % 32);
+        ev[1] = offset * 8;
+        ev[2] = count * 8;
+        memcpy(original, ev, sizeof ev);
+        memcpy(entry, ctx, sizeof ctx);
+        int kind = 0;
+        drop_size size = sizeof kind;
+        if (libp2p_shell_drop_probe(ctx + 1, ev, error + 1) != 1 ||
+            memcmp(original, ev, sizeof ev) || memcmp(entry, ctx, sizeof ctx) ||
+            getsockopt(fd, SOL_SOCKET, SO_TYPE, (char *)&kind, &size) ||
+            kind != SOCK_STREAM) fail("drop rollback");
+        original[0] = ev[0] = cursor * 8 + 32 + (i % 32);
+        original[2] += 32;
+        original[cursor] = 32;
+        original[cursor + 1] = 6;
+        original[cursor + 2] = ctx[2];
+        original[cursor + 3] = error[1];
+        entry[1] = UINT64_MAX;
+        entry[3] = entry[4] = 0;
+        if (libp2p_shell_drop_probe(ctx + 1, ev, error + 1) ||
+            memcmp(original, ev, sizeof ev) || memcmp(entry, ctx, sizeof ctx) ||
+            error[0] != 1 || error[1] != (i & 1 ? UINT64_MAX - i : 0) || error[2] != 3 ||
+            !getsockopt(fd, SOL_SOCKET, SO_TYPE, (char *)&kind, &size)) fail("drop commit");
+    }
+#ifdef _WIN32
+    if (WSACleanup()) fail("drop WSACleanup");
+#endif
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--drop-only") == 0) {
+        check_drop();
+        return 0;
+    }
 #if defined(__APPLE__) || defined(_WIN32)
     if (argc == 2 && strcmp(argv[1], "--accept-one-only") == 0) {
         check_accept_one();
