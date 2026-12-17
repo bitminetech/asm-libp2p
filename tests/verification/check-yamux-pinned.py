@@ -213,6 +213,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("GSSendSub", "edc5fb3f1351d6c87435c9cd88491e34d3d8bc94", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "463d6391643d62573aaa88d0c54729e21c1fe50e", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "835b28a814ea0e1fa803358cdd2df08517ef051a", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("ShellPollWindows", "e0a49af500f5a8006dca4d3423994f68fcda96a9", "9c0bec3c89c66b2b21241f3b15cac7747c707ef9"),
         ("ShellNoConnreset", "47968283a6fe4ac24a742f725cfb05192781fffe", "fe8492e9d1992ccb38253b4d74f1e68fff70eec3"),
         ("ShellNonblock", "15ee2ff9ca9b773eb26e9143ce788001395cd44f", "3a594a7d17b1e3b0e54942a338bc54439ec18b9d"),
         ("ShellWsaEnd", "b29f2c928e80b2265aacb6cc3176372f3200c1be", "bd686567faa2c659d648727d6fda327188846109"),
