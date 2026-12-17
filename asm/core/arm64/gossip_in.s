@@ -1334,69 +1334,6 @@ END_FUNCTION libp2p_ctl_iwant
 .p2align 4
 .space 32
 
-/*
- * libp2p_ctl_idontwant(peer index, p, n): an IDONTWANT of a peer: up to
- * max_idontwant_length of its message IDs (1 to LIBP2P_MAX_MSG_ID bytes)
- * go in the peer's ring with the heartbeat number, each over the oldest.
- * With no slots, or past max_idontwant_messages in this heartbeat, it is
- * not heard.
- * x19 peer index, x20 p, x21 end, x22 peer, x23 IDs left, x24 ring,
- * x25 slots, x26 entry.
- */
-.macro EMIT_CTL_IDONTWANT
-LOCAL_FUNCTION libp2p_ctl_idontwant
-    ENTER   240
-    mov     x19, x0
-    mov     x20, x1
-    add     x21, x1, x2
-    CFG     x25, LIBP2P_CFG_DONTWANT_SLOTS
-    cbz     x25, 9f
-    mov     x0, x19
-    PEER_AT 96
-    mov     x22, x0
-    ldr     x9, [x22, #P_DW_COUNT]
-    CFG     x10, LIBP2P_CFG_MAX_IDONTWANT_MESSAGES
-    cmp     x9, x10
-    b.hs    9f
-    add     x9, x9, #1
-    str     x9, [x22, #P_DW_COUNT]
-    CFG     x23, LIBP2P_CFG_MAX_IDONTWANT_LENGTH
-    mov     x0, x19
-    DW_RING 96
-    mov     x24, x0
-1:  cbz     x23, 9f
-    mov     x0, x20
-    mov     x1, x21
-    PB_NEXT 288, x20
-    cmp     x0, #1
-    b.ne    9f
-    mov     x20, x5
-    cmp     x1, #1
-    b.ne    1b
-    cmp     x2, #2
-    b.ne    1b
-    sub     x23, x23, #1
-    sub     x9, x4, #1                      /* 1 to LIBP2P_MAX_MSG_ID bytes */
-    cmp     x9, #(LIBP2P_MAX_MSG_ID - 1)
-    b.hi    1b
-    ldr     x10, [x22, #P_DW_HEAD]
-    mov     x11, #DW_SIZE
-    madd    x26, x10, x11, x24
-    add     x10, x10, #1
-    cmp     x10, x25
-    csel    x10, xzr, x10, hs
-    str     x10, [x22, #P_DW_HEAD]
-    ldr     x9, [x27, #ST_HEARTBEATS]
-    str     x9, [x26, #DW_HB]
-    str     x4, [x26, #DW_ID_LEN]
-    add     x0, x26, #DW_ID
-    mov     x1, x3
-    mov     x2, x4
-    COPY_PACKED (96 + 32)
-    b       1b
-9:  LEAVE   240
-END_FUNCTION libp2p_ctl_idontwant
-.endm
 
 .p2align 4
 .space 544

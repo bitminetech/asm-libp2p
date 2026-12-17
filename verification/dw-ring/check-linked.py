@@ -16,15 +16,15 @@ SYMBOL = "libp2p_dw_ring"
 SITES = {
     "x86_64": (
         ("libp2p_gossip_peer_up", 0x5b, 32, 88, "4883ec58", "4889c7"),
-        ("libp2p_ctl_idontwant", 0xa9, 32, 280, "4881ec18010000", "4889442408"),
+        ("libp2p_rpc_control", 0x126, 32, 104, "4883ec68", "4889c2"),
     ),
     "arm64": (
         ("libp2p_gossip_peer_up", 0x54, 96, 144, "a9b77bfd", "f9424f69"),
-        ("libp2p_ctl_idontwant", 0x8c, 96, 336, "a9ab7bfd", "aa0003f8"),
+        ("libp2p_rpc_control", 0x11c, 96, 160, "a9b67bfd", "aa0003e2"),
     ),
     "riscv64": (
         ("libp2p_gossip_peer_up", 0x40, 112, 160, "7135", "498cb283"),
-        ("libp2p_ctl_idontwant", 0x64, 112, 352, "710d", "8b2a"),
+        ("libp2p_rpc_control", 0xca, 112, 176, "7171", "862a"),
     ),
 }
 POINTER_SETUP = {

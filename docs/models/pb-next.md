@@ -2,7 +2,7 @@
 
 ## Scope
 
-The [pinned field requirements](https://github.com/bitminetech/asm-libp2p/blob/1def8288198408e4316caf9eacf5614892e34c60/docs/reference/peer-ids.md#function-libp2p_pb_next) define which fields the transport accepts. The [buffer interface](../reference/peer-ids.md#function-libp2p_pb_next) uses relative byte positions. Eleven call sites in the Noise and GossipSub readers pass an aligned base, offset and trusted available count.
+The [pinned field requirements](https://github.com/bitminetech/asm-libp2p/blob/1def8288198408e4316caf9eacf5614892e34c60/docs/reference/peer-ids.md#function-libp2p_pb_next) define which fields the transport accepts. The [buffer interface](../reference/peer-ids.md#function-libp2p_pb_next) uses relative byte positions. Ten call sites in the Noise and GossipSub readers pass an aligned base, offset and trusted available count.
 
 The [reference](../../lean/Reference/PbNext.lean) uses EthLib at `1db5572e8a2fe0b0404741f619511cb9f2a496ef` through the [varint adapter](varint-get.md), `ByteReader.bytes` and `ByteOrder.ofLE`. The transport accepts unknown positive field numbers beyond the usual 29-bit limit, so it splits the key itself. The [shared proof](../../lean/Proofs/PbNextReference.lean) derives the paths for two varints or a key followed by a fixed-width value. It bounds the final cursor and proves that byte slices end there.
 

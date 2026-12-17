@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the linked protobuf field reader and its eleven caller sites."""
+"""Check the linked protobuf field reader and its ten caller sites."""
 
 import argparse
 import hashlib
@@ -29,7 +29,7 @@ CALLS = {
         ("libp2p_noise_payload", "a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 244,
          "aa1403e0 aa1503e1 eb000022 9a9f2042 92400803 927df000 9101c3e1 a9000823",
          "9101c3e6 a94004c0 a9410cc2 a94214c4 8b1400a5 f100085f 8b140066 9a8300c3"),
-        ("libp2p_rpc_control", "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 72,
+        ("libp2p_rpc_control", "a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 72,
          "aa1403e0 aa1503e1 eb000022 9a9f2042 92400803 927df000 910183e1 a9000823",
          "910183e6 a94004c0 a9410cc2 a94214c4 8b1400a5 f100085f 8b140066 9a8300c3"),
         ("libp2p_rpc_handle", "a9b57bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 152,
@@ -53,9 +53,6 @@ CALLS = {
         ("libp2p_ctl_iwant", "a9b17bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 132,
          "aa1403e0 aa1503e1 eb000022 9a9f2042 92400803 927df000 910303e1 a9000823",
          "910303e6 a94004c0 a9410cc2 a94214c4 8b1400a5 f100085f 8b140066 9a8300c3"),
-        ("libp2p_ctl_idontwant", "a9ab7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb aa0003f3", 192,
-         "aa1403e0 aa1503e1 eb000022 9a9f2042 92400803 927df000 910483e1 a9000823",
-         "910483e6 a94004c0 a9410cc2 a94214c4 8b1400a5 f100085f 8b140066 9a8300c3"),
     ],
     "x86_64": [
         ("libp2p_noise_payload", "53 55 4154 4155 4156 4157 4883ec68", 85,
@@ -64,7 +61,7 @@ CALLS = {
         ("libp2p_noise_payload", "53 55 4154 4155 4156 4157 4883ec68", 306,
          "4889ef 4c89e6 31c0 4829fe 480f42f0 4889fa 4883e207 4883e7f8 4889542430 4889742438 488d742430",
          "488b442430 488b542438 488b4c2440 488b742448 488b7c2450 4c8b442458 4901e8 4883f902 4c8d0c2e 490f44f1"),
-        ("libp2p_rpc_control", "53 55 4154 4155 4156 4157 4883ec58", 65,
+        ("libp2p_rpc_control", "53 55 4154 4155 4156 4157 4883ec68", 65,
          "4889ef 4c89e6 31c0 4829fe 480f42f0 4889fa 4883e207 4883e7f8 4889542420 4889742428 488d742420",
          "488b442420 488b542428 488b4c2430 488b742438 488b7c2440 4c8b442448 4901e8 4883f902 4c8d0c2e 490f44f1"),
         ("libp2p_rpc_handle", "53 55 4154 4155 4156 4157 4883ec78", 170,
@@ -88,9 +85,6 @@ CALLS = {
         ("libp2p_ctl_iwant", "53 55 4154 4155 4156 4157 4881ecb8000000", 163,
          "4889ef 4c89e6 31c0 4829fe 480f42f0 4889fa 4883e207 4883e7f8 4889942480000000 4889b42488000000 488db42480000000",
          "488b842480000000 488b942488000000 488b8c2490000000 488bb42498000000 488bbc24a0000000 4c8b8424a8000000 4901e8 4883f902 4c8d0c2e 490f44f1"),
-        ("libp2p_ctl_idontwant", "53 55 4154 4155 4156 4157 4881ec18010000", 248,
-         "4889ef 4c89e6 31c0 4829fe 480f42f0 4889fa 4883e207 4883e7f8 48899424e0000000 4889b424e8000000 488db424e0000000",
-         "488b8424e0000000 488b9424e8000000 488b8c24f0000000 488bb424f8000000 488bbc2400010000 4c8b842408010000 4901e8 4883f902 4c8d0c2e 490f44f1"),
     ],
     "riscv64": [
         ("libp2p_noise_payload", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 70,
@@ -99,7 +93,7 @@ CALLS = {
         ("libp2p_noise_payload", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 184,
          "854a 85ce 00a5b2b3 12fd 8d89 0055f5b3 00757613 9961 e132 e52e 010c",
          "650a 65aa 664a 66ea 770a 77aa 97ca 4289 00561363 96ca"),
-        ("libp2p_rpc_control", "7135 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 64,
+        ("libp2p_rpc_control", "7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 64,
          "854a 85ce 00a5b2b3 12fd 8d89 0055f5b3 00757613 9961 f8b2 fcae 188c",
          "7546 75e6 660a 66aa 674a 67ea 97ca 4289 00561363 96ca"),
         ("libp2p_rpc_handle", "7131 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 118,
@@ -123,9 +117,6 @@ CALLS = {
         ("libp2p_ctl_iwant", "7111 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 104,
          "854a 85ce 00a5b2b3 12fd 8d89 0055f5b3 00757613 9961 e9b2 edae 098c",
          "654e 65ee 760e 76ae 774e 77ee 97ca 4289 00561363 96ca"),
-        ("libp2p_ctl_idontwant", "710d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 142,
-         "854a 85ce 00a5b2b3 12fd 8d89 0055f5b3 00757613 9961 fa32 fe2e 1a0c",
-         "7552 75f2 6616 66b6 6756 67f6 97ca 4289 00561363 96ca"),
     ],
 }
 

@@ -3456,7 +3456,7 @@ libp2p_rpc_control(peer, p, n)
 
 ### Limits
 
-- Own stack use is 144 bytes on x86-64 including the return address, 144 bytes on ARM64 and 160 bytes on RISC-V.
+- Own stack use is 160 bytes on x86-64 including the return address, 160 bytes on ARM64 and 176 bytes on RISC-V.
 
 ### ABI
 
@@ -3828,45 +3828,70 @@ libp2p_ctl_iwant(peer, p, n)
 
 ## Function `libp2p_ctl_idontwant`
 
-Handles an IDONTWANT of a peer.
+Records message IDs that a peer asked us to withhold.
 
 ### Signature
 
 ```
-libp2p_ctl_idontwant(peer, p, n)
+libp2p_ctl_idontwant(source, transfer, ring) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `p` | input | n bytes: ControlIDontWant |
-| `n` | input | u64 |
+| `source` | input | Aligned bytes with an independently established extent of at least `offset + count` bytes |
+| `transfer` | state | Eight little-endian u64 words, 64 bytes |
+| `ring` | state | An array of `slots` records of 48 bytes each |
+
+The transfer words hold the starting offset, input byte count, slot count, message limit, remaining ID budget, heartbeat number, ring head and message count for this heartbeat. Each ring record holds a little-endian u64 heartbeat and u64 ID length followed by 32 bytes of ID storage.
+
+### Returns
+
+- Status zero on every valid call, including malformed messages.
+
+### Caller must
+
+- Supply eight-byte aligned buffers with independently established extents that fit without wrapping. The starting offset is in the range zero through seven. The head must be less than the slot count when the ring is enabled.
+- Give the handler exclusive access to the two state buffers. Keep them disjoint from each other, the input, code, constants, stack and return address.
+- Follow the core ABI and supply a valid executable return address outside this function. On x86-64 the return slot must be readable.
+- Treat the addresses, source bytes and transfer fields as public for the execution trace.
 
 ### Function does
 
-- Not heard when `dontwant_slots` is 0, or after `max_idontwant_messages` IDONTWANT messages of the peer in this heartbeat.
-- Puts up to `max_idontwant_length` message IDs of 1 to `LIBP2P_MAX_MSG_ID` bytes in the peer's ring, each with the heartbeat number, over the oldest entry.
+- Ignore the message if there are no slots or if the peer has reached the message limit. Otherwise increment the count once, even for an empty input or a zero ID budget.
+- Read fields in order under the [protobuf rules](peer-ids.md#function-libp2p_pb_next). Stop on malformed input, end of input or exhaustion of the ID budget. Only length-delimited occurrences of field one consume a budget unit.
+- For each such ID with a length from one through 32 bytes, write the heartbeat, length and exact ID bytes at the current head. Advance the head modulo the slot count. Empty and oversized IDs consume budget without advancing the head.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the source, reads beyond the slice, makes an OS call or keeps a pointer after returning.
 
 ### Effects
 
-- The peer does not get these messages from us for `dontwant_ttl` heartbeats.
+- Updates the message count, remaining budget, head and selected ring entries. Preserves unused ID bytes. The peer lookup uses the stored heartbeat to withhold matching messages for `dontwant_ttl` heartbeats.
 
 ### Limits
 
-- Own stack use is 336 bytes on x86-64 including the return address, 336 bytes on ARM64 and 352 bytes on RISC-V.
+- Own stack use is eight bytes on x86-64 including the return address and zero bytes on ARM64 and RISC-V.
+- Retires at most `20 + 830 * (count + 1)` instructions for a slice of `count` bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ctl_idontwant`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `p`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `source`, `transfer`, `ring`.
+
+### Reference
+
+- The [IDONTWANT reference](../../lean/Reference/CtlIdontwant.lean) uses the EthLib-backed field reader and the pinned ring requirements. See the [model and checks](../models/ctl-idontwant.md).
+
+### Proofs
+
+- [`Libp2p.CtlIdontwant.ARM64.equal`](../../lean/Requirements/CtlIdontwantARM64Equal.lean) covers all nine claims for ARM64.
+- [`Libp2p.CtlIdontwant.X86_64.equal`](../../lean/Requirements/CtlIdontwantX86_64Equal.lean) covers all nine claims for x86-64.
+- [`Libp2p.CtlIdontwant.RISCV64.equal`](../../lean/Requirements/CtlIdontwantRISCV64Equal.lean) covers all nine claims for RISC-V.
 
 ## Function `libp2p_mesh_add`
 
