@@ -54,7 +54,7 @@ class Check(NamedTuple):
         if self.name in CONSTRUCTORS or self.name in WINDOWS_WINSOCK or self.name in MACOS_NATIVE:
             return "shared", []
         system, isa = target.split("-")
-        if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event") or (self.mode != "loop" and self.name != "observed"):
+        if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event", "shell-drop") or (self.mode != "loop" and self.name != "observed"):
             return "shared", []
         flags = ["--architecture", isa]
         if self.name in ("shell-address", "shell-sockaddr"):
@@ -66,7 +66,8 @@ class Check(NamedTuple):
     def theorems(self, target):
         system, isa = target.split("-")
         prefix = f"Libp2p.{self.namespace}.{isa.upper()}"
-        if self.name in CONSTRUCTORS or self.name in ("shell-address", "shell-sockaddr"):
+        if (self.name in CONSTRUCTORS or self.name in ("shell-address", "shell-sockaddr")
+                or (self.name == "shell-drop" and isa != "riscv64")):
             prefix += "." + {"linux": "Linux", "macos": "MacOS", "windows": "Windows"}[system]
         elif self.name in ("shell-poll-events", "shell-poll-set") and isa != "riscv64":
             prefix += ".Windows" if system == "windows" else ".POSIX"
@@ -197,6 +198,9 @@ def receipt(item, target, folder, commit, revision, image):
                 profile += "+WSAIoctl"
         if item.name == "shell-accept-one":
             profile = profile.replace("!socket+", "!accept+")
+    elif item.name == "shell-drop":
+        profile = {"windows": "/WS2_32!closesocket", "macos": "/libSystem!close",
+                   "linux": "/linux!close"}[target.split("-")[0]]
     elif item.name in WINDOWS_WINSOCK:
         profile = "/WS2_32!" + WINDOWS_WINSOCK[item.name]
     elif item.name in MACOS_NATIVE:

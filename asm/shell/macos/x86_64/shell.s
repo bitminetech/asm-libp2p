@@ -823,27 +823,53 @@ END_FUNCTION libp2p_shell_conn_event
 
 /* ---------------------------------------------------------------- Sockets */
 
-/*
- * libp2p_shell_drop(entry, events, error): closes the socket of a
- * connection and gives CLOSED with the error.
- */
+/* libp2p_shell_drop(entry, events, error) -> status.
+ * Reserve the complete CLOSED record before consuming the owned socket.
+ * No close or state change on insufficient room. */
 LOCAL_FUNCTION libp2p_shell_drop
-    SENTER  (FRAME_SMALL + 16)
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     LIBP2P_SE_SOCKET(%rbx), %rdi
-    OS_CLOSE
-    movq    $NONE_SOCKET, LIBP2P_SE_SOCKET(%rbx)
-    movq    $0, LIBP2P_SE_STATE(%rbx)
-    movq    $0, LIBP2P_SE_LEN(%rbx)
-    mov     %rbp, %rdi
-    mov     $LIBP2P_EVENT_CLOSED, %esi
-    mov     LIBP2P_SE_HANDLE(%rbx), %rdx
-    mov     %r12, %rcx
-    EMIT_CONN_EVENT
-    SLEAVE  (FRAME_SMALL + 16)
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_BL_SIZE(%rsi), %rax
+    mov     LIBP2P_BL_OFFSET(%rsi), %r8
+    mov     LIBP2P_BL_COUNT(%rsi), %r9
+    mov     $32, %ecx
+    add     %r9, %r8
+    sub     %r8, %rax
+    cmp     %rcx, %rax
+    jb      8f
+    mov     LIBP2P_SE_HANDLE(%rdi), %r10
+    mov     (%rdx), %rdx
+    mov     LIBP2P_SE_SOCKET(%rdi), %r11
+    add     %rsi, %r8
+    add     %rcx, %r9
+    mov     %r9, LIBP2P_BL_COUNT(%rsi)
+    mov     %rcx, (%r8)
+    mov     $LIBP2P_EVENT_CLOSED, %ecx
+    mov     %rcx, 8(%r8)
+    mov     %r10, 16(%r8)
+    mov     %rdx, 24(%r8)
+    movq    $-1, LIBP2P_SE_SOCKET(%rdi)
+    xor     %eax, %eax
+    mov     %rax, LIBP2P_SE_STATE(%rdi)
+    mov     %rax, LIBP2P_SE_LEN(%rdi)
+    mov     %r11, %rdi
+    call    LdropClose
+    xor     %eax, %eax
+    jmp     9f
+8:  mov     $1, %eax
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_drop
+LdropClose:
+    jmp     _close
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_drop_probe
+    .set _libp2p_shell_drop_probe, libp2p_shell_drop
+.endif
 
 /*
  * libp2p_shell_flush(entry, events): writes what the send buffer holds,
@@ -900,6 +926,8 @@ LOCAL_FUNCTION libp2p_shell_flush
 81: mov     %rbx, %rdi
     mov     %rbp, %rsi
     mov     %r13, %rdx
+    mov     %rdx, LOC(%rsp)
+    lea     LOC(%rsp), %rdx
     call    libp2p_shell_drop
 9:  SLEAVE  (FRAME_SMALL + 48)
 END_FUNCTION libp2p_shell_flush
@@ -1280,6 +1308,8 @@ FUNCTION libp2p_shell_perform
     mov     %r14, %rdi                      /* more than the buffer holds: the connection ends */
     mov     %rbp, %rsi
     mov     $OS_EINVAL, %edx
+    mov     %rdx, LOC(%rsp)
+    lea     LOC(%rsp), %rdx
     call    libp2p_shell_drop
     jmp     80f
 31: lea     LOC(%rsp), %rdi                 /* append job for a SEND action */
@@ -1319,6 +1349,8 @@ FUNCTION libp2p_shell_perform
     mov     %r14, %rdi
     mov     %rbp, %rsi
     xor     %edx, %edx
+    mov     %rdx, LOC(%rsp)
+    lea     LOC(%rsp), %rdx
     call    libp2p_shell_drop
     jmp     80f
 41: mov     %rbp, %rdi                      /* no socket: CLOSED all the same */
@@ -1557,6 +1589,8 @@ FUNCTION libp2p_shell_wait
 84: xor     %edx, %edx                      /* the peer closed */
 85: mov     %r15, %rdi
     mov     %rbp, %rsi
+    mov     %rdx, LOC(%rsp)
+    lea     LOC(%rsp), %rdx
     call    libp2p_shell_drop
 89: inc     %r14
     jmp     8b

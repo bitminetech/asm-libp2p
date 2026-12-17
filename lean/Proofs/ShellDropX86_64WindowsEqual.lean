@@ -1,0 +1,57 @@
+import Requirements.ShellDropX86_64WindowsEqual
+import Proofs.ShellDropX86_64WindowsNative
+namespace Libp2p.ShellDrop.X86_64.Windows
+open X86 hiding Region
+open PeerRelease.X86_64 (Rights)
+open VarintPut.X86_64 (Region Observation)
+open PeerEvict.X86_64 (Stable readStored)
+set_option maxRecDepth 16000
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+variable {r : Rights} {b : Word} {s t u v : Cpu} {m n : Mem} {l : Lease} {q : Request}
+open ShellConnEvent
+
+theorem assemble (post : Post) (claim : ∀ b s q t n, Preserved s t → Out s q t →
+    Footprint s q t → n ≤ 31 → post b s q t n) : Results post := by
+  intro r b s l q e
+  have frameOK (t : Cpu) (mem : FinalMemory s q t.mem) : Footprint s q t := by
+    exact stableFinal e mem
+  obtain ⟨x,enter,h⟩ := check e
+  refine ⟨x,enter,?_⟩
+  by_cases ok : Fits q
+  · rw [if_pos ok]
+    obtain ⟨u,step,call⟩ := take e ok h
+    refine ⟨by simp [released,ok],by simp [remaining,ok],u,step,ready e call,?_⟩
+    intro v reply
+    obtain ⟨ip,live,held,stk,mem⟩ := completed call reply
+    obtain ⟨t,finish,abi,rc,eq⟩ := done e ip live held stk mem
+    have finalMem : FinalMemory s q t.mem := eq.symm ▸ mem
+    refine ⟨t,finish,claim _ _ _ _ _ abi ⟨by simpa [status,ok] using rc,finalMem⟩
+      (frameOK _ finalMem) ?_⟩
+    exact Nat.le_refl 31
+  · rw [if_neg ok]
+    obtain ⟨ip,live,held,stk,mem,_,_,_,_,_,_⟩ := h
+    rw [if_neg ok] at ip
+    have unchanged : FinalMemory s q x.mem := by
+      simp [FinalMemory,result,commit,ok,mem]
+    obtain ⟨t,finish,abi,rc,eq⟩ := deny e ip live held stk unchanged
+    have finalMem : FinalMemory s q t.mem := eq.symm ▸ unchanged
+    refine ⟨by simp [released,ok],by simp [remaining,ok],t,finish,
+      claim _ _ _ _ _ abi ⟨by simpa [status,ok] using rc,finalMem⟩ (frameOK _ finalMem) ?_⟩
+    exact (show 12 ≤ 31 by decide)
+
+theorem equal : Discv5.Baseline.Equal requirements := by
+  have ref : ReferenceClaim := assemble _ (fun _ _ _ _ _ _ h _ _ => h)
+  have abi : ABIClaim := assemble _ (fun _ _ _ _ _ h _ _ _ => h)
+  have mem : MemoryClaim := assemble _ (fun _ _ _ _ _ _ _ h _ => h)
+  have stop : TerminationClaim := assemble _ (fun _ _ _ _ _ _ _ _ h => h)
+  have eff : EffectsClaim := assemble _ (fun _ _ _ _ _ a b c _ => ⟨a,b,c⟩)
+  have pub : PublicTraceClaim := by
+    apply assemble
+    intro b s q t n _ _ _ _ y p sp ctx ev err layout
+    obtain ⟨size,offset,count⟩ := layout
+    simp [checkTrace,takeTrace,doneTrace,denyTrace,frame,link,sp,ctx,ev,err,
+      dest,Fits,Request.length,Request.room,Request.cursor,size,offset,count]
+  exact ⟨ref,abi,mem,stop,⟨mem,eff⟩,pub,⟨ref,mem⟩,⟨by decide +kernel,pub⟩,eff⟩
+
+end Libp2p.ShellDrop.X86_64.Windows

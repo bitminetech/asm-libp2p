@@ -12,7 +12,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 shared = runpy.run_path(str(root / "tests/runner/check_yamux_linked_images.py"))
 call_target = runpy.run_path(str(root / "verification/mplex-header/check-linked.py"))["call_target"]
-# All eight internal call sites encode the same private, three-word request.
+# Drop now checks space inline before closing. All seven internal call sites encode the same private, three-word request.
 SETUP = {
     "arm64": "a9060be1 f9003be3 910183e1",
     "riscv64": "f8ae fcb2 e136 188c",
@@ -37,8 +37,8 @@ def callers(runner, listing, isa, start, relocations):
                 raise ValueError(f"{runner}: discontinuous or relocated event call at {address:#x}")
             position += len(data)
         found.add(pc)
-    if len(found) != 8:
-        raise ValueError(f"{runner}: expected eight connection event calls, found {len(found)}")
+    if len(found) != 7:
+        raise ValueError(f"{runner}: expected seven connection event calls, found {len(found)}")
 
 
 run = shared["run"]

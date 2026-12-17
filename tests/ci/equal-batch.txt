@@ -199,3 +199,4 @@ shell-prepare ShellPrepare verification/shell-prepare/check-linked.py loop - -
 shell-socket ShellSocket verification/shell-socket/check-linked.py loop - -
 shell-udp-socket ShellUdpSocket verification/shell-udp-socket/check-linked.py loop - -
 shell-accept-one ShellAcceptOne verification/shell-accept-one/check-linked.py loop - -
+shell-drop ShellDrop verification/shell-drop/check-linked.py loop - -
