@@ -887,7 +887,8 @@ At most 32 modeled steps including one native boundary. Linux allocates no priva
 
 ### ABI
 
-The local L0 symbol `libp2p_shell_drop` uses the core ABI with three pointers in signature order. The native calls follow their platform ABI.
+- Role: L0.
+- The local symbol `libp2p_shell_drop` uses the core ABI with three pointers in signature order. The native calls follow their platform ABI.
 
 ### Reference
 
