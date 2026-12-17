@@ -1849,46 +1849,57 @@ END_FUNCTION libp2p_shell_poll_events
     .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
 .endif
 
-/*
- * libp2p_shell_clock(tick) -> status: the monotonic time in microseconds
- * and in ms (QueryPerformanceCounter), the Unix time in seconds
- * (GetSystemTimeAsFileTime) and 32 random bytes (BCryptGenRandom);
- * LIBP2P_OS_ERROR when the random bytes fail. rbx tick, rbp status.
- */
+/* libp2p_shell_clock(tick) -> status.
+ * Read both clocks before requesting entropy. The 32-byte entropy area
+ * doubles as temporary clock storage until the final native write.
+ * A failed invocation leaves the output invalid. */
 FUNCTION libp2p_shell_clock
-    SENTER  FRAME_BIG
-    mov     %rdi, %rbx
-    mov     $LIBP2P_OS_ERROR, %ebp
-    lea     L_SA(%rsp), %rcx
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    lea     LIBP2P_TICK_ENTROPY(%rdi), %rcx
     CALL_GLOBAL QueryPerformanceCounter
-    lea     (L_SA + 8)(%rsp), %rcx
+    test    %eax, %eax
+    jz      8f
+    mov     32(%rsp), %rdi
+    lea     (LIBP2P_TICK_ENTROPY + 8)(%rdi), %rcx
     CALL_GLOBAL QueryPerformanceFrequency
-    mov     L_SA(%rsp), %rax                /* the count x 10^6 / the frequency */
+    test    %eax, %eax
+    jz      8f
+    mov     32(%rsp), %rdi
+    mov     LIBP2P_TICK_ENTROPY(%rdi), %rax
     mov     $1000000, %ecx
     mul     %rcx
-    divq    (L_SA + 8)(%rsp)
-    mov     %rax, LIBP2P_TICK_US(%rbx)
+    divq    (LIBP2P_TICK_ENTROPY + 8)(%rdi)
+    mov     %rax, LIBP2P_TICK_US(%rdi)
     xor     %edx, %edx
     mov     $1000, %ecx
     div     %rcx
-    mov     %rax, LIBP2P_TICK_NOW(%rbx)
-    lea     L_SA(%rsp), %rcx
+    mov     %rax, LIBP2P_TICK_NOW(%rdi)
+    lea     LIBP2P_TICK_ENTROPY(%rdi), %rcx
     CALL_GLOBAL GetSystemTimeAsFileTime
-    mov     L_SA(%rsp), %rax
+    mov     32(%rsp), %rdi
+    mov     LIBP2P_TICK_ENTROPY(%rdi), %rax
     movabs  $OS_UNIX_EPOCH, %rcx
     sub     %rcx, %rax
     xor     %edx, %edx
     mov     $10000000, %ecx
     div     %rcx
-    mov     %rax, LIBP2P_TICK_UNIX(%rbx)
+    mov     %rax, LIBP2P_TICK_UNIX(%rdi)
     xor     %ecx, %ecx
-    lea     LIBP2P_TICK_ENTROPY(%rbx), %rdx
+    lea     LIBP2P_TICK_ENTROPY(%rdi), %rdx
     mov     $32, %r8d
     mov     $OS_RNG_FLAGS, %r9d
     CALL_GLOBAL BCryptGenRandom
     test    %eax, %eax
-    jnz     9f
-    xor     %ebp, %ebp
-9:  mov     %rbp, %rax
-    SLEAVE  FRAME_BIG
+    jnz     8f
+    xor     %eax, %eax
+    jmp     9f
+8:  mov     $LIBP2P_OS_ERROR, %eax
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_clock

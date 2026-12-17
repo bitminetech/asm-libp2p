@@ -1515,47 +1515,41 @@ END_FUNCTION libp2p_shell_poll_events
     .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
 .endif
 
-/*
- * libp2p_shell_clock(tick) -> status: the monotonic time in ms and in
- * microseconds, the Unix time in seconds, and 32 random bytes
- * (clock_gettime and getrandom); LIBP2P_OS_ERROR when one fails.
- */
+/* libp2p_shell_clock(tick) -> status.
+ * Read both clocks before requesting entropy. The 32-byte entropy area
+ * doubles as temporary clock storage until the final native write.
+ * A failed invocation leaves the output invalid. */
 FUNCTION libp2p_shell_clock
-    SENTER  16
-    mov     x19, x0
+    mov     x6, x0
     mov     x0, #OS_CLOCK_MONOTONIC
-    add     x1, sp, #96
+    add     x1, x6, #LIBP2P_TICK_ENTROPY
     SYSCALL SYS_CLOCK_GETTIME
-    IF_ERROR_NEG 8f
-    ldp     x9, x10, [sp, #96]
+    cbnz    x0, 8f
+    ldr     x9, [x6, #LIBP2P_TICK_ENTROPY]
+    ldr     x10, [x6, #(LIBP2P_TICK_ENTROPY + 8)]
     MOV32   x11, 1000000
     mul     x9, x9, x11
     mov     x11, #1000
     udiv    x10, x10, x11
     add     x9, x9, x10
-    str     x9, [x19, #LIBP2P_TICK_US]
+    str     x9, [x6, #LIBP2P_TICK_US]
     udiv    x9, x9, x11
-    str     x9, [x19, #LIBP2P_TICK_NOW]
+    str     x9, [x6, #LIBP2P_TICK_NOW]
     mov     x0, #OS_CLOCK_REALTIME
-    add     x1, sp, #96
+    add     x1, x6, #LIBP2P_TICK_ENTROPY
     SYSCALL SYS_CLOCK_GETTIME
-    IF_ERROR_NEG 8f
-    ldr     x9, [sp, #96]
-    str     x9, [x19, #LIBP2P_TICK_UNIX]
-    mov     x20, #0
-1:  cmp     x20, #32
-    b.hs    2f
-    add     x0, x19, #LIBP2P_TICK_ENTROPY
-    add     x0, x0, x20
+    cbnz    x0, 8f
+    ldr     x9, [x6, #LIBP2P_TICK_ENTROPY]
+    str     x9, [x6, #LIBP2P_TICK_UNIX]
+    add     x0, x6, #LIBP2P_TICK_ENTROPY
     mov     x1, #32
-    sub     x1, x1, x20
     mov     x2, #0
     SYSCALL SYS_GETRANDOM
-    IF_ERROR_NEG 8f
-    add     x20, x20, x0
-    b       1b
-2:  mov     x0, #LIBP2P_OK
-    b       9f
+    mov     x9, #32
+    sub     x0, x0, x9
+    cbnz    x0, 8f
+    mov     x0, #LIBP2P_OK
+    ret
 8:  mov     x0, #LIBP2P_OS_ERROR
-9:  SLEAVE  16
+    ret
 END_FUNCTION libp2p_shell_clock

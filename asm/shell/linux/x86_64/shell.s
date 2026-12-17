@@ -1515,48 +1515,45 @@ END_FUNCTION libp2p_shell_poll_events
     .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
 .endif
 
-/*
- * libp2p_shell_clock(tick) -> status: the monotonic time in ms and in
- * microseconds, the Unix time in seconds, and 32 random bytes
- * (clock_gettime and getrandom); LIBP2P_OS_ERROR when one fails.
- * rbx tick, rbp bytes so far.
- */
+/* libp2p_shell_clock(tick) -> status.
+ * Read both clocks before requesting entropy. The 32-byte entropy area
+ * doubles as temporary clock storage until the final native write.
+ * A failed invocation leaves the output invalid. */
 FUNCTION libp2p_shell_clock
-    SENTER  FRAME_BIG
-    mov     %rdi, %rbx
+    mov     %rdi, %r9
     mov     $OS_CLOCK_MONOTONIC, %edi
-    lea     L_SA(%rsp), %rsi
+    lea     LIBP2P_TICK_ENTROPY(%r9), %rsi
     SYSCALL SYS_CLOCK_GETTIME
-    IF_ERROR_NEG 8f
-    imul    $1000000, L_SA(%rsp), %rcx
-    mov     (L_SA + 8)(%rsp), %rax
+    test    %rax, %rax
+    jnz     8f
+    mov     LIBP2P_TICK_ENTROPY(%r9), %rax
+    mov     $1000000, %ecx
+    mul     %rcx
+    mov     %rax, %r8
+    mov     (LIBP2P_TICK_ENTROPY + 8)(%r9), %rax
     xor     %edx, %edx
-    mov     $1000, %r8d
-    div     %r8
-    add     %rcx, %rax
-    mov     %rax, LIBP2P_TICK_US(%rbx)
+    mov     $1000, %ecx
+    div     %rcx
+    add     %r8, %rax
+    mov     %rax, LIBP2P_TICK_US(%r9)
     xor     %edx, %edx
-    div     %r8
-    mov     %rax, LIBP2P_TICK_NOW(%rbx)
-    mov     $OS_CLOCK_REALTIME, %edi
-    lea     L_SA(%rsp), %rsi
+    div     %rcx
+    mov     %rax, LIBP2P_TICK_NOW(%r9)
+    xor     %edi, %edi
+    lea     LIBP2P_TICK_ENTROPY(%r9), %rsi
     SYSCALL SYS_CLOCK_GETTIME
-    IF_ERROR_NEG 8f
-    mov     L_SA(%rsp), %rax
-    mov     %rax, LIBP2P_TICK_UNIX(%rbx)
-    xor     %ebp, %ebp
-1:  cmp     $32, %rbp
-    jae     2f
-    lea     LIBP2P_TICK_ENTROPY(%rbx,%rbp), %rdi
+    test    %rax, %rax
+    jnz     8f
+    mov     LIBP2P_TICK_ENTROPY(%r9), %rax
+    mov     %rax, LIBP2P_TICK_UNIX(%r9)
+    lea     LIBP2P_TICK_ENTROPY(%r9), %rdi
     mov     $32, %esi
-    sub     %rbp, %rsi
     xor     %edx, %edx
     SYSCALL SYS_GETRANDOM
-    IF_ERROR_NEG 8f
-    add     %rax, %rbp
-    jmp     1b
-2:  xor     %eax, %eax
-    jmp     9f
+    cmp     $32, %rax
+    jne     8f
+    xor     %eax, %eax
+    ret
 8:  mov     $LIBP2P_OS_ERROR, %eax
-9:  SLEAVE  FRAME_BIG
+    ret
 END_FUNCTION libp2p_shell_clock

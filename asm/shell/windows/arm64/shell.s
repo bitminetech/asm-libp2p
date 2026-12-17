@@ -1844,21 +1844,27 @@ END_FUNCTION libp2p_shell_poll_events
     .set libp2p_shell_poll_events_probe, libp2p_shell_poll_events
 .endif
 
-/*
- * libp2p_shell_clock(tick) -> status: the monotonic time in microseconds
- * and in ms (QueryPerformanceCounter), the Unix time in seconds
- * (GetSystemTimeAsFileTime) and 32 random bytes (BCryptGenRandom);
- * LIBP2P_OS_ERROR when the random bytes fail.
- */
+/* libp2p_shell_clock(tick) -> status.
+ * Read both clocks before requesting entropy. The 32-byte entropy area
+ * doubles as temporary clock storage until the final native write.
+ * A failed invocation leaves the output invalid. */
 FUNCTION libp2p_shell_clock
-    SENTER  16
-    mov     x19, x0
-    mov     x20, #LIBP2P_OS_ERROR
-    add     x0, sp, #96
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    add     x0, x0, #LIBP2P_TICK_ENTROPY
     CALL_GLOBAL QueryPerformanceCounter
-    add     x0, sp, #104
+    cbz     w0, 8f
+    ldr     x6, [sp, #16]
+    add     x0, x6, #(LIBP2P_TICK_ENTROPY + 8)
     CALL_GLOBAL QueryPerformanceFrequency
-    ldp     x9, x10, [sp, #96]              /* the count, the frequency */
+    cbz     w0, 8f
+    ldr     x6, [sp, #16]
+    ldr     x9, [x6, #LIBP2P_TICK_ENTROPY]
+    ldr     x10, [x6, #(LIBP2P_TICK_ENTROPY + 8)]
     udiv    x11, x9, x10
     msub    x12, x11, x10, x9
     MOV32   x13, 1000000
@@ -1866,13 +1872,14 @@ FUNCTION libp2p_shell_clock
     mul     x12, x12, x13
     udiv    x12, x12, x10
     add     x11, x11, x12
-    str     x11, [x19, #LIBP2P_TICK_US]
+    str     x11, [x6, #LIBP2P_TICK_US]
     mov     x13, #1000
     udiv    x11, x11, x13
-    str     x11, [x19, #LIBP2P_TICK_NOW]
-    add     x0, sp, #96
+    str     x11, [x6, #LIBP2P_TICK_NOW]
+    add     x0, x6, #LIBP2P_TICK_ENTROPY
     CALL_GLOBAL GetSystemTimeAsFileTime
-    ldr     x9, [sp, #96]
+    ldr     x6, [sp, #16]
+    ldr     x9, [x6, #LIBP2P_TICK_ENTROPY]
     movz    x10, #0x8000                    /* 116444736000000000: 1970-01-01 in 100 ns units since 1601 */
     movk    x10, #0xD53E, lsl #16
     movk    x10, #0xB1DE, lsl #32
@@ -1880,14 +1887,21 @@ FUNCTION libp2p_shell_clock
     sub     x9, x9, x10
     MOV32   x10, 10000000
     udiv    x9, x9, x10
-    str     x9, [x19, #LIBP2P_TICK_UNIX]
+    str     x9, [x6, #LIBP2P_TICK_UNIX]
     mov     x0, #0
-    add     x1, x19, #LIBP2P_TICK_ENTROPY
+    add     x1, x6, #LIBP2P_TICK_ENTROPY
     mov     w2, #32
     mov     w3, #OS_RNG_FLAGS
     CALL_GLOBAL BCryptGenRandom
-    cbnz    w0, 9f
-    mov     x20, #LIBP2P_OK
-9:  mov     x0, x20
-    SLEAVE  16
+    cbnz    w0, 8f
+    mov     x0, #LIBP2P_OK
+    b       9f
+8:  mov     x0, #LIBP2P_OS_ERROR
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_clock
+/* Preserve checked Winsock import displacements. */
+.space 16
