@@ -218,44 +218,80 @@ LOCAL_FUNCTION libp2p_list_outbound
     ret
 END_FUNCTION libp2p_list_outbound
 
-/* libp2p_sort_score(list, count): the list in falling order of score (insertion sort). */
+/* libp2p_sort_score(list, count, peers) -> status 0.
+ * Stable descending insertion. Use the binary64 ordering of raw score bits,
+ * folding the signed zeros together. An unordered pair always shifts, as
+ * with the original ordered >= test (new NaN gets the top sentinel, old
+ * NaN gets the bottom one). Neither sentinel is a numeric score.
+ */
+.macro EMIT_SORT_SCORE
 LOCAL_FUNCTION libp2p_sort_score
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, #1
-1:  cmp     x21, x20
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    mov     x3, #1
+1:  cmp     x3, x1
     b.hs    9f
-    ldr     w22, [x19, x21, lsl #2]
-    str     x21, [sp, #96]
-    mov     x0, x19
-    add     x1, sp, #96
-    mov     x2, x27
-    add     x3, sp, #112
-    bl      libp2p_list_score
-    mov     x23, x21
-2:  cbz     x23, 3f
-    sub     x9, x23, #1
-    str     x9, [sp, #96]
-    mov     x0, x19
-    add     x1, sp, #96
-    mov     x2, x27
-    add     x3, sp, #104
-    bl      libp2p_list_score
-    ldr     d0, [sp, #104]
-    ldr     d16, [sp, #112]
-    fcmp    d0, d16
-    b.ge    3f
-    sub     x9, x23, #1
-    ldr     w10, [x19, x9, lsl #2]
-    str     w10, [x19, x23, lsl #2]
-    mov     x23, x9
+    ldr     w5, [x0, x3, lsl #2]
+    mov     x9, #P_SIZE
+    mul     x6, x5, x9
+    add     x6, x6, x2
+    ldr     x6, [x6, #P_SCORE]
+    mov     x9, #0x8000000000000000
+    cmp     x6, x9
+    b.lo    11f
+    mov     x9, #0xfff0000000000000
+    cmp     x9, x6
+    b.lo    12f
+    sub     x6, xzr, x6
+    b       13f
+11: mov     x9, #0x7ff0000000000000
+    cmp     x9, x6
+    b.lo    12f
+    mov     x9, #0x8000000000000000
+    add     x6, x6, x9
+    b       13f
+12: mov     x6, #-1
+13:
+    mov     x4, x3
+2:  cbz     x4, 3f
+    sub     x10, x4, #1
+    ldr     w7, [x0, x10, lsl #2]
+    mov     x9, #P_SIZE
+    mul     x7, x7, x9
+    add     x7, x7, x2
+    ldr     x7, [x7, #P_SCORE]
+    mov     x9, #0x8000000000000000
+    cmp     x7, x9
+    b.lo    21f
+    mov     x9, #0xfff0000000000000
+    cmp     x9, x7
+    b.lo    22f
+    sub     x7, xzr, x7
+    b       23f
+21: mov     x9, #0x7ff0000000000000
+    cmp     x9, x7
+    b.lo    22f
+    mov     x9, #0x8000000000000000
+    add     x7, x7, x9
+    b       23f
+22: mov     x7, #0
+23:
+    cmp     x7, x6
+    b.hs    3f
+    ldr     w8, [x0, x10, lsl #2]
+    str     w8, [x0, x4, lsl #2]
+    mov     x4, x10
     b       2b
-3:  str     w22, [x19, x23, lsl #2]
-    add     x21, x21, #1
+3:  str     w5, [x0, x4, lsl #2]
+    add     x3, x3, #1
     b       1b
-9:  LEAVE   32
+9:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_sort_score
+.endm
+/* Reserve the original sort and mesh span for checked relative calls. */
+.p2align 4
+.space 192
 
 /* libp2p_add_from_list(state, request, list) -> status.
  * Request holds the topic index, entry count and current time.
@@ -380,7 +416,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     bl      libp2p_candidates
     mov     x22, x0
     mov     x0, x21
-    mov     x1, x22
+    str     x22, [sp, #144]
+    add     x1, sp, #144
+    TABLE   x2, ST_PEER_OFF
     bl      libp2p_sort_score
     CFG     x25, LIBP2P_CFG_D_SCORE         /* the best D_score stay; the rest in random order */
     cmp     x25, x22
@@ -453,7 +491,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     cmp     x22, #1
     b.ls    9f
     mov     x0, x21
-    mov     x1, x22
+    str     x22, [sp, #144]
+    add     x1, sp, #144
+    TABLE   x2, ST_PEER_OFF
     bl      libp2p_sort_score
     lsr     x9, x22, #1
     str     x9, [sp, #144]
@@ -489,7 +529,6 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
 .p2align 4
-.space 16
 .purgem ADD_LIST
 
 /*

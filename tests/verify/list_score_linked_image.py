@@ -25,42 +25,26 @@ X86 = (
     (33, 2, "xor eax, eax"),
     (35, 1, "ret"),
 )
-SORT = "libp2p_sort_score"
 MESH = "libp2p_mesh_maintain"
 
-# The prologues identify the caller frame and the windows check the explicit
-# state and stack pointers, the original score's dedicated slot, and its use
-# alongside the comparison score after the inner call.
+# Mesh maintenance reads the median after sorting. The sorter now reads
+# the peer table directly. Any other call to ListScore remains an error.
 FRAMES = {
     "x86_64": {
-        SORT: ("53 55 4154 4155 4156 4157 4883ec48", 72, (
-            (56, 40, 32, "4c89642428 4889df 488d742428 4c89fa 488d4c2420", "4c892424"),
-            (99, 40, 48, "488d70ff 4889742428 4889df 488d742428 4c89fa 488d4c2430",
-             "f20f10442430 660f2e442420"),
-        )),
         MESH: ("53 55 4154 4155 4156 4157 4883ec68", 104, (
-            (998, 80, 88, "48d1e8 4889442450 4c89e7 488d742450 4c89fa 488d4c2458",
+            (1032, 80, 88, "48d1e8 4889442450 4c89e7 488d742450 4c89fa 488d4c2458",
              "f20f10442458 f2410f108fc0030000 660f2ec1"),
         )),
     },
     "arm64": {
-        SORT: ("a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 128, (
-            (72, 96, 112, "f90033f5 aa1303e0 910183e1 aa1b03e2 9101c3e3", "aa1503f7"),
-            (108, 96, 104, "d10006e9 f90033e9 aa1303e0 910183e1 aa1b03e2 9101a3e3",
-             "fd4037e0 fd403bf0 1e702000"),
-        )),
         MESH: ("a9b67bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 160, (
-            (816, 144, 152, "d341fec9 f9004be9 aa1503e0 910243e1 aa1b03e2 910263e3",
+            (840, 144, 152, "d341fec9 f9004be9 aa1503e0 910243e1 aa1b03e2 910263e3",
              "fd404ff0 fd41e361 1e612200"),
         )),
     },
     "riscv64": {
-        SORT: ("7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 144, (
-            (58, 112, 128, "f8ce 8526 188c 8666 0114", "8ace"),
-            (82, 112, 120, "fffa8293 f896 8526 188c 8666 18b4", "3566 200a a2a002d3"),
-        )),
         MESH: ("7171 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 176, (
-            (608, 160, 168, "001a5293 f116 854e 110c 8666 1134", "302a 3c0cb587 a20582d3"),
+            (624, 160, 168, "001a5293 f116 854e 110c 8666 1134", "302a 3c0cb587 a20582d3"),
         )),
     },
 }

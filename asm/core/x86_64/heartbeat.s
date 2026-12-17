@@ -211,51 +211,79 @@ LOCAL_FUNCTION libp2p_list_outbound
     ret
 END_FUNCTION libp2p_list_outbound
 
-/*
- * libp2p_sort_score(list, count): the list in falling order of score
- * (insertion sort). rbx list, rbp count, r12 i, r13 the value moved, X23 j;
- * 32(%rsp) its score.
+/* libp2p_sort_score(list, count, peers) -> status 0.
+ * Stable descending insertion. Use the binary64 ordering of raw score bits,
+ * folding the signed zeros together. An unordered pair always shifts, as
+ * with the original ordered >= test (new NaN gets the top sentinel, old
+ * NaN gets the bottom one). Neither sentinel is a numeric score.
  */
 .macro EMIT_SORT_SCORE
 LOCAL_FUNCTION libp2p_sort_score
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     $(1), %r12d
-1:  cmp     %rbp, %r12
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
+    mov     $(1), %ecx
+1:  cmp     %rsi, %rcx
     jae     9f
-    movl    (%rbx,%r12,4), %r13d
-    mov     %r12, 40(%rsp)
-    mov     %rbx, %rdi
-    lea     40(%rsp), %rsi
-    mov     %r15, %rdx
-    lea     32(%rsp), %rcx
-    call    libp2p_list_score
-    mov     %r12, X23(%rsp)
-2:  mov     X23(%rsp), %rax
-    test    %rax, %rax
-    jz      3f
-    lea     -1(%rax), %rsi
-    mov     %rsi, 40(%rsp)
-    mov     %rbx, %rdi
-    lea     40(%rsp), %rsi
-    mov     %r15, %rdx
-    lea     48(%rsp), %rcx
-    call    libp2p_list_score
-    movsd   48(%rsp), %xmm0
-    ucomisd 32(%rsp), %xmm0
+    mov     (%rdi,%rcx,4), %r9d
+    imul    $P_SIZE, %r9, %r10
+    add     %rdx, %r10
+    mov     P_SCORE(%r10), %r10
+    movabs  $(0x8000000000000000), %rax
+    cmp     %rax, %r10
+    jb      11f
+    movabs  $(0xfff0000000000000), %rax
+    cmp     %r10, %rax
+    jb      12f
+    mov     $(0), %eax
+    sub     %r10, %rax
+    mov     %rax, %r10
+    jmp     13f
+11: movabs  $(0x7ff0000000000000), %rax
+    cmp     %r10, %rax
+    jb      12f
+    movabs  $(0x8000000000000000), %rax
+    add     %rax, %r10
+    jmp     13f
+12: mov     $(-1), %r10
+13:
+    mov     %rcx, %r8
+2:  cmp     $(0), %r8
+    je      3f
+    lea     -1(%r8), %rax
+    mov     (%rdi,%rax,4), %r11d
+    imul    $P_SIZE, %r11, %r11
+    add     %rdx, %r11
+    mov     P_SCORE(%r11), %r11
+    movabs  $(0x8000000000000000), %rax
+    cmp     %rax, %r11
+    jb      21f
+    movabs  $(0xfff0000000000000), %rax
+    cmp     %r11, %rax
+    jb      22f
+    mov     $(0), %eax
+    sub     %r11, %rax
+    mov     %rax, %r11
+    jmp     23f
+21: movabs  $(0x7ff0000000000000), %rax
+    cmp     %r11, %rax
+    jb      22f
+    movabs  $(0x8000000000000000), %rax
+    add     %rax, %r11
+    jmp     23f
+22: mov     $(0), %r11
+23:
+    cmp     %r10, %r11
     jae     3f
-    mov     X23(%rsp), %rax
-    lea     -1(%rax), %rcx
-    movl    (%rbx,%rcx,4), %edx
-    movl    %edx, (%rbx,%rax,4)
-    mov     %rcx, X23(%rsp)
+    lea     -1(%r8), %rax
+    mov     (%rdi,%rax,4), %r11d
+    mov     %r11d, (%rdi,%r8,4)
+    mov     %rax, %r8
     jmp     2b
-3:  mov     X23(%rsp), %rax
-    movl    %r13d, (%rbx,%rax,4)
-    inc     %r12
+3:  mov     %r9d, (%rdi,%r8,4)
+    add     $(1), %rcx
     jmp     1b
-9:  LEAVE   32
+9:  mov     $(0), %eax
+    ret
 END_FUNCTION libp2p_sort_score
 .endm
 
@@ -386,7 +414,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     call    libp2p_candidates
     mov     %rax, %r13
     mov     %r12, %rdi
-    mov     %r13, %rsi
+    mov     %r13, 80(%rsp)
+    lea     80(%rsp), %rsi
+    TABLE   %rdx, ST_PEER_OFF
     call    libp2p_sort_score
     mov     (ST_CONFIG + LIBP2P_CFG_D_SCORE)(%r15), %rax    /* the best D_score stay; the rest in random order */
     cmp     %r13, %rax
@@ -469,7 +499,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     cmp     $1, %r13
     jbe     9f
     mov     %r12, %rdi
-    mov     %r13, %rsi
+    mov     %r13, 80(%rsp)
+    lea     80(%rsp), %rsi
+    TABLE   %rdx, ST_PEER_OFF
     call    libp2p_sort_score
     mov     %r13, %rax
     shr     $1, %rax
@@ -505,7 +537,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
 .p2align 4
-.space 112
+.space 80
 .purgem ADD_LIST
 
 /*

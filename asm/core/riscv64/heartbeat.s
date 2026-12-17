@@ -217,55 +217,82 @@ LOCAL_FUNCTION libp2p_list_outbound
     ret
 END_FUNCTION libp2p_list_outbound
 
-/*
- * libp2p_sort_score(list, count): the list in falling order of score
- * (insertion sort). s1 list, s2 count, s3 i, s4 the value, s5 j.
- * The original score and comparison score are stored in separate words.
+/* libp2p_sort_score(list, count, peers) -> status 0.
+ * Stable descending insertion. Use the binary64 ordering of raw score bits,
+ * folding the signed zeros together. An unordered pair always shifts, as
+ * with the original ordered >= test (new NaN gets the top sentinel, old
+ * NaN gets the bottom one). Neither sentinel is a numeric score.
  */
+.macro EMIT_SORT_SCORE
 LOCAL_FUNCTION libp2p_sort_score
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    li      s3, 1
-1:  bgeu    s3, s2, 9f
-    slli    t0, s3, 2
-    add     t0, s1, t0
-    lwu     s4, 0(t0)
-    sd      s3, FL(sp)
-    mv      a0, s1
-    addi    a1, sp, FL
-    mv      a2, s9
-    addi    a3, sp, FL + 16
-    call    libp2p_list_score
-    mv      s5, s3
-2:  beqz    s5, 3f
-    addi    t0, s5, -1
-    sd      t0, FL(sp)
-    mv      a0, s1
-    addi    a1, sp, FL
-    mv      a2, s9
-    addi    a3, sp, FL + 8
-    call    libp2p_list_score
-    fld     fa0, (FL + 8)(sp)
-    fld     ft0, (FL + 16)(sp)
-    fle.d   t0, ft0, fa0
-    bnez    t0, 3f
-    addi    t0, s5, -1
-    slli    t1, t0, 2
-    add     t1, s1, t1
-    lwu     t2, 0(t1)
-    slli    t3, s5, 2
-    add     t3, s1, t3
-    sw      t2, 0(t3)
-    mv      s5, t0
+    .option push
+    .option norvc
+    ld      a1, 0(a1)
+    li      a3, 1
+1:  bgeu    a3, a1, 9f
+    slli    t0, a3, 2
+    add     t0, a0, t0
+    lwu     a5, 0(t0)
+    li      t1, P_SIZE
+    mul     a6, a5, t1
+    add     a6, a6, a2
+    ld      a6, P_SCORE(a6)
+    li      t1, 0x8000000000000000
+    bltu    a6, t1, 11f
+    li      t1, 0xfff0000000000000
+    bltu    t1, a6, 12f
+    sub     a6, zero, a6
+    j       13f
+11: li      t1, 0x7ff0000000000000
+    bltu    t1, a6, 12f
+    li      t1, 0x8000000000000000
+    add     a6, a6, t1
+    j       13f
+12: li      a6, -1
+13:
+    mv      a4, a3
+2:  beqz    a4, 3f
+    addi    t2, a4, -1
+    slli    t0, t2, 2
+    add     t0, a0, t0
+    lwu     a7, 0(t0)
+    li      t1, P_SIZE
+    mul     a7, a7, t1
+    add     a7, a7, a2
+    ld      a7, P_SCORE(a7)
+    li      t1, 0x8000000000000000
+    bltu    a7, t1, 21f
+    li      t1, 0xfff0000000000000
+    bltu    t1, a7, 22f
+    sub     a7, zero, a7
+    j       23f
+21: li      t1, 0x7ff0000000000000
+    bltu    t1, a7, 22f
+    li      t1, 0x8000000000000000
+    add     a7, a7, t1
+    j       23f
+22: li      a7, 0
+23:
+    bgeu    a7, a6, 3f
+    lwu     t3, 0(t0)
+    slli    t4, a4, 2
+    add     t4, a0, t4
+    sw      t3, 0(t4)
+    mv      a4, t2
     j       2b
-3:  slli    t0, s5, 2
-    add     t0, s1, t0
-    sw      s4, 0(t0)
-    addi    s3, s3, 1
+3:  slli    t4, a4, 2
+    add     t4, a0, t4
+    sw      a5, 0(t4)
+    addi    a3, a3, 1
     j       1b
-9:  LEAVE   32
+9:  li      a0, 0
+    ret
+    .option pop
 END_FUNCTION libp2p_sort_score
+.endm
+/* Reserve the original sort and mesh span for checked relative calls. */
+.p2align 4
+.space 176
 
 /* libp2p_add_from_list(state, request, list) -> status.
  * Request holds the topic index, entry count and current time.
@@ -395,7 +422,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     call    libp2p_candidates
     mv      s4, a0
     mv      a0, s3
-    mv      a1, s4
+    sd      s4, (FL + 48)(sp)
+    addi    a1, sp, FL + 48
+    TABLE   a2, ST_PEER_OFF
     call    libp2p_sort_score
     CFG     s7, LIBP2P_CFG_D_SCORE          # the best D_score stay; the rest in random order
     bltu    s7, s4, 41f
@@ -472,7 +501,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     li      t0, 1
     bgeu    t0, s4, 9f
     mv      a0, s3
-    mv      a1, s4
+    sd      s4, (FL + 48)(sp)
+    addi    a1, sp, FL + 48
+    TABLE   a2, ST_PEER_OFF
     call    libp2p_sort_score
     srli    t0, s4, 1
     sd      t0, (FL + 48)(sp)
@@ -510,7 +541,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
 9:  LEAVE   64
 END_FUNCTION libp2p_mesh_maintain
 .p2align 4
-.space 32
+.space 16
 .purgem ADD_LIST
 
 /*
