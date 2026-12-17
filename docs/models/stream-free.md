@@ -16,5 +16,5 @@
 ## Checks
 
 - The [reference lemmas](../../lean/Proofs/StreamFreeReference.lean) support the three ISA proofs.
-- The [linked-image check](../../verification/stream-free/check-linked.py) checks the release, reset and heap routines and the four caller adapters in the production and test executables.
+- The [linked-image check](../../verification/stream-free/check-linked.py) checks the release, reset and heap routines and the three direct snapshot adapters and the forwarding call from StreamKill in the production and test executables.
 - The [assembly cases](../../verification/stream-free/vectors.c) and [Lean cases](../../verification/stream-free/ReferenceVectors.lean) cover four list positions, five queue depths, four allocation combinations, eight kind and peer combinations and sixteen reference patterns.

@@ -71,8 +71,9 @@ LOCAL_FUNCTION libp2p_mux_data
 END_FUNCTION libp2p_mux_data
 
 /* libp2p_mux_end_frame(conn): a frame ended: its FIN or RST acts on its stream. */
+.macro EMIT_MUX_END_FRAME
 LOCAL_FUNCTION libp2p_mux_end_frame
-    ENTER   32
+    ENTER   176
     mov     %rdi, %rbx
     mov     C_MX_STREAM(%rbx), %rdi
     movq    $NONE, C_MX_STREAM(%rbx)
@@ -80,14 +81,13 @@ LOCAL_FUNCTION libp2p_mux_end_frame
     je      9f
     STREAM_AT 32
     mov     %rax, %rbp
-    cmpl    $0, S_USED(%rbp)
+    cmpl    $(0), S_USED(%rbp)
     je      9f
     mov     C_MX_FLAGS(%rbx), %r12
     test    $YF_RST, %r12
     jz      1f
     mov     %rbp, %rdi                      /* the peer reset the stream */
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_stream_kill
+    KILL_STREAM
     jmp     9f
 1:  test    $YF_FIN, %r12
     jz      9f
@@ -102,8 +102,11 @@ LOCAL_FUNCTION libp2p_mux_end_frame
     mov     SC_ACTIONS(%r14), %rsi
     lea     40(%rsp), %rdx
     call    libp2p_stream_remote_fin
-9:  LEAVE   32
+9:  LEAVE   176
 END_FUNCTION libp2p_mux_end_frame
+.endm
+.p2align 4
+.space 224
 
 /* libp2p_mux_find(state, query, result) -> status.
  * Query contains the connection head, stream ID and opening side.

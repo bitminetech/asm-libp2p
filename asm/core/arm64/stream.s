@@ -236,7 +236,7 @@ END_FUNCTION libp2p_stream_new
 
 /* Supply state-relative links and snapshots before freeing owned blocks.
  * A zero successor link or peer row suppresses that update. */
-.macro RELEASE_STREAM off
+.macro PACK_STREAM off
     add     x1, sp, #\off
     sub     x9, x0, x27
     str     x9, [x1]
@@ -301,7 +301,22 @@ END_FUNCTION libp2p_stream_new
     ldr     x9, [x9, #P_FLAGS]
     str     x9, [x1, #152]
 84: mov     x0, x27
+.endm
+
+.macro RELEASE_STREAM off
+    PACK_STREAM \off
     bl      libp2p_stream_free
+.endm
+
+.macro KILL_STREAM
+    PACK_STREAM 96
+    ldr     x9, [x1, #88]
+    ldr     x10, [x1, #24]
+    orr     x9, x10, x9, lsl #32
+    mov     x10, #LIBP2P_REASON_CLOSED
+    stp     x9, x10, [x1, #160]
+    ldr     x2, [x28, #SC_ACTIONS]
+    bl      libp2p_stream_kill
 .endm
 
 /* libp2p_stream_free(state, request) -> status. Release the queue and the
@@ -385,50 +400,62 @@ LOCAL_FUNCTION libp2p_stream_free
 END_FUNCTION libp2p_stream_free
 .endm
 
-/*
- * libp2p_stream_kill(stream, reason): the stream ends at once: an application
- * stream gives STREAM_RESET (not when it was closed both ways, as nothing
- * was lost), an application stream still negotiating gives STREAM_FAILED;
- * then the slot is free.
- */
+/* libp2p_stream_kill(state, request, actions) -> status.
+ * Append a reset unless both directions finished, or a failed open for
+ * a local application negotiation. Release the stream on every path. */
 .macro EMIT_STREAM_KILL
 LOCAL_FUNCTION libp2p_stream_kill
-    ENTER   160
-    mov     x19, x0
-    mov     x20, x1
-    ldr     x9, [x19, #S_FLAGS]
-    ldr     x10, [x19, #S_KIND]
-    cmp     x10, #SK_APP
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    add     x3, x0, x3
+    ldr     x4, [x3, #S_FLAGS]
+    ldr     x5, [x3, #S_KIND]
+    ldr     x6, [x2, #LIBP2P_BL_SIZE]
+    ldr     x7, [x2, #LIBP2P_BL_OFFSET]
+    ldr     x8, [x2, #LIBP2P_BL_COUNT]
+    add     x7, x7, x8
+    sub     x6, x6, x7
+    add     x7, x2, x7
+    cmp     x5, #SK_APP
     b.ne    1f
-    tst     x9, #SF_REPORTED
-    b.eq    8f
-    mov     x11, #(SF_FIN_SENT | SF_REMOTE_FIN)
-    bics    xzr, x11, x9                    /* closed both ways: nothing was lost */
-    b.eq    8f
-    mov     x0, #LIBP2P_ACTION_STREAM_RESET
-    mov     x1, #LIBP2P_ACT_STREAM_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 8f
-    mov     x21, x0
-    STREAM_HANDLE x19, x21, LIBP2P_ACT_STREAM, 96
-    b       8f
-1:  cmp     x10, #SK_NEGOTIATING
-    b.ne    8f
-    ldr     x11, [x19, #S_TARGET]
-    cmp     x11, #SK_APP
-    b.ne    8f
-    tst     x9, #SF_LOCAL
-    b.eq    8f
-    mov     x9, #LIBP2P_ACTION_STREAM_FAILED
-    ldr     x10, [x19, #S_TAG]
-    stp     x9, x10, [sp, #96]
-    str     x20, [sp, #112]
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x1, sp, #96
-    bl      libp2p_stream_failed
-8:  mov     x0, x19
-    RELEASE_STREAM 96
-    LEAVE   160
+    tbz     x4, #7, 9f
+    mov     x10, #(SF_FIN_SENT | SF_REMOTE_FIN)
+    and     x11, x4, x10
+    cmp     x11, #(SF_FIN_SENT | SF_REMOTE_FIN)
+    b.eq    9f
+    cmp     x6, #LIBP2P_ACT_STREAM_SIZE
+    b.lo    9f
+    ldr     x9, [x1, #160]
+    mov     x10, #LIBP2P_ACT_STREAM_SIZE
+    mov     x11, #LIBP2P_ACTION_STREAM_RESET
+    b       2f
+1:  cbnz    x5, 9f
+    tbz     x4, #0, 9f
+    ldr     x5, [x3, #S_TARGET]
+    cmp     x5, #SK_APP
+    b.ne    9f
+    cmp     x6, #LIBP2P_ACT_FAILED_SIZE
+    b.lo    9f
+    ldr     x9, [x3, #S_TAG]
+    ldr     x12, [x1, #168]
+    str     x12, [x7, #LIBP2P_ACT_REASON]
+    mov     x10, #LIBP2P_ACT_FAILED_SIZE
+    mov     x11, #LIBP2P_ACTION_STREAM_FAILED
+2:  add     x8, x8, x10
+    str     x8, [x2, #LIBP2P_BL_COUNT]
+    str     x10, [x7, #LIBP2P_ACT_SIZE]
+    str     x11, [x7, #LIBP2P_ACT_KIND]
+    str     x9, [x7, #LIBP2P_ACT_STREAM]
+9:  bl      libp2p_stream_free
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_kill
 .endm
 .p2align 4

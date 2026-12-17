@@ -860,8 +860,9 @@ END_FUNCTION libp2p_q_fin
 .p2align 4
 
 /* libp2p_q_reset(action): the peer reset an asm-quic stream: our side is reset too, and the stream ends. */
+.macro EMIT_Q_RESET
 LOCAL_FUNCTION libp2p_q_reset
-    ENTER   16
+    ENTER   176
     mov     QUIC_ACT_STREAM(%rdi), %rbx
     mov     %rbx, 32(%rsp)
     mov     %r15, %rdi
@@ -877,10 +878,12 @@ LOCAL_FUNCTION libp2p_q_reset
     lea     32(%rsp), %rsi
     call    libp2p_qreset
     mov     %rbp, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_stream_kill
-9:  LEAVE   16
+    KILL_STREAM
+9:  LEAVE   176
 END_FUNCTION libp2p_q_reset
+.endm
+.p2align 4
+.space 112
 
 /* libp2p_q_acked(ack, state): apply acknowledged bytes to the selected stream. */
 LOCAL_FUNCTION libp2p_q_acked

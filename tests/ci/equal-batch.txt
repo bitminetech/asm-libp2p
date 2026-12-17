@@ -179,3 +179,4 @@ on-dial OnDial verification/on-dial/check-linked.py vectors-runner verification/
 seen-add SeenAdd verification/seen-add/check-linked.py vectors-runner verification/seen-add/vectors.sh verification/seen-add/vectors.c
 mc-put McPut verification/mc-put/check-linked.py vectors-runner verification/mc-put/vectors.sh verification/mc-put/vectors.c
 stream-free StreamFree verification/stream-free/check-linked.py vectors-runner verification/stream-free/vectors.sh verification/stream-free/vectors.c
+stream-kill StreamKill verification/stream-kill/check-linked.py vectors-runner verification/stream-kill/vectors.sh verification/stream-kill/vectors.c

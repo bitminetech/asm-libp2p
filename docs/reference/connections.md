@@ -546,7 +546,7 @@ libp2p_conn_teardown(conn, reason)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The frame occupies 272 bytes on x86-64 including the return address, 272 bytes on ARM64 and 288 bytes on RISC-V.
 
 ### ABI
 

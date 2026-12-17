@@ -150,7 +150,7 @@ libp2p_mux_end_frame(conn)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The frame occupies 272 bytes on x86-64 including the return address, 272 bytes on ARM64 and 288 bytes on RISC-V.
 
 ### ABI
 

@@ -333,41 +333,61 @@ libp2p_stream_free(state, request) -> status
 
 ## Function `libp2p_stream_kill`
 
-Ends a stream at once, when its connection ends or the peer resets it.
+Ends a stream immediately and reports a lost application stream or failed open when space permits.
 
 ### Signature
 
 ```
-libp2p_stream_kill(stream, reason)
+libp2p_stream_kill(state, request, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `reason` | input | u64: `LIBP2P_REASON_<NAME>` |
+| `state` | state | Node state buffer with the connection, stream and peer tables and heap |
+| `request` | input | The twenty words of the [release snapshot](#function-libp2p_stream_free), followed by the current u64 stream handle and u64 failure reason |
+| `actions` | state | A writable action list with the size, offset and byte count in its first three u64 words |
+
+### Caller must
+
+- Supply aligned, disjoint buffers and satisfy the [stream release requirements](#function-libp2p_stream_free). Pack the generation above the 32-bit stream index in the handle.
+- Supply a list with eight-byte aligned offset and count, at least 24 bytes before the contents and a used range that fits the size. Keep the list private until publication.
 
 ### Function does
 
-- An application stream the application knows gives STREAM_RESET, unless it was closed both ways: then nothing was lost.
-- An application stream this side opened that is still negotiating gives STREAM_FAILED with the reason.
-- Then frees the slot.
+- Reports a previously announced application stream with a 24-byte STREAM_RESET containing its handle, unless both the sent and received FIN flags are set.
+- Reports a local stream still negotiating an application protocol with a 32-byte STREAM_FAILED containing the original tag and the supplied reason.
+- Leaves the action list unchanged if the applicable record cannot fit or no report is due. Otherwise appends one complete record.
+- Frees the stream and returns status zero in all cases.
 
 ### Function never
 
 - Makes an OS call.
 
+### Effects
+
+- Invalidates the stream handle and transfers the queue, RPC and proposal allocations back to the heap. The enclosing operation owns the action list and its publication.
+
 ### Limits
 
-- The frame occupies 256 bytes on x86-64 including the return address, 256 bytes on ARM64 and 272 bytes on RISC-V.
+- Uses a 16-byte frame on each ISA, including the x86-64 return address. The queue length bounds the number of heap releases.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_kill`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `stream`, `reason`.
+- Uses the section 6 core ABI with pointers to `state`, `request` and `actions` in that order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/stream-kill.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamKill.ARM64.equal`](../../lean/Proofs/StreamKillARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamKillARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamKill.X86_64.equal`](../../lean/Proofs/StreamKillX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamKillX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamKill.RISCV64.equal`](../../lean/Proofs/StreamKillRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamKillRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_stream_failed`
 
@@ -428,7 +448,7 @@ libp2p_stream_failed(actions, request) -> status
 - [Libp2p.StreamFailed.X86_64.equal](../../lean/Requirements/StreamFailedX86_64Equal.lean) covers Linux, macOS and Windows.
 - [Libp2p.StreamFailed.ARM64.equal](../../lean/Requirements/StreamFailedARM64Equal.lean) covers Linux, macOS and Windows.
 - [Libp2p.StreamFailed.RISCV64.equal](../../lean/Requirements/StreamFailedRISCV64Equal.lean) covers Linux.
-- The [linked checker](../../verification/stream-failed/check-linked.py) binds each production and vector image and checks the descriptor setup at both calls, including the tag load. Each caller remains responsible for valid inputs. The loader must preserve the checked instructions, ordinary RAM mapping and return path. The RISC-V profile permits instruction fetch up to two bytes past the final instruction.
+- The [linked checker](../../verification/stream-failed/check-linked.py) binds each production and vector image and rejects unexpected incoming branches. Stream termination now builds the failure record directly, so the standalone helper currently has no production callers. The loader must preserve the checked instructions, ordinary RAM mapping and return path. The RISC-V profile permits instruction fetch up to two bytes past the final instruction.
 
 ### Test vectors
 

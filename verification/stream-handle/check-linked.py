@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HANDLE = runpy.run_path(str(ROOT / "tests/verify/handle_linked_image.py"))
 RELOCATION = runpy.run_path(str(ROOT / "verification/mplex-header/check-linked.py"))
 SYMBOL = "libp2p_stream_handle"
-CALLERS = ("stream_kill", "stream_data", "stream_ms", "stream_ms",
+CALLERS = ("stream_data", "stream_ms", "stream_ms",
            "quic_emit")
 
 # Exact owner-relative instruction sites and ABI setup/result bytes.
@@ -20,28 +20,28 @@ SITES = {
         "setup": "4c29f8 4889442428 4c89ff 488d742428 488d542430",
         "ms": "4c29f8 4889442448 4c89ff 488d742448 488d542450",
         "slots": (40, 72), "frames": ("4883ec38", "4881ecc8000000", "4881ece8000000"),
-        "sources": ("4889d8",) * 4 + ("4889e8",),
+        "sources": ("4889d8",) * 3 + ("4889e8",),
         "loads": ("488b442430", "488b442450"),
-        "destinations": ('4989442410', '49894510', '49894510', '49894510', '4989442418'),
-        "offsets": (165, 238, 423, 1335, 228),
+        "destinations": ('49894510', '49894510', '49894510', '4989442418'),
+        "offsets": (238, 423, 1335, 228),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
         "ms": "f90043e3 aa1b03e0 910203e1 910223e2",
         "slots": (96, 128), "frames": ("a9b97bfd", "a9b07bfd", "a9ae7bfd"),
-        "sources": ("cb1b0263",) * 4 + ("cb1b0283",),
+        "sources": ("cb1b0263",) * 3 + ("cb1b0283",),
         "loads": ("f94037e3", "f94047e3"),
-        "destinations": ('f9000aa3', 'f9000ac3', 'f9000aa3', 'f9000ac3', 'f9000ea3'),
-        "offsets": (160, 232, 344, 1076, 192),
+        "destinations": ('f9000ac3', 'f9000aa3', 'f9000ac3', 'f9000ea3'),
+        "offsets": (232, 344, 1076, 192),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
         "ms": "e916 8566 090c 0930",
         "slots": (112, 144), "frames": ("7119", "716d", "7169"),
-        "sources": ("419482b3",) * 4 + ("419902b3",),
+        "sources": ("419482b3",) * 3 + ("419902b3",),
         "loads": ("72e6", "62ea"),
-        "destinations": ('0059b823', '005a3823', '0059b823', '005a3823', '0059bc23'),
-        "offsets": (124, 176, 286, 912, 150),
+        "destinations": ('005a3823', '0059b823', '005a3823', '0059bc23'),
+        "offsets": (176, 286, 912, 150),
     },
 }
 
@@ -150,18 +150,18 @@ ABORT_CALLS = {
 FIN_CALLS = {
     "arm64": {
         "libp2p_mux_end_frame": (
-            "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2", 160, "aa1403e0 f9400781 9101a3e2"),
+            "a9af7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
+            "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2", 436, "aa1403e0 f9400781 9101a3e2"),
     },
     "x86_64": {
         "libp2p_mux_end_frame": (
-            "53 55 4154 4155 4156 4157 4883ec48",
-            "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428", 174, "4889ef 498b7608 488d542428"),
+            "53 55 4154 4155 4156 4157 4881ecd8000000",
+            "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428", 529, "4889ef 498b7608 488d542428"),
     },
     "riscv64": {
         "libp2p_mux_end_frame": (
-            "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "419902b3 f896 8566 188c 18b0", 118, "854a 008d3583 18b0"),
+            "712d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
+            "419902b3 f896 8566 188c 18b0", 416, "854a 008d3583 18b0"),
     },
 }
 
@@ -183,7 +183,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
         match = int(function == "stream_ms")
-        frame_class = 2 if match else int(function in ("stream_data", "stream_kill"))
+        frame_class = 2 if match else int(function == "stream_data")
         frame = (EMIT_FRAME[isa] if function == "quic_emit"
                  else spec["frames"][frame_class])
         saved = HANDLE["SAVED"][isa].split()

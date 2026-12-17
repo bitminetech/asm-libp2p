@@ -24,7 +24,7 @@ x86-64 frame also reserves the outbound call area. ARM64 saves its frame
 pointer and return link. RISC-V saves the return link. The wrapper restores
 the frame and returns the leaf's status.
 
-The seven original calls use aligned local input and output words before
+The remaining calls use aligned local input and output words before
 copying the result into the existing action or QUIC event. Stream data uses
 two idle Copy workspace words before that workspace is initialized. Stream
 negotiation uses extra slots after its existing Handle descriptor and result.
