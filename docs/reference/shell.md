@@ -173,7 +173,8 @@ libp2p_shell_init(params, context) -> status
 
 ### Caller must
 
-- Set the `size` field of the context.
+- Supply a readable 16-byte ShellParams and a fresh, exclusively borrowed ShellContext. Align both buffers to eight bytes. Provide at least the eight-byte size header and set it to the actual accessible length. Keep the buffers separate from each other, code, return storage and the reserved stack.
+- Pass no live sockets or Winsock reference in the output. On Windows, supply the synchronous WSAStartup service described in the [model](../models/shell-init.md).
 - Pass the `max_connections` and `send_window` of the node config, or more.
 
 ### Function does
@@ -181,6 +182,7 @@ libp2p_shell_init(params, context) -> status
 - Computes the six layout words in a private stack buffer, then checks the supplied context size before writing any context field.
 - Writes the fixed fields and marks every socket unused: listening, UDP, accepted and connection sockets.
 - Windows: starts Winsock 2.2, and records that it did.
+- Clears the startup flag before the Windows call. A successful Windows result transfers one startup reference to the context. Release it with shell close. Invalid configuration and insufficient space leave the context intact. A Windows startup failure acquires no reference and the caller must discard the output.
 
 ### Function never
 
@@ -188,7 +190,8 @@ libp2p_shell_init(params, context) -> status
 
 ### Limits
 
-- Stack of its own: 160 bytes on Linux x86-64, 144 bytes on Linux ARM64, 160 bytes on Linux RISC-V, 160 bytes on macOS x86-64, 144 bytes on macOS ARM64, 160 bytes on Windows x86-64, 144 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Including return addresses and the layout call, reserve 72 bytes on x86-64, 80 on ARM64 and 64 on RISC-V. On Windows, reserve 536 bytes on x86-64 and 528 on ARM64 for the deepest call path through the Winsock wrapper. Native implementation and asynchronous stack requirements are additional.
+- At most 393,420 modeled instructions and OS transitions, including the layout and startup wrappers. The bound excludes the internals of WSAStartup.
 
 ### ABI
 
@@ -196,6 +199,22 @@ libp2p_shell_init(params, context) -> status
 - Symbol: `libp2p_shell_init` (`_libp2p_shell_init` on macOS).
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
 - Argument order: `params`, `context`.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/ShellInit.lean) implements the [pinned initialization requirements](https://github.com/bitminetech/asm-libp2p/blob/d0ff6e92dff7c1c3531a133f8938891b699d8ea1/docs/reference/shell.md#function-libp2p_shell_init) and uses the checked layout and Winsock startup specifications. See the [model and trust boundary](../models/shell-init.md).
+
+### Proofs
+
+- [Libp2p.ShellInit.X86_64.POSIX.equal](../../lean/Requirements/ShellInitX86_64POSIXEqual.lean) covers Linux and macOS on X86_64.
+- [Libp2p.ShellInit.X86_64.Windows.equal](../../lean/Requirements/ShellInitX86_64WindowsEqual.lean) covers Windows on X86_64.
+- [Libp2p.ShellInit.ARM64.POSIX.equal](../../lean/Requirements/ShellInitARM64POSIXEqual.lean) covers Linux and macOS on ARM64.
+- [Libp2p.ShellInit.ARM64.Windows.equal](../../lean/Requirements/ShellInitARM64WindowsEqual.lean) covers Windows on ARM64.
+- [Libp2p.ShellInit.RISCV64.equal](../../lean/Requirements/ShellInitRISCV64Equal.lean) covers Linux on RISCV64.
+
+### Test vectors
+
+The [reference vectors](../../verification/shell-init/ReferenceVectors.lean) and [linked probe](../../tests/shell/loop.c) use 512 cases covering invalid configurations, short and oversized contexts, rounding and preservation of unused bytes. The Lean cases include startup failures.
 
 ## Function `libp2p_shell_listen`
 

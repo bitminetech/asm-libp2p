@@ -1110,7 +1110,60 @@ static void check_clock(void) {
     }
 }
 
+static void check_shell_init(void) {
+    for (unsigned n = 0; n < 512; ++n) {
+        const uint64_t cap = n % 8 == 0 ? 0 : n % 8 == 1 ? 65537 : 1 + (n / 8) % 17;
+        const uint64_t buf = n % 8 == 2 ? 4095 : n % 8 == 3 ? 1073741825 : 4096 + (n / 8) % 16;
+        const int valid = n % 8 >= 4;
+        const uint64_t stride = valid ? 32 + 8 * ((buf + 7) / 8) : 0;
+        const uint64_t entries = valid ? 264 + 16 * (24 + cap) : 264;
+        const uint64_t needed = entries + cap * stride;
+        const uint64_t size = n % 8 == 4 ? needed - 8 : n % 8 == 5 ? 8 : needed + (n % 8 == 7 ? 16 : 0);
+        const uint64_t status = !valid ? LIBP2P_INVALID_CONFIG :
+                                size < needed ? LIBP2P_BUFFER_TOO_SMALL : LIBP2P_OK;
+        libp2p_shell_params params = {cap, buf};
+        uint64_t *data = malloc(needed + 32), *copy = malloc(needed + 32);
+        if (!data || !copy) fail("memory");
+        for (size_t j = 0; j < (needed + 32) / 8; ++j)
+            data[j] = UINT64_C(0xa55aa55acc33cc33) ^ j ^ ((uint64_t)n << 32);
+        data[1] = size;
+        memcpy(copy, data, needed + 32);
+        if (!status) {
+            uint64_t *expected = copy + 1;
+            expected[1] = cap;
+            expected[2] = stride - 32;
+            expected[3] = stride;
+            expected[4] = expected[12] = 0;
+            for (size_t j = 5; j < 9; ++j) expected[j] = UINT64_MAX;
+#ifdef _WIN32
+            expected[9] = 1;
+#else
+            expected[9] = 0;
+#endif
+            expected[10] = 264;
+            expected[11] = entries;
+            for (size_t j = 13; j < 33; ++j) expected[j] = UINT64_MAX;
+            for (size_t j = 0; j < cap; ++j) {
+                uint64_t *entry = expected + (entries + j * stride) / 8;
+                entry[0] = UINT64_MAX;
+                entry[2] = entry[3] = 0;
+            }
+        }
+        if (libp2p_shell_init(&params, data + 1) != status ||
+            params.capacity != cap || params.buffer != buf || memcmp(copy, data, needed + 32))
+            fail("shell-init status or memory");
+        if (!status && libp2p_shell_close(data + 1)) fail("shell-init close");
+        free(data);
+        free(copy);
+    }
+    puts("FUNCTION libp2p_shell_init PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--init-only") == 0) {
+        check_shell_init();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--clock-only") == 0) {
         check_clock();
         return 0;

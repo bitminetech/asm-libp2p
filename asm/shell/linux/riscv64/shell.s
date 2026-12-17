@@ -92,11 +92,6 @@
     lhu     \reg, 0(\base)
 .endm
 
-/* a0 = the status of starting the OS sockets: nothing to start. */
-.macro OS_STARTUP context
-    li      a0, LIBP2P_OK
-.endm
-
 .macro OS_CLEANUP context
 .endm
 
@@ -441,58 +436,57 @@ END_FUNCTION libp2p_shell_size
  * The size field of the context gives its bytes.
  */
 FUNCTION libp2p_shell_init
-    SENTER  48
-    mv      s2, a1
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 56(sp)
+    UNWIND_SAVE ra, 56
+    UNWIND_END_PROLOGUE
+    sd      a1, 48(sp)
+    mv      a1, sp
     call    libp2p_shell_layout
     bnez    a0, 9f
     li      a0, LIBP2P_BUFFER_TOO_SMALL
-    ld      t0, LIBP2P_SH_SIZE(s2)
-    ld      t1, FL(sp)
-    bltu    t0, t1, 9f
-    ld      t0, (FL + 8)(sp)
-    sd      t0, LIBP2P_SH_CAPACITY(s2)
-    ld      t0, (FL + 16)(sp)
-    sd      t0, LIBP2P_SH_BUFFER(s2)
-    ld      t0, (FL + 24)(sp)
-    sd      t0, LIBP2P_SH_STRIDE(s2)
-    ld      t0, (FL + 32)(sp)
-    sd      t0, LIBP2P_SH_POLL(s2)
-    ld      t0, (FL + 40)(sp)
-    sd      t0, LIBP2P_SH_ENTRIES(s2)
-    li      t0, NONE_SOCKET
-    sd      zero, LIBP2P_SH_LISTENERS(s2)
-    addi    t1, s2, LIBP2P_SH_LISTEN
-    li      t2, LIBP2P_SH_MAX_LISTEN
-1:  sd      t0, 0(t1)
-    addi    t1, t1, 8
-    addi    t2, t2, -1
-    bnez    t2, 1b
-    sd      zero, LIBP2P_SH_UDPS(s2)        # UDP sockets
-    addi    t1, s2, LIBP2P_SH_UDP
-    li      t2, LIBP2P_SH_MAX_UDP
-11: sd      t0, 0(t1)
-    addi    t1, t1, 8
-    addi    t2, t2, -1
-    bnez    t2, 11b
-    addi    t1, s2, LIBP2P_SH_FIXED         # accepted sockets
-    li      t2, LIBP2P_SHELL_ACCEPTING
-2:  sd      t0, 0(t1)
-    addi    t1, t1, 8
-    addi    t2, t2, -1
-    bnez    t2, 2b
-    ld      t1, LIBP2P_SH_ENTRIES(s2)
-    add     t1, s2, t1
-    ld      t2, LIBP2P_SH_CAPACITY(s2)
-    ld      t3, LIBP2P_SH_STRIDE(s2)
-3:  sd      t0, LIBP2P_SE_SOCKET(t1)
-    sd      zero, LIBP2P_SE_STATE(t1)
-    sd      zero, LIBP2P_SE_LEN(t1)
-    add     t1, t1, t3
-    addi    t2, t2, -1
-    bnez    t2, 3b
-    OS_STARTUP s2                           # a0 = status
-9:  SLEAVE  48
+    ld      a1, 48(sp)
+    ld      a2, 0(a1)
+    ld      a3, 0(sp)
+    bltu    a2, a3, 9f
+    # Fill all 28 slots, then install the fields between the arrays.
+    li      a5, NONE_SOCKET
+    addi    a6, a1, LIBP2P_SH_LISTEN
+    li      a7, 28
+1:  sd      a5, 0(a6)
+    addi    a6, a6, 8
+    addi    a7, a7, -1
+    bnez    a7, 1b
+    ld      a7, 8(sp)
+    ld      a2, 16(sp)
+    ld      a4, 24(sp)
+    ld      a3, 32(sp)
+    ld      a6, 40(sp)
+    sd      a7, LIBP2P_SH_CAPACITY(a1)
+    sd      a2, LIBP2P_SH_BUFFER(a1)
+    sd      a4, LIBP2P_SH_STRIDE(a1)
+    sd      zero, LIBP2P_SH_LISTENERS(a1)
+    sd      a3, LIBP2P_SH_POLL(a1)
+    sd      a6, LIBP2P_SH_ENTRIES(a1)
+    sd      zero, LIBP2P_SH_UDPS(a1)
+    add     a6, a1, a6
+2:  sd      a5, LIBP2P_SE_SOCKET(a6)
+    sd      zero, LIBP2P_SE_STATE(a6)
+    sd      zero, LIBP2P_SE_LEN(a6)
+    add     a6, a6, a4
+    addi    a7, a7, -1
+    bnez    a7, 2b
+    sd      zero, LIBP2P_SH_STARTED(a1)
+    li      a0, LIBP2P_OK
+9:  ld      ra, 56(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    ret
+    .option pop
 END_FUNCTION libp2p_shell_init
 
 /* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */

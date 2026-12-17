@@ -98,12 +98,6 @@
     ldrh    \reg, [\base]
 .endm
 
-/* x0 = the status of starting Winsock 2.2 for the context. */
-.macro OS_STARTUP context
-    mov     x0, \context
-    bl      libp2p_shell_wsa_start
-.endm
-
 /* Ends Winsock for the context when it started it. */
 .macro OS_CLEANUP context
     mov     x0, \context
@@ -721,53 +715,60 @@ END_FUNCTION libp2p_shell_size
  * The size field of the context gives its bytes.
  */
 FUNCTION libp2p_shell_init
-    SENTER  48
-    mov     x20, x1
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x1, [sp, #16]
+    add     x1, sp, #32
     bl      libp2p_shell_layout
     cbnz    x0, 9f
     mov     x0, #LIBP2P_BUFFER_TOO_SMALL
-    ldr     x9, [x20, #LIBP2P_SH_SIZE]
-    ldr     x10, [sp, #96]
-    cmp     x9, x10
+    ldr     x1, [sp, #16]
+    ldr     x2, [x1]
+    ldr     x3, [sp, #32]
+    cmp     x2, x3
     b.lo    9f
-    ldp     x9, x10, [sp, #104]
-    stp     x9, x10, [x20, #LIBP2P_SH_CAPACITY]
-    ldr     x9, [sp, #120]
-    str     x9, [x20, #LIBP2P_SH_STRIDE]
-    ldp     x9, x10, [sp, #128]
-    stp     x9, x10, [x20, #LIBP2P_SH_POLL]
-    mov     x9, #NONE_SOCKET
-    str     xzr, [x20, #LIBP2P_SH_LISTENERS]
-    add     x10, x20, #LIBP2P_SH_LISTEN
-    mov     x11, #LIBP2P_SH_MAX_LISTEN
-1:  str     x9, [x10], #8
-    subs    x11, x11, #1
-    b.ne    1b
-    str     xzr, [x20, #LIBP2P_SH_UDPS]     /* UDP sockets */
-    add     x10, x20, #LIBP2P_SH_UDP
-    mov     x11, #LIBP2P_SH_MAX_UDP
-11: str     x9, [x10], #8
-    subs    x11, x11, #1
-    b.ne    11b
-    add     x10, x20, #LIBP2P_SH_FIXED      /* accepted sockets */
-    mov     x11, #LIBP2P_SHELL_ACCEPTING
-2:  str     x9, [x10], #8
-    subs    x11, x11, #1
-    b.ne    2b
-    ldr     x10, [x20, #LIBP2P_SH_ENTRIES]
-    add     x10, x20, x10
-    ldr     x11, [x20, #LIBP2P_SH_CAPACITY]
-    ldr     x12, [x20, #LIBP2P_SH_STRIDE]
-3:  str     x9, [x10, #LIBP2P_SE_SOCKET]
-    str     xzr, [x10, #LIBP2P_SE_STATE]
-    str     xzr, [x10, #LIBP2P_SE_LEN]
-    add     x10, x10, x12
-    subs    x11, x11, #1
-    b.ne    3b
-    OS_STARTUP x20                  /* x0 = status */
-9:  SLEAVE  48
+    /* Fill listener, UDP and pending-accept slots in one pass.
+     * The layout words between the arrays are installed below. */
+    mov     x5, #NONE_SOCKET
+    add     x6, x1, #LIBP2P_SH_LISTEN
+    mov     x7, #28
+1:  str     x5, [x6]
+    add     x6, x6, #8
+    sub     x7, x7, #1
+    cbnz    x7, 1b
+    ldr     x7, [sp, #40]
+    ldr     x2, [sp, #48]
+    ldr     x4, [sp, #56]
+    ldr     x3, [sp, #64]
+    ldr     x6, [sp, #72]
+    str     x7, [x1, #LIBP2P_SH_CAPACITY]
+    str     x2, [x1, #LIBP2P_SH_BUFFER]
+    str     x4, [x1, #LIBP2P_SH_STRIDE]
+    str     xzr, [x1, #LIBP2P_SH_LISTENERS]
+    str     x3, [x1, #LIBP2P_SH_POLL]
+    str     x6, [x1, #LIBP2P_SH_ENTRIES]
+    str     xzr, [x1, #LIBP2P_SH_UDPS]
+    add     x6, x1, x6
+2:  str     x5, [x6, #LIBP2P_SE_SOCKET]
+    str     xzr, [x6, #LIBP2P_SE_STATE]
+    str     xzr, [x6, #LIBP2P_SE_LEN]
+    add     x6, x6, x4
+    sub     x7, x7, #1
+    cbnz    x7, 2b
+    str     xzr, [x1, #LIBP2P_SH_STARTED]
+    mov     x0, x1
+    bl      libp2p_shell_wsa_start
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_init
+    /* Preserve the relative positions of the verified Windows import thunks. */
+    .space 68
 
 /* Resolve an aligned handle buffer to a context-relative slot offset, or zero when absent. */
 LOCAL_FUNCTION libp2p_shell_entry
