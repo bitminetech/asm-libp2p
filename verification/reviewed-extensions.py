@@ -1112,6 +1112,12 @@ REGISTRATIONS = (
          "verification/stream-free/vectors.sh", "verification/stream-free/vectors.c"), (),
     ),
     (
+        "StreamKill", "251394f706b8753810f19ca3899e2956a556c78f", "d1498a782895d90246901bdd8b2022a762720b92", None,
+        ("verification/stream-kill/ExportImage.lean", "verification/stream-kill/ReferenceVectors.lean",
+         "verification/stream-kill/check.py", "verification/stream-kill/check-linked.py",
+         "verification/stream-kill/vectors.sh", "verification/stream-kill/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1979,6 +1985,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_stream_kill = (repo / "lean/Reference/StreamKill.lean").is_file()
+    stream_kill_tools = "d1498a782895d90246901bdd8b2022a762720b92"
+    stream_kill_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "QReset": "verification/qreset/callers.json",
+        "StreamAt": "tests/verify/stream_at_linked_image.py",
+        "PeerOther": "tests/verify/peer_other_linked_image.py",
+        "StreamFailed": "verification/stream-failed/check-linked.py",
+        "StreamFree": "verification/stream-free/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamRemoteFin": "verification/stream-remote-fin/check-linked.py",
+    }
     has_stream_free = (repo / "lean/Reference/StreamFree.lean").is_file()
     stream_free_tools = "cba1688a612221622d4d3ccd48c78f79a71b1d16"
     stream_free_changes = {
@@ -2371,7 +2392,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_free and leaf in stream_free_changes:
+        if has_stream_kill and leaf in stream_kill_changes:
+            relocated = stream_kill_changes[leaf]
+            unchanged(repo, stream_kill_tools, revision, [relocated])
+        elif has_stream_free and leaf in stream_free_changes:
             relocated = stream_free_changes[leaf]
             unchanged(repo, stream_free_tools, revision, [relocated])
         elif has_mc_put and leaf in mc_put_changes:
@@ -3333,7 +3357,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_on_dial:
+            if has_stream_kill:
+                SHARED["unchanged"](repo, stream_kill_tools, revision, [checker])
+            elif has_on_dial:
                 SHARED["unchanged"](repo, on_dial_tools, revision, [checker])
             elif has_on_accepted:
                 SHARED["unchanged"](repo, "f476b3411dc470249fc49be622d7c7e54656091f", revision, [checker])
@@ -3362,7 +3388,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = stream_remote_fin_tools
             if has_q_fin:
                 pin = q_fin_tools
-            unchanged(repo, pin, revision, [link_check])
+            unchanged(repo, stream_kill_tools if has_stream_kill else pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QConnOf":
             cold_check = "verification/qconn-of/check.py"
@@ -3425,7 +3451,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_free:
+            if has_stream_kill:
+                guard_pin = stream_kill_tools
+            elif has_stream_free:
                 guard_pin = stream_free_tools
             elif has_mc_put:
                 guard_pin = mc_put_tools
