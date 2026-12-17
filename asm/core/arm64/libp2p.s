@@ -853,8 +853,8 @@ EMIT_MC_SHIFT
 
 /* Keep the checked displacements of surrounding leaves fixed. */
 .p2align 4
-EMIT_MPLEX_FRAME
-.purgem EMIT_MPLEX_FRAME
+.p2align 4
+.space 432
 .p2align 4
 .space 720
 EMIT_GS_SEND_EXT
@@ -913,13 +913,13 @@ EMIT_CONN_TEARDOWN
 .purgem EMIT_CONN_TEARDOWN
 EMIT_MUX_END_FRAME
 .purgem EMIT_MUX_END_FRAME
+.p2align 4
+.space 400
 EMIT_Q_RESET
 .purgem EMIT_Q_RESET
 EMIT_QUIC_ACTION
 .purgem EMIT_QUIC_ACTION
-.purgem PACK_KILL
 .purgem KILL_STREAM
-.purgem PACK_STREAM
 
 EMIT_MS_TAKE
 .purgem EMIT_MS_TAKE
@@ -954,3 +954,14 @@ EMIT_CTL_IDONTWANT
 .purgem COUNT_INVALID
 .purgem SEND_IDS
 .purgem PB_NEXT
+
+/* Emit the expanded frame callers outside the pinned relative-call spans. */
+EMIT_MUX_DATA
+.purgem EMIT_MUX_DATA
+EMIT_YAMUX_FRAME
+.purgem EMIT_YAMUX_FRAME
+EMIT_MPLEX_FRAME
+.purgem EMIT_MPLEX_FRAME
+.purgem END_MUX_FRAME
+.purgem PACK_KILL
+.purgem PACK_STREAM

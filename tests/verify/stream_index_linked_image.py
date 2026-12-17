@@ -45,20 +45,20 @@ FRAMES = {
 # Owner frame extent, input slot, allocation encoding and resolved call edge.
 CALLERS = {
     "x86_64": {
-        "libp2p_yamux_frame": (72, 32, "4883ec48", (295, 0)),
-        "libp2p_mplex_frame": (72, 32, "4883ec48", (373, 0)),
+        "libp2p_yamux_frame": (232, 32, "4881ece8000000", (298, 0)),
+        "libp2p_mplex_frame": (232, 32, "4881ece8000000", (376, 0)),
         "libp2p_gossip_peer_up": (88, 32, "4883ec58", (225, 0)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", (38, 0)),
     },
     "arm64": {
-        "libp2p_yamux_frame": (128, 96, "a9b87bfd", (248, 0)),
-        "libp2p_mplex_frame": (128, 96, "a9b87bfd", (324, 0)),
+        "libp2p_yamux_frame": (288, 96, "a9ae7bfd", (248, 0)),
+        "libp2p_mplex_frame": (288, 96, "a9ae7bfd", (324, 0)),
         "libp2p_gossip_peer_up": (144, 96, "a9b77bfd", (208, 0)),
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", (52, 0)),
     },
     "riscv64": {
-        "libp2p_yamux_frame": (144, 112, "7175", (266, 0)),
-        "libp2p_mplex_frame": (144, 112, "7175", (222, 0)),
+        "libp2p_yamux_frame": (304, 112, "7169", (266, 0)),
+        "libp2p_mplex_frame": (304, 112, "7169", (224, 0)),
         "libp2p_gossip_peer_up": (160, 112, "7135", (158, 0)),
         "libp2p_gossip_in_ready": (144, 112, "7175", (42, 0)),
     },
