@@ -1,0 +1,26 @@
+import Proofs.ShellCloseRISCV64Branches
+import Proofs.ShellCloseRISCV64Ops
+import Proofs.ShellCloseRISCV64Store
+
+
+
+namespace Libp2p.ShellClose.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+open Libp2p.VarintLength.RISCV64 (applyPeerWrites mappedBytes_peers)
+set_option maxRecDepth 4500
+set_option maxHeartbeats 1800000
+set_option linter.unusedSimpArgs false
+
+open Libp2p.VarintLength.RISCV64 (patchWord patchWord_mem_congr)
+
+def store (p : Placement) (s : Machine) (address value : Address) :=
+  patchWord s (p.physical address) value
+
+theorem stored_memory {p : Placement} {t u : Machine} (i : Fin 42)
+    (base output word : Address) (mem : t.mem = u.mem) :
+    (stored i base (p.physical output) word t).mem = (store p u output word).mem :=
+  patchWord_mem_congr (prepared base i t) u _ _ mem
+
+end Libp2p.ShellClose.RISCV64

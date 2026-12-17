@@ -1159,7 +1159,66 @@ static void check_shell_init(void) {
     puts("FUNCTION libp2p_shell_init PASS");
 }
 
+static void check_shell_close(void) {
+#ifdef _WIN32
+    WSADATA data;
+    if (WSAStartup(MAKEWORD(2, 2), &data)) fail("close WSAStartup");
+    typedef SOCKET handle;
+    typedef int option_size;
+#else
+    typedef int handle;
+    typedef socklen_t option_size;
+#endif
+    for (unsigned n = 0; n < 512; ++n) {
+        size_t cap = 1 + n % 9, stride = 4128 + 8 * (n % 4);
+        size_t entries = 264 + 16 * (24 + cap), size = entries + cap * stride;
+        libp2p_shell_params params = {cap, stride - 32};
+        uint64_t *block = malloc(size + 16), *expected = malloc(size + 16);
+        if (!block || !expected) fail("close memory");
+        uint64_t *c = block + 1;
+        for (size_t j = 0; j < size / 8 + 2; ++j) block[j] = UINT64_MAX - n - j;
+        c[0] = size;
+        if (libp2p_shell_init(&params, c)) fail("close init");
+        memcpy(expected, block, size + 16);
+        expected[10] = 0;
+        c[4] = n % 5;
+        c[12] = n / 5 % 5;
+        handle opened[33];
+        size_t count = 0;
+        for (size_t j = 0; j < 24 + cap; ++j) {
+            size_t index = j < 4 ? 5 + j : j < 24 ? 9 + j : (entries + (j - 24) * stride) / 8;
+            if (j < 4 ? j >= c[4] : j < 8 ? j - 4 >= c[12] : (n + j) % 3 == 0) continue;
+            handle fd = socket(AF_INET, j >= 4 && j < 8 ? SOCK_DGRAM : SOCK_STREAM, 0);
+            if (fd == (handle)-1) fail("close socket");
+            opened[count++] = fd;
+            c[index] = (uint64_t)fd;
+            if (j >= 24) {
+                c[index + 2] = 1 + j % 2;
+                c[index + 3] = expected[index + 4] = n;
+            }
+        }
+        if (libp2p_shell_close(c) || memcmp(block, expected, size + 16) ||
+            libp2p_shell_close(c) || memcmp(block, expected, size + 16)) fail("close buffer");
+        for (size_t j = 0; j < count; ++j) {
+            int kind;
+            option_size len = sizeof kind;
+            if (!getsockopt(opened[j], SOL_SOCKET, SO_TYPE, (char *)&kind, &len))
+                fail("close leaked socket");
+        }
+        free(block);
+        free(expected);
+    }
+#ifdef _WIN32
+    if (WSACleanup()) fail("close WSACleanup");
+#endif
+    puts("FUNCTION libp2p_shell_close PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--close-only") == 0) {
+        check_shell_close();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--init-only") == 0) {
         check_shell_init();
         return 0;

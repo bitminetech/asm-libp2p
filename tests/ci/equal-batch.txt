@@ -202,3 +202,4 @@ shell-accept-one ShellAcceptOne verification/shell-accept-one/check-linked.py lo
 shell-drop ShellDrop verification/shell-drop/check-linked.py loop - -
 shell-clock ShellClock verification/shell-clock/check-linked.py loop - -
 shell-init ShellInit verification/shell-init/check-linked.py loop - -
+shell-close ShellClose verification/shell-close/check-linked.py loop - -

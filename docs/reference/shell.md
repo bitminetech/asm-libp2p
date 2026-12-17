@@ -404,18 +404,23 @@ libp2p_shell_close(context) -> status
 |---|---|---|
 | `context` | resource context | [`ShellContext`](#type-shellcontext) |
 
+### Before calling
+
+- Supply an exclusively owned, eight-byte aligned context initialized by shell_init. Stop concurrent operations and unregister callbacks. Unused socket slots must contain the all-ones sentinel. Each live socket must have a distinct handle and meet the [close service conditions](../models/shell-close.md).
+- Keep the entire context separate from code, return storage and the reserved stack.
+
 ### Returns
 
-- `LIBP2P_OK`: Every socket is closed.
+- `LIBP2P_OK` after retiring every socket. This status reports socket retirement only. On Windows, a retained startup flag means cleanup failed. Preserve the context and call close again to retry cleanup.
 
 ### Function does
 
-- Closes the listening sockets, the UDP sockets, the accepted sockets that wait, and each connection socket.
-- Windows: stops Winsock when `libp2p_shell_init` started it.
+- Clears the listener and UDP counts, retires the four listener slots, four UDP slots, sixteen pending accepts and each connection in order. Resets each connection state to zero. Leaves handles, send lengths and buffered bytes intact.
+- Attempts Winsock cleanup once if the context owns a startup reference. Only successful cleanup clears that ownership.
 
 ### Limits
 
-- Stack of its own: 112 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 112 bytes on macOS x86-64, 96 bytes on macOS ARM64, 112 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- The frame occupies 48 bytes on ARM64, 64 on RISC-V and 80 on x86-64 including its incoming return address. Reserve another eight bytes on x86-64 for an outgoing call. Provide space for native services and the Windows cleanup wrapper in addition.
 
 ### ABI
 

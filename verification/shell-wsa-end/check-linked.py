@@ -94,10 +94,13 @@ def check(target, runner, objdump, nm, readobj, model):
     if thunk(isa, entry, code(entry, [4, 4, 4] if arm else [6])) != slot:
         raise ValueError("native thunk does not resolve to the checked import")
 
-    caller = symbol(names, "libp2p_shell_close") + (328 if arm else 276)
-    setup = shared["instruction_bytes"](isa, "aa1303e0" if arm else "4889df")
-    site = code(caller - len(setup), [len(setup), size])
-    if site[:len(setup)] != setup or call_target(isa, caller, site[len(setup):]) != start:
+    base = symbol(names, "libp2p_shell_close")
+    caller = base + (148 if arm else 157)
+    # The nonzero connection stride takes the branch directly to cleanup.
+    setup = ("f9400be0 b50000c4" if arm else "488b7c2420 4883fa00 7511").split()
+    args = [shared["instruction_bytes"](isa, ins) for ins in setup]
+    site = code(base + (120 if arm else 129), [len(ins) for ins in args])
+    if site != b"".join(args) or call_target(isa, caller, code(caller, [size])) != start:
         raise ValueError("incorrect context argument or cleanup call from shell_close")
     digest = hashlib.sha256(runner.read_bytes()).hexdigest()
     print(f"{target} {SYMBOL} {start:#x}..{start + len(raw):#x} sha256 {digest}")
