@@ -192,3 +192,4 @@ candidates Candidates verification/candidates/check-linked.py vectors-runner ver
 shell-wsa-start ShellWsaStart verification/shell-wsa-start/check-linked.py loop - -
 shell-wsa-end ShellWsaEnd verification/shell-wsa-end/check-linked.py loop - -
 shell-nonblock ShellNonblock verification/shell-nonblock/check-linked.py loop - -
+shell-no-connreset ShellNoConnreset verification/shell-no-connreset/check-linked.py loop - -

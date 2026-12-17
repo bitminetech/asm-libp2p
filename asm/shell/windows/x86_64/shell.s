@@ -386,9 +386,6 @@ END_FUNCTION libp2p_shell_nonblock
     .set libp2p_shell_nonblock_probe, libp2p_shell_nonblock
 .endif
 
-/* Preserve the import offsets of the preceding verified wrappers. */
-.space 16
-
 /* libp2p_shell_socket(family) -> a non-blocking TCP socket, or minus the error. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_socket
     SENTER  FRAME_SMALL
@@ -465,31 +462,41 @@ END_FUNCTION libp2p_shell_poll
 .set NC_FRAME, 88
 
 /*
- * libp2p_shell_no_connreset(socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
+ * libp2p_shell_no_connreset(&socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
  * ICMP port unreachable gives the UDP socket no WSAECONNRESET.
  */
 LOCAL_FUNCTION libp2p_shell_no_connreset
     sub     $NC_FRAME, %rsp
     UNWIND_ALLOC NC_FRAME
     UNWIND_END_PROLOGUE
-    movl    $0, NC_IN(%rsp)                 /* FALSE */
-    mov     %rdi, %rcx
+    mov     (%rdi), %rcx
     mov     $OS_SIO_UDP_CONNRESET, %edx
     lea     NC_IN(%rsp), %r8
     mov     $4, %r9d
-    movq    $0, ARG5(%rsp)
-    movq    $0, ARG6(%rsp)
+    xor     %eax, %eax
+    mov     %rax, ARG5(%rsp)
+    mov     %rax, ARG6(%rsp)
+    mov     %rax, ARG8(%rsp)
+    mov     %rax, ARG9(%rsp)
+    mov     %rax, NC_IN(%rsp)               /* FALSE and byte count */
     lea     NC_BYTES(%rsp), %rax
     mov     %rax, ARG7(%rsp)
-    movq    $0, ARG8(%rsp)
-    movq    $0, ARG9(%rsp)                  /* no completion routine */
     CALL_GLOBAL WSAIoctl
+    test    %eax, %eax
+    mov     $LIBP2P_OS_ERROR, %eax
+    jnz     9f
+    xor     %eax, %eax
+9:
     UNWIND_BEGIN_EPILOGUE
     add     $NC_FRAME, %rsp
     UNWIND_FREE NC_FRAME
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_shell_no_connreset
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_no_connreset_probe
+    .set libp2p_shell_no_connreset_probe, libp2p_shell_no_connreset
+.endif
 
 /* libp2p_shell_udp_socket(family) -> a non-blocking UDP socket with no WSAECONNRESET, or minus the error. rbx socket, rbp error. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
@@ -506,7 +513,7 @@ LOCAL_FUNCTION libp2p_shell_udp_socket
     call    libp2p_shell_nonblock
     test    %rax, %rax
     jnz     8f
-    mov     %rbx, %rdi
+    lea     LOC(%rsp), %rdi
     call    libp2p_shell_no_connreset       /* reads still work without it: not an error */
     mov     %rbx, %rax
     jmp     9f

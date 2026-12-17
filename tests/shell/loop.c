@@ -796,6 +796,28 @@ static void check_shell_address(void) {
 #ifdef _WIN32
 LIBP2P_ABI uint64_t libp2p_shell_wsa_start_probe(uint64_t *context);
 
+LIBP2P_ABI uint64_t libp2p_shell_no_connreset_probe(const uint64_t *handle);
+
+static void check_shell_no_connreset(void) {
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa)) fail("UDP reset startup");
+    for (unsigned trial = 0; trial < 8; ++trial) {
+        SOCKET sock = socket(AF_INET, SOCK_DGRAM, 0);
+        if (sock == INVALID_SOCKET) fail("UDP reset socket");
+        uint64_t data[3] = {0x11223344, (uint64_t)sock, 0x88776655};
+        for (unsigned i = 0; i < 2; ++i) {
+            if (libp2p_shell_no_connreset_probe(data + 1)) fail("UDP reset disable");
+            if (data[1] != (uint64_t)sock) fail("changed UDP socket");
+        }
+        if (closesocket(sock)) fail("UDP reset close");
+        data[1] = (uint64_t)INVALID_SOCKET;
+        if (libp2p_shell_no_connreset_probe(data + 1) != 8) fail("invalid UDP socket");
+        if (data[0] != 0x11223344 || data[1] != (uint64_t)INVALID_SOCKET || data[2] != 0x88776655)
+            fail("UDP reset changed input or guard");
+    }
+    if (WSACleanup()) fail("UDP reset cleanup");
+}
+
 LIBP2P_ABI uint64_t libp2p_shell_nonblock_probe(const uint64_t *handle);
 
 static void check_shell_nonblock(void) {
@@ -855,6 +877,10 @@ static void check_shell_wsa_start(void) {
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
+    if (argc == 2 && strcmp(argv[1], "--no-connreset-only") == 0) {
+        check_shell_no_connreset();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--nonblock-only") == 0) {
         check_shell_nonblock();
         return 0;

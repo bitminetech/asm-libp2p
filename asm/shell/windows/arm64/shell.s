@@ -430,7 +430,7 @@ LOCAL_FUNCTION libp2p_shell_poll
 END_FUNCTION libp2p_shell_poll
 
 /*
- * libp2p_shell_no_connreset(socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
+ * libp2p_shell_no_connreset(&socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
  * ICMP port unreachable gives the UDP socket no WSAECONNRESET. The ninth
  * argument (no completion routine) lies at sp.
  */
@@ -439,27 +439,34 @@ LOCAL_FUNCTION libp2p_shell_no_connreset
     UNWIND_SAVE_FPLR_X 16
     mov     x29, sp
     UNWIND_SET_FP
-    sub     sp, sp, #32
-    UNWIND_ALLOC 32
+    sub     sp, sp, #16
+    UNWIND_ALLOC 16
     UNWIND_END_PROLOGUE
-    str     xzr, [sp]                       /* no completion routine */
-    str     wzr, [sp, #16]                  /* FALSE */
-    MOV32   w1, OS_SIO_UDP_CONNRESET
-    add     x2, sp, #16
-    mov     w3, #4
+    stp     xzr, xzr, [sp]                  /* no callback, FALSE and byte count */
+    ldr     x0, [x0]
+    MOV32   x1, OS_SIO_UDP_CONNRESET
+    add     x2, sp, #8
+    mov     x3, #4
     mov     x4, #0
-    mov     w5, #0
-    add     x6, sp, #20
+    mov     x5, #0
+    add     x6, sp, #12
     mov     x7, #0
     CALL_GLOBAL WSAIoctl
+    cmp     w0, #0
+    mov     x9, #LIBP2P_OS_ERROR
+    csel    x0, xzr, x9, eq
     UNWIND_BEGIN_EPILOGUE
-    add     sp, sp, #32
-    UNWIND_FREE 32
+    add     sp, sp, #16
+    UNWIND_FREE 16
     ldp     x29, x30, [sp], #16
     UNWIND_RESTORE_FPLR_X 16
     UNWIND_END_EPILOGUE
     ret
 END_FUNCTION libp2p_shell_no_connreset
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_no_connreset_probe
+    .set libp2p_shell_no_connreset_probe, libp2p_shell_no_connreset
+.endif
 
 /* libp2p_shell_udp_socket(family) -> a non-blocking UDP socket with no WSAECONNRESET, or minus the error. */
 LOCAL_FUNCTION libp2p_shell_udp_socket
@@ -474,7 +481,7 @@ LOCAL_FUNCTION libp2p_shell_udp_socket
     add     x0, sp, #96
     bl      libp2p_shell_nonblock
     cbnz    x0, 8f
-    mov     x0, x19
+    add     x0, sp, #96
     bl      libp2p_shell_no_connreset       /* reads still work without it: not an error */
     mov     x0, x19
     b       9f
