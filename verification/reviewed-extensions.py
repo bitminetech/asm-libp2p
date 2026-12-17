@@ -1192,6 +1192,11 @@ REGISTRATIONS = (
          "verification/shell-no-connreset/check.py", "verification/shell-no-connreset/check-linked.py"), (),
     ),
     (
+        "ShellPollWindows", "341c1c21defa1312ddaa6a93158f7753348cd351", "6b18e1acf5be10ebd121f68815012bba6ce3dde7", None,
+        ("verification/shell-poll/ExportImage.lean", "verification/shell-poll/ReferenceVectors.lean",
+         "verification/shell-poll/check.py", "verification/shell-poll/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2059,6 +2064,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_poll = (repo / "lean/Reference/ShellPollWindows.lean").is_file()
+    shell_poll_tools = "6b18e1acf5be10ebd121f68815012bba6ce3dde7"
+    shell_poll_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_shell_no_connreset = (repo / "lean/Reference/ShellNoConnreset.lean").is_file()
     shell_no_connreset_tools = "c484aef530dc12d41cc7bf0b5e39310ae1e4a8fe"
     shell_no_connreset_changes = {
@@ -2638,7 +2649,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_no_connreset and leaf in shell_no_connreset_changes:
+        if has_shell_poll and leaf in shell_poll_changes:
+            relocated = shell_poll_changes[leaf]
+            unchanged(repo, shell_poll_tools, revision, [relocated])
+        elif has_shell_no_connreset and leaf in shell_no_connreset_changes:
             relocated = shell_no_connreset_changes[leaf]
             unchanged(repo, shell_no_connreset_tools, revision, [relocated])
         elif has_shell_nonblock and leaf in shell_nonblock_changes:
@@ -3746,7 +3760,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_no_connreset:
+            if has_shell_poll:
+                guard_pin = shell_poll_tools
+            elif has_shell_no_connreset:
                 guard_pin = shell_no_connreset_tools
             elif has_shell_nonblock:
                 guard_pin = shell_nonblock_tools
