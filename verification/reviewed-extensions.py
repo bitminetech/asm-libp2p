@@ -1088,6 +1088,12 @@ REGISTRATIONS = (
          "verification/on-accepted/vectors.sh", "verification/on-accepted/vectors.c"), (),
     ),
     (
+        "OnDial", "479deef73f40e4255a826eaa9a5dbb24e37f2577", "c00793ad0d782bbd2e33aca3ddf5493806f43297", None,
+        ("verification/on-dial/ExportImage.lean", "verification/on-dial/ReferenceVectors.lean",
+         "verification/on-dial/check.py", "verification/on-dial/check-linked.py",
+         "verification/on-dial/vectors.sh", "verification/on-dial/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -1955,6 +1961,26 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_on_dial = (repo / "lean/Reference/OnDial.lean").is_file()
+    on_dial_tools = "c00793ad0d782bbd2e33aca3ddf5493806f43297"
+    on_dial_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ConnHandle": "verification/conn-handle/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "OnPartialScore": "verification/on-partial-score/check-linked.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "OnStreamReset": "verification/on-stream-reset/check-linked.py",
+        "OnStreamWrite": "verification/on-stream-write/check-linked.py",
+        "OnTopicParams": "verification/on-topic-params/check-linked.py",
+        "ConnNew": "verification/conn-new/check-linked.py",
+        "ConnFree": "verification/conn-free/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "OnAccepted": "verification/on-accepted/check-linked.py",
+    }
     has_on_accepted = (repo / "lean/Reference/OnAccepted.lean").is_file()
     on_accepted_tools = "7742b82bd1d03e56b21d7d99ffc4aa1fed972693"
     on_accepted_changes = {
@@ -2272,7 +2298,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_accepted and leaf in on_accepted_changes:
+        if has_on_dial and leaf in on_dial_changes:
+            relocated = on_dial_changes[leaf]
+            unchanged(repo, on_dial_tools, revision, [relocated])
+        elif has_on_accepted and leaf in on_accepted_changes:
             relocated = on_accepted_changes[leaf]
             unchanged(repo, on_accepted_tools, revision, [relocated])
         elif has_score_duplicate and leaf in score_duplicate_changes:
@@ -3222,7 +3251,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_on_accepted:
+            if has_on_dial:
+                SHARED["unchanged"](repo, on_dial_tools, revision, [checker])
+            elif has_on_accepted:
                 SHARED["unchanged"](repo, "f476b3411dc470249fc49be622d7c7e54656091f", revision, [checker])
             elif has_on_partial_score:
                 SHARED["unchanged"](repo, "9059033d87577e73d67516d1dadd2ea96ec90e51", revision, [checker])
@@ -3312,7 +3343,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_accepted:
+            if has_on_dial:
+                guard_pin = on_dial_tools
+            elif has_on_accepted:
                 guard_pin = on_accepted_tools
             elif has_score_duplicate:
                 guard_pin = score_duplicate_tools
