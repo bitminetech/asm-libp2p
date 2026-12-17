@@ -1242,7 +1242,7 @@ END_FUNCTION libp2p_promise_add
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
 .macro EMIT_RPC_CONTROL
 LOCAL_FUNCTION libp2p_rpc_control
-    ENTER   48
+    ENTER   64
     mv      s1, a0
     mv      s2, a1
     add     s3, a1, a2
@@ -1276,7 +1276,35 @@ LOCAL_FUNCTION libp2p_rpc_control
     j       1b
 5:  li      t0, 5
     bne     t1, t0, 6f
+    mv      s5, a1
+    mv      s6, a2
+    PEER_AT 112
+    mv      s4, a0
+    mv      a0, s1
+    DW_RING 112
+    mv      a2, a0
+    andi    a0, s5, -8
+    andi    t0, s5, 7
+    sd      t0, 112(sp)
+    sd      s6, 120(sp)
+    CFG     t0, LIBP2P_CFG_DONTWANT_SLOTS
+    sd      t0, 128(sp)
+    CFG     t0, LIBP2P_CFG_MAX_IDONTWANT_MESSAGES
+    sd      t0, 136(sp)
+    CFG     t0, LIBP2P_CFG_MAX_IDONTWANT_LENGTH
+    sd      t0, 144(sp)
+    ld      t0, ST_HEARTBEATS(s9)
+    sd      t0, 152(sp)
+    ld      t0, P_DW_HEAD(s4)
+    sd      t0, 160(sp)
+    ld      t0, P_DW_COUNT(s4)
+    sd      t0, 168(sp)
+    addi    a1, sp, 112
     call    libp2p_ctl_idontwant
+    ld      t0, 160(sp)
+    ld      t1, 168(sp)
+    sd      t0, P_DW_HEAD(s4)
+    sd      t1, P_DW_COUNT(s4)
     j       1b
 6:  li      t0, 6
     bne     t1, t0, 1b
@@ -1301,7 +1329,7 @@ LOCAL_FUNCTION libp2p_rpc_control
     ld      t0, 144(sp)
     sd      t0, P_BEHAVIOUR(s4)
     j       1b
-9:  LEAVE   48
+9:  LEAVE   64
 END_FUNCTION libp2p_rpc_control
 .endm
 

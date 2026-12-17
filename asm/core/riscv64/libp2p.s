@@ -961,8 +961,7 @@ EMIT_CTL_IHAVE
 .purgem EMIT_CTL_IHAVE
 EMIT_CTL_IWANT
 .purgem EMIT_CTL_IWANT
-EMIT_CTL_IDONTWANT
-.purgem EMIT_CTL_IDONTWANT
+.include "ctl-idontwant.s"
 .purgem NOTIFY_PEER_TOPIC
 .purgem GET_TOPIC
 .purgem HEAP_ALLOC

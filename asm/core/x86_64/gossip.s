@@ -1159,7 +1159,7 @@ END_FUNCTION libp2p_promise_add
 /* libp2p_rpc_control(peer index, p, n): a ControlMessage: ihave (1), iwant (2), graft (3), prune (4), idontwant (5), extensions (6). */
 .macro EMIT_RPC_CONTROL
 LOCAL_FUNCTION libp2p_rpc_control
-    ENTER   48
+    ENTER   64
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     lea     (%rsi,%rdx), %r12
@@ -1192,7 +1192,35 @@ LOCAL_FUNCTION libp2p_rpc_control
     jmp     1b
 5:  cmp     $(5), %r9
     jne     6f
+    PEER_AT 32
+    mov     %rax, %r13
+    DW_RING 32
+    mov     %rax, %rdx
+    mov     48(%rsp), %rdi
+    mov     %rdi, %rcx
+    and     $(-8), %rdi
+    and     $(7), %rcx
+    mov     %rcx, 32(%rsp)
+    mov     56(%rsp), %rcx
+    mov     %rcx, 40(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %rcx
+    mov     %rcx, 48(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_MAX_IDONTWANT_MESSAGES)(%r15), %rcx
+    mov     %rcx, 56(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_MAX_IDONTWANT_LENGTH)(%r15), %rcx
+    mov     %rcx, 64(%rsp)
+    mov     ST_HEARTBEATS(%r15), %rcx
+    mov     %rcx, 72(%rsp)
+    mov     P_DW_HEAD(%r13), %rcx
+    mov     %rcx, 80(%rsp)
+    mov     P_DW_COUNT(%r13), %rcx
+    mov     %rcx, 88(%rsp)
+    lea     32(%rsp), %rsi
     call    libp2p_ctl_idontwant
+    mov     80(%rsp), %rcx
+    mov     %rcx, P_DW_HEAD(%r13)
+    mov     88(%rsp), %rcx
+    mov     %rcx, P_DW_COUNT(%r13)
     jmp     1b
 6:  cmp     $(6), %r9
     jne     1b
@@ -1215,7 +1243,7 @@ LOCAL_FUNCTION libp2p_rpc_control
     mov     64(%rsp), %rax
     mov     %rax, P_BEHAVIOUR(%r13)
     jmp     1b
-9:  LEAVE   48
+9:  LEAVE   64
 END_FUNCTION libp2p_rpc_control
 .endm
 
