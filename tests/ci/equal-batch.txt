@@ -178,3 +178,4 @@ on-accepted OnAccepted verification/on-accepted/check-linked.py vectors-runner v
 on-dial OnDial verification/on-dial/check-linked.py vectors-runner verification/on-dial/vectors.sh verification/on-dial/vectors.c
 seen-add SeenAdd verification/seen-add/check-linked.py vectors-runner verification/seen-add/vectors.sh verification/seen-add/vectors.c
 mc-put McPut verification/mc-put/check-linked.py vectors-runner verification/mc-put/vectors.sh verification/mc-put/vectors.c
+stream-free StreamFree verification/stream-free/check-linked.py vectors-runner verification/stream-free/vectors.sh verification/stream-free/vectors.c
