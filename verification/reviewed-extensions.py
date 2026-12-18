@@ -2125,11 +2125,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_shell_accept = (repo / "lean/Reference/ShellAcceptPending.lean").is_file()
-    shell_accept_tools = "3d535810aa0444a0c312c276245fdbc972059aaa"
+    shell_accept_tools = "4ea0803571b6813ed2df42ed5a0eaae425bf9e6c"
     shell_accept_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
-
+        "ShellEvent": "verification/shell-event/check-linked.py",
+        "ShellAcceptOne": "verification/shell-accept-one/check-linked.py",
     }
     has_shell_udp_read = (repo / "lean/Reference/ShellUdpRead.lean").is_file()
     shell_udp_read_tools = "17db0e56e6ef07a20e627fcaed0179fd4bb50ada"
