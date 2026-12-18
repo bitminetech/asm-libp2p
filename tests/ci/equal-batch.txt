@@ -203,3 +203,4 @@ shell-drop ShellDrop verification/shell-drop/check-linked.py loop - -
 shell-clock ShellClock verification/shell-clock/check-linked.py loop - -
 shell-init ShellInit verification/shell-init/check-linked.py loop - -
 shell-close ShellClose verification/shell-close/check-linked.py loop - -
+shell-flush ShellFlush verification/shell-flush/check-linked.py loop - -

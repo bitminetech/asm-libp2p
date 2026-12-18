@@ -940,29 +940,39 @@ END_FUNCTION libp2p_shell_drop
     .set libp2p_shell_drop_probe, libp2p_shell_drop
 .endif
 
-/*
- * libp2p_shell_flush(entry, events): writes what the send buffer holds,
- * until the socket would block; SENT with the bytes written; an error
- * closes the connection (CLOSED).
- * rbx entry, rbp events, r12 written, r13 bytes buffered, then the error.
- */
+/* libp2p_shell_flush(entry, events) -> status.
+ * Reserve both possible completions before sending any bytes. Zero progress
+ * defers the unsent suffix. A send error emits SENT first when needed, then
+ * CLOSED. A short event list returns status 1 without touching the socket. */
 LOCAL_FUNCTION libp2p_shell_flush
     SENTER  (FRAME_SMALL + 48)
     mov     %rdi, %rbx
     mov     %rsi, %rbp
+    mov     LIBP2P_SE_LEN(%rbx), %r13
+    test    %r13, %r13
+    jz      9f
+    mov     (%rsi), %rcx
+    sub     8(%rsi), %rcx
+    sub     16(%rsi), %rcx
+    mov     $1, %eax
+    cmp     $64, %rcx
+    jb      10f
     xor     %r12d, %r12d
-1:  mov     LIBP2P_SE_LEN(%rbx), %r13
-    cmp     %r13, %r12
-    jae     3f
-    mov     LIBP2P_SE_SOCKET(%rbx), %rdi
-    lea     LIBP2P_SE_DATA(%rbx,%r12), %rsi
-    mov     %r13, %rdx
-    sub     %r12, %rdx
-    OS_SEND
+    xor     %r14d, %r14d
+1:  mov     LIBP2P_SE_SOCKET(%rbx), %rcx
+    lea     LIBP2P_SE_DATA(%rbx,%r12), %rdx
+    mov     %r13, %r8
+    sub     %r12, %r8
+    xor     %r9d, %r9d
+    CALL_GLOBAL send
+    OS_RET_INT
     IF_WOULDBLOCK 3f
-    IF_ERROR_NEG 8f
+    test    %rax, %rax
+    jz      3f
+    js      8f
     add     %rax, %r12
-    jmp     1b
+    cmp     %r13, %r12
+    jne     1b
 3:  test    %r12, %r12
     jz      9f
     lea     LOC(%rsp), %rdi                 /* in-buffer compaction job */
@@ -977,29 +987,31 @@ LOCAL_FUNCTION libp2p_shell_flush
     lea     LIBP2P_SE_DATA(%rbx), %rdx
     call    libp2p_shell_move
     mov     %r13, LIBP2P_SE_LEN(%rbx)
-    mov     %rbp, %rdi
+4:  mov     %rbp, %rdi
     mov     $LIBP2P_EVENT_SENT, %esi
     mov     LIBP2P_SE_HANDLE(%rbx), %rdx
     mov     %r12, %rcx
     EMIT_CONN_EVENT
-    jmp     9f
+    test    %r14, %r14
+    jz      9f
+    jmp     81f
 8:  neg     %rax
-    mov     %rax, %r13
+    mov     %rax, %r14
     test    %r12, %r12
-    jz      81f
-    mov     %rbp, %rdi
-    mov     $LIBP2P_EVENT_SENT, %esi
-    mov     LIBP2P_SE_HANDLE(%rbx), %rdx
-    mov     %r12, %rcx
-    EMIT_CONN_EVENT
+    jnz     4b
 81: mov     %rbx, %rdi
     mov     %rbp, %rsi
-    mov     %r13, %rdx
+    mov     %r14, %rdx
     mov     %rdx, LOC(%rsp)
     lea     LOC(%rsp), %rdx
     call    libp2p_shell_drop
-9:  SLEAVE  (FRAME_SMALL + 48)
+9:  xor     %eax, %eax
+10: SLEAVE  (FRAME_SMALL + 48)
 END_FUNCTION libp2p_shell_flush
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_flush_probe
+    .set libp2p_shell_flush_probe, libp2p_shell_flush
+.endif
 
 /* libp2p_shell_move(job, empty, state) -> status. Move the unsent suffix to byte zero. */
 LOCAL_FUNCTION libp2p_shell_move

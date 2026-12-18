@@ -1,0 +1,106 @@
+import Proofs.ShellFlushARM64LinuxCount
+namespace Libp2p.ShellFlush.ARM64.Linux
+open Arm64
+open PeerRelease.ARM64 (Contains Access Observation)
+open PeerEvict.ARM64 (Stable readWordWrite)
+open SeenFind (subrange)
+set_option maxRecDepth 16000
+set_option maxHeartbeats 18000000
+set_option linter.unusedSimpArgs false
+variable {b : Word} {s t u v : State} {m n : Memory}
+
+
+variable {q : ShellConnEvent.Request} {l : ShellDrop.Lease}
+
+
+variable {res : Result} {tr : List Observation} {y : State}
+
+theorem dispatch (e : Boundary b s q l) (linked : Linked b s q l) (space : 64 ≤ q.room)
+    (fit : res.sent ≤ used s) (status : res.status = 0) (bound : res.error < 2^64)
+    (path : Single b y tr v) (lv : StateAt b s (destination res) v.mem v)
+    (cv : cursor s (word res.sent) (word (used s)) (word res.error) v)
+    (stable : Stable (stack s) s.mem v.mem) (save : saved s v.mem) :
+    report b s q l res (arrived s q res) y tr := by
+  have h := localGood (q:=q) stable save
+  have head := Header.start e stable
+  unfold destination at lv
+  by_cases fatal : res.error ≠ 0
+  · rw [if_neg fatal] at lv
+    rw [report,if_pos fatal]
+    by_cases empty : res.sent = 0
+    · rw [if_pos empty] at lv ⊢
+      refine release e linked space fit fatal path lv cv h ?_ ?_
+      · simpa only [closedEvent,empty,if_true,Nat.add_zero] using head
+      exact endResult status (w:=s.mem) (fun ne => (ne empty).elim) (by simp [finish,empty,fatal])
+    · rw [if_neg empty] at lv ⊢
+      refine notify e linked space fit empty bound path lv cv h head ?_
+      exact endResult status (w:=s.mem) (fun _ ok => (fatal ok).elim) (by simp [finish,afterEvent,empty,fatal])
+  have ok := Classical.byContradiction fatal
+  rw [if_pos ok] at lv
+  rw [report,if_neg fatal]
+  have limit := e.limit
+  have zero : word res.sent = 0#64 ↔ res.sent = 0 := by
+    rw [← BitVec.toNat_inj]
+    simp [word]
+    omega
+  obtain ⟨u,choose,lu,cu⟩ := compactStep e h.stable lv cv
+  simp only [zero] at lu
+  by_cases empty : res.sent = 0
+  · rw [if_pos empty] at lu ⊢
+    refine complete e (singleAppend path choose) lu.current (m:=s.mem) ?_ ?_
+    · rw [lu.2.2.2.2];exact h
+    exact endResult status (w:=s.mem) (fun ne => (ne empty).elim) (by simp [finish,empty,ok])
+  rw [if_neg empty] at lu ⊢
+  obtain ⟨t,pre,atT,p0,p1,p2,mem⟩ := moveStep e linked h.stable lu cu
+  have scratch : Stable (Workspace s) v.mem t.mem := by rw [mem]; exact moveSafe _ _
+  have ht := h.temp scratch
+  have localT := thenWrite stable (tempOnly scratch)
+  obtain ⟨call,job⟩ := moveCall e linked ht.stable fit atT p0 p1 p2 mem
+  obtain ⟨z,serial,⟨keep,pc,sp,live⟩,body,bytes⟩ := compacted fit p2 call job
+  refine ⟨t,singleAppend path (singleAppend choose pre),call,job,z,serial,?_⟩
+  obtain ⟨_,_,held,stk,back,cur⟩ := atT
+  have lz : StateAt b s 180 z.mem z :=
+    ⟨pc.trans back,live,sp.trans stk,held.combine keep,rfl⟩
+  have onlyData : Stable (output s q) t.mem z.mem :=
+    widen body (fun _ hit => .inl (bodyEntry hit))
+  have hz : Good s q z.mem z.mem :=
+    ⟨thenWrite ht.stable (widen onlyData (fun _ hit => .inr hit)),fun _ _ => rfl,ht.save.output e onlyData⟩
+  have data := Header.keep e (Header.start e localT) body (bodyApart e)
+  have moved := shifted e localT body bytes
+  have diff : word (used s) - word res.sent = word (used s-res.sent) := by
+    have eq := congrArg (BitVec.ofNat 64) (Nat.sub_add_cancel fit)
+    rw [BitVec.ofNat_add] at eq
+    unfold word
+    rw [← eq,BitVec.add_sub_cancel]
+  rw [diff] at cur
+  obtain ⟨w,count,lw,cw⟩ := countStep e hz.stable lz (cur.keep keep)
+  refine notify e linked space fit empty bound count lw.current cw
+    (m:=store z.mem (context s+24) (word (used s-res.sent))) ?_ ?_ ?_
+  · rw [lw.2.2.2.2]
+    exact Good.put e hz 24 (by decide) _
+  · rw [lw.2.2.2.2]
+    exact Header.change e data _
+  · exact endResult status (w:=z.mem) (fun _ _ => moved) (by simp [finish,afterEvent,empty,ok])
+
+theorem run (e : Boundary b s q l) (linked : Linked b s q l) (send : Service)
+    (legal : Permitted 11 (used s) send) :
+    let res := reference q (used s) send
+    let out := arrived s q res
+    launch b s q l send out (report b s q l res out) := by
+  dsimp only
+  apply beginFlush e send legal
+  · intro u early abi status same
+    have none : reference q (used s) send = ⟨(reference q (used s) send).status,0,0⟩ := by
+      unfold reference
+      split <;> first | rfl | (split <;> first | rfl | omega)
+    refine ⟨abi,⟨status,s.mem,?_,?_⟩,localOnly same⟩
+    · rw [none];intro bad;exact (bad rfl).elim
+    · rw [none]
+      simpa only [finish,if_true,true_or] using same.2.2.2
+  · intro nonempty space y tr v path lv cv stable save
+    have act := (pump_plan legal (used s) 0 (by omega) (by omega)).account
+    simp only [reference,if_neg nonempty,if_neg (Nat.not_lt.mpr space)] at lv cv ⊢
+    exact dispatch e linked space act.2.2.1 act.1
+      (by have := act.2.2.2.2.2; omega) path lv cv stable save
+
+end Libp2p.ShellFlush.ARM64.Linux

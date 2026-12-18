@@ -26,10 +26,13 @@ SETUP = {
 }
 
 
-def callers(runner, listing, isa, start, relocations):
-    sequence = [shared["instruction_bytes"](isa, ins) for ins in SETUP[isa].split()]
+def callers(runner, listing, isa, start, relocations, flush):
+    normal = [shared["instruction_bytes"](isa, ins) for ins in SETUP[isa].split()]
+    # The RISC-V flush loop uses fixed-width instructions throughout.
+    fixed = [shared["instruction_bytes"](isa, ins) for ins in "06c13823 07010613".split()] if isa == "riscv64" else normal
     found = set()
     for i, (pc, raw, op, _) in enumerate(listing):
+        sequence = fixed if pc == flush else normal
         if op not in {"callq", "call", "bl", "jal"} or i < len(sequence):
             continue
         rows = listing[i - len(sequence):i]
@@ -43,6 +46,8 @@ def callers(runner, listing, isa, start, relocations):
                 raise ValueError(f"{runner}: discontinuous or relocated event call at {address:#x}")
             position += len(data)
         found.add(pc)
+    if flush not in found:
+        raise ValueError(f"{runner}: missing flush caller")
     if len(found) != 4:
         raise ValueError(f"{runner}: expected four drop calls, found {len(found)}")
 
@@ -98,7 +103,20 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
     if code(start, widths) != raw:
         raise ValueError(f"{runner}: linked {key} differs from the pinned model")
     listing = list(instructions(run(objdump, "-d", str(runner)), isa))
-    callers(runner, listing, isa, start, relocations)
+    flush_offset = {
+        "linux-arm64": 252,
+        "linux-x86_64": 264,
+        "linux-riscv64": 276,
+        "macos-arm64": 260,
+        "macos-x86_64": 271,
+        "windows-arm64": 268,
+        "windows-x86_64": 274,
+    }[target]
+    key = ("_" if system == "macos" else "") + "libp2p_shell_flush_probe"
+    matches = re.findall(rf"^([0-9a-fA-F]+) [Tt] {key}$", names, re.M)
+    if len(matches) != 1:
+        raise ValueError(f"{runner}: missing or ambiguous flush entry")
+    callers(runner, listing, isa, start, relocations, int(matches[0], 16) + flush_offset)
     size = 4 if arm else 5
     if system == "linux":
         trap = {"arm64": "010000d4", "riscv64": "73000000", "x86_64": "0f05"}[isa]

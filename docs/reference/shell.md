@@ -974,15 +974,23 @@ libp2p_shell_flush(entry, events)
 | `entry` | state | [`ShellEntry`](#type-shellentry) |
 | `events` | state | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
 
+### Before calling
+
+- Supply an exclusively owned connection with a nonblocking socket and at most 1 GiB queued. Keep the entry and the event list eight-byte aligned, writable and separate from each other, code and stack. Follow the [send service conditions](../models/shell-flush.md).
+
+### Returns
+
+- Status 1 if the queue is nonempty and fewer than 64 bytes remain in the event list. No socket operation or output change occurs in this case.
+- Status 0 otherwise. Read the events to detect a socket failure.
+
 ### Function does
 
-- Writes until the socket would block, keeps the rest at the front, and gives SENT with the bytes written.
-- An error closes the connection with `libp2p_shell_drop`, after SENT for the bytes written before it.
-- Linux sends with MSG_NOSIGNAL; macOS sockets have SO_NOSIGPIPE.
+- Stops on an empty queue, a zero-byte write or a would-block indication. Compacts the unsent suffix after partial progress. Reports the total positive byte count in one SENT event.
+- On any other send error, reports progress first, then uses `libp2p_shell_drop` to retire the socket and append CLOSED with the error number.
 
 ### Limits
 
-- Stack of its own: 160 bytes on Linux x86-64, 144 bytes on Linux ARM64, 160 bytes on Linux RISC-V, 160 bytes on macOS x86-64, 144 bytes on macOS ARM64, 160 bytes on Windows x86-64, 144 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Reserve 144 bytes on ARM64, 160 on RISC-V and 152 below the incoming return address on x86-64. Include eight more bytes for an outgoing x86-64 call. For nested calls on macOS and Windows allow another 16 bytes on ARM64 or 48 on x86-64. Native services require additional headroom.
 
 ### ABI
 

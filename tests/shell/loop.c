@@ -24,11 +24,9 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
-#ifdef __APPLE__
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
-#endif
 #endif
 
 #include "../runner/libp2p.h"
@@ -1214,7 +1212,111 @@ static void check_shell_close(void) {
     puts("FUNCTION libp2p_shell_close PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_flush_probe(uint64_t *, uint64_t *);
+
+static void check_shell_flush(void) {
+#ifdef _WIN32
+    WSADATA startup;
+    if (WSAStartup(MAKEWORD(2, 2), &startup)) fail("flush startup");
+    uint64_t ctx[] = {AF_INET, 4, 4, 2, 1, UINT64_MAX};
+    if (libp2p_shell_socket_probe(ctx) || (int64_t)ctx[0] < 0) fail("flush socket");
+    for (unsigned n = 0; n < 512; ++n) {
+        uint64_t entry[] = {ctx[0], n, 2, n % 3, 0};
+        uint64_t events[16] = {24 + n % 64, 24, 0};
+        uint64_t saved[5], before[16];
+        memcpy(saved, entry, sizeof entry);
+        memcpy(before, events, sizeof events);
+        if (libp2p_shell_flush_probe(entry, events) != (n % 3 != 0) ||
+            memcmp(saved, entry, sizeof entry) || memcmp(before, events, sizeof events))
+            fail("flush reservation");
+    }
+    if (closesocket((SOCKET)ctx[0]) || WSACleanup()) fail("flush cleanup");
+    /* Exercise the send path on the same connected streams as the shell. */
+    echo_out = malloc(ECHO_LEN);
+    echo_in = malloc(ECHO_LEN);
+    if (!echo_out || !echo_in) fail("memory");
+    round_(1, 1, LIBP2P_KEY_ED25519, LIBP2P_KEY_SECP256K1, 0);
+    free(echo_in);
+    free(echo_out);
+#else
+    typedef int channel;
+    typedef socklen_t addr_size;
+    channel listener = socket(AF_INET, SOCK_STREAM, 0);
+    channel sender = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address;
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    unsigned char *ip = (unsigned char *)&address.sin_addr;
+    ip[0] = 127;
+    ip[3] = 1;
+    addr_size length = sizeof address;
+    if (bind(listener, (struct sockaddr *)&address, length) || listen(listener, 1) ||
+        getsockname(listener, (struct sockaddr *)&address, &length) ||
+        connect(sender, (struct sockaddr *)&address, length)) fail("flush connect");
+    channel receiver = accept(listener, NULL, NULL);
+    if (receiver == (channel)-1) fail("flush accept");
+    if (fcntl(sender, F_SETFL, O_NONBLOCK)) fail("flush nonblocking");
+#ifdef __APPLE__
+    int enabled = 1;
+    if (setsockopt(sender, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof enabled))
+        fail("flush no SIGPIPE");
+#endif
+    uint64_t original[39], expected[39], events[24], recorded[24];
+    for (size_t i = 0; i <= 512; ++i) {
+        const int fatal = i == 512;
+        const size_t bytes = fatal ? 8 : i % 8 == 0 ? 0 : 1 + i % 256;
+        const size_t cursor = 3 + i / 8 % 5 + i / 40 % 4;
+        const size_t room = fatal ? 64 : i % 8 <= 2 ? i % 8 * 31 : 64 + i % 5;
+        for (size_t j = 0; j < 39; ++j) original[j] = UINT64_MAX - i * 17 - j;
+        uint64_t *entry = original + 1;
+        entry[0] = (uint64_t)sender;
+        entry[2] = 2;
+        entry[3] = bytes;
+        for (size_t j = 0; j < 24; ++j) events[j] = i + j;
+        events[0] = 8 * cursor + room;
+        events[1] = 24 + 8 * (i / 8 % 5);
+        events[2] = 8 * cursor - events[1];
+        memcpy(recorded, events, sizeof events);
+        memcpy(expected, original, sizeof original);
+        const uint64_t status = bytes && room < 64;
+        if (!status && bytes) {
+            expected[4] = 0;
+            recorded[2] += 32;
+            recorded[cursor] = 32;
+            recorded[cursor + 1] = fatal ? 6 : 5;
+            recorded[cursor + 2] = entry[1];
+            recorded[cursor + 3] = bytes;
+        }
+        if (fatal) {
+            expected[1] = UINT64_MAX;
+            expected[3] = 0;
+            if (shutdown(sender, SHUT_WR)) fail("flush shutdown");
+            recorded[cursor + 3] = EPIPE;
+        }
+        if (libp2p_shell_flush_probe(entry, events) != status ||
+            memcmp(original, expected, sizeof expected) || memcmp(events, recorded, sizeof recorded))
+            fail("flush outcome");
+        if (!fatal && !status && bytes) {
+            char input[256];
+            size_t got = 0;
+            while (got < bytes) {
+                int n = (int)recv(receiver, input + got, (int)(bytes - got), 0);
+                if (n <= 0) fail("flush receive");
+                got += (size_t)n;
+            }
+            if (memcmp(input, entry + 4, bytes)) fail("flush payload");
+        }
+    }
+    if (close(listener) || close(receiver)) fail("flush cleanup");
+#endif
+    puts("FUNCTION libp2p_shell_flush PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--flush-only") == 0) {
+        check_shell_flush();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--close-only") == 0) {
         check_shell_close();
         return 0;
