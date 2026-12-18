@@ -2115,7 +2115,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_shell_flush = (repo / "lean/Reference/ShellFlush.lean").is_file()
-    shell_flush_tools = "6345a7cae623e95f266a48a5a47a7c4f4b2e0852"
+    shell_flush_tools = "1018eb86bc51adea77052cb1f1f056066599b4dd"
     shell_flush_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
