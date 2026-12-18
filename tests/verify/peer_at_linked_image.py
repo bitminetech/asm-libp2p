@@ -54,7 +54,6 @@ FRAMES = {
 # Per owner: allocated frame, PeerAt index slot, allocation encoding, and resolved call sites.
 CALLERS = {
     "x86_64": {
-        "libp2p_gs_idontwant": (88, 32, "4883ec58", ((277, 0),)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((83, 0),)),
         "libp2p_rpc_handle": (120, 32, "4883ec78", ((60, 0),)),
         "libp2p_rpc_msg": (632, 80, "4881ec78020000", ((1202, 2),)),
@@ -73,7 +72,6 @@ CALLERS = {
         "libp2p_score_decay": (104, 32, "4883ec68", ((60, 0),)),
     },
     "arm64": {
-        "libp2p_gs_idontwant": (144, 96, "a9b77bfd", ((280, 0),)),
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((88, 0),)),
         "libp2p_rpc_handle": (176, 96, "a9b57bfd", ((68, 0),)),
         "libp2p_rpc_msg": (784, 144, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", ((944, 2),)),
@@ -92,7 +90,6 @@ CALLERS = {
         "libp2p_score_decay": (160, 96, "a9b67bfd", ((68, 0),)),
     },
     "riscv64": {
-        "libp2p_gs_idontwant": (160, 112, "7135", ((210, 0),)),
         "libp2p_gossip_in_ready": (144, 112, "7175", ((62, 0),)),
         "libp2p_rpc_handle": (192, 112, "7131", ((50, 0),)),
         "libp2p_rpc_msg": (704, 160, "d4010113", ((670, 2),)),
@@ -115,9 +112,9 @@ CALLERS = {
 
 SEND_PARTIAL_ALLOCATIONS = {"x86_64": "4883ec28", "arm64": "a9bc7bfd", "riscv64": "7179"}
 SEND_PARTIAL_RELOCATION = {
-    "x86_64": {"libp2p_gs_idontwant": 32, "libp2p_on_partial_peers": 43},
-    "arm64": {"libp2p_gs_idontwant": 24, "libp2p_on_partial_peers": 24},
-    "riscv64": {"libp2p_gs_idontwant": 12, "libp2p_on_partial_peers": 12},
+    "x86_64": {"libp2p_on_partial_peers": 43},
+    "arm64": {"libp2p_on_partial_peers": 24},
+    "riscv64": {"libp2p_on_partial_peers": 12},
 }
 
 

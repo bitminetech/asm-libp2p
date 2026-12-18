@@ -2227,58 +2227,78 @@ END_FUNCTION libp2p_gs_send_ids
 .endm
 
 
-/*
- * libp2p_gs_idontwant(pending): a new message of idontwant_threshold bytes
- * or more: IDONTWANT with its ID, at once, to each mesh peer of its topic
- * that speaks /meshsub/1.2.0, except the peer that sent it and the peers
- * that send us partial messages of the topic (libp2p_sends_partial).
- * x19 pending, x20 list, x21 count, x22 i.
- */
+/* libp2p_gs_idontwant(state, request) -> status.
+ * The request gives length, excluded peer offset, first subscription
+ * offset, row stride and partial suppression mask, then a field list
+ * at +48. Visit ready subscribed mesh peers in increasing index order. */
 .macro EMIT_GS_IDONTWANT
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   48
-    mov     x19, x0
-    CFG     x9, LIBP2P_CFG_IDONTWANT_THRESHOLD
-    cbz     x9, 9f
-    ldr     x10, [x19, #PD_DATA_LEN]
-    cmp     x10, x9
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    ldr     x5, [x0, #(ST_CONFIG + LIBP2P_CFG_IDONTWANT_THRESHOLD)]
+    cbz     x5, 9f
+    ldr     x6, [x1]
+    cmp     x6, x5
     b.lo    9f
-    SCR     x9, SC_IDS                      /* the one ID */
-    add     x10, x19, #PD_ID
-    str     x10, [x9]
-    ldr     x10, [x19, #PD_ID_LEN]
-    str     x10, [x9, #8]
-    mov     x9, #0xFFF0000000000000         /* the mesh, at any score: -infinity */
-    fmov    d0, x9
-    ldr     x0, [x19, #PD_TOPIC]
-    mov     x1, #PTF_MESH
-    mov     x2, #0
-    CANDIDATES 96
-    mov     x21, x0
-    SCR     x20, SC_LIST
-    mov     x22, #0
-1:  cmp     x22, x21
-    b.hs    9f
-    ldr     w0, [x20, x22, lsl #2]
-    ldr     x9, [x19, #PD_PEER]
-    cmp     x0, x9
-    b.eq    2f
-    ldr     x1, [x19, #PD_TOPIC]
-    SENDS_PARTIAL 96
-    cbnz    x0, 2f
-    ldr     w0, [x20, x22, lsl #2]
-    PEER_AT 96
-    ldr     x9, [x0, #P_FLAGS]
-    tst     x9, #PF_IDONTWANT
-    b.eq    2f
-    mov     x1, #0
-    SCR     x2, SC_IDS
-    mov     x3, #1
-    SEND_IDS 5, SC_PLAIN
-2:  add     x22, x22, #1
+    ldr     x2, [x0, #ST_PEER_COUNT]
+    ldr     x3, [x0, #ST_PEER_OFF]
+    ldr     x4, [x1, #16]
+1:  cbz     x2, 9f
+    ldr     x5, [x1, #8]
+    cmp     x3, x5
+    b.eq    8f
+    add     x6, x0, x3
+    ldr     x5, [x6]
+    lsr     x5, x5, #32
+    cmp     x5, #1
+    b.ne    8f
+    ldr     x7, [x6, #P_FLAGS]
+    mov     x8, #(PF_IDONTWANT + PF_GOSSIP)
+    and     x5, x7, x8
+    cmp     x5, #(PF_IDONTWANT + PF_GOSSIP)
+    b.ne    8f
+    ldr     x5, [x6, #P_GS_OUT]
+    add     x5, x5, #1
+    cbz     x5, 8f
+    add     x6, x0, x4
+    ldr     x6, [x6]
+    and     x5, x6, #3
+    cmp     x5, #3
+    b.ne    8f
+    lsr     x7, x7, #2
+    and     x5, x6, x7
+    ldr     x6, [x1, #32]
+    and     x5, x5, x6
+    cbnz    x5, 8f
+    str     x2, [sp, #32]
+    str     x3, [sp, #40]
+    str     x4, [sp, #48]
+    add     x1, x1, #48
+    str     x3, [x1, #40]
+    bl      libp2p_gs_send_ids
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x2, [sp, #32]
+    ldr     x3, [sp, #40]
+    ldr     x4, [sp, #48]
+8:  ldr     x5, [x1, #24]
+    add     x4, x4, x5
+    add     x3, x3, #P_SIZE
+    sub     x2, x2, #1
     b       1b
-9:  LEAVE   48
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_idontwant
+.p2align 4
+.space 272
 .endm
 .p2align 4
 .space 432

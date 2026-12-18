@@ -2222,58 +2222,74 @@ END_FUNCTION libp2p_gs_send_ids
 .endm
 
 
-/*
- * libp2p_gs_idontwant(pending): a new message of idontwant_threshold bytes
- * or more: IDONTWANT with its ID, at once, to each mesh peer of its topic
- * that speaks /meshsub/1.2.0, except the peer that sent it and the peers
- * that send us partial messages of the topic (libp2p_sends_partial).
- * rbx pending, rbp list, r12 count, r13 i.
- */
+/* libp2p_gs_idontwant(state, request) -> status.
+ * The request gives length, excluded peer offset, first subscription
+ * offset, row stride and partial suppression mask, then a field list
+ * at +48. Visit ready subscribed mesh peers in increasing index order. */
 .macro EMIT_GS_IDONTWANT
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     (ST_CONFIG + LIBP2P_CFG_IDONTWANT_THRESHOLD)(%r15), %rax
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_IDONTWANT_THRESHOLD)(%rdi), %rax
     test    %rax, %rax
-    jz      9f
-    cmp     %rax, PD_DATA_LEN(%rbx)
+    je      9f
+    cmp     %rax, (%rsi)
     jb      9f
-    SCR     %rcx, SC_IDS                    /* the one ID */
-    lea     PD_ID(%rbx), %rax
-    mov     %rax, (%rcx)
-    mov     PD_ID_LEN(%rbx), %rax
-    mov     %rax, 8(%rcx)
-    movabs  $(0xFFF0000000000000), %rax       /* the mesh, at any score: -infinity */
-    movq    %rax, %xmm0
-    mov     PD_TOPIC(%rbx), %rdi
-    mov     $PTF_MESH, %esi
-    xor     %edx, %edx
-    CANDIDATES 32
-    mov     %rax, %r12
-    SCR     %rbp, SC_LIST
-    xor     %r13d, %r13d
-1:  cmp     %r12, %r13
-    jae     9f
-    movl    (%rbp,%r13,4), %edi
-    cmp     PD_PEER(%rbx), %rdi
-    je      2f
-    mov     PD_TOPIC(%rbx), %rsi
-    SENDS_PARTIAL 32
-    test    %rax, %rax
-    jnz     2f
-    movl    (%rbp,%r13,4), %edi
-    PEER_AT 32
-    testq   $PF_IDONTWANT, P_FLAGS(%rax)
-    jz      2f
-    mov     %rax, %rdi
-    xor     %esi, %esi
-    SCR     %rdx, SC_IDS
-    mov     $(1), %ecx
-    SEND_IDS 5, SC_PLAIN
-2:  inc     %r13
+    mov     ST_PEER_COUNT(%rdi), %rdx
+    mov     ST_PEER_OFF(%rdi), %rcx
+    mov     16(%rsi), %r8
+1:  test    %rdx, %rdx
+    je      9f
+    cmp     8(%rsi), %rcx
+    je      8f
+    lea     (%rdi,%rcx), %r9
+    mov     (%r9), %rax
+    shr     $(32), %rax
+    cmp     $(1), %rax
+    jne     8f
+    mov     P_FLAGS(%r9), %r10
+    mov     %r10, %rax
+    and     $(PF_IDONTWANT + PF_GOSSIP), %rax
+    cmp     $(PF_IDONTWANT + PF_GOSSIP), %rax
+    jne     8f
+    cmpq    $-1, P_GS_OUT(%r9)
+    je      8f
+    mov     (%rdi,%r8), %r11
+    mov     %r11, %rax
+    and     $(3), %rax
+    cmp     $(3), %rax
+    jne     8f
+    shr     $(2), %r10
+    and     %r11, %r10
+    and     32(%rsi), %r10
+    jne     8f
+    mov     %rdx, 16(%rsp)
+    mov     %rcx, 24(%rsp)
+    mov     %r8, 32(%rsp)
+    add     $(48), %rsi
+    mov     %rcx, 40(%rsi)
+    call    libp2p_gs_send_ids
+    mov     (%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsp), %rcx
+    mov     32(%rsp), %r8
+8:  add     24(%rsi), %r8
+    add     $P_SIZE, %rcx
+    sub     $(1), %rdx
     jmp     1b
-9:  LEAVE   48
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gs_idontwant
+.p2align 4
+.space 272
 .endm
 .p2align 4
 .space 400

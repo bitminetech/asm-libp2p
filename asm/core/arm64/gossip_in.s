@@ -2089,7 +2089,41 @@ LOCAL_FUNCTION libp2p_on_message_id
     str     x9, [x20, #PD_SEEN]
     mov     w9, #PDS_WAIT_VERDICT
     str     w9, [x20, #PD_STATE]
-    mov     x0, x20
+    /* Build the mesh scan header and the single-ID RPC record. */
+    SCR     x1, SC_LIST
+    ldr     x3, [x20, #PD_DATA_LEN]
+    ldr     x4, [x20, #PD_PEER]
+    ldr     x5, [x27, #ST_PEER_OFF]
+    mov     x6, #P_SIZE
+    madd    x4, x4, x6, x5
+    stp     x3, x4, [x1]
+    ldr     x3, [x20, #PD_TOPIC]
+    ldr     x4, [x27, #ST_PT_OFF]
+    add     x4, x4, x3, lsl #6
+    ldr     x5, [x27, #ST_TOPIC_COUNT]
+    lsl     x5, x5, #6
+    stp     x4, x5, [x1, #16]
+    CFG     x4, LIBP2P_CFG_PARTIAL_MESSAGES
+    cbz     x4, 951f
+    TABLE   x5, ST_TOPIC_OFF
+    mov     x6, #T_SIZE
+    madd    x5, x3, x6, x5
+    ldr     x4, [x5, #T_FLAGS]
+    and     x4, x4, #TF_REQUESTS_PARTIAL
+    lsl     x4, x4, #2
+951:
+    str     x4, [x1, #32]
+    mov     x3, #42
+    ldr     x4, [x20, #PD_ID_LEN]
+    add     x5, x4, #2
+    stp     x3, x5, [x1, #96]
+    str     xzr, [x1, #112]
+    mov     x3, #10
+    stp     x3, x4, [x1, #120]
+    sub     x5, x20, x27
+    add     x5, x5, #PD_ID
+    stp     x5, xzr, [x1, #136]
+    mov     x0, x27
     bl      libp2p_gs_idontwant
     ldr     x0, [x19, #LIBP2P_EV_HANDLE]
     mov     x9, #LIBP2P_ACTION_MESSAGE_STATUS

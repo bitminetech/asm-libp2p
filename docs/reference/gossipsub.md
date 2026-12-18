@@ -2847,38 +2847,72 @@ The [model](../models/gs-send-ids.md) bounds execution including callees by 1,00
 
 ## Function `libp2p_gs_idontwant`
 
-Sends IDONTWANT for a new message to the mesh of its topic.
+Offers a one-ID control message to eligible peers in a topic mesh.
 
 ### Signature
 
 ```
-libp2p_gs_idontwant(pending)
+libp2p_gs_idontwant(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `pending` | input | [`Pending`](#type-pending) slot |
+| `state` | state | Initialized node state |
+| `request` | state | 196,760-byte dispatch record in the caller's scratch space |
+
+The first 48 bytes hold six little-endian u64 words. Offsets 0 and 8 hold the message data length and the sender's peer offset. Offsets 16 and 24 hold the first subscription offset for the topic and the row stride. Offset 32 holds 16 when partial messaging is enabled and the topic requests partial messages, otherwise zero. The word at 40 is unused. All offsets into state are relative to its base.
+
+Offset 48 begins a 196,712-byte [control message record](#function-libp2p_gs_send_ids). Its field list starts at dispatch offset 96. The outer key is 42 with length equal to the ID length plus two and no source bytes. The next key is 10 with the ID length and its nonzero state offset. A zero key terminates the list.
+
+### Returns
+
+- Status zero covers a skip, allocation failure, queue rejection and successful publication.
+
+### Caller must
+
+- Provide exclusive, separate state and dispatch storage with at least eight-byte alignment. Keep the live ID of 1 to 32 bytes outside allocator destinations.
+- Validate the pending message, sender and topic. Supply the peer table start, count and 184-byte stride in the state layout. The subscription matrix has a 64-byte entry per topic and a row per peer.
+- Prepare the dispatch header and descriptors from that message. Maintain the [callee conditions](../models/gs-send-ids.md) for each eligible peer after earlier sends.
 
 ### Function does
 
-- For a message of `idontwant_threshold` bytes or more, with `idontwant_threshold` above 0: sends IDONTWANT with its ID, at once, to each mesh peer of the topic that speaks "/meshsub/1.2.0", except the peer that sent it and the peers that send us partial messages of the topic (`libp2p_sends_partial`).
+- Skip a disabled threshold or a data length below the threshold.
+- Visit peers in increasing index order. Exclude the sender. Require a ready GossipSub stream, IDONTWANT support, subscription and mesh membership.
+- Exclude peers negotiating partial delivery for this topic when the node requests it. Store the selected peer offset at dispatch offset 88 and invoke the control sender once for each remaining peer.
 
 ### Function never
 
-- Makes an OS call.
+- Retains the request, changes its header, calls the OS or retries an unsuccessful offer.
+
+### Effects
+
+The [control sender](#function-libp2p_gs_send_ids) updates the record, allocator and queues. The caller can reuse the record on return. With no selected peer, both state buffers remain unchanged.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+At most 65,535 peers and 65,535 topics. The function uses 80 bytes of local stack including the x86-64 return address. The [model](../models/gs-idontwant.md) includes the nested stack and instruction bounds.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gs_idontwant`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `pending`.
+- Convention: the section 6 core ABI with pointers to state and request in that order and a u64 status.
+
+### Reference
+
+See the [fanout reference](../../lean/Reference/GSIDontWant.lean) and [selection equivalence](../../lean/Proofs/GSIDontWantWords.lean).
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/gs-idontwant.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GSIDontWant.ARM64.equal`](../../lean/Proofs/GSIDontWantARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSIDontWantARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GSIDontWant.X86_64.equal`](../../lean/Proofs/GSIDontWantX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSIDontWantX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GSIDontWant.RISCV64.equal`](../../lean/Proofs/GSIDontWantRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GSIDontWantRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_announce`
 

@@ -2205,7 +2205,43 @@ LOCAL_FUNCTION libp2p_on_message_id
     mov     152(%rsp), %rax
     mov     %rax, PD_SEEN(%rbp)
     movl    $PDS_WAIT_VERDICT, PD_STATE(%rbp)
-    mov     %rbp, %rdi
+    /* Build the mesh scan header and the single-ID RPC record. */
+    SCR     %rsi, SC_LIST
+    mov     PD_DATA_LEN(%rbp), %rax
+    mov     %rax, (%rsi)
+    imul    $P_SIZE, PD_PEER(%rbp), %rax
+    add     ST_PEER_OFF(%r15), %rax
+    mov     %rax, 8(%rsi)
+    mov     PD_TOPIC(%rbp), %rcx
+    mov     %rcx, %rax
+    shl     $(6), %rax
+    add     ST_PT_OFF(%r15), %rax
+    mov     %rax, 16(%rsi)
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    shl     $(6), %rax
+    mov     %rax, 24(%rsi)
+    xor     %eax, %eax
+    cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
+    je      951f
+    imul    $T_SIZE, %rcx, %rax
+    add     ST_TOPIC_OFF(%r15), %rax
+    mov     T_FLAGS(%r15,%rax), %rax
+    and     $TF_REQUESTS_PARTIAL, %rax
+    shl     $(2), %rax
+951:
+    mov     %rax, 32(%rsi)
+    movq    $(42), 96(%rsi)
+    mov     PD_ID_LEN(%rbp), %rcx
+    lea     2(%rcx), %rax
+    mov     %rax, 104(%rsi)
+    movq    $(0), 112(%rsi)
+    movq    $(10), 120(%rsi)
+    mov     %rcx, 128(%rsi)
+    lea     PD_ID(%rbp), %rax
+    sub     %r15, %rax
+    mov     %rax, 136(%rsi)
+    movq    $(0), 144(%rsi)
+    mov     %r15, %rdi
     call    libp2p_gs_idontwant
     mov     LIBP2P_EV_HANDLE(%rbx), %rax
     movq    $LIBP2P_ACTION_MESSAGE_STATUS, 32(%rsp)

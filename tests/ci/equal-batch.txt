@@ -209,3 +209,4 @@ shell-accept ShellAcceptPending verification/shell-accept/check-linked.py loop -
 shell-bind ShellBind verification/shell-bind/check-linked.py loop - -
 shell-listen ShellListen verification/shell-listen/check-linked.py loop - -
 on-partial-send OnPartialSend verification/on-partial-send/check-linked.py vectors-runner verification/on-partial-send/vectors.sh verification/on-partial-send/vectors.c
+gs-idontwant GSIDontWant verification/gs-idontwant/check-linked.py vectors-runner verification/gs-idontwant/vectors.sh verification/gs-idontwant/vectors.c
