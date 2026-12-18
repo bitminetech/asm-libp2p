@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("ShellAcceptPending", "72002a2b1c60105f2c53c2cf5fbf1eca5f4687c9", "36ae5a45f775760a998d0934e2a09970353b35f0"),
         ("ShellUdpRead", "1140e766d2eee338939ebb6c7b857b5301cda061", "ea240551f3fe6aaddb3aaa4a8314da239fd610c0"),
         ("ShellFlush", "da87c6d06d1d0b944d95b9f66c1e7b8ef1c4144b", "df7394789b7b668bed4e1be0649de1926efc675f"),
         ("ShellClose", "f2530ad9df72abdeaaa1bf5c47a97d2655ee9585", "45ba482b6c14e3329abf5cc996c5f33da6f8f761"),
