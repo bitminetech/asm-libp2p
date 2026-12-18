@@ -893,7 +893,10 @@ EMIT_GOSSIP_RX
 EMIT_QUIC_GATHER
 .purgem EMIT_QUIC_GATHER
 .p2align 4
-.space 1104
+EMIT_MUX_GATHER
+.purgem EMIT_MUX_GATHER
+.p2align 4
+.space 80
 
 EMIT_GS_ALLOC
 .purgem EMIT_GS_ALLOC
@@ -913,8 +916,8 @@ EMIT_STREAM_KILL
 .space 400
 EMIT_STREAM_OPEN
 .purgem EMIT_STREAM_OPEN
-EMIT_MUX_GATHER
-.purgem EMIT_MUX_GATHER
+.p2align 4
+.space 992
 .option push
 .option norvc
 EMIT_QUIC_STREAM

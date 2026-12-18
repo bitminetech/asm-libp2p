@@ -685,18 +685,22 @@ END_FUNCTION libp2p_chunk_take
 .endm
 
 /*
- * libp2p_yamux_emit(conn, stream, dst, room) -> dst after what it wrote: RST; SYN; ACK;
- * a window update once 64 KiB were taken; data frames within the send
- * window; FIN after the queue. A stream with RST, or closed both ways and
- * empty, becomes dead.
- * x19 conn, x20 stream, x21 position, x22 end, x23 flags, x24 ID.
+ * libp2p_yamux_emit(state, request, destination, written) -> status.
+ * The request gives the connection and stream offsets within state, the
+ * first byte in the aligned destination and the remaining byte budget.
+ * Return the appended count separately, including when no frame fits.
  */
 LOCAL_FUNCTION libp2p_yamux_emit
-    ENTER   0, 64
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    add     x22, x2, x3
+    ENTER   64
+    mov     x27, x0
+    mov     x28, x3
+    ldp     x19, x20, [x1]
+    ldp     x26, x22, [x1, #16]
+    add     x19, x27, x19
+    add     x20, x27, x20
+    add     x21, x2, x26
+    mov     x26, x21
+    add     x22, x21, x22
     ldr     x23, [x20, #S_FLAGS]
     ldr     x24, [x20, #S_ID]
     tst     x23, #SF_RST
@@ -709,7 +713,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x2, #YF_RST
     mov     x3, x24
     mov     x4, #0
-    YAMUX_HEADER_CALL 0
+    YAMUX_HEADER_CALL 96
     mov     x21, x0
     orr     x23, x23, #SF_DEAD
     b       90f
@@ -727,7 +731,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x1, #YT_WINDOW
     mov     x3, x24
     mov     x4, #0
-    YAMUX_HEADER_CALL 0
+    YAMUX_HEADER_CALL 96
     mov     x21, x0
     tst     x23, #SF_ACK
     b.eq    11f
@@ -746,7 +750,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x2, #0
     mov     x3, x24
     mov     x4, x9
-    YAMUX_HEADER_CALL 0
+    YAMUX_HEADER_CALL 96
     mov     x21, x0
     ldr     x9, [x20, #S_RECV_PEND]
     ldr     x10, [x20, #S_RECV_WIN]
@@ -766,14 +770,14 @@ LOCAL_FUNCTION libp2p_yamux_emit
     csel    x2, x10, x11, lo
     mov     x0, x20
     add     x1, x21, #12
-    TAKE_CHUNK 0
+    TAKE_CHUNK 96
     mov     x25, x0
     mov     x4, x0
     mov     x0, x21
     mov     x1, #YT_DATA
     mov     x2, #0
     mov     x3, x24
-    YAMUX_HEADER_CALL 0
+    YAMUX_HEADER_CALL 96
     add     x21, x0, x25
     ldr     x9, [x20, #S_SEND_WIN]
     sub     x9, x9, x25
@@ -791,7 +795,7 @@ LOCAL_FUNCTION libp2p_yamux_emit
     mov     x2, #YF_FIN
     mov     x3, x24
     mov     x4, #0
-    YAMUX_HEADER_CALL 0
+    YAMUX_HEADER_CALL 96
     mov     x21, x0
     orr     x23, x23, #SF_FIN_SENT
 5:  mov     x10, #(SF_FIN_SENT | SF_REMOTE_FIN)
@@ -800,8 +804,10 @@ LOCAL_FUNCTION libp2p_yamux_emit
     b.ne    90f
     orr     x23, x23, #SF_DEAD
 90: str     x23, [x20, #S_FLAGS]
-    mov     x0, x21
-    LEAVE   0, 64
+    sub     x9, x21, x26
+    str     x9, [x28]
+    mov     x0, #0
+    LEAVE   64
 END_FUNCTION libp2p_yamux_emit
 
 /*
@@ -1003,7 +1009,18 @@ LOCAL_FUNCTION libp2p_mux_gather
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_YAMUX
     b.eq    62f
+    sub     x9, x19, x27
+    sub     x10, x24, x27
+    stp     x9, x10, [sp, #16]
+    and     x9, x20, #7
+    stp     x9, x3, [sp, #32]
+    mov     x0, x27
+    add     x1, sp, #16
+    and     x2, x20, #~7
+    add     x3, sp, #48
     bl      libp2p_yamux_emit
+    ldr     x0, [sp, #48]
+    add     x0, x20, x0
     b       621f
 62: bl      libp2p_mplex_emit
 621: mov    x20, x0
@@ -1031,7 +1048,7 @@ LOCAL_FUNCTION libp2p_mux_gather
 END_FUNCTION libp2p_mux_gather
 .endm
 .p2align 4
-.space 688
+.space 672
 
 /* ---------------------------------------------------------------- Drain */
 
