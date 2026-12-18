@@ -1,0 +1,18 @@
+import Models.QuicEmitRISCV64Trace
+import Requirements.QuicEmitMemory
+noncomputable section
+namespace Libp2p.QuicEmit.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+open VarintLength.RISCV64 (patchByte patchWord)
+
+abbrev Mapping := Discv5.RISCV64.LinuxRAM.Placement
+
+def writer (p : Mapping) (a : Addresses) : Writer Machine where
+  store := (ChunkTake.RISCV64.storeWord p)
+  consume := fun m d t => ChunkTake.reference ((fun t => (p.view t).byteAt) m) (MsPut.RISCV64.writeByte p) (ChunkTake.RISCV64.storeWord p) id a.state a.args d t m
+
+def Agree (p : Mapping) (P : Word → Prop) (m n : Machine) :=
+  ∀ x : Word, (∀ y, P y → x ≠ p.physical y) → n.mem[x.toNat]? = m.mem[x.toNat]?
+
+end Libp2p.QuicEmit.RISCV64

@@ -215,3 +215,4 @@ gossip-peer-up GossipPeerUp verification/gossip-peer-up/check-linked.py vectors-
 on-open-stream OnOpenStream verification/on-open-stream/check-linked.py vectors-runner verification/on-open-stream/vectors.sh verification/on-open-stream/vectors.c
 q-opened QOpened verification/q-opened/check-linked.py vectors-runner verification/q-opened/vectors.sh verification/q-opened/vectors.c
 score-decay ScoreDecay verification/score-decay/check-linked.py vectors-runner verification/score-decay/vectors.sh verification/score-decay/vectors.c
+quic-emit QuicEmit verification/quic-emit/check-linked.py vectors-runner verification/quic-emit/vectors.sh verification/quic-emit/vectors.c

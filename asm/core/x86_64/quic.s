@@ -1020,25 +1020,31 @@ END_FUNCTION libp2p_q_acked
 /* ---------------------------------------------------------------- From libp2p to asm-quic */
 
 /*
- * libp2p_quic_emit(conn, stream) -> 0, or 1 when the event list is full:
- * the events of one stream of a QUIC connection: STREAM_RESET for RST (the
+ * libp2p_quic_emit(state, request, fullOut) -> status.
+ * The request holds the connection handle and the stream offset. Store
+ * one for a full list or zero otherwise, including after partial progress.
+ * Emit events for one QUIC stream. STREAM_RESET for RST (the
  * stream is then dead); OPEN_STREAM for SYN; once asm-quic gave its handle,
  * STREAM_WRITE of queued bytes while the bytes in flight stay within
  * quic_window, then STREAM_CLOSE after the queue. A stream closed both ways
  * is dead.
- * rbx conn, rbp stream, r12 event, X23 flags, X24 asm-quic stream, X25 bytes.
+ * rbx connection handle, rbp stream, r12 event, r13 fullOut, X23 flags, X24 ID, X25 bytes.
  */
+.macro EMIT_QUIC_STREAM
 LOCAL_FUNCTION libp2p_quic_emit
     ENTER   32
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    mov     %rdi, %r15
+    mov     %rdx, %r13
+    mov     (%rsi), %rbx
+    mov     8(%rsi), %rbp
+    add     %r15, %rbp
     mov     S_FLAGS(%rbp), %rax
     mov     %rax, X23(%rsp)
     mov     S_ID(%rbp), %rax
     mov     %rax, X24(%rsp)
     testq   $SF_RST, X23(%rsp)
     jz      1f
-    cmpq    $0, X24(%rsp)                   /* asm-quic never had it */
+    cmpq    $(0), X24(%rsp)                   /* asm-quic never had it */
     je      11f
     TABLE   %rdi, ST_QEV_OFF
     lea     X24(%rsp), %rsi
@@ -1055,11 +1061,10 @@ LOCAL_FUNCTION libp2p_quic_emit
     test    %rax, %rax
     jz      80f
     mov     %rax, %r12
-    mov     C_QUIC(%rbx), %rax
-    mov     %rax, QUIC_EV_CONN(%r12)
+    mov     %rbx, QUIC_EV_CONN(%r12)
     STREAM_HANDLE %rbp, %r12, QUIC_EV_OPEN_TAG, 40
     andq    $~SF_SYN, X23(%rsp)
-2:  cmpq    $0, X24(%rsp)                   /* waiting for STREAM_OPENED */
+2:  cmpq    $(0), X24(%rsp)                   /* waiting for STREAM_OPENED */
     je      90f
 3:  mov     S_Q_HEAD(%rbp), %rcx            /* data, within the window */
     cmp     $-1, %rcx
@@ -1121,15 +1126,18 @@ LOCAL_FUNCTION libp2p_quic_emit
     cmp     $(SF_FIN_SENT | SF_REMOTE_FIN), %eax
     jne     90f
     orq     $SF_DEAD, X23(%rsp)
-90: mov     X23(%rsp), %rax
+90: xor     %eax, %eax
+    jmp     99f
+80: mov     $(1), %eax
+99: mov     %rax, (%r13)
+    mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
     xor     %eax, %eax
-    jmp     99f
-80: mov     X23(%rsp), %rax
-    mov     %rax, S_FLAGS(%rbp)
-    mov     $1, %eax
-99: LEAVE   32
+    LEAVE   32
 END_FUNCTION libp2p_quic_emit
+.endm
+.p2align 4
+.space 752
 
 /*
  * libp2p_quic_gather() -> 0, or 1 when the event list is full: the events
@@ -1194,9 +1202,14 @@ LOCAL_FUNCTION libp2p_quic_gather
     STREAM_AT 32
     mov     %rax, %r13
     mov     S_NEXT(%r13), %r12
-    mov     %rbx, %rdi
-    mov     %r13, %rsi
+    /* STREAM_AT left the state-relative stream offset in the second word. */
+    mov     C_QUIC(%rbx), %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    libp2p_quic_emit
+    mov     48(%rsp), %rax
     mov     %rax, X23(%rsp)
     testq   $SF_DEAD, S_FLAGS(%r13)
     jz      41f

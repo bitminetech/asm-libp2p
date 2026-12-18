@@ -875,10 +875,12 @@ EMIT_CONN_NEW
 
 EMIT_GOSSIP_RX
 .purgem EMIT_GOSSIP_RX
+/* Reserve both QUIC call ranges without moving verified neighbours. */
 .p2align 4
-.space 1648
+EMIT_QUIC_GATHER
+.purgem EMIT_QUIC_GATHER
 .p2align 4
-.space 2048
+.space 2192
 
 EMIT_GS_ALLOC
 .purgem EMIT_GS_ALLOC
@@ -900,8 +902,10 @@ EMIT_STREAM_OPEN
 .purgem EMIT_STREAM_OPEN
 EMIT_MUX_GATHER
 .purgem EMIT_MUX_GATHER
-EMIT_QUIC_GATHER
-.purgem EMIT_QUIC_GATHER
+EMIT_QUIC_STREAM
+.purgem EMIT_QUIC_STREAM
+.p2align 4
+.space 736
 .purgem RELEASE_STREAM
 .purgem STREAM_MS_OUT
 EMIT_CONN_TEARDOWN
