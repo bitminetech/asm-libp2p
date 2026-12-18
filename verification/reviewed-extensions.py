@@ -2181,7 +2181,6 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "QAcked": "verification/q-acked/check-linked.py",
         "QFin": "verification/q-fin/check-linked.py",
         "QSend": "verification/q-send/check-linked.py",
-        "QConnOf": "verification/qconn-of/check-linked.py",
         "QStreamBind": "verification/qstream-bind/check-linked.py",
         "StreamAbort": "verification/stream-abort/check-linked.py",
         "StreamHandle": "verification/stream-handle/check-linked.py",
@@ -4076,7 +4075,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 link_check = "verification/qconn-of/check-linked.py"
                 pin = conn_free_tools if has_conn_free else qreset_opened_pin
                 pin = conn_new_tools if has_conn_new else pin
-                unchanged(repo, stream_new_tools if has_stream_new else pin, revision, [link_check])
+                pin = stream_new_tools if has_stream_new else pin
+                unchanged(repo, q_opened_tools if has_q_opened else pin, revision, [link_check])
                 tools_at_checkpoint.remove(link_check)
         if leaf == "McArgs" and (repo / "lean/Reference/McTail.lean").is_file():
             link_check = "verification/mc-args/check-linked.py"
