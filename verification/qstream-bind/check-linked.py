@@ -33,19 +33,9 @@ X86 = (
 )
 
 CALLERS = {
-    "x86_64": (72, 32, (0xe2, 0x171), 0x1cf,
-        "53 55 4154 4155 4156 4157 4883ec48",
-        ("4c29f8 4c89642420 4889442428 4c89ff 488d742420",
-         "488b442438 4885c0 7452 4c89642420 4889442428 4c89ff 488d742420"),
-        "4883c448 415f 415e 415d 415c 5d 5b c3"),
-    "arm64": (128, 96, (0xb0, 0x130), 0x184,
-        "a9b87bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-        ("cb1b0289 a90627f5 aa1b03e0 910183e1", "cb1b0009 a90627f5 aa1b03e0 910183e1"),
-        "a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c87bfd d65f03c0"),
-    "riscv64": (144, 112, (0x82, 0xd8), 0x112,
-        "7175 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-        ("419902b3 f8ce fc96 8566 188c", "419502b3 f8ce fc96 8566 188c"),
-        "6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6149 8082"),
+    "x86_64": (152, 56, (373,), 378, '4881ec98000000 4889f9 4889f7 4889ce 48897c2420 4889742428 4889542430 4c8b4610 4c89442438 488b4e20 4885c9 0f84ae000000', ('488b7c2420 488d742438',), '48c7c000000000 4881c498000000 c3'),
+    "arm64": (128, 40, (304,), 308, 'a9b87bfd 910003fd aa0003e3 aa0103e0 aa0303e1 f9000be0 f9000fe1 f90013e2 f9400824 f90017e4 f9401023 b4000423', ('f9400be0 9100a3e1',), 'd2800000 a8c87bfd d65f03c0'),
+    "riscv64": (128, 40, (300,), 304, 'f8010113 00113423 00050693 00058513 00068593 00a13823 00b13c23 02c13023 0105b703 02e13423 0205b683 08068063', ('01013503 02810593',), '00000513 00813083 08010113 00008067'),
 }
 
 BRANCH = re.compile(r"^(callq?|bl|jal|j[a-z.]*|b[a-z.]*) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)")
@@ -77,8 +67,7 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
             raise ValueError(f"{runner}: unexpected QStreamBind edge at {address:#x}")
         if [row[1] for row in listing[index - len(setup):index]] != setup:
             raise ValueError(f"{runner}: unexpected QStreamBind argument setup at {address:#x}")
-        follow = BRANCH.match(listing[index + 1][2])
-        if not follow or follow[1] not in JUMPS or int(follow[2], 16) != start + epilogue:
+        if listing[index + 1][0] != start + epilogue:
             raise ValueError(f"{runner}: QStreamBind caller does not reach its epilogue")
         edges.append(dict(caller=caller, offset=address-start, frame=frame,
                           slots=[slot, slot + 8], setup=setup, epilogue=epilogue))

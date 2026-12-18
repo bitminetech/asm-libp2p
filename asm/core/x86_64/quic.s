@@ -514,6 +514,20 @@ LOCAL_FUNCTION libp2p_quic_action
     jmp     9f
 5:  cmp     $QUIC_ACTION_STREAM_OPENED, %rax
     jne     6f
+    /* The incoming record lies inside state. Borrow a private copy. */
+    mov     0(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     8(%rdi), %rax
+    mov     %rax, 40(%rsp)
+    mov     16(%rdi), %rax
+    mov     %rax, 48(%rsp)
+    mov     24(%rdi), %rax
+    mov     %rax, 56(%rsp)
+    mov     32(%rdi), %rax
+    mov     %rax, 64(%rsp)
+    lea     32(%rsp), %rdi
+    mov     %r15, %rsi
+    mov     SC_ACTIONS(%r14), %rdx
     call    libp2p_q_opened
     jmp     9f
 6:  cmp     $QUIC_ACTION_STREAM_DATA, %rax
@@ -522,7 +536,14 @@ LOCAL_FUNCTION libp2p_quic_action
     jmp     9f
 7:  cmp     $QUIC_ACTION_STREAM_FIN, %rax
     jne     8f
-    mov     %rdi, %rdx
+    /* The incoming record lies inside state. Borrow a private copy. */
+    mov     0(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     8(%rdi), %rax
+    mov     %rax, 40(%rsp)
+    mov     16(%rdi), %rax
+    mov     %rax, 48(%rsp)
+    lea     32(%rsp), %rdx
     mov     %r15, %rdi
     mov     SC_ACTIONS(%r14), %rsi
     call    libp2p_q_fin
@@ -722,83 +743,113 @@ END_FUNCTION libp2p_q_closed
 
 
 /*
- * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the
- * stream handle) gets its asm-quic handle, or fails with LIMIT when asm-quic
- * had none; a peer's (tag 0) gets a new stream slot. A stream nobody waits
- * for, or with no slot, is reset.
- * rbx action, rbp stream, r12 the asm-quic stream.
+ * libp2p_q_opened(action, state, actions) -> status.
+ * A local request carries the live stream handle as its tag. The successful
+ * lookup already checked that handle, so the abort request reuses it.
+ * The binding pair and the abort request share the stream offset at byte
+ * eight of the pair. Peer opens obtain the same offset from stream_new.
  */
 LOCAL_FUNCTION libp2p_q_opened
-    ENTER   32
-    mov     %rdi, %rbx
-    mov     QUIC_ACT_STREAM(%rbx), %r12
-    mov     QUIC_ACT_S_TAG(%rbx), %rdi
-    test    %rdi, %rdi
+    sub     $(152), %rsp
+    UNWIND_ALLOC 152
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rcx
+    mov     %rsi, %rdi
+    mov     %rcx, %rsi
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     QUIC_ACT_STREAM(%rsi), %r8
+    mov     %r8, 56(%rsp)
+    mov     QUIC_ACT_S_TAG(%rsi), %rcx
+    test    %rcx, %rcx
     jz      1f
-    LIVE_SLOT_LOOKUP libp2p_stream, 32
-    mov     %rax, %rbp
-    test    %rbp, %rbp
+    mov     %rcx, 72(%rsp)
+    lea     72(%rsp), %rsi
+    lea     64(%rsp), %rdx
+    call    libp2p_stream
+    mov     64(%rsp), %r8
+    test    %r8, %r8
     jz      7f
-    cmpq    $0, S_ID(%rbp)
-    jne     7f
-    mov     %rbp, %rdi
-    STREAM_CONNECTION 32
-    testq   $CF_QUIC, C_FLAGS(%rax)
+    mov     32(%rsp), %rdi
+    add     %rdi, %r8
+    mov     S_ID(%r8), %rcx
+    test    %rcx, %rcx
+    jnz     7f
+    mov     S_CONN(%r8), %r9
+    mov     $(C_SIZE), %r10
+    imul    %r10, %r9
+    mov     ST_CONN_OFF(%rdi), %r8
+    add     %r9, %r8
+    add     %rdi, %r8
+    mov     C_FLAGS(%r8), %r9
+    and     $(CF_QUIC), %r9
+    test    %r9, %r9
     jz      7f
-    mov     C_QUIC(%rax), %rcx
-    cmp     QUIC_ACT_S_CONN(%rbx), %rcx
+    mov     C_QUIC(%r8), %r9
+    mov     40(%rsp), %rsi
+    mov     QUIC_ACT_S_CONN(%rsi), %r10
+    cmp     %r10, %r9
     jne     7f
-    test    %r12, %r12
-    jz      6f
-    mov     %rbp, %rax
-    sub     %r15, %rax
-    mov     %r12, 32(%rsp)
-    mov     %rax, 40(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_qstream_bind
+    mov     56(%rsp), %r8
+    test    %r8, %r8
+    jnz     8f
+    mov     $(LIBP2P_REASON_LIMIT), %rcx
+    mov     %rcx, 80(%rsp)
+    lea     64(%rsp), %rsi
+    mov     48(%rsp), %rdx
+    call    libp2p_stream_abort
     jmp     9f
-1:  mov     QUIC_ACT_S_CONN(%rbx), %rax
-    mov     %rax, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
+1:
+    add     $(QUIC_ACT_S_CONN), %rsi
+    lea     88(%rsp), %rdx
     call    libp2p_qconn_of
-    mov     40(%rsp), %rax
-    test    %rax, %rax
+    mov     88(%rsp), %r8
+    test    %r8, %r8
     jz      7f
-    add     %r15, %rax
-    cmpl    $PH_OPEN, C_PHASE(%rax)
+    mov     32(%rsp), %rdi
+    add     %rdi, %r8
+    mov     0(%r8), %r9
+    shr     $(32), %r9
+    cmp     $(PH_OPEN), %r9
     jne     7f
-    test    %r12, %r12
+    mov     56(%rsp), %r8
+    test    %r8, %r8
     jz      9f
-    mov     40(%rsp), %rax
-    mov     %rax, 32(%rsp)
-    mov     %r12, 40(%rsp)
-    movq    $0, 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     56(%rsp), %rdx
+    mov     %r8, 96(%rsp)
+    mov     $(0), %rcx
+    mov     %rcx, 104(%rsp)
+    lea     88(%rsp), %rsi
+    lea     64(%rsp), %rdx
     call    libp2p_stream_new
-    mov     56(%rsp), %rax
-    test    %rax, %rax
+    mov     64(%rsp), %r8
+    test    %r8, %r8
     jz      7f
-    mov     %r12, 32(%rsp)
-    mov     %rax, 40(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_qstream_bind
-    jmp     9f
-6:  ABORT_STREAM %rbp, LIBP2P_REASON_LIMIT
-    jmp     9f
-7:  test    %r12, %r12
+    jmp     8f
+7:
+    mov     56(%rsp), %r8
+    test    %r8, %r8
     jz      9f
-    mov     %r12, 32(%rsp)
-    TABLE   %rdi, ST_QEV_OFF
-    lea     32(%rsp), %rsi
+    mov     32(%rsp), %rdi
+    mov     ST_QEV_OFF(%rdi), %r8
+    add     %r8, %rdi
+    lea     56(%rsp), %rsi
     call    libp2p_qreset
-9:  LEAVE   32
+    jmp     9f
+8:
+    mov     32(%rsp), %rdi
+    lea     56(%rsp), %rsi
+    call    libp2p_qstream_bind
+9:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(152), %rsp
+    UNWIND_FREE 152
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_opened
+.p2align 4
+.space 80
 
 /* libp2p_q_data(action): bytes of an asm-quic stream go to its stream. */
 LOCAL_FUNCTION libp2p_q_data
@@ -1164,7 +1215,10 @@ LOCAL_FUNCTION libp2p_quic_gather
 END_FUNCTION libp2p_quic_gather
 .endm
 .p2align 4
-.space 1152
+EMIT_QUIC_ACTION
+.purgem EMIT_QUIC_ACTION
+.p2align 4
+.space 352
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

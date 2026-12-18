@@ -845,6 +845,7 @@ libp2p_quic_action(action)
 ### Function does
 
 - SEND, CONNECTED, DIAL_FAILED, CLOSED, STREAM_OPENED, STREAM_DATA, STREAM_FIN, STREAM_RESET, STREAM_ACKED: a direct call to `libp2p_q_<kind>`.
+- Before STREAM_OPENED and STREAM_FIN, copies the action to private stack storage so the input cannot overlap writable state.
 - Before STREAM_RESET, snapshots the requested handle and each accessible lookup field. For a live row it also prepares the stream termination descriptor.
 - WAKEUP: keeps its time, in microseconds, for `libp2p_quic_pump`.
 - Skips any other kind.
@@ -1044,21 +1045,32 @@ Binds a stream that asm-quic opened to a stream slot.
 ### Signature
 
 ```
-libp2p_q_opened(action)
+libp2p_q_opened(action, state, actions)
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic STREAM_OPENED action |
+| `action` | input | a 40-byte copy of the asm-quic STREAM_OPENED action |
+| `state` | input/output | the node state, including the QUIC event queue |
+| `actions` | input/output | the application action buffer |
+
+### Caller must
+
+- Pass separate 8-byte aligned buffers. Keep the action stable and grant exclusive access to state, actions and the call stack.
+- Supply consistent stream, connection, allocator and queue metadata. The dispatcher checks record framing.
 
 ### Function does
 
 - Tag nonzero, our OPEN_STREAM: the tag is the stream handle; the stream must have ID 0 and belong to the QUIC connection of the action.
 - Ours with an asm-quic handle: binds it. Ours with handle 0 (asm-quic had no stream): `libp2p_stream_abort` with `LIBP2P_REASON_LIMIT`.
 - Tag 0, the peer's: its connection must be open; `libp2p_stream_new` as inbound, then binds the handle. multistream-select then runs on it as on yamux.
-- No stream waits for it, or no slot is free: an asm-quic STREAM_RESET.
+- If the stream is unwanted or allocation fails, request STREAM_RESET for a nonzero transport handle. A full queue drops the reset.
+
+### Returns
+
+- Status zero after handling or ignoring the action.
 
 ### Function never
 
@@ -1066,14 +1078,24 @@ libp2p_q_opened(action)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 128 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_q_opened`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- Convention: the pointer ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `action`, `state`, `actions`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/q-opened.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QOpened.ARM64.equal`](../../lean/Proofs/QOpenedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QOpenedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QOpened.X86_64.equal`](../../lean/Proofs/QOpenedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QOpenedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QOpened.RISCV64.equal`](../../lean/Proofs/QOpenedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QOpenedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_q_data`
 

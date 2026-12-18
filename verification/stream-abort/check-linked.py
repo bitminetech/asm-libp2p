@@ -39,9 +39,7 @@ PATHS = {
         "libp2p_on_stream_write": [
             (132, "d2800083 f90027e3 f9400be0 9100e3e1 f94013e2", "d2800000"),
         ],
-        "libp2p_q_opened": [
-            (356, "cb1b0283 f90033e3 aa1b03e0 910183e1 9101a3e2 handle d2800083 f9003be3 aa1b03e0 910183e1 f9400782", "14000007"),
-        ],
+        "libp2p_q_opened": [(168, 'f9401be4 b4000624 f9400be0 8b000084 f9400883 b50005a3 f9400485 d280d206 9b067ca5 f9428804 8b050084 8b000084 f9400485 927600a5 b4000485 f9434085 f9400fe1 f9400c26 eb0600bf 540003e1 f94017e4 b50004a4 d2800083 f90023e3 9100c3e1 f94013e2', '14000022')],
     },
     "x86_64": {
         "libp2p_stream_ms": [
@@ -56,9 +54,7 @@ PATHS = {
         "libp2p_on_stream_write": [
             (149, "741c 48c744243804000000 488b3c24 488d742428 488b542410", "31c0"),
         ],
-        "libp2p_q_opened": [
-            (426, "4889e8 4c29f8 4889442420 4c89ff 488d742420 488d542428 handle 48c744243004000000 4c89ff 488d742420 498b5608", "eb1e"),
-        ],
+        "libp2p_q_opened": [(217, '4c8b442440 4d85c0 0f84ef000000 488b7c2420 4901f8 498b4810 4885c9 0f85da000000 4d8b4808 49c7c290060000 4d0fafca 4c8b8710050000 4d01c8 4901f8 4d8b4808 4981e100040000 4d85c9 0f84aa000000 4d8b8880060000 488b742428 4c8b5618 4d39d1 0f8591000000 4c8b442438 4d85c0 0f85a8000000 48c7c104000000 48894c2450 488d742440 488b542430', 'e997000000')],
     },
     "riscv64": {
         "libp2p_stream_ms": [
@@ -74,9 +70,7 @@ PATHS = {
         "libp2p_on_stream_write": [
             (136, "00400693 04d13423 01013503 03810593 02013603", "00000513"),
         ],
-        "libp2p_q_opened": [
-            (250, "419902b3 f896 8566 188c 18b0 handle 4291 e116 8566 188c 008d3603", "a811"),
-        ],
+        "libp2p_q_opened": [(164, '03013703 0c070063 01013503 00a70733 01073683 0a069863 00873783 69000813 030787b3 51053703 00f70733 00a70733 00873783 4007f793 08078663 68073783 01813583 0185b803 07079e63 02813703 08071a63 00400693 04d13023 03010593 02013603', '0880006f')],
     },
 }
 
@@ -91,7 +85,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
             at = positions[pc]
             pattern = setup.split()
             actual = listing[at-len(pattern):at]
-            if caller != "libp2p_on_stream_write":
+            if caller not in ("libp2p_on_stream_write", "libp2p_q_opened"):
                 pc0, code, _ = actual[pattern.index("handle")]
                 encoded = bytes.fromhex(code)
                 if isa != "x86_64":
