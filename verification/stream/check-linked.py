@@ -16,20 +16,17 @@ SITES = {
     "x86_64": (
         ("libp2p_app_stream", 0x20, 40, "4883ec38",
          "48897c2428 4c89ff 488d742428 488d542430", "488b442430 4d8d0407 4885c0 490f45c0"),
-        ("libp2p_q_opened", 0x34, 32, "4883ec48",
-         "48897c2420 4c89ff 488d742420 488d542428", "488b442428 4d8d0407 4885c0 490f45c0 4889c5"),
+        ('libp2p_q_opened', 68, 72, '4881ec98000000', '4889f9 4889f7 4889ce 48897c2420 4889742428 4889542430 4c8b4610 4c89442438 488b4e20 4885c9 0f84ae000000 48894c2448 488d742448 488d542440', '4c8b442440 4d85c0 0f84ef000000 488b7c2420 4901f8 498b4810 4885c9'),
     ),
     "arm64": (
         ("libp2p_app_stream", 0x2c, 96, "a9b97bfd",
          "f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080"),
-        ("libp2p_q_opened", 0x3c, 96, "a9b87bfd",
-         "f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080 aa0003f4"),
+        ('libp2p_q_opened', 60, 56, 'a9b87bfd', '910003fd aa0003e3 aa0103e0 aa0303e1 f9000be0 f9000fe1 f90013e2 f9400824 f90017e4 f9401023 b4000423 f9001fe3 9100e3e1 9100c3e2', 'f9401be4 b4000624 f9400be0 8b000084 f9400883 b50005a3'),
     ),
     "riscv64": (
         ("libp2p_app_stream", 0x24, 112, "7119",
          "f8aa 8566 188c 18b0", "7566 c111 9566"),
-        ("libp2p_q_opened", 0x2e, 112, "7175",
-         "f8aa 8566 188c 18b0", "7566 c111 9566 892a"),
+        ('libp2p_q_opened', 60, 56, 'f8010113', '00113423 00050693 00058513 00068593 00a13823 00b13c23 02c13023 0105b703 02e13423 0205b683 08068063 02d13c23 03810593 03010613', '03013703 0c070063 01013503 00a70733 01073683 0a069863'),
     ),
 }
 
@@ -64,6 +61,8 @@ def check_callers(runner, target, isa, entry, listing, nm):
                 listing[index:index + len(new_prologue + new_before.split())]] == new_prologue + new_before.split():
             offset, slot, before, after = new_offset, None, new_before, new_after
             prologue = new_prologue
+        elif owner == "libp2p_q_opened":
+            prologue = [frame]
         else:
             saved = HANDLE["SAVED"][isa].split()
             prologue = saved + [frame] if isa == "x86_64" else [frame] + saved

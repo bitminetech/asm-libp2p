@@ -549,6 +549,16 @@ LOCAL_FUNCTION libp2p_quic_action
     b       9f
 5:  cmp     x9, #QUIC_ACTION_STREAM_OPENED
     b.ne    6f
+    /* The incoming record lies inside state. Borrow a private copy. */
+    ldp     x9, x10, [x0]
+    stp     x9, x10, [sp, #96]
+    ldp     x9, x10, [x0, #16]
+    stp     x9, x10, [sp, #112]
+    ldr     x9, [x0, #32]
+    str     x9, [sp, #128]
+    add     x0, sp, #96
+    mov     x1, x27
+    ldr     x2, [x28, #SC_ACTIONS]
     bl      libp2p_q_opened
     b       9f
 6:  cmp     x9, #QUIC_ACTION_STREAM_DATA
@@ -557,7 +567,12 @@ LOCAL_FUNCTION libp2p_quic_action
     b       9f
 7:  cmp     x9, #QUIC_ACTION_STREAM_FIN
     b.ne    8f
-    mov     x2, x0
+    /* The incoming record lies inside state. Borrow a private copy. */
+    ldp     x9, x10, [x0]
+    stp     x9, x10, [sp, #96]
+    ldr     x9, [x0, #16]
+    str     x9, [sp, #112]
+    add     x2, sp, #96
     mov     x0, x27
     ldr     x1, [x28, #SC_ACTIONS]
     bl      libp2p_q_fin
@@ -749,70 +764,106 @@ END_FUNCTION libp2p_q_closed
 .p2align 4
 
 /*
- * libp2p_q_opened(action): an asm-quic stream is open. Ours (the tag is the
- * stream handle) gets its asm-quic handle, or fails with LIMIT when asm-quic
- * had none; a peer's (tag 0) gets a new stream slot. A stream nobody waits
- * for, or with no slot, is reset.
- * x19 action, x20 stream, x21 the asm-quic stream.
+ * libp2p_q_opened(action, state, actions) -> status.
+ * A local request carries the live stream handle as its tag. The successful
+ * lookup already checked that handle, so the abort request reuses it.
+ * The binding pair and the abort request share the stream offset at byte
+ * eight of the pair. Peer opens obtain the same offset from stream_new.
  */
 LOCAL_FUNCTION libp2p_q_opened
-    ENTER   32
-    mov     x19, x0
-    ldr     x21, [x19, #QUIC_ACT_STREAM]
-    ldr     x0, [x19, #QUIC_ACT_S_TAG]
-    cbz     x0, 1f
-    LIVE_SLOT_LOOKUP libp2p_stream, 96
-    mov     x20, x0
-    cbz     x20, 7f
-    ldr     x9, [x20, #S_ID]
-    cbnz    x9, 7f
-    STREAM_CONNECTION 96
-    ldr     x9, [x0, #C_FLAGS]
-    tst     x9, #CF_QUIC
-    b.eq    7f
-    ldr     x9, [x0, #C_QUIC]
-    ldr     x10, [x19, #QUIC_ACT_S_CONN]
-    cmp     x9, x10
+    stp     x29, x30, [sp, #-128]!
+    UNWIND_SAVE_FPLR_X 128
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    mov     x3, x0
+    mov     x0, x1
+    mov     x1, x3
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    ldr     x4, [x1, #QUIC_ACT_STREAM]
+    str     x4, [sp, #40]
+    ldr     x3, [x1, #QUIC_ACT_S_TAG]
+    cbz     x3, 1f
+    str     x3, [sp, #56]
+    add     x1, sp, #56
+    add     x2, sp, #48
+    bl      libp2p_stream
+    ldr     x4, [sp, #48]
+    cbz     x4, 7f
+    ldr     x0, [sp, #16]
+    add     x4, x4, x0
+    ldr     x3, [x4, #S_ID]
+    cbnz    x3, 7f
+    ldr     x5, [x4, #S_CONN]
+    mov     x6, #C_SIZE
+    mul     x5, x5, x6
+    ldr     x4, [x0, #ST_CONN_OFF]
+    add     x4, x4, x5
+    add     x4, x4, x0
+    ldr     x5, [x4, #C_FLAGS]
+    and     x5, x5, #CF_QUIC
+    cbz     x5, 7f
+    ldr     x5, [x4, #C_QUIC]
+    ldr     x1, [sp, #24]
+    ldr     x6, [x1, #QUIC_ACT_S_CONN]
+    cmp     x5, x6
     b.ne    7f
-    cbz     x21, 6f
-    sub     x9, x20, x27
-    stp     x21, x9, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_qstream_bind
+    ldr     x4, [sp, #40]
+    cbnz    x4, 8f
+    mov     x3, #LIBP2P_REASON_LIMIT
+    str     x3, [sp, #64]
+    add     x1, sp, #48
+    ldr     x2, [sp, #32]
+    bl      libp2p_stream_abort
     b       9f
-1:  ldr     x9, [x19, #QUIC_ACT_S_CONN]
-    str     x9, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #104
+1:
+    add     x1, x1, #QUIC_ACT_S_CONN
+    add     x2, sp, #72
     bl      libp2p_qconn_of
-    ldr     x0, [sp, #104]
-    cbz     x0, 7f
-    add     x0, x27, x0
-    ldr     w9, [x0, #C_PHASE]
-    cmp     w9, #PH_OPEN
+    ldr     x4, [sp, #72]
+    cbz     x4, 7f
+    ldr     x0, [sp, #16]
+    add     x4, x4, x0
+    ldr     x5, [x4, #0]
+    lsr     x5, x5, #32
+    cmp     x5, #PH_OPEN
     b.ne    7f
-    cbz     x21, 9f
-    mov     x1, x21
-    mov     x2, #0
-    STREAM_NEW
-    cbz     x0, 7f
-    sub     x9, x0, x27
-    stp     x21, x9, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_qstream_bind
-    b       9f
-6:  ABORT_STREAM x20, LIBP2P_REASON_LIMIT
-    b       9f
-7:  cbz     x21, 9f
-    str     x21, [sp, #96]
-    TABLE   x0, ST_QEV_OFF
-    add     x1, sp, #96
+    ldr     x4, [sp, #40]
+    cbz     x4, 9f
+    str     x4, [sp, #80]
+    mov     x3, #0
+    str     x3, [sp, #88]
+    add     x1, sp, #72
+    add     x2, sp, #48
+    bl      libp2p_stream_new
+    ldr     x4, [sp, #48]
+    cbz     x4, 7f
+    b       8f
+7:
+    ldr     x4, [sp, #40]
+    cbz     x4, 9f
+    ldr     x0, [sp, #16]
+    ldr     x4, [x0, #ST_QEV_OFF]
+    add     x0, x0, x4
+    add     x1, sp, #40
     bl      libp2p_qreset
-9:  LEAVE   32
+    b       9f
+8:
+    ldr     x0, [sp, #16]
+    add     x1, sp, #40
+    bl      libp2p_qstream_bind
+9:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #128
+    UNWIND_RESTORE_FPLR_X 128
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_opened
+.p2align 4
+.space 96
 
 /* libp2p_q_data(action): bytes of an asm-quic stream go to its stream. */
 LOCAL_FUNCTION libp2p_q_data
@@ -1169,7 +1220,10 @@ LOCAL_FUNCTION libp2p_quic_gather
 END_FUNCTION libp2p_quic_gather
 .endm
 .p2align 4
-.space 976
+EMIT_QUIC_ACTION
+.purgem EMIT_QUIC_ACTION
+.p2align 4
+.space 288
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

@@ -213,3 +213,4 @@ gs-idontwant GSIDontWant verification/gs-idontwant/check-linked.py vectors-runne
 stream-open StreamOpen verification/stream-open/check-linked.py vectors-runner verification/stream-open/vectors.sh verification/stream-open/vectors.c
 gossip-peer-up GossipPeerUp verification/gossip-peer-up/check-linked.py vectors-runner verification/gossip-peer-up/vectors.sh verification/gossip-peer-up/vectors.c
 on-open-stream OnOpenStream verification/on-open-stream/check-linked.py vectors-runner verification/on-open-stream/vectors.sh verification/on-open-stream/vectors.c
+q-opened QOpened verification/q-opened/check-linked.py vectors-runner verification/q-opened/vectors.sh verification/q-opened/vectors.c

@@ -34,17 +34,9 @@ FRAMES = {'arm64': {96: ('cb1b0000 f90033e0 aa1b03e0 910183e1 9101a3e2', 'f94037
              288: ('41950533 f22a 8566 120c 1230', '7532 9566')}}
 
 # Allocation sizes, input slots, prologues and original resolved edge offsets.
-CALLERS = {'arm64': {'libp2p_identify': (304, 272, 'a9b27bfd', (88,)),
-           'libp2p_q_opened': (128, 96, 'a9b87bfd', (84,))},
- 'x86_64': {'libp2p_identify': (216, 176, '4881ecd8000000', (111,)),
-            'libp2p_q_opened': (72, 32, '4883ec48', (96,))},
- 'riscv64': {'libp2p_identify': (320, 288, '7129', (66,)),
-             'libp2p_q_opened': (144, 112, '7175', (68,))}}
-
-
-# Stream's portable lookup adds instructions before this checked edge.
-# Both calls reuse the same aligned slots in disjoint periods.
-OPENED_AFTER_STREAM = {"arm64": 0x74, "x86_64": 0x82, "riscv64": 0x52}
+CALLERS = {'arm64': {'libp2p_identify': (304, 272, 'a9b27bfd', (88,))},
+ 'x86_64': {'libp2p_identify': (216, 176, '4881ecd8000000', (111,))},
+ 'riscv64': {'libp2p_identify': (320, 288, '7129', (66,))}}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):
@@ -55,8 +47,6 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
-        if owner == "libp2p_q_opened" and (ROOT / "lean/Reference/Stream.lean").is_file():
-            edges = (OPENED_AFTER_STREAM[isa],)
         for offset in edges:
             expected[base + offset] = (owner, offset, extent, slot)
     calls = []

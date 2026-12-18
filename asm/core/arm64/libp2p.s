@@ -913,8 +913,8 @@ EMIT_SORT_SCORE
 .space 160
 EMIT_Q_RESET
 .purgem EMIT_Q_RESET
-EMIT_QUIC_ACTION
-.purgem EMIT_QUIC_ACTION
+/* The QUIC dispatcher now shares the reserved region before the pump. */
+.space 640
 .purgem KILL_STREAM
 
 EMIT_MS_TAKE

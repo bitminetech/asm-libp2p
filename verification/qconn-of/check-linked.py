@@ -26,20 +26,17 @@ FRAMES = {
     "arm64": (
         (0, "a9b97bfd", 0x30, 96, "f9400809 f90033e9 aa1b03e0 910183e1 9101a3e2",
          "f94037e0 b40001a0 8b000360", 0x6c),
-        (0, "a9b87bfd", 0xcc, 96, "f9400e69 f90033e9 aa1b03e0 910183e1 9101a3e2",
-         "f94037e0 b40004c0 8b000360", 0x16c),
+        (0, 'a9b87bfd', 184, 72, '91006021 910123e2', 'f94027e4 b4000244 f9400be0 8b000084', 264),
     ),
     "x86_64": (
         (0xa, "4883ec38", 0x24, 32, "488b4710 4889442420 4c89ff 488d742420 488d542428",
          "488b442428 4885c0 7431 4c01f8", 0x64),
-        (0xa, "4883ec48", 0x102, 32, "488b4318 4889442420 4c89ff 488d742420 488d542428",
-         "488b442428 4885c0 0f849c000000 4c01f8", 0x1b1),
+        (0, '4881ec98000000', 236, 88, '4883c618 488d542458', '4c8b442458 4d85c0 744b 488b7c2420 4901f8', 326),
     ),
     "riscv64": (
         (0, "7119", 0x28, 112, "01053283 f896 8566 188c 18b0",
          "7566 c115 9566", 0x52),
-        (0, "7175", 0x94, 112, "0184b283 f896 8566 188c 18b0",
-         "7566 c13d 9566", 0x100),
+        (0, 'f8010113', 180, 72, '01858593 04810613', '04813703 04070463 01013503 00a70733', 260),
     ),
 }
 X86 = (
@@ -78,9 +75,13 @@ def check_callers(runner, target, isa, listing, leaf, size, nm):
             raise ValueError(f"{runner}: {owner} does not resolve to {LEAF}")
         if [raw for _, raw, _ in listing[at + 1:at + 1 + len(suffix)]] != suffix:
             raise ValueError(f"{runner}: {owner} does not reload and rebase a nonzero result")
-        if not resolved(listing[at + 1 + suffix.index(suffix[-2])][2], {"cbz", "beqz", "je"}, caller + miss):
+        miss_index = -3 if owner == "libp2p_q_opened" else -2
+        if not resolved(listing[at + 1 + suffix.index(suffix[miss_index])][2], {"cbz", "beqz", "je"}, caller + miss):
             raise ValueError(f"{runner}: {owner} no-match branch differs")
-        receipts.append(dict(caller=owner, offset=call, input_slot=slot, output_slot=slot + 8))
+        if owner == "libp2p_q_opened":
+            receipts.append(dict(caller=owner, offset=call, action_offset=24, output_slot=slot))
+        else:
+            receipts.append(dict(caller=owner, offset=call, input_slot=slot, output_slot=slot + 8))
     for address, _, operation in listing:
         branch = BRANCH.match(operation)
         if branch and not leaf <= address < leaf + size:
