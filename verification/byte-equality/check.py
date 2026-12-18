@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("PeerIdProto", "2fb87a9bb9408595c60c3c4a7ba7c644f18dcc63", "4551e47accd75110ca80e44c45ae5cd5afd45639"),
         ("RandomBlock", "e6f89c1ce0cc16ce0d49dcb787f42cb8b7c7ab58", "25703679c65c575adb24018ece5d24d6e6ddbea0"),
         ("NsMixHash", "6374a2fd35a3e8fc308fa4dccb586041484ff73c", "130add2776c7cbff2c40f1f51daff8a675c51bca"),
         ("Reseed", "9d9cbd7aa47309efab11cef2ec268c51bfbbdf23", "97a3fbc1ba5d71dc2725bfa51637e332d97dcc29"),
