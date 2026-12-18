@@ -986,7 +986,7 @@ LOCAL_FUNCTION libp2p_event
 21:
     cmp     x9, #22
     b.ne    22f
-    bl      libp2p_on_partial_send
+    b       999f
     b       99f
 22:
     cmp     x9, #23
@@ -1068,6 +1068,82 @@ LOCAL_FUNCTION libp2p_event
     mov     x0, x27
     add     x1, x28, #SC_WORK
     bl      libp2p_on_partial_score
+    b       99b
+/* Pack the two field lists and the hashed topic from PARTIAL_SEND. */
+999:
+    ldr     x1, [x0, #LIBP2P_EV_PSEND_TOPIC_LEN]
+    cmp     x1, #LIBP2P_MAX_TOPIC
+    b.hi    99b
+    add     x5, x28, #SC_WORK
+    str     x1, [x5]
+    mov     x19, x0
+    ldr     x3, [x0, #LIBP2P_EV_PSEND_PEER]
+    ldr     x4, [x0, #LIBP2P_EV_PSEND_MSG_LEN]
+    stp     x3, x4, [x5, #272]
+    add     x6, x0, #LIBP2P_EV_PSEND_BYTES
+    add     x0, x5, #16
+    mov     x3, #0
+910:
+    cmp     x3, x1
+    b.hs    911f
+    ldrb    w4, [x6, x3]
+    strb    w4, [x0, x3]
+    add     x3, x3, #1
+    b       910b
+911:
+    mov     x1, x5
+    add     x2, x5, #8
+    bl      libp2p_hash
+    mov     x0, x27
+    add     x1, x28, #SC_WORK
+    mov     x2, x19
+    mov     x5, #56
+    ldr     x3, [x2, #24]
+    mov     x4, #10
+    str     x4, [x1, #344]
+    str     x3, [x1, #352]
+    str     x5, [x1, #360]
+    str     x4, [x1, #496]
+    str     x3, [x1, #504]
+    str     x5, [x1, #512]
+    add     x5, x5, x3
+    add     x5, x5, #7
+    and     x5, x5, #~7
+    ldr     x3, [x2, #32]
+    mov     x4, #18
+    str     x4, [x1, #368]
+    str     x3, [x1, #376]
+    str     x5, [x1, #384]
+    str     x4, [x1, #520]
+    str     x3, [x1, #528]
+    str     x5, [x1, #536]
+    add     x5, x5, x3
+    add     x5, x5, #7
+    and     x5, x5, #~7
+    ldr     x6, [x2, #40]
+    str     x6, [x1, #288]
+    mov     x4, #0
+    str     x4, [x1, #416]
+    str     x4, [x1, #568]
+    str     x4, [x1, #592]
+    cbz     x6, 912f
+    mov     x4, #34
+    str     x4, [x1, #392]
+    str     x6, [x1, #400]
+    str     x5, [x1, #408]
+    str     x4, [x1, #568]
+    str     x6, [x1, #576]
+    str     x5, [x1, #584]
+912:
+    add     x5, x5, x6
+    add     x5, x5, #7
+    and     x5, x5, #~7
+    ldr     x3, [x2, #48]
+    mov     x4, #26
+    str     x4, [x1, #544]
+    str     x3, [x1, #552]
+    str     x5, [x1, #560]
+    bl      libp2p_on_partial_send
     b       99b
 END_FUNCTION libp2p_event
 .endm

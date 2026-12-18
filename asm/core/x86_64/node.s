@@ -981,7 +981,7 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 21: cmp     $(22), %rax
     jne     22f
-    call    libp2p_on_partial_send
+    jmp     999f
     jmp     99f
 22: cmp     $(23), %rax
     jne     23f
@@ -1059,6 +1059,80 @@ LOCAL_FUNCTION libp2p_event
     mov     %r15, %rdi
     lea     SC_WORK(%r14), %rsi
     call    libp2p_on_partial_score
+    jmp     99b
+/* Pack the two field lists and the hashed topic from PARTIAL_SEND. */
+999:
+    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rdi), %rsi
+    cmp     $LIBP2P_MAX_TOPIC, %rsi
+    ja      99b
+    lea     SC_WORK(%r14), %r8
+    mov     %rsi, (%r8)
+    mov     %rdi, (%rsp)
+    mov     LIBP2P_EV_PSEND_PEER(%rdi), %rax
+    mov     %rax, 272(%r8)
+    mov     LIBP2P_EV_PSEND_MSG_LEN(%rdi), %rax
+    mov     %rax, 280(%r8)
+    xor     %ecx, %ecx
+910:
+    cmp     %rsi, %rcx
+    jae     911f
+    movb    LIBP2P_EV_PSEND_BYTES(%rdi,%rcx), %al
+    movb    %al, 16(%r8,%rcx)
+    inc     %rcx
+    jmp     910b
+911:
+    lea     16(%r8), %rdi
+    mov     %r8, %rsi
+    lea     8(%r8), %rdx
+    call    libp2p_hash
+    mov     %r15, %rdi
+    lea     SC_WORK(%r14), %rsi
+    mov     (%rsp), %rdx
+    mov     $(56), %r8
+    mov     24(%rdx), %rax
+    mov     $(10), %rcx
+    mov     %rcx, 344(%rsi)
+    mov     %rax, 352(%rsi)
+    mov     %r8, 360(%rsi)
+    mov     %rcx, 496(%rsi)
+    mov     %rax, 504(%rsi)
+    mov     %r8, 512(%rsi)
+    lea     7(%r8,%rax), %r8
+    and     $-8, %r8
+    mov     32(%rdx), %rax
+    mov     $(18), %rcx
+    mov     %rcx, 368(%rsi)
+    mov     %rax, 376(%rsi)
+    mov     %r8, 384(%rsi)
+    mov     %rcx, 520(%rsi)
+    mov     %rax, 528(%rsi)
+    mov     %r8, 536(%rsi)
+    lea     7(%r8,%rax), %r8
+    and     $-8, %r8
+    mov     40(%rdx), %r9
+    mov     %r9, 288(%rsi)
+    mov     $(0), %rcx
+    mov     %rcx, 416(%rsi)
+    mov     %rcx, 568(%rsi)
+    mov     %rcx, 592(%rsi)
+    test    %r9, %r9
+    je      912f
+    mov     $(34), %rcx
+    mov     %rcx, 392(%rsi)
+    mov     %r9, 400(%rsi)
+    mov     %r8, 408(%rsi)
+    mov     %rcx, 568(%rsi)
+    mov     %r9, 576(%rsi)
+    mov     %r8, 584(%rsi)
+912:
+    lea     7(%r8,%r9), %r8
+    and     $-8, %r8
+    mov     48(%rdx), %rax
+    mov     $(26), %rcx
+    mov     %rcx, 544(%rsi)
+    mov     %rax, 552(%rsi)
+    mov     %r8, 560(%rsi)
+    call    libp2p_on_partial_send
     jmp     99b
 END_FUNCTION libp2p_event
 .endm

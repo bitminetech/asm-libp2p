@@ -2736,85 +2736,76 @@ END_FUNCTION libp2p_on_partial_peers
 .p2align 4
 .space 832
 
-/*
- * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
- * to a connected peer that has the extension, when partial_messages is on.
- * The message goes only to a peer that wants partial messages on the topic.
- * Nothing goes when no metadata or message is left.
- * rbx event, rbp peer, r12 with message, r13 peer index.
- */
+/* libp2p_on_partial_send(state, request, event) -> status.
+ * A checked event supplies the bytes of the extension. Its request holds
+ * the topic key and two field lists. Select the list with message data
+ * only for an opted-in subscription on the current peer generation. */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   320
-    mov     %rdi, %rbx
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%rdi)
     je      9f
-    mov     LIBP2P_EV_PSEND_PEER(%rbx), %rdi
-    LIVE_SLOT_LOOKUP libp2p_peer, 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbp
-    testq   $PF_PARTIAL, P_FLAGS(%rbp)
-    jz      9f
-    mov     %rbp, %rdi
-    PEER_IDX 32
-    mov     %rax, %r13
-    xor     %r12d, %r12d
-    cmpq    $0, LIBP2P_EV_PSEND_MSG_LEN(%rbx)
-    je      1f
-    lea     LIBP2P_EV_PSEND_BYTES(%rbx), %rdi
-    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbx), %rsi
-    FIND_TOPIC 64
-    test    %rax, %rax
-    jz      1f
-    mov     %rax, %rdi
-    TOPIC_IDX 32
-    mov     %rax, %rsi
-    mov     %r13, %rdi
-    PARTIAL_FLAGS 32
-    and     $LIBP2P_PARTIAL_REQUESTS, %eax
-    mov     %rax, %r12
-1:  mov     LIBP2P_EV_PSEND_META_LEN(%rbx), %rax
-    or      %r12, %rax
-    jz      9f
-    sub     %r15, %rbp
-    lea     32(%rsp), %rsi
-    mov     %rbp, 40(%rsi)
-    movq    $(10), 48(%rsi)
-    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbx), %rax
-    mov     %rax, 56(%rsi)
-    movq    $(LIBP2P_EV_PSEND_BYTES), 64(%rsi)
-    add     $(LIBP2P_EV_PSEND_BYTES + 7), %rax
-    and     $(-8), %rax
-    movq    $(18), 72(%rsi)
-    mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbx), %rcx
-    mov     %rcx, 80(%rsi)
-    mov     %rax, 88(%rsi)
+    mov     272(%rsi), %rcx
+    mov     %rcx, %rdx
+    shl     $32, %rdx
+    shr     $32, %rdx
+    cmp     ST_PEER_COUNT(%rdi), %rdx
+    jae     9f
+    imul    $P_SIZE, %rdx, %rax
+    add     ST_PEER_OFF(%rdi), %rax
+    lea     (%rdi,%rax), %r9
+    shr     $32, %rcx
+    movabs  $0x100000000, %r8
+    add     %r8, %rcx
+    cmp     (%r9), %rcx
+    jne     9f
+    mov     P_FLAGS(%r9), %r8
+    and     $PF_PARTIAL, %r8
+    je      9f
+    mov     %rdx, 24(%rsp)
+    mov     %rax, 40(%rsp)
+    cmpq    $0, 280(%rsi)
+    je      6f
+    lea     32(%rsp), %rdx
+    call    libp2p_topic_find
+    mov     32(%rsp), %rax
+    cmp     $NONE, %rax
+    je      6f
+    mov     (%rsp), %rdi
+    mov     24(%rsp), %rcx
+    imul    ST_TOPIC_COUNT(%rdi), %rcx
     add     %rcx, %rax
-    add     $(7), %rax
-    and     $(-8), %rax
-    lea     96(%rsi), %rdi
-    mov     LIBP2P_EV_PSEND_META_LEN(%rbx), %rcx
-    test    %r12, %r12
-    jz      2f
-    movq    $(26), (%rdi)
-    mov     LIBP2P_EV_PSEND_MSG_LEN(%rbx), %rdx
-    mov     %rdx, 8(%rdi)
-    lea     7(%rax,%rcx), %rdx
-    and     $(-8), %rdx
-    mov     %rdx, 16(%rdi)
-    add     $(24), %rdi
-2:  test    %rcx, %rcx
-    jz      3f
-    movq    $(34), (%rdi)
-    mov     %rcx, 8(%rdi)
-    mov     %rax, 16(%rdi)
-    add     $(24), %rdi
-3:  movq    $(0), (%rdi)
-    mov     %r15, %rdi
-    mov     %rbx, %rdx
+    imul    $PT_SIZE, %rax, %rax
+    add     ST_PT_OFF(%rdi), %rax
+    add     %rdi, %rax
+    mov     PT_FLAGS(%rax), %rax
+    and     $PTF_REQUESTS_PARTIAL, %rax
+    je      6f
+    mov     8(%rsp), %rsi
+    add     $448, %rsi
+    jmp     7f
+6:  mov     8(%rsp), %rsi
+    cmpq    $0, 288(%rsi)
+    je      9f
+    add     $296, %rsi
+7:  mov     40(%rsp), %rax
+    mov     %rax, 40(%rsi)
+    mov     (%rsp), %rdi
+    mov     16(%rsp), %rdx
     call    libp2p_gs_send_partial
-9:  LEAVE   320
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_partial_send
+.p2align 4
+.space 288
 
 /* libp2p_on_partial_score(state, request) -> status.
  * Request holds a hashed topic query, the peer handle and the decision.

@@ -836,7 +836,7 @@ EMIT_SORT_SCORE
 .p2align 4
 .space 192
 .p2align 4
-.space 1280
+.space 896
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS

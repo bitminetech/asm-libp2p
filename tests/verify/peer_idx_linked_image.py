@@ -47,19 +47,16 @@ CALLERS = {
     "x86_64": {
         "libp2p_gossip_peer_up": (88, 32, "4883ec58", (60,)),
         "libp2p_gossip_peer_down": (104, 32, "4883ec68", (38,)),
-        "libp2p_on_partial_send": (360, 32, "4881ec68010000", (127,)),
         "libp2p_score": (104, 48, "4883ec68", (62,)),
     },
     "arm64": {
         "libp2p_gossip_peer_up": (144, 96, "a9b77bfd", (60,)),
         "libp2p_gossip_peer_down": (160, 96, "a9b67bfd", (52,)),
-        "libp2p_on_partial_send": (416, 96, "a9a67bfd", (120,)),
         "libp2p_score": (160, 112, "a9b67bfd", (64,)),
     },
     "riscv64": {
         "libp2p_gossip_peer_up": (160, 112, "7135", (50,)),
         "libp2p_gossip_peer_down": (176, 112, "7171", (42,)),
-        "libp2p_on_partial_send": (432, 112, "7161", (88,)),
         "libp2p_score": (176, 128, "7171", (54,)),
     },
 }
