@@ -1291,6 +1291,12 @@ REGISTRATIONS = (
          "verification/gossip-peer-up/vectors.sh", "verification/gossip-peer-up/vectors.c"), (),
     ),
     (
+        "OnOpenStream", "c62cda358f792bb9c6ac9242d893e09801bd1d7a", "627c068a5337e5732ce000ba10df90de15a660ab", None,
+        ("verification/on-open-stream/ExportImage.lean", "verification/on-open-stream/ReferenceVectors.lean",
+         "verification/on-open-stream/check.py", "verification/on-open-stream/check-linked.py",
+         "verification/on-open-stream/vectors.sh", "verification/on-open-stream/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2158,6 +2164,28 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_on_open_stream = (repo / "lean/Reference/OnOpenStream.lean").is_file()
+    on_open_stream_tools = "627c068a5337e5732ce000ba10df90de15a660ab"
+    on_open_stream_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "StreamOpen": "verification/stream-open/check-linked.py",
+        "Peer": "verification/peer/check-linked.py",
+        "HeapAlloc": "verification/heap-alloc/check-linked.py",
+        "OnAccepted": "verification/on-accepted/check-linked.py",
+        "OnAppScore": "verification/on-app-score/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "OnDial": "verification/on-dial/check-linked.py",
+        "OnPartialScore": "verification/on-partial-score/check-linked.py",
+        "OnPartialSend": "verification/on-partial-send/check-linked.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "OnStreamReset": "verification/on-stream-reset/check-linked.py",
+        "OnStreamWrite": "verification/on-stream-write/check-linked.py",
+        "OnTopicParams": "verification/on-topic-params/check-linked.py",
+    }
     has_gossip_peer_up = (repo / "lean/Reference/GossipPeerUp.lean").is_file()
     gossip_peer_up_tools = "fdc250728722eec4041f9481ea943568a6cad11b"
     gossip_peer_up_changes = {
@@ -2906,7 +2934,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_gossip_peer_up and leaf in gossip_peer_up_changes:
+        if has_on_open_stream and leaf in on_open_stream_changes:
+            relocated = on_open_stream_changes[leaf]
+            unchanged(repo, on_open_stream_tools, revision, [relocated])
+        elif has_gossip_peer_up and leaf in gossip_peer_up_changes:
             relocated = gossip_peer_up_changes[leaf]
             unchanged(repo, gossip_peer_up_tools, revision, [relocated])
         elif has_stream_open and leaf in stream_open_changes:
@@ -4071,7 +4102,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_gossip_peer_up:
+            if has_on_open_stream:
+                guard_pin = on_open_stream_tools
+            elif has_gossip_peer_up:
                 guard_pin = gossip_peer_up_tools
             elif has_stream_open:
                 guard_pin = stream_open_tools
