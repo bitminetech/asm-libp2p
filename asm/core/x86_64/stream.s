@@ -1275,63 +1275,112 @@ END_FUNCTION libp2p_stream_remote_fin
 /* ---------------------------------------------------------------- Application stream events */
 
 /*
- * libp2p_on_open_stream(event): an outbound application stream to a connected
+ * libp2p_on_open_stream(state, event, actions) -> status: an outbound application stream to a connected
  * peer, proposing the protocols in order; STREAM_FAILED when the peer is
  * not connected or no slot or heap block is free.
- * rbx event, rbp conn, r12 reason, r13 count, X23 the proposals.
  */
 .macro EMIT_ON_OPEN_STREAM
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   176
-    mov     %rdi, %rbx
-    mov     LIBP2P_EV_PEER(%rbx), %rdi
-    LIVE_SLOT_LOOKUP libp2p_peer, 192
-    mov     $LIBP2P_REASON_NO_PEER, %r12d
-    test    %rax, %rax
-    jz      8f
-    imul    $C_SIZE, P_CONN(%rax), %rbp
-    add     ST_CONN_OFF(%r15), %rbp
-    add     %r15, %rbp
-    cmpl    $PH_OPEN, C_PHASE(%rbp)
-    jne     8f
-    mov     $LIBP2P_REASON_LIMIT, %r12d
-    mov     LIBP2P_EV_OPEN_COUNT(%rbx), %r13
-    imul    $LIBP2P_PROTO_SIZE, %r13, %rdi
-    HEAP_ALLOC
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, X23(%rsp)
-    lea     (%r15,%rax), %rdi
-    lea     LIBP2P_EV_OPEN_PROTOCOLS(%rbx), %rsi
-    imul    $LIBP2P_PROTO_SIZE, %r13, %rdx
-    COPY_PACKED 40
-    mov     %rbp, %rdi
-    mov     $SK_APP, %esi
-    mov     LIBP2P_EV_OPEN_TAG(%rbx), %rdx
-    mov     X23(%rsp), %rcx
-    mov     %r13, %r8
-    sub     %r15, %rdi
+    sub     $(152), %rsp
+    UNWIND_ALLOC 152
+    UNWIND_END_PROLOGUE
     mov     %rdi, 32(%rsp)
     mov     %rsi, 40(%rsp)
     mov     %rdx, 48(%rsp)
+    mov     $(LIBP2P_REASON_NO_PEER), %rcx
     mov     %rcx, 56(%rsp)
+    add     $(LIBP2P_EV_PEER), %rsi
+    lea     88(%rsp), %rdx
+    call    libp2p_peer
+    mov     88(%rsp), %r8
+    test    %r8, %r8
+    jz      8f
+    mov     32(%rsp), %rdi
+    add     %rdi, %r8
+    mov     P_CONN(%r8), %r9
+    mov     $(C_SIZE), %r10
+    imul    %r10, %r9
+    mov     ST_CONN_OFF(%rdi), %r8
+    add     %r9, %r8
     mov     %r8, 64(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    add     %rdi, %r8
+    mov     0(%r8), %r9
+    shr     $(32), %r9
+    cmp     $(PH_OPEN), %r9
+    jne     8f
+    mov     $(LIBP2P_REASON_LIMIT), %rcx
+    mov     %rcx, 56(%rsp)
+    mov     40(%rsp), %rsi
+    mov     LIBP2P_EV_OPEN_COUNT(%rsi), %r9
+    mov     %r9, 80(%rsp)
+    mov     $(LIBP2P_PROTO_SIZE), %r10
+    imul    %r10, %r9
+    mov     %r9, 96(%rsp)
+    lea     96(%rsp), %rsi
     lea     72(%rsp), %rdx
+    call    libp2p_heap_alloc
+    mov     72(%rsp), %rdx
+    test    %rdx, %rdx
+    jz      8f
+    mov     32(%rsp), %rdi
+    add     %rdi, %rdx
+    mov     40(%rsp), %rsi
+    add     $(LIBP2P_EV_OPEN_PROTOCOLS), %rsi
+    mov     96(%rsp), %r9
+    mov     %r9, 104(%rsp)
+    mov     %r9, 128(%rsp)
+    mov     $(0), %rcx
+    mov     %rcx, 88(%rsp)
+    mov     %rcx, 112(%rsp)
+    mov     %rcx, 120(%rsp)
+    lea     88(%rsp), %rdi
+    call    libp2p_copy
+    mov     64(%rsp), %r8
+    mov     %r8, 88(%rsp)
+    mov     $(SK_APP), %rcx
+    mov     %rcx, 96(%rsp)
+    mov     40(%rsp), %rsi
+    mov     LIBP2P_EV_OPEN_TAG(%rsi), %rcx
+    mov     %rcx, 104(%rsp)
+    mov     72(%rsp), %r8
+    mov     %r8, 112(%rsp)
+    mov     80(%rsp), %r8
+    mov     %r8, 120(%rsp)
+    mov     32(%rsp), %rdi
+    lea     88(%rsp), %rsi
+    lea     128(%rsp), %rdx
     call    libp2p_stream_open
-    mov     72(%rsp), %rax
+    mov     128(%rsp), %rcx
+    test    %rcx, %rcx
+    jnz     9f
+8:
+    mov     $(LIBP2P_ACT_FAILED_SIZE), %rcx
+    mov     %rcx, 88(%rsp)
+    mov     $(LIBP2P_ACTION_STREAM_FAILED), %rcx
+    mov     %rcx, 96(%rsp)
+    mov     48(%rsp), %rdi
+    lea     88(%rsp), %rsi
+    call    libp2p_action
     test    %rax, %rax
     jnz     9f
-8:  mov     $LIBP2P_ACTION_STREAM_FAILED, %edi
-    mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      9f
-    mov     LIBP2P_EV_OPEN_TAG(%rbx), %rcx
-    mov     %rcx, LIBP2P_ACT_TAG(%rax)
-    mov     %r12, LIBP2P_ACT_REASON(%rax)
-9:  LEAVE   176
+    mov     48(%rsp), %r8
+    mov     LIBP2P_BL_OFFSET(%r8), %r9
+    mov     LIBP2P_BL_COUNT(%r8), %r10
+    add     %r9, %r8
+    add     %r10, %r8
+    sub     $(LIBP2P_ACT_FAILED_SIZE), %r8
+    mov     40(%rsp), %rsi
+    mov     LIBP2P_EV_OPEN_TAG(%rsi), %rcx
+    mov     %rcx, LIBP2P_ACT_TAG(%r8)
+    mov     56(%rsp), %rcx
+    mov     %rcx, LIBP2P_ACT_REASON(%r8)
+9:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(152), %rsp
+    UNWIND_FREE 152
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4

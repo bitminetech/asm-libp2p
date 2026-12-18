@@ -1388,60 +1388,110 @@ END_FUNCTION libp2p_stream_remote_fin
 /* ---------------------------------------------------------------- Application stream events */
 
 /*
- * libp2p_on_open_stream(event): an outbound application stream to a connected
+ * libp2p_on_open_stream(state, event, actions) -> status: an outbound application stream to a connected
  * peer, proposing the protocols in order; STREAM_FAILED when the peer is
  * not connected or no slot or heap block is free.
  */
 .macro EMIT_ON_OPEN_STREAM
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   176
-    mov     x19, x0
-    ldr     x0, [x19, #LIBP2P_EV_PEER]
-    LIVE_SLOT_LOOKUP libp2p_peer, 256
-    mov     x21, #LIBP2P_REASON_NO_PEER
-    cbz     x0, 8f
-    ldr     x9, [x0, #P_CONN]
-    TABLE   x10, ST_CONN_OFF
-    mov     x11, #C_SIZE
-    madd    x20, x9, x11, x10
-    ldr     w9, [x20, #C_PHASE]
-    cmp     w9, #PH_OPEN
+    stp     x29, x30, [sp, #-128]!
+    UNWIND_SAVE_FPLR_X 128
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    mov     x3, #LIBP2P_REASON_NO_PEER
+    str     x3, [sp, #40]
+    add     x1, x1, #LIBP2P_EV_PEER
+    add     x2, sp, #72
+    bl      libp2p_peer
+    ldr     x4, [sp, #72]
+    cbz     x4, 8f
+    ldr     x0, [sp, #16]
+    add     x4, x4, x0
+    ldr     x5, [x4, #P_CONN]
+    mov     x6, #C_SIZE
+    mul     x5, x5, x6
+    ldr     x4, [x0, #ST_CONN_OFF]
+    add     x4, x4, x5
+    str     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x5, [x4, #0]
+    lsr     x5, x5, #32
+    cmp     x5, #PH_OPEN
     b.ne    8f
-    mov     x21, #LIBP2P_REASON_LIMIT
-    ldr     x22, [x19, #LIBP2P_EV_OPEN_COUNT]
-    mov     x9, #LIBP2P_PROTO_SIZE
-    mul     x0, x22, x9
-    HEAP_ALLOC
-    cbz     x0, 8f
-    mov     x23, x0
-    add     x0, x27, x23
-    add     x1, x19, #LIBP2P_EV_OPEN_PROTOCOLS
-    mov     x9, #LIBP2P_PROTO_SIZE
-    mul     x2, x22, x9
-    COPY_PACKED 96
-    mov     x0, x20
-    mov     x1, #SK_APP
-    ldr     x2, [x19, #LIBP2P_EV_OPEN_TAG]
-    mov     x3, x23
-    mov     x4, x22
-    sub     x0, x0, x27
-    stp     x0, x1, [sp, #96]
-    stp     x2, x3, [sp, #112]
-    str     x4, [sp, #128]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #136
+    mov     x3, #LIBP2P_REASON_LIMIT
+    str     x3, [sp, #40]
+    ldr     x1, [sp, #24]
+    ldr     x5, [x1, #LIBP2P_EV_OPEN_COUNT]
+    str     x5, [sp, #64]
+    mov     x6, #LIBP2P_PROTO_SIZE
+    mul     x5, x5, x6
+    str     x5, [sp, #80]
+    add     x1, sp, #80
+    add     x2, sp, #56
+    bl      libp2p_heap_alloc
+    ldr     x2, [sp, #56]
+    cbz     x2, 8f
+    ldr     x0, [sp, #16]
+    add     x2, x2, x0
+    ldr     x1, [sp, #24]
+    add     x1, x1, #LIBP2P_EV_OPEN_PROTOCOLS
+    ldr     x5, [sp, #80]
+    str     x5, [sp, #88]
+    str     x5, [sp, #112]
+    mov     x3, #0
+    str     x3, [sp, #72]
+    str     x3, [sp, #96]
+    str     x3, [sp, #104]
+    add     x0, sp, #72
+    bl      libp2p_copy
+    ldr     x4, [sp, #48]
+    str     x4, [sp, #72]
+    mov     x3, #SK_APP
+    str     x3, [sp, #80]
+    ldr     x1, [sp, #24]
+    ldr     x3, [x1, #LIBP2P_EV_OPEN_TAG]
+    str     x3, [sp, #88]
+    ldr     x4, [sp, #56]
+    str     x4, [sp, #96]
+    ldr     x4, [sp, #64]
+    str     x4, [sp, #104]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #72
+    add     x2, sp, #112
     bl      libp2p_stream_open
-    ldr     x0, [sp, #136]
+    ldr     x3, [sp, #112]
+    cbnz    x3, 9f
+8:
+    mov     x3, #LIBP2P_ACT_FAILED_SIZE
+    str     x3, [sp, #72]
+    mov     x3, #LIBP2P_ACTION_STREAM_FAILED
+    str     x3, [sp, #80]
+    ldr     x0, [sp, #32]
+    add     x1, sp, #72
+    bl      libp2p_action
     cbnz    x0, 9f
-8:  mov     x0, #LIBP2P_ACTION_STREAM_FAILED
-    mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 9f
-    ldr     x9, [x19, #LIBP2P_EV_OPEN_TAG]
-    str     x9, [x0, #LIBP2P_ACT_TAG]
-    str     x21, [x0, #LIBP2P_ACT_REASON]
-9:  LEAVE   176
+    ldr     x4, [sp, #32]
+    ldr     x5, [x4, #LIBP2P_BL_OFFSET]
+    ldr     x6, [x4, #LIBP2P_BL_COUNT]
+    add     x4, x4, x5
+    add     x4, x4, x6
+    sub     x4, x4, #LIBP2P_ACT_FAILED_SIZE
+    ldr     x1, [sp, #24]
+    ldr     x3, [x1, #LIBP2P_EV_OPEN_TAG]
+    str     x3, [x4, #LIBP2P_ACT_TAG]
+    ldr     x3, [sp, #40]
+    str     x3, [x4, #LIBP2P_ACT_REASON]
+9:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #128
+    UNWIND_RESTORE_FPLR_X 128
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
