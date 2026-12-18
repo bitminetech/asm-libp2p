@@ -380,8 +380,8 @@ LOCAL_FUNCTION libp2p_noise_begin
     mv      a1, s1
     li      a2, 0
     NS_MIX
-    addi    a0, s1, C_NS_E
-    li      a1, 32
+    addi    a1, s1, C_NS_E
+    addi    a0, s9, ST_DRBG_KEY
     call    libp2p_random
     addi    a0, s1, C_NS_E
     lla     a1, 421b

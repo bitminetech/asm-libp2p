@@ -396,8 +396,9 @@ FUNCTION libp2p_init
     lea     ST_PUBLIC_KEY(%rbp), %rsi
     lea     ST_PEER_ID_LEN(%rbp), %rdx
     call    libp2p_peer_id
-    lea     ST_NOISE_PRIV(%rbp), %rdi           /* the static Noise key */
-    mov     $32, %esi
+    lea     ST_NOISE_PRIV(%rbp), %rsi           /* the static Noise key */
+    nop                                     /* retain the following linked call offsets */
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random
     lea     ST_NOISE_PRIV(%rbp), %rdi
     lea     421b(%rip), %rsi
@@ -460,8 +461,9 @@ FUNCTION libp2p_init
     mov     %rbx, %rdi
     lea     32(%rsp), %rsi
     call    libp2p_quic_config
-    lea     (32 + QUIC_CFG_SEED)(%rsp), %rdi
-    mov     $32, %esi
+    lea     (32 + QUIC_CFG_SEED)(%rsp), %rsi
+    nop                                     /* retain the following linked call offsets */
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random
     lea     32(%rsp), %rdi
     mov     ST_QUIC_OFF(%rbp), %rsi
@@ -817,8 +819,9 @@ FUNCTION libp2p_step
     mov     %rax, QUIC_TICK_NOW(%rdi)
     mov     LIBP2P_TICK_UNIX(%rbx), %rax
     mov     %rax, QUIC_TICK_UNIX(%rdi)
-    add     $QUIC_TICK_ENTROPY, %rdi
-    mov     $32, %esi
+    lea     QUIC_TICK_ENTROPY(%rdi), %rsi
+    nop                                     /* retain the following linked call offsets */
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random
     call    libp2p_quic_actions
 21:

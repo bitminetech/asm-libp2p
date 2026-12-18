@@ -366,8 +366,8 @@ LOCAL_FUNCTION libp2p_noise_begin
     mov     x1, x19
     mov     x2, #0
     NS_MIX
-    add     x0, x19, #C_NS_E
-    mov     x1, #32
+    add     x1, x19, #C_NS_E
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random
     add     x0, x19, #C_NS_E
     adr     x1, 421b

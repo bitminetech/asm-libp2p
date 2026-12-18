@@ -345,8 +345,9 @@ LOCAL_FUNCTION libp2p_noise_begin
     mov     %rbx, %rsi
     xor     %edx, %edx
     NS_MIX
-    lea     C_NS_E(%rbx), %rdi
-    mov     $32, %esi
+    lea     C_NS_E(%rbx), %rsi
+    nop                                     /* retain the following linked call offsets */
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random
     lea     C_NS_E(%rbx), %rdi
     lea     421b(%rip), %rsi

@@ -385,8 +385,8 @@ FUNCTION libp2p_init
     add     x1, x20, #ST_PUBLIC_KEY
     add     x2, x20, #ST_PEER_ID_LEN
     bl      libp2p_peer_id
-    add     x0, x20, #ST_NOISE_PRIV             /* the static Noise key */
-    mov     x1, #32
+    add     x1, x20, #ST_NOISE_PRIV             /* the static Noise key */
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random
     add     x0, x20, #ST_NOISE_PRIV
     adr     x1, 421b
@@ -455,8 +455,8 @@ FUNCTION libp2p_init
     mov     x0, x19
     mov     x1, sp
     bl      libp2p_quic_config
-    add     x0, sp, #QUIC_CFG_SEED
-    mov     x1, #32
+    add     x1, sp, #QUIC_CFG_SEED
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random
     mov     x0, sp
     ldr     x1, [x20, #ST_QUIC_OFF]
@@ -810,8 +810,8 @@ FUNCTION libp2p_step
     str     x9, [x26, #QUIC_TICK_NOW]
     ldr     x9, [x19, #LIBP2P_TICK_UNIX]
     str     x9, [x26, #QUIC_TICK_UNIX]
-    add     x0, x26, #QUIC_TICK_ENTROPY
-    mov     x1, #32
+    add     x1, x26, #QUIC_TICK_ENTROPY
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random
     bl      libp2p_quic_actions
 21:

@@ -931,39 +931,67 @@ libp2p_heap_free(state, offset) -> status
 
 ## Function `libp2p_random`
 
-Draws n bytes from the DRBG of the state.
+Draws one 32-byte block from the node DRBG.
 
 ### Signature
 
 ```
-libp2p_random(dst, n)
+libp2p_random(drbg, block) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n bytes |
-| `n` | input | u64 |
+| `drbg` | state | 32 key bytes and a little-endian u64 counter |
+| `block` | output | 32 bytes |
+
+### Returns
+
+- Returns status 0 for every admitted pair of buffers.
+
+### Caller must
+
+- Supply separate 8-byte-aligned buffers and a private stack, all disjoint from code and constants.
+- Give the function exclusive read and write access to the DRBG and exclusive write access to the output. Protect the contents of both buffers and the stack.
+- Initialize the generator and reseed before reusing any key and counter pair.
 
 ### Function does
 
-- Writes SHA-256 of the 32-byte DRBG key and the 8-byte counter for each 32 bytes, adding 1 to the counter each time.
+- Writes SHA-256 of the entry key followed by the eight entry counter bytes. Advances the counter once modulo 2⁶⁴.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the key, retains pointers, queues actions or makes an OS call.
+
+### Effects
+
+- Overwrites the block and updates the counter. No work remains pending at return.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- The whole call needs at most 592 stack bytes on x86-64 including the caller return address, 496 on ARM64 and 560 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_random`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `dst`, `n`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `drbg`, `block`. Callers pass the address of the key at state offset 24.
+
+### Reference
+
+- [RandomBlock](../../lean/Reference/RandomBlock.lean) applies EthLib SHA-256 to the 40-byte entry state.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/random.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.RandomBlock.ARM64.equal`](../../lean/Proofs/RandomBlockARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RandomBlockARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RandomBlock.X86_64.equal`](../../lean/Proofs/RandomBlockX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RandomBlockX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RandomBlock.RISCV64.equal`](../../lean/Proofs/RandomBlockRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RandomBlockRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_random_below`
 
