@@ -1348,6 +1348,13 @@ REGISTRATIONS = (
          "verification/random/digest.inc"), (),
     ),
     (
+        "PeerIdProto", "8e82d4c2058f77fef40e0d8ebcb746cc1a6179ae", "5976f4537eca649458107dd6b9916d96a2710c0c", None,
+        ("verification/peer-id-proto/ExportImage.lean", "verification/peer-id-proto/ReferenceVectors.lean",
+         "verification/peer-id-proto/check.py", "verification/peer-id-proto/check-linked.py",
+         "verification/peer-id-proto/vectors.sh", "verification/peer-id-proto/vectors.c",
+         "verification/peer-id-proto/digest.inc"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2215,6 +2222,16 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_peer_id_proto = (repo / "lean/Reference/PeerIdProto.lean").is_file()
+    peer_id_proto_tools = "5976f4537eca649458107dd6b9916d96a2710c0c"
+    peer_id_proto_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "QConnBind": "verification/qconn-bind/check-linked.py",
+        "QClose": "verification/qclose/check-linked.py",
+        "Conn": "verification/conn/check-linked.py",
+        "ConnNew": "verification/conn-new/check-linked.py",
+    }
     has_random = (repo / "lean/Reference/RandomBlock.lean").is_file()
     random_tools = "389322d99dfb4d356db7955a6edfa0df0af53577"
     random_changes = {
@@ -3063,7 +3080,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3079,7 +3096,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_random and leaf in random_changes:
+        if has_peer_id_proto and leaf in peer_id_proto_changes:
+            relocated = peer_id_proto_changes[leaf]
+            unchanged(repo, peer_id_proto_tools, revision, [relocated])
+        elif has_random and leaf in random_changes:
             relocated = random_changes[leaf]
             unchanged(repo, random_tools, revision, [relocated])
         elif has_ns_mixhash and leaf in ns_mixhash_changes:
@@ -4274,7 +4294,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_random:
+            if has_peer_id_proto:
+                guard_pin = peer_id_proto_tools
+            elif has_random:
                 guard_pin = random_tools
             elif has_ns_mixhash:
                 guard_pin = ns_mixhash_tools
