@@ -363,17 +363,41 @@ END_FUNCTION libp2p_random
 .p2align 4
 .space 336
 
-/* libp2p_random_below(n) -> a random number below n, for n of 1 or more. */
+/* libp2p_random_below(drbg, selection) -> status.
+ * Replace a positive bound by the low draw word modulo that bound.
+ * Consume exactly 64 bits from high to low, with no data-dependent division. */
 LOCAL_FUNCTION libp2p_random_below
-    ENTER   0, 32
-    mov     x19, x0
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #48
+    UNWIND_ALLOC 48
+    UNWIND_END_PROLOGUE
+    str     x1, [sp, #32]
     mov     x1, sp
-    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random
-    ldr     x9, [sp]
-    udiv    x10, x9, x19
-    msub    x0, x10, x19, x9
-    LEAVE   0, 32
+    ldr     x1, [sp, #32]
+    ldr     x2, [sp]
+    ldr     x3, [x1]
+    mov     x4, #0
+    mov     x5, #64
+1:  lsr     x6, x2, #63
+    add     x2, x2, x2
+    add     x4, x4, x4
+    add     x4, x4, x6
+    subs    x6, x4, x3
+    csel    x4, x4, x6, lo
+    subs    x5, x5, #1
+    b.ne    1b
+    str     x4, [x1]
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #48
+    UNWIND_FREE 48
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_random_below
 
 /* libp2p_reseed(entropy, key) -> status.

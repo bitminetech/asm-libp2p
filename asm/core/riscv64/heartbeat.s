@@ -763,8 +763,11 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mv      s5, t0
     mv      s6, s4
 41: bgeu    s5, s6, 42f                     # move random IDs to the front, then cut
-    mv      a0, s6
+    sd      s6, FL(sp)
+    addi    a1, sp, FL
+    addi    a0, s9, ST_DRBG_KEY
     call    libp2p_random_below
+    ld      a0, FL(sp)
     addi    s6, s6, -1
     slli    t0, a0, 4
     add     t0, s3, t0

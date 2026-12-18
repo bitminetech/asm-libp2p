@@ -1324,8 +1324,11 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mv      a2, s5
     mv      a3, s6
     SEND_IDS 2, SC_LIST
-    mv      a0, s6
+    sd      s6, FL(sp)
+    addi    a1, sp, FL
+    addi    a0, s9, ST_DRBG_KEY
     call    libp2p_random_below
+    ld      a0, FL(sp)
     slli    t0, a0, 4
     add     t0, s5, t0
     ld      a1, 0(t0)
@@ -1596,17 +1599,20 @@ LOCAL_FUNCTION libp2p_candidates
 END_FUNCTION libp2p_candidates
 .endm
 .p2align 4
-.space 256
+.space 240
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
 LOCAL_FUNCTION libp2p_shuffle
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
 1:  li      t0, 1
     bgeu    t0, s2, 9f
-    mv      a0, s2
+    sd      s2, FL(sp)
+    addi    a1, sp, FL
+    addi    a0, s9, ST_DRBG_KEY
     call    libp2p_random_below
+    ld      a0, FL(sp)
     addi    s2, s2, -1
     slli    t0, a0, 2
     add     t0, s1, t0
@@ -1617,7 +1623,7 @@ LOCAL_FUNCTION libp2p_shuffle
     sw      t3, 0(t0)
     sw      t2, 0(t1)
     j       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_shuffle
 
 /* ---------------------------------------------------------------- Application events */

@@ -49,7 +49,7 @@ CALLS = {
     "arm64": (
         ("libp2p_conn_teardown", 272, 96, 596, "a9af7bfd"),
         ("libp2p_drain_conn", 272, 96, 192, "a9af7bfd"),
-        ("libp2p_emit_gossip", 352, 96, 840, "a9aa7bfd"),
+        ("libp2p_emit_gossip", 352, 96, 852, "a9aa7bfd"),
         ("libp2p_on_open_stream", 128, 72, 296, "a9b87bfd 910003fd f9000be0 f9000fe1 f90013e2"),
         ("libp2p_on_partial_peers", 608, 96, 584, "a9ba7bfd"),
         ("libp2p_on_publish", 608, 96, 1516, "a9ba7bfd"),
@@ -65,7 +65,7 @@ CALLS = {
     "x86_64": (
         ("libp2p_conn_teardown", 216, 32, 694, "4881ecd8000000"),
         ("libp2p_drain_conn", 216, 32, 201, "4881ecd8000000"),
-        ("libp2p_emit_gossip", 296, 32, 1078, "4881ec28010000"),
+        ("libp2p_emit_gossip", 296, 32, 1097, "4881ec28010000"),
         ("libp2p_on_open_stream", 152, 88, 384, "4881ec98000000 48897c2420 4889742428 4889542430 48c7c106000000"),
         ("libp2p_on_partial_peers", 584, 32, 700, "4881ec48020000"),
         ("libp2p_on_publish", 584, 32, 1837, "4881ec48020000"),
@@ -81,7 +81,7 @@ CALLS = {
     "riscv64": (
         ("libp2p_conn_teardown", 288, 112, 580, "712d"),
         ("libp2p_drain_conn", 288, 112, 150, "712d"),
-        ("libp2p_emit_gossip", 368, 112, 662, "7149"),
+        ("libp2p_emit_gossip", 368, 112, 670, "7149"),
         ("libp2p_on_open_stream", 128, 72, 296, "f8010113 00113423 00a13823 00b13c23 02c13023"),
         ("libp2p_on_partial_peers", 656, 112, 462, "d7010113"),
         ("libp2p_on_publish", 656, 112, 1042, "d7010113"),
