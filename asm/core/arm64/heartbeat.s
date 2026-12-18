@@ -748,8 +748,11 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     x24, x22
 41: cmp     x24, x23                        /* move random IDs to the front, then cut */
     b.ls    42f
-    mov     x0, x24
+    str     x24, [sp, #96]
+    add     x1, sp, #96
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random_below
+    ldr     x0, [sp, #96]
     sub     x24, x24, #1
     add     x9, x21, x0, lsl #4
     add     x10, x21, x24, lsl #4

@@ -1283,14 +1283,16 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mov     x2, x23
     mov     x3, x24
     SEND_IDS 2, SC_LIST
-    mov     x0, x24
+    str     x24, [sp, #96]
+    add     x1, sp, #96
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random_below
+    ldr     x0, [sp, #96]
     add     x9, x23, x0, lsl #4
     ldp     x1, x2, [x9]
     /* Copy only the validated ID from the borrowed protobuf slice. */
-    str     x19, [sp, #96]
     ldr     x9, [x28, #SC_NOW]
-    str     x9, [sp, #104]
+    stp     x19, x9, [sp, #96]
     str     x2, [sp, #112]
     stp     xzr, xzr, [sp, #120]
     stp     xzr, xzr, [sp, #136]
@@ -1544,24 +1546,27 @@ LOCAL_FUNCTION libp2p_candidates
 END_FUNCTION libp2p_candidates
 .endm
 .p2align 4
-.space 336
+.space 320
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
 LOCAL_FUNCTION libp2p_shuffle
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
 1:  cmp     x20, #1
     b.ls    9f
-    mov     x0, x20
+    str     x20, [sp, #96]
+    add     x1, sp, #96
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random_below
+    ldr     x0, [sp, #96]
     sub     x20, x20, #1
     ldr     w9, [x19, x0, lsl #2]
     ldr     w10, [x19, x20, lsl #2]
     str     w10, [x19, x0, lsl #2]
     str     w9, [x19, x20, lsl #2]
     b       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_shuffle
 
 /* ---------------------------------------------------------------- Application events */

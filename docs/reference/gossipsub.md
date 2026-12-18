@@ -4161,7 +4161,7 @@ libp2p_shuffle(list, count)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The shuffle frame uses 112 bytes on x86-64 including the return address, 112 bytes on ARM64 and 128 bytes on RISC-V. Each iteration passes a separate stack word to [`libp2p_random_below`](node.md#function-libp2p_random_below).
 
 ### ABI
 

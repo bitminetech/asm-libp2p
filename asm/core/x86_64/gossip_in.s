@@ -1355,8 +1355,10 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mov     X23(%rsp), %rdx
     mov     X24(%rsp), %rcx
     SEND_IDS 2, SC_LIST
-    mov     X24(%rsp), %rdi
+    lea     X24(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random_below
+    mov     X24(%rsp), %rax
     shl     $(4), %rax
     add     X23(%rsp), %rax
     mov     (%rax), %rsi
@@ -1632,24 +1634,28 @@ LOCAL_FUNCTION libp2p_candidates
 END_FUNCTION libp2p_candidates
 .endm
 .p2align 4
-.space 384
+.space 368
 
 /* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). rbx list, rbp count. */
 LOCAL_FUNCTION libp2p_shuffle
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     %rsi, %rbp
 1:  cmp     $1, %rbp
     jbe     9f
     mov     %rbp, %rdi
+    mov     %rdi, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random_below
+    mov     32(%rsp), %rax
     dec     %rbp
     movl    (%rbx,%rax,4), %ecx
     movl    (%rbx,%rbp,4), %edx
     movl    %edx, (%rbx,%rax,4)
     movl    %ecx, (%rbx,%rbp,4)
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_shuffle
 
 /* ---------------------------------------------------------------- Application events */

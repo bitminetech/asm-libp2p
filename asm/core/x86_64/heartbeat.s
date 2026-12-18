@@ -770,7 +770,11 @@ LOCAL_FUNCTION libp2p_emit_gossip
 41: mov     X24(%rsp), %rdi                 /* move random IDs to the front, then cut */
     cmp     X23(%rsp), %rdi
     jbe     42f
+    mov     %rdi, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random_below
+    mov     32(%rsp), %rax
     decq    X24(%rsp)
     shl     $(4), %rax
     add     %r12, %rax

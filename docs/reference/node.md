@@ -995,38 +995,68 @@ libp2p_random(drbg, block) -> status
 
 ## Function `libp2p_random_below`
 
-Draws a random number below n.
+Draws one number below a positive bound.
 
 ### Signature
 
 ```
-libp2p_random_below(n) -> number
+libp2p_random_below(drbg, selection) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `n` | input | u64: 1 or more |
+| `drbg` | state | 32 key bytes and a little-endian u64 counter |
+| `selection` | state | little-endian u64 holding the bound on entry and the selected index on return |
+
+### Returns
+
+- Returns status 0 for every admitted call.
+
+### Caller must
+
+- Supply an initialized generator and a bound from 1 through 2⁶⁴ − 1.
+- Provide exclusive read and write access to both 8-byte-aligned state buffers and a private stack. Keep them disjoint from each other and from code and constants.
+- Protect the key, counter, index and stack contents. Reseed before any key and counter pair repeats.
 
 ### Function does
 
-- Takes 8 bytes from the DRBG and gives them modulo `n`.
+- Calls [`libp2p_random`](#function-libp2p_random) once. Replaces the bound with the little-endian value of the first eight bytes of the returned block modulo that bound.
+- Advances the counter exactly once modulo 2⁶⁴. The modulo operation retains the existing sampling bias for bounds that do not divide 2⁶⁴.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the key, retains pointers, queues actions or makes an OS call.
+
+### Effects
+
+- Updates only the counter and selection outside the private stack. Leaves no pending work.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The whole call needs 640 stack bytes on x86-64 including the caller return address, 560 on ARM64 and 608 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_random_below`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the number, not a status.
-- Argument order: `n`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `drbg`, `selection`. The callers pass the key at state offset 24 and an aligned stack word.
+
+### Reference
+
+- [RandomBelow](../../lean/Reference/RandomBelow.lean) reduces the low word of the EthLib SHA-256 block.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/random-below.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.RandomBelow.ARM64.equal`](../../lean/Proofs/RandomBelowARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RandomBelowARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RandomBelow.X86_64.equal`](../../lean/Proofs/RandomBelowX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RandomBelowX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RandomBelow.RISCV64.equal`](../../lean/Proofs/RandomBelowRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RandomBelowRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_reseed`
 
