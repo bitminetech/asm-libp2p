@@ -1355,6 +1355,13 @@ REGISTRATIONS = (
          "verification/peer-id-proto/digest.inc"), (),
     ),
     (
+        "RandomBelow", "28f3cbeed711a2ff508dacb7083affecb825b35b", "f05d75d50beb3ffba0c78aa12eaa0c88855eca20", None,
+        ("verification/random-below/ExportImage.lean", "verification/random-below/ReferenceVectors.lean",
+         "verification/random-below/check.py", "verification/random-below/check-linked.py",
+         "verification/random-below/vectors.sh", "verification/random-below/vectors.c",
+         "verification/random-below/digest.inc"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2222,6 +2229,19 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_random_below = (repo / "lean/Reference/RandomBelow.lean").is_file()
+    random_below_tools = "f05d75d50beb3ffba0c78aa12eaa0c88855eca20"
+    random_below_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "Candidates": "verification/candidates/check-linked.py",
+        "GSSendIds": "verification/gs-send-ids/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "RandomBlock": "verification/random/check-linked.py",
+        "WantsPartial": "verification/wants-partial/check-linked.py",
+    }
     has_peer_id_proto = (repo / "lean/Reference/PeerIdProto.lean").is_file()
     peer_id_proto_tools = "a7cc881ee319695afabf9f90d1c7aeda3aa1e47f"
     peer_id_proto_changes = {
@@ -3080,7 +3100,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3096,7 +3116,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_peer_id_proto and leaf in peer_id_proto_changes:
+        if has_random_below and leaf in random_below_changes:
+            relocated = random_below_changes[leaf]
+            unchanged(repo, random_below_tools, revision, [relocated])
+        elif has_peer_id_proto and leaf in peer_id_proto_changes:
             relocated = peer_id_proto_changes[leaf]
             unchanged(repo, peer_id_proto_tools, revision, [relocated])
         elif has_random and leaf in random_changes:
@@ -4294,7 +4317,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_peer_id_proto:
+            if has_random_below:
+                guard_pin = random_below_tools
+            elif has_peer_id_proto:
                 guard_pin = peer_id_proto_tools
             elif has_random:
                 guard_pin = random_tools
