@@ -73,46 +73,59 @@ END_FUNCTION libp2p_quic_config
 .p2align 4
 .space 160
 
-/*
- * libp2p_peer_id_proto(dst, proto, n) -> the length of the peer ID of a
- * PublicKey protobuf of n bytes (at most 128): the identity multihash when n
- * is at most 42, else the SHA-256 multihash.
- * s1 dst, s2 proto, s3 n. A ByteList of 24 + 128 bytes at sp + FL.
- */
+/* libp2p_peer_id_proto(key, id) -> status.
+ * The public key is a 152-byte ByteList with payload at 24. The result
+ * holds six leading zero bytes, a two-byte multihash prefix and a
+ * 48-byte field. Only the declared body bytes are part of the peer ID. */
 LOCAL_FUNCTION libp2p_peer_id_proto
-    ENTER   160, 160
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    li      t0, 42
-    bltu    t0, s3, 1f
-    sb      zero, 0(s1)
-    sb      s3, 1(s1)
-    addi    a0, s1, 2
-    mv      a1, s2
-    mv      a2, s3
-    COPY_PACKED (FL + 160)
-    addi    a0, s3, 2
-    j       9f
-1:  li      t0, 152
-    sd      t0, (FL + LIBP2P_BL_SIZE)(sp)
-    li      t0, LIBP2P_BL_FIXED
-    sd      t0, (FL + LIBP2P_BL_OFFSET)(sp)
-    sd      s3, (FL + LIBP2P_BL_COUNT)(sp)
-    addi    a0, sp, (FL + LIBP2P_BL_FIXED)
-    mv      a1, s2
-    mv      a2, s3
-    COPY_PACKED (FL + 160)
-    li      t0, 0x12
-    sb      t0, 0(s1)
-    li      t0, 0x20
-    sb      t0, 1(s1)
-    addi    a0, sp, FL
-    addi    a1, s1, 2
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      t0, LIBP2P_BL_COUNT(a0)
+    li      t1, 42
+    bltu    t1, t0, 1f
+    slli    t0, t0, 56
+    sd      t0, 0(a1)
+    ld      t0, 24(a0)
+    sd      t0, 8(a1)
+    ld      t0, 32(a0)
+    sd      t0, 16(a1)
+    ld      t0, 40(a0)
+    sd      t0, 24(a1)
+    ld      t0, 48(a0)
+    sd      t0, 32(a1)
+    ld      t0, 56(a0)
+    sd      t0, 40(a1)
+    ld      t0, 64(a0)
+    sd      t0, 48(a1)
+    li      a0, 0
+    j       2f
+1:  li      t0, 32
+    slli    t0, t0, 8
+    addi    t0, t0, 18
+    slli    t0, t0, 48
+    sd      t0, 0(a1)
+    addi    a1, a1, 8
+    .option pop
     CALL_GLOBAL crypto_sha256
-    li      a0, 34
-9:  LEAVE   160, 160
+2:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    .option push
+    .option norvc
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_peer_id_proto
+.p2align 4
+.space 288
 
 /* ---------------------------------------------------------------- Events for asm-quic */
 
@@ -644,7 +657,7 @@ LOCAL_FUNCTION libp2p_quic_action
 END_FUNCTION libp2p_quic_action
 .endm
 .p2align 4
-.space 224
+.space 128
 
 /* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
@@ -684,7 +697,7 @@ END_FUNCTION libp2p_q_send
  * s1 action, s2 conn.
  */
 LOCAL_FUNCTION libp2p_q_connected
-    ENTER   160
+    ENTER   208
     mv      s1, a0
     ld      a0, QUIC_ACT_TAG(s1)
     beqz    a0, 1f
@@ -715,11 +728,41 @@ LOCAL_FUNCTION libp2p_q_connected
     mv      a0, s9
     addi    a1, sp, FL
     call    libp2p_qconn_bind
-    addi    a0, s2, C_RID
-    addi    a1, s1, QUIC_ACT_KEY
+    addi    a0, sp, FL
+    li      t0, 152
+    sd      t0, 0(a0)
+    li      t0, 24
+    sd      t0, 8(a0)
     ld      a2, QUIC_ACT_KEY_LEN(s1)
+    sd      a2, 16(a0)
+    sd      zero, 24(a0)
+    sd      zero, 32(a0)
+    sd      zero, 40(a0)
+    sd      zero, 48(a0)
+    sd      zero, 56(a0)
+    sd      zero, 64(a0)
+    addi    a1, s1, QUIC_ACT_KEY
+    addi    a3, a0, 24
+    beqz    a2, 4f
+3:  lbu     t0, 0(a1)
+    sb      t0, 0(a3)
+    addi    a1, a1, 1
+    addi    a3, a3, 1
+    addi    a2, a2, -1
+    bnez    a2, 3b
+4:  addi    a1, sp, (FL + 152)
     call    libp2p_peer_id_proto
-    sd      a0, C_RID_LEN(s2)
+    lbu     a2, (FL + 159)(sp)
+    addi    a2, a2, 2
+    sd      a2, C_RID_LEN(s2)
+    addi    a0, s2, C_RID
+    addi    a1, sp, (FL + 158)
+5:  lbu     t0, 0(a1)
+    sb      t0, 0(a0)
+    addi    a1, a1, 1
+    addi    a0, a0, 1
+    addi    a2, a2, -1
+    bnez    a2, 5b
     mv      a0, s2
     call    libp2p_conn_opened
     j       9f
@@ -728,7 +771,7 @@ LOCAL_FUNCTION libp2p_q_connected
     TABLE   a0, ST_QEV_OFF
     addi    a1, sp, FL
     call    libp2p_qclose
-9:  LEAVE   160
+9:  LEAVE   208
 END_FUNCTION libp2p_q_connected
 
 /* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */

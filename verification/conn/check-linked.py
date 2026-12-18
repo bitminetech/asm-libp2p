@@ -19,12 +19,12 @@ LARGE_FRAMES = {"on_received", "q_connected"}
 SITES = {
     "x86_64": ("48897c2428 4c89ff 488d742428 488d542430",
                "488b442430 4d8d0407 4885c0 490f45c0", 40,
-               ("4883ec38", "4881ecc8000000"), (0x24, 0x24, 0x27, 0x32, 0x2f, 0x27)),
+               ("4883ec38", "4881ecc8000000", "4881ecf8000000"), (0x24, 0x24, 0x27, 0x32, 0x2f, 0x27)),
     "arm64": ("f90033e0 aa1b03e0 910183e1 9101a3e2",
               "f94037e0 8b000364 f100001f 9a9f1080", 96,
-              ("a9b97bfd", "a9b07bfd"), (0x30, 0x30, 0x34, 0x3c, 0x38, 0x34)),
+              ("a9b97bfd", "a9b07bfd", "a9ad7bfd"), (0x30, 0x30, 0x34, 0x3c, 0x38, 0x34)),
     "riscv64": ("f8aa 8566 188c 18b0", "7566 c111 9566", 112,
-                ("7119", "716d"), (0x26, 0x26, 0x28, 0x30, 0x2a, 0x28)),
+                ("7119", "716d", "7129"), (0x26, 0x26, 0x28, 0x30, 0x2a, 0x28)),
 }
 
 
@@ -70,7 +70,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
             calls.append({"caller": owner, "address": call_address,
                           "input_offset": input_offset, "output_slot": output_slot})
             continue
-        frame = frames[function in LARGE_FRAMES]
+        frame = frames[2 if function == "q_connected" else int(function in LARGE_FRAMES)]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:

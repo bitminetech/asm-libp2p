@@ -1,0 +1,125 @@
+import Proofs.PeerIdProtoRISCV64Bits
+import Proofs.PeerIdProtoRISCV64Decode
+import Proofs.PeerIdProtoRISCV64Jal
+import Proofs.PeerIdProtoRISCV64Grants
+import Proofs.PeerIdProtoLocals
+
+noncomputable section
+namespace Libp2p.PeerIdProto.RISCV64
+
+open Crypto.RISCV64 Crypto.RISCV64.SailPort
+open LeanRV64D LeanRV64D.Functions
+open VarintLength.RISCV64 (Encoding Site)
+open MplexHeader.RISCV64 (jumpOffset jumpWord)
+
+open Crypto.ARM64.Imported (CellsOnRange allPerm_true_iff canExec_cells_eq)
+variable {b : Addr} {d : Relocation} {s t : CPU} {m n : Machine}
+
+set_option maxRecDepth 18000
+set_option maxHeartbeats 850000
+
+def TextFrame (b : Addr) (s t : CPU) := CellsOnRange t.mem s.mem b 116
+
+theorem text (e : Entry b d s m) (h : Stable (buffers b d s) s.mem t.mem) :
+    TextFrame b s t :=
+  fun j hj => h.frame _ (e.valid.outside e.valid.wrapper e.valid.stackText j hj) (e.valid.away e.valid.wrapper e.valid.dstText j hj)
+
+theorem atByte (e : Entry b d s m) (h : TextFrame b s t) (off i : Nat) (hi : off + i < 116) :
+    t.mem.read8 (b + word off + word i) = (image d)[off + i]!.toBitVec := by
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  refine Eq.trans ?_ (e.code _ hi)
+  unfold Arm64.Memory.read8
+  rw [h _ hi]
+
+theorem atHalf (e : Entry b d s m) (h : TextFrame b s t) (off : Nat) (hi : off+2 ≤ 116) :
+    t.mem.read16 (b + word off) = half d off := by
+  unfold Arm64.Memory.read16 half
+  rw [atByte e h _ 0 (by omega),atByte e h _ 1 (by omega)]
+  rfl
+
+theorem atWord (e : Entry b d s m) (h : TextFrame b s t) (off : Nat) (hi : off+4 ≤ 116) :
+    t.mem.read32 (b + word off) = whole d off := by
+  unfold Arm64.Memory.read32 whole half
+  rw [atByte e h _ 0 (by omega),atByte e h _ 1 (by omega),
+    atByte e h _ 2 (by omega),atByte e h _ 3 (by omega)]
+  dsimp only
+  rw [BitVec.append_assoc]
+  rfl
+
+theorem placedFetch (e : Entry b d s m) (h : TextFrame b s t)
+    (k : Site) (ok : raw d k) (pc : t.pc = b + word k.offset) :
+    ExactFetchPlacement t.mem t.pc ∧ instructionBits t.mem t.pc = k.encoding.fetchResult := by
+  obtain ⟨even,fit,shape⟩ := ok
+  have low := atHalf e h _ fit
+  rw [← pc] at low
+  have addr : t.pc.toNat = b.toNat + k.offset := by
+    have span : b.toNat + 116 ≤ 2^64 := e.valid.wrapper
+    rw [pc,BitVec.toNat_add,BitVec.toNat_ofNat,Nat.mod_eq_of_lt (show k.offset < 2^64 by omega),
+      Nat.mod_eq_of_lt (by omega)]
+  have base := e.wrapperAligned
+  have bounds : k.offset + fetchFootprint t.mem t.pc ≤ 116 := by
+    unfold fetchFootprint
+    split
+    · rename_i wide
+      rw [low,Bool.or_eq_true] at wide
+      rcases wide with aligned|tag
+      · have four : t.pc.toNat % 4 = 0 := by
+          simp only [is_aligned_vaddr, Sail.BitVec.toNatInt, beq_iff_eq] at aligned
+          have div : ((t.pc.toNat % 4 : Nat) : Int) = 0 := (Int.ofNat_tmod t.pc.toNat 4).trans aligned
+          omega
+        omega
+      · cases enc : k.encoding <;> rw [enc] at shape
+        · simp [shape.1] at tag
+        · exact shape.1
+    · exact fit
+  have nonempty : 0 < fetchFootprint t.mem t.pc := by unfold fetchFootprint; split <;> decide
+  refine ⟨⟨by omega, ?_,?_⟩,?_⟩
+  · rw [pc] at bounds nonempty ⊢
+    exact e.wrapperRAM.offset bounds nonempty
+  · have ex : t.mem.canExec b 116 = true := (canExec_cells_eq _ _ _ _ h).trans e.wrapperExec
+    rw [pc] at bounds ⊢
+    apply (allPerm_true_iff _ _ _ _).mpr
+    intro j hj
+    rw [BitVec.add_assoc,← BitVec.ofNat_add]
+    exact (allPerm_true_iff _ _ _ _).mp ex _ (by omega)
+  · unfold instructionBits
+    rw [low]
+    cases enc : k.encoding <;> rw [enc] at shape
+    · rw [shape.1,if_pos rfl,shape.2]; rfl
+    · rw [shape.2.1,if_neg (by decide : ¬false = true), pc, atWord e h _ shape.1, shape.2.2]
+      rfl
+
+theorem decodeBits (site : Site) (n : Machine)
+    (dec : site.encoding.decode.run n = .ok site.instr n) :
+    decodeFetched n site.encoding.fetchResult = some (site.encoding.width,.ok site.instr n) := by
+  cases enc : site.encoding <;> rw [enc] at dec <;>
+    simp only [Encoding.fetchResult, Encoding.decode, Encoding.width, decodeFetched] at * <;> rw [dec]
+
+theorem fetch_step (e : Entry b d s m) (h : TextFrame b s t)
+    (board : ScalarBoard n) (view : StateAgrees n t) (i : Nat) (hi : i < 31)
+    (pc : t.pc = b + word (site d i).offset)
+    (obs : (operation d i).accesses t = touches (buffers b d s) i)
+    (data : ∀ a ∈ touches (buffers b d s) i, DataPlacement a ∧ a.permitted t.mem = true) :
+    ∃ out, Fetched b d (buffers b d s) i t n out := by
+  obtain ⟨place,bits⟩ := placedFetch e h _ (bytesMatch d i hi) pc
+  have fetch := board.fetch_exact view.regs.pc view.ram place
+  have dec := decodeBits _ _ (decoded d n board i hi)
+  rw [← bits] at dec
+  have retireOk : RetiresTo n (site d i).encoding.width (site d i).instr (retire d i t) := by
+    by_cases call : i = 27
+    · subst i
+      apply jal
+      · exact view
+      · exact board
+      · rw [pc]
+        have align : (b + word 104 + (jumpOffset d).signExtend 64).toNat % 8 = 0 := e.imageAligned
+        change (b + word 104 + (jumpOffset d).signExtend 64).toNat % 2 = 0
+        omega
+    · obtain ⟨form,valid⟩ := project d i hi call
+      rw [retire,if_neg call]
+      exact projected_retires board view place.1 valid form
+        (fun a ha => (data a (obs ▸ ha)).1) (fun a ha => (data a (obs ▸ ha)).2)
+  obtain ⟨out,ran,agree,sys⟩ := retireOk
+  exact ⟨out,hi,pc,place,bits,dec,obs,data,stepScalar_of_fetch fetch dec board.compressed ran,agree,sys⟩
+
+end Libp2p.PeerIdProto.RISCV64

@@ -71,46 +71,42 @@ END_FUNCTION libp2p_quic_config
 .p2align 4
 .space 176
 
-/*
- * libp2p_peer_id_proto(dst, proto, n) -> the length of the peer ID of a
- * PublicKey protobuf of n bytes (at most 128): the identity multihash when n
- * is at most 42, else the SHA-256 multihash.
- * x19 dst, x20 proto, x21 n. A ByteList of 24 + 128 bytes at sp.
- */
+/* libp2p_peer_id_proto(key, id) -> status.
+ * The public key is a 152-byte ByteList with payload at 24. The result
+ * holds six leading zero bytes, a two-byte multihash prefix and a
+ * 48-byte field. Only the declared body bytes are part of the peer ID. */
 LOCAL_FUNCTION libp2p_peer_id_proto
-    ENTER   160, 160
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    cmp     x21, #42
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x0, #LIBP2P_BL_COUNT]
+    cmp     x9, #42
     b.hi    1f
-    strb    wzr, [x19]
-    strb    w21, [x19, #1]
-    add     x0, x19, #2
-    mov     x1, x20
-    mov     x2, x21
-    COPY_PACKED (96 + 160)
-    add     x0, x21, #2
-    b       9f
-1:  mov     x9, #152
-    str     x9, [sp, #LIBP2P_BL_SIZE]
-    mov     x9, #LIBP2P_BL_FIXED
-    str     x9, [sp, #LIBP2P_BL_OFFSET]
-    str     x21, [sp, #LIBP2P_BL_COUNT]
-    add     x0, sp, #LIBP2P_BL_FIXED
-    mov     x1, x20
-    mov     x2, x21
-    COPY_PACKED (96 + 160)
-    mov     w9, #0x12
-    strb    w9, [x19]
-    mov     w9, #0x20
-    strb    w9, [x19, #1]
-    mov     x0, sp
-    add     x1, x19, #2
+    lsl     x9, x9, #56
+    str     x9, [x1]
+    ldp     x9, x10, [x0, #24]
+    stp     x9, x10, [x1, #8]
+    ldp     x9, x10, [x0, #40]
+    stp     x9, x10, [x1, #24]
+    ldp     x9, x10, [x0, #56]
+    stp     x9, x10, [x1, #40]
+    mov     x0, #0
+    b       2f
+1:  mov     x9, #0x2012000000000000
+    str     x9, [x1]
+    add     x1, x1, #8
     CALL_GLOBAL crypto_sha256
-    mov     x0, #34
-9:  LEAVE   160, 160
+2:
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer_id_proto
+.p2align 4
+.space 576
 
 /* ---------------------------------------------------------------- Events for asm-quic */
 
@@ -618,7 +614,7 @@ LOCAL_FUNCTION libp2p_quic_action
 END_FUNCTION libp2p_quic_action
 .endm
 .p2align 4
-.space 272
+.space 192
 
 /* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
@@ -658,7 +654,7 @@ END_FUNCTION libp2p_q_send
  * x19 action, x20 conn.
  */
 LOCAL_FUNCTION libp2p_q_connected
-    ENTER   160
+    ENTER   208
     mov     x19, x0
     ldr     x0, [x19, #QUIC_ACT_TAG]
     cbz     x0, 1f
@@ -688,11 +684,33 @@ LOCAL_FUNCTION libp2p_q_connected
     mov     x0, x27
     add     x1, sp, #96
     bl      libp2p_qconn_bind
-    add     x0, x20, #C_RID
-    add     x1, x19, #QUIC_ACT_KEY
+    add     x0, sp, #96
+    mov     x9, #152
+    mov     x10, #24
+    stp     x9, x10, [x0]
     ldr     x2, [x19, #QUIC_ACT_KEY_LEN]
+    str     x2, [x0, #16]
+    stp     xzr, xzr, [x0, #24]
+    stp     xzr, xzr, [x0, #40]
+    stp     xzr, xzr, [x0, #56]
+    add     x1, x19, #QUIC_ACT_KEY
+    add     x3, x0, #24
+    cbz     x2, 4f
+3:  ldrb    w9, [x1], #1
+    strb    w9, [x3], #1
+    subs    x2, x2, #1
+    b.ne    3b
+4:  add     x1, sp, #248
     bl      libp2p_peer_id_proto
-    str     x0, [x20, #C_RID_LEN]
+    ldrb    w2, [sp, #255]
+    add     x2, x2, #2
+    str     x2, [x20, #C_RID_LEN]
+    add     x0, x20, #C_RID
+    add     x1, sp, #254
+5:  ldrb    w9, [x1], #1
+    strb    w9, [x0], #1
+    subs    x2, x2, #1
+    b.ne    5b
     mov     x0, x20
     bl      libp2p_conn_opened
     b       9f
@@ -701,7 +719,7 @@ LOCAL_FUNCTION libp2p_q_connected
     TABLE   x0, ST_QEV_OFF
     add     x1, sp, #96
     bl      libp2p_qclose
-9:  LEAVE   160
+9:  LEAVE   208
 END_FUNCTION libp2p_q_connected
 
 /* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */
