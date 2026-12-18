@@ -1348,7 +1348,7 @@ REGISTRATIONS = (
          "verification/random/digest.inc"), (),
     ),
     (
-        "PeerIdProto", "8e82d4c2058f77fef40e0d8ebcb746cc1a6179ae", "5976f4537eca649458107dd6b9916d96a2710c0c", None,
+        "PeerIdProto", "8e82d4c2058f77fef40e0d8ebcb746cc1a6179ae", "a7cc881ee319695afabf9f90d1c7aeda3aa1e47f", None,
         ("verification/peer-id-proto/ExportImage.lean", "verification/peer-id-proto/ReferenceVectors.lean",
          "verification/peer-id-proto/check.py", "verification/peer-id-proto/check-linked.py",
          "verification/peer-id-proto/vectors.sh", "verification/peer-id-proto/vectors.c",
@@ -2223,7 +2223,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_peer_id_proto = (repo / "lean/Reference/PeerIdProto.lean").is_file()
-    peer_id_proto_tools = "5976f4537eca649458107dd6b9916d96a2710c0c"
+    peer_id_proto_tools = "a7cc881ee319695afabf9f90d1c7aeda3aa1e47f"
     peer_id_proto_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
