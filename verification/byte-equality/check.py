@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("ScoreDecay", "4a62b127431d623cce25234c14057ea9f8228970", "e5d6f34c04548fc0e5fcbf0cf43e1735e4e6c206"),
         ("QOpened", "5c6e90dcc83b0b696cb4ae5f1d029dfea42b24c1", "5fbc14c0a21de5170ee7f99e934fefcbb7ece11a"),
         ("OnOpenStream", "7ba1a1c687f8be1a70c471161b8676c95462ff5d", "5332bc47f0df71231213f2bc4c3dfba194a0b468"),
         ("GossipPeerUp", "ead1712e51bed8ea0594d94163bbe1d08d900217", "7682f33bd6434635ff8083c2548c5d67033cab7d"),
