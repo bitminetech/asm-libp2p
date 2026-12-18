@@ -69,42 +69,46 @@ END_FUNCTION libp2p_quic_config
 .p2align 4
 .space 176
 
-/*
- * libp2p_peer_id_proto(dst, proto, n) -> the length of the peer ID of a
- * PublicKey protobuf of n bytes (at most 128): the identity multihash when n
- * is at most 42, else the SHA-256 multihash.
- * rbx dst, rbp proto, r12 n. A ByteList of 24 + 128 bytes at 32(%rsp).
- */
+/* libp2p_peer_id_proto(key, id) -> status.
+ * The public key is a 152-byte ByteList with payload at 24. The result
+ * holds six leading zero bytes, a two-byte multihash prefix and a
+ * 48-byte field. Only the declared body bytes are part of the peer ID. */
 LOCAL_FUNCTION libp2p_peer_id_proto
-    ENTER   160, 160
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    cmp     $42, %r12
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     LIBP2P_BL_COUNT(%rdi), %rax
+    cmp     $42, %rax
     ja      1f
-    movb    $0, (%rbx)
-    movb    %r12b, 1(%rbx)
-    lea     2(%rbx), %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    COPY_PACKED (40 + 160)
-    lea     2(%r12), %rax
-    jmp     9f
-1:  movq    $152, (32 + LIBP2P_BL_SIZE)(%rsp)
-    movq    $LIBP2P_BL_FIXED, (32 + LIBP2P_BL_OFFSET)(%rsp)
-    mov     %r12, (32 + LIBP2P_BL_COUNT)(%rsp)
-    lea     (32 + LIBP2P_BL_FIXED)(%rsp), %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    COPY_PACKED (40 + 160)
-    movb    $0x12, (%rbx)
-    movb    $0x20, 1(%rbx)
-    lea     32(%rsp), %rdi
-    lea     2(%rbx), %rsi
+    shl     $56, %rax
+    mov     %rax, (%rsi)
+    mov     24(%rdi), %rax
+    mov     %rax, 8(%rsi)
+    mov     32(%rdi), %rax
+    mov     %rax, 16(%rsi)
+    mov     40(%rdi), %rax
+    mov     %rax, 24(%rsi)
+    mov     48(%rdi), %rax
+    mov     %rax, 32(%rsi)
+    mov     56(%rdi), %rax
+    mov     %rax, 40(%rsi)
+    mov     64(%rdi), %rax
+    mov     %rax, 48(%rsi)
+    xor     %eax, %eax
+    jmp     2f
+1:  movabs  $0x2012000000000000, %rax
+    mov     %rax, (%rsi)
+    add     $8, %rsi
     CALL_GLOBAL crypto_sha256
-    mov     $34, %eax
-9:  LEAVE   160, 160
+2:
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer_id_proto
+.p2align 4
+.space 704
 
 /* ---------------------------------------------------------------- Events for asm-quic */
 
@@ -591,7 +595,7 @@ LOCAL_FUNCTION libp2p_quic_action
 END_FUNCTION libp2p_quic_action
 .endm
 .p2align 4
-.space 224
+.space 112
 
 /* libp2p_q_send(actions, action) -> status: an asm-quic SEND becomes a SEND_DATAGRAM action of the same fields. */
 LOCAL_FUNCTION libp2p_q_send
@@ -631,7 +635,7 @@ END_FUNCTION libp2p_q_send
  * rbx action, rbp conn.
  */
 LOCAL_FUNCTION libp2p_q_connected
-    ENTER   160
+    ENTER   208
     mov     %rdi, %rbx
     mov     QUIC_ACT_TAG(%rbx), %rdi
     test    %rdi, %rdi
@@ -664,11 +668,34 @@ LOCAL_FUNCTION libp2p_q_connected
     mov     %r15, %rdi
     lea     40(%rsp), %rsi
     call    libp2p_qconn_bind
-    lea     C_RID(%rbp), %rdi
-    lea     QUIC_ACT_KEY(%rbx), %rsi
+    lea     32(%rsp), %rdi
     mov     QUIC_ACT_KEY_LEN(%rbx), %rdx
+    BYTELIST %rdi, 0, 152, %rdx
+    xor     %ecx, %ecx
+    mov     %rcx, 24(%rdi)
+    mov     %rcx, 32(%rdi)
+    mov     %rcx, 40(%rdi)
+    mov     %rcx, 48(%rdi)
+    mov     %rcx, 56(%rdi)
+    mov     %rcx, 64(%rdi)
+    test    %rdx, %rdx
+    je      4f
+3:  mov     QUIC_ACT_KEY(%rbx,%rcx), %al
+    mov     %al, 24(%rdi,%rcx)
+    inc     %rcx
+    cmp     %rdx, %rcx
+    jb      3b
+4:  lea     184(%rsp), %rsi
     call    libp2p_peer_id_proto
-    mov     %rax, C_RID_LEN(%rbp)
+    movzbl  191(%rsp), %edx
+    add     $2, %rdx
+    mov     %rdx, C_RID_LEN(%rbp)
+    xor     %ecx, %ecx
+5:  mov     190(%rsp,%rcx), %al
+    mov     %al, C_RID(%rbp,%rcx)
+    inc     %rcx
+    cmp     %rdx, %rcx
+    jb      5b
     mov     %rbp, %rdi
     call    libp2p_conn_opened
     jmp     9f
@@ -677,7 +704,7 @@ LOCAL_FUNCTION libp2p_q_connected
     TABLE   %rdi, ST_QEV_OFF
     lea     32(%rsp), %rsi
     call    libp2p_qclose
-9:  LEAVE   160
+9:  LEAVE   208
 END_FUNCTION libp2p_q_connected
 
 /* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */

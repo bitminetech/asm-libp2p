@@ -124,23 +124,71 @@ libp2p_quic_config(config, dst) -> status
 
 ## Function `libp2p_peer_id_proto`
 
-Writes the peer ID of a PublicKey protobuf.
+Constructs the multihash of a serialized PublicKey.
 
 ### Signature
 
 ```
-libp2p_peer_id_proto(dst, proto, n) -> length
+libp2p_peer_id_proto(key, id) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | up to 44 bytes |
-| `proto` | input | `n` bytes: a PublicKey protobuf |
-| `n` | input | u64: 1 to 128 |
+| `key` | input | 152-byte ByteList with offset 24 and count 0 through 128 |
+| `id` | output | 56-byte fixed record with six zero bytes, code byte, body length byte and 48 bytes for the body |
+
+### Returns
+
+- Returns status 0 for every admitted input.
+
+### Caller must
+
+- Supply separate 8-byte-aligned buffers disjoint from the private stack, code and constants. Keep the well-formed input readable and stable. Give the function exclusive write access to the output.
+- Validate the serialized key separately. The encoding operation accepts arbitrary byte strings, including the empty string.
+- Keep the record private until extracting its used bytes. Copy only the two bytes at offset 6 and the number of body bytes given at offset 7. The other bytes in the body field are unspecified.
 
 ### Function does
+
+- For lengths through 42, writes code 0 and the input length followed by the serialized bytes.
+- For larger keys, writes code 0x12 and length 32 followed by SHA-256 of exactly the used bytes.
+- Sets the six leading bytes to zero. The contiguous peer ID starts at offset 6 and occupies the body length plus two bytes.
+
+### Function never
+
+- Changes the input, retains a pointer, hashes unused room, calls the OS or queues actions.
+
+### Effects
+
+- Writes the private output record and uses the stack. No work remains pending on return.
+
+### Limits
+
+- Including SHA-256, the call needs at most 528 stack bytes on x86-64 including the incoming return address, 432 on ARM64 and 496 on RISC-V.
+
+### ABI
+
+- Role: L0.
+- Symbol: `libp2p_peer_id_proto`, local to its object.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `key`, `id`.
+
+### Reference
+
+- [PeerIdProto](../../lean/Reference/PeerIdProto.lean) encodes the multihash code and length with EthLib varints and uses EthLib SHA-256 above the inline limit.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/peer-id-proto.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerIdProto.ARM64.equal`](../../lean/Proofs/PeerIdProtoARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerIdProtoARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerIdProto.X86_64.equal`](../../lean/Proofs/PeerIdProtoX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerIdProtoX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerIdProto.RISCV64.equal`](../../lean/Proofs/PeerIdProtoRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerIdProtoRISCV64Equal.lean) | Linux |
+
+## Function does
 
 - `n` at most 42: the identity multihash: 0x00, `n`, then the protobuf.
 - Else the SHA-256 multihash: 0x12, 0x20, then `crypto_sha256` of the protobuf, from a ByteList on its own stack.

@@ -221,3 +221,4 @@ mplex-emit MplexEmit verification/mplex-emit/check-linked.py vectors-runner veri
 reseed Reseed verification/reseed/check-linked.py vectors verification/reseed/vectors.sh verification/reseed/vectors.c
 ns-mixhash NsMixHash verification/ns-mixhash/check-linked.py vectors verification/ns-mixhash/vectors.sh verification/ns-mixhash/vectors.c
 random RandomBlock verification/random/check-linked.py vectors verification/random/vectors.sh verification/random/vectors.c
+peer-id-proto PeerIdProto verification/peer-id-proto/check-linked.py vectors verification/peer-id-proto/vectors.sh verification/peer-id-proto/vectors.c

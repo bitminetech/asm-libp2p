@@ -24,13 +24,13 @@ BRANCH = re.compile(r"^(callq?|jal|j[a-z.]*|bl|b[a-z.]*|cbn?z|tbn?z) (?:[^, ]+, 
 # supplies the full action handle and slot pointer minus State in two aligned
 # stack words, passes the State and buffer addresses, and uses no result value.
 FRAMES = {
-    "arm64": (0, "a9b07bfd", 0x1bc, 96,
-              "f9400a69 cb1b028a a9062be9 aa1b03e0 910183e1", "91188280"),
-    "x86_64": (0xA, "4881ecc8000000", 0x1e4, 40,
+    "arm64": (0, "a9ad7bfd", 0x1bc, 96,
+              "f9400a69 cb1b028a a9062be9 aa1b03e0 910183e1", "910183e0"),
+    "x86_64": (0xA, "4881ecf8000000", 0x1e4, 40,
                "488b4310 4889e9 4c29f9 4889442428 48894c2430 4c89ff 488d742428",
-               "488dbd20060000"),
-    "riscv64": (0, "716d", 0x11c, 112,
-                "0104b283 41990333 f896 fc9a 8566 188c", "62090513"),
+               "488d7c2420"),
+    "riscv64": (0, "7129", 0x11c, 112,
+                "0104b283 41990333 f896 fc9a 8566 188c", "1888"),
 }
 X86 = (
     "mov rcx, qword ptr [rsi]", "mov rax, qword ptr [rsi + 0x8]",
