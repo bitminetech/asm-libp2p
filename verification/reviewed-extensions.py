@@ -2162,7 +2162,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "StreamPropose": "verification/stream-propose/check-linked.py",
         "StreamMsOut": "verification/stream-ms-out/check-linked.py",
         "HeapFree": "verification/heap-free/check-linked.py",
-        "Action": "verification/action/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
         "HeapAlloc": "verification/heap-alloc/check-linked.py",
         "StreamIndex": "tests/verify/stream_index_linked_image.py",
     }
