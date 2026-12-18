@@ -927,43 +927,62 @@ FUNCTION libp2p_shell_bind
     SLEAVE  160
 END_FUNCTION libp2p_shell_bind
 
-/*
- * libp2p_shell_udp_read(context, events, index): the datagrams waiting on
- * UDP socket index become DATAGRAM events, each of at most
- * LIBP2P_UDP_RECEIVE bytes, while the event list has room for one; an error
- * or an empty socket ends it.
- * s1 context, s2 events, s3 socket ID, s4 native socket, s5 event, s6 bytes.
- * Locals: the socket address at sp + FL, its length at sp + FL + 128.
- */
+/* libp2p_shell_udp_read(context, events, index) -> status.
+ * Read the socket number through the index pointer. Reserve a complete
+ * datagram before recvfrom. Publish only after converting the sender.
+ * A failed receive or an invalid sender stops this drain. */
 LOCAL_FUNCTION libp2p_shell_udp_read
-    SENTER  160
+    .option push
+    .option norvc
+    addi    sp, sp, -208
+    UNWIND_ALLOC 208
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    sd      s4, 32(sp)
+    UNWIND_SAVE s4, 32
+    sd      s5, 40(sp)
+    UNWIND_SAVE s5, 40
+    sd      s6, 48(sp)
+    UNWIND_SAVE s6, 48
+    UNWIND_END_PROLOGUE
     mv      s1, a0
     mv      s2, a1
-    mv      s3, a2
+    ld      s3, 0(a2)
     addi    t0, s1, LIBP2P_SH_UDP
     slli    t1, s3, 3
     add     t0, t0, t1
     ld      s4, 0(t0)
-1:  mv      a0, s2
-    addi    a1, sp, FL
-    call    libp2p_shell_room
-    ld      a0, FL(sp)
-    li      t0, (LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE)
-    bltu    a0, t0, 9f
-    ld      t0, LIBP2P_BL_OFFSET(s2)
-    ld      t1, LIBP2P_BL_COUNT(s2)
-    add     s5, s2, t0
-    add     s5, s5, t1                      # the event, not yet in the list
+1:  ld      t0, LIBP2P_BL_SIZE(s2)
+    ld      t1, LIBP2P_BL_OFFSET(s2)
+    ld      t2, LIBP2P_BL_COUNT(s2)
+    sub     t0, t0, t1
+    sub     t0, t0, t2
+    li      t3, (LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE)
+    bltu    t0, t3, 9f
+    add     s5, s2, t1
+    add     s5, s5, t2
     li      t0, 128
-    sd      t0, (FL + 128)(sp)
+    sd      t0, 192(sp)
     mv      a0, s4
     addi    a1, s5, LIBP2P_EV_DG_DATA
     li      a2, LIBP2P_UDP_RECEIVE
-    addi    a4, sp, FL
-    addi    a5, sp, (FL + 128)
+    addi    a4, sp, 64
+    addi    a5, sp, 192
     OS_RECVFROM
-    IF_ERROR_NEG 9f
+    li      t0, LIBP2P_UDP_RECEIVE
+    bltu    t0, a0, 9f
     mv      s6, a0
+    addi    a0, sp, 64
+    addi    a1, sp, 192
+    addi    a2, s5, LIBP2P_EV_DG_ADDR
+    call    libp2p_shell_address
+    bnez    a0, 9f
     addi    t1, s6, (LIBP2P_EV_DG_DATA + 7)
     andi    t1, t1, -8
     sd      t1, LIBP2P_EV_SIZE(s5)
@@ -971,18 +990,36 @@ LOCAL_FUNCTION libp2p_shell_udp_read
     sd      t2, LIBP2P_EV_KIND(s5)
     sd      s3, LIBP2P_EV_DG_SOCKET(s5)
     sd      s6, LIBP2P_EV_DG_COUNT(s5)
-    addi    a0, sp, FL
-    addi    a1, s5, LIBP2P_EV_DG_ADDR
-    mv      a2, a1
-    addi    a1, sp, (FL + 128)
-    call    libp2p_shell_address
-    ld      t1, LIBP2P_EV_SIZE(s5)
     ld      t2, LIBP2P_BL_COUNT(s2)
     add     t2, t2, t1
     sd      t2, LIBP2P_BL_COUNT(s2)
     j       1b
-9:  SLEAVE  160
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 32(sp)
+    UNWIND_RESTORE s4
+    ld      s5, 40(sp)
+    UNWIND_RESTORE s5
+    ld      s6, 48(sp)
+    UNWIND_RESTORE s6
+    addi    sp, sp, 208
+    UNWIND_FREE 208
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_shell_udp_read
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_udp_read_probe
+    .set libp2p_shell_udp_read_probe, libp2p_shell_udp_read
+.endif
 
 /*
  * libp2p_shell_perform(context, actions, events) -> status: does the shell
@@ -1457,7 +1494,8 @@ FUNCTION libp2p_shell_wait
     beqz    a0, 93f
     mv      a0, s1
     mv      a1, s2
-    mv      a2, s5
+    sd      s5, FL(sp)
+    addi    a2, sp, FL
     call    libp2p_shell_udp_read
 93: addi    s5, s5, 1
     j       92b

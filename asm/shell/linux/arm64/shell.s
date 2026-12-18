@@ -853,60 +853,78 @@ FUNCTION libp2p_shell_bind
     SLEAVE  160
 END_FUNCTION libp2p_shell_bind
 
-/*
- * libp2p_shell_udp_read(context, events, index): the datagrams waiting on
- * UDP socket index become DATAGRAM events, each of at most
- * LIBP2P_UDP_RECEIVE bytes, while the event list has room for one; an error
- * or an empty socket ends it.
- * x19 context, x20 events, x21 socket ID, x22 native socket, x23 event, x24 bytes.
- */
+/* libp2p_shell_udp_read(context, events, index) -> status.
+ * Read the socket number through the index pointer. Reserve a complete
+ * datagram before recvfrom. Publish only after converting the sender.
+ * A failed receive or an invalid sender stops this drain. */
 LOCAL_FUNCTION libp2p_shell_udp_read
-    SENTER  160
+    stp     x29, x30, [sp, #-208]!
+    UNWIND_SAVE_FPLR_X 208
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 208
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 208
+    stp     x23, x24, [sp, #48]
+    UNWIND_SAVE_REGP x23, x24, 48, 208
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
-    mov     x21, x2
+    ldr     x21, [x2]
     add     x9, x19, #LIBP2P_SH_UDP
     ldr     x22, [x9, x21, lsl #3]
-1:  mov     x0, x20
-    add     x1, sp, #96
-    bl      libp2p_shell_room
-    ldr     x0, [sp, #96]
-    mov     x9, #(LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE)
-    cmp     x0, x9
+1:  ldp     x9, x10, [x20]
+    ldr     x11, [x20, #LIBP2P_BL_COUNT]
+    sub     x9, x9, x10
+    sub     x9, x9, x11
+    cmp     x9, #(LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE)
     b.lo    9f
-    ldr     x9, [x20, #LIBP2P_BL_OFFSET]
-    ldr     x10, [x20, #LIBP2P_BL_COUNT]
-    add     x23, x20, x9
-    add     x23, x23, x10                   /* the event, not yet in the list */
+    add     x23, x20, x10
+    add     x23, x23, x11
     mov     x9, #128
-    str     x9, [sp, #224]
+    str     x9, [sp, #192]
     mov     x0, x22
     add     x1, x23, #LIBP2P_EV_DG_DATA
     mov     x2, #LIBP2P_UDP_RECEIVE
-    add     x4, sp, #96
-    add     x5, sp, #224
+    add     x4, sp, #64
+    add     x5, sp, #192
     OS_RECVFROM
-    IF_ERROR_NEG 9f
+    cmp     x0, #LIBP2P_UDP_RECEIVE
+    b.hi    9f
     mov     x24, x0
+    add     x0, sp, #64
+    add     x1, sp, #192
+    add     x2, x23, #LIBP2P_EV_DG_ADDR
+    bl      libp2p_shell_address
+    cbnz    x0, 9f
     add     x10, x24, #(LIBP2P_EV_DG_DATA + 7)
     and     x10, x10, #~7
-    str     x10, [x23, #LIBP2P_EV_SIZE]
     mov     x11, #LIBP2P_EVENT_DATAGRAM
-    str     x11, [x23, #LIBP2P_EV_KIND]
+    stp     x10, x11, [x23]
     str     x21, [x23, #LIBP2P_EV_DG_SOCKET]
     str     x24, [x23, #LIBP2P_EV_DG_COUNT]
-    add     x0, sp, #96
-    add     x1, x23, #LIBP2P_EV_DG_ADDR
-    mov     x2, x1
-    add     x1, sp, #224
-    bl      libp2p_shell_address
-    ldr     x10, [x23, #LIBP2P_EV_SIZE]
     ldr     x11, [x20, #LIBP2P_BL_COUNT]
     add     x11, x11, x10
     str     x11, [x20, #LIBP2P_BL_COUNT]
     b       1b
-9:  SLEAVE  160
+9:  mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x23, x24, [sp, #48]
+    UNWIND_RESTORE_REGP x23, x24, 48
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #208
+    UNWIND_RESTORE_FPLR_X 208
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_udp_read
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_udp_read_probe
+    .set libp2p_shell_udp_read_probe, libp2p_shell_udp_read
+.endif
 
 /*
  * libp2p_shell_perform(context, actions, events) -> status: does the shell
@@ -1380,7 +1398,8 @@ FUNCTION libp2p_shell_wait
     b.eq    93f
     mov     x0, x19
     mov     x1, x20
-    mov     x2, x23
+    str     x23, [sp, #96]
+    add     x2, sp, #96
     bl      libp2p_shell_udp_read
 93: add     x23, x23, #1
     b       92b

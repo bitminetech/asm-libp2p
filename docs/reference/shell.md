@@ -1756,17 +1756,24 @@ libp2p_shell_udp_read(context, events, index)
 |---|---|---|
 | `context` | resource context | [`ShellContext`](#type-shellcontext) |
 | `events` | output | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
-| `index` | input | u64: the UDP socket ID |
+| `index` | input | pointer to an aligned u64 holding the UDP socket ID |
+
+### Before calling
+
+- Use an index from 0 through 3 for a live nonblocking UDP socket. Supply separate aligned buffers and exclusive access to the socket and the event list. Follow the [receive service conditions](../models/shell-udp-read.md).
+
+### Returns
+
+- Status 0 on every normal return. The updated event-list count identifies the published data.
 
 ### Function does
 
-- While the event list has room for a DATAGRAM event of `LIBP2P_UDP_RECEIVE` bytes: `recvfrom` without blocking into the next event, then sets its size, kind, socket ID, count and sender address.
-- Stops at an error, such as an empty socket.
-- A datagram longer than `LIBP2P_UDP_RECEIVE` bytes does not arrive whole.
+- While the list has at least 2,112 bytes free, receive up to 2,048 bytes into the next record. Validate and convert the sender with `libp2p_shell_address`. Write the size, kind, socket ID and payload length, then publish by advancing the count.
+- Stop on insufficient room, a receive failure, an out-of-range result or an invalid sender. A failed attempt can leave bytes beyond the published end. A zero-length datagram with a valid sender produces a 64-byte event.
 
 ### Limits
 
-- Stack of its own: 304 bytes on Linux x86-64, 256 bytes on Linux ARM64, 272 bytes on Linux RISC-V, 304 bytes on macOS x86-64, 256 bytes on macOS ARM64, 304 bytes on Windows x86-64, 256 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Reserve 208 bytes on ARM64 and RISC-V. On x86-64 reserve 296 bytes below the incoming return address, plus eight bytes for an outgoing return address. Allow additional space for native services.
 
 ### ABI
 
