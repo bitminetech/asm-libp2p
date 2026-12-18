@@ -1312,7 +1312,103 @@ static void check_shell_flush(void) {
     puts("FUNCTION libp2p_shell_flush PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_udp_read_probe(uint64_t *, uint64_t *, const uint64_t *);
+
+static void check_udp_read(void) {
+#ifdef _WIN32
+    WSADATA startup;
+    if (WSAStartup(MAKEWORD(2, 2), &startup)) fail("read WSAStartup");
+    uint64_t sock[] = {AF_INET, 4, 4, 2, 1, UINT64_MAX};
+    if (libp2p_shell_udp_socket_probe(sock) || (int64_t)sock[0] < 0) fail("UDP socket");
+    for (size_t n = 0; n < 512; ++n) {
+        uint64_t context[40], copy[40], events[268], before[268], index = n % 4;
+        memset(context, 0xff, sizeof context);
+        context[12] = 4;
+        context[13 + index] = sock[0];
+        memcpy(copy, context, sizeof context);
+        memset(events, 0x6b, sizeof events);
+        events[0] = 24 + (n % 3 == 0 ? 2112 : (n * 8) % 2112);
+        events[1] = 24;
+        events[2] = 0;
+        memcpy(before, events, sizeof before);
+        if (libp2p_shell_udp_read_probe(context, events, &index) ||
+            memcmp(copy, context, sizeof context) || memcmp(before, events, sizeof before) ||
+            index != n % 4) fail("UDP no packet");
+    }
+    if (closesocket((SOCKET)sock[0]) || WSACleanup()) fail("UDP cleanup");
+    echo_out = malloc(ECHO_LEN);
+    echo_in = malloc(ECHO_LEN);
+    if (!echo_out || !echo_in) fail("memory");
+    round_(3, 3, LIBP2P_KEY_ED25519, LIBP2P_KEY_SECP256K1, 1);
+    free(echo_in);
+    free(echo_out);
+#else
+    typedef int udp_fd;
+    typedef socklen_t udp_len;
+    udp_fd fd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof addr);
+    addr.sin_family = AF_INET;
+    unsigned char *ip = (unsigned char *)&addr.sin_addr;
+    ip[0] = 127;
+    ip[3] = 1;
+    udp_len len = sizeof addr;
+    if (bind(fd, (struct sockaddr *)&addr, len) ||
+        getsockname(fd, (struct sockaddr *)&addr, &len)) fail("read UDP socket");
+    if (fcntl(fd, F_SETFL, O_NONBLOCK)) fail("UDP nonblocking");
+    uint64_t context[40], saved[40], slot[3] = {11, 0, 17};
+    uint64_t events[540], expect[540];
+    char data[2048];
+    const unsigned char *port = (const unsigned char *)&addr.sin_port;
+    for (size_t n = 0; n < 512; ++n) {
+        slot[1] = n % 4;
+        memset(context, 0xff, sizeof context);
+        context[12] = 4;
+        context[13 + slot[1]] = (uint64_t)fd;
+        memcpy(saved, context, sizeof saved);
+        memset(events, 0x6b, sizeof events);
+        events[0] = 24 + 2104;
+        events[1] = 24;
+        events[2] = 0;
+        memcpy(expect, events, sizeof expect);
+        size_t bytes = n % 16 == 0 ? 0 : n % 16 == 1 ? 2048 : n * 239 % 2048;
+        size_t size = (bytes + 71) & ~(size_t)7;
+        for (size_t i = 0; i < bytes; ++i) data[i] = (char)(n + i);
+        int packets = 1 + (n % 3 == 0);
+        for (int i = 0; i < packets; ++i) {
+            if (sendto(fd, data, (int)bytes, 0, (struct sockaddr *)&addr, len) != (int)bytes)
+                fail("send datagram");
+        }
+        if (libp2p_shell_udp_read_probe(context, events, slot + 1) ||
+            memcmp(expect, events, sizeof events)) fail("UDP short list");
+        expect[0] = events[0] = 24 + 2 * 2112;
+        for (int i = 0; i < packets; ++i) {
+            uint64_t *e = expect + 3 + expect[2] / 8;
+            e[0] = size;
+            e[1] = 24;
+            e[2] = n % 4;
+            e[3] = 4;
+            e[4] = 256u * port[0] + port[1];
+            e[5] = 0x0100007f;
+            e[6] = 0;
+            e[7] = bytes;
+            memcpy(e + 8, data, bytes);
+            expect[2] += size;
+        }
+        if (libp2p_shell_udp_read_probe(context, events, slot + 1) ||
+            memcmp(events, expect, sizeof events) || memcmp(saved, context, sizeof saved) ||
+            slot[0] != 11 || slot[1] != n % 4 || slot[2] != 17) fail("UDP drain");
+    }
+    if (close(fd)) fail("UDP cleanup");
+#endif
+    puts("FUNCTION libp2p_shell_udp_read PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--udp-read-only") == 0) {
+        check_udp_read();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--flush-only") == 0) {
         check_shell_flush();
         return 0;

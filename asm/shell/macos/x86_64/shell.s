@@ -1119,53 +1119,58 @@ FUNCTION libp2p_shell_bind
     SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_bind
 
-/*
- * libp2p_shell_udp_read(context, events, index): the datagrams waiting on
- * UDP socket index become DATAGRAM events, each of at most
- * LIBP2P_UDP_RECEIVE bytes, while the event list has room for one; an error
- * or an empty socket ends it.
- * rbx context, rbp events, r12 socket ID, r13 native socket, r14 event, r15 bytes.
- */
+/* libp2p_shell_udp_read(context, events, index) -> status.
+ * Read the socket number through the index pointer. Reserve a complete
+ * datagram before recvfrom. Publish only after converting the sender.
+ * A failed receive or an invalid sender stops this drain. */
 LOCAL_FUNCTION libp2p_shell_udp_read
     SENTER  FRAME_BIG
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     %rdx, %r12
+    mov     (%rdx), %r12
     mov     LIBP2P_SH_UDP(%rbx,%r12,8), %r13
-1:  mov     %rbp, %rdi
-    lea     L_SA(%rsp), %rsi
-    call    libp2p_shell_room
-    mov     L_SA(%rsp), %rax
+1:  mov     LIBP2P_BL_SIZE(%rbp), %rax
+    sub     LIBP2P_BL_OFFSET(%rbp), %rax
+    sub     LIBP2P_BL_COUNT(%rbp), %rax
     cmp     $(LIBP2P_EV_DG_DATA + LIBP2P_UDP_RECEIVE), %rax
     jb      9f
     mov     LIBP2P_BL_OFFSET(%rbp), %r14
     add     LIBP2P_BL_COUNT(%rbp), %r14
-    add     %rbp, %r14                      /* the event, not yet in the list */
+    add     %rbp, %r14
     movq    $128, L_SALEN(%rsp)
     mov     %r13, %rdi
     lea     LIBP2P_EV_DG_DATA(%r14), %rsi
     mov     $LIBP2P_UDP_RECEIVE, %edx
     lea     L_SA(%rsp), %r8
     lea     L_SALEN(%rsp), %r9
-    OS_RECVFROM
-    IF_ERROR_NEG 9f
+    mov     $OS_MSG_DONTWAIT, %ecx
+    call    LudpRecv
+    cmp     $LIBP2P_UDP_RECEIVE, %rax
+    ja      9f
     mov     %rax, %r15
+    lea     L_SA(%rsp), %rdi
+    lea     L_SALEN(%rsp), %rsi
+    lea     LIBP2P_EV_DG_ADDR(%r14), %rdx
+    call    libp2p_shell_address
+    test    %rax, %rax
+    jnz     9f
     lea     (LIBP2P_EV_DG_DATA + 7)(%r15), %rax
     and     $-8, %rax
     mov     %rax, LIBP2P_EV_SIZE(%r14)
     movq    $LIBP2P_EVENT_DATAGRAM, LIBP2P_EV_KIND(%r14)
     mov     %r12, LIBP2P_EV_DG_SOCKET(%r14)
     mov     %r15, LIBP2P_EV_DG_COUNT(%r14)
-    lea     L_SA(%rsp), %rdi
-    lea     LIBP2P_EV_DG_ADDR(%r14), %rsi
-    mov     %rsi, %rdx
-    lea     L_SALEN(%rsp), %rsi
-    call    libp2p_shell_address
-    mov     LIBP2P_EV_SIZE(%r14), %rax
     add     %rax, LIBP2P_BL_COUNT(%rbp)
     jmp     1b
-9:  SLEAVE  FRAME_BIG
+9:  xor     %eax, %eax
+    SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_udp_read
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_udp_read_probe
+    .set _libp2p_shell_udp_read_probe, libp2p_shell_udp_read
+.endif
+LudpRecv:
+    jmp     _recvfrom
 
 /*
  * libp2p_shell_perform(context, actions, events) -> status: does the shell
@@ -1618,7 +1623,8 @@ FUNCTION libp2p_shell_wait
     jz      93f
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    mov     %r14, %rdx
+    mov     %r14, L_SA(%rsp)
+    lea     L_SA(%rsp), %rdx
     call    libp2p_shell_udp_read
 93: inc     %r14
     jmp     92b
