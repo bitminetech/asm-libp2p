@@ -369,6 +369,11 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
             proof_paths.append(":(exclude,glob)lean/Proofs/ShellMoveAny*.lean")
             semantic.extend((":(exclude,glob)lean/Models/ShellMoveAny*.lean",
                              ":(exclude,glob)lean/Requirements/ShellMoveAny*.lean"))
+        # PeerIdProto has its own independently pinned provider set above.
+        if name == "PeerId":
+            proof_paths.append(":(exclude,glob)lean/Proofs/PeerIdProto*.lean")
+            semantic.extend((":(exclude,glob)lean/Models/PeerIdProto*.lean",
+                             ":(exclude,glob)lean/Requirements/PeerIdProto*.lean"))
         if name == "SeenArgs":
             proof_paths.append(":(exclude,glob)lean/Proofs/SeenArgsKeep*.lean")
             semantic.extend((":(exclude,glob)lean/Models/SeenArgsKeep*.lean",
