@@ -4154,7 +4154,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_pb_next:
+            if has_ns_mixhash:
+                SHARED["unchanged"](repo, "e67beca5a19e49d1bc15c4d744411fb2cd5584fb", revision, [checker])
+            elif has_pb_next:
                 SHARED["unchanged"](repo, "07d962a0924a0b1344bf654348f9690e0d8425df", revision, [checker])
             elif has_ms_take:
                 SHARED["unchanged"](repo, "735cf2aeb1e417ffee80705994f1f9d1d9e9e00d", revision, [checker])
