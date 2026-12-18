@@ -1273,6 +1273,12 @@ REGISTRATIONS = (
          "verification/on-partial-send/vectors.sh", "verification/on-partial-send/vectors.c"), (),
     ),
     (
+        "GSIDontWant", "e806c78f71a327f35919fb1e0d7744db55c12faf", "5e345b5471e1505e01fa61a937d4d43101a1c244", None,
+        ("verification/gs-idontwant/ExportImage.lean", "verification/gs-idontwant/ReferenceVectors.lean",
+         "verification/gs-idontwant/check.py", "verification/gs-idontwant/check-linked.py",
+         "verification/gs-idontwant/vectors.sh", "verification/gs-idontwant/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2140,6 +2146,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_gs_idontwant = (repo / "lean/Reference/GSIDontWant.lean").is_file()
+    gs_idontwant_tools = "5e345b5471e1505e01fa61a937d4d43101a1c244"
+    gs_idontwant_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "Candidates": "verification/candidates/check-linked.py",
+        "GSSendIds": "verification/gs-send-ids/check-linked.py",
+        "SendsPartial": "verification/sends-partial/check-linked.py",
+        "PendFree": "verification/pend-free/check-linked.py",
+        "PendStatus": "verification/pend-status/check-linked.py",
+        "ScoreDuplicate": "verification/score-duplicate/check-linked.py",
+        "SeenAdd": "verification/seen-add/check-linked.py",
+        "SeenDelivered": "verification/seen-delivered/check-linked.py",
+    }
     has_on_partial_send = (repo / "lean/Reference/OnPartialSend.lean").is_file()
     on_partial_send_tools = "bea5de7a3c6388c44039e4518181dd684d3e2ff5"
     on_partial_send_changes = {
@@ -2842,7 +2863,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_partial_send and leaf in on_partial_send_changes:
+        if has_gs_idontwant and leaf in gs_idontwant_changes:
+            relocated = gs_idontwant_changes[leaf]
+            unchanged(repo, gs_idontwant_tools, revision, [relocated])
+        elif has_on_partial_send and leaf in on_partial_send_changes:
             relocated = on_partial_send_changes[leaf]
             unchanged(repo, on_partial_send_tools, revision, [relocated])
         elif has_shell_listen and leaf in shell_listen_changes:
@@ -3998,7 +4022,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_partial_send:
+            if has_gs_idontwant:
+                guard_pin = gs_idontwant_tools
+            elif has_on_partial_send:
                 guard_pin = on_partial_send_tools
             elif has_shell_listen:
                 guard_pin = shell_listen_tools
