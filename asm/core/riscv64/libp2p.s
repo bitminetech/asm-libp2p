@@ -896,7 +896,7 @@ EMIT_QUIC_GATHER
 EMIT_MUX_GATHER
 .purgem EMIT_MUX_GATHER
 .p2align 4
-.space 80
+.space 96
 
 EMIT_GS_ALLOC
 .purgem EMIT_GS_ALLOC

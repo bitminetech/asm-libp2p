@@ -811,88 +811,67 @@ LOCAL_FUNCTION libp2p_yamux_emit
 END_FUNCTION libp2p_yamux_emit
 
 /*
- * libp2p_mplex_emit(conn, stream, dst, room) -> dst after what it wrote: reset;
- * NewStream with the decimal ID as name; data messages; close after the
- * queue. The flags say which side opened the stream.
- * x19 conn, x20 stream, x21 position, x22 end, x23 flags, x24 ID << 3,
- * x25 1 when we opened it.
+ * libp2p_mplex_emit(state, request, destination, written) -> status.
+ * Use the same stream offset, skip and capacity words as yamux_emit.
+ * The connection word is reserved. Format the public decimal name in
+ * reverse order. Select a payload length before encoding the header so
+ * ChunkTake writes directly to its final position in the wire buffer.
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   160, 112
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    add     x22, x2, x3
+    ENTER   112
+    mov     x27, x0
+    mov     x28, x3
+    ldr     x20, [x1, #8]
+    ldp     x19, x22, [x1, #16]
+    add     x20, x27, x20
+    add     x19, x2, x19
+    mov     x21, x19
+    add     x22, x19, x22
     ldr     x23, [x20, #S_FLAGS]
     ldr     x24, [x20, #S_ID]
-    lsl     x24, x24, #3
-    and     x25, x23, #SF_LOCAL
     tst     x23, #SF_RST
     b.eq    1f
     sub     x9, x22, x21
     cmp     x9, #16
     b.lo    90f
-    mov     x9, #MP_RESET_RECEIVER
-    mov     x10, #MP_RESET_INITIATOR
-    cmp     x25, #0
-    csel    x9, x10, x9, ne
-    orr     x1, x24, x9
-    mov     x0, x21
-    mov     x2, #0
-    MPLEX_HEADER_CALL 32
-    mov     x21, x0
-    orr     x23, x23, #SF_DEAD
-    b       90f
+    and     x25, x23, #SF_LOCAL
+    add     x25, x25, #MP_RESET_RECEIVER
+    mov     x26, #0
+    b       6f
 1:  tst     x23, #SF_SYN
     b.eq    3f
     sub     x9, x22, x21
     cmp     x9, #48
     b.lo    90f
-    ldr     x9, [x20, #S_ID]                /* the name: the decimal ID, backwards on the stack */
-    mov     x10, #0
+    mov     x25, #MP_NEW
+    mov     x26, #0
+    mov     x9, x24
     mov     x12, #10
+    add     x14, sp, #96
 2:  udiv    x11, x9, x12
     msub    x13, x11, x12, x9
     add     x13, x13, #'0'
-    strb    w13, [sp, x10]
-    add     x10, x10, #1
+    strb    w13, [x14, x26]
+    add     x26, x26, #1
     mov     x9, x11
     cbnz    x9, 2b
-    mov     x26, x10
-    mov     x0, x21
-    mov     x1, x24
-    mov     x2, x26
-    MPLEX_HEADER_CALL 32
-21: sub     x26, x26, #1
-    ldrb    w9, [sp, x26]
-    strb    w9, [x0], #1
-    cbnz    x26, 21b
-    mov     x21, x0
-    and     x23, x23, #~SF_SYN
-3:  ldr     x9, [x20, #S_Q_HEAD]            /* data */
+    b       6f
+3:  ldr     x9, [x20, #S_Q_HEAD]
     cmn     x9, #1
     b.eq    4f
     sub     x11, x22, x21
     cmp     x11, #17
     b.lo    90f
-    sub     x2, x11, #16
-    mov     x0, x20
-    add     x1, x21, #16                    /* data after room for the header, moved down below */
-    TAKE_CHUNK 32
-    mov     x26, x0
-    mov     x9, #MP_MSG_RECEIVER
-    mov     x10, #MP_MSG_INITIATOR
-    cmp     x25, #0
-    csel    x9, x10, x9, ne
-    orr     x1, x24, x9
-    mov     x0, x21
-    mov     x2, x26
-    MPLEX_HEADER_CALL 32
-    add     x1, x21, #16
-    mov     x2, x26
-    COPY_PACKED (96 + 112)
-    mov     x21, x0
-    b       3b
+    sub     x11, x11, #16
+    add     x9, x27, x9
+    ldr     x10, [x9, #(CH_LEN - HB_HEADER)]
+    ldr     x12, [x9, #(CH_DONE - HB_HEADER)]
+    sub     x26, x10, x12
+    cmp     x26, x11
+    csel    x26, x26, x11, lo
+    and     x25, x23, #SF_LOCAL
+    add     x25, x25, #MP_MSG_RECEIVER
+    b       6f
 4:  tst     x23, #SF_FIN
     b.eq    5f
     tst     x23, #SF_FIN_SENT
@@ -900,27 +879,52 @@ LOCAL_FUNCTION libp2p_mplex_emit
     sub     x9, x22, x21
     cmp     x9, #16
     b.lo    90f
-    mov     x9, #MP_CLOSE_RECEIVER
-    mov     x10, #MP_CLOSE_INITIATOR
-    cmp     x25, #0
-    csel    x9, x10, x9, ne
-    orr     x1, x24, x9
-    mov     x0, x21
-    mov     x2, #0
-    MPLEX_HEADER_CALL 32
-    mov     x21, x0
-    orr     x23, x23, #SF_FIN_SENT
-5:  mov     x10, #(SF_FIN_SENT | SF_REMOTE_FIN)
-    and     x9, x23, x10
-    cmp     x9, x10
-    b.ne    90f
+    and     x25, x23, #SF_LOCAL
+    add     x25, x25, #MP_CLOSE_RECEIVER
+    mov     x26, #0
+    b       6f
+5:  and     x9, x23, #SF_REMOTE_FIN
+    cbz     x9, 90f
+    tst     x23, #SF_FIN_SENT
+    b.eq    90f
     orr     x23, x23, #SF_DEAD
-90: str     x23, [x20, #S_FLAGS]
+    b       90f
+6:  lsl     x1, x24, #3
+    orr     x1, x1, x25
+    mov     x2, x26
     mov     x0, x21
-    LEAVE   160, 112
+    MPLEX_HEADER_CALL 128
+    mov     x21, x0
+    cbz     x25, 7f
+    cmp     x25, #MP_CLOSE_RECEIVER
+    b.lo    8f
+    cmp     x25, #MP_RESET_RECEIVER
+    b.lo    9f
+    orr     x23, x23, #SF_DEAD
+    b       90f
+7:  add     x14, sp, #96
+71: sub     x26, x26, #1
+    ldrb    w9, [x14, x26]
+    strb    w9, [x21], #1
+    cbnz    x26, 71b
+    and     x23, x23, #~SF_SYN
+    b       3b
+8:  mov     x0, x20
+    mov     x1, x21
+    mov     x2, x26
+    TAKE_CHUNK 128
+    add     x21, x21, x0
+    b       3b
+9:  orr     x23, x23, #SF_FIN_SENT
+    b       5b
+90: str     x23, [x20, #S_FLAGS]
+    sub     x9, x21, x19
+    str     x9, [x28]
+    mov     x0, #0
+    LEAVE   112
 END_FUNCTION libp2p_mplex_emit
 .p2align 4
-.space 208
+.space 640
 
 /*
  * libp2p_mux_gather(conn, dst, room) -> bytes written: connection frames
@@ -1002,13 +1006,7 @@ LOCAL_FUNCTION libp2p_mux_gather
     ldr     x9, [x24, #S_FLAGS]
     tst     x9, #SF_DEAD
     b.ne    63f
-    mov     x0, x19
-    mov     x1, x24
-    mov     x2, x20
     sub     x3, x21, x20
-    ldr     x9, [x19, #C_FLAGS]
-    tst     x9, #CF_YAMUX
-    b.eq    62f
     sub     x9, x19, x27
     sub     x10, x24, x27
     stp     x9, x10, [sp, #16]
@@ -1018,12 +1016,16 @@ LOCAL_FUNCTION libp2p_mux_gather
     add     x1, sp, #16
     and     x2, x20, #~7
     add     x3, sp, #48
+    ldr     x9, [x19, #C_FLAGS]
+    tst     x9, #CF_YAMUX
+    b.eq    62f
     bl      libp2p_yamux_emit
-    ldr     x0, [sp, #48]
-    add     x0, x20, x0
     b       621f
 62: bl      libp2p_mplex_emit
-621: mov    x20, x0
+621:
+    ldr     x0, [sp, #48]
+    add     x0, x20, x0
+    mov     x20, x0
     sub     x9, x21, x20                    /* out of room: resume here next time */
     cmp     x9, #32
     b.hs    63f
