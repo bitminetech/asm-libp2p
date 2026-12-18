@@ -914,6 +914,9 @@ LOCAL_FUNCTION libp2p_event
 8:
     cmp     x9, #9
     b.ne    9f
+    mov     x1, x0
+    mov     x0, x27
+    ldr     x2, [x28, #SC_ACTIONS]
     bl      libp2p_on_open_stream
     b       99f
 9:

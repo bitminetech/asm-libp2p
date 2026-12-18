@@ -849,7 +849,7 @@ EMIT_ADD_FROM_LIST
 .p2align 4
 .space 64
 .p2align 4
-.space 528
+.space 512
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS
@@ -885,7 +885,7 @@ EMIT_CONN_NEW
 EMIT_ON_OPEN_STREAM
 .purgem EMIT_ON_OPEN_STREAM
 .p2align 4
-.space 48
+.space 80
 EMIT_GOSSIP_RX
 .purgem EMIT_GOSSIP_RX
 .p2align 4

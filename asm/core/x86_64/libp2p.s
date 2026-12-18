@@ -863,6 +863,7 @@ EMIT_GS_SEND_PARTIAL
 EMIT_ON_OPEN_STREAM
 .purgem EMIT_ON_OPEN_STREAM
 .p2align 4
+.space 160
 
 /* Emit the allocation family together to retain existing relative call sites. */
 EMIT_HEAP_ALLOC

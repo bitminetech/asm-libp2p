@@ -50,7 +50,7 @@ CALLS = {
         ("libp2p_conn_teardown", 272, 96, 596, "a9af7bfd"),
         ("libp2p_drain_conn", 272, 96, 192, "a9af7bfd"),
         ("libp2p_emit_gossip", 352, 96, 840, "a9aa7bfd"),
-        ("libp2p_on_open_stream", 272, 96, 500, "a9af7bfd"),
+        ("libp2p_on_open_stream", 128, 72, 296, "a9b87bfd 910003fd f9000be0 f9000fe1 f90013e2"),
         ("libp2p_on_partial_peers", 608, 96, 584, "a9ba7bfd"),
         ("libp2p_on_publish", 608, 96, 1516, "a9ba7bfd"),
         ("libp2p_peer_bind", 288, 96, 1008, "a9ae7bfd"),
@@ -66,7 +66,7 @@ CALLS = {
         ("libp2p_conn_teardown", 216, 32, 694, "4881ecd8000000"),
         ("libp2p_drain_conn", 216, 32, 201, "4881ecd8000000"),
         ("libp2p_emit_gossip", 296, 32, 1078, "4881ec28010000"),
-        ("libp2p_on_open_stream", 216, 32, 556, "4881ecd8000000"),
+        ("libp2p_on_open_stream", 152, 88, 384, "4881ec98000000 48897c2420 4889742428 4889542430 48c7c106000000"),
         ("libp2p_on_partial_peers", 584, 32, 700, "4881ec48020000"),
         ("libp2p_on_publish", 584, 32, 1837, "4881ec48020000"),
         ("libp2p_peer_bind", 232, 32, 1323, "4881ece8000000"),
@@ -82,7 +82,7 @@ CALLS = {
         ("libp2p_conn_teardown", 288, 112, 580, "712d"),
         ("libp2p_drain_conn", 288, 112, 150, "712d"),
         ("libp2p_emit_gossip", 368, 112, 662, "7149"),
-        ("libp2p_on_open_stream", 288, 112, 322, "712d"),
+        ("libp2p_on_open_stream", 128, 72, 296, "f8010113 00113423 00a13823 00b13c23 02c13023"),
         ("libp2p_on_partial_peers", 656, 112, 462, "d7010113"),
         ("libp2p_on_publish", 656, 112, 1042, "d7010113"),
         ("libp2p_peer_bind", 304, 112, 730, "7169"),
@@ -97,15 +97,25 @@ CALLS = {
 }
 
 
+OPEN_STREAM = {
+    "arm64": ("d2800403 f90027e3 d2800183 f9002be3 f94013e0 910123e1",
+              "b5000180 f94013e4 f9400485 f9400886 8b050084 8b060084 d1008084 f9400fe1 f9400c23 f9000883 f94017e3 f9000c83"),
+    "x86_64": ("48c7c120000000 48894c2458 48c7c10c000000 48894c2460 488b7c2430 488d742458",
+              "4885c0 752d 4c8b442430 4d8b4808 4d8b5010 4d01c8 4d01d0 4983e820 488b742428 488b4e18 49894810 488b4c2438 49894818"),
+    "riscv64": ("02000693 04d13423 00c00693 04d13823 02013503 04810593",
+              "02051863 02013703 00873783 01073803 00f70733 01070733 fe070713 01813583 0185b683 00d73823 02813683 00d73c23"),
+}
+
+
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     for symbol, frame, slot, offset, prologue in CALLS[isa]:
-        setup, continuation = ADAPTERS[isa][slot]
+        setup, continuation = OPEN_STREAM[isa] if symbol == "libp2p_on_open_stream" else ADAPTERS[isa][slot]
         if symbol == "libp2p_step" and target.startswith("macos-"):
             symbol = "_" + symbol
         caller = linked_address(runner, target, 1, nm, symbol)
-        entry = indices[caller] + (6 if isa == "x86_64" else 0)
+        entry = indices[caller] + (6 if isa == "x86_64" and symbol != "libp2p_on_open_stream" else 0)
         needed = 16
         if [r[1] for r in listing[entry:entry + len(prologue.split())]] != prologue.split() or slot % 8 != 0 or slot + needed > frame:
             raise ValueError(f"{runner}: changed local frame of {symbol}")

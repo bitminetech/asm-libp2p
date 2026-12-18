@@ -1229,34 +1229,53 @@ Opens an application stream to a connected peer.
 ### Signature
 
 ```
-libp2p_on_open_stream(event)
+libp2p_on_open_stream(state, event, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`OpenStreamEvent`](#type-openstreamevent) |
+| `state` | input/output | Initialized node state with peer, connection and stream tables and a heap |
+| `event` | input | [OpenStreamEvent](#type-openstreamevent) with peer handle at byte 16, tag at 24, proposal count at 32 and proposals at 40 |
+| `actions` | input/output | Action buffer with extent, record offset and used byte count |
+
+### Returns
+
+- Status 0 means the handler consumed the event. The caller receives a failure record when opening fails and the action buffer has room.
+
+### Caller must
+
+- Supply separate eight-byte aligned buffers with nonwrapping extents. Keep the event readable and stable. Grant exclusive access to state, actions and private stack storage.
+- Validate one to four 136-byte proposals. Each protocol name contains 1 to 128 bytes and no newline. Establish the [table, allocator and action invariants](../../lean/Requirements/OnOpenStream.lean) for the selected path.
 
 ### Function does
 
-- Copies the proposals into a heap block and opens the stream on the first connection of the peer with `libp2p_stream_open`.
-- Gives STREAM_FAILED with the tag: NO_PEER when the peer is not connected, LIMIT when no slot or heap block is free.
+- Looks up the peer and checks that its primary connection is active. Copies the proposals into a heap block and calls [stream_open](#function-libp2p_stream_open) with the application target and the event tag.
+- On failure, requests a 32-byte STREAM_FAILED action. It reports NO_PEER for a missing or disconnected peer and LIMIT for allocation or stream-opening failure. If the record fits, it writes the tag and reason.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the event or makes an OS call.
 
-### Limits
+### Effects and limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Opening can change the heap, stream table and connection queues. A full action buffer stays unchanged.
+- The handler uses 128 bytes of stack on ARM64 and RISC-V and 160 bytes on x86-64 including the incoming return address. The [model](../models/on-open-stream.md) gives the nested stack and execution bounds.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_open_stream`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The local L0 symbol `libp2p_on_open_stream` follows the core ABI in Section 6. Its buffer pointers are `state`, `event` and `actions` in that order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-open-stream.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnOpenStream.ARM64.equal`](../../lean/Proofs/OnOpenStreamARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnOpenStreamARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnOpenStream.X86_64.equal`](../../lean/Proofs/OnOpenStreamX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnOpenStreamX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnOpenStream.RISCV64.equal`](../../lean/Proofs/OnOpenStreamRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnOpenStreamRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_app_stream`
 

@@ -16,24 +16,24 @@ SITES = {
     "x86_64": (
         ("libp2p_on_disconnect", 0x24, 32, "4883ec38",
          "48897c2420 4c89ff 488d742420 488d542428", "488b442428 4d8d0407 4885c0 490f45c0"),
-        ("libp2p_on_open_stream", 0x33, 192, "4881ecd8000000",
-         "4889bc24c0000000 4c89ff 488db424c0000000 488d9424c8000000", "488b8424c8000000 4d8d0407 4885c0 490f45c0"),
+        ("libp2p_on_open_stream", 0x2b, 88, "4881ec98000000",
+         "48897c2420 4889742428 4889542430 48c7c106000000 48894c2438 4883c610 488d542458", "4c8b442458 4d85c0 0f8420010000"),
         ("libp2p_on_app_score", 0x13, 48, "4883ec38",
          "48897c2420 4889742428 488d542430", "488b442430 4885c0 7412"),
     ),
     "arm64": (
         ("libp2p_on_disconnect", 0x30, 96, "a9b87bfd",
          "f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0 8b000364 f100001f 9a9f1080"),
-        ("libp2p_on_open_stream", 0x34, 256, "a9af7bfd",
-         "f90083e0 aa1b03e0 910403e1 910423e2", "f94087e0 8b000364 f100001f 9a9f1080"),
+        ("libp2p_on_open_stream", 0x24, 72, "a9b87bfd 910003fd",
+         "f9000be0 f9000fe1 f90013e2 d28000c3 f90017e3 91004021 910123e2", "f94027e4 b4000724"),
         ("libp2p_on_app_score", 0x10, 32, "a9bd7bfd",
          "a90107e0 910083e2", "f94013e3 b40000a3"),
     ),
     "riscv64": (
         ("libp2p_on_disconnect", 0x26, 112, "7175",
          "f8aa 8566 188c 18b0", "7566 c111 9566"),
-        ("libp2p_on_open_stream", 0x28, 272, "712d",
-         "ea2a 8566 0a0c 0a30", "6572 c111 9566"),
+        ("libp2p_on_open_stream", 0x24, 72, "f8010113 00113423",
+         "00a13823 00b13c23 02c13023 00600693 02d13423 01058593 04810613", "04813703 0e070263"),
         ("libp2p_on_app_score", 0xa, 16, "1101",
          "e02a e42e 0810", "62c2 00028963"),
     ),
@@ -61,7 +61,9 @@ def check_callers(runner, target, isa, entry, listing, nm):
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
         saved = HANDLE["SAVED"][isa].split()
-        if owner == "libp2p_on_app_score":
+        if owner == "libp2p_on_open_stream":
+            prologue = frame.split()
+        elif owner == "libp2p_on_app_score":
             prologue = [frame] + {"x86_64": [], "arm64": ["910003fd"], "riscv64": ["ec06"]}[isa]
         else:
             prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
@@ -74,7 +76,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if ([row[1] for row in listing[at_call - len(prefix):at_call]] != prefix or
             [row[1] for row in listing[at_call + 1:at_call + 1 + len(suffix)]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result conversion differs")
-        slot_name = "output_slot" if owner == "libp2p_on_app_score" else "input_slot"
+        slot_name = "output_slot" if owner in ("libp2p_on_app_score", "libp2p_on_open_stream") else "input_slot"
         calls.append({"caller": owner, "address": call_address, slot_name: slot})
     # Read each candidate branch as an instruction. A decoder mismatch cannot
     # change which direct incoming edges the receipt admits.

@@ -212,3 +212,4 @@ on-partial-send OnPartialSend verification/on-partial-send/check-linked.py vecto
 gs-idontwant GSIDontWant verification/gs-idontwant/check-linked.py vectors-runner verification/gs-idontwant/vectors.sh verification/gs-idontwant/vectors.c
 stream-open StreamOpen verification/stream-open/check-linked.py vectors-runner verification/stream-open/vectors.sh verification/stream-open/vectors.c
 gossip-peer-up GossipPeerUp verification/gossip-peer-up/check-linked.py vectors-runner verification/gossip-peer-up/vectors.sh verification/gossip-peer-up/vectors.c
+on-open-stream OnOpenStream verification/on-open-stream/check-linked.py vectors-runner verification/on-open-stream/vectors.sh verification/on-open-stream/vectors.c

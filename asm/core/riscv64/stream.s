@@ -1257,64 +1257,115 @@ END_FUNCTION libp2p_stream_remote_fin
 /* ---------------------------------------------------------------- Application stream events */
 
 /*
- * libp2p_on_open_stream(event): an outbound application stream to a connected
+ * libp2p_on_open_stream(state, event, actions) -> status: an outbound application stream to a connected
  * peer, proposing the protocols in order; STREAM_FAILED when the peer is
  * not connected or no slot or heap block is free.
- * s1 event, s2 conn, s3 reason, s4 count, s5 proposals.
  */
 .macro EMIT_ON_OPEN_STREAM
 LOCAL_FUNCTION libp2p_on_open_stream
-    ENTER   176
-    mv      s1, a0
-    ld      a0, LIBP2P_EV_PEER(s1)
-    LIVE_SLOT_LOOKUP libp2p_peer, 272
-    li      s3, LIBP2P_REASON_NO_PEER
-    beqz    a0, 8f
-    ld      t0, P_CONN(a0)
-    TABLE   t1, ST_CONN_OFF
-    li      t2, C_SIZE
-    mul     t0, t0, t2
-    add     s2, t1, t0
-    lwu     t0, C_PHASE(s2)
-    li      t1, PH_OPEN
-    bne     t0, t1, 8f
-    li      s3, LIBP2P_REASON_LIMIT
-    ld      s4, LIBP2P_EV_OPEN_COUNT(s1)
-    li      t0, LIBP2P_PROTO_SIZE
-    mul     a0, s4, t0
-    HEAP_ALLOC
-    beqz    a0, 8f
-    mv      s5, a0
-    add     a0, s9, s5
-    addi    a1, s1, LIBP2P_EV_OPEN_PROTOCOLS
-    li      t0, LIBP2P_PROTO_SIZE
-    mul     a2, s4, t0
-    COPY_PACKED FL
-    mv      a0, s2
-    li      a1, SK_APP
-    ld      a2, LIBP2P_EV_OPEN_TAG(s1)
-    mv      a3, s5
-    mv      a4, s4
-    sub     a0, a0, s9
-    sd      a0, 112(sp)
-    sd      a1, 120(sp)
-    sd      a2, 128(sp)
-    sd      a3, 136(sp)
-    sd      a4, 144(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 152
+    .option push
+    .option norvc
+    addi    sp, sp, -128
+    UNWIND_ALLOC 128
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    li      a3, LIBP2P_REASON_NO_PEER
+    sd      a3, 40(sp)
+    addi    a1, a1, LIBP2P_EV_PEER
+    addi    a2, sp, 72
+    call    libp2p_peer
+    ld      a4, 72(sp)
+    beqz    a4, 8f
+    ld      a0, 16(sp)
+    add     a4, a4, a0
+    ld      a5, P_CONN(a4)
+    li      a6, C_SIZE
+    mul     a5, a5, a6
+    ld      a4, ST_CONN_OFF(a0)
+    add     a4, a4, a5
+    sd      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a5, 0(a4)
+    srli    a5, a5, 32
+    li      a6, PH_OPEN
+    bne     a5, a6, 8f
+    li      a3, LIBP2P_REASON_LIMIT
+    sd      a3, 40(sp)
+    ld      a1, 24(sp)
+    ld      a5, LIBP2P_EV_OPEN_COUNT(a1)
+    sd      a5, 64(sp)
+    li      a6, LIBP2P_PROTO_SIZE
+    mul     a5, a5, a6
+    sd      a5, 80(sp)
+    addi    a1, sp, 80
+    addi    a2, sp, 56
+    call    libp2p_heap_alloc
+    ld      a2, 56(sp)
+    beqz    a2, 8f
+    ld      a0, 16(sp)
+    add     a2, a2, a0
+    ld      a1, 24(sp)
+    addi    a1, a1, LIBP2P_EV_OPEN_PROTOCOLS
+    ld      a5, 80(sp)
+    sd      a5, 88(sp)
+    sd      a5, 112(sp)
+    li      a3, 0
+    sd      a3, 72(sp)
+    sd      a3, 96(sp)
+    sd      a3, 104(sp)
+    addi    a0, sp, 72
+    call    libp2p_copy
+    ld      a4, 48(sp)
+    sd      a4, 72(sp)
+    li      a3, SK_APP
+    sd      a3, 80(sp)
+    ld      a1, 24(sp)
+    ld      a3, LIBP2P_EV_OPEN_TAG(a1)
+    sd      a3, 88(sp)
+    ld      a4, 56(sp)
+    sd      a4, 96(sp)
+    ld      a4, 64(sp)
+    sd      a4, 104(sp)
+    ld      a0, 16(sp)
+    addi    a1, sp, 72
+    addi    a2, sp, 112
     call    libp2p_stream_open
-    ld      a0, 152(sp)
+    ld      a3, 112(sp)
+    bnez    a3, 9f
+8:
+    li      a3, LIBP2P_ACT_FAILED_SIZE
+    sd      a3, 72(sp)
+    li      a3, LIBP2P_ACTION_STREAM_FAILED
+    sd      a3, 80(sp)
+    ld      a0, 32(sp)
+    addi    a1, sp, 72
+    call    libp2p_action
     bnez    a0, 9f
-8:  li      a0, LIBP2P_ACTION_STREAM_FAILED
-    li      a1, LIBP2P_ACT_FAILED_SIZE
-    APPEND_ACTION 112
-    beqz    a0, 9f
-    ld      t0, LIBP2P_EV_OPEN_TAG(s1)
-    sd      t0, LIBP2P_ACT_TAG(a0)
-    sd      s3, LIBP2P_ACT_REASON(a0)
-9:  LEAVE   176
+    ld      a4, 32(sp)
+    ld      a5, LIBP2P_BL_OFFSET(a4)
+    ld      a6, LIBP2P_BL_COUNT(a4)
+    add     a4, a4, a5
+    add     a4, a4, a6
+    addi    a4, a4, -LIBP2P_ACT_FAILED_SIZE
+    ld      a1, 24(sp)
+    ld      a3, LIBP2P_EV_OPEN_TAG(a1)
+    sd      a3, LIBP2P_ACT_TAG(a4)
+    ld      a3, 40(sp)
+    sd      a3, LIBP2P_ACT_REASON(a4)
+9:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 128
+    UNWIND_FREE 128
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_on_open_stream
 .endm
 .p2align 4
