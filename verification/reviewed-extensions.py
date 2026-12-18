@@ -1267,6 +1267,12 @@ REGISTRATIONS = (
          "verification/shell-listen/check.py", "verification/shell-listen/check-linked.py"), (),
     ),
     (
+        "OnPartialSend", "4c25d9f28565ff5089732762738b87c2402198ad", "bea5de7a3c6388c44039e4518181dd684d3e2ff5", None,
+        ("verification/on-partial-send/ExportImage.lean", "verification/on-partial-send/ReferenceVectors.lean",
+         "verification/on-partial-send/check.py", "verification/on-partial-send/check-linked.py",
+         "verification/on-partial-send/vectors.sh", "verification/on-partial-send/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2134,6 +2140,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_on_partial_send = (repo / "lean/Reference/OnPartialSend.lean").is_file()
+    on_partial_send_tools = "bea5de7a3c6388c44039e4518181dd684d3e2ff5"
+    on_partial_send_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Peer": "verification/peer/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "PartialFlags": "verification/partial-flags/check-linked.py",
+        "OnPartialScore": "verification/on-partial-score/check-linked.py",
+        "GSSendPartial": "verification/gs-send-partial/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+    }
     has_shell_listen = (repo / "lean/Reference/ShellListen.lean").is_file()
     shell_listen_tools = "ea7be1b7c21460b444e496a6594165dd89820773"
     shell_listen_changes = {
@@ -2821,7 +2842,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_listen and leaf in shell_listen_changes:
+        if has_on_partial_send and leaf in on_partial_send_changes:
+            relocated = on_partial_send_changes[leaf]
+            unchanged(repo, on_partial_send_tools, revision, [relocated])
+        elif has_shell_listen and leaf in shell_listen_changes:
             relocated = shell_listen_changes[leaf]
             unchanged(repo, shell_listen_tools, revision, [relocated])
         elif has_shell_bind and leaf in shell_bind_changes:
@@ -3974,7 +3998,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_listen:
+            if has_on_partial_send:
+                guard_pin = on_partial_send_tools
+            elif has_shell_listen:
                 guard_pin = shell_listen_tools
             elif has_shell_bind:
                 guard_pin = shell_bind_tools
