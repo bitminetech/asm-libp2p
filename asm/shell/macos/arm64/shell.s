@@ -974,79 +974,125 @@ END_FUNCTION libp2p_shell_move
  * address, or the OS error.
  */
 FUNCTION libp2p_shell_listen
-    SENTER  160
+    stp     x29, x30, [sp, #-256]!
+    UNWIND_SAVE_FPLR_X 256
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 256
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 256
+    stp     x23, x24, [sp, #48]
+    UNWIND_SAVE_REGP x23, x24, 48, 256
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
-    mov     x0, x21
-    mov     x9, #0
-1:  str     xzr, [x21, x9]
-    add     x9, x9, #8
-    cmp     x9, #LIBP2P_LR_SIZE
-    b.lo    1b
+    stp     xzr, xzr, [x21]
+    stp     xzr, xzr, [x21, #16]
+    str     xzr, [x21, #32]
     ldr     x9, [x19, #LIBP2P_SH_LISTENERS]
-    cmp     x9, #LIBP2P_SH_MAX_LISTEN
     mov     x23, #OS_EINVAL
+    cmp     x9, #LIBP2P_SH_MAX_LISTEN
     b.hs    80f
     ldr     x9, [x20, #LIBP2P_ADDR_FAMILY]
-    cmp     x9, #6
     mov     x0, #OS_AF_INET
-    mov     x10, #OS_AF_INET6
-    csel    x0, x10, x0, eq
-    mov     x22, x0
+    cmp     x9, #6
+    b.ne    1f
+    mov     x0, #OS_AF_INET6
+1:  mov     x22, x0
     OS_SOCKET
-    IF_ERROR_NEG 81f
-    mov     x24, x0                         /* the socket */
+    cmp     x0, #0
+    b.lt    81f
+    mov     x24, x0
     mov     x0, x24
     mov     x1, #OS_SOL_SOCKET
     mov     x2, #OS_SO_LISTEN
-    OS_SETSOCKOPT_ONE
+    mov     x9, #1
+    str     x9, [sp, #200]
+    add     x3, sp, #200
+    mov     x4, #4
+    bl      Llisten_setsockopt
     cmp     x22, #OS_AF_INET6
     b.ne    2f
     mov     x0, x24
     mov     x1, #OS_IPPROTO_IPV6
     mov     x2, #OS_IPV6_V6ONLY
-    OS_SETSOCKOPT_ONE
-2:  mov     x0, x20
-    add     x1, sp, #96
-    add     x2, sp, #224
+    mov     x9, #1
+    str     x9, [sp, #200]
+    add     x3, sp, #200
+    mov     x4, #4
+    bl      Llisten_setsockopt
+2:
+    mov     x0, x20
+    add     x1, sp, #64
+    add     x2, sp, #192
     bl      libp2p_shell_sockaddr
-    ldr     x2, [sp, #224]
     mov     x0, x24
-    add     x1, sp, #96
-    OS_BIND
-    IF_ERROR_NEG 82f
+    add     x1, sp, #64
+    ldr     x2, [sp, #192]
+    bl      Llisten_bind
+    cmp     w0, #0
+    b.ne    82f
     mov     x0, x24
     mov     x1, #1024
-    OS_LISTEN
-    IF_ERROR_NEG 82f
+    bl      Llisten_listen
+    cmp     w0, #0
+    b.ne    82f
     mov     x9, #128
-    str     x9, [sp, #224]
+    str     x9, [sp, #192]
     mov     x0, x24
-    add     x1, sp, #96
-    add     x2, sp, #224
-    OS_GETSOCKNAME
-    IF_ERROR_NEG 82f
-    add     x0, sp, #96
-    add     x1, x21, #LIBP2P_LR_ADDR
-    mov     x2, x1
-    add     x1, sp, #224
+    add     x1, sp, #64
+    add     x2, sp, #192
+    bl      Llisten_getsockname
+    cmp     w0, #0
+    b.ne    82f
+    add     x0, sp, #64
+    add     x1, sp, #192
+    add     x2, x21, #LIBP2P_LR_ADDR
     bl      libp2p_shell_address
     ldr     x9, [x19, #LIBP2P_SH_LISTENERS]
     add     x10, x19, #LIBP2P_SH_LISTEN
-    str     x24, [x10, x9, lsl #3]
+    add     x10, x10, x9, lsl #3
+    str     x24, [x10]
     add     x9, x9, #1
     str     x9, [x19, #LIBP2P_SH_LISTENERS]
     b       90f
-82: neg     x23, x0
-    mov     x0, x24
-    OS_CLOSE
+81: sub     x23, xzr, x0
     b       80f
-81: neg     x23, x0
-80: str     x23, [x21, #LIBP2P_LR_ERROR]
+82:
+    bl      Llisten___error
+    ldr     w23, [x0]
+    mov     x0, x24
+    bl      Llisten_close
+80: str     x23, [x21]
 90: mov     x0, #LIBP2P_OK
-    SLEAVE  160
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x23, x24, [sp, #48]
+    UNWIND_RESTORE_REGP x23, x24, 48
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #256
+    UNWIND_RESTORE_FPLR_X 256
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_listen
+Llisten_setsockopt:
+    b       _setsockopt
+Llisten_bind:
+    b       _bind
+Llisten_listen:
+    b       _listen
+Llisten_getsockname:
+    b       _getsockname
+Llisten___error:
+    b       ___error
+Llisten_close:
+    b       _close
+    /* Preserve the reviewed displacements of following shell calls. */
+    .space 112
 
 /*
  * libp2p_shell_bind(context, addr, result) -> status: a non-blocking UDP

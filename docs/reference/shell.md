@@ -234,19 +234,25 @@ libp2p_shell_listen(context, addr, result) -> status
 | `addr` | input | [`Address`](node.md#type-address); port 0: any |
 | `result` | output | [`ListenResult`](#type-listenresult) |
 
+### Before calling
+
+- Supply an aligned address with family 4 or 6 and a port in the range 0 through 65535. Use distinct storage for the address, context and 40-byte result. The listener count must be at most four. Follow the [socket and memory conditions](../models/shell-listen.md).
+
 ### Returns
 
-- `LIBP2P_OK`: `result` holds error 0 and the bound address, or the OS error.
+- The function returns status 0. Check the first result word for an OS error before using the bound address. On error the remaining four words are zero.
 
 ### Function does
 
-- Opens a non-blocking socket, sets the listener option (Linux and macOS SO_REUSEADDR, Windows SO_EXCLUSIVEADDRUSE), and IPV6_V6ONLY on IPv6, then binds and listens with a backlog of 1024.
-- Writes the bound address, with the port the OS chose for port 0.
-- Gives the error EINVAL (WSAEINVAL on Windows) when 4 sockets listen already.
+- If all four slots are occupied, report EINVAL on Linux and macOS or WSAEINVAL on Windows without opening a socket.
+- Open a nonblocking TCP socket. Linux sets SOCK_NONBLOCK and SOCK_CLOEXEC at creation. On macOS the socket helper also sets FD_CLOEXEC and SO_NOSIGPIPE.
+- Request SO_REUSEADDR on Linux and macOS or SO_EXCLUSIVEADDRUSE on Windows, then IPV6_V6ONLY for IPv6. These options are best effort.
+- Bind the socket, listen with a backlog of 1024 and read back the local address, including the port the OS chose when the requested port was zero. If any of those calls fails, save the OS error and close the socket.
+- Install the socket in the next slot and increment the listener count.
 
 ### Limits
 
-- Stack of its own: 304 bytes on Linux x86-64, 256 bytes on Linux ARM64, 272 bytes on Linux RISC-V, 304 bytes on macOS x86-64, 256 bytes on macOS ARM64, 304 bytes on Windows x86-64, 256 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- The function uses 304 bytes on x86-64 including the return address, 256 bytes on macOS ARM64 and 208 bytes on Linux ARM64, Windows ARM64 and Linux RISC-V. Nested calls require additional stack space.
 
 ### ABI
 

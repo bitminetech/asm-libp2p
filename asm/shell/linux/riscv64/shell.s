@@ -765,16 +765,34 @@ END_FUNCTION libp2p_shell_move
  * Locals: the socket address at sp + FL, its length at sp + FL + 128.
  */
 FUNCTION libp2p_shell_listen
-    SENTER  160
+    .option push
+    .option norvc
+    addi    sp, sp, -208
+    UNWIND_ALLOC 208
+    .option rvc
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    sd      s4, 32(sp)
+    UNWIND_SAVE s4, 32
+    sd      s5, 40(sp)
+    UNWIND_SAVE s5, 40
+    sd      s6, 48(sp)
+    UNWIND_SAVE s6, 48
+    UNWIND_END_PROLOGUE
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
-    li      t0, 0
-1:  add     t1, s3, t0
-    sd      zero, 0(t1)
-    addi    t0, t0, 8
-    li      t1, LIBP2P_LR_SIZE
-    bltu    t0, t1, 1b
+    sd      zero, 0(s3)
+    sd      zero, 8(s3)
+    sd      zero, 16(s3)
+    sd      zero, 24(s3)
+    sd      zero, 32(s3)
     ld      t0, LIBP2P_SH_LISTENERS(s1)
     li      s5, OS_EINVAL
     li      t1, LIBP2P_SH_MAX_LISTEN
@@ -782,46 +800,55 @@ FUNCTION libp2p_shell_listen
     ld      t0, LIBP2P_ADDR_FAMILY(s2)
     li      a0, OS_AF_INET
     li      t1, 6
-    bne     t0, t1, 11f
+    bne     t0, t1, 1f
     li      a0, OS_AF_INET6
-11: mv      s4, a0
+1:  mv      s4, a0
     OS_SOCKET
-    IF_ERROR_NEG 81f
-    mv      s6, a0                          # the socket
+    bltz    a0, 81f
+    mv      s6, a0
     mv      a0, s6
     li      a1, OS_SOL_SOCKET
     li      a2, OS_SO_LISTEN
-    OS_SETSOCKOPT_ONE
+    li      t0, 1
+    sd      t0, 200(sp)
+    addi    a3, sp, 200
+    li      a4, 4
+    SYSCALL SYS_SETSOCKOPT
     li      t0, OS_AF_INET6
     bne     s4, t0, 2f
     mv      a0, s6
     li      a1, OS_IPPROTO_IPV6
     li      a2, OS_IPV6_V6ONLY
-    OS_SETSOCKOPT_ONE
-2:  mv      a0, s2
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 128)
+    li      t0, 1
+    sd      t0, 200(sp)
+    addi    a3, sp, 200
+    li      a4, 4
+    SYSCALL SYS_SETSOCKOPT
+2:
+    .option norvc
+    mv      a0, s2
+    addi    a1, sp, 64
+    addi    a2, sp, 192
     call    libp2p_shell_sockaddr
-    ld      a2, (FL + 128)(sp)
     mv      a0, s6
-    addi    a1, sp, FL
+    addi    a1, sp, 64
+    ld      a2, 192(sp)
     OS_BIND
-    IF_ERROR_NEG 82f
+    bltz    a0, 82f
     mv      a0, s6
     li      a1, 1024
     OS_LISTEN
-    IF_ERROR_NEG 82f
+    bltz    a0, 82f
     li      t0, 128
-    sd      t0, (FL + 128)(sp)
+    sd      t0, 192(sp)
     mv      a0, s6
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 128)
+    addi    a1, sp, 64
+    addi    a2, sp, 192
     OS_GETSOCKNAME
-    IF_ERROR_NEG 82f
-    addi    a0, sp, FL
-    addi    a1, s3, LIBP2P_LR_ADDR
-    mv      a2, a1
-    addi    a1, sp, (FL + 128)
+    bltz    a0, 82f
+    addi    a0, sp, 64
+    addi    a1, sp, 192
+    addi    a2, s3, LIBP2P_LR_ADDR
     call    libp2p_shell_address
     ld      t0, LIBP2P_SH_LISTENERS(s1)
     addi    t1, s1, LIBP2P_SH_LISTEN
@@ -831,14 +858,34 @@ FUNCTION libp2p_shell_listen
     addi    t0, t0, 1
     sd      t0, LIBP2P_SH_LISTENERS(s1)
     j       90f
+81: neg     s5, a0
+    j       80f
 82: neg     s5, a0
     mv      a0, s6
     OS_CLOSE
-    j       80f
-81: neg     s5, a0
-80: sd      s5, LIBP2P_LR_ERROR(s3)
-90: li      a0, LIBP2P_OK
-    SLEAVE  160
+80: sd      s5, 0(s3)
+90: li      a0, 0
+    .option rvc
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 32(sp)
+    UNWIND_RESTORE s4
+    ld      s5, 40(sp)
+    UNWIND_RESTORE s5
+    ld      s6, 48(sp)
+    UNWIND_RESTORE s6
+    .option norvc
+    addi    sp, sp, 208
+    UNWIND_FREE 208
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_shell_listen
 
 /*

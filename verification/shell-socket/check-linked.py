@@ -112,14 +112,14 @@ def check(target, runner, objdump, nm, readobj, model, shell_object, udp):
             raise ValueError(f"unresolved {api} boundary")
 
     if darwin:
-        callers = [("bind", 116, 140)] if udp else [("listen", 136, 137), ("perform", 212, 229)]
+        callers = [("bind", 116, 140)] if udp else [("listen", 116, 135), ("perform", 212, 229)]
         inputs = (["f90033e0", "d2800089", "d280008a", "a906abe9", "d2800049", "d280002a",
                    "a907abe9", "910183e0"] if arm else
                   ["48897c2430", "48c744243804000000", "48c744244004000000", "48c744244802000000",
                    "48c744245001000000", "488d7c2430"])
         load = "f94033e0" if arm else "488b442430"
     else:
-        callers = [("bind", 92, 101)] if udp else [("listen", 112, 98), ("perform", 192, 193)]
+        callers = [("bind", 92, 101)] if udp else [("listen", 92, 96), ("perform", 192, 193)]
         inputs = ["f90033e0", "910183e0"] if arm else ["48893c24", "4889e7"]
         load = "f94033e0" if arm else "488b0424"
     expected = b"".join(shared["instruction_bytes"](isa, op) for op in inputs)
