@@ -806,6 +806,7 @@ FUNCTION libp2p_step
     mov     $LIBP2P_BL_FIXED, %al
     mov     %rax, LIBP2P_BL_OFFSET(%r12)
     lea     LIBP2P_TICK_ENTROPY(%rbx), %rdi
+    lea     ST_DRBG_KEY(%r15), %rsi
     call    libp2p_reseed
     mov     %r15, %rdi
     call    libp2p_free_kept

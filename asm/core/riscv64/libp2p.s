@@ -374,36 +374,49 @@ LOCAL_FUNCTION libp2p_random_below
     LEAVE   0, 16
 END_FUNCTION libp2p_random_below
 
-/* libp2p_reseed(entropy): the DRBG key becomes SHA-256(key || the 32 entropy bytes). */
+/* libp2p_reseed(entropy, key) -> status.
+ * Read the old key before SHA-256 replaces it. The 88-byte ByteList holds
+ * the three header words followed by the old key and fresh entropy. */
 LOCAL_FUNCTION libp2p_reseed
-    ENTER   0, 96
+    addi    sp, sp, -96
+    UNWIND_ALLOC 96
+    sd      ra, 88(sp)
+    UNWIND_SAVE ra, 88
+    UNWIND_END_PROLOGUE
     li      t0, 88
-    sd      t0, FL(sp)
+    sd      t0, 0(sp)
     li      t0, LIBP2P_BL_FIXED
-    sd      t0, (FL + 8)(sp)
+    sd      t0, 8(sp)
     li      t0, 64
-    sd      t0, (FL + 16)(sp)
-    ld      t0, ST_DRBG_KEY(s9)
-    sd      t0, (FL + 24)(sp)
-    ld      t0, (ST_DRBG_KEY + 8)(s9)
-    sd      t0, (FL + 32)(sp)
-    ld      t0, (ST_DRBG_KEY + 16)(s9)
-    sd      t0, (FL + 40)(sp)
-    ld      t0, (ST_DRBG_KEY + 24)(s9)
-    sd      t0, (FL + 48)(sp)
+    sd      t0, 16(sp)
+    ld      t0, 0(a1)
+    sd      t0, 24(sp)
+    ld      t0, 8(a1)
+    sd      t0, 32(sp)
+    ld      t0, 16(a1)
+    sd      t0, 40(sp)
+    ld      t0, 24(a1)
+    sd      t0, 48(sp)
     ld      t0, 0(a0)
-    sd      t0, (FL + 56)(sp)
+    sd      t0, 56(sp)
     ld      t0, 8(a0)
-    sd      t0, (FL + 64)(sp)
+    sd      t0, 64(sp)
     ld      t0, 16(a0)
-    sd      t0, (FL + 72)(sp)
+    sd      t0, 72(sp)
     ld      t0, 24(a0)
-    sd      t0, (FL + 80)(sp)
-    addi    a0, sp, FL
-    addi    a1, s9, ST_DRBG_KEY
+    sd      t0, 80(sp)
+    mv      a0, sp
     CALL_GLOBAL crypto_sha256
-    LEAVE   0, 96
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 88(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 96
+    UNWIND_FREE 96
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_reseed
+.p2align 4
+.space 64
 
 /* ---------------------------------------------------------------- Actions and time */
 

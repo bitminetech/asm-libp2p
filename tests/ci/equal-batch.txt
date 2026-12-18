@@ -218,3 +218,4 @@ score-decay ScoreDecay verification/score-decay/check-linked.py vectors-runner v
 quic-emit QuicEmit verification/quic-emit/check-linked.py vectors-runner verification/quic-emit/vectors.sh verification/quic-emit/vectors.c
 yamux-emit YamuxEmit verification/yamux-emit/check-linked.py vectors-runner verification/yamux-emit/vectors.sh verification/yamux-emit/vectors.c
 mplex-emit MplexEmit verification/mplex-emit/check-linked.py vectors-runner verification/mplex-emit/vectors.sh verification/mplex-emit/vectors.c
+reseed Reseed verification/reseed/check-linked.py vectors verification/reseed/vectors.sh verification/reseed/vectors.c
