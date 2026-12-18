@@ -1,0 +1,113 @@
+import Proofs.ShellAcceptPendingRISCV64Scalar
+
+import Proofs.QEventRISCV64Support
+import Proofs.ShellConnEventReference
+
+namespace Libp2p.ShellAcceptPending.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Discv5.Baseline Discv5.RISCV64.LinuxRAM
+
+open Libp2p.VarintLength.RISCV64 (applyPeerWrites mappedBytes_peers)
+set_option maxRecDepth 9200
+set_option maxHeartbeats 5200000
+set_option linter.unusedSimpArgs false
+
+open Libp2p.VarintLength.RISCV64 (patchWord patchByte patchWord_mem_congr execute_return applyPeerWrites patchWord_commute_peers)
+open Libp2p.ShellPollSet.RISCV64 (patchWord_outside)
+
+def stored (i : Fin 74) (base physical word : Address) (t : Machine) : Machine :=
+  put (patchWord (prepared base i t) physical word) .PC (sequentialTarget base i)
+
+theorem stable_patch {p : Placement} {s t : Machine} {base output stop : Address} {state : Args}
+
+    (entry : Boundary p s base state stop)
+    (field : Slot state output)
+    (stable : Stable p s t) (word : Address) :
+    Stable p s (patchWord t (p.physical output) word) := by
+  unfold patchWord
+  generalize indicesEq : List.range 8 = indices
+  have valid : ∀ i ∈ indices, i < 8 := by rw [← indicesEq]; simp
+  clear indicesEq
+  induction indices generalizing t with
+  | nil => exact stable
+  | cons i rest ih =>
+    apply ih
+    · have inOutput := entry.ordinaryOutput output field i (valid i (by simp))
+      exact ⟨stable.registers, stable.tags, stable.effects, stable.cycles, stable.choices,
+        stable.memory.trans (RAMFrame.insert inOutput _)⟩
+    · intro j member
+      exact valid j (by simp [member])
+
+theorem patched_image {p : Placement} {s t : Machine} {base output stop : Address} {state : Args}
+    (entry : Boundary p s base state stop)
+    (field : Slot state output)
+    (loaded : ImageMapped (p.view t) base) (word : Address) :
+    ImageMapped (p.view (patchWord t (p.physical output) word)) base := by
+  intro i bound
+  change ((patchWord t (p.physical output) word).mem[(p.physical (base + BitVec.ofNat 64 i)).toNat]?).getD 0 = _
+  have fit : image.length ≤ executableExtent := by decide +kernel
+  rw [patchWord_outside _ _ _ _ (entry.outputCodeApart output field i (by omega))]
+  exact loaded i bound
+
+theorem patch_regs (s : Machine) (physical v : Address) :
+    (patchWord s physical v).regs = s.regs := by rfl
+
+theorem store_prefix {p : Placement} {s t : Machine} {base output stop word ptr : Address} {state : Args}
+    (entry : Boundary p s base state stop)
+    (field : Slot state output) (i : Fin 74) (live : Live p s base t i)
+    (src dst : regidx) (disp : BitVec 12)
+    (shape : (siteAt i).scalar = .STORE (disp,src,dst,8))
+    (effective : ptr + sign_extend (m := 64) disp = output)
+    (pointer : ∀ u : Machine, u.regs = (prepared base i t).regs → (rX_bits dst).run u = .ok ptr u)
+    (known : ∀ u : Machine, u.regs = (prepared base i t).regs → (rX_bits src).run u = .ok word u) :
+    Prefix p base stop state t [siteObservation base i t] (stored i base (p.physical output) word t) := by
+  have target : (patchWord (prepared base i t) (p.physical output) word).regs.get? .nextPC =
+      some (sequentialTarget base i) := by
+    rw [patch_regs]
+    exact read_put _ _ _
+  apply instruction_prefix entry live.stable live.image i live.pc ?_ target
+  intro writes safe
+  let u := prepared base i (applyPeerWrites t writes)
+  have stableU : Stable p s u := ((local_context live.stable live.image writes safe).1).put .nextPC _ rfl
+  have regs := prepared_regs_peers base i t writes
+  have grant := QEvent.RISCV64.output_vmem (value := word) disp effective
+    (entry.write output field u stableU) field.aligned (pointer u regs)
+  have effect := QEvent.RISCV64.execute_store_value u _ word src dst disp (known u regs) grant
+  have apart : ∀ w ∈ writes, ∀ k < 8, w.1 ≠ p.physical output + BitVec.ofNat 64 k :=
+    fun w h => (safe w h).2.2.2.1 output field
+  rw [shape]
+  simpa only [u, prepared, put_peers, patchWord_commute_peers _ _ _ writes apart] using effect
+
+theorem Live.stored_next {p : Placement} {s t : Machine} {base output stop : Address} {state : Args}
+    {i j : Fin 74} (live : Live p s base t i)
+    (entry : Boundary p s base state stop) (field : Slot state output)
+    (v : Address) (next : (siteAt i).offset + (siteAt i).encoding.width = (siteAt j).offset) :
+    Live p s base (stored i base (p.physical output) v t) j := by
+  have ready : Stable p s (prepared base i t) := live.stable.put .nextPC _ rfl
+  have code : ImageMapped (p.view (prepared base i t)) base := live.image
+  refine ⟨(stable_patch entry field ready v).put .PC _ rfl, ?_, ?_⟩
+  · exact patched_image entry field code v
+  · rw [stored, read_put, sequentialTarget, sitePC, sitePC, BitVec.add_assoc, ← BitVec.ofNat_add, next]
+
+theorem return_prefix {p : Placement} {s t : Machine} {base stop : Address} {state : Args}
+    (entry : Boundary p s base state stop)
+    (i : Fin 74) (shape : (siteAt i).scalar = .JALR (0, .Regidx 1, .Regidx 0))
+    (stable : Stable p s t) (image : ImageMapped (p.view t) base)
+    (pc : t.regs.get? .PC = some (sitePC base i)) (restored : t.regs.get? .x1 = some stop) :
+    Prefix p base stop state t [siteObservation base i t] (jumpAdvanced base i t stop) := by
+  apply instruction_prefix entry stable image i pc ?_ (read_put _ _ _)
+  intro writes safe
+  let u := prepared base i (applyPeerWrites t writes)
+  have ready : Stable p s u := ((local_context stable image writes safe).1).put .nextPC _ rfl
+  have link : u.regs.get? .x1 = some stop  := by
+    rw [show u.regs = _ from prepared_regs_peers base i t writes, prepared,
+      read_put_other _ _ _ _ (by decide : Register.x1 ≠ Register.nextPC)]
+    exact restored
+  obtain ⟨compressed, landing⟩ := entry.profile u ready
+  have effect := execute_return u stop (sequentialTarget base i) link (read_put _ _ _)
+    entry.returnEven ⟨compressed, landing⟩
+  rw [shape]
+  simpa only [u, prepared, put_peers] using effect
+
+
+end Libp2p.ShellAcceptPending.RISCV64

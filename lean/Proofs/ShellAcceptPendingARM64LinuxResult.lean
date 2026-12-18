@@ -1,0 +1,55 @@
+import Proofs.ShellAcceptPendingARM64LinuxCalls
+namespace Libp2p.ShellAcceptPending.ARM64.Linux
+open Arm64
+open PeerRelease.ARM64 (Contains Access Observation)
+open PeerEvict.ARM64 (Stable readWordWrite)
+open SeenFind (subrange)
+set_option maxRecDepth 16000
+set_option maxHeartbeats 18000000
+set_option linter.unusedSimpArgs false
+variable {b : Word} {s t u v : State} {m n : Memory}
+
+
+variable {q : Request}
+
+
+variable {dest slot fd : Word}
+
+theorem sign (x : Word) :
+    ((VarintLength.ARM64.compareFlags x 0#64).n !=
+      (VarintLength.ARM64.compareFlags x 0#64).v) = decide (2^63 ≤ x.toNat) := by
+  have cancel (a b : Bool) : (a != (b != a)) = b := by cases a <;> cases b <;> rfl
+  unfold VarintLength.ARM64.compareFlags AddWithCarry64
+  simp only [cancel,ite_true,BitVec.zeroExtend]
+  rw [← BitVec.add_assoc]
+  change (0#65 + x.signExtend 65).msb = _
+  rw [BitVec.zero_add,BitVec.msb_signExtend]
+  change x.msb = _
+  apply Bool.eq_iff_iff.mpr
+  rw [BitVec.msb_eq_true_iff_two_mul_ge,decide_eq_true_eq]
+  omega
+theorem resultStep
+    (e : Boundary b s q) (safe : Stable (owned s q) s.mem m)
+    (h : StateAt b s 136 m v) (c : cursor s q v)
+    (ptr : v.readReg64 (.gpr 23) = dest) (atSlot : v.readReg64 (.gpr 22) = slot) (value : v.readReg64 .x0 = fd) :
+    ∃ u, Single b v (resultTrace b s) u ∧
+      StateAt b s (if 2^63 ≤ fd.toNat then 232 else 144) m u ∧ cursor s q u ∧ u.readReg64 (.gpr 23) = dest ∧ u.readReg64 (.gpr 22) = slot ∧ u.readReg64 .x0 = fd := by
+  obtain ⟨ip,live,stk,held,mem⟩ := h
+  have im := loaded e safe
+  obtain ⟨ct,ev,nv⟩ := c
+  obtain ⟨reg,vec,tp⟩ := held
+  simp [State.readReg64,RegFile.read,State.readVReg128,Reg.x1,Reg.x0,Reg.x29,Reg.lr] at reg vec ptr atSlot value ct ev nv
+  apply execute (xs:=resultPath)
+  simp only [StateAt,cursor]
+  simp -implicitDefEqProofs [trace,Located,roll,scalar,r64,accesses,
+    instructions,PeerRelease.ARM64.accesses,State.setPC,State.setMem,State.writeReg64,State.setPState,
+    RegFile.write,allowed,evalAddrMode,MemWidth.bytes,address,State.readReg64,
+    RegFile.read,State.readVReg128,State.spAligned,Reg.lr,Reg.x29,Reg.x0,
+    Reg.x1,Held,word,BitVec.add_assoc,store,Held,
+    resultPath,resultTrace,ip,live,stk,mem,
+    im,tp,vec,ptr,atSlot,value,
+    ct,ev,nv,sign]
+  all_goals by_cases cond : 2^63 ≤ fd.toNat <;> simp [cond,word,BitVec.add_assoc,RegFile.write,ip,live,stk,mem,im,tp,vec,ptr,atSlot,value,ct,ev,nv,sign]
+  all_goals exact ⟨reg,vec⟩
+
+end Libp2p.ShellAcceptPending.ARM64.Linux

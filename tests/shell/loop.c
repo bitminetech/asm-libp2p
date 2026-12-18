@@ -1404,7 +1404,95 @@ static void check_udp_read(void) {
     puts("FUNCTION libp2p_shell_udp_read PASS");
 }
 
+LIBP2P_ABI uint64_t libp2p_shell_accept_probe(uint64_t *, uint64_t *, const uint64_t *);
+
+static void check_shell_accept(void) {
+#ifdef _WIN32
+    WSADATA startup;
+    if (WSAStartup(MAKEWORD(2, 2), &startup)) fail("accept startup");
+#endif
+    uint64_t context[36] = {0}, saved[36], events[24], before[24];
+    libp2p_addr local = {4, 0, {127, 0, 0, 1}};
+    libp2p_listen_result lr;
+    if (libp2p_shell_listen(context, &local, &lr) || lr.error || !lr.addr.port)
+        fail("accept listen");
+    for (unsigned n = 0; n < 512; n++) {
+        unsigned slot = n % 16, index = 17 + slot;
+        for (unsigned j = 0; j < 16; j++) context[17+j] = 4096+j;
+        memset(events, 0x6b, sizeof events);
+        events[1] = 24;
+        events[2] = n % 7 * 8;
+        events[0] = 24 + events[2] + 56;
+        memcpy(before, events, sizeof events);
+        memcpy(saved, context, sizeof context);
+        if (libp2p_shell_accept_probe(context, events, context+5) ||
+            memcmp(before, events, sizeof events) || memcmp(saved, context, sizeof context))
+            fail("accept full table");
+        for (unsigned j = slot; j < 16; j++) context[17+j] = UINT64_MAX;
+        memcpy(saved, context, sizeof context);
+        if (libp2p_shell_accept_probe(context, events, context+5) ||
+            memcmp(before, events, sizeof events) || memcmp(saved, context, sizeof context))
+            fail("accept empty backlog");
+#ifndef _WIN32
+        struct sockaddr_in addr;
+        memset(&addr, 0, sizeof addr);
+        addr.sin_family = AF_INET;
+        memcpy(&addr.sin_addr, local.ip, 4);
+        unsigned char *port = (unsigned char *)&addr.sin_port;
+        port[0] = (unsigned char)(lr.addr.port >> 8);
+        port[1] = (unsigned char)lr.addr.port;
+        socklen_t len = sizeof addr;
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0 || connect(fd, (struct sockaddr *)&addr, len) ||
+            getsockname(fd, (struct sockaddr *)&addr, &len)) fail("queue client");
+#else
+        (void)index;
+#endif
+        events[0] = --before[0];
+        if (libp2p_shell_accept_probe(context, events, context+5) ||
+            memcmp(before, events, sizeof events) || memcmp(saved, context, sizeof context))
+            fail("accept short event list");
+#ifndef _WIN32
+        events[0] = ++before[0];
+        uint64_t *e = before + 3 + before[2]/8;
+        if (libp2p_shell_accept_probe(context, events, context+5) ||
+            context[index] == UINT64_MAX) fail("accept connection");
+        saved[index] = context[index];
+        e[0] = 56;
+        e[1] = 1;
+        e[2] = context[index];
+        e[3] = 4;
+        e[4] = 256u * port[0] + port[1];
+        e[5] = 0x0100007f;
+        e[6] = 0;
+        before[2] += 56;
+        int sock = (int)context[index];
+        int fl = fcntl(sock, F_GETFL), flags = fcntl(sock, F_GETFD);
+        if (fl < 0 || flags < 0 || !(fl & O_NONBLOCK) || !(flags & FD_CLOEXEC) ||
+            memcmp(saved, context, sizeof context) || memcmp(before, events, sizeof events))
+            fail("accepted socket and event");
+        if (close(fd) || close(sock)) fail("close client");
+#endif
+    }
+#ifdef _WIN32
+    if (closesocket((SOCKET)context[5]) || WSACleanup()) fail("accept cleanup");
+    echo_out = malloc(ECHO_LEN);
+    echo_in = malloc(ECHO_LEN);
+    if (!echo_out || !echo_in) fail("memory");
+    round_(1, 1, LIBP2P_KEY_ED25519, LIBP2P_KEY_SECP256K1, 0);
+    free(echo_in);
+    free(echo_out);
+#else
+    if (close((int)context[5])) fail("close listener");
+#endif
+    puts("FUNCTION libp2p_shell_accept PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--accept-only") == 0) {
+        check_shell_accept();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--udp-read-only") == 0) {
         check_udp_read();
         return 0;

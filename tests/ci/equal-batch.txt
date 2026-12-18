@@ -205,3 +205,4 @@ shell-init ShellInit verification/shell-init/check-linked.py loop - -
 shell-close ShellClose verification/shell-close/check-linked.py loop - -
 shell-flush ShellFlush verification/shell-flush/check-linked.py loop - -
 shell-udp-read ShellUdpRead verification/shell-udp-read/check-linked.py loop - -
+shell-accept ShellAcceptPending verification/shell-accept/check-linked.py loop - -
