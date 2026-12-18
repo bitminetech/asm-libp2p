@@ -5,6 +5,114 @@
  * then fadd), so every ISA gets the same scores. Included by gossip.s.
  */
 
+.option push
+.option norvc
+/* libp2p_score_decay(state) -> status.
+ * Visit live and retained peers. Advance the peer-topic cursor over a
+ * complete row even when the peer is unused. The five Decay calls preserve
+ * the loop registers, including the volatile registers used here.
+ */
+LOCAL_FUNCTION libp2p_score_decay
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    sd      s4, 32(sp)
+    UNWIND_SAVE s4, 32
+    sd      s5, 40(sp)
+    UNWIND_SAVE s5, 40
+    sd      s6, 48(sp)
+    UNWIND_SAVE s6, 48
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    ld      s2, ST_PEER_OFF(s1)
+    add     s2, s1, s2
+    ld      s3, ST_PEER_COUNT(s1)
+    ld      s6, ST_PT_OFF(s1)
+    add     s6, s1, s6
+1:
+    beqz    s3, 9f
+    ld      t0, 0(s2)
+    srli    t0, t0, 32
+    beqz    t0, 6f
+    ld      s4, ST_TOPIC_OFF(s1)
+    add     s4, s1, s4
+    ld      s5, ST_TOPIC_COUNT(s1)
+2:
+    beqz    s5, 4f
+    ld      t0, T_USED(s4)
+    beqz    t0, 3f
+    ld      t0, T_FLAGS(s4)
+    andi    t0, t0, TF_PARAMS
+    beqz    t0, 3f
+    ld      t0, (ST_CONFIG + LIBP2P_CFG_SCORING)(s1)
+    beqz    t0, 3f
+    addi    a0, s6, PT_FIRST
+    addi    a1, s4, (T_PARAMS + LIBP2P_TP_FIRST_DECAY)
+    addi    a2, s1, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
+    call    libp2p_decay
+    addi    a0, s6, PT_MESH_DEL
+    addi    a1, s4, (T_PARAMS + LIBP2P_TP_MESH_DECAY)
+    addi    a2, s1, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
+    call    libp2p_decay
+    addi    a0, s6, PT_MESH_FAIL
+    addi    a1, s4, (T_PARAMS + LIBP2P_TP_FAIL_DECAY)
+    addi    a2, s1, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
+    call    libp2p_decay
+    addi    a0, s6, PT_INVALID
+    addi    a1, s4, (T_PARAMS + LIBP2P_TP_INVALID_DECAY)
+    addi    a2, s1, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
+    call    libp2p_decay
+3:
+    addi    s4, s4, T_SIZE
+    addi    s6, s6, PT_SIZE
+    addi    s5, s5, -1
+    j       2b
+4:
+    addi    a0, s2, P_BEHAVIOUR
+    addi    a1, s1, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)
+    addi    a2, s1, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
+    call    libp2p_decay
+    j       7f
+6:
+    ld      t0, ST_TOPIC_COUNT(s1)
+    slli    t0, t0, 6
+    add     s6, s6, t0
+7:
+    addi    s2, s2, P_SIZE
+    addi    s3, s3, -1
+    j       1b
+9:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      s6, 48(sp)
+    UNWIND_RESTORE s6
+    ld      s5, 40(sp)
+    UNWIND_RESTORE s5
+    ld      s4, 32(sp)
+    UNWIND_RESTORE s4
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
+END_FUNCTION libp2p_score_decay
+.option pop
+.p2align 4
+
 /*
  * rd = the smaller of fx and fy, as ARM64 fmin: NaN when either is NaN
  * (fmin.d alone gives the other operand), and -0 below +0. Uses t5, t6.
@@ -904,56 +1012,5 @@ LOCAL_FUNCTION libp2p_decay
     li      a0, 0
     ret
 END_FUNCTION libp2p_decay
-
-/*
- * libp2p_score_decay(): every decay_interval: P2, P3, P3b and P4 of each peer
- * (connected or retained) in each topic with parameters, and P7, times
- * their decay factors.
- * s1 peer, s2 peer index, s3 topic index, s4 params, s5 entry.
- */
-LOCAL_FUNCTION libp2p_score_decay
-    ENTER   64
-    li      s2, 0
-1:  ld      t0, ST_PEER_COUNT(s9)
-    bgeu    s2, t0, 9f
-    mv      a0, s2
-    PEER_AT FL
-    mv      s1, a0
-    lwu     t0, P_STATE(s1)
-    beqz    t0, 4f
-    li      s3, 0
-2:  ld      t0, ST_TOPIC_COUNT(s9)
-    bgeu    s3, t0, 3f
-    mv      a0, s3
-    TOPIC_PARAMS 144, 21f
-    mv      s4, a0
-    mv      a0, s2
-    mv      a1, s3
-    PEER_TOPIC_AT 144
-    mv      s5, a0
-    addi    a1, s4, LIBP2P_TP_FIRST_DECAY
-    addi    a0, s5, PT_FIRST
-    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
-    call    libp2p_decay
-    addi    a1, s4, LIBP2P_TP_MESH_DECAY
-    addi    a0, s5, PT_MESH_DEL
-    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
-    call    libp2p_decay
-    addi    a1, s4, LIBP2P_TP_FAIL_DECAY
-    addi    a0, s5, PT_MESH_FAIL
-    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
-    call    libp2p_decay
-    addi    a1, s4, LIBP2P_TP_INVALID_DECAY
-    addi    a0, s5, PT_INVALID
-    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
-    call    libp2p_decay
-21: addi    s3, s3, 1
-    j       2b
-3:  addi    a1, s9, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)
-    addi    a0, s1, P_BEHAVIOUR
-    addi    a2, s9, (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)
-    call    libp2p_decay
-4:  addi    s2, s2, 1
-    j       1b
-9:  LEAVE   64
-END_FUNCTION libp2p_score_decay
+.p2align 4
+.space 256

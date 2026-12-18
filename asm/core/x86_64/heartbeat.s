@@ -79,6 +79,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     je      9f
     cmp     ST_DECAY_AT(%r15), %r12         /* score decay */
     jb      8f
+    mov     %r15, %rdi
     call    libp2p_score_decay
     mov     ST_DECAY_AT(%r15), %rax
     mov     (ST_CONFIG + LIBP2P_CFG_DECAY_INTERVAL_MS)(%r15), %rcx

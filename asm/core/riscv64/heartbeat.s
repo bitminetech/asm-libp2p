@@ -73,10 +73,11 @@ LOCAL_FUNCTION libp2p_gossip_timers
     add     t0, s3, t1
 51: sd      t0, ST_HEARTBEAT_AT(s9)
 6:  WAKE_AT_FIELD s9, ST_HEARTBEAT_AT
-    CFG     t0, LIBP2P_CFG_SCORING
-    beqz    t0, 9f
+    CFG     a0, LIBP2P_CFG_SCORING
+    beqz    a0, 9f
     ld      t0, ST_DECAY_AT(s9)             # score decay
     bltu    s3, t0, 8f
+    mv      a0, s9
     call    libp2p_score_decay
     ld      t0, ST_DECAY_AT(s9)
     CFG     t1, LIBP2P_CFG_DECAY_INTERVAL_MS
@@ -863,4 +864,4 @@ LOCAL_FUNCTION libp2p_emit_gossip
 END_FUNCTION libp2p_emit_gossip
 .endm
 .p2align 4
-.space 928
+.space 640

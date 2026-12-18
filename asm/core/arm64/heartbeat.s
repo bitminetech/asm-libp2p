@@ -80,6 +80,7 @@ LOCAL_FUNCTION libp2p_gossip_timers
     ldr     x9, [x27, #ST_DECAY_AT]         /* score decay */
     cmp     x21, x9
     b.lo    8f
+    mov     x0, x27
     bl      libp2p_score_decay
     ldr     x9, [x27, #ST_DECAY_AT]
     CFG     x10, LIBP2P_CFG_DECAY_INTERVAL_MS

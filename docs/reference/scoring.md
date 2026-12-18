@@ -605,31 +605,55 @@ The pinned scoring references specify multiplication and a strict cutoff. The lo
 
 ## Function `libp2p_score_decay`
 
-Decays the score counters of every peer.
+Decays the score counters of every connected or retained peer.
 
 ### Signature
 
 ```
-libp2p_score_decay()
+libp2p_score_decay(state) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | Eight-byte-aligned initialized State with peer, topic and peer-topic tables |
+
+### Returns
+
+- Status zero after completing the scan, including when the peer table is empty.
+
+### Caller must
+
+- Provide exclusive access to the valid state and its tables. Keep state separate from the private stack, code and return addresses. Meet the floating-point requirements of [the decay primitive](#function-libp2p_decay).
 
 ### Function does
 
-- For each connected or retained peer: P2, P3, P3b and P4 in each topic with parameters, and P7.
+- Skip unused peer slots. For each remaining peer, apply [decay](#function-libp2p_decay) to P2, P3, P3b and P4 for each topic with active scoring parameters, then to P7 once for that peer.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or allocates memory.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own is 32 bytes on x86-64 including the incoming return address, 16 bytes on ARM64 and 64 bytes on RISC-V. A nested x86-64 call uses another eight bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_score_decay`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
+- Convention: the core ABI in section 6 of ARCHITECTURE.md. State enters in x0, rdi or a0 and status returns in x0, rax or a0 on ARM64, x86-64 or RISC-V respectively.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/score-decay.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreDecay.ARM64.equal`](../../lean/Proofs/ScoreDecayARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDecayARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreDecay.X86_64.equal`](../../lean/Proofs/ScoreDecayX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDecayX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreDecay.RISCV64.equal`](../../lean/Proofs/ScoreDecayRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreDecayRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_app_score`
 
