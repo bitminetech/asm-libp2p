@@ -23,7 +23,7 @@ SITES = {
         "sources": ("4889d8",) * 3 + ("4889e8",),
         "loads": ("488b442430", "488b442450"),
         "destinations": ('49894510', '49894510', '49894510', '4989442418'),
-        "offsets": (274, 423, 1335, 228),
+        "offsets": (274, 423, 1335, 231),
     },
     "arm64": {
         "setup": "f90033e3 aa1b03e0 910183e1 9101a3e2",
@@ -32,7 +32,7 @@ SITES = {
         "sources": ("cb1b0263",) * 3 + ("cb1b0283",),
         "loads": ("f94037e3", "f94047e3"),
         "destinations": ('f9000ac3', 'f9000aa3', 'f9000ac3', 'f9000ea3'),
-        "offsets": (248, 344, 1076, 192),
+        "offsets": (248, 344, 1076, 196),
     },
     "riscv64": {
         "setup": "f896 8566 188c 18b0",
@@ -41,11 +41,11 @@ SITES = {
         "sources": ("419482b3",) * 3 + ("419902b3",),
         "loads": ("72e6", "62ea"),
         "destinations": ('005a3823', '0059b823', '005a3823', '0059bc23'),
-        "offsets": (198, 286, 912, 150),
+        "offsets": (198, 286, 912, 232),
     },
 }
 
-EMIT_FRAME = {"x86_64": "4883ec48", "arm64": "a9b87bfd", "riscv64": "7175"}
+EMIT_FRAME = {"x86_64": "4883ec48", "arm64": "a9b87bfd", "riscv64": "f7010113"}
 
 ABORT_CALLS = {
     "arm64": [
@@ -149,14 +149,20 @@ def check_callers(runner, target, isa, entry, listing, nm):
                  else spec["frames"][frame_class])
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
+        if isa == "riscv64" and function == "quic_emit":
+            prologue = "f7010113 00113023 00813423 00913823 01213c23 03313023 03413423 03513823 03613c23 05713023 05813423 05913823 05a13c23 07b13023".split()
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
             raise ValueError(f"{target}: {owner} caller frame differs")
         prefix = [spec["sources"][i], *spec["ms" if match else "setup"].split()]
+        if isa == "riscv64" and function == "quic_emit":
+            prefix = "419902b3 06513823 000c8513 07010593 07810613".split()
         call_address = start + spec["offsets"][i]
         at_call = locations.get(call_address)
         if at_call is None:
             raise ValueError(f"{target}: {owner} call does not start at its reviewed instruction")
         suffix = [spec["loads"][match], spec["destinations"][i]]
+        if isa == "riscv64" and function == "quic_emit":
+            suffix = "07813283 0059bc23".split()
         if ([row[1] for row in listing[at_call - len(prefix):at_call]] != prefix or
             [row[1] for row in listing[at_call + 1:at_call + 3]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result copy differs")

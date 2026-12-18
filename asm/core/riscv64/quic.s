@@ -1070,18 +1070,24 @@ END_FUNCTION libp2p_q_acked
 /* ---------------------------------------------------------------- From libp2p to asm-quic */
 
 /*
- * libp2p_quic_emit(conn, stream) -> 0, or 1 when the event list is full:
- * the events of one stream of a QUIC connection: STREAM_RESET for RST (the
+ * libp2p_quic_emit(state, request, fullOut) -> status.
+ * The request holds the connection handle and the stream offset. Store
+ * one for a full list or zero otherwise, including after partial progress.
+ * Emit events for one QUIC stream. STREAM_RESET for RST (the
  * stream is then dead); OPEN_STREAM for SYN; once asm-quic gave its handle,
  * STREAM_WRITE of queued bytes while the bytes in flight stay within
  * quic_window, then STREAM_CLOSE after the queue. A stream closed both ways
  * is dead.
- * s1 conn, s2 stream, s3 event, s5 flags, s6 asm-quic stream, s7 bytes.
+ * s1 connection handle, s2 stream, s3 event, s4 fullOut, s5 flags, s6 ID, s7 bytes.
  */
+.macro EMIT_QUIC_STREAM
 LOCAL_FUNCTION libp2p_quic_emit
     ENTER   32
-    mv      s1, a0
-    mv      s2, a1
+    mv      s9, a0
+    mv      s4, a2
+    ld      s1, 0(a1)
+    ld      s2, 8(a1)
+    add     s2, s9, s2
     ld      s5, S_FLAGS(s2)
     ld      s6, S_ID(s2)
     andi    t0, s5, SF_RST
@@ -1101,8 +1107,7 @@ LOCAL_FUNCTION libp2p_quic_emit
     QEVENT  FL
     beqz    a0, 80f
     mv      s3, a0
-    ld      t0, C_QUIC(s1)
-    sd      t0, QUIC_EV_CONN(s3)
+    sd      s1, QUIC_EV_CONN(s3)
     STREAM_HANDLE s2, s3, QUIC_EV_OPEN_TAG, 112
     andi    s5, s5, ~SF_SYN
 2:  beqz    s6, 90f                         # waiting for STREAM_OPENED
@@ -1162,13 +1167,17 @@ LOCAL_FUNCTION libp2p_quic_emit
     li      t1, (SF_FIN_SENT | SF_REMOTE_FIN)
     bne     t0, t1, 90f
     ori     s5, s5, SF_DEAD
-90: sd      s5, S_FLAGS(s2)
-    li      a0, 0
+90: li      t0, 0
     j       99f
-80: sd      s5, S_FLAGS(s2)
-    li      a0, 1
-99: LEAVE   32
+80: li      t0, 1
+99: sd      s5, S_FLAGS(s2)
+    sd      t0, 0(s4)
+    li      a0, 0
+    LEAVE   32
 END_FUNCTION libp2p_quic_emit
+.endm
+.p2align 4
+.space 496
 
 /*
  * libp2p_quic_gather() -> 0, or 1 when the event list is full: the events
@@ -1239,10 +1248,14 @@ LOCAL_FUNCTION libp2p_quic_gather
     STREAM_AT FL
     mv      s4, a0
     ld      s3, S_NEXT(s4)
-    mv      a0, s1
-    mv      a1, s4
+    /* STREAM_AT left the state-relative stream offset in the second word. */
+    ld      t0, C_QUIC(s1)
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 16)
     call    libp2p_quic_emit
-    mv      s5, a0
+    ld      s5, (FL + 16)(sp)
     ld      t0, S_FLAGS(s4)
     andi    t0, t0, SF_DEAD
     beqz    t0, 41f

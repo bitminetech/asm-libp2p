@@ -1317,45 +1317,61 @@ libp2p_q_acked(ack, state) -> status
 
 ## Function `libp2p_quic_emit`
 
-Writes the asm-quic events of one stream of a QUIC connection.
+Appends asm-quic events for one stream of an open QUIC connection.
 
 ### Signature
 
 ```
-libp2p_quic_emit(conn, stream) -> full
+libp2p_quic_emit(state, request, fullOut) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot: QUIC, open |
-| `stream` | state | [`Stream`](streams.md#type-stream) slot of the connection |
+| `state` | state | Initialized State, including the stream, send queue, heap and event list |
+| `request` | input | Two little-endian u64 words holding the connection handle and the stream slot's byte offset from the start of state |
+| `fullOut` | output | One little-endian u64 word |
+
+### Returns
+
+- Status zero. The output word is 1 if an event needs more space, otherwise 0. A full event list preserves completed work. The caller can deliver those events and retry with more space.
+
+### Caller must
+
+- Supply disjoint, eight-byte-aligned buffers of the indicated sizes and exclusive use of state and the private call stack. The request must identify an open QUIC connection and one of its streams.
+- Maintain valid slot, send queue, heap and event list layouts throughout the call. The event list may have no room left. See the [model assumptions](../models/quic-emit.md).
 
 ### Function does
 
-- Reset asked for: STREAM_RESET when asm-quic gave the stream a handle; the stream is then dead.
-- New stream: OPEN_STREAM with the connection handle and the stream handle as tag.
-- No asm-quic handle yet: stops; STREAM_OPENED gives it.
-- Queued bytes: STREAM_WRITE events of at most `LIBP2P_QUIC_WRITE` bytes each, while the bytes in flight stay below `quic_window`. Each adds its count to the bytes in flight.
-- Close asked for and the queue empty: STREAM_CLOSE, once.
-- Closed both ways: the stream is dead.
-- Gives 1 when the event list ran out of room, else 0. A later step writes the rest.
+- Give reset priority. Emit STREAM_RESET if the stream has a wire handle, then mark it dead. If the reset needs more room, leave it pending.
+- For a new stream, emit OPEN_STREAM with the connection handle and stream tag. Wait for STREAM_OPENED to supply a missing wire handle.
+- While the send window permits, append STREAM_WRITE records of at most 16,384 bytes from the queue, advancing the sent count and the bytes in flight. Release each fully consumed chunk.
+- Once the queue is empty, emit STREAM_CLOSE for an outstanding close request. Mark the stream dead when both directions have closed.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains a pointer to the request or output.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The local frame needs 128 bytes on ARM64, 128 bytes including the incoming return address on x86-64 and 144 bytes on RISC-V. Reserve another 64, 88 and 48 bytes respectively for nested calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_quic_emit`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `conn`, `stream`.
+- Convention: the core ABI in section 6 of ARCHITECTURE.md. Arguments enter in x0–x2, rdi/rsi/rdx or a0–a2. Status returns in x0, rax or a0 on ARM64, x86-64 or RISC-V respectively.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/quic-emit.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QuicEmit.ARM64.equal`](../../lean/Proofs/QuicEmitARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicEmitARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QuicEmit.X86_64.equal`](../../lean/Proofs/QuicEmitX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicEmitX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QuicEmit.RISCV64.equal`](../../lean/Proofs/QuicEmitRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QuicEmitRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_quic_gather`
 
