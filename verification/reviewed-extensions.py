@@ -2216,8 +2216,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_random = (repo / "lean/Reference/RandomBlock.lean").is_file()
-    random_tools = "f3cb7cc4d55390071a30f79f9360d8270373bce7"
+    random_tools = "389322d99dfb4d356db7955a6edfa0df0af53577"
     random_changes = {
+        "NsMixHash": "verification/ns-mixhash/check-linked.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
