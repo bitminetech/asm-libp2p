@@ -2335,59 +2335,81 @@ END_FUNCTION libp2p_gs_send_ids
 .endm
 
 
-/*
- * libp2p_gs_idontwant(pending): a new message of idontwant_threshold bytes
- * or more: IDONTWANT with its ID, at once, to each mesh peer of its topic
- * that speaks /meshsub/1.2.0, except the peer that sent it and the peers
- * that send us partial messages of the topic (libp2p_sends_partial).
- * s1 pending, s2 list, s3 count, s4 i.
- */
+/* libp2p_gs_idontwant(state, request) -> status.
+ * The request gives length, excluded peer offset, first subscription
+ * offset, row stride and partial suppression mask, then a field list
+ * at +48. Visit ready subscribed mesh peers in increasing index order. */
 .macro EMIT_GS_IDONTWANT
 LOCAL_FUNCTION libp2p_gs_idontwant
-    ENTER   48
-    mv      s1, a0
-    CFG     t0, LIBP2P_CFG_IDONTWANT_THRESHOLD
-    beqz    t0, 9f
-    ld      t1, PD_DATA_LEN(s1)
-    bltu    t1, t0, 9f
-    SCR     t0, SC_IDS                      # the one ID
-    addi    t1, s1, PD_ID
-    sd      t1, 0(t0)
-    ld      t1, PD_ID_LEN(s1)
-    sd      t1, 8(t0)
-    li      t0, 0xFFF0000000000000          # the mesh, at any score: -infinity
-    fmv.d.x fa0, t0
-    ld      a0, PD_TOPIC(s1)
-    li      a1, PTF_MESH
-    li      a2, 0
-    CANDIDATES 112
-    mv      s3, a0
-    SCR     s2, SC_LIST
-    li      s4, 0
-1:  bgeu    s4, s3, 9f
-    slli    t0, s4, 2
-    add     t0, s2, t0
-    lwu     a0, 0(t0)
-    ld      t1, PD_PEER(s1)
-    beq     a0, t1, 2f
-    ld      a1, PD_TOPIC(s1)
-    SENDS_PARTIAL FL
-    bnez    a0, 2f
-    slli    t0, s4, 2
-    add     t0, s2, t0
-    lwu     a0, 0(t0)
-    PEER_AT FL
-    ld      t0, P_FLAGS(a0)
-    andi    t0, t0, PF_IDONTWANT
-    beqz    t0, 2f
-    li      a1, 0
-    SCR     a2, SC_IDS
-    li      a3, 1
-    SEND_IDS 5, SC_PLAIN
-2:  addi    s4, s4, 1
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    ld      a5, (ST_CONFIG + LIBP2P_CFG_IDONTWANT_THRESHOLD)(a0)
+    beqz    a5, 9f
+    ld      a6, 0(a1)
+    bltu    a6, a5, 9f
+    ld      a2, ST_PEER_COUNT(a0)
+    ld      a3, ST_PEER_OFF(a0)
+    ld      a4, 16(a1)
+1:  beqz    a2, 9f
+    ld      a5, 8(a1)
+    beq     a3, a5, 8f
+    add     a6, a0, a3
+    ld      a5, 0(a6)
+    srli    a5, a5, 32
+    li      t0, 1
+    bne     a5, t0, 8f
+    ld      a7, P_FLAGS(a6)
+    andi    a5, a7, (PF_IDONTWANT + PF_GOSSIP)
+    li      t0, (PF_IDONTWANT + PF_GOSSIP)
+    bne     a5, t0, 8f
+    ld      a5, P_GS_OUT(a6)
+    addi    a5, a5, 1
+    beqz    a5, 8f
+    add     a6, a0, a4
+    ld      a6, 0(a6)
+    andi    a5, a6, 3
+    li      t0, 3
+    bne     a5, t0, 8f
+    srli    a7, a7, 2
+    and     a5, a6, a7
+    ld      a6, 32(a1)
+    and     a5, a5, a6
+    bnez    a5, 8f
+    sd      a2, 32(sp)
+    sd      a3, 40(sp)
+    sd      a4, 48(sp)
+    addi    a1, a1, 48
+    sd      a3, 40(a1)
+    call    libp2p_gs_send_ids
+    ld      a0, 16(sp)
+    ld      a1, 24(sp)
+    ld      a2, 32(sp)
+    ld      a3, 40(sp)
+    ld      a4, 48(sp)
+8:  ld      a5, 24(a1)
+    add     a4, a4, a5
+    addi    a3, a3, P_SIZE
+    addi    a2, a2, -1
     j       1b
-9:  LEAVE   48
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_gs_idontwant
+.p2align 4
+.space 160
 .endm
 .p2align 4
 .space 320

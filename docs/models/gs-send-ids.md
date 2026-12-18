@@ -6,7 +6,7 @@ The [pinned Gossipsub requirements](https://github.com/bitminetech/asm-libp2p/bl
 
 ## Assumptions
 
-The caller supplies the inner byte count and ordered descriptors. It establishes state and request extents, source stability across reservation, separation from the destination and the peer and allocator metadata needed to publish. The proofs establish the entries of both callees. The callers retain the obligation to select the IDs and compute the count. The inbound IHAVE handler borrows SC_LIST while the message ID and heartbeat paths reuse the idle Noise staging buffers. Neither area overlaps SC_IDS.
+The caller supplies the inner byte count and ordered descriptors. It establishes state and request extents, source stability across reservation, separation from the destination and the peer and allocator metadata needed to publish. The proofs establish the entries of both callees. The callers retain the obligation to select the IDs and compute the count. The inbound IHAVE handler and [IDONTWANT fanout](gs-idontwant.md) borrow SC_LIST. The heartbeat path reuses idle Noise staging storage. Neither area overlaps SC_IDS.
 
 The loader preserves the verified text and relative call targets. The machine and memory profiles of both callees apply, including physical separation of RISC-V ordinary user RAM, compressed instructions, multiplication and disabled landing pads. Timing assumes fixed instruction costs. The observed addresses, control kind, lengths, allocation and queue decisions are public. The model excludes asynchronous changes, speculative effects and physical side channels.
 

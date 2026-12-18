@@ -820,7 +820,7 @@ EMIT_ON_PARTIAL_SCORE
 
 /* Preserve the direct call encodings in the verified cache and scoring helpers. */
 .p2align 4
-.space 352
+.space 208
 EMIT_ON_MESSAGE_ID
 .purgem EMIT_ON_MESSAGE_ID
 

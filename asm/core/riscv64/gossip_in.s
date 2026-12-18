@@ -2168,7 +2168,49 @@ LOCAL_FUNCTION libp2p_on_message_id
     sd      t0, PD_SEEN(s2)
     li      t0, PDS_WAIT_VERDICT
     sw      t0, PD_STATE(s2)
-    mv      a0, s2
+    /* Build the mesh scan header and the single-ID RPC record. */
+    SCR     a1, SC_LIST
+    ld      t0, PD_DATA_LEN(s2)
+    sd      t0, 0(a1)
+    ld      t0, PD_PEER(s2)
+    li      t1, P_SIZE
+    mul     t0, t0, t1
+    ld      t1, ST_PEER_OFF(s9)
+    add     t0, t0, t1
+    sd      t0, 8(a1)
+    ld      t0, PD_TOPIC(s2)
+    slli    t1, t0, 6
+    ld      t2, ST_PT_OFF(s9)
+    add     t1, t1, t2
+    sd      t1, 16(a1)
+    ld      t1, ST_TOPIC_COUNT(s9)
+    slli    t1, t1, 6
+    sd      t1, 24(a1)
+    CFG     t1, LIBP2P_CFG_PARTIAL_MESSAGES
+    beqz    t1, 951f
+    TABLE   t1, ST_TOPIC_OFF
+    li      t2, T_SIZE
+    mul     t2, t0, t2
+    add     t1, t1, t2
+    ld      t1, T_FLAGS(t1)
+    andi    t1, t1, TF_REQUESTS_PARTIAL
+    slli    t1, t1, 2
+951:
+    sd      t1, 32(a1)
+    li      t0, 42
+    sd      t0, 96(a1)
+    ld      t0, PD_ID_LEN(s2)
+    addi    t1, t0, 2
+    sd      t1, 104(a1)
+    sd      zero, 112(a1)
+    li      t1, 10
+    sd      t1, 120(a1)
+    sd      t0, 128(a1)
+    sub     t0, s2, s9
+    addi    t0, t0, PD_ID
+    sd      t0, 136(a1)
+    sd      zero, 144(a1)
+    mv      a0, s9
     call    libp2p_gs_idontwant
     ld      a0, LIBP2P_EV_HANDLE(s1)
     li      t0, LIBP2P_ACTION_MESSAGE_STATUS
