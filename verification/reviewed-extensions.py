@@ -1285,6 +1285,12 @@ REGISTRATIONS = (
          "verification/stream-open/vectors.sh", "verification/stream-open/vectors.c"), (),
     ),
     (
+        "GossipPeerUp", "2fb5d180e864dd596c9eaa513df1274bda05ed4b", "fdc250728722eec4041f9481ea943568a6cad11b", None,
+        ("verification/gossip-peer-up/ExportImage.lean", "verification/gossip-peer-up/ReferenceVectors.lean",
+         "verification/gossip-peer-up/check.py", "verification/gossip-peer-up/check-linked.py",
+         "verification/gossip-peer-up/vectors.sh", "verification/gossip-peer-up/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2152,6 +2158,23 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_gossip_peer_up = (repo / "lean/Reference/GossipPeerUp.lean").is_file()
+    gossip_peer_up_tools = "fdc250728722eec4041f9481ea943568a6cad11b"
+    gossip_peer_up_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "PeerConns": "tests/verify/peer_conns_linked_image.py",
+        "PeerOther": "tests/verify/peer_other_linked_image.py",
+        "DwRing": "verification/dw-ring/check-linked.py",
+        "StreamOpen": "verification/stream-open/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "PeerEvict": "verification/peer-evict/check-linked.py",
+        "StreamKill": "verification/stream-kill/check-linked.py",
+        "IdLess": "verification/id-less/check-linked.py",
+    }
     has_stream_open = (repo / "lean/Reference/StreamOpen.lean").is_file()
     stream_open_tools = "ac3b1e2772d2bd6f819234ad6ca4f3eefddf0170"
     stream_open_changes = {
@@ -2883,7 +2906,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_stream_open and leaf in stream_open_changes:
+        if has_gossip_peer_up and leaf in gossip_peer_up_changes:
+            relocated = gossip_peer_up_changes[leaf]
+            unchanged(repo, gossip_peer_up_tools, revision, [relocated])
+        elif has_stream_open and leaf in stream_open_changes:
             relocated = stream_open_changes[leaf]
             unchanged(repo, stream_open_tools, revision, [relocated])
         elif has_gs_idontwant and leaf in gs_idontwant_changes:
@@ -4045,7 +4071,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_stream_open:
+            if has_gossip_peer_up:
+                guard_pin = gossip_peer_up_tools
+            elif has_stream_open:
                 guard_pin = stream_open_tools
             elif has_gs_idontwant:
                 guard_pin = gs_idontwant_tools
