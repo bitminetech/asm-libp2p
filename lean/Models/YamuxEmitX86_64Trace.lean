@@ -1,0 +1,184 @@
+import Models.YamuxEmitX86_64Segments
+import Requirements.YamuxEmit
+namespace Libp2p.YamuxEmit.X86_64
+open X86
+open VarintPut.X86_64 (Region Observation)
+open PeerRelease.X86_64 (Rights)
+
+def yamux_headerBase (b : Word) := b-240
+def chunk_takeBase (b : Word) := b-144
+
+def resume (b : Word) : Op → Word
+  | .resetCall => b+175
+  | .openCall => b+347
+  | .updateCall => b+501
+  | .takeCall _ _ => b+659
+  | .writeCall _ _ => b+742
+  | .closeCall => b+906
+  | _ => b
+
+def code (_q : Request) : Edge → List (Fin 231)
+  | ⟨.start, _⟩ => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+  | ⟨.normal, _⟩ => [22, 23]
+  | ⟨.resetFull, _⟩ => [22, 23, 24, 25, 26, 27]
+  | ⟨.resetCall, _⟩ => [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]
+  | ⟨.resetDone, _⟩ => [44, 45, 46, 47, 48, 49, 50, 51, 52]
+  | ⟨.ready, _⟩ => [53, 54]
+  | ⟨.openFull, _⟩ => [53, 54, 55, 56, 57, 58]
+  | ⟨.openCall, _⟩ => [53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80]
+  | ⟨.ack, _⟩ => [81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91]
+  | ⟨.synOnly, _⟩ => [81, 82, 83, 84, 85, 86, 87, 88, 89, 91]
+  | ⟨.small, _⟩ => [92, 93, 94]
+  | ⟨.updateFull, _⟩ => [92, 93, 94, 95, 96, 97, 98]
+  | ⟨.updateCall, _⟩ => [92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113]
+  | ⟨.updateDone, _⟩ => [114, 115, 116, 117, 118, 119, 120, 121, 122, 123]
+  | ⟨.empty, _⟩ => [124, 125]
+  | ⟨.stalled _ _, _⟩ => [124, 125, 126, 127, 128]
+  | ⟨.dataFull _ _, _⟩ => [124, 125, 126, 127, 128, 129, 130, 131, 132]
+  | ⟨.takeCall _ _, _⟩ => [124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150]
+  | ⟨.writeCall _ _, _⟩ => [151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168]
+  | ⟨.advance _ _, _⟩ => [169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179]
+  | ⟨.noFin, _⟩ => [180, 181, 182]
+  | ⟨.finSent, _⟩ => [180, 181, 182, 183, 184]
+  | ⟨.closeFull, _⟩ => [180, 181, 182, 183, 184, 185, 186, 187, 188]
+  | ⟨.closeCall, _⟩ => [180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204]
+  | ⟨.closeDone, _⟩ => [205, 206, 207, 208, 209, 210, 211, 212]
+  | ⟨.both, _⟩ => [213, 214, 215, 216, 217]
+  | ⟨.one, _⟩ => [213, 214, 215, 216]
+  | ⟨.leave, _⟩ => [218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230]
+
+def event (b base stack arg dst receipt : Word) (q : Request) (s : Cursor) (site : Fin 231) : Observation :=
+  let stream := base+word q.slot
+  let conn := base+word q.conn
+  let pos := dst+s.pos q
+  let read := match site.val with
+    | 9 => some (arg,8)
+    | 10 => some (arg+8,8)
+    | 13 => some (arg+16,8)
+    | 16 => some (arg+24,8)
+    | 18 => some (stream+24,8)
+    | 20 => some (stream+16,8)
+    | 22 => some (stack,8)
+    | 31 => some (stack+8,8)
+    | 44 => some (stack+80,8)
+    | 45 => some (stack+64,8)
+    | 47 => some (stack+72,4)
+    | 51 => some (stack,8)
+    | 53 => some (stack,8)
+    | 59 => some (stack,8)
+    | 68 => some (stack+8,8)
+    | 81 => some (stack+80,8)
+    | 82 => some (stack+64,8)
+    | 84 => some (stack+72,4)
+    | 88 => some (stack,8)
+    | 90 => some (conn+1536,8)
+    | 91 => some (stack,8)
+    | 92 => some (stream+80,8)
+    | 102 => some (stack+8,8)
+    | 114 => some (stack+80,8)
+    | 115 => some (stack+64,8)
+    | 117 => some (stack+72,4)
+    | 121 => some (stream+80,8)
+    | 122 => some (stream+72,8)
+    | 124 => some (stream+88,8)
+    | 126 => some (stream+64,8)
+    | 139 => some (stream+88,8)
+    | 151 => some (stack+40,8)
+    | 157 => some (stack+8,8)
+    | 169 => some (stack+80,8)
+    | 170 => some (stack+64,8)
+    | 172 => some (stack+72,4)
+    | 175 => some (stack+16,8)
+    | 177 => some (stack+16,8)
+    | 178 => some (stream+64,8)
+    | 180 => some (stack,8)
+    | 192 => some (stack+8,8)
+    | 205 => some (stack+80,8)
+    | 206 => some (stack+64,8)
+    | 208 => some (stack+72,4)
+    | 212 => some (stack,8)
+    | 213 => some (stack,8)
+    | 217 => some (stack,8)
+    | 218 => some (stack,8)
+    | 220 => some (stack+24,8)
+    | 224 => some (stack+104,8)
+    | 225 => some (stack+112,8)
+    | 226 => some (stack+120,8)
+    | 227 => some (stack+128,8)
+    | 228 => some (stack+136,8)
+    | 229 => some (stack+144,8)
+    | 230 => some (stack+152,8)
+    | _ => none
+  let write := match site.val with
+    | 0 => some (stack+144,8)
+    | 1 => some (stack+136,8)
+    | 2 => some (stack+128,8)
+    | 3 => some (stack+120,8)
+    | 4 => some (stack+112,8)
+    | 5 => some (stack+104,8)
+    | 15 => some (stack+24,8)
+    | 19 => some (stack,8)
+    | 21 => some (stack+8,8)
+    | 33 => some (stack+32,8)
+    | 34 => some (stack+40,8)
+    | 35 => some (stack+48,8)
+    | 36 => some (stack+56,8)
+    | 37 => some (stack+80,8)
+    | 43 => some (stack-8,8)
+    | 46 => some (pos,8)
+    | 48 => some (pos+8,4)
+    | 51 => some (stack,8)
+    | 70 => some (stack+32,8)
+    | 71 => some (stack+40,8)
+    | 72 => some (stack+48,8)
+    | 73 => some (stack+56,8)
+    | 74 => some (stack+80,8)
+    | 80 => some (stack-8,8)
+    | 83 => some (pos,8)
+    | 85 => some (pos+8,4)
+    | 90 => some (conn+1536,8)
+    | 91 => some (stack,8)
+    | 103 => some (stack+32,8)
+    | 104 => some (stack+40,8)
+    | 105 => some (stack+48,8)
+    | 106 => some (stack+56,8)
+    | 107 => some (stack+80,8)
+    | 113 => some (stack-8,8)
+    | 116 => some (pos,8)
+    | 118 => some (pos+8,4)
+    | 122 => some (stream+72,8)
+    | 123 => some (stream+80,8)
+    | 141 => some (stack+32,8)
+    | 142 => some (stack+40,8)
+    | 143 => some (stack+48,8)
+    | 146 => some (stack+56,8)
+    | 150 => some (stack-8,8)
+    | 152 => some (stack+16,8)
+    | 158 => some (stack+32,8)
+    | 159 => some (stack+40,8)
+    | 160 => some (stack+48,8)
+    | 161 => some (stack+56,8)
+    | 162 => some (stack+80,8)
+    | 168 => some (stack-8,8)
+    | 171 => some (pos,8)
+    | 173 => some (pos+8,4)
+    | 178 => some (stream+64,8)
+    | 194 => some (stack+32,8)
+    | 195 => some (stack+40,8)
+    | 196 => some (stack+48,8)
+    | 197 => some (stack+56,8)
+    | 198 => some (stack+80,8)
+    | 204 => some (stack-8,8)
+    | 207 => some (pos,8)
+    | 209 => some (pos+8,4)
+    | 212 => some (stack,8)
+    | 217 => some (stack,8)
+    | 219 => some (stream+24,8)
+    | 221 => some (receipt,8)
+    | _ => none
+  ⟨b+word offsets[site.val]!,instructions[site.val]!.len,read,write⟩
+
+def traceAt (b base stack arg dst receipt : Word) (q : Request) (e : Edge) : List Observation :=
+  (code q e).map (event b base stack arg dst receipt q e.cursor)
+
+end Libp2p.YamuxEmit.X86_64

@@ -796,42 +796,58 @@ Writes the yamux frames a stream has to send.
 ### Signature
 
 ```
-libp2p_yamux_emit(conn, stream, dst, room) -> dst after the frames
+libp2p_yamux_emit(state, request, destination, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `dst` | output | `room` bytes |
-| `room` | input | u64 |
+| `state` | state | Instance storage including the connection, stream and heap |
+| `request` | input | Four consecutive u64 words giving the connection byte offset from state, stream byte offset from state, skip and capacity |
+| `destination` | output | skip + capacity bytes |
+| `written` | output | One u64 giving the byte count, excluding skip |
+
+### Caller must
+
+- Provide four separate, eight-byte-aligned buffers with accessible, nonwrapping extents and keep the input stable. Give the function exclusive access to state and outputs and a separate private stack.
+- Set skip to a value from 0 to 7. Use distinct live [connection](connections.md#type-connection) and [stream](streams.md#type-stream) slots before the heap. Supply valid counters, stream ID and queue links, lengths, byte totals and allocations through every removal. An ACK requires a pending acknowledgement.
+- Meet the [model assumptions](../models/yamux-emit.md) for each header write and queue operation.
 
 ### Function does
 
-- RST: a Window Update with RST; the stream is then dead.
-- SYN or ACK: a Window Update with the flag; an ACK lowers the count of streams waiting for one.
-- A Window Update with the bytes taken, once they reach 64 KiB.
-- Data frames from the queue, within the send window and the room.
-- FIN after the queue: a Window Update with FIN.
-- A stream that sent FIN and got the FIN of the peer is dead.
-- Stops at a frame that does not fit.
+- Start at destination + skip. Stop before a frame that does not fit.
+- Give RST priority. Send a Window Update with RST, mark the stream dead and stop.
+- Otherwise send a Window Update for SYN or ACK if requested. ACK takes priority and lowers the pending acknowledgement count. Clear both request bits.
+- At 64 KiB or more of pending credit, advertise it in a Window Update, add it to the receive window and clear the pending count.
+- For each Data frame use the least of the remaining head bytes, send credit and room after the 12-byte header. Require positive credit and at least 13 bytes of room. Consume the bytes, release a completed chunk and lower the send credit.
+- When the queue is empty, send a requested FIN once in a Window Update. Mark the stream dead when both FINs have been exchanged.
+- Store the frame byte count in written and return status 0, including when no frame fits.
 
 ### Function never
 
+- Changes the skipped prefix or unused suffix of the destination.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- The local stack uses 160 bytes on x86-64 including the return address, 160 bytes on ARM64 and 176 bytes on RISC-V. Nested calls need up to 88, 64 and 48 additional bytes respectively.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_yamux_emit`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the address after the frames, not a status.
-- Argument order: `conn`, `stream`, `dst`, `room`.
+- Use the section 6 core convention with buffer pointers in the order `state`, `request`, `destination`, `written` and a status result.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/yamux-emit.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.YamuxEmit.ARM64.equal`](../../lean/Proofs/YamuxEmitARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxEmitARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.YamuxEmit.X86_64.equal`](../../lean/Proofs/YamuxEmitX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxEmitX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.YamuxEmit.RISCV64.equal`](../../lean/Proofs/YamuxEmitRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxEmitRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mplex_emit`
 

@@ -760,18 +760,26 @@ END_FUNCTION libp2p_chunk_take
 .endm
 
 /*
- * libp2p_yamux_emit(conn, stream, dst, room) -> dst after what it wrote: RST; SYN; ACK;
- * a window update once 64 KiB were taken; data frames within the send
- * window; FIN after the queue. A stream with RST, or closed both ways and
- * empty, becomes dead.
- * s1 conn, s2 stream, s3 position, s4 end, s5 flags, s6 ID, s7 bytes.
+ * libp2p_yamux_emit(state, request, destination, written) -> status.
+ * The request gives the connection and stream offsets within state, the
+ * first byte in the aligned destination and the remaining byte budget.
+ * Return the appended count separately, including when no frame fits.
  */
+.option push
+.option norvc
 LOCAL_FUNCTION libp2p_yamux_emit
-    ENTER   0, 64
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    add     s4, a2, a3
+    ENTER   64
+    mv      s9, a0
+    mv      s10, a3
+    ld      s1, 0(a1)
+    ld      s2, 8(a1)
+    ld      s8, 16(a1)
+    ld      s4, 24(a1)
+    add     s1, s9, s1
+    add     s2, s9, s2
+    add     s3, a2, s8
+    mv      s8, s3
+    add     s4, s3, s4
     ld      s5, S_FLAGS(s2)
     ld      s6, S_ID(s2)
     andi    t0, s5, SF_RST
@@ -875,9 +883,12 @@ LOCAL_FUNCTION libp2p_yamux_emit
     bne     t0, t1, 90f
     ori     s5, s5, SF_DEAD
 90: sd      s5, S_FLAGS(s2)
-    mv      a0, s3
-    LEAVE   0, 64
+    sub     t0, s3, s8
+    sd      t0, 0(s10)
+    li      a0, 0
+    LEAVE   64
 END_FUNCTION libp2p_yamux_emit
+.option pop
 
 /*
  * libp2p_mplex_emit(conn, stream, dst, room) -> dst after what it wrote: reset;
@@ -1085,7 +1096,20 @@ LOCAL_FUNCTION libp2p_mux_gather
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_YAMUX
     beqz    t0, 62f
+    sub     t0, s1, s9
+    sub     t1, s6, s9
+    sd      t0, (FL + 16)(sp)
+    sd      t1, (FL + 24)(sp)
+    andi    t0, s2, 7
+    sd      t0, (FL + 32)(sp)
+    sd      a3, (FL + 40)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + 16)
+    andi    a2, s2, -8
+    addi    a3, sp, (FL + 48)
     call    libp2p_yamux_emit
+    ld      a0, (FL + 48)(sp)
+    add     a0, s2, a0
     j       621f
 62: call    libp2p_mplex_emit
 621: mv     s2, a0
@@ -1113,7 +1137,7 @@ LOCAL_FUNCTION libp2p_mux_gather
 END_FUNCTION libp2p_mux_gather
 .endm
 .p2align 4
-.space 720
+.space 384
 
 /* ---------------------------------------------------------------- Drain */
 

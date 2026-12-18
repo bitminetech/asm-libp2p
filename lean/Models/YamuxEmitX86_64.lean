@@ -1,0 +1,287 @@
+import Requirements.YamuxHeaderX86_64Equal
+import Requirements.ChunkTakeX86_64Equal
+import X86.Semantics
+
+namespace Libp2p.YamuxEmit.X86_64
+
+open X86
+
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 6000000
+
+def sites : List (List UInt8 × Instr) :=
+  [([0x53], ⟨.push .q (.reg .rbx), 1⟩),
+   ([0x55], ⟨.push .q (.reg .rbp), 1⟩),
+   ([0x41,0x54], ⟨.push .q (.reg .r12), 2⟩),
+   ([0x41,0x55], ⟨.push .q (.reg .r13), 2⟩),
+   ([0x41,0x56], ⟨.push .q (.reg .r14), 2⟩),
+   ([0x41,0x57], ⟨.push .q (.reg .r15), 2⟩),
+   ([0x48,0x83,0xec,0x68], ⟨.bin .sub .q (.reg .rsp) (.imm 104), 4⟩),
+   ([0x49,0x89,0xff], ⟨.mov .q (.reg .r15) (.reg .rdi), 3⟩),
+   ([0x49,0x89,0xce], ⟨.mov .q (.reg .r14) (.reg .rcx), 3⟩),
+   ([0x48,0x8b,0x1e], ⟨.mov .q (.reg .rbx) (.mem {base := some .rsi}), 3⟩),
+   ([0x48,0x8b,0x6e,0x08], ⟨.mov .q (.reg .rbp) (.mem {base := some .rsi, disp := 8}), 4⟩),
+   ([0x4c,0x01,0xfb], ⟨.bin .add .q (.reg .rbx) (.reg .r15), 3⟩),
+   ([0x4c,0x01,0xfd], ⟨.bin .add .q (.reg .rbp) (.reg .r15), 3⟩),
+   ([0x4c,0x8b,0x66,0x10], ⟨.mov .q (.reg .r12) (.mem {base := some .rsi, disp := 16}), 4⟩),
+   ([0x49,0x01,0xd4], ⟨.bin .add .q (.reg .r12) (.reg .rdx), 3⟩),
+   ([0x4c,0x89,0x64,0x24,0x18], ⟨.mov .q (.mem {base := some .rsp, disp := 24}) (.reg .r12), 5⟩),
+   ([0x4c,0x8b,0x6e,0x18], ⟨.mov .q (.reg .r13) (.mem {base := some .rsi, disp := 24}), 4⟩),
+   ([0x4d,0x01,0xe5], ⟨.bin .add .q (.reg .r13) (.reg .r12), 3⟩),
+   ([0x48,0x8b,0x45,0x18], ⟨.mov .q (.reg .rax) (.mem {base := some .rbp, disp := 24}), 4⟩),
+   ([0x48,0x89,0x04,0x24], ⟨.mov .q (.mem {base := some .rsp}) (.reg .rax), 4⟩),
+   ([0x48,0x8b,0x45,0x10], ⟨.mov .q (.reg .rax) (.mem {base := some .rbp, disp := 16}), 4⟩),
+   ([0x48,0x89,0x44,0x24,0x08], ⟨.mov .q (.mem {base := some .rsp, disp := 8}) (.reg .rax), 5⟩),
+   ([0x48,0xf7,0x04,0x24,0x20,0x00,0x00,0x00], ⟨.bin .test .q (.mem {base := some .rsp}) (.imm 32), 8⟩),
+   ([0x0f,0x84,0x86,0x00,0x00,0x00], ⟨.jcc .e 134, 6⟩),
+   ([0x4c,0x89,0xe8], ⟨.mov .q (.reg .rax) (.reg .r13), 3⟩),
+   ([0x4c,0x29,0xe0], ⟨.bin .sub .q (.reg .rax) (.reg .r12), 3⟩),
+   ([0x48,0x83,0xf8,0x0c], ⟨.bin .cmp .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x0f,0x82,0x5f,0x03,0x00,0x00], ⟨.jcc .b 863, 6⟩),
+   ([0x4c,0x89,0xe7], ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩),
+   ([0xbe,0x01,0x00,0x00,0x00], ⟨.mov .d (.reg .rsi) (.imm 1), 5⟩),
+   ([0xba,0x08,0x00,0x00,0x00], ⟨.mov .d (.reg .rdx) (.imm 8), 5⟩),
+   ([0x48,0x8b,0x4c,0x24,0x08], ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 8}), 5⟩),
+   ([0x45,0x31,0xc0], ⟨.bin .xor .d (.reg .r8) (.reg .r8), 3⟩),
+   ([0x48,0x89,0x74,0x24,0x20], ⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.reg .rsi), 5⟩),
+   ([0x48,0x89,0x54,0x24,0x28], ⟨.mov .q (.mem {base := some .rsp, disp := 40}) (.reg .rdx), 5⟩),
+   ([0x48,0x89,0x4c,0x24,0x30], ⟨.mov .q (.mem {base := some .rsp, disp := 48}) (.reg .rcx), 5⟩),
+   ([0x4c,0x89,0x44,0x24,0x38], ⟨.mov .q (.mem {base := some .rsp, disp := 56}) (.reg .r8), 5⟩),
+   ([0x48,0x89,0x7c,0x24,0x50], ⟨.mov .q (.mem {base := some .rsp, disp := 80}) (.reg .rdi), 5⟩),
+   ([0x48,0x8d,0x7c,0x24,0x20], ⟨.lea .q .rdi {base := some .rsp, disp := 32}, 5⟩),
+   ([0x48,0x8d,0x74,0x24,0x28], ⟨.lea .q .rsi {base := some .rsp, disp := 40}, 5⟩),
+   ([0x48,0x8d,0x54,0x24,0x30], ⟨.lea .q .rdx {base := some .rsp, disp := 48}, 5⟩),
+   ([0x48,0x8d,0x4c,0x24,0x38], ⟨.lea .q .rcx {base := some .rsp, disp := 56}, 5⟩),
+   ([0x4c,0x8d,0x44,0x24,0x40], ⟨.lea .q .r8 {base := some .rsp, disp := 64}, 5⟩),
+   ([0xe8,0x61,0xfe,0xff,0xff], ⟨.call (.rel (-415)), 5⟩),
+   ([0x48,0x8b,0x44,0x24,0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 80}), 5⟩),
+   ([0x4c,0x8b,0x54,0x24,0x40], ⟨.mov .q (.reg .r10) (.mem {base := some .rsp, disp := 64}), 5⟩),
+   ([0x4c,0x89,0x10], ⟨.mov .q (.mem {base := some .rax}) (.reg .r10), 3⟩),
+   ([0x44,0x8b,0x54,0x24,0x48], ⟨.mov .d (.reg .r10) (.mem {base := some .rsp, disp := 72}), 5⟩),
+   ([0x44,0x89,0x50,0x08], ⟨.mov .d (.mem {base := some .rax, disp := 8}) (.reg .r10), 4⟩),
+   ([0x48,0x83,0xc0,0x0c], ⟨.bin .add .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x49,0x89,0xc4], ⟨.mov .q (.reg .r12) (.reg .rax), 3⟩),
+   ([0x48,0x81,0x0c,0x24,0x00,0x01,0x00,0x00], ⟨.bin .or .q (.mem {base := some .rsp}) (.imm 256), 8⟩),
+   ([0xe9,0xe9,0x02,0x00,0x00], ⟨.jmp (.rel (745)), 5⟩),
+   ([0x48,0xf7,0x04,0x24,0x06,0x00,0x00,0x00], ⟨.bin .test .q (.mem {base := some .rsp}) (.imm 6), 8⟩),
+   ([0x0f,0x84,0xa7,0x00,0x00,0x00], ⟨.jcc .e 167, 6⟩),
+   ([0x4c,0x89,0xe8], ⟨.mov .q (.reg .rax) (.reg .r13), 3⟩),
+   ([0x4c,0x29,0xe0], ⟨.bin .sub .q (.reg .rax) (.reg .r12), 3⟩),
+   ([0x48,0x83,0xf8,0x0c], ⟨.bin .cmp .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x0f,0x82,0xcb,0x02,0x00,0x00], ⟨.jcc .b 715, 6⟩),
+   ([0x48,0x8b,0x04,0x24], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp}), 4⟩),
+   ([0x48,0x89,0xc2], ⟨.mov .q (.reg .rdx) (.reg .rax), 3⟩),
+   ([0x48,0x83,0xe2,0x02], ⟨.bin .and .q (.reg .rdx) (.imm 2), 4⟩),
+   ([0x48,0xd1,0xea], ⟨.shift .shr .q (.reg .rdx) (.imm8 1), 3⟩),
+   ([0xb9,0x02,0x00,0x00,0x00], ⟨.mov .d (.reg .rcx) (.imm 2), 5⟩),
+   ([0x48,0xa9,0x04,0x00,0x00,0x00], ⟨.bin .test .q (.reg .rax) (.imm 4), 6⟩),
+   ([0x48,0x0f,0x45,0xd1], ⟨.cmov .ne .q .rdx (.reg .rcx), 4⟩),
+   ([0x4c,0x89,0xe7], ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩),
+   ([0xbe,0x01,0x00,0x00,0x00], ⟨.mov .d (.reg .rsi) (.imm 1), 5⟩),
+   ([0x48,0x8b,0x4c,0x24,0x08], ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 8}), 5⟩),
+   ([0x45,0x31,0xc0], ⟨.bin .xor .d (.reg .r8) (.reg .r8), 3⟩),
+   ([0x48,0x89,0x74,0x24,0x20], ⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.reg .rsi), 5⟩),
+   ([0x48,0x89,0x54,0x24,0x28], ⟨.mov .q (.mem {base := some .rsp, disp := 40}) (.reg .rdx), 5⟩),
+   ([0x48,0x89,0x4c,0x24,0x30], ⟨.mov .q (.mem {base := some .rsp, disp := 48}) (.reg .rcx), 5⟩),
+   ([0x4c,0x89,0x44,0x24,0x38], ⟨.mov .q (.mem {base := some .rsp, disp := 56}) (.reg .r8), 5⟩),
+   ([0x48,0x89,0x7c,0x24,0x50], ⟨.mov .q (.mem {base := some .rsp, disp := 80}) (.reg .rdi), 5⟩),
+   ([0x48,0x8d,0x7c,0x24,0x20], ⟨.lea .q .rdi {base := some .rsp, disp := 32}, 5⟩),
+   ([0x48,0x8d,0x74,0x24,0x28], ⟨.lea .q .rsi {base := some .rsp, disp := 40}, 5⟩),
+   ([0x48,0x8d,0x54,0x24,0x30], ⟨.lea .q .rdx {base := some .rsp, disp := 48}, 5⟩),
+   ([0x48,0x8d,0x4c,0x24,0x38], ⟨.lea .q .rcx {base := some .rsp, disp := 56}, 5⟩),
+   ([0x4c,0x8d,0x44,0x24,0x40], ⟨.lea .q .r8 {base := some .rsp, disp := 64}, 5⟩),
+   ([0xe8,0xb5,0xfd,0xff,0xff], ⟨.call (.rel (-587)), 5⟩),
+   ([0x48,0x8b,0x44,0x24,0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 80}), 5⟩),
+   ([0x4c,0x8b,0x54,0x24,0x40], ⟨.mov .q (.reg .r10) (.mem {base := some .rsp, disp := 64}), 5⟩),
+   ([0x4c,0x89,0x10], ⟨.mov .q (.mem {base := some .rax}) (.reg .r10), 3⟩),
+   ([0x44,0x8b,0x54,0x24,0x48], ⟨.mov .d (.reg .r10) (.mem {base := some .rsp, disp := 72}), 5⟩),
+   ([0x44,0x89,0x50,0x08], ⟨.mov .d (.mem {base := some .rax, disp := 8}) (.reg .r10), 4⟩),
+   ([0x48,0x83,0xc0,0x0c], ⟨.bin .add .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x49,0x89,0xc4], ⟨.mov .q (.reg .r12) (.reg .rax), 3⟩),
+   ([0x48,0xf7,0x04,0x24,0x04,0x00,0x00,0x00], ⟨.bin .test .q (.mem {base := some .rsp}) (.imm 4), 8⟩),
+   ([0x74,0x07], ⟨.jcc .e 7, 2⟩),
+   ([0x48,0xff,0x8b,0x00,0x06,0x00,0x00], ⟨.un .dec .q (.mem {base := some .rbx, disp := 1536}), 7⟩),
+   ([0x48,0x83,0x24,0x24,0xf9], ⟨.bin .and .q (.mem {base := some .rsp}) (.imm (-7)), 5⟩),
+   ([0x4c,0x8b,0x45,0x50], ⟨.mov .q (.reg .r8) (.mem {base := some .rbp, disp := 80}), 4⟩),
+   ([0x49,0x81,0xf8,0x00,0x00,0x01,0x00], ⟨.bin .cmp .q (.reg .r8) (.imm 65536), 7⟩),
+   ([0x0f,0x82,0x83,0x00,0x00,0x00], ⟨.jcc .b 131, 6⟩),
+   ([0x4c,0x89,0xe8], ⟨.mov .q (.reg .rax) (.reg .r13), 3⟩),
+   ([0x4c,0x29,0xe0], ⟨.bin .sub .q (.reg .rax) (.reg .r12), 3⟩),
+   ([0x48,0x83,0xf8,0x0c], ⟨.bin .cmp .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x0f,0x82,0x13,0x02,0x00,0x00], ⟨.jcc .b 531, 6⟩),
+   ([0x4c,0x89,0xe7], ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩),
+   ([0xbe,0x01,0x00,0x00,0x00], ⟨.mov .d (.reg .rsi) (.imm 1), 5⟩),
+   ([0x31,0xd2], ⟨.bin .xor .d (.reg .rdx) (.reg .rdx), 2⟩),
+   ([0x48,0x8b,0x4c,0x24,0x08], ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 8}), 5⟩),
+   ([0x48,0x89,0x74,0x24,0x20], ⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.reg .rsi), 5⟩),
+   ([0x48,0x89,0x54,0x24,0x28], ⟨.mov .q (.mem {base := some .rsp, disp := 40}) (.reg .rdx), 5⟩),
+   ([0x48,0x89,0x4c,0x24,0x30], ⟨.mov .q (.mem {base := some .rsp, disp := 48}) (.reg .rcx), 5⟩),
+   ([0x4c,0x89,0x44,0x24,0x38], ⟨.mov .q (.mem {base := some .rsp, disp := 56}) (.reg .r8), 5⟩),
+   ([0x48,0x89,0x7c,0x24,0x50], ⟨.mov .q (.mem {base := some .rsp, disp := 80}) (.reg .rdi), 5⟩),
+   ([0x48,0x8d,0x7c,0x24,0x20], ⟨.lea .q .rdi {base := some .rsp, disp := 32}, 5⟩),
+   ([0x48,0x8d,0x74,0x24,0x28], ⟨.lea .q .rsi {base := some .rsp, disp := 40}, 5⟩),
+   ([0x48,0x8d,0x54,0x24,0x30], ⟨.lea .q .rdx {base := some .rsp, disp := 48}, 5⟩),
+   ([0x48,0x8d,0x4c,0x24,0x38], ⟨.lea .q .rcx {base := some .rsp, disp := 56}, 5⟩),
+   ([0x4c,0x8d,0x44,0x24,0x40], ⟨.lea .q .r8 {base := some .rsp, disp := 64}, 5⟩),
+   ([0xe8,0x1b,0xfd,0xff,0xff], ⟨.call (.rel (-741)), 5⟩),
+   ([0x48,0x8b,0x44,0x24,0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 80}), 5⟩),
+   ([0x4c,0x8b,0x54,0x24,0x40], ⟨.mov .q (.reg .r10) (.mem {base := some .rsp, disp := 64}), 5⟩),
+   ([0x4c,0x89,0x10], ⟨.mov .q (.mem {base := some .rax}) (.reg .r10), 3⟩),
+   ([0x44,0x8b,0x54,0x24,0x48], ⟨.mov .d (.reg .r10) (.mem {base := some .rsp, disp := 72}), 5⟩),
+   ([0x44,0x89,0x50,0x08], ⟨.mov .d (.mem {base := some .rax, disp := 8}) (.reg .r10), 4⟩),
+   ([0x48,0x83,0xc0,0x0c], ⟨.bin .add .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x49,0x89,0xc4], ⟨.mov .q (.reg .r12) (.reg .rax), 3⟩),
+   ([0x48,0x8b,0x45,0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rbp, disp := 80}), 4⟩),
+   ([0x48,0x01,0x45,0x48], ⟨.bin .add .q (.mem {base := some .rbp, disp := 72}) (.reg .rax), 4⟩),
+   ([0x48,0xc7,0x45,0x50,0x00,0x00,0x00,0x00], ⟨.mov .q (.mem {base := some .rbp, disp := 80}) (.imm 0), 8⟩),
+   ([0x48,0x83,0x7d,0x58,0xff], ⟨.bin .cmp .q (.mem {base := some .rbp, disp := 88}) (.imm (-1)), 5⟩),
+   ([0x0f,0x84,0xe9,0x00,0x00,0x00], ⟨.jcc .e 233, 6⟩),
+   ([0x48,0x8b,0x45,0x40], ⟨.mov .q (.reg .rax) (.mem {base := some .rbp, disp := 64}), 4⟩),
+   ([0x48,0x85,0xc0], ⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩),
+   ([0x0f,0x84,0x88,0x01,0x00,0x00], ⟨.jcc .e 392, 6⟩),
+   ([0x4c,0x89,0xe9], ⟨.mov .q (.reg .rcx) (.reg .r13), 3⟩),
+   ([0x4c,0x29,0xe1], ⟨.bin .sub .q (.reg .rcx) (.reg .r12), 3⟩),
+   ([0x48,0x83,0xf9,0x0d], ⟨.bin .cmp .q (.reg .rcx) (.imm 13), 4⟩),
+   ([0x0f,0x82,0x78,0x01,0x00,0x00], ⟨.jcc .b 376, 6⟩),
+   ([0x48,0x83,0xe9,0x0c], ⟨.bin .sub .q (.reg .rcx) (.imm 12), 4⟩),
+   ([0x48,0x89,0xc2], ⟨.mov .q (.reg .rdx) (.reg .rax), 3⟩),
+   ([0x48,0x39,0xca], ⟨.bin .cmp .q (.reg .rdx) (.reg .rcx), 3⟩),
+   ([0x48,0x0f,0x47,0xd1], ⟨.cmov .a .q .rdx (.reg .rcx), 4⟩),
+   ([0x48,0x89,0xef], ⟨.mov .q (.reg .rdi) (.reg .rbp), 3⟩),
+   ([0x49,0x8d,0x74,0x24,0x0c], ⟨.lea .q .rsi {base := some .r12, disp := 12}, 5⟩),
+   ([0x48,0x8b,0x47,0x58], ⟨.mov .q (.reg .rax) (.mem {base := some .rdi, disp := 88}), 4⟩),
+   ([0x4c,0x29,0xff], ⟨.bin .sub .q (.reg .rdi) (.reg .r15), 3⟩),
+   ([0x48,0x89,0x44,0x24,0x20], ⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.reg .rax), 5⟩),
+   ([0x48,0x89,0x54,0x24,0x28], ⟨.mov .q (.mem {base := some .rsp, disp := 40}) (.reg .rdx), 5⟩),
+   ([0x48,0x89,0x7c,0x24,0x30], ⟨.mov .q (.mem {base := some .rsp, disp := 48}) (.reg .rdi), 5⟩),
+   ([0x48,0x89,0xf2], ⟨.mov .q (.reg .rdx) (.reg .rsi), 3⟩),
+   ([0x48,0x83,0xe6,0x07], ⟨.bin .and .q (.reg .rsi) (.imm 7), 4⟩),
+   ([0x48,0x89,0x74,0x24,0x38], ⟨.mov .q (.mem {base := some .rsp, disp := 56}) (.reg .rsi), 5⟩),
+   ([0x48,0x83,0xe2,0xf8], ⟨.bin .and .q (.reg .rdx) (.imm (-8)), 4⟩),
+   ([0x4c,0x89,0xff], ⟨.mov .q (.reg .rdi) (.reg .r15), 3⟩),
+   ([0x48,0x8d,0x74,0x24,0x20], ⟨.lea .q .rsi {base := some .rsp, disp := 32}, 5⟩),
+   ([0xe8,0xdd,0xfc,0xff,0xff], ⟨.call (.rel (-803)), 5⟩),
+   ([0x48,0x8b,0x44,0x24,0x28], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 40}), 5⟩),
+   ([0x48,0x89,0x44,0x24,0x10], ⟨.mov .q (.mem {base := some .rsp, disp := 16}) (.reg .rax), 5⟩),
+   ([0x49,0x89,0xc0], ⟨.mov .q (.reg .r8) (.reg .rax), 3⟩),
+   ([0x4c,0x89,0xe7], ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩),
+   ([0xbe,0x00,0x00,0x00,0x00], ⟨.mov .d (.reg .rsi) (.imm 0), 5⟩),
+   ([0x31,0xd2], ⟨.bin .xor .d (.reg .rdx) (.reg .rdx), 2⟩),
+   ([0x48,0x8b,0x4c,0x24,0x08], ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 8}), 5⟩),
+   ([0x48,0x89,0x74,0x24,0x20], ⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.reg .rsi), 5⟩),
+   ([0x48,0x89,0x54,0x24,0x28], ⟨.mov .q (.mem {base := some .rsp, disp := 40}) (.reg .rdx), 5⟩),
+   ([0x48,0x89,0x4c,0x24,0x30], ⟨.mov .q (.mem {base := some .rsp, disp := 48}) (.reg .rcx), 5⟩),
+   ([0x4c,0x89,0x44,0x24,0x38], ⟨.mov .q (.mem {base := some .rsp, disp := 56}) (.reg .r8), 5⟩),
+   ([0x48,0x89,0x7c,0x24,0x50], ⟨.mov .q (.mem {base := some .rsp, disp := 80}) (.reg .rdi), 5⟩),
+   ([0x48,0x8d,0x7c,0x24,0x20], ⟨.lea .q .rdi {base := some .rsp, disp := 32}, 5⟩),
+   ([0x48,0x8d,0x74,0x24,0x28], ⟨.lea .q .rsi {base := some .rsp, disp := 40}, 5⟩),
+   ([0x48,0x8d,0x54,0x24,0x30], ⟨.lea .q .rdx {base := some .rsp, disp := 48}, 5⟩),
+   ([0x48,0x8d,0x4c,0x24,0x38], ⟨.lea .q .rcx {base := some .rsp, disp := 56}, 5⟩),
+   ([0x4c,0x8d,0x44,0x24,0x40], ⟨.lea .q .r8 {base := some .rsp, disp := 64}, 5⟩),
+   ([0xe8,0x2a,0xfc,0xff,0xff], ⟨.call (.rel (-982)), 5⟩),
+   ([0x48,0x8b,0x44,0x24,0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 80}), 5⟩),
+   ([0x4c,0x8b,0x54,0x24,0x40], ⟨.mov .q (.reg .r10) (.mem {base := some .rsp, disp := 64}), 5⟩),
+   ([0x4c,0x89,0x10], ⟨.mov .q (.mem {base := some .rax}) (.reg .r10), 3⟩),
+   ([0x44,0x8b,0x54,0x24,0x48], ⟨.mov .d (.reg .r10) (.mem {base := some .rsp, disp := 72}), 5⟩),
+   ([0x44,0x89,0x50,0x08], ⟨.mov .d (.mem {base := some .rax, disp := 8}) (.reg .r10), 4⟩),
+   ([0x48,0x83,0xc0,0x0c], ⟨.bin .add .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x48,0x03,0x44,0x24,0x10], ⟨.bin .add .q (.reg .rax) (.mem {base := some .rsp, disp := 16}), 5⟩),
+   ([0x49,0x89,0xc4], ⟨.mov .q (.reg .r12) (.reg .rax), 3⟩),
+   ([0x48,0x8b,0x44,0x24,0x10], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 16}), 5⟩),
+   ([0x48,0x29,0x45,0x40], ⟨.bin .sub .q (.mem {base := some .rbp, disp := 64}) (.reg .rax), 4⟩),
+   ([0xe9,0x0c,0xff,0xff,0xff], ⟨.jmp (.rel (-244)), 5⟩),
+   ([0x48,0x8b,0x04,0x24], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp}), 4⟩),
+   ([0x48,0xa9,0x08,0x00,0x00,0x00], ⟨.bin .test .q (.reg .rax) (.imm 8), 6⟩),
+   ([0x0f,0x84,0x86,0x00,0x00,0x00], ⟨.jcc .e 134, 6⟩),
+   ([0x48,0xa9,0x10,0x00,0x00,0x00], ⟨.bin .test .q (.reg .rax) (.imm 16), 6⟩),
+   ([0x75,0x7e], ⟨.jcc .ne 126, 2⟩),
+   ([0x4c,0x89,0xe9], ⟨.mov .q (.reg .rcx) (.reg .r13), 3⟩),
+   ([0x4c,0x29,0xe1], ⟨.bin .sub .q (.reg .rcx) (.reg .r12), 3⟩),
+   ([0x48,0x83,0xf9,0x0c], ⟨.bin .cmp .q (.reg .rcx) (.imm 12), 4⟩),
+   ([0x0f,0x82,0x84,0x00,0x00,0x00], ⟨.jcc .b 132, 6⟩),
+   ([0x4c,0x89,0xe7], ⟨.mov .q (.reg .rdi) (.reg .r12), 3⟩),
+   ([0xbe,0x01,0x00,0x00,0x00], ⟨.mov .d (.reg .rsi) (.imm 1), 5⟩),
+   ([0xba,0x04,0x00,0x00,0x00], ⟨.mov .d (.reg .rdx) (.imm 4), 5⟩),
+   ([0x48,0x8b,0x4c,0x24,0x08], ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 8}), 5⟩),
+   ([0x45,0x31,0xc0], ⟨.bin .xor .d (.reg .r8) (.reg .r8), 3⟩),
+   ([0x48,0x89,0x74,0x24,0x20], ⟨.mov .q (.mem {base := some .rsp, disp := 32}) (.reg .rsi), 5⟩),
+   ([0x48,0x89,0x54,0x24,0x28], ⟨.mov .q (.mem {base := some .rsp, disp := 40}) (.reg .rdx), 5⟩),
+   ([0x48,0x89,0x4c,0x24,0x30], ⟨.mov .q (.mem {base := some .rsp, disp := 48}) (.reg .rcx), 5⟩),
+   ([0x4c,0x89,0x44,0x24,0x38], ⟨.mov .q (.mem {base := some .rsp, disp := 56}) (.reg .r8), 5⟩),
+   ([0x48,0x89,0x7c,0x24,0x50], ⟨.mov .q (.mem {base := some .rsp, disp := 80}) (.reg .rdi), 5⟩),
+   ([0x48,0x8d,0x7c,0x24,0x20], ⟨.lea .q .rdi {base := some .rsp, disp := 32}, 5⟩),
+   ([0x48,0x8d,0x74,0x24,0x28], ⟨.lea .q .rsi {base := some .rsp, disp := 40}, 5⟩),
+   ([0x48,0x8d,0x54,0x24,0x30], ⟨.lea .q .rdx {base := some .rsp, disp := 48}, 5⟩),
+   ([0x48,0x8d,0x4c,0x24,0x38], ⟨.lea .q .rcx {base := some .rsp, disp := 56}, 5⟩),
+   ([0x4c,0x8d,0x44,0x24,0x40], ⟨.lea .q .r8 {base := some .rsp, disp := 64}, 5⟩),
+   ([0xe8,0x86,0xfb,0xff,0xff], ⟨.call (.rel (-1146)), 5⟩),
+   ([0x48,0x8b,0x44,0x24,0x50], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 80}), 5⟩),
+   ([0x4c,0x8b,0x54,0x24,0x40], ⟨.mov .q (.reg .r10) (.mem {base := some .rsp, disp := 64}), 5⟩),
+   ([0x4c,0x89,0x10], ⟨.mov .q (.mem {base := some .rax}) (.reg .r10), 3⟩),
+   ([0x44,0x8b,0x54,0x24,0x48], ⟨.mov .d (.reg .r10) (.mem {base := some .rsp, disp := 72}), 5⟩),
+   ([0x44,0x89,0x50,0x08], ⟨.mov .d (.mem {base := some .rax, disp := 8}) (.reg .r10), 4⟩),
+   ([0x48,0x83,0xc0,0x0c], ⟨.bin .add .q (.reg .rax) (.imm 12), 4⟩),
+   ([0x49,0x89,0xc4], ⟨.mov .q (.reg .r12) (.reg .rax), 3⟩),
+   ([0x48,0x83,0x0c,0x24,0x10], ⟨.bin .or .q (.mem {base := some .rsp}) (.imm 16), 5⟩),
+   ([0x48,0x8b,0x04,0x24], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp}), 4⟩),
+   ([0x48,0x83,0xe0,0x50], ⟨.bin .and .q (.reg .rax) (.imm 80), 4⟩),
+   ([0x48,0x83,0xf8,0x50], ⟨.bin .cmp .q (.reg .rax) (.imm 80), 4⟩),
+   ([0x75,0x08], ⟨.jcc .ne 8, 2⟩),
+   ([0x48,0x81,0x0c,0x24,0x00,0x01,0x00,0x00], ⟨.bin .or .q (.mem {base := some .rsp}) (.imm 256), 8⟩),
+   ([0x48,0x8b,0x04,0x24], ⟨.mov .q (.reg .rax) (.mem {base := some .rsp}), 4⟩),
+   ([0x48,0x89,0x45,0x18], ⟨.mov .q (.mem {base := some .rbp, disp := 24}) (.reg .rax), 4⟩),
+   ([0x4c,0x2b,0x64,0x24,0x18], ⟨.bin .sub .q (.reg .r12) (.mem {base := some .rsp, disp := 24}), 5⟩),
+   ([0x4d,0x89,0x26], ⟨.mov .q (.mem {base := some .r14}) (.reg .r12), 3⟩),
+   ([0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
+   ([0x48,0x83,0xc4,0x68], ⟨.bin .add .q (.reg .rsp) (.imm 104), 4⟩),
+   ([0x41,0x5f], ⟨.pop .q (.reg .r15), 2⟩),
+   ([0x41,0x5e], ⟨.pop .q (.reg .r14), 2⟩),
+   ([0x41,0x5d], ⟨.pop .q (.reg .r13), 2⟩),
+   ([0x41,0x5c], ⟨.pop .q (.reg .r12), 2⟩),
+   ([0x5d], ⟨.pop .q (.reg .rbp), 1⟩),
+   ([0x5b], ⟨.pop .q (.reg .rbx), 1⟩),
+   ([0xc3], ⟨.ret, 1⟩)]
+
+def image : List UInt8 := sites.flatMap Prod.fst
+
+def offsets : List Nat := [0, 1, 2, 4, 6, 8, 10, 14, 17, 20, 23, 27, 30, 33, 37, 40, 45, 49, 52, 56, 60, 64, 69, 77, 83, 86, 89, 93, 99, 102, 107, 112, 117, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 175, 180, 185, 188, 193, 197, 201, 204, 212, 217, 225, 231, 234, 237, 241, 247, 251, 254, 258, 261, 266, 272, 276, 279, 284, 289, 292, 297, 302, 307, 312, 317, 322, 327, 332, 337, 342, 347, 352, 357, 360, 365, 369, 373, 376, 384, 386, 393, 398, 402, 409, 415, 418, 421, 425, 431, 434, 439, 441, 446, 451, 456, 461, 466, 471, 476, 481, 486, 491, 496, 501, 506, 511, 514, 519, 523, 527, 530, 534, 538, 546, 551, 557, 561, 564, 570, 573, 576, 580, 586, 590, 593, 596, 600, 603, 608, 612, 615, 620, 625, 630, 633, 637, 642, 646, 649, 654, 659, 664, 669, 672, 675, 680, 682, 687, 692, 697, 702, 707, 712, 717, 722, 727, 732, 737, 742, 747, 752, 755, 760, 764, 768, 773, 776, 781, 785, 790, 794, 800, 806, 812, 814, 817, 820, 824, 830, 833, 838, 843, 848, 851, 856, 861, 866, 871, 876, 881, 886, 891, 896, 901, 906, 911, 916, 919, 924, 928, 932, 935, 940, 944, 948, 952, 954, 962, 966, 970, 975, 978, 980, 984, 986, 988, 990, 992, 993, 994]
+def instructions : List Instr := (sites).map Prod.snd
+
+/-- Match only complete encodings in this program's scoped decode table. -/
+def decode (bytes : List UInt8) : Option Instr :=
+  ((sites).find? fun site => bytes.take site.1.length == site.1).map Prod.snd
+
+theorem image_decode :
+    (offsets).map (fun offset => decode ((image).drop offset)) = (instructions).map some := by
+  decide +kernel
+
+def memoryImage (base : Val) (mem : Mem) : List UInt8 :=
+  (List.range (image).length).map fun i => UInt8.ofBitVec (mem.read (base + BitVec.ofNat 64 i))
+
+def ImageLoaded (base : Val) (mem : Mem) : Prop := memoryImage base mem = image
+
+def fetch (base : Val) (s : Cpu) : Option Instr :=
+  let offset := (s.rip - base).toNat
+  if offset ∈ offsets then decode ((memoryImage base s.mem).drop offset) else none
+
+theorem encoded_extents :
+    ((offsets).zip (instructions)).map (fun site => site.1 + site.2.len) =
+      (offsets).drop 1 ++ [(image).length] := by decide +kernel
+
+theorem fetch_site (base : Val) (s : Cpu) (i : Nat) (endImage : i < (offsets).length)
+    (loaded : ImageLoaded base s.mem) (pc : s.rip = base + BitVec.ofNat 64 (offsets)[i]) :
+    fetch base s = some (instructions)[i]! := by
+  have inside : ∀ offset ∈ offsets, offset < 2^64 := by decide +kernel
+  have member : (offsets)[i] ∈ offsets := List.getElem_mem endImage
+  have byteOffset : (s.rip - base).toNat = (offsets)[i] := by
+    rw [pc, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (inside _ member)]
+  have decoded := congrArg (fun is : List (Option Instr) => is[i]?) (image_decode)
+  have fit : i < (instructions).length := endImage
+  simp only [List.getElem?_map, List.getElem?_eq_getElem endImage, List.getElem?_eq_getElem fit,
+    Option.map_some] at decoded
+  unfold fetch
+  rw [byteOffset, if_pos member, loaded]
+  simpa [getElem!_pos, fit] using Option.some.inj decoded
+
+end Libp2p.YamuxEmit.X86_64

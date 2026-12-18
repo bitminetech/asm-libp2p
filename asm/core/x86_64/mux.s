@@ -704,18 +704,24 @@ END_FUNCTION libp2p_chunk_take
 .endm
 
 /*
- * libp2p_yamux_emit(conn, stream, dst, room) -> dst after what it wrote: RST;
- * SYN; ACK; a window update once 64 KiB were taken; data frames within the
- * send window; FIN after the queue. A stream with RST, or closed both ways
- * and empty, becomes dead.
- * rbx conn, rbp stream, r12 position, r13 end, X23 flags, X24 ID, X25 taken.
+ * libp2p_yamux_emit(state, request, destination, written) -> status.
+ * The request gives the connection and stream offsets within state, the
+ * first byte in the aligned destination and the remaining byte budget.
+ * Return the appended count separately, including when no frame fits.
  */
 LOCAL_FUNCTION libp2p_yamux_emit
-    ENTER   0, 64
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    lea     (%rdx,%rcx), %r13
+    ENTER   64
+    mov     %rdi, %r15
+    mov     %rcx, %r14
+    mov     (%rsi), %rbx
+    mov     8(%rsi), %rbp
+    add     %r15, %rbx
+    add     %r15, %rbp
+    mov     16(%rsi), %r12
+    add     %rdx, %r12
+    mov     %r12, X26(%rsp)
+    mov     24(%rsi), %r13
+    add     %r12, %r13
     mov     S_FLAGS(%rbp), %rax
     mov     %rax, X23(%rsp)
     mov     S_ID(%rbp), %rax
@@ -826,8 +832,10 @@ LOCAL_FUNCTION libp2p_yamux_emit
     orq     $SF_DEAD, X23(%rsp)
 90: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
-    mov     %r12, %rax
-    LEAVE   0, 64
+    sub     X26(%rsp), %r12
+    mov     %r12, (%r14)
+    xor     %eax, %eax
+    LEAVE   64
 END_FUNCTION libp2p_yamux_emit
 
 /*
@@ -1049,7 +1057,21 @@ LOCAL_FUNCTION libp2p_mux_gather
     sub     %rbp, %rcx
     testq   $CF_YAMUX, C_FLAGS(%rbx)
     jz      62f
+    sub     %r15, %rdi
+    sub     %r15, %rsi
+    mov     %rdi, 48(%rsp)
+    mov     %rsi, 56(%rsp)
+    mov     %rdx, %rax
+    and     $(7), %rax
+    mov     %rax, 64(%rsp)
+    mov     %rcx, 72(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
+    and     $(-8), %rdx
+    lea     80(%rsp), %rcx
     call    libp2p_yamux_emit
+    mov     80(%rsp), %rax
+    add     %rbp, %rax
     jmp     621f
 62: call    libp2p_mplex_emit
 621: mov    %rax, %rbp
@@ -1077,7 +1099,7 @@ LOCAL_FUNCTION libp2p_mux_gather
 END_FUNCTION libp2p_mux_gather
 .endm
 .p2align 4
-.space 784
+.space 752
 
 /* ---------------------------------------------------------------- Drain */
 
