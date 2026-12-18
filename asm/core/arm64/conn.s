@@ -538,7 +538,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     stp     x9, x10, [x22, #P_IP]
     ldr     x9, [x0, #(C_ADDR + LIBP2P_ADDR_FAMILY)]
     str     x9, [x22, #P_IP_FAMILY]
-    mov     x0, x22
+    /* Reuse the peer index in the read-only input to PEER_OTHER. */
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_gossip_peer_up               /* our gossipsub stream again, on that connection */
     b       4f
 21: mov     x0, x22
@@ -1643,7 +1645,10 @@ LOCAL_FUNCTION libp2p_peer_bind
     ldr     x9, [x19, #C_FLAGS]             /* LIBP2P_QUIC for a QUIC connection */
     ubfx    x9, x9, #10, #1
     str     x9, [x21, #LIBP2P_ACT_PC_TRANSPORT]
-6:  mov     x0, x20
+6:  ldr     x9, [x19, #C_PEER]
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      libp2p_gossip_peer_up
     b       99f
 84: tst     x9, #CF_OUTBOUND                /* we dialled the peer again: the new one ends */

@@ -2292,7 +2292,7 @@ END_FUNCTION libp2p_gs_idontwant
 .space 272
 .endm
 .p2align 4
-.space 400
+.space 368
 
 .p2align 4
 

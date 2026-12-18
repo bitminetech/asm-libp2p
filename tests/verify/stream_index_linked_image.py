@@ -31,14 +31,17 @@ FRAMES = {
     "x86_64": (
         ("4c29ff 48897c2420 4c89ff 488d742420 488d542428", "488b442428"),
         ("48893c24 4889742408 488d542410", "488b3c24 488b442408 488b00"),
+        ("488b7c2420 488d742468 488d542470", "488b7c2420 4c8b442430 4901f8 488b4c2470 49894850"),
     ),
     "arm64": (
         ("cb1b0000 f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0"),
         ("a90107e0 910083e2", "a94107e0 f9400029"),
+        ("f9400be0 910163e1 910183e2", "f9400be0 f94013e4 8b000084 f94033e3 f9002883"),
     ),
     "riscv64": (
         ("41950533 f8aa 8566 188c 18b0", "7566"),
         ("e42a e82e 0830", "6522 65c2 0005b283"),
+        ("01013503 05810593 06010613", "01013503 02013703 00a70733 06013683 04d73823"),
     ),
 }
 
@@ -47,19 +50,19 @@ CALLERS = {
     "x86_64": {
         "libp2p_yamux_frame": (232, 32, "4881ece8000000", (298, 0)),
         "libp2p_mplex_frame": (232, 32, "4881ece8000000", (376, 0)),
-        "libp2p_gossip_peer_up": (88, 32, "4883ec58", (272, 0)),
+        "libp2p_gossip_peer_up": (136, 104, "4881ec88000000", (287, 2)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", (38, 0)),
     },
     "arm64": {
         "libp2p_yamux_frame": (288, 96, "a9ae7bfd", (248, 0)),
         "libp2p_mplex_frame": (288, 96, "a9ae7bfd", (324, 0)),
-        "libp2p_gossip_peer_up": (144, 96, "a9b77bfd", (244, 0)),
+        "libp2p_gossip_peer_up": (112, 88, "a9b97bfd", (224, 2)),
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", (52, 0)),
     },
     "riscv64": {
         "libp2p_yamux_frame": (304, 112, "7169", (266, 0)),
         "libp2p_mplex_frame": (304, 112, "7169", (224, 0)),
-        "libp2p_gossip_peer_up": (160, 112, "7135", (182, 0)),
+        "libp2p_gossip_peer_up": (112, 88, "f9010113", (224, 2)),
         "libp2p_gossip_in_ready": (144, 112, "7175", (42, 0)),
     },
 }
@@ -81,7 +84,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
                           and listing[positions[base]][1] == GOSSIP_IN_READY[isa][2])
         if portable_ready:
             extent, slot, allocation, edge = GOSSIP_IN_READY[isa]
-        alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready else 0)
+        alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready and owner != "libp2p_gossip_peer_up" else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 16 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         offset, frame = edge

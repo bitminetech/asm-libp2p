@@ -545,7 +545,9 @@ LOCAL_FUNCTION libp2p_conn_teardown
     mov     %rax, (P_IP + 8)(%r13)
     mov     (C_ADDR + LIBP2P_ADDR_FAMILY)(%rcx), %rax
     mov     %rax, P_IP_FAMILY(%r13)
-    mov     %r13, %rdi
+    /* Reuse the peer index in the read-only input to PEER_OTHER. */
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gossip_peer_up               /* our gossipsub stream again, on that connection */
     jmp     4f
 21: mov     %r13, %rdi
@@ -1679,7 +1681,10 @@ LOCAL_FUNCTION libp2p_peer_bind
     shr     $(10), %rax
     and     $(1), %eax
     mov     %rax, LIBP2P_ACT_PC_TRANSPORT(%r12)
-6:  mov     %rbp, %rdi
+6:  mov     C_PEER(%rbx), %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    libp2p_gossip_peer_up
     jmp     99f
 84: testq   $CF_OUTBOUND, C_FLAGS(%rbx)     /* we dialled the peer again: the new one ends */

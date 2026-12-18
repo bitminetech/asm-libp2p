@@ -2969,39 +2969,67 @@ The request contains the peer table byte offset, peer count, topic byte offset, 
 
 ## Function `libp2p_gossip_peer_up`
 
-Opens our gossipsub stream to a peer that connected.
+Initializes the peer’s IDONTWANT ring and attempts to open its outbound GossipSub stream.
 
 ### Signature
 
 ```
-libp2p_gossip_peer_up(peer)
+libp2p_gossip_peer_up(state, peerIndex) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | state | [`Peer`](connections.md#type-peer) slot |
+| `state` | state | Pointer to the node state |
+| `peerIndex` | input | Pointer to the u64 index of the [peer](connections.md#type-peer) |
+
+### Returns
+
+- Status zero covers both successful opening and resource exhaustion.
+
+### Caller must
+
+- Supply exclusive access to the aligned state and a separate aligned index word. The peer must exist and name a live primary connection.
+- Provide valid peer, connection, stream, heap and IDONTWANT layouts with disjoint tables. Meet the [stream opening conditions](streams.md#function-libp2p_stream_open) for an outbound GossipSub stream.
 
 ### Function does
 
-- Empties the IDONTWANT ring of the peer and its IDONTWANT counter.
-- Opens a gossipsub stream on the first connection of the peer, with 1 + `gossipsub_v12` + `gossipsub_v13` proposals (`libp2p_gs_proposal`).
+- Clears the peer’s IDONTWANT head, heartbeat count and every byte of its ring, including the case of zero configured slots.
+- Attempts to open a GossipSub stream on the primary connection with one proposal plus one for each enabled version among 1.2 and 1.3. On success, stores its stream index in `P_GS_OUT`.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the peer index argument, overwrites `P_GS_OUT` on exhaustion or makes an OS call.
+
+### Effects
+
+- The ring reset and any stream ID reservation survive exhaustion. The [stream opening rules](streams.md#function-libp2p_stream_open) govern queue ownership and cleanup.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The local frame uses 112 bytes on ARM64 and RISC-V and 144 bytes on x86-64 including the return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_gossip_peer_up`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `peerIndex`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GossipPeerUp.lean) composes ring reset, stream creation and index publication. The [model](../models/gossip-peer-up.md) lists assumptions and limits.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/gossip-peer-up.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GossipPeerUp.ARM64.equal`](../../lean/Proofs/GossipPeerUpARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipPeerUpARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GossipPeerUp.X86_64.equal`](../../lean/Proofs/GossipPeerUpX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipPeerUpX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GossipPeerUp.RISCV64.equal`](../../lean/Proofs/GossipPeerUpRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipPeerUpRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gossip_peer_down`
 
