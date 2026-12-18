@@ -1334,6 +1334,13 @@ REGISTRATIONS = (
          "verification/reseed/digest.inc"), (),
     ),
     (
+        "NsMixHash", "eeef98ee035bf92645133ed463ef8296e12c609c", "e481d99f9a852413a8f98f998c6a81ad73a7b3c2", None,
+        ("verification/ns-mixhash/ExportImage.lean", "verification/ns-mixhash/ReferenceVectors.lean",
+         "verification/ns-mixhash/check.py", "verification/ns-mixhash/check-linked.py",
+         "verification/ns-mixhash/vectors.sh", "verification/ns-mixhash/vectors.c",
+         "verification/ns-mixhash/digest.inc"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2201,6 +2208,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_ns_mixhash = (repo / "lean/Reference/NsMixHash.lean").is_file()
+    ns_mixhash_tools = "e481d99f9a852413a8f98f998c6a81ad73a7b3c2"
+    ns_mixhash_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "NoiseOut": "tests/verify/noise_out_linked_image.py",
+    }
     has_reseed = (repo / "lean/Reference/Reseed.lean").is_file()
     reseed_tools = "d3a38d1391ff73bbb5fdf4d4d1dc3f6459823ead"
     reseed_changes = {
@@ -3035,17 +3049,26 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf == "Reseed":
+        if leaf in ("NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
                 raise SystemExit("missing independently pinned SHA-256 proof closure")
             tools += tuple(dependency)
+        if leaf == "NsMixHash":
+            noise = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
+                        "verification/noise-nonce/lean").splitlines()
+            if "verification/noise-nonce/lean/Imports/NOISE-PIN.md" not in noise:
+                raise SystemExit("missing pinned Noise reference")
+            tools += (*noise, "verification/noise-nonce/check.py")
         if leaf == "NoiseNonce":
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_reseed and leaf in reseed_changes:
+        if has_ns_mixhash and leaf in ns_mixhash_changes:
+            relocated = ns_mixhash_changes[leaf]
+            unchanged(repo, ns_mixhash_tools, revision, [relocated])
+        elif has_reseed and leaf in reseed_changes:
             relocated = reseed_changes[leaf]
             unchanged(repo, reseed_tools, revision, [relocated])
         elif has_mplex_emit and leaf in mplex_emit_changes:
@@ -4232,7 +4255,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_reseed:
+            if has_ns_mixhash:
+                guard_pin = ns_mixhash_tools
+            elif has_reseed:
                 guard_pin = reseed_tools
             elif has_mplex_emit:
                 guard_pin = mplex_emit_tools
