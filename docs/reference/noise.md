@@ -31,40 +31,68 @@ The Noise handshake and transport.
 
 ## Function `libp2p_ns_mixhash`
 
-MixHash of the Noise spec: h = SHA-256(h || data).
+Updates the Noise handshake hash with the next transcript fragment.
 
 ### Signature
 
 ```
-libp2p_ns_mixhash(conn, data, n)
+libp2p_ns_mixhash(transcript, hash) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `data` | input | n bytes |
-| `n` | input | u64: at most 65536 |
+| `transcript` | state | ByteList with a 32-byte prefix followed by the fragment |
+| `hash` | state | 32-byte handshake hash |
+
+### Returns
+
+- Returns status 0 on every admitted input.
+
+### Caller must
+
+- Prepare the transcript in a 65,592-byte buffer. Set the three little-endian u64 words to 65,592, 24 and 32 plus the fragment length. Place the fragment at byte 56. The previous contents of bytes 24 through 55 are immaterial.
+- Pass two 8-byte-aligned buffers. Give the function exclusive read and write access to both buffers and the private stack. Keep all three disjoint from each other, code and constants.
+- Protect the fragment, hash and temporary storage against unintended disclosure.
 
 ### Function does
 
-- Hashes `h` of the connection and the bytes through the MIX buffer of the scratch, and writes the result to `h`.
+- Copies the entry hash into the prefix. Writes SHA-256 of that hash followed by the fragment into `hash`.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the header, fragment or unused capacity, retains a pointer or calls the OS.
+
+### Effects
+
+- Changes only the prefix and hash outside its private stack. No operation remains pending on return.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The fragment length ranges from 0 through 65,536 bytes. The prefix is part of the logical list even for the empty fragment.
+- The entire call uses at most 528 stack bytes on x86-64 including the return address, 432 on ARM64 and 496 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ns_mixhash`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `data`, `n`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `transcript`, `hash`. Callers stage the fragment in `SC_MIX` and pass the connection's `C_NS_H` field directly.
+
+### Reference
+
+- [NsMixHash](../../lean/Reference/NsMixHash.lean) projects the handshake hash from [EthLib Noise](../../verification/noise-nonce/lean/Imports/NOISE-PIN.md). The [reference proof](../../lean/Proofs/NsMixHashReference.lean) covers arbitrary chaining keys and cipher states.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/ns-mixhash.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.NsMixHash.ARM64.equal`](../../lean/Proofs/NsMixHashARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/NsMixHashARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.NsMixHash.X86_64.equal`](../../lean/Proofs/NsMixHashX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/NsMixHashX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.NsMixHash.RISCV64.equal`](../../lean/Proofs/NsMixHashRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/NsMixHashRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_ns_hkdf`
 

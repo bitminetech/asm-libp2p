@@ -3,7 +3,7 @@
  * (Noise_XX_25519_ChaChaPoly_SHA256, libp2p noise spec) and the transport
  * CipherStates. Included by libp2p.s.
  *
- * Every function takes the connection slot first. The SymmetricState lives
+ * The handshake functions use a connection slot. The SymmetricState lives
  * in the connection: h, ck, k, n and whether k is set.
  */
 
@@ -17,30 +17,55 @@
 
 /* ---------------------------------------------------------------- SymmetricState */
 
-/* libp2p_ns_mixhash(conn, data, n): h = SHA-256(h || data). n is at most 65536. */
-LOCAL_FUNCTION libp2p_ns_mixhash
-    ENTER   160
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    SCR     s4, SC_MIX
-    addi    t0, s3, (LIBP2P_BL_FIXED + 32)
-    sd      t0, LIBP2P_BL_SIZE(s4)
+/* Stage the input bytes after the reserved 32-byte transcript prefix.
+ * An empty payload never dereferences the source. */
+.macro NS_MIX
+    SCR     a0, SC_MIX
+    li      t0, 65592
+    sd      t0, LIBP2P_BL_SIZE(a0)
     li      t0, LIBP2P_BL_FIXED
-    sd      t0, LIBP2P_BL_OFFSET(s4)
-    addi    t0, s3, 32
-    sd      t0, LIBP2P_BL_COUNT(s4)
-    addi    a0, s4, LIBP2P_BL_FIXED
-    addi    a1, s1, C_NS_H
-    li      a2, 32
-    COPY_PACKED FL
-    mv      a1, s2
-    mv      a2, s3
-    COPY_PACKED FL
-    mv      a0, s4
-    addi    a1, s1, C_NS_H
+    sd      t0, LIBP2P_BL_OFFSET(a0)
+    addi    t0, a2, 32
+    sd      t0, LIBP2P_BL_COUNT(a0)
+    beqz    a2, 993f
+    addi    t0, a0, (LIBP2P_BL_FIXED + 32)
+992:lbu     t1, 0(a1)
+    sb      t1, 0(t0)
+    addi    a1, a1, 1
+    addi    t0, t0, 1
+    addi    a2, a2, -1
+    bnez    a2, 992b
+993:addi    a1, s1, C_NS_H
+    call    libp2p_ns_mixhash
+.endm
+
+/* libp2p_ns_mixhash(transcript, hash): prefix the payload with h,
+ * then commit SHA-256(h || data) to the hash field. */
+LOCAL_FUNCTION libp2p_ns_mixhash
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    sd      t0, 24(a0)
+    ld      t0, 8(a1)
+    sd      t0, 32(a0)
+    ld      t0, 16(a1)
+    sd      t0, 40(a0)
+    ld      t0, 24(a1)
+    sd      t0, 48(a0)
     CALL_GLOBAL crypto_sha256
-    LEAVE   160
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    .option push
+    .option norvc
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_ns_mixhash
 
 /*
@@ -201,10 +226,9 @@ LOCAL_FUNCTION libp2p_ns_encrypt_hash
     addi    a1, s7, LIBP2P_BL_FIXED
     mv      a2, s5
     COPY_PACKED FL
-2:  mv      a0, s1
-    mv      a1, s4
+2:  mv      a1, s4
     mv      a2, s5
-    call    libp2p_ns_mixhash
+    NS_MIX
     add     a0, s4, s5
     LEAVE   160
 END_FUNCTION libp2p_ns_encrypt_hash
@@ -270,10 +294,9 @@ LOCAL_FUNCTION libp2p_ns_decrypt_hash
     mv      a4, s6
     CALL_GLOBAL crypto_chacha20_aead_decrypt
     bnez    a0, 8f
-2:  mv      a0, s1
-    mv      a1, s2
+2:  mv      a1, s2
     mv      a2, s3
-    call    libp2p_ns_mixhash
+    NS_MIX
     li      a0, 0
     j       9f
 8:  li      a0, 1
@@ -297,6 +320,9 @@ LOCAL_FUNCTION libp2p_ns_dh
 8:  li      a0, 1
 9:  LEAVE   0, 32
 END_FUNCTION libp2p_ns_dh
+
+.p2align 4
+.space 224
 
 /* ---------------------------------------------------------------- Handshake */
 
@@ -334,21 +360,26 @@ END_FUNCTION libp2p_noise_out
 LOCAL_FUNCTION libp2p_noise_begin
     ENTER   160
     mv      s1, a0
-    addi    a0, s1, C_NS_H
+    /* Initialize h and ck from the same complete 32-byte protocol name. */
     lla     a1, 420b
-    li      a2, 32
-    COPY_PACKED FL
-    addi    a0, s1, C_NS_CK
-    lla     a1, 420b
-    li      a2, 32
-    COPY_PACKED FL
+    ld      t0, 0(a1)
+    sd      t0, (C_NS_H + 0)(s1)
+    sd      t0, (C_NS_CK + 0)(s1)
+    ld      t0, 8(a1)
+    sd      t0, (C_NS_H + 8)(s1)
+    sd      t0, (C_NS_CK + 8)(s1)
+    ld      t0, 16(a1)
+    sd      t0, (C_NS_H + 16)(s1)
+    sd      t0, (C_NS_CK + 16)(s1)
+    ld      t0, 24(a1)
+    sd      t0, (C_NS_H + 24)(s1)
+    sd      t0, (C_NS_CK + 24)(s1)
     sd      zero, C_NS_HASK(s1)
     sd      zero, C_NS_N(s1)
     sd      zero, C_NS_STEP(s1)
-    mv      a0, s1
     mv      a1, s1
     li      a2, 0
-    call    libp2p_ns_mixhash
+    NS_MIX
     addi    a0, s1, C_NS_E
     li      a1, 32
     call    libp2p_random
@@ -376,14 +407,12 @@ LOCAL_FUNCTION libp2p_noise_begin
     addi    a1, s1, C_NS_EPUB
     li      a2, 32
     COPY_PACKED FL
-    mv      a0, s1
     addi    a1, s1, C_NS_EPUB
     li      a2, 32
-    call    libp2p_ns_mixhash
-    mv      a0, s1                          # the empty payload
+    NS_MIX
     mv      a1, s1
     li      a2, 0
-    call    libp2p_ns_mixhash
+    NS_MIX
 9:  LEAVE   160
 END_FUNCTION libp2p_noise_begin
 
@@ -473,7 +502,7 @@ END_FUNCTION libp2p_noise_payload
 .endm
 
 .p2align 4
-.space 240
+.space 128
 
 /*
  * libp2p_noise_split(conn): Split: (k1, k2) = HKDF(ck, empty); the initiator
@@ -540,10 +569,9 @@ LOCAL_FUNCTION libp2p_noise_message
     mv      a1, s2
     li      a2, 32
     COPY_PACKED FL
-    mv      a0, s1
     addi    a1, s1, C_NS_RE
     li      a2, 32
-    call    libp2p_ns_mixhash
+    NS_MIX
     mv      a0, s1
     addi    a1, s2, 32
     addi    a2, s3, -32
@@ -569,10 +597,9 @@ LOCAL_FUNCTION libp2p_noise_message
     addi    a1, s1, C_NS_EPUB
     li      a2, 32
     COPY_PACKED FL
-    mv      a0, s1
     addi    a1, s1, C_NS_EPUB
     li      a2, 32
-    call    libp2p_ns_mixhash
+    NS_MIX
     mv      a0, s1
     addi    a1, s1, C_NS_E
     addi    a2, s1, C_NS_RE
@@ -640,10 +667,9 @@ LOCAL_FUNCTION libp2p_noise_message
     mv      a1, s2
     li      a2, 32
     COPY_PACKED FL
-    mv      a0, s1
     addi    a1, s1, C_NS_RE
     li      a2, 32
-    call    libp2p_ns_mixhash
+    NS_MIX
     mv      a0, s1
     addi    a1, s1, C_NS_E
     addi    a2, s1, C_NS_RE
