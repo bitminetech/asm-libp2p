@@ -525,58 +525,94 @@ LOCAL_FUNCTION libp2p_decay
     ret
 END_FUNCTION libp2p_decay
 
-/*
- * libp2p_score_decay(): every decay_interval: P2, P3, P3b and P4 of each peer
- * (connected or retained) in each topic with parameters, and P7, times
- * their decay factors.
- * rbx peer, rbp peer index, r12 topic index, r13 params, X23 entry.
+/* libp2p_score_decay(state) -> status.
+ * Visit live and retained peers. Advance the peer-topic cursor over a
+ * complete row even when the peer is unused. The five Decay calls preserve
+ * the loop registers, including the volatile registers used here.
  */
 LOCAL_FUNCTION libp2p_score_decay
-    ENTER   64
-    xor     %ebp, %ebp
-1:  cmp     ST_PEER_COUNT(%r15), %rbp
-    jae     9f
-    mov     %rbp, %rdi
-    PEER_AT 32
-    mov     %rax, %rbx
-    cmpl    $0, P_STATE(%rbx)
-    je      4f
-    xor     %r12d, %r12d
-2:  cmp     ST_TOPIC_COUNT(%r15), %r12
-    jae     3f
-    mov     %r12, %rdi
-    TOPIC_PARAMS 64, 21f
-    mov     %rax, %r13
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    PEER_TOPIC_AT 64
-    mov     %rax, X23(%rsp)
-    lea     LIBP2P_TP_FIRST_DECAY(%r13), %rsi
-    lea     PT_FIRST(%rax), %rdi
-    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %r8
+    mov     ST_PEER_OFF(%r8), %r9
+    add     %r8, %r9
+    mov     ST_PEER_COUNT(%r8), %r10
+    mov     ST_PT_OFF(%r8), %rbp
+    add     %r8, %rbp
+1:
+    test    %r10, %r10
+    jz      9f
+    mov     (%r9), %rax
+    shr     $32, %rax
+    test    %rax, %rax
+    jz      6f
+    mov     ST_TOPIC_OFF(%r8), %r11
+    add     %r8, %r11
+    mov     ST_TOPIC_COUNT(%r8), %rbx
+2:
+    test    %rbx, %rbx
+    jz      4f
+    mov     T_USED(%r11), %rax
+    test    %rax, %rax
+    jz      3f
+    mov     T_FLAGS(%r11), %rax
+    and     $TF_PARAMS, %rax
+    test    %rax, %rax
+    jz      3f
+    mov     (ST_CONFIG + LIBP2P_CFG_SCORING)(%r8), %rax
+    test    %rax, %rax
+    jz      3f
+    lea     PT_FIRST(%rbp), %rdi
+    lea     (T_PARAMS + LIBP2P_TP_FIRST_DECAY)(%r11), %rsi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r8), %rdx
     call    libp2p_decay
-    lea     LIBP2P_TP_MESH_DECAY(%r13), %rsi
-    mov     X23(%rsp), %rdi
-    add     $PT_MESH_DEL, %rdi
-    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
+    lea     PT_MESH_DEL(%rbp), %rdi
+    lea     (T_PARAMS + LIBP2P_TP_MESH_DECAY)(%r11), %rsi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r8), %rdx
     call    libp2p_decay
-    lea     LIBP2P_TP_FAIL_DECAY(%r13), %rsi
-    mov     X23(%rsp), %rdi
-    add     $PT_MESH_FAIL, %rdi
-    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
+    lea     PT_MESH_FAIL(%rbp), %rdi
+    lea     (T_PARAMS + LIBP2P_TP_FAIL_DECAY)(%r11), %rsi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r8), %rdx
     call    libp2p_decay
-    lea     LIBP2P_TP_INVALID_DECAY(%r13), %rsi
-    mov     X23(%rsp), %rdi
-    add     $PT_INVALID, %rdi
-    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
+    lea     PT_INVALID(%rbp), %rdi
+    lea     (T_PARAMS + LIBP2P_TP_INVALID_DECAY)(%r11), %rsi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r8), %rdx
     call    libp2p_decay
-21: inc     %r12
+3:
+    add     $T_SIZE, %r11
+    add     $PT_SIZE, %rbp
+    sub     $1, %rbx
     jmp     2b
-3:  lea     (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)(%r15), %rsi
-    lea     P_BEHAVIOUR(%rbx), %rdi
-    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r15), %rdx
+4:
+    lea     P_BEHAVIOUR(%r9), %rdi
+    lea     (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_DECAY)(%r8), %rsi
+    lea     (ST_CONFIG + LIBP2P_CFG_DECAY_TO_ZERO)(%r8), %rdx
     call    libp2p_decay
-4:  inc     %rbp
+    jmp     7f
+6:
+    mov     ST_TOPIC_COUNT(%r8), %rax
+    shl     $6, %rax
+    add     %rax, %rbp
+7:
+    add     $P_SIZE, %r9
+    sub     $1, %r10
     jmp     1b
-9:  LEAVE   64
+9:
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_decay
+.p2align 4
+.space 112

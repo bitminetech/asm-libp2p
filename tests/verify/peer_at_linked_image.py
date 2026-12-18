@@ -69,7 +69,6 @@ CALLERS = {
         "libp2p_mesh_maintain": (104, 32, "4883ec68", ((215, 0),)),
         "libp2p_fanout_maintain": (104, 32, "4883ec68", ((239, 0),)),
         "libp2p_emit_gossip": (296, 64, "4881ec28010000", ((794, 1), (1514, 1))),
-        "libp2p_score_decay": (104, 32, "4883ec68", ((60, 0),)),
     },
     "arm64": {
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((88, 0),)),
@@ -87,7 +86,6 @@ CALLERS = {
         "libp2p_mesh_maintain": (160, 96, "a9b67bfd", ((196, 0),)),
         "libp2p_fanout_maintain": (160, 96, "a9b67bfd", ((236, 0),)),
         "libp2p_emit_gossip": (352, 128, "a9aa7bfd", ((600, 1), (1168, 1))),
-        "libp2p_score_decay": (160, 96, "a9b67bfd", ((68, 0),)),
     },
     "riscv64": {
         "libp2p_gossip_in_ready": (144, 112, "7175", ((62, 0),)),
@@ -105,7 +103,6 @@ CALLERS = {
         "libp2p_mesh_maintain": (176, 112, "7171", ((124, 0),)),
         "libp2p_fanout_maintain": (176, 112, "7171", ((154, 0),)),
         "libp2p_emit_gossip": (368, 144, "7149", ((482, 1), (866, 1))),
-        "libp2p_score_decay": (176, 112, "7171", ((50, 0),)),
     },
 }
 
