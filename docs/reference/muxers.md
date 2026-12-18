@@ -895,7 +895,7 @@ libp2p_mplex_emit(state, request, destination, written) -> status
 
 ### ABI
 
-- This is an L0 function.
+- Role: L0.
 - The symbol `libp2p_mplex_emit` is local to its object.
 - Use the section 6 core convention with buffer pointers in the order `state`, `request`, `destination`, `written` and a status result.
 
