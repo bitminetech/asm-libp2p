@@ -56,8 +56,19 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     CFG     t1, LIBP2P_CFG_GOSSIPSUB_V13
     add     a4, t0, t1
     addi    a4, a4, 1
+    sub     a0, a0, s9
+    sd      a0, 112(sp)
+    sd      a1, 120(sp)
+    sd      a2, 128(sp)
+    sd      a3, 136(sp)
+    sd      a4, 144(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    addi    a2, sp, 152
     call    libp2p_stream_open
+    ld      a0, 152(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     STREAM_INDEX FL
     sd      a0, P_GS_OUT(s1)
 9:  LEAVE   48

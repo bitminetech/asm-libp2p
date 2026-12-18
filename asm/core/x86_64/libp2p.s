@@ -860,7 +860,9 @@ EMIT_GS_SEND_EXT
 EMIT_GS_SEND_PARTIAL
 .purgem EMIT_GS_SEND_PARTIAL
 .p2align 4
-.space 624
+EMIT_ON_OPEN_STREAM
+.purgem EMIT_ON_OPEN_STREAM
+.p2align 4
 
 /* Emit the allocation family together to retain existing relative call sites. */
 EMIT_HEAP_ALLOC
@@ -868,9 +870,7 @@ EMIT_HEAP_ALLOC
 EMIT_CONN_NEW
 .purgem EMIT_CONN_NEW
 .p2align 4
-EMIT_ON_OPEN_STREAM
-.purgem EMIT_ON_OPEN_STREAM
-.p2align 4
+.space 592
 
 EMIT_GOSSIP_RX
 .purgem EMIT_GOSSIP_RX
@@ -894,7 +894,7 @@ EMIT_STREAM_FREE
 EMIT_STREAM_KILL
 .purgem EMIT_STREAM_KILL
 .p2align 4
-.space 416
+.space 464
 EMIT_STREAM_OPEN
 .purgem EMIT_STREAM_OPEN
 EMIT_MUX_GATHER

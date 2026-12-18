@@ -1310,7 +1310,17 @@ LOCAL_FUNCTION libp2p_on_open_stream
     mov     LIBP2P_EV_OPEN_TAG(%rbx), %rdx
     mov     X23(%rsp), %rcx
     mov     %r13, %r8
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     %r8, 64(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     72(%rsp), %rdx
     call    libp2p_stream_open
+    mov     72(%rsp), %rax
     test    %rax, %rax
     jnz     9f
 8:  mov     $LIBP2P_ACTION_STREAM_FAILED, %edi
@@ -1660,68 +1670,140 @@ END_FUNCTION libp2p_identify
 .endm
 .p2align 4
 /*
- * libp2p_stream_open(conn, target, tag, proposals, count) -> a new outbound
- * stream that proposes the protocols: its ID is the next of this side (for
- * QUIC, 0 until asm-quic opens it), it will send SYN, NewStream or the
- * asm-quic OPEN_STREAM, and the multistream header and the first
- * proposal are queued. proposals is a heap block of ProtocolEntry values
- * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
- * rbx conn, rbp target, r12 tag, r13 proposals, X23 count, X24 stream.
+ * libp2p_stream_open(state, request, out) reserves the next outbound ID,
+ * allocates a local stream and queues the multistream header and proposal.
+ * Request words are connection offset, target, tag, proposal block and count.
+ * The result is a state-relative stream offset, zero on resource exhaustion.
+ * This operation consumes the proposal block even on exhaustion.
  */
 .macro EMIT_STREAM_OPEN
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   160
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     %rcx, %r13
-    mov     %r8, X23(%rsp)
-    xor     %esi, %esi                      /* QUIC: the ID comes with STREAM_OPENED */
-    testq   $CF_QUIC, C_FLAGS(%rbx)
-    jnz     1f
-    mov     C_MX_NEXT_ID(%rbx), %rsi
-    mov     $(1), %eax
-    mov     $(2), %ecx
-    testq   $CF_YAMUX, C_FLAGS(%rbx)
-    cmovnz  %rcx, %rax
-    add     %rsi, %rax
-    mov     %rax, C_MX_NEXT_ID(%rbx)
-1:  mov     %rbx, %rdi
-    mov     $(1), %edx
-    STREAM_NEW
-    test    %rax, %rax
+    sub     $(232), %rsp
+    UNWIND_ALLOC 232
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     0(%rsi), %rcx
+    mov     %rcx, 64(%rsp)
+    add     %rdi, %rcx
+    mov     C_FLAGS(%rcx), %r8
+    mov     $(0), %r9
+    test    $CF_QUIC, %r8
+    jnz     2f
+    mov     C_MX_NEXT_ID(%rcx), %r9
+    mov     $(1), %r10
+    test    $CF_YAMUX, %r8
+    jz      1f
+    mov     $(2), %r10
+1:
+    add     %r9, %r10
+    mov     %r10, C_MX_NEXT_ID(%rcx)
+2:
+    mov     %r9, 72(%rsp)
+    mov     $(1), %r8
+    mov     %r8, 80(%rsp)
+    lea     64(%rsp), %rsi
+    lea     88(%rsp), %rdx
+    call    libp2p_stream_new
+    mov     88(%rsp), %rcx
+    test    %rcx, %rcx
     jz      8f
-    mov     %rax, X24(%rsp)
-    orq     $SF_SYN, S_FLAGS(%rax)
-    mov     %rbp, S_TARGET(%rax)
-    mov     %r12, S_TAG(%rax)
-    mov     %r13, S_PROPOSALS(%rax)
-    mov     X23(%rsp), %rcx
-    mov     %rcx, S_PROP_COUNT(%rax)
-    mov     %rax, %rdi
-    lea     430b(%rip), %rsi
-    mov     $MS_HEADER_LEN, %edx
-    STREAM_MS_OUT 32
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %r8
+    mov     %rcx, 64(%rsp)
+    add     %rdi, %rcx
+    mov     $(3), %r9
+    mov     %r9, S_FLAGS(%rcx)
+    mov     8(%r8), %r9
+    mov     %r9, S_TARGET(%rcx)
+    mov     16(%r8), %r9
+    mov     %r9, S_TAG(%rcx)
+    mov     24(%r8), %r9
+    mov     %r9, S_PROPOSALS(%rcx)
+    mov     32(%r8), %r9
+    mov     %r9, S_PROP_COUNT(%rcx)
+    mov     $(MS_HEADER_LEN), %r9
+    mov     %r9, 72(%rsp)
+    lea     64(%rsp), %rsi
+    lea     430b(%rip), %rdx
+    call    libp2p_stream_ms_out
     test    %rax, %rax
     jnz     7f
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    mov     32(%rsp), %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_stream_propose
     test    %rax, %rax
     jnz     7f
-    mov     X24(%rsp), %rax
+    mov     64(%rsp), %rcx
     jmp     9f
-7:  mov     X24(%rsp), %rdi                 /* no heap: the stream goes */
-    RELEASE_STREAM 32
-    xor     %eax, %eax
-    jmp     9f
-8:  mov     %r13, %rdi
-    mov     %rdi, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+7:
+    /* A negotiating stream is still the head and has no RPC or gossip link. */
+    mov     32(%rsp), %rdi
+    mov     64(%rsp), %rcx
+    add     %rdi, %rcx
+    mov     40(%rsp), %r8
+    mov     0(%r8), %r8
+    mov     %r8, 96(%rsp)
+    mov     $(0), %r9
+    mov     %r9, 72(%rsp)
+    mov     %r9, 120(%rsp)
+    mov     S_PROPOSALS(%rcx), %r9
+    mov     %r9, 80(%rsp)
+    lea     C_STREAM_HEAD(%r8), %r9
+    mov     %r9, 104(%rsp)
+    add     %rdi, %r8
+    mov     C_STREAM_HEAD(%r8), %r9
+    mov     %r9, 88(%rsp)
+    mov     C_STREAMS(%r8), %r9
+    mov     %r9, 176(%rsp)
+    mov     C_CURSOR(%r8), %r9
+    mov     %r9, 184(%rsp)
+    mov     C_MX_STREAM(%r8), %r9
+    mov     %r9, 192(%rsp)
+    mov     S_FLAGS(%rcx), %r9
+    mov     %r9, 128(%rsp)
+    mov     S_Q_TAIL(%rcx), %r9
+    mov     %r9, 136(%rsp)
+    mov     S_Q_BYTES(%rcx), %r9
+    mov     %r9, 144(%rsp)
+    mov     S_GEN(%rcx), %r9
+    shl     $(32), %r9
+    shr     $(32), %r9
+    mov     %r9, 152(%rsp)
+    mov     S_NEXT(%rcx), %r9
+    mov     %r9, 160(%rsp)
+    mov     $(-1), %r10
+    mov     %r10, 168(%rsp)
+    mov     $(0), %r11
+    cmp     %r10, %r9
+    je      71f
+    mov     ST_STREAM_OFF(%rdi), %r11
+    mov     $(S_SIZE), %r10
+    imul    %r10, %r9
+    add     %r9, %r11
+    add     $S_PREV, %r11
+71:
+    mov     %r11, 112(%rsp)
+    lea     64(%rsp), %rsi
+    call    libp2p_stream_free
+    jmp     81f
+8:
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+    add     $(24), %rsi
     call    libp2p_heap_free
-    xor     %eax, %eax
-9:  LEAVE   160
+81:
+    mov     $(0), %rcx
+9:
+    mov     48(%rsp), %rdx
+    mov     %rcx, 0(%rdx)
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(232), %rsp
+    UNWIND_FREE 232
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_open
 .endm
 .p2align 4

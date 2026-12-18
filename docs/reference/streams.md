@@ -640,48 +640,77 @@ libp2p_stream_ms_proto(state, request) -> status
 
 ## Function `libp2p_stream_open`
 
-Opens an outbound stream that proposes protocols.
+Opens an outbound stream and queues the multistream header and first protocol proposal.
 
 ### Signature
 
 ```
-libp2p_stream_open(conn, target, tag, proposals, count) -> stream
+libp2p_stream_open(state, request, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `target` | input | u64: the stream kind once negotiated: application or gossipsub |
-| `tag` | input | u64: the tag of OPEN_STREAM |
-| `proposals` | input | u64: heap offset of `count` [`ProtocolEntry`](node.md#type-protocolentry) values, or 0 for gossipsub |
-| `count` | input | u64: 1 to `LIBP2P_MAX_PROPOSALS` |
+| `state` | state | Pointer to the node state |
+| `request` | input | Pointer to five consecutive u64 words |
+| `out` | output | Pointer to one u64 word for the state-relative stream offset |
+
+| Request byte offset | Field | Meaning |
+|---|---|---|
+| 0 | `conn` | State-relative offset of the owning [connection](connections.md#type-connection) |
+| 8 | `target` | 2 for GossipSub or 3 for an application stream |
+| 16 | `tag` | OPEN_STREAM tag, zero for GossipSub |
+| 24 | `proposals` | State-relative offset of an owned array of [protocol entries](node.md#type-protocolentry), zero for GossipSub |
+| 32 | `count` | Number of proposals, including enabled protocol versions for GossipSub |
+
+### Returns
+
+- Status `0` means the operation completed. The output is the stream offset on success or zero on slot or queue exhaustion.
+
+### Caller must
+
+- Supply aligned, disjoint buffers and exclusive state access. The connection, slot table, proposal count and heap ownership must satisfy the [entry conditions](../../lean/Requirements/StreamOpen.lean).
+- For an application stream, transfer an allocated proposal block with one to `LIBP2P_MAX_PROPOSALS` entries. For GossipSub, supply the number of enabled versions.
 
 ### Function does
 
-- Takes the next stream ID of this side: yamux steps by 2, mplex by 1. On QUIC the ID is 0 until the asm-quic STREAM_OPENED action gives the asm-quic stream handle.
-- Marks the stream to send SYN (yamux), NewStream (mplex) or the asm-quic OPEN_STREAM (QUIC), and queues the multistream header and the first proposal, from `libp2p_gs_proposal` for gossipsub.
-- Gives 0 when it cannot: no slot, or no heap for the bytes; the stream and the proposals are then freed.
+- Reserves the next local stream ID before allocation. Yamux advances by two and mplex by one, with unsigned wrap. QUIC starts at zero and leaves the ID counter unchanged until the transport reports the handle.
+- Creates a local stream with the opening flag, target, tag and proposal list. Queues the multistream header, then the first proposal.
+- Frees the proposal block directly when no slot is available. On either queue failure, releases the new stream and its owned resources.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies the request, retains the output address or makes an OS call.
 
 ### Effects
 
-- The stream owns the proposals block.
+- Consumes the proposal block on every path. A successful stream owns it. A failed attempt can consume a muxer ID. A retry requires a fresh application proposal block.
 
 ### Limits
 
-- The frame occupies 256 bytes on x86-64 including the return address, 256 bytes on ARM64 and 272 bytes on RISC-V.
+- The local frame uses 208 bytes on ARM64 and RISC-V and 240 bytes on x86-64 including the return address. The [model](../models/stream-open.md) reserves another 1,024 bytes for nested calls and gives branch-specific instruction bounds.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_stream_open`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the slot or 0, not a status.
-- Argument order: `conn`, `target`, `tag`, `proposals`, `count`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `out`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/StreamOpen.lean) composes stream allocation, header and proposal queueing, and cleanup. The [model](../models/stream-open.md) lists the public inputs and caller obligations.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/stream-open.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.StreamOpen.ARM64.equal`](../../lean/Proofs/StreamOpenARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamOpenARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamOpen.X86_64.equal`](../../lean/Proofs/StreamOpenX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamOpenX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.StreamOpen.RISCV64.equal`](../../lean/Proofs/StreamOpenRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/StreamOpenRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gs_proposal`
 
