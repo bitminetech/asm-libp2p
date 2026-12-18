@@ -1303,6 +1303,12 @@ REGISTRATIONS = (
          "verification/q-opened/vectors.sh", "verification/q-opened/vectors.c"), (),
     ),
     (
+        "ScoreDecay", "85f20588eadd17e2818a2063e2aa6d27b762c619", "cf42f4e783d65ca7d0dd89c32a8401e3ff5f7764", None,
+        ("verification/score-decay/ExportImage.lean", "verification/score-decay/ReferenceVectors.lean",
+         "verification/score-decay/check.py", "verification/score-decay/check-linked.py",
+         "verification/score-decay/vectors.sh", "verification/score-decay/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2170,6 +2176,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_score_decay = (repo / "lean/Reference/ScoreDecay.lean").is_file()
+    score_decay_tools = "cf42f4e783d65ca7d0dd89c32a8401e3ff5f7764"
+    score_decay_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "Params": "tests/verify/params_linked_image.py",
+        "WakeAt": "tests/verify/wake_at_linked_image.py",
+        "Decay": "verification/decay/check-linked.py",
+    }
     has_q_opened = (repo / "lean/Reference/QOpened.lean").is_file()
     q_opened_tools = "b13e6b72309c94883d8ffcd7ce0e7e1a3232ef01"
     q_opened_changes = {
@@ -2957,7 +2974,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_q_opened and leaf in q_opened_changes:
+        if has_score_decay and leaf in score_decay_changes:
+            relocated = score_decay_changes[leaf]
+            unchanged(repo, score_decay_tools, revision, [relocated])
+        elif has_q_opened and leaf in q_opened_changes:
             relocated = q_opened_changes[leaf]
             unchanged(repo, q_opened_tools, revision, [relocated])
         elif has_on_open_stream and leaf in on_open_stream_changes:
@@ -4129,7 +4149,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_q_opened:
+            if has_score_decay:
+                guard_pin = score_decay_tools
+            elif has_q_opened:
                 guard_pin = q_opened_tools
             elif has_on_open_stream:
                 guard_pin = on_open_stream_tools
