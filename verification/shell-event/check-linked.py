@@ -12,35 +12,45 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 shared = runpy.run_path(str(root / "tests/runner/check_yamux_linked_images.py"))
 call_target = runpy.run_path(str(root / "verification/mplex-header/check-linked.py"))["call_target"]
-# The fixed-size connection writer is now an independent leaf. The remaining
-# reservation caller is shell_accept. Check its request and status handling.
-SETUP = {
-    "arm64": (("d2800709 d280002a a90f2be9 9103c3e1", "b50000e0"),),
-    "riscv64": (("03800293 e216 4285 e616 020c", "e911"),),
-    "x86_64": (("48c78424d000000038000000 48c78424d800000001000000 488db424d0000000", "4885c0"),),
+# The generic writer remains independently callable through its test alias.
+# Acceptance now publishes a fixed-size record immediately after conversion.
+ADDRESS_CALL = {
+    "linux-arm64": 196, "linux-x86_64": 227, "linux-riscv64": 216,
+    "macos-arm64": 212, "macos-x86_64": 286,
+    "windows-arm64": 188, "windows-x86_64": 242,
+}
+PUBLICATION = {
+    "arm64": "f90002d8 d2800709 d280002a a9002ae9 f9000af8 f9400a8b 8b09016b f9000a8b d2800000",
+    "riscv64": "016a3023 03800313 006ab023 00100393 007ab423 016ab823 01093383 006383b3 00793823 00000513",
+    "x86_64": "4d897d00 49c70638000000 49c7460801000000 4d897e10 4883451038 31c0",
 }
 
 
-def caller(runner, listing, isa, start, relocations, before, after):
-    sequence = [shared["instruction_bytes"](isa, ins) for ins in before.split()]
-    continuation = shared["instruction_bytes"](isa, after)
-    found = []
-    for i, (pc, raw, op, operands) in enumerate(listing):
-        if op not in {"callq", "call", "bl", "jal"} or i < len(sequence) or i + 1 >= len(listing):
-            continue
-        rows = listing[i - len(sequence):i]
-        if [r[1] for r in rows] != sequence:
-            continue
-        if call_target(isa, pc, raw) != start or listing[i + 1][1] != continuation:
-            raise ValueError(f"{runner}: changed shell call or result handling at {pc:#x}")
-        position = rows[0][0]
-        for address, data, _, _ in listing[i - len(sequence):i + 2]:
-            if address != position or any(address < r + 8 and r < address + len(data) for r in relocations):
-                raise ValueError(f"{runner}: discontinuous or relocated shell call at {address:#x}")
-            position += len(data)
-        found.append(pc)
-    if len(found) != 1:
-        raise ValueError(f"{runner}: expected exactly one reviewed shell call, found {len(found)}")
+def publication(target, names, listing, relocations):
+    system, isa = target.split("-", 1)
+    prefix = "_" if system == "macos" else ""
+
+    def entry(helper):
+        name = prefix + "libp2p_shell_" + helper + "_probe"
+        matches = re.findall(rf"^([0-9a-fA-F]+) [Tt] {name}$", names, re.M)
+        if len(matches) != 1:
+            raise ValueError(f"expected one {name}")
+        return int(matches[0], 16)
+
+    pc = entry("accept") + ADDRESS_CALL[target]
+    code = {address: raw for address, raw, _, _ in listing}
+    call = code.get(pc)
+    if not call or call_target(isa, pc, call) != entry("address"):
+        raise ValueError("missing address conversion before pending event")
+    cursor = pc + len(call)
+    for token in PUBLICATION[isa].split():
+        expected = shared["instruction_bytes"](isa, token)
+        if code.get(cursor) != expected:
+            raise ValueError(f"changed pending event publication at {cursor:#x}")
+        cursor += len(expected)
+    if any(pc < r + 8 and r < cursor for r in relocations):
+        raise ValueError("relocated pending event publication")
+
 
 run = shared["run"]
 instructions = shared["instructions"]
@@ -79,8 +89,7 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str,
         raise ValueError(f"{model}: invalid instruction extents")
     listing = list(instructions(run(objdump, "-d", str(runner)), isa))
     relocations = relocation_addresses(system, runner, objdump, readobj)
-    for before, after in SETUP[isa]:
-        caller(runner, listing, isa, start, relocations, before, after)
+    publication(target, names, listing, relocations)
     end = start + len(raw)
     listing = run(objdump, "-dr", f"--start-address={start:#x}", f"--stop-address={end:#x}", str(runner))
     if re.search(r"\b(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)\b", listing):

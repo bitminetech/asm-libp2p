@@ -107,22 +107,26 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
     caller = "libp2p_shell_accept"
     if darwin:
         base = start + symbol(obj, caller) - symbol(obj, key)
-        pos = base + (148 if arm else 176)
-        inputs = (["d2801009", "f90073e9", "f90077f5", "d2800089", "d280008a",
-                   "a90f2be9", "d2800049", "d280002a", "a9102be9", "9103a3e0",
-                   "910183e1", "910383e2"] if arm else
-                  ["48c78424b000000080000000", "4c89a424b8000000", "48c78424c000000004000000",
-                   "48c78424c800000004000000", "48c78424d000000002000000", "48c78424d800000001000000",
-                   "488dbc24b8000000", "488d742430", "488d9424b0000000"])
-        load = "f94077e0" if arm else "488b8424b8000000"
     else:
         base = symbol(names, caller)
-        pos = base + (120 if arm else 113)
-        if not arm and code(base + 20, [5]) != bytes.fromhex("4889542428"):
-            raise ValueError("listener slot does not match the resource context")
-        inputs = (["d2801009", "a90e57e9", "9103a3e0", "910183e1", "910383e2"] if arm else
-                  ["48c78424b000000080000000", "488d7c2428", "488d742430", "488d9424b0000000"])
-        load = "f94077e0" if arm else "488b442428"
+    pointer = "f9400055" if arm else "4c8b22"
+    if code(base + (28 if arm else 23), [len(pointer) // 2]) != shared["instruction_bytes"](isa, pointer):
+        raise ValueError("listener word must be read through the third argument")
+    if arm:
+        pos = base + (148 if darwin else 124)
+        inputs = ["d2801009", "f90063e9", "f90067f5"]
+        if darwin:
+            inputs += ["d2800089", "d280008a", "a90d2be9", "d2800049", "d280002a", "a90e2be9"]
+        inputs += ["910323e0", "910103e1", "910303e2"]
+        load = "f94067e0"
+    else:
+        pos = base + (186 if darwin else 138)
+        inputs = ["48c78424b000000080000000", "4c89a424b8000000"]
+        if darwin:
+            inputs += ["48c78424c000000004000000", "48c78424c800000004000000",
+                       "48c78424d000000002000000", "48c78424d800000001000000"]
+        inputs += ["488dbc24b8000000", "488d742430", "488d9424b0000000"]
+        load = "488b8424b8000000"
     expected = b"".join(shared["instruction_bytes"](isa, op) for op in inputs)
     site = code(pos - len(expected), [len(op) // 2 for op in inputs] + [size])
     if site[:-size] != expected or call_target(isa, pos, site[-size:]) != start:
