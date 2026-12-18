@@ -1315,6 +1315,12 @@ REGISTRATIONS = (
          "verification/quic-emit/vectors.sh", "verification/quic-emit/vectors.c"), (),
     ),
     (
+        "YamuxEmit", "e1c08a0d3be7cef7603a74f8e03cdb819394e1fd", "ccbfafd33d8ff1dd1877d1ca41845d970a823f0a", None,
+        ("verification/yamux-emit/ExportImage.lean", "verification/yamux-emit/ReferenceVectors.lean",
+         "verification/yamux-emit/check.py", "verification/yamux-emit/check-linked.py",
+         "verification/yamux-emit/vectors.sh", "verification/yamux-emit/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2182,6 +2188,14 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_yamux_emit = (repo / "lean/Reference/YamuxEmit.lean").is_file()
+    yamux_emit_tools = "ccbfafd33d8ff1dd1877d1ca41845d970a823f0a"
+    yamux_emit_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamFree": "verification/stream-free/check-linked.py",
+        "ChunkTake": "verification/chunk-take/check-linked.py",
+    }
     has_quic_emit = (repo / "lean/Reference/QuicEmit.lean").is_file()
     quic_emit_tools = "fd300356b67de8adc3ad3d51eb3997f971f99d26"
     quic_emit_changes = {
@@ -2991,7 +3005,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_quic_emit and leaf in quic_emit_changes:
+        if has_yamux_emit and leaf in yamux_emit_changes:
+            relocated = yamux_emit_changes[leaf]
+            unchanged(repo, yamux_emit_tools, revision, [relocated])
+        elif has_quic_emit and leaf in quic_emit_changes:
             relocated = quic_emit_changes[leaf]
             unchanged(repo, quic_emit_tools, revision, [relocated])
         elif has_score_decay and leaf in score_decay_changes:
@@ -4169,7 +4186,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_quic_emit:
+            if has_yamux_emit:
+                guard_pin = yamux_emit_tools
+            elif has_quic_emit:
                 guard_pin = quic_emit_tools
             elif has_score_decay:
                 guard_pin = score_decay_tools
