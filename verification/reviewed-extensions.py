@@ -1327,6 +1327,13 @@ REGISTRATIONS = (
          "verification/mplex-emit/vectors.sh", "verification/mplex-emit/vectors.c"), (),
     ),
     (
+        "Reseed", "8f5d503b8f86c1010309ad878d25ccb478f02fc6", "d3a38d1391ff73bbb5fdf4d4d1dc3f6459823ead", None,
+        ("verification/reseed/ExportImage.lean", "verification/reseed/ReferenceVectors.lean",
+         "verification/reseed/check.py", "verification/reseed/check-linked.py",
+         "verification/reseed/vectors.sh", "verification/reseed/vectors.c",
+         "verification/reseed/digest.inc"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2194,6 +2201,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_reseed = (repo / "lean/Reference/Reseed.lean").is_file()
+    reseed_tools = "d3a38d1391ff73bbb5fdf4d4d1dc3f6459823ead"
+    reseed_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "CheckAddr": "verification/check-addr/check-linked.py",
+        "FreeKept": "verification/free-kept/check-linked.py",
+        "EventRoom": "verification/event-room/check-linked.py",
+        "Room": "tests/verify/room_linked_image.py",
+        "WakeAt": "tests/verify/wake_at_linked_image.py",
+    }
     has_mplex_emit = (repo / "lean/Reference/MplexEmit.lean").is_file()
     mplex_emit_tools = "dd102c6c721cb2c69f4d34c67ad5aea64d43ea07"
     mplex_emit_changes = {
@@ -3016,11 +3035,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
+        if leaf == "Reseed":
+            dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
+                             "verification/sha256").splitlines()
+            if not dependency or "verification/sha256/sources.json" not in dependency:
+                raise SystemExit("missing independently pinned SHA-256 proof closure")
+            tools += tuple(dependency)
         if leaf == "NoiseNonce":
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mplex_emit and leaf in mplex_emit_changes:
+        if has_reseed and leaf in reseed_changes:
+            relocated = reseed_changes[leaf]
+            unchanged(repo, reseed_tools, revision, [relocated])
+        elif has_mplex_emit and leaf in mplex_emit_changes:
             relocated = mplex_emit_changes[leaf]
             unchanged(repo, mplex_emit_tools, revision, [relocated])
         elif has_yamux_emit and leaf in yamux_emit_changes:
@@ -4204,7 +4232,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mplex_emit:
+            if has_reseed:
+                guard_pin = reseed_tools
+            elif has_mplex_emit:
                 guard_pin = mplex_emit_tools
             elif has_yamux_emit:
                 guard_pin = yamux_emit_tools
