@@ -1147,16 +1147,24 @@ libp2p_shell_accept(context, events, listener)
 |---|---|---|
 | `context` | resource context | [`ShellContext`](#type-shellcontext) |
 | `events` | state | [`ByteList`](node.md#type-bytelist) of [`Event`](node.md#type-event) values |
-| `listener` | input | u64: the native socket |
+| `listener` | input | pointer to the aligned native socket word in the listener table |
+
+### Before calling
+
+- Use a live nonblocking listener in one of the four listener slots. Give the caller exclusive access to the context, pending table and event list. Follow the [socket and buffer conditions](../models/shell-accept.md).
+
+### Returns
+
+- Return status 0. A new ACCEPTED record signals a successful reservation.
 
 ### Function does
 
-- Accepts one socket when one of the 16 places is free and the event list has room for ACCEPTED, sets TCP_NODELAY, keeps the socket in the place, and gives ACCEPTED with the socket as the token.
-- Else leaves the connection in the backlog of the OS.
+- Check for 56 free event bytes and select the first free pending slot. If either check fails, leave the backlog alone.
+- Try to accept one socket. On failure leave the table and event count unchanged. On success request TCP_NODELAY, retain the socket in the selected slot and append ACCEPTED using the socket as the token. Use four zero address words if peer conversion fails.
 
 ### Limits
 
-- Stack of its own: 304 bytes on Linux x86-64, 256 bytes on Linux ARM64, 272 bytes on Linux RISC-V, 304 bytes on macOS x86-64, 256 bytes on macOS ARM64, 304 bytes on Windows x86-64, 256 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Search at most 16 slots. The function uses 304 bytes on x86-64 including the incoming return address, 256 bytes on macOS ARM64 and 208 bytes on Linux ARM64, Windows ARM64 and Linux RISC-V. Nested calls require additional stack space.
 
 ### ABI
 

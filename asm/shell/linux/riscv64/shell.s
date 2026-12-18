@@ -1372,8 +1372,7 @@ FUNCTION libp2p_shell_wait
     mv      a1, s2
     addi    t0, s1, LIBP2P_SH_LISTEN
     slli    t1, s5, 3
-    add     t0, t0, t1
-    ld      a2, 0(t0)
+    add     a2, t0, t1
     call    libp2p_shell_accept
 61: addi    s5, s5, 1
     j       6b
@@ -1503,69 +1502,108 @@ FUNCTION libp2p_shell_wait
     SLEAVE  160
 END_FUNCTION libp2p_shell_wait
 
-/*
- * libp2p_shell_accept(context, events, listener): one new connection: its
- * socket waits in the accepting table, and ACCEPTED has it as the token.
- * Without a free place or event room, the socket waits in the backlog.
- * s1 context, s2 events, s3 listener, s4 the table, s5 its place, s6 socket.
- * Locals: the socket address at sp + FL, its length at sp + FL + 128.
- */
+/* libp2p_shell_accept(context, events, listener) -> status.
+ * The listener pointer names its entry in the context. Reserve the first
+ * free pending slot and a complete event before accepting a connection.
+ * Clear the address words in case the OS supplies an unknown family. */
 LOCAL_FUNCTION libp2p_shell_accept
-    SENTER  160
+    .option push
+    .option norvc
+    addi    sp, sp, -208
+    UNWIND_ALLOC 208
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    sd      s4, 32(sp)
+    UNWIND_SAVE s4, 32
+    sd      s5, 40(sp)
+    UNWIND_SAVE s5, 40
+    sd      s6, 48(sp)
+    UNWIND_SAVE s6, 48
+    UNWIND_END_PROLOGUE
     mv      s1, a0
     mv      s2, a1
-    mv      s3, a2
+    ld      s3, 0(a2)
+    ld      t0, LIBP2P_BL_SIZE(s2)
+    ld      t1, LIBP2P_BL_OFFSET(s2)
+    ld      t2, LIBP2P_BL_COUNT(s2)
+    sub     t0, t0, t1
+    sub     t0, t0, t2
+    li      t3, LIBP2P_EV_ACCEPTED_SIZE
+    bltu    t0, t3, 9f
+    add     s5, s2, t1
+    add     s5, s5, t2
     addi    s4, s1, LIBP2P_SH_FIXED
-    li      s5, 0
-1:  li      t0, LIBP2P_SHELL_ACCEPTING
-    bgeu    s5, t0, 9f
-    slli    t1, s5, 3
-    add     t1, s4, t1
-    ld      t0, 0(t1)
-    li      t2, NONE_SOCKET
-    beq     t0, t2, 2f
-    addi    s5, s5, 1
-    j       1b
-2:  mv      a0, s2
-    addi    a1, sp, FL
-    call    libp2p_shell_room
-    ld      a0, FL(sp)
-    li      t0, LIBP2P_EV_ACCEPTED_SIZE
-    bltu    a0, t0, 9f
-    li      t0, 128
-    sd      t0, (FL + 128)(sp)
+    li      s6, LIBP2P_SHELL_ACCEPTING
+1:  ld      t0, 0(s4)
+    li      t1, NONE_SOCKET
+    beq     t0, t1, 2f
+    addi    s4, s4, 8
+    addi    s6, s6, -1
+    bnez    s6, 1b
+    j       9f
+2:  li      t0, 128
+    sd      t0, 192(sp)
     mv      a0, s3
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 128)
+    addi    a1, sp, 64
+    addi    a2, sp, 192
     OS_ACCEPT
-    IF_ERROR_NEG 9f
-    slli    t1, s5, 3
-    add     t1, s4, t1
-    sd      a0, 0(t1)
+    bltz    a0, 9f
     mv      s6, a0
     li      a1, OS_IPPROTO_TCP
     li      a2, OS_TCP_NODELAY
-    OS_SETSOCKOPT_ONE
-    mv      a0, s2
-    ld      s7, LIBP2P_BL_OFFSET(s2)
-    ld      t0, LIBP2P_BL_COUNT(s2)
-    add     s7, s7, t0
-    add     s7, s7, s2
-    li      t0, LIBP2P_EV_ACCEPTED_SIZE
-    sd      t0, (FL + 144)(sp)
-    li      t0, LIBP2P_EVENT_ACCEPTED
-    sd      t0, (FL + 152)(sp)
-    addi    a1, sp, (FL + 144)
-    call    libp2p_shell_event
-    bnez    a0, 9f
-    sd      s6, LIBP2P_EV_TOKEN(s7)
-    addi    a1, s7, LIBP2P_EV_ACCEPTED_ADDR
-    addi    a0, sp, FL
-    mv      a2, a1
-    addi    a1, sp, (FL + 128)
+    sd      a2, 200(sp)
+    addi    a3, sp, 200
+    li      a4, 4
+    SYSCALL SYS_SETSOCKOPT
+    sd      zero, 24(s5)
+    sd      zero, 32(s5)
+    sd      zero, 40(s5)
+    sd      zero, 48(s5)
+    addi    a0, sp, 64
+    addi    a1, sp, 192
+    addi    a2, s5, LIBP2P_EV_ACCEPTED_ADDR
     call    libp2p_shell_address
-9:  SLEAVE  160
+    sd      s6, 0(s4)
+    li      t1, LIBP2P_EV_ACCEPTED_SIZE
+    sd      t1, LIBP2P_EV_SIZE(s5)
+    li      t2, LIBP2P_EVENT_ACCEPTED
+    sd      t2, LIBP2P_EV_KIND(s5)
+    sd      s6, LIBP2P_EV_TOKEN(s5)
+    ld      t2, LIBP2P_BL_COUNT(s2)
+    add     t2, t2, t1
+    sd      t2, LIBP2P_BL_COUNT(s2)
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 32(sp)
+    UNWIND_RESTORE s4
+    ld      s5, 40(sp)
+    UNWIND_RESTORE s5
+    ld      s6, 48(sp)
+    UNWIND_RESTORE s6
+    addi    sp, sp, 208
+    UNWIND_FREE 208
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_shell_accept
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_accept_probe
+    .set libp2p_shell_accept_probe, libp2p_shell_accept
+.endif
 
 /* libp2p_shell_close(context) -> status: closes every socket. */
 FUNCTION libp2p_shell_close

@@ -1500,7 +1500,7 @@ FUNCTION libp2p_shell_wait
     jz      61f
     mov     %rbx, %rdi
     mov     %rbp, %rsi
-    mov     LIBP2P_SH_LISTEN(%rbx,%r14,8), %rdx
+    lea     LIBP2P_SH_LISTEN(%rbx,%r14,8), %rdx
     call    libp2p_shell_accept
 61: inc     %r14
     jmp     6b
@@ -1632,32 +1632,33 @@ FUNCTION libp2p_shell_wait
     SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_wait
 
-/*
- * libp2p_shell_accept(context, events, listener): one new connection: its
- * socket waits in the accepting table, and ACCEPTED has it as the token.
- * Without a free place or event room, the socket waits in the backlog.
- * rbx context, rbp events, r12 listener, r13 table, r14 place, r15 socket.
- */
+/* libp2p_shell_accept(context, events, listener) -> status.
+ * The listener pointer names its entry in the context. Reserve the first
+ * free pending slot and a complete event before accepting a connection.
+ * Clear the address words in case the OS supplies an unknown family. */
 LOCAL_FUNCTION libp2p_shell_accept
     SENTER  FRAME_BIG
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    mov     %rdx, %r12
-    lea     LIBP2P_SH_FIXED(%rbx), %r13
-    xor     %r14d, %r14d
-1:  cmp     $LIBP2P_SHELL_ACCEPTING, %r14
-    jae     9f
-    cmpq    $NONE_SOCKET, (%r13,%r14,8)
-    je      2f
-    inc     %r14
-    jmp     1b
-2:  mov     %rbp, %rdi
-    lea     L_SA(%rsp), %rsi
-    call    libp2p_shell_room
-    mov     L_SA(%rsp), %rax
+    mov     (%rdx), %r12
+    mov     LIBP2P_BL_SIZE(%rbp), %rax
+    sub     LIBP2P_BL_OFFSET(%rbp), %rax
+    sub     LIBP2P_BL_COUNT(%rbp), %rax
     cmp     $LIBP2P_EV_ACCEPTED_SIZE, %rax
     jb      9f
-    movq    $128, L_SALEN(%rsp)
+    mov     LIBP2P_BL_OFFSET(%rbp), %r14
+    add     LIBP2P_BL_COUNT(%rbp), %r14
+    add     %rbp, %r14
+    lea     LIBP2P_SH_FIXED(%rbx), %r13
+    mov     $LIBP2P_SHELL_ACCEPTING, %r15d
+1:  mov     (%r13), %rax
+    cmp     $NONE_SOCKET, %rax
+    je      2f
+    add     $8, %r13
+    sub     $1, %r15
+    jne     1b
+    jmp     9f
+2:  movq    $128, L_SALEN(%rsp)
     mov     %r12, L_ERRLEN(%rsp)
     movq    $OS_F_SETFL, L_ERRVAL(%rsp)
     movq    $OS_O_NONBLOCK, L_ONE(%rsp)
@@ -1668,31 +1669,39 @@ LOCAL_FUNCTION libp2p_shell_accept
     lea     L_SALEN(%rsp), %rdx
     OS_ACCEPT
     mov     L_ERRLEN(%rsp), %rax
-    IF_ERROR_NEG 9f
-    mov     %rax, (%r13,%r14,8)
+    test    %rax, %rax
+    js      9f
     mov     %rax, %r15
-    mov     %rax, %rdi
+    movq    $1, L_ONE(%rsp)
+    mov     %r15, %rdi
     mov     $OS_IPPROTO_TCP, %esi
     mov     $OS_TCP_NODELAY, %edx
-    OS_SETSOCKOPT_ONE
-    mov     %rbp, %rdi
-    mov     LIBP2P_BL_OFFSET(%rbp), %r12
-    add     LIBP2P_BL_COUNT(%rbp), %r12
-    add     %rbp, %r12
-    movq    $LIBP2P_EV_ACCEPTED_SIZE, L_S0(%rsp)
-    movq    $LIBP2P_EVENT_ACCEPTED, L_S1(%rsp)
-    lea     L_S0(%rsp), %rsi
-    call    libp2p_shell_event
-    test    %rax, %rax
-    jnz     9f
-    mov     %r15, LIBP2P_EV_TOKEN(%r12)
-    lea     LIBP2P_EV_ACCEPTED_ADDR(%r12), %rsi
+    mov     $4, %r8d
+    lea     L_ONE(%rsp), %rcx
+    call    LacceptOpts
+    xor     %eax, %eax
+    mov     %rax, 24(%r14)
+    mov     %rax, 32(%r14)
+    mov     %rax, 40(%r14)
+    mov     %rax, 48(%r14)
     lea     L_SA(%rsp), %rdi
-    mov     %rsi, %rdx
     lea     L_SALEN(%rsp), %rsi
+    lea     LIBP2P_EV_ACCEPTED_ADDR(%r14), %rdx
     call    libp2p_shell_address
-9:  SLEAVE  FRAME_BIG
+    mov     %r15, (%r13)
+    movq    $LIBP2P_EV_ACCEPTED_SIZE, LIBP2P_EV_SIZE(%r14)
+    movq    $LIBP2P_EVENT_ACCEPTED, LIBP2P_EV_KIND(%r14)
+    mov     %r15, LIBP2P_EV_TOKEN(%r14)
+    addq    $LIBP2P_EV_ACCEPTED_SIZE, LIBP2P_BL_COUNT(%rbp)
+9:  xor     %eax, %eax
+    SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_accept
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_accept_probe
+    .set _libp2p_shell_accept_probe, libp2p_shell_accept
+.endif
+LacceptOpts:
+    jmp     _setsockopt
 
 /* libp2p_shell_close(context) -> status: closes every socket. */
 FUNCTION libp2p_shell_close

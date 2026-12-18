@@ -1605,7 +1605,7 @@ FUNCTION libp2p_shell_wait
     mov     x0, x19
     mov     x1, x20
     add     x9, x19, #LIBP2P_SH_LISTEN
-    ldr     x2, [x9, x23, lsl #3]
+    add     x2, x9, x23, lsl #3
     bl      libp2p_shell_accept
 61: add     x23, x23, #1
     b       6b
@@ -1739,62 +1739,92 @@ FUNCTION libp2p_shell_wait
     SLEAVE  160
 END_FUNCTION libp2p_shell_wait
 
-/*
- * libp2p_shell_accept(context, events, listener): one new connection: its
- * socket waits in the accepting table, and ACCEPTED has it as the token.
- * Without a free place or event room, the socket waits in the backlog.
- */
+/* libp2p_shell_accept(context, events, listener) -> status.
+ * The listener pointer names its entry in the context. Reserve the first
+ * free pending slot and a complete event before accepting a connection.
+ * Clear the address words in case the OS supplies an unknown family. */
 LOCAL_FUNCTION libp2p_shell_accept
-    SENTER  160
+    stp     x29, x30, [sp, #-208]!
+    UNWIND_SAVE_FPLR_X 208
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 208
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 208
+    stp     x23, x24, [sp, #48]
+    UNWIND_SAVE_REGP x23, x24, 48, 208
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
-    mov     x21, x2
-    add     x22, x19, #LIBP2P_SH_FIXED
-    mov     x23, #0
-1:  cmp     x23, #LIBP2P_SHELL_ACCEPTING
-    b.hs    9f
-    ldr     x9, [x22, x23, lsl #3]
-    cmn     x9, #1
-    b.eq    2f
-    add     x23, x23, #1
-    b       1b
-2:  mov     x0, x20
-    add     x1, sp, #96
-    bl      libp2p_shell_room
-    ldr     x0, [sp, #96]
-    cmp     x0, #LIBP2P_EV_ACCEPTED_SIZE
+    ldr     x21, [x2]
+    ldp     x9, x10, [x20]
+    ldr     x11, [x20, #LIBP2P_BL_COUNT]
+    sub     x9, x9, x10
+    sub     x9, x9, x11
+    cmp     x9, #LIBP2P_EV_ACCEPTED_SIZE
     b.lo    9f
-    mov     x9, #128
-    stp     x9, x21, [sp, #224]
-    add     x0, sp, #232
-    add     x1, sp, #96
-    add     x2, sp, #224
+    add     x23, x20, x10
+    add     x23, x23, x11
+    add     x22, x19, #LIBP2P_SH_FIXED
+    mov     x24, #LIBP2P_SHELL_ACCEPTING
+1:  ldr     x9, [x22]
+    add     x9, x9, #1
+    cbz     x9, 2f
+    add     x22, x22, #8
+    sub     x24, x24, #1
+    cbnz    x24, 1b
+    b       9f
+2:  mov     x9, #128
+    str     x9, [sp, #192]
+    str     x21, [sp, #200]
+    add     x0, sp, #200
+    add     x1, sp, #64
+    add     x2, sp, #192
     OS_ACCEPT
-    ldr     x0, [sp, #232]
-    IF_ERROR_NEG 9f
-    str     x0, [x22, x23, lsl #3]
+    ldr     x0, [sp, #200]
+    cmp     x0, #0
+    b.lt    9f
     mov     x24, x0
     mov     x1, #OS_IPPROTO_TCP
     mov     x2, #OS_TCP_NODELAY
-    OS_SETSOCKOPT_ONE
-    mov     x0, x20
-    ldp     x25, x9, [x20, #LIBP2P_BL_OFFSET]
-    add     x25, x25, x9
-    add     x25, x20, x25
+    str     x2, [sp, #200]
+    add     x3, sp, #200
+    mov     x4, #4
+    CALL_GLOBAL setsockopt
+    stp     xzr, xzr, [x23, #24]
+    stp     xzr, xzr, [x23, #40]
+    add     x0, sp, #64
+    add     x1, sp, #192
+    add     x2, x23, #LIBP2P_EV_ACCEPTED_ADDR
+    bl      libp2p_shell_address
+    str     x24, [x22]
     mov     x9, #LIBP2P_EV_ACCEPTED_SIZE
     mov     x10, #LIBP2P_EVENT_ACCEPTED
-    stp     x9, x10, [sp, #240]
-    add     x1, sp, #240
-    bl      libp2p_shell_event
-    cbnz    x0, 9f
-    str     x24, [x25, #LIBP2P_EV_TOKEN]
-    add     x1, x25, #LIBP2P_EV_ACCEPTED_ADDR
-    add     x0, sp, #96
-    mov     x2, x1
-    add     x1, sp, #224
-    bl      libp2p_shell_address
-9:  SLEAVE  160
+    stp     x9, x10, [x23]
+    str     x24, [x23, #LIBP2P_EV_TOKEN]
+    ldr     x11, [x20, #LIBP2P_BL_COUNT]
+    add     x11, x11, x9
+    str     x11, [x20, #LIBP2P_BL_COUNT]
+9:  mov     x0, #LIBP2P_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x23, x24, [sp, #48]
+    UNWIND_RESTORE_REGP x23, x24, 48
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #208
+    UNWIND_RESTORE_FPLR_X 208
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_accept
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl libp2p_shell_accept_probe
+    .set libp2p_shell_accept_probe, libp2p_shell_accept
+.endif
+    /* Keep the reviewed import thunks at their existing offsets. */
+    .space 32
 
 /* libp2p_shell_close(context) -> status: closes every socket. */
 FUNCTION libp2p_shell_close
