@@ -1247,6 +1247,11 @@ REGISTRATIONS = (
          "verification/shell-flush/check.py", "verification/shell-flush/check-linked.py"), (),
     ),
     (
+        "ShellUdpRead", "e13cd07e698056db9964991268a7a2147fb203f6", "17db0e56e6ef07a20e627fcaed0179fd4bb50ada", None,
+        ("verification/shell-udp-read/ExportImage.lean", "verification/shell-udp-read/ReferenceVectors.lean",
+         "verification/shell-udp-read/check.py", "verification/shell-udp-read/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2114,6 +2119,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_udp_read = (repo / "lean/Reference/ShellUdpRead.lean").is_file()
+    shell_udp_read_tools = "17db0e56e6ef07a20e627fcaed0179fd4bb50ada"
+    shell_udp_read_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+    }
     has_shell_flush = (repo / "lean/Reference/ShellFlush.lean").is_file()
     shell_flush_tools = "1018eb86bc51adea77052cb1f1f056066599b4dd"
     shell_flush_changes = {
@@ -2773,7 +2784,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_flush and leaf in shell_flush_changes:
+        if has_shell_udp_read and leaf in shell_udp_read_changes:
+            relocated = shell_udp_read_changes[leaf]
+            unchanged(repo, shell_udp_read_tools, revision, [relocated])
+        elif has_shell_flush and leaf in shell_flush_changes:
             relocated = shell_flush_changes[leaf]
             unchanged(repo, shell_flush_tools, revision, [relocated])
         elif has_shell_close and leaf in shell_close_changes:
@@ -3914,7 +3928,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_flush:
+            if has_shell_udp_read:
+                guard_pin = shell_udp_read_tools
+            elif has_shell_flush:
                 guard_pin = shell_flush_tools
             elif has_shell_close:
                 guard_pin = shell_close_tools
