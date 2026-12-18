@@ -1355,7 +1355,7 @@ REGISTRATIONS = (
          "verification/peer-id-proto/digest.inc"), (),
     ),
     (
-        "RandomBelow", "28f3cbeed711a2ff508dacb7083affecb825b35b", "f05d75d50beb3ffba0c78aa12eaa0c88855eca20", None,
+        "RandomBelow", "28f3cbeed711a2ff508dacb7083affecb825b35b", "68944ee14c9e75d7bd2a515c324165eb52dc4f33", None,
         ("verification/random-below/ExportImage.lean", "verification/random-below/ReferenceVectors.lean",
          "verification/random-below/check.py", "verification/random-below/check-linked.py",
          "verification/random-below/vectors.sh", "verification/random-below/vectors.c",
@@ -2230,8 +2230,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_random_below = (repo / "lean/Reference/RandomBelow.lean").is_file()
-    random_below_tools = "f05d75d50beb3ffba0c78aa12eaa0c88855eca20"
+    random_below_tools = "68944ee14c9e75d7bd2a515c324165eb52dc4f33"
     random_below_changes = {
+        "FieldBytes": "verification/field-bytes/check-linked.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
