@@ -1309,6 +1309,12 @@ REGISTRATIONS = (
          "verification/score-decay/vectors.sh", "verification/score-decay/vectors.c"), (),
     ),
     (
+        "QuicEmit", "57437ae6931b9a042d58bfeed42f5ccaaefa9fa2", "fd300356b67de8adc3ad3d51eb3997f971f99d26", None,
+        ("verification/quic-emit/ExportImage.lean", "verification/quic-emit/ReferenceVectors.lean",
+         "verification/quic-emit/check.py", "verification/quic-emit/check-linked.py",
+         "verification/quic-emit/vectors.sh", "verification/quic-emit/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2176,6 +2182,17 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_quic_emit = (repo / "lean/Reference/QuicEmit.lean").is_file()
+    quic_emit_tools = "fd300356b67de8adc3ad3d51eb3997f971f99d26"
+    quic_emit_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamFree": "verification/stream-free/check-linked.py",
+        "ChunkTake": "verification/chunk-take/check-linked.py",
+        "QReset": "verification/qreset/callers.json",
+        "QClose": "verification/qclose/check-linked.py",
+    }
     has_score_decay = (repo / "lean/Reference/ScoreDecay.lean").is_file()
     score_decay_tools = "cf42f4e783d65ca7d0dd89c32a8401e3ff5f7764"
     score_decay_changes = {
@@ -2974,7 +2991,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_score_decay and leaf in score_decay_changes:
+        if has_quic_emit and leaf in quic_emit_changes:
+            relocated = quic_emit_changes[leaf]
+            unchanged(repo, quic_emit_tools, revision, [relocated])
+        elif has_score_decay and leaf in score_decay_changes:
             relocated = score_decay_changes[leaf]
             unchanged(repo, score_decay_tools, revision, [relocated])
         elif has_q_opened and leaf in q_opened_changes:
@@ -3979,7 +3999,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             tools_at_checkpoint.remove(cold_check)
         if leaf == "QRoom" and (repo / "lean/Reference/QEvent.lean").is_file():
             link_check = "verification/qroom/check-linked.py"
-            unchanged(repo, qreset_link_pin if has_reset else qevent_link_pin, revision, [link_check])
+            unchanged(repo, quic_emit_tools if has_quic_emit else (qreset_link_pin if has_reset else qevent_link_pin), revision, [link_check])
             tools_at_checkpoint.remove(link_check)
         if leaf == "QReset":
             if has_q_reset:
@@ -4008,7 +4028,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         if leaf == "QEvent" and has_close:
             link_check = "verification/qevent/check-linked.py"
             pin = stream_free_tools if has_stream_free else chunk_take_tools if has_chunk_take else (on_datagram_tools if has_on_datagram else (qreset_link_pin if has_reset else qclose_link_pin))
-            unchanged(repo, pin, revision, [link_check])
+            unchanged(repo, quic_emit_tools if has_quic_emit else pin, revision, [link_check])
             tools_at_checkpoint.remove(link_check)
             predecessor = "QRoom"
         elif leaf == "QEvent" and (repo / "lean/Reference/McSent.lean").is_file():
@@ -4149,7 +4169,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_score_decay:
+            if has_quic_emit:
+                guard_pin = quic_emit_tools
+            elif has_score_decay:
                 guard_pin = score_decay_tools
             elif has_q_opened:
                 guard_pin = q_opened_tools
