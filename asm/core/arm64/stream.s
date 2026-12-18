@@ -656,65 +656,139 @@ END_FUNCTION libp2p_stream_ms_proto
 .p2align 4
 
 /*
- * libp2p_stream_open(conn, target, tag, proposals, count) -> a new outbound
- * stream that proposes the protocols: its ID is the next of this side (for
- * QUIC, 0 until asm-quic opens it), it will send SYN, NewStream or the
- * asm-quic OPEN_STREAM, and the multistream header and the first
- * proposal are queued. proposals is a heap block of ProtocolEntry values
- * the stream now owns, or 0 for gossipsub. 0 when it cannot be opened.
+ * libp2p_stream_open(state, request, out) reserves the next outbound ID,
+ * allocates a local stream and queues the multistream header and proposal.
+ * Request words are connection offset, target, tag, proposal block and count.
+ * The result is a state-relative stream offset, zero on resource exhaustion.
+ * This operation consumes the proposal block even on exhaustion.
  */
 .macro EMIT_STREAM_OPEN
 LOCAL_FUNCTION libp2p_stream_open
-    ENTER   160
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    mov     x23, x4
-    ldr     x9, [x19, #C_FLAGS]
-    mov     x1, #0                          /* QUIC: the ID comes with STREAM_OPENED */
-    tst     x9, #CF_QUIC
-    b.ne    1f
-    ldr     x1, [x19, #C_MX_NEXT_ID]
-    tst     x9, #CF_YAMUX
-    mov     x10, #1
-    mov     x11, #2
-    csel    x10, x11, x10, ne
-    add     x9, x1, x10
-    str     x9, [x19, #C_MX_NEXT_ID]
-1:  mov     x2, #1
-    STREAM_NEW
-    cbz     x0, 8f
-    mov     x24, x0
-    ldr     x9, [x24, #S_FLAGS]
-    orr     x9, x9, #SF_SYN
-    str     x9, [x24, #S_FLAGS]
-    str     x20, [x24, #S_TARGET]
-    str     x21, [x24, #S_TAG]
-    str     x22, [x24, #S_PROPOSALS]
-    str     x23, [x24, #S_PROP_COUNT]
-    mov     x0, x24
-    adr     x1, 430b
-    mov     x2, #MS_HEADER_LEN
-    STREAM_MS_OUT 96
+    stp     x29, x30, [sp, #-208]!
+    UNWIND_SAVE_FPLR_X 208
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    ldr     x3, [x1, #0]
+    str     x3, [sp, #48]
+    add     x3, x3, x0
+    ldr     x4, [x3, #C_FLAGS]
+    mov     x5, #0
+    tst     x4, #CF_QUIC
+    b.ne    2f
+    ldr     x5, [x3, #C_MX_NEXT_ID]
+    mov     x6, #1
+    tst     x4, #CF_YAMUX
+    b.eq    1f
+    mov     x6, #2
+1:
+    add     x6, x6, x5
+    str     x6, [x3, #C_MX_NEXT_ID]
+2:
+    str     x5, [sp, #56]
+    mov     x4, #1
+    str     x4, [sp, #64]
+    add     x1, sp, #48
+    add     x2, sp, #72
+    bl      libp2p_stream_new
+    ldr     x3, [sp, #72]
+    cbz     x3, 8f
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #24]
+    str     x3, [sp, #48]
+    add     x3, x3, x0
+    mov     x5, #3
+    str     x5, [x3, #S_FLAGS]
+    ldr     x5, [x4, #8]
+    str     x5, [x3, #S_TARGET]
+    ldr     x5, [x4, #16]
+    str     x5, [x3, #S_TAG]
+    ldr     x5, [x4, #24]
+    str     x5, [x3, #S_PROPOSALS]
+    ldr     x5, [x4, #32]
+    str     x5, [x3, #S_PROP_COUNT]
+    mov     x5, #MS_HEADER_LEN
+    str     x5, [sp, #56]
+    add     x1, sp, #48
+    adr     x2, 430b
+    bl      libp2p_stream_ms_out
     cbnz    x0, 7f
-    mov     x0, x27
-    add     x1, sp, #96
+    ldr     x0, [sp, #16]
+    add     x1, sp, #48
     bl      libp2p_stream_propose
     cbnz    x0, 7f
-    mov     x0, x24
+    ldr     x3, [sp, #48]
     b       9f
-7:  mov     x0, x24                         /* no heap: the stream goes */
-    RELEASE_STREAM 96
-    mov     x0, #0
-    b       9f
-8:  mov     x0, x22
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+7:
+    /* A negotiating stream is still the head and has no RPC or gossip link. */
+    ldr     x0, [sp, #16]
+    ldr     x3, [sp, #48]
+    add     x3, x3, x0
+    ldr     x4, [sp, #24]
+    ldr     x4, [x4, #0]
+    str     x4, [sp, #80]
+    mov     x5, #0
+    str     x5, [sp, #56]
+    str     x5, [sp, #104]
+    ldr     x5, [x3, #S_PROPOSALS]
+    str     x5, [sp, #64]
+    add     x5, x4, #C_STREAM_HEAD
+    str     x5, [sp, #88]
+    add     x4, x4, x0
+    ldr     x5, [x4, #C_STREAM_HEAD]
+    str     x5, [sp, #72]
+    ldr     x5, [x4, #C_STREAMS]
+    str     x5, [sp, #160]
+    ldr     x5, [x4, #C_CURSOR]
+    str     x5, [sp, #168]
+    ldr     x5, [x4, #C_MX_STREAM]
+    str     x5, [sp, #176]
+    ldr     x5, [x3, #S_FLAGS]
+    str     x5, [sp, #112]
+    ldr     x5, [x3, #S_Q_TAIL]
+    str     x5, [sp, #120]
+    ldr     x5, [x3, #S_Q_BYTES]
+    str     x5, [sp, #128]
+    ldr     x5, [x3, #S_GEN]
+    lsl     x5, x5, #32
+    lsr     x5, x5, #32
+    str     x5, [sp, #136]
+    ldr     x5, [x3, #S_NEXT]
+    str     x5, [sp, #144]
+    mov     x6, #-1
+    str     x6, [sp, #152]
+    mov     x7, #0
+    cmp     x5, x6
+    b.eq    71f
+    ldr     x7, [x0, #ST_STREAM_OFF]
+    mov     x6, #S_SIZE
+    mul     x5, x5, x6
+    add     x7, x7, x5
+    add     x7, x7, #S_PREV
+71:
+    str     x7, [sp, #96]
+    add     x1, sp, #48
+    bl      libp2p_stream_free
+    b       81f
+8:
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    add     x1, x1, #24
     bl      libp2p_heap_free
+81:
+    mov     x3, #0
+9:
+    ldr     x2, [sp, #32]
+    str     x3, [x2, #0]
     mov     x0, #0
-9:  LEAVE   160
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #208
+    UNWIND_RESTORE_FPLR_X 208
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_stream_open
 .endm
 .p2align 4
@@ -1350,7 +1424,15 @@ LOCAL_FUNCTION libp2p_on_open_stream
     ldr     x2, [x19, #LIBP2P_EV_OPEN_TAG]
     mov     x3, x23
     mov     x4, x22
+    sub     x0, x0, x27
+    stp     x0, x1, [sp, #96]
+    stp     x2, x3, [sp, #112]
+    str     x4, [sp, #128]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #136
     bl      libp2p_stream_open
+    ldr     x0, [sp, #136]
     cbnz    x0, 9f
 8:  mov     x0, #LIBP2P_ACTION_STREAM_FAILED
     mov     x1, #LIBP2P_ACT_FAILED_SIZE

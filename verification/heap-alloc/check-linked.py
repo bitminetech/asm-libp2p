@@ -63,7 +63,7 @@ CALLERS = {
              "01013503 01813583 02013603 00063683 04813703"),
         )),
         ("libp2p_on_open_stream", "712d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
-            ((100,), "f8aa 8566 188c 18b0 libp2p_heap_alloc 7566"),
+            ((102,), "f8aa 8566 188c 18b0 libp2p_heap_alloc 7566"),
         )),
         ("libp2p_gossip_rx", "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((138,), "f8aa 8566 188c 18b0 libp2p_heap_alloc 7566"),

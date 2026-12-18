@@ -55,10 +55,20 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %r8
     add     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15), %r8
     inc     %r8
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     %r8, 64(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     72(%rsp), %rdx
     call    libp2p_stream_open
+    mov     72(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rdi
+    lea     (%r15,%rax), %rdi
     STREAM_INDEX 32
     mov     %rax, P_GS_OUT(%rbx)
 9:  LEAVE   48

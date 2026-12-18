@@ -2304,7 +2304,7 @@ END_FUNCTION libp2p_gs_idontwant
 .space 432
 
 .p2align 4
-.space 80
+.space 48
 
 .include "gossip_in.s"
 .include "heartbeat.s"
