@@ -54,7 +54,7 @@ class Check(NamedTuple):
         if self.name in CONSTRUCTORS or self.name in WINDOWS_WINSOCK or self.name in MACOS_NATIVE:
             return "shared", []
         system, isa = target.split("-")
-        if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event", "shell-drop", "shell-clock", "shell-init", "shell-close", "shell-flush", "shell-udp-read", "shell-accept") or (self.mode != "loop" and self.name != "observed"):
+        if self.name in ("shell-move", "shell-move-any", "shell-layout", "shell-event", "shell-conn-event", "shell-drop", "shell-clock", "shell-init", "shell-close", "shell-flush", "shell-udp-read", "shell-accept", "shell-bind") or (self.mode != "loop" and self.name != "observed"):
             return "shared", []
         flags = ["--architecture", isa]
         if self.name in ("shell-address", "shell-sockaddr"):
@@ -67,7 +67,7 @@ class Check(NamedTuple):
         system, isa = target.split("-")
         prefix = f"Libp2p.{self.namespace}.{isa.upper()}"
         if (self.name in CONSTRUCTORS or self.name in ("shell-address", "shell-sockaddr")
-                or (self.name in ("shell-drop", "shell-clock", "shell-close", "shell-flush", "shell-udp-read", "shell-accept") and isa != "riscv64")):
+                or (self.name in ("shell-drop", "shell-clock", "shell-close", "shell-flush", "shell-udp-read", "shell-accept", "shell-bind") and isa != "riscv64")):
             prefix += "." + {"linux": "Linux", "macos": "MacOS", "windows": "Windows"}[system]
         elif self.name in ("shell-poll-events", "shell-poll-set", "shell-init") and isa != "riscv64":
             prefix += ".Windows" if system == "windows" else ".POSIX"
@@ -204,6 +204,10 @@ def receipt(item, target, folder, commit, revision, image):
         profile = {"windows": "/kernel32!QPC+QPF+FileTime/bcrypt!BCryptGenRandom",
                    "macos": "/libSystem!clock_gettime_nsec_np+getentropy",
                    "linux": "/linux!clock_gettime+getrandom"}[target.split("-")[0]]
+    elif item.name == "shell-bind":
+        profile = {"windows": "/WS2_32!socket+ioctlsocket+WSAIoctl+setsockopt+bind+getsockname+WSAGetLastError+closesocket",
+                   "macos": "/libSystem!socket+fcntl+setsockopt+bind+getsockname+__error+close",
+                   "linux": "/linux!socket+setsockopt+bind+getsockname+close"}[target.split("-")[0]]
     elif item.name == "shell-accept":
         profile = {"windows": "/WS2_32!accept+ioctlsocket+WSAGetLastError+closesocket+setsockopt",
                    "macos": "/libSystem!accept+fcntl+setsockopt+__error+close",

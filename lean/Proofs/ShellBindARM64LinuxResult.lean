@@ -1,0 +1,127 @@
+import Proofs.ShellBindARM64LinuxBranches
+namespace Libp2p.ShellBind.ARM64.Linux
+open Arm64
+open PeerRelease.ARM64 (Contains Access Observation)
+open PeerEvict.ARM64 (Stable readWordWrite)
+open SeenFind (subrange)
+set_option maxRecDepth 16000
+set_option maxHeartbeats 18000000
+set_option linter.unusedSimpArgs false
+variable {b : Word} {s t u v : State} {m n : Memory}
+
+
+variable {q : Request}
+
+
+variable {fd retVal : Word}
+
+theorem sign (x : Word) :
+    ((VarintLength.ARM64.compareFlags x 0#64).n !=
+      (VarintLength.ARM64.compareFlags x 0#64).v) = decide (2^63 ≤ x.toNat) := by
+  have cancel (a b : Bool) : (a != (b != a)) = b := by cases a <;> cases b <;> rfl
+  unfold VarintLength.ARM64.compareFlags AddWithCarry64
+  simp only [cancel,ite_true,BitVec.zeroExtend]
+  rw [← BitVec.add_assoc]
+  change (0#65 + x.signExtend 65).msb = _
+  rw [BitVec.zero_add,BitVec.msb_signExtend]
+  change x.msb = _
+  apply Bool.eq_iff_iff.mpr
+  rw [BitVec.msb_eq_true_iff_two_mul_ge,decide_eq_true_eq]
+  omega
+theorem openedStep
+    (e : Boundary b s q) (safe : Stable (owned s q) s.mem m)
+    (h : StateAt b s 104 m v) (c : cursor s q v)
+    (dom : v.readReg64 (.gpr 22) = family .linux q) (value : v.readReg64 .x0 = fd) :
+    ∃ u, Single b v (openedTrace b s) u ∧
+      StateAt b s (if 2^63 ≤ fd.toNat then 360 else 112) m u ∧ cursor s q u ∧ u.readReg64 (.gpr 22) = family .linux q ∧ u.readReg64 .x0 = fd := by
+  obtain ⟨ip,live,stk,held,mem⟩ := h
+  have im := loaded e safe
+  obtain ⟨ct,ev,nv⟩ := c
+  obtain ⟨reg,vec,tp⟩ := held
+  simp [State.readReg64,RegFile.read,State.readVReg128,Reg.x1,Reg.x0,Reg.x29,Reg.lr] at reg vec dom value ct ev nv
+  apply execute (xs:=openedPath)
+  simp only [StateAt,cursor]
+  simp -implicitDefEqProofs [trace,Located,roll,scalar,r64,accesses,
+    instructions,PeerRelease.ARM64.accesses,State.setPC,State.setMem,State.writeReg64,State.setPState,
+    RegFile.write,allowed,evalAddrMode,MemWidth.bytes,address,State.readReg64,
+    RegFile.read,State.readVReg128,State.spAligned,Reg.lr,Reg.x29,Reg.x0,
+    Reg.x1,Held,word,BitVec.add_assoc,store,Held,
+    openedPath,openedTrace,ip,live,stk,mem,
+    im,tp,vec,dom,value,ct,
+    ev,nv,sign]
+  all_goals by_cases cond : 2^63 ≤ fd.toNat <;> simp [cond,word,BitVec.add_assoc,RegFile.write,ip,live,stk,mem,im,tp,vec,dom,value,ct,ev,nv,sign]
+  all_goals exact ⟨reg,vec⟩
+theorem openFailedStep
+    (e : Boundary b s q) (safe : Stable (owned s q) s.mem m)
+    (h : StateAt b s 360 m v) (c : cursor s q v) (value : v.readReg64 .x0 = fd) :
+    ∃ u, Single b v (openFailedTrace b s) u ∧
+      StateAt b s 384 m u ∧ cursor s q u ∧ u.readReg64 (.gpr 23) = -fd := by
+  obtain ⟨ip,live,stk,held,mem⟩ := h
+  have im := loaded e safe
+  obtain ⟨ct,ev,nv⟩ := c
+  obtain ⟨reg,vec,tp⟩ := held
+  simp [State.readReg64,RegFile.read,State.readVReg128,Reg.x1,Reg.x0,Reg.x29,Reg.lr] at reg vec value ct ev nv
+  apply execute (xs:=openFailedPath)
+  simp only [StateAt,cursor]
+  simp -implicitDefEqProofs [trace,Located,roll,scalar,r64,accesses,
+    instructions,PeerRelease.ARM64.accesses,State.setPC,State.setMem,State.writeReg64,State.setPState,
+    RegFile.write,allowed,evalAddrMode,MemWidth.bytes,address,State.readReg64,
+    RegFile.read,State.readVReg128,State.spAligned,Reg.lr,Reg.x29,Reg.x0,
+    Reg.x1,Held,word,BitVec.add_assoc,store,Held,
+    openFailedPath,openFailedTrace,ip,live,stk,mem,
+    im,tp,vec,value,ct,ev,
+    nv]
+  all_goals refine ⟨?_,vec⟩
+  all_goals
+    intro j hj
+    have g23 : j ≠ 23#5 := by intro hz;subst j;revert hj;decide
+    simp [RegFile.write,g23,reg j hj]
+
+def failed (retVal : Word) := 2^63 ≤ retVal.toNat
+
+theorem bindSocketTestStep
+    (e : Boundary b s q) (safe : Stable (owned s q) s.mem m)
+    (h : StateAt b s 268 m v) (c : cursor s q v) (token : v.readReg64 (.gpr 24) = fd) (value : v.readReg64 .x0 = retVal) :
+    ∃ u, Single b v (bindSocketTestTrace b s) u ∧
+      StateAt b s (if 2^63 ≤ retVal.toNat then 368 else 276) m u ∧ cursor s q u ∧ u.readReg64 (.gpr 24) = fd ∧ u.readReg64 .x0 = retVal := by
+  obtain ⟨ip,live,stk,held,mem⟩ := h
+  have im := loaded e safe
+  obtain ⟨ct,ev,nv⟩ := c
+  obtain ⟨reg,vec,tp⟩ := held
+  simp [State.readReg64,RegFile.read,State.readVReg128,Reg.x1,Reg.x0,Reg.x29,Reg.lr] at reg vec token value ct ev nv
+  apply execute (xs:=bindSocketTestPath)
+  simp only [StateAt,cursor]
+  simp -implicitDefEqProofs [trace,Located,roll,scalar,r64,accesses,
+    instructions,PeerRelease.ARM64.accesses,State.setPC,State.setMem,State.writeReg64,State.setPState,
+    RegFile.write,allowed,evalAddrMode,MemWidth.bytes,address,State.readReg64,
+    RegFile.read,State.readVReg128,State.spAligned,Reg.lr,Reg.x29,Reg.x0,
+    Reg.x1,Held,word,BitVec.add_assoc,store,Held,
+    bindSocketTestPath,bindSocketTestTrace,ip,live,stk,mem,
+    im,tp,vec,token,value,ct,
+    ev,nv,sign]
+  all_goals by_cases cond : 2^63 ≤ retVal.toNat <;> simp [cond,word,BitVec.add_assoc,RegFile.write,ip,live,stk,mem,im,tp,vec,token,value,ct,ev,nv,sign]
+  all_goals exact ⟨reg,vec⟩
+theorem localNameTestStep
+    (e : Boundary b s q) (safe : Stable (owned s q) s.mem m)
+    (h : StateAt b s 304 m v) (c : cursor s q v) (token : v.readReg64 (.gpr 24) = fd) (value : v.readReg64 .x0 = retVal) :
+    ∃ u, Single b v (localNameTestTrace b s) u ∧
+      StateAt b s (if 2^63 ≤ retVal.toNat then 368 else 312) m u ∧ cursor s q u ∧ u.readReg64 (.gpr 24) = fd ∧ u.readReg64 .x0 = retVal := by
+  obtain ⟨ip,live,stk,held,mem⟩ := h
+  have im := loaded e safe
+  obtain ⟨ct,ev,nv⟩ := c
+  obtain ⟨reg,vec,tp⟩ := held
+  simp [State.readReg64,RegFile.read,State.readVReg128,Reg.x1,Reg.x0,Reg.x29,Reg.lr] at reg vec token value ct ev nv
+  apply execute (xs:=localNameTestPath)
+  simp only [StateAt,cursor]
+  simp -implicitDefEqProofs [trace,Located,roll,scalar,r64,accesses,
+    instructions,PeerRelease.ARM64.accesses,State.setPC,State.setMem,State.writeReg64,State.setPState,
+    RegFile.write,allowed,evalAddrMode,MemWidth.bytes,address,State.readReg64,
+    RegFile.read,State.readVReg128,State.spAligned,Reg.lr,Reg.x29,Reg.x0,
+    Reg.x1,Held,word,BitVec.add_assoc,store,Held,
+    localNameTestPath,localNameTestTrace,ip,live,stk,mem,
+    im,tp,vec,token,value,ct,
+    ev,nv,sign]
+  all_goals by_cases cond : 2^63 ≤ retVal.toNat <;> simp [cond,word,BitVec.add_assoc,RegFile.write,ip,live,stk,mem,im,tp,vec,token,value,ct,ev,nv,sign]
+  all_goals exact ⟨reg,vec⟩
+
+end Libp2p.ShellBind.ARM64.Linux

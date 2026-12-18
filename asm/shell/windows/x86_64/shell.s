@@ -1135,64 +1135,79 @@ FUNCTION libp2p_shell_bind
     cmpq    $LIBP2P_SH_MAX_UDP, LIBP2P_SH_UDPS(%rbx)
     jae     80f
     mov     $OS_AF_INET, %edi
-    mov     $OS_AF_INET6, %eax
     cmpq    $6, LIBP2P_ADDR_FAMILY(%rbp)
-    cmove   %rax, %rdi
-    mov     %rdi, %r13
+    jne     1f
+    mov     $OS_AF_INET6, %edi
+1:  mov     %rdi, %r13
     OS_UDP_SOCKET
-    IF_ERROR_NEG 81f
-    mov     %rax, %r14                      /* the socket */
+    test    %rax, %rax
+    js      81f
+    mov     %rax, %r14
     cmp     $OS_AF_INET6, %r13
     jne     2f
-    mov     %r14, %rdi
-    mov     $OS_IPPROTO_IPV6, %esi
-    mov     $OS_IPV6_V6ONLY, %edx
-    OS_SETSOCKOPT_ONE
-2:  mov     %r14, %rdi                      /* the OS may give less: not an error */
-    mov     $OS_SOL_SOCKET, %esi
-    mov     $OS_SO_RCVBUF, %edx
-    OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
-    mov     %r14, %rdi
-    mov     $OS_SOL_SOCKET, %esi
-    mov     $OS_SO_SNDBUF, %edx
-    OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
+    movq    $1, L_ONE(%rsp)
+    mov     %r14, %rcx
+    mov     $OS_IPPROTO_IPV6, %edx
+    mov     $OS_IPV6_V6ONLY, %r8d
+    lea     L_ONE(%rsp), %r9
+    movq    $4, ARG5(%rsp)
+    CALL_GLOBAL setsockopt
+2:
+    movq    $LIBP2P_UDP_BUFFER, L_ONE(%rsp)
+    mov     %r14, %rcx
+    mov     $OS_SOL_SOCKET, %edx
+    mov     $OS_SO_RCVBUF, %r8d
+    lea     L_ONE(%rsp), %r9
+    movq    $4, ARG5(%rsp)
+    CALL_GLOBAL setsockopt
+    movq    $LIBP2P_UDP_BUFFER, L_ONE(%rsp)
+    mov     %r14, %rcx
+    mov     $OS_SOL_SOCKET, %edx
+    mov     $OS_SO_SNDBUF, %r8d
+    lea     L_ONE(%rsp), %r9
+    movq    $4, ARG5(%rsp)
+    CALL_GLOBAL setsockopt
     mov     %rbp, %rdi
     lea     L_SA(%rsp), %rsi
     lea     L_SALEN(%rsp), %rdx
     call    libp2p_shell_sockaddr
-    mov     L_SALEN(%rsp), %rdx
-    mov     %r14, %rdi
-    lea     L_SA(%rsp), %rsi
-    OS_BIND
-    IF_ERROR_NEG 82f
+    mov     %r14, %rcx
+    lea     L_SA(%rsp), %rdx
+    mov     L_SALEN(%rsp), %r8
+    CALL_GLOBAL bind
+    test    %eax, %eax
+    jne     82f
     movq    $128, L_SALEN(%rsp)
-    mov     %r14, %rdi
-    lea     L_SA(%rsp), %rsi
-    lea     L_SALEN(%rsp), %rdx
-    OS_GETSOCKNAME
-    IF_ERROR_NEG 82f
+    mov     %r14, %rcx
+    lea     L_SA(%rsp), %rdx
+    lea     L_SALEN(%rsp), %r8
+    CALL_GLOBAL getsockname
+    test    %eax, %eax
+    jne     82f
     lea     L_SA(%rsp), %rdi
-    lea     LIBP2P_BR_ADDR(%r12), %rsi
-    mov     %rsi, %rdx
     lea     L_SALEN(%rsp), %rsi
+    lea     LIBP2P_BR_ADDR(%r12), %rdx
     call    libp2p_shell_address
     mov     LIBP2P_SH_UDPS(%rbx), %rax
     mov     %rax, LIBP2P_BR_SOCKET(%r12)
     mov     %r14, LIBP2P_SH_UDP(%rbx,%rax,8)
-    inc     %rax
+    add     $1, %rax
     mov     %rax, LIBP2P_SH_UDPS(%rbx)
     jmp     90f
-82: neg     %rax
-    mov     %rax, %r15
-    mov     %r14, %rdi
-    OS_CLOSE
-    jmp     80f
 81: neg     %rax
     mov     %rax, %r15
-80: mov     %r15, LIBP2P_BR_ERROR(%r12)
+    jmp     80f
+82:
+    CALL_GLOBAL WSAGetLastError
+    mov     %eax, %r15d
+    mov     %r14, %rcx
+    CALL_GLOBAL closesocket
+80: mov     %r15, (%r12)
 90: xor     %eax, %eax
     SLEAVE  FRAME_BIG
 END_FUNCTION libp2p_shell_bind
+    /* Preserve the reviewed displacements of following shell calls. */
+    .space 160
 
 /* libp2p_shell_udp_read(context, events, index) -> status.
  * Read the socket number through the index pointer. Reserve a complete

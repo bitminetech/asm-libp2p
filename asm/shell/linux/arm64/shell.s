@@ -779,79 +779,116 @@ END_FUNCTION libp2p_shell_listen
  * x19 context, x20 addr, x21 result, x22 family, x23 error, x24 socket.
  */
 FUNCTION libp2p_shell_bind
-    SENTER  160
+    stp     x29, x30, [sp, #-208]!
+    UNWIND_SAVE_FPLR_X 208
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 208
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 208
+    stp     x23, x24, [sp, #48]
+    UNWIND_SAVE_REGP x23, x24, 48, 208
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
-    mov     x9, #0
-1:  str     xzr, [x21, x9]
-    add     x9, x9, #8
-    cmp     x9, #LIBP2P_BR_SIZE
-    b.lo    1b
+    stp     xzr, xzr, [x21]
+    stp     xzr, xzr, [x21, #16]
+    stp     xzr, xzr, [x21, #32]
     ldr     x9, [x19, #LIBP2P_SH_UDPS]
-    cmp     x9, #LIBP2P_SH_MAX_UDP
     mov     x23, #OS_EINVAL
+    cmp     x9, #LIBP2P_SH_MAX_UDP
     b.hs    80f
     ldr     x9, [x20, #LIBP2P_ADDR_FAMILY]
-    cmp     x9, #6
     mov     x0, #OS_AF_INET
-    mov     x10, #OS_AF_INET6
-    csel    x0, x10, x0, eq
-    mov     x22, x0
+    cmp     x9, #6
+    b.ne    1f
+    mov     x0, #OS_AF_INET6
+1:  mov     x22, x0
     OS_UDP_SOCKET
-    IF_ERROR_NEG 81f
+    cmp     x0, #0
+    b.lt    81f
     mov     x24, x0
     cmp     x22, #OS_AF_INET6
     b.ne    2f
     mov     x0, x24
     mov     x1, #OS_IPPROTO_IPV6
     mov     x2, #OS_IPV6_V6ONLY
-    OS_SETSOCKOPT_ONE
-2:  mov     x0, x24                         /* the OS may give less: not an error */
+    mov     x9, #1
+    str     x9, [sp, #200]
+    add     x3, sp, #200
+    mov     x4, #4
+    SYSCALL SYS_SETSOCKOPT
+2:
+    mov     x0, x24
     mov     x1, #OS_SOL_SOCKET
     mov     x2, #OS_SO_RCVBUF
-    OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
+    mov     x9, #LIBP2P_UDP_BUFFER
+    str     x9, [sp, #200]
+    add     x3, sp, #200
+    mov     x4, #4
+    SYSCALL SYS_SETSOCKOPT
     mov     x0, x24
     mov     x1, #OS_SOL_SOCKET
     mov     x2, #OS_SO_SNDBUF
-    OS_SETSOCKOPT_INT LIBP2P_UDP_BUFFER
+    mov     x9, #LIBP2P_UDP_BUFFER
+    str     x9, [sp, #200]
+    add     x3, sp, #200
+    mov     x4, #4
+    SYSCALL SYS_SETSOCKOPT
     mov     x0, x20
-    add     x1, sp, #96
-    add     x2, sp, #224
+    add     x1, sp, #64
+    add     x2, sp, #192
     bl      libp2p_shell_sockaddr
-    ldr     x2, [sp, #224]
     mov     x0, x24
-    add     x1, sp, #96
-    OS_BIND
-    IF_ERROR_NEG 82f
+    add     x1, sp, #64
+    ldr     x2, [sp, #192]
+    SYSCALL SYS_BIND
+    cmp     x0, #0
+    b.lt    82f
     mov     x9, #128
-    str     x9, [sp, #224]
+    str     x9, [sp, #192]
     mov     x0, x24
-    add     x1, sp, #96
-    add     x2, sp, #224
-    OS_GETSOCKNAME
-    IF_ERROR_NEG 82f
-    add     x0, sp, #96
-    add     x1, x21, #LIBP2P_BR_ADDR
-    mov     x2, x1
-    add     x1, sp, #224
+    add     x1, sp, #64
+    add     x2, sp, #192
+    SYSCALL SYS_GETSOCKNAME
+    cmp     x0, #0
+    b.lt    82f
+    add     x0, sp, #64
+    add     x1, sp, #192
+    add     x2, x21, #LIBP2P_BR_ADDR
     bl      libp2p_shell_address
     ldr     x9, [x19, #LIBP2P_SH_UDPS]
     str     x9, [x21, #LIBP2P_BR_SOCKET]
     add     x10, x19, #LIBP2P_SH_UDP
-    str     x24, [x10, x9, lsl #3]
+    add     x10, x10, x9, lsl #3
+    str     x24, [x10]
     add     x9, x9, #1
     str     x9, [x19, #LIBP2P_SH_UDPS]
     b       90f
-82: neg     x23, x0
-    mov     x0, x24
-    OS_CLOSE
+81: sub     x23, xzr, x0
     b       80f
-81: neg     x23, x0
-80: str     x23, [x21, #LIBP2P_BR_ERROR]
+82:
+    sub     x23, xzr, x0
+    mov     x0, x24
+    SYSCALL SYS_CLOSE
+80: str     x23, [x21]
 90: mov     x0, #LIBP2P_OK
-    SLEAVE  160
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x23, x24, [sp, #48]
+    UNWIND_RESTORE_REGP x23, x24, 48
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #208
+    UNWIND_RESTORE_FPLR_X 208
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_bind
+    /* Preserve the reviewed displacements of following shell calls. */
+    .space 32
 
 /* libp2p_shell_udp_read(context, events, index) -> status.
  * Read the socket number through the index pointer. Reserve a complete

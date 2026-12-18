@@ -1488,7 +1488,68 @@ static void check_shell_accept(void) {
     puts("FUNCTION libp2p_shell_accept PASS");
 }
 
+static void check_shell_bind(void) {
+#ifdef _WIN32
+    WSADATA startup;
+    if (WSAStartup(MAKEWORD(2, 2), &startup)) fail("bind startup");
+#endif
+    for (unsigned n = 0; n < 512; ++n) {
+        uint64_t ctx[36], before[36];
+        unsigned slot = n%4;
+        memset(ctx, 0xa5, sizeof ctx);
+        libp2p_addr addr = {4, 0, {127, 0, 0, 1}};
+        libp2p_addr copy = addr;
+        struct { uint64_t lo; libp2p_bind_result result; uint64_t hi; } box;
+        memset(&box, 0x6b, sizeof box);
+        ctx[12] = 4;
+        memcpy(before, ctx, sizeof ctx);
+        if (libp2p_shell_bind(ctx, &addr, &box.result) ||
+            box.result.error !=
+#ifdef _WIN32
+                10022 ||
+#else
+                22 ||
+#endif
+            box.result.socket || box.result.addr.family || box.result.addr.port ||
+            memcmp(box.result.addr.ip, (unsigned char[16]){0}, 16) ||
+            memcmp(ctx, before, sizeof ctx)) fail("bind table full");
+        memset(&box, 0x6b, sizeof box);
+        ctx[12] = slot;
+        memcpy(before, ctx, sizeof ctx);
+        if (libp2p_shell_bind(ctx, &addr, &box.result) || box.result.error ||
+            box.result.socket != slot || !box.result.addr.port || box.result.addr.port > 65535 ||
+            box.result.addr.family != addr.family || memcmp(box.result.addr.ip, addr.ip, 16) ||
+            box.lo != UINT64_C(0x6b6b6b6b6b6b6b6b) || box.hi != box.lo ||
+            memcmp(&addr, &copy, sizeof addr)) fail("bind result");
+        uint64_t handle = ctx[13+slot];
+        before[12] = slot+1;
+        before[13+slot] = handle;
+        if (memcmp(before, ctx, sizeof ctx)) fail("bind table");
+#ifdef _WIN32
+        if (closesocket((SOCKET)handle)) fail("bind close");
+#else
+        int fd = (int)handle;
+        int status = fcntl(fd, F_GETFL), flags = fcntl(fd, F_GETFD);
+        struct sockaddr_in native;
+        socklen_t size = sizeof native;
+        if (status < 0 || flags < 0 || !(status & O_NONBLOCK) || !(flags & FD_CLOEXEC) ||
+            getsockname(fd, (struct sockaddr *)&native, &size) || size != sizeof native)
+            fail("bind socket");
+        unsigned char *port = (unsigned char *)&native.sin_port;
+        if (box.result.addr.port != 256u*port[0]+port[1] || close(fd)) fail("bind port");
+#endif
+    }
+#ifdef _WIN32
+    if (WSACleanup()) fail("bind cleanup");
+#endif
+    puts("FUNCTION libp2p_shell_bind PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--bind-only") == 0) {
+        check_shell_bind();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--accept-only") == 0) {
         check_shell_accept();
         return 0;
