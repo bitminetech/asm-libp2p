@@ -5167,40 +5167,69 @@ libp2p_on_partial_peers(event)
 
 ## Function `libp2p_on_partial_send`
 
-Sends a partial message RPC to one peer.
+Selects the permitted fields of a partial message for one peer and attempts to queue the RPC.
 
 ### Signature
 
 ```
-libp2p_on_partial_send(event)
+libp2p_on_partial_send(state, request, event) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`PartialSendEvent`](#type-partialsendevent) |
+| `state` | state | Instance state |
+| `request` | state | 600-byte dispatch record |
+| `event` | input | [PartialSendEvent](#type-partialsendevent) |
+
+The dispatch record contains a topic lookup key at offset 0, the peer handle at 272, the message length at 280 and the metadata length at 288. Two 152-byte [partial RPC records](#function-libp2p_gs_send_partial) begin at 296 and 448. The first describes the topic, group and metadata. The second describes the topic, group, message and any metadata. Only a selected record needs a valid descriptor list. The event contains the actual field bytes.
+
+### Returns
+
+- Status zero covers all outcomes, including a skipped peer, an empty selection, allocation failure and queue rejection.
+
+### Caller must
+
+- Provide separate eight-byte-aligned regions with independently checked extents and exclusive access to both state buffers.
+- Validate the event and prepare the key, lengths and field descriptors in the dispatch record. Topic length is at most 256 bytes.
+- Maintain valid peer, topic and subscription tables and the [RPC allocation and publication conditions](../models/gs-send-partial.md).
 
 ### Function does
 
-- With `partial_messages` on, to a connected peer marked PF_PARTIAL: sends the RPC with `libp2p_gs_send_partial`.
-- The message goes only to a peer that wants partial messages on the topic.
-- Sends nothing when no metadata or message is left.
+- Skip disabled partial messaging, stale handles, disconnected peers and peers without the extension.
+- Include a nonempty message only for a matching topic with the request bit set. Keep any nonempty metadata even if the message is omitted.
+- Skip an empty selection. Otherwise write the checked peer offset in the chosen record and call the partial RPC sender.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the event, retains an event pointer or makes an OS call.
+
+### Effects
+
+The sender updates the selected record and the instance heap and queue according to its reservation and publication rules. A skipped send preserves both state buffers. The caller may reuse the dispatch storage on return.
 
 ### Limits
 
-- Own stack use is 416 bytes on x86-64 including the return address, 416 bytes on ARM64 and 432 bytes on RISC-V.
+The local stack uses 80 bytes on each ISA including the x86-64 return address. The handler performs at most one topic lookup and one send. The [model](../models/on-partial-send.md) gives the instruction bounds and callee assumptions.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_on_partial_send`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+The local L0 symbol `libp2p_on_partial_send` takes pointers to state, request and event in that order under the section 6 core ABI. It returns a u64 status.
+
+### Reference
+
+See the [field selection and dispatch definition](../../lean/Reference/OnPartialSend.lean).
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-partial-send.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnPartialSend.ARM64.equal`](../../lean/Proofs/OnPartialSendARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnPartialSendARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnPartialSend.X86_64.equal`](../../lean/Proofs/OnPartialSendX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnPartialSendX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnPartialSend.RISCV64.equal`](../../lean/Proofs/OnPartialSendRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnPartialSendRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_partial_score`
 

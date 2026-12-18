@@ -2716,86 +2716,88 @@ END_FUNCTION libp2p_on_partial_peers
 .p2align 4
 .space 416
 
-/*
- * libp2p_on_partial_send(event): PARTIAL_SEND: one PartialMessagesExtension
- * to a connected peer that has the extension, when partial_messages is on.
- * The message goes only to a peer that wants partial messages on the topic.
- * Nothing goes when no metadata or message is left.
- * s1 event, s2 peer, s3 with message, s4 peer index.
- */
+/* libp2p_on_partial_send(state, request, event) -> status.
+ * A checked event supplies the bytes of the extension. Its request holds
+ * the topic key and two field lists. Select the list with message data
+ * only for an opted-in subscription on the current peer generation. */
 LOCAL_FUNCTION libp2p_on_partial_send
-    ENTER   320
-    mv      s1, a0
-    CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
-    beqz    t0, 9f
-    ld      a0, LIBP2P_EV_PSEND_PEER(s1)
-    LIVE_SLOT_LOOKUP libp2p_peer, 112
-    beqz    a0, 9f
-    mv      s2, a0
-    ld      t0, P_FLAGS(s2)
-    andi    t0, t0, PF_PARTIAL
-    beqz    t0, 9f
-    PEER_IDX FL
-    mv      s4, a0
-    li      s3, 0
-    ld      t0, LIBP2P_EV_PSEND_MSG_LEN(s1)
-    beqz    t0, 1f
-    addi    a0, s1, LIBP2P_EV_PSEND_BYTES
-    ld      a1, LIBP2P_EV_PSEND_TOPIC_LEN(s1)
-    FIND_TOPIC 144
-    beqz    a0, 1f
-    TOPIC_IDX FL
-    mv      a1, a0
-    mv      a0, s4
-    PARTIAL_FLAGS FL
-    andi    s3, a0, LIBP2P_PARTIAL_REQUESTS
-1:  ld      t0, LIBP2P_EV_PSEND_META_LEN(s1)
-    or      t0, t0, s3
-    beqz    t0, 9f
-    sub     a3, s2, s9
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    ld      a3, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(a0)
+    beqz    a3, 9f
+    ld      a3, 272(a1)
+    slli    a4, a3, 32
+    srli    a4, a4, 32
+    ld      a5, ST_PEER_COUNT(a0)
+    bgeu    a4, a5, 9f
+    li      a5, P_SIZE
+    mul     a5, a4, a5
+    ld      a6, ST_PEER_OFF(a0)
+    add     a5, a5, a6
+    add     a7, a0, a5
+    ld      t0, 0(a7)
+    srli    a3, a3, 32
+    li      a6, 1
+    slli    a6, a6, 32
+    add     a3, a3, a6
+    bne     t0, a3, 9f
+    ld      a6, P_FLAGS(a7)
+    andi    a6, a6, PF_PARTIAL
+    beqz    a6, 9f
+    sd      a4, 40(sp)
+    sd      a5, 56(sp)
+    ld      a3, 280(a1)
+    beqz    a3, 6f
+    addi    a2, sp, 48
+    call    libp2p_topic_find
+    ld      a3, 48(sp)
+    li      a4, NONE
+    beq     a3, a4, 6f
+    ld      a0, 16(sp)
+    ld      a4, 40(sp)
+    ld      a5, ST_TOPIC_COUNT(a0)
+    mul     a4, a4, a5
+    add     a3, a4, a3
+    li      a6, PT_SIZE
+    mul     a3, a3, a6
+    ld      a5, ST_PT_OFF(a0)
+    add     a3, a3, a5
+    add     a3, a0, a3
+    ld      a3, PT_FLAGS(a3)
+    andi    a3, a3, PTF_REQUESTS_PARTIAL
+    beqz    a3, 6f
+    ld      a1, 24(sp)
+    addi    a1, a1, 448
+    j       7f
+6:  ld      a1, 24(sp)
+    ld      a3, 288(a1)
+    beqz    a3, 9f
+    addi    a1, a1, 296
+7:  ld      a3, 56(sp)
     sd      a3, 40(a1)
-    li      a4, 10
-    ld      a5, LIBP2P_EV_PSEND_TOPIC_LEN(s1)
-    li      a6, LIBP2P_EV_PSEND_BYTES
-    sd      a4, 48(a1)
-    sd      a5, 56(a1)
-    sd      a6, 64(a1)
-    add     a6, a6, a5
-    addi    a6, a6, 7
-    andi    a6, a6, -8
-    li      a4, 18
-    ld      a5, LIBP2P_EV_PSEND_GROUP_LEN(s1)
-    sd      a4, 72(a1)
-    sd      a5, 80(a1)
-    sd      a6, 88(a1)
-    add     a6, a6, a5
-    addi    a6, a6, 7
-    andi    a6, a6, -8
-    addi    a3, a1, 96
-    ld      a5, LIBP2P_EV_PSEND_META_LEN(s1)
-    beqz    s3, 2f
-    li      a4, 26
-    ld      a7, LIBP2P_EV_PSEND_MSG_LEN(s1)
-    sd      a4, 0(a3)
-    sd      a7, 8(a3)
-    add     a7, a6, a5
-    addi    a7, a7, 7
-    andi    a7, a7, -8
-    sd      a7, 16(a3)
-    addi    a3, a3, 24
-2:  beqz    a5, 3f
-    li      a4, 34
-    sd      a4, 0(a3)
-    sd      a5, 8(a3)
-    sd      a6, 16(a3)
-    addi    a3, a3, 24
-3:  sd      zero, 0(a3)
-    mv      a0, s9
-    mv      a2, s1
+    ld      a0, 16(sp)
+    ld      a2, 32(sp)
     call    libp2p_gs_send_partial
-9:  LEAVE   320
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_on_partial_send
+.p2align 4
+.space 160
 
 /* libp2p_on_partial_score(state, request) -> status.
  * Request holds a hashed topic query, the peer handle and the decision.

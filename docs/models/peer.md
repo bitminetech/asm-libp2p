@@ -22,9 +22,8 @@ temporary and output accesses.
 The wrappers use private frames of 88 bytes on x86-64, 80 bytes on ARM64,
 and 64 bytes on RV64. The x86-64 proof also includes the Slot call's
 eight-byte return slot and the wrapper caller's return-word read. The
-original five callers each reserve or reuse a pair of adjacent eight-byte
-aligned local slots. The partial-send and partial-score paths consume the
-Peer result before reusing these slots for PeerIdx and TopicIdx.
+partial-send and partial-score handlers check peer generation and connection
+state inline. Their individual handler proofs cover those checks.
 
 The mapped call models and program requirements are in `lean/Models/Peer*`
 and `lean/Requirements/Peer*`. The proofs compose the checked Slot

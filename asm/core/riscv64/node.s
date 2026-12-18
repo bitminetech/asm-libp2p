@@ -964,7 +964,8 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 21: li      t1, 22
     bne     a1, t1, 22f
-    call    libp2p_on_partial_send
+    j       999f
+    nop
     j       99f
 22: li      t1, 23
     bne     a1, t1, 23f
@@ -1046,6 +1047,84 @@ LOCAL_FUNCTION libp2p_event
     mv      a0, s9
     addi    a1, s10, SC_WORK
     call    libp2p_on_partial_score
+    j       99b
+/* Pack the two field lists and the hashed topic from PARTIAL_SEND. */
+999:
+    ld      a1, LIBP2P_EV_PSEND_TOPIC_LEN(a0)
+    li      t0, LIBP2P_MAX_TOPIC
+    bltu    t0, a1, 99b
+    addi    a5, s10, SC_WORK
+    sd      a1, 0(a5)
+    mv      s1, a0
+    ld      t0, LIBP2P_EV_PSEND_PEER(a0)
+    sd      t0, 272(a5)
+    ld      t0, LIBP2P_EV_PSEND_MSG_LEN(a0)
+    sd      t0, 280(a5)
+    addi    t0, a0, LIBP2P_EV_PSEND_BYTES
+    addi    a0, a5, 16
+    mv      t1, a0
+910:
+    beqz    a1, 911f
+    lbu     t2, 0(t0)
+    sb      t2, 0(t1)
+    addi    t0, t0, 1
+    addi    t1, t1, 1
+    addi    a1, a1, -1
+    j       910b
+911:
+    mv      a1, a5
+    addi    a2, a5, 8
+    call    libp2p_hash
+    mv      a0, s9
+    addi    a1, s10, SC_WORK
+    mv      a2, s1
+    li      a5, 56
+    ld      a3, 24(a2)
+    li      a4, 10
+    sd      a4, 344(a1)
+    sd      a3, 352(a1)
+    sd      a5, 360(a1)
+    sd      a4, 496(a1)
+    sd      a3, 504(a1)
+    sd      a5, 512(a1)
+    add     a5, a5, a3
+    addi    a5, a5, 7
+    andi    a5, a5, -8
+    ld      a3, 32(a2)
+    li      a4, 18
+    sd      a4, 368(a1)
+    sd      a3, 376(a1)
+    sd      a5, 384(a1)
+    sd      a4, 520(a1)
+    sd      a3, 528(a1)
+    sd      a5, 536(a1)
+    add     a5, a5, a3
+    addi    a5, a5, 7
+    andi    a5, a5, -8
+    ld      a6, 40(a2)
+    sd      a6, 288(a1)
+    li      a4, 0
+    sd      a4, 416(a1)
+    sd      a4, 568(a1)
+    sd      a4, 592(a1)
+    beqz    a6, 912f
+    li      a4, 34
+    sd      a4, 392(a1)
+    sd      a6, 400(a1)
+    sd      a5, 408(a1)
+    sd      a4, 568(a1)
+    sd      a6, 576(a1)
+    sd      a5, 584(a1)
+912:
+    add     a5, a5, a6
+    addi    a5, a5, 7
+    andi    a5, a5, -8
+    ld      a3, 48(a2)
+    li      a4, 26
+    sd      a4, 544(a1)
+    sd      a3, 552(a1)
+    sd      a5, 560(a1)
+    call    libp2p_on_partial_send
     j       99b
 END_FUNCTION libp2p_event
 .endm
