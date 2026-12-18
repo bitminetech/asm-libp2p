@@ -48,17 +48,17 @@ CALLERS = {'arm64': {'libp2p_drain': [112, 96, 'a9b97bfd', [84]],
            'libp2p_drain_conn': [272, 256, 'a9af7bfd', [80]],
            'libp2p_gossip_timers': [128, 112, 'a9b87bfd', [88]],
            'libp2p_quic_actions': [112, 96, 'a9b97bfd', [92]],
-           'libp2p_step': [112, 96, 'a9b97bfd', [368]]},
+           'libp2p_step': [112, 96, 'a9b97bfd', [372]]},
  'riscv64': {'libp2p_drain': [128, 112, '7119', [80]],
              'libp2p_drain_conn': [288, 272, '712d', [70]],
              'libp2p_gossip_timers': [144, 128, '7175', [76]],
              'libp2p_quic_actions': [128, 112, '7119', [76]],
-             'libp2p_step': [128, 112, '7119', [268]]},
+             'libp2p_step': [128, 112, '7119', [272]]},
  'x86_64': {'libp2p_drain': [56, 32, '4883ec38', [87]],
             'libp2p_drain_conn': [216, 32, '4881ecd8000000', [74]],
             'libp2p_gossip_timers': [72, 48, '4883ec48', [87]],
             'libp2p_quic_actions': [56, 32, '4883ec38', [78]],
-            'libp2p_step': [56, 32, '4883ec38', [334]]}}
+            'libp2p_step': [56, 32, '4883ec38', [338]]}}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):

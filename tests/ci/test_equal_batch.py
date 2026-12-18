@@ -309,7 +309,7 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 219)
+        self.assertEqual(len(names), 220)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),

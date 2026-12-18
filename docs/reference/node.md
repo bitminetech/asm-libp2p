@@ -1007,7 +1007,7 @@ Mixes 32 fresh bytes into the DRBG key.
 ### Signature
 
 ```
-libp2p_reseed(entropy)
+libp2p_reseed(entropy, key) -> status
 ```
 
 ### Arguments
@@ -1015,25 +1015,54 @@ libp2p_reseed(entropy)
 | Name | Role | Type |
 |---|---|---|
 | `entropy` | input | 32 bytes |
+| `key` | state | 32 bytes |
+
+### Returns
+
+- Returns status 0 for every admitted pair of buffers.
+
+### Caller must
+
+- Provide 8-byte-aligned buffers of 32 bytes each. Keep the entropy readable and stable until return.
+- Give the function exclusive read and write access to the key and private stack. Separate them from one another, the entropy, code and constants.
+- Keep the key, entropy and temporary stack contents confidential. Supply fresh unpredictable entropy for the DRBG.
 
 ### Function does
 
-- Sets the DRBG key to SHA-256 of the key and the 32 bytes.
+- Replaces the key with SHA-256 of the entry key followed by the entropy, in memory order.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the counter, retains either pointer, publishes a queued action or makes an OS call.
+
+### Effects
+
+- Updates only the key outside the private stack. No work remains pending at return.
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- The whole call needs at most 608 stack bytes on x86-64 including the caller return address, 528 on ARM64 and 576 on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_reseed`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `entropy`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `entropy`, `key`. The step function passes the address of its DRBG key explicitly.
+
+### Reference
+
+- [Reseed](../../lean/Reference/Reseed.lean) applies EthLib SHA-256 to the 64-byte concatenation.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/reseed.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.Reseed.ARM64.equal`](../../lean/Proofs/ReseedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ReseedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.Reseed.X86_64.equal`](../../lean/Proofs/ReseedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ReseedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.Reseed.RISCV64.equal`](../../lean/Proofs/ReseedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ReseedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_action`
 

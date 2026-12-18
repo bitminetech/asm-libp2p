@@ -799,6 +799,7 @@ FUNCTION libp2p_step
     mov     x9, #LIBP2P_BL_FIXED
     stp     x9, xzr, [x21, #LIBP2P_BL_OFFSET]
     add     x0, x19, #LIBP2P_TICK_ENTROPY
+    add     x1, x27, #ST_DRBG_KEY
     bl      libp2p_reseed
     mov     x0, x27
     bl      libp2p_free_kept

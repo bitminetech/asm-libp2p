@@ -376,33 +376,42 @@ LOCAL_FUNCTION libp2p_random_below
     LEAVE   0, 16
 END_FUNCTION libp2p_random_below
 
-/* libp2p_reseed(entropy): the DRBG key becomes SHA-256(key || the 32 entropy bytes). */
+/* libp2p_reseed(entropy, key) -> status.
+ * Read the old key before SHA-256 replaces it. The 88-byte ByteList holds
+ * the three header words followed by the old key and fresh entropy. */
 LOCAL_FUNCTION libp2p_reseed
-    ENTER   0, 96
-    movq    $88, 32(%rsp)
-    movq    $LIBP2P_BL_FIXED, 40(%rsp)
-    movq    $64, 48(%rsp)
-    mov     ST_DRBG_KEY(%r15), %rax
-    mov     %rax, 56(%rsp)
-    mov     (ST_DRBG_KEY + 8)(%r15), %rax
-    mov     %rax, 64(%rsp)
-    mov     (ST_DRBG_KEY + 16)(%r15), %rax
-    mov     %rax, 72(%rsp)
-    mov     (ST_DRBG_KEY + 24)(%r15), %rax
-    mov     %rax, 80(%rsp)
+    sub     $88, %rsp
+    UNWIND_ALLOC 88
+    UNWIND_END_PROLOGUE
+    movq    $88, (%rsp)
+    movq    $LIBP2P_BL_FIXED, 8(%rsp)
+    movq    $64, 16(%rsp)
+    mov     (%rsi), %rax
+    mov     %rax, 24(%rsp)
+    mov     8(%rsi), %rax
+    mov     %rax, 32(%rsp)
+    mov     16(%rsi), %rax
+    mov     %rax, 40(%rsp)
+    mov     24(%rsi), %rax
+    mov     %rax, 48(%rsp)
     mov     (%rdi), %rax
-    mov     %rax, 88(%rsp)
+    mov     %rax, 56(%rsp)
     mov     8(%rdi), %rax
-    mov     %rax, 96(%rsp)
+    mov     %rax, 64(%rsp)
     mov     16(%rdi), %rax
-    mov     %rax, 104(%rsp)
+    mov     %rax, 72(%rsp)
     mov     24(%rdi), %rax
-    mov     %rax, 112(%rsp)
-    lea     32(%rsp), %rdi
-    lea     ST_DRBG_KEY(%r15), %rsi
+    mov     %rax, 80(%rsp)
+    mov     %rsp, %rdi
     CALL_GLOBAL crypto_sha256
-    LEAVE   0, 96
+    UNWIND_BEGIN_EPILOGUE
+    add     $88, %rsp
+    UNWIND_FREE 88
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_reseed
+.p2align 4
+.space 32
 
 /* ---------------------------------------------------------------- Actions and time */
 

@@ -796,6 +796,7 @@ FUNCTION libp2p_step
     sd      t0, LIBP2P_BL_OFFSET(s3)
     sd      zero, LIBP2P_BL_COUNT(s3)
     addi    a0, s1, LIBP2P_TICK_ENTROPY
+    addi    a1, s9, ST_DRBG_KEY
     call    libp2p_reseed
     mv      a0, s9
     call    libp2p_free_kept
@@ -1170,7 +1171,7 @@ END_FUNCTION libp2p_free_kept
 
 /* Preserve the reviewed ms_is call displacements after trimming the save set. */
 .p2align 4
-.space 32
+.space 16
 
 /* ---------------------------------------------------------------- Timers */
 
