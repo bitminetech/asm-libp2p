@@ -112,8 +112,8 @@ def check(target, runner, objdump, nm, readobj, model, shell_object):
         "windows-arm64": 268,
         "windows-x86_64": 274,
     }[target]
-    key = ("_" if system == "macos" else "") + "libp2p_shell_flush_probe"
-    matches = re.findall(rf"^([0-9a-fA-F]+) [Tt] {key}$", names, re.M)
+    flush_probe = ("_" if system == "macos" else "") + "libp2p_shell_flush_probe"
+    matches = re.findall(rf"^([0-9a-fA-F]+) [Tt] {flush_probe}$", names, re.M)
     if len(matches) != 1:
         raise ValueError(f"{runner}: missing or ambiguous flush entry")
     callers(runner, listing, isa, start, relocations, int(matches[0], 16) + flush_offset)
