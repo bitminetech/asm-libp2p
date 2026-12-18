@@ -207,3 +207,4 @@ shell-flush ShellFlush verification/shell-flush/check-linked.py loop - -
 shell-udp-read ShellUdpRead verification/shell-udp-read/check-linked.py loop - -
 shell-accept ShellAcceptPending verification/shell-accept/check-linked.py loop - -
 shell-bind ShellBind verification/shell-bind/check-linked.py loop - -
+shell-listen ShellListen verification/shell-listen/check-linked.py loop - -

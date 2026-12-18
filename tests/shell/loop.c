@@ -1545,7 +1545,72 @@ static void check_shell_bind(void) {
     puts("FUNCTION libp2p_shell_bind PASS");
 }
 
+static void check_shell_listen(void) {
+#ifdef _WIN32
+    WSADATA startup;
+    if (WSAStartup(MAKEWORD(2, 2), &startup)) fail("listen startup");
+#endif
+    for (unsigned n = 0; n < 512; ++n) {
+        uint64_t ctx[36], before[36];
+        unsigned slot = n%4;
+        memset(ctx, 0xa5, sizeof ctx);
+        libp2p_addr addr = {4, 0, {127, 0, 0, 1}};
+        libp2p_addr copy = addr;
+        struct { uint64_t lo; libp2p_listen_result result; uint64_t hi; } box;
+        memset(&box, 0x6b, sizeof box);
+        ctx[4] = 4;
+        memcpy(before, ctx, sizeof ctx);
+        if (libp2p_shell_listen(ctx, &addr, &box.result) ||
+            box.result.error !=
+#ifdef _WIN32
+                10022 ||
+#else
+                22 ||
+#endif
+            box.result.addr.family || box.result.addr.port ||
+            memcmp(box.result.addr.ip, (unsigned char[16]){0}, 16) ||
+            memcmp(ctx, before, sizeof ctx)) fail("listen table full");
+        memset(&box, 0x6b, sizeof box);
+        ctx[4] = slot;
+        memcpy(before, ctx, sizeof ctx);
+        if (libp2p_shell_listen(ctx, &addr, &box.result) || box.result.error ||
+            !box.result.addr.port || box.result.addr.port > 65535 ||
+            box.result.addr.family != addr.family || memcmp(box.result.addr.ip, addr.ip, 16) ||
+            box.lo != UINT64_C(0x6b6b6b6b6b6b6b6b) || box.hi != box.lo ||
+            memcmp(&addr, &copy, sizeof addr)) fail("listen result");
+        uint64_t handle = ctx[5+slot];
+        before[4] = slot+1;
+        before[5+slot] = handle;
+        if (memcmp(before, ctx, sizeof ctx)) fail("listen table");
+#ifdef _WIN32
+        if (closesocket((SOCKET)handle)) fail("listen close");
+#else
+        int fd = (int)handle;
+        int status = fcntl(fd, F_GETFL), flags = fcntl(fd, F_GETFD);
+        struct sockaddr_in native;
+        socklen_t size = sizeof native;
+        if (status < 0 || flags < 0 || !(status & O_NONBLOCK) || !(flags & FD_CLOEXEC) ||
+            getsockname(fd, (struct sockaddr *)&native, &size) || size != sizeof native)
+            fail("listen socket");
+        int accepting = 0;
+        socklen_t len = sizeof accepting;
+        if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &accepting, &len) || !accepting)
+            fail("listener inactive");
+        unsigned char *port = (unsigned char *)&native.sin_port;
+        if (box.result.addr.port != 256u*port[0]+port[1] || close(fd)) fail("listen port");
+#endif
+    }
+#ifdef _WIN32
+    if (WSACleanup()) fail("listen cleanup");
+#endif
+    puts("FUNCTION libp2p_shell_listen PASS");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--listen-only") == 0) {
+        check_shell_listen();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--bind-only") == 0) {
         check_shell_bind();
         return 0;
