@@ -239,6 +239,17 @@ class Evidence(unittest.TestCase):
             self.assertEqual(item.variant(target), ("shared", []))
             self.assertEqual(item.theorems(target), [f"Libp2p.ShellClose.{isa.upper()}{suffix}.equal"])
 
+    def test_shell_flush(self):
+        item = CHECKS["shell-flush"]
+        self.assertEqual(set(item.targets), set(BATCH["TARGETS"]))
+        for target in item.targets:
+            system, isa = target.split("-")
+            suffix = {"windows": ".Windows", "linux": ".Linux", "macos": ".MacOS"}[system]
+            if isa == "riscv64":
+                suffix = ""
+            self.assertEqual(item.variant(target), ("shared", []))
+            self.assertEqual(item.theorems(target), [f"Libp2p.ShellFlush.{isa.upper()}{suffix}.equal"])
+
     def test_shell_init(self):
         item = CHECKS["shell-init"]
         self.assertEqual(set(item.targets), set(BATCH["TARGETS"]))
@@ -254,7 +265,7 @@ class Evidence(unittest.TestCase):
         batches = BATCH["BATCHES"]
         names = [c.function for i in range(batches) for c in BATCH["batch_checks"](i)]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 204)
+        self.assertEqual(len(names), 205)
         self.assertEqual(CHECKS["q-fin"].theorems("linux-arm64"),
                          ["Libp2p.QFin.ARM64.equal"])
         self.assertEqual(CHECKS["peer-topic"].theorems("linux-arm64"),

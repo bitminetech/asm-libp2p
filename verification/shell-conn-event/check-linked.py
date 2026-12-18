@@ -12,7 +12,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 shared = runpy.run_path(str(root / "tests/runner/check_yamux_linked_images.py"))
 call_target = runpy.run_path(str(root / "verification/mplex-header/check-linked.py"))["call_target"]
-# Drop now checks space inline before closing. All seven internal call sites encode the same private, three-word request.
+# Drop now checks space inline before closing. All six internal call sites encode the same private, three-word request.
 SETUP = {
     "arm64": "a9060be1 f9003be3 910183e1",
     "riscv64": "f8ae fcb2 e136 188c",
@@ -20,10 +20,13 @@ SETUP = {
 }
 
 
-def callers(runner, listing, isa, start, relocations):
-    sequence = [shared["instruction_bytes"](isa, ins) for ins in SETUP[isa].split()]
+def callers(runner, listing, isa, start, relocations, flush):
+    normal = [shared["instruction_bytes"](isa, ins) for ins in SETUP[isa].split()]
+    # The RISC-V flush loop uses fixed-width instructions throughout.
+    fixed = [shared["instruction_bytes"](isa, ins) for ins in "06b13823 06c13c23 08d13023 07010593".split()] if isa == "riscv64" else normal
     found = set()
     for i, (pc, raw, op, _) in enumerate(listing):
+        sequence = fixed if pc == flush else normal
         if op not in {"callq", "call", "bl", "jal"} or i < len(sequence):
             continue
         rows = listing[i - len(sequence):i]
@@ -37,8 +40,10 @@ def callers(runner, listing, isa, start, relocations):
                 raise ValueError(f"{runner}: discontinuous or relocated event call at {address:#x}")
             position += len(data)
         found.add(pc)
-    if len(found) != 7:
-        raise ValueError(f"{runner}: expected seven connection event calls, found {len(found)}")
+    if flush not in found:
+        raise ValueError(f"{runner}: missing flush caller")
+    if len(found) != 6:
+        raise ValueError(f"{runner}: expected six connection event calls, found {len(found)}")
 
 
 run = shared["run"]
@@ -78,7 +83,20 @@ def check(target: str, runner: Path, objdump: str, nm: str, readobj: str,
         raise ValueError(f"{model}: invalid instruction extents")
     listing = list(instructions(run(objdump, "-d", str(runner)), isa))
     relocations = relocation_addresses(system, runner, objdump, readobj)
-    callers(runner, listing, isa, start, relocations)
+    flush_offset = {
+        "linux-arm64": 212,
+        "linux-x86_64": 222,
+        "linux-riscv64": 236,
+        "macos-arm64": 220,
+        "macos-x86_64": 229,
+        "windows-arm64": 228,
+        "windows-x86_64": 232,
+    }[target]
+    key = ("_" if system == "macos" else "") + "libp2p_shell_flush_probe"
+    matches = re.findall(rf"^([0-9a-fA-F]+) [Tt] {key}$", names, re.M)
+    if len(matches) != 1:
+        raise ValueError(f"{runner}: missing or ambiguous flush entry")
+    callers(runner, listing, isa, start, relocations, int(matches[0], 16) + flush_offset)
     end = start + len(raw)
     listing = run(objdump, "-dr", f"--start-address={start:#x}", f"--stop-address={end:#x}", str(runner))
     if re.search(r"\b(?:R_[A-Z0-9_]+|IMAGE_REL_[A-Z0-9_]+)\b", listing):

@@ -861,28 +861,54 @@ LdropClose:
     .set _libp2p_shell_drop_probe, libp2p_shell_drop
 .endif
 
-/*
- * libp2p_shell_flush(entry, events): writes what the send buffer holds,
- * until the socket would block; SENT with the bytes written; an error
- * closes the connection (CLOSED).
- */
+/* libp2p_shell_flush(entry, events) -> status.
+ * Reserve both possible completions before sending any bytes. Zero progress
+ * defers the unsent suffix. A send error emits SENT first when needed, then
+ * CLOSED. A short event list returns status 1 without touching the socket. */
 LOCAL_FUNCTION libp2p_shell_flush
-    SENTER  48
+    stp     x29, x30, [sp, #-144]!
+    UNWIND_SAVE_FPLR_X 144
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 144
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 144
+    stp     x23, x24, [sp, #48]
+    UNWIND_SAVE_REGP x23, x24, 48, 144
+    UNWIND_END_PROLOGUE
     mov     x19, x0
     mov     x20, x1
-    mov     x21, #0                         /* written */
-1:  ldr     x22, [x19, #LIBP2P_SE_LEN]
-    cmp     x21, x22
-    b.hs    3f
-    ldr     x0, [x19, #LIBP2P_SE_SOCKET]
+    ldr     x22, [x19, #LIBP2P_SE_LEN]
+    cbz     x22, 9f
+    ldp     x9, x10, [x20]
+    ldr     x11, [x20, #16]
+    sub     x9, x9, x10
+    sub     x9, x9, x11
+    mov     x0, #1
+    cmp     x9, #64
+    b.lo    10f
+    mov     x21, #0
+    mov     x23, #0
+1:  ldr     x0, [x19, #LIBP2P_SE_SOCKET]
     add     x1, x19, #LIBP2P_SE_DATA
     add     x1, x1, x21
     sub     x2, x22, x21
-    OS_SEND
+    mov     w3, #OS_MSG_DONTWAIT
+    bl      LflushSend
+    cmn     x0, #1
+    b.ne    2f
+    bl      LflushError
+    ldr     w0, [x0]
+    neg     x0, x0
+2:
     IF_WOULDBLOCK 3f
-    IF_ERROR_NEG 8f
+    cbz     x0, 3f
+    cmp     x0, x22
+    b.hi    8f
     add     x21, x21, x0
-    b       1b
+    cmp     x21, x22
+    b.ne    1b
 3:  cbz     x21, 9f
     add     x0, sp, #96                     /* in-buffer compaction job */
     mov     x9, #1
@@ -894,28 +920,43 @@ LOCAL_FUNCTION libp2p_shell_flush
     add     x2, x19, #LIBP2P_SE_DATA
     bl      libp2p_shell_move
     str     x22, [x19, #LIBP2P_SE_LEN]
-    mov     x0, x20
+4:  mov     x0, x20
     mov     x1, #LIBP2P_EVENT_SENT
     ldr     x2, [x19, #LIBP2P_SE_HANDLE]
     mov     x3, x21
     EMIT_CONN_EVENT
-    b       9f
-8:  neg     x2, x0
-    cbz     x21, 81f
-    mov     x23, x2
-    mov     x0, x20
-    mov     x1, #LIBP2P_EVENT_SENT
-    ldr     x2, [x19, #LIBP2P_SE_HANDLE]
-    mov     x3, x21
-    EMIT_CONN_EVENT
-    mov     x2, x23
+    cbz     x23, 9f
+    b       81f
+8:  neg     x23, x0
+    cbnz    x21, 4b
 81: mov     x0, x19
     mov     x1, x20
+    mov     x2, x23
     str     x2, [sp, #96]
     add     x2, sp, #96
     bl      libp2p_shell_drop
-9:  SLEAVE  48
+9:  mov     x0, #LIBP2P_OK
+10:
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x23, x24, [sp, #48]
+    UNWIND_RESTORE_REGP x23, x24, 48
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #144
+    UNWIND_RESTORE_FPLR_X 144
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shell_flush
+.ifdef LIBP2P_TEST_SHELL_ENTRY
+    .globl _libp2p_shell_flush_probe
+    .set _libp2p_shell_flush_probe, libp2p_shell_flush
+.endif
+LflushSend:
+    b       _send
+LflushError:
+    b       ___error
 
 /* libp2p_shell_move(job, empty, state) -> status. Move the unsent suffix to byte zero. */
 LOCAL_FUNCTION libp2p_shell_move
