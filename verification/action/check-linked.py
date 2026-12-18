@@ -47,7 +47,7 @@ ADAPTERS = {
 # Owner, allocated frame bytes, request slot, direct call offset, allocation.
 CALLS = {
     "arm64": (
-        ("libp2p_conn_teardown", 272, 96, 592, "a9af7bfd"),
+        ("libp2p_conn_teardown", 272, 96, 596, "a9af7bfd"),
         ("libp2p_drain_conn", 272, 96, 192, "a9af7bfd"),
         ("libp2p_emit_gossip", 352, 96, 840, "a9aa7bfd"),
         ("libp2p_on_open_stream", 272, 96, 500, "a9af7bfd"),
@@ -63,7 +63,7 @@ CALLS = {
         ("libp2p_stream_ms", 288, 96, 1008, "a9ae7bfd"),
     ),
     "x86_64": (
-        ("libp2p_conn_teardown", 216, 32, 689, "4881ecd8000000"),
+        ("libp2p_conn_teardown", 216, 32, 694, "4881ecd8000000"),
         ("libp2p_drain_conn", 216, 32, 201, "4881ecd8000000"),
         ("libp2p_emit_gossip", 296, 32, 1078, "4881ec28010000"),
         ("libp2p_on_open_stream", 216, 32, 556, "4881ecd8000000"),
@@ -79,7 +79,7 @@ CALLS = {
         ("libp2p_stream_ms", 232, 32, 1267, "4881ece8000000"),
     ),
     "riscv64": (
-        ("libp2p_conn_teardown", 288, 112, 578, "712d"),
+        ("libp2p_conn_teardown", 288, 112, 580, "712d"),
         ("libp2p_drain_conn", 288, 112, 150, "712d"),
         ("libp2p_emit_gossip", 368, 112, 662, "7149"),
         ("libp2p_on_open_stream", 288, 112, 322, "712d"),

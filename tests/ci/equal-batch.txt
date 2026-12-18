@@ -211,3 +211,4 @@ shell-listen ShellListen verification/shell-listen/check-linked.py loop - -
 on-partial-send OnPartialSend verification/on-partial-send/check-linked.py vectors-runner verification/on-partial-send/vectors.sh verification/on-partial-send/vectors.c
 gs-idontwant GSIDontWant verification/gs-idontwant/check-linked.py vectors-runner verification/gs-idontwant/vectors.sh verification/gs-idontwant/vectors.c
 stream-open StreamOpen verification/stream-open/check-linked.py vectors-runner verification/stream-open/vectors.sh verification/stream-open/vectors.c
+gossip-peer-up GossipPeerUp verification/gossip-peer-up/check-linked.py vectors-runner verification/gossip-peer-up/vectors.sh verification/gossip-peer-up/vectors.c

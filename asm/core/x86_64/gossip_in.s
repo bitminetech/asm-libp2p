@@ -30,48 +30,83 @@
 /* ---------------------------------------------------------------- Peers */
 
 /*
- * libp2p_gossip_peer_up(peer): a peer connected: its IDONTWANT ring is empty,
+ * libp2p_gossip_peer_up(state, peerIndex): a peer connected: its IDONTWANT ring is empty,
  * and our gossipsub stream to it opens, with /meshsub/1.3.0 when
  * gossipsub_v13 is on, /meshsub/1.2.0 when gossipsub_v12 is on, then
  * /meshsub/1.1.0 to propose.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_up
-    ENTER   48
-    mov     %rdi, %rbx
-    movq    $0, P_DW_HEAD(%rbx)
-    movq    $0, P_DW_COUNT(%rbx)
-    PEER_IDX 32
-    mov     %rax, %rdi
-    DW_RING 32
-    mov     %rax, %rdi
-    imul    $DW_SIZE, (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%r15), %rsi
-    ZERO_FULL 56
-    imul    $C_SIZE, P_CONN(%rbx), %rdi
-    add     ST_CONN_OFF(%r15), %rdi
-    add     %r15, %rdi
-    mov     $SK_GOSSIP_OUT, %esi
-    xor     %edx, %edx
-    xor     %ecx, %ecx
-    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%r15), %r8
-    add     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%r15), %r8
-    inc     %r8
-    sub     %r15, %rdi
+    sub     $(136), %rsp
+    UNWIND_ALLOC 136
+    UNWIND_END_PROLOGUE
     mov     %rdi, 32(%rsp)
     mov     %rsi, 40(%rsp)
-    mov     %rdx, 48(%rsp)
-    mov     %rcx, 56(%rsp)
+    mov     0(%rsi), %r9
+    mov     $(P_SIZE), %r10
+    imul    %r10, %r9
+    mov     ST_PEER_OFF(%rdi), %r8
+    add     %r9, %r8
+    mov     %r8, 48(%rsp)
+    add     %rdi, %r8
+    mov     $(0), %rcx
+    mov     %rcx, P_DW_HEAD(%r8)
+    mov     %rcx, P_DW_COUNT(%r8)
+    lea     64(%rsp), %rdx
+    call    libp2p_dw_ring
+    mov     32(%rsp), %rsi
+    mov     (ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)(%rsi), %r9
+    mov     $(DW_SIZE), %r10
+    imul    %r10, %r9
+    mov     %r9, 72(%rsp)
+    mov     $(0), %rcx
+    mov     %rcx, 80(%rsp)
+    mov     %r9, 88(%rsp)
+    mov     64(%rsp), %r8
+    add     %r8, %rsi
+    lea     72(%rsp), %rdi
+    call    libp2p_zero
+    mov     32(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     P_CONN(%r8), %r9
+    mov     $(C_SIZE), %r10
+    imul    %r10, %r9
+    mov     ST_CONN_OFF(%rdi), %r8
+    add     %r9, %r8
     mov     %r8, 64(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     72(%rsp), %rdx
+    mov     $(SK_GOSSIP_OUT), %rcx
+    mov     %rcx, 72(%rsp)
+    mov     $(0), %rcx
+    mov     %rcx, 80(%rsp)
+    mov     %rcx, 88(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)(%rdi), %r8
+    mov     (ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)(%rdi), %r9
+    add     %r9, %r8
+    mov     $(1), %rcx
+    add     %rcx, %r8
+    mov     %r8, 96(%rsp)
+    lea     64(%rsp), %rsi
+    lea     104(%rsp), %rdx
     call    libp2p_stream_open
-    mov     72(%rsp), %rax
-    test    %rax, %rax
+    mov     104(%rsp), %rcx
+    test    %rcx, %rcx
     jz      9f
-    lea     (%r15,%rax), %rdi
-    STREAM_INDEX 32
-    mov     %rax, P_GS_OUT(%rbx)
-9:  LEAVE   48
+    mov     32(%rsp), %rdi
+    lea     104(%rsp), %rsi
+    lea     112(%rsp), %rdx
+    call    libp2p_stream_index
+    mov     32(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     112(%rsp), %rcx
+    mov     %rcx, P_GS_OUT(%r8)
+9:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(136), %rsp
+    UNWIND_FREE 136
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gossip_peer_up
 
 /*

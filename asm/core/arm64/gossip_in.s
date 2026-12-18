@@ -27,47 +27,84 @@
 /* ---------------------------------------------------------------- Peers */
 
 /*
- * libp2p_gossip_peer_up(peer): a peer connected: its IDONTWANT ring is empty,
+ * libp2p_gossip_peer_up(state, peerIndex): a peer connected: its IDONTWANT ring is empty,
  * and our gossipsub stream to it opens, with /meshsub/1.3.0 when
  * gossipsub_v13 is on, /meshsub/1.2.0 when gossipsub_v12 is on, then
  * /meshsub/1.1.0 to propose.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_up
-    ENTER   48
-    mov     x19, x0
-    str     xzr, [x19, #P_DW_HEAD]
-    str     xzr, [x19, #P_DW_COUNT]
-    PEER_IDX 96
-    DW_RING 96
-    CFG     x9, LIBP2P_CFG_DONTWANT_SLOTS
-    mov     x10, #DW_SIZE
-    mul     x1, x9, x10
-    ZERO_FULL 112
-    ldr     x9, [x19, #P_CONN]
-    TABLE   x10, ST_CONN_OFF
-    mov     x11, #C_SIZE
-    madd    x0, x9, x11, x10
-    mov     x1, #SK_GOSSIP_OUT
-    mov     x2, #0
+    stp     x29, x30, [sp, #-112]!
+    UNWIND_SAVE_FPLR_X 112
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    ldr     x5, [x1, #0]
+    mov     x6, #P_SIZE
+    mul     x5, x5, x6
+    ldr     x4, [x0, #ST_PEER_OFF]
+    add     x4, x4, x5
+    str     x4, [sp, #32]
+    add     x4, x4, x0
     mov     x3, #0
-    CFG     x9, LIBP2P_CFG_GOSSIPSUB_V12
-    CFG     x10, LIBP2P_CFG_GOSSIPSUB_V13
-    add     x4, x9, x10
-    add     x4, x4, #1
-    sub     x0, x0, x27
-    stp     x0, x1, [sp, #96]
-    stp     x2, x3, [sp, #112]
-    str     x4, [sp, #128]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #136
+    str     x3, [x4, #P_DW_HEAD]
+    str     x3, [x4, #P_DW_COUNT]
+    add     x2, sp, #48
+    bl      libp2p_dw_ring
+    ldr     x1, [sp, #16]
+    ldr     x5, [x1, #(ST_CONFIG + LIBP2P_CFG_DONTWANT_SLOTS)]
+    mov     x6, #DW_SIZE
+    mul     x5, x5, x6
+    str     x5, [sp, #56]
+    mov     x3, #0
+    str     x3, [sp, #64]
+    str     x5, [sp, #72]
+    ldr     x4, [sp, #48]
+    add     x1, x1, x4
+    add     x0, sp, #56
+    bl      libp2p_zero
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #32]
+    add     x4, x4, x0
+    ldr     x5, [x4, #P_CONN]
+    mov     x6, #C_SIZE
+    mul     x5, x5, x6
+    ldr     x4, [x0, #ST_CONN_OFF]
+    add     x4, x4, x5
+    str     x4, [sp, #48]
+    mov     x3, #SK_GOSSIP_OUT
+    str     x3, [sp, #56]
+    mov     x3, #0
+    str     x3, [sp, #64]
+    str     x3, [sp, #72]
+    ldr     x4, [x0, #(ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V12)]
+    ldr     x5, [x0, #(ST_CONFIG + LIBP2P_CFG_GOSSIPSUB_V13)]
+    add     x4, x4, x5
+    mov     x3, #1
+    add     x4, x4, x3
+    str     x4, [sp, #80]
+    add     x1, sp, #48
+    add     x2, sp, #88
     bl      libp2p_stream_open
-    ldr     x0, [sp, #136]
-    cbz     x0, 9f
-    add     x0, x27, x0
-    STREAM_INDEX 96
-    str     x0, [x19, #P_GS_OUT]
-9:  LEAVE   48
+    ldr     x3, [sp, #88]
+    cbz     x3, 9f
+    ldr     x0, [sp, #16]
+    add     x1, sp, #88
+    add     x2, sp, #96
+    bl      libp2p_stream_index
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #32]
+    add     x4, x4, x0
+    ldr     x3, [sp, #96]
+    str     x3, [x4, #P_GS_OUT]
+9:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #112
+    UNWIND_RESTORE_FPLR_X 112
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gossip_peer_up
 
 /*

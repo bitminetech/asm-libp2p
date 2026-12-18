@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact linked DwRing leaf and all three direct callers."""
+"""Check the exact linked DwRing leaf and both direct callers."""
 
 import argparse
 import hashlib
@@ -15,17 +15,26 @@ SYMBOL = "libp2p_dw_ring"
 # Caller, call offset, local input slot, frame allocation, and result consumer.
 SITES = {
     "x86_64": (
-        ("libp2p_gossip_peer_up", 0x5b, 32, 88, "4883ec58", "4889c7"),
+        ("libp2p_gossip_peer_up", 0x4b, 64, 136, "4881ec88000000", "488b742420"),
         ("libp2p_rpc_control", 0x126, 32, 104, "4883ec68", "4889c2"),
     ),
     "arm64": (
-        ("libp2p_gossip_peer_up", 0x54, 96, 144, "a9b77bfd", "f9424f69"),
+        ("libp2p_gossip_peer_up", 0x3c, 48, 112, "a9b97bfd", "f9400be1"),
         ("libp2p_rpc_control", 0x11c, 96, 160, "a9b67bfd", "aa0003e2"),
     ),
     "riscv64": (
-        ("libp2p_gossip_peer_up", 0x40, 112, 160, "7135", "498cb283"),
+        ("libp2p_gossip_peer_up", 0x3c, 48, 112, "f9010113", "01013583"),
         ("libp2p_rpc_control", 0xca, 112, 176, "7171", "862a"),
     ),
+}
+# The input is forwarded unchanged. Only the offset output is local.
+PEER_UP = {
+    "x86_64": ("4881ec88000000 48897c2420 4889742428 4c8b0e 49c7c2b8000000 4d0fafca 4c8b8730050000 4d01c8 4c89442430 4901f8 48c7c100000000 498988a8000000 498988b0000000 488d542440",
+              "488b742420 4c8b8e98040000 49c7c230000000 4d0fafca 4c894c2448 48c7c100000000 48894c2450 4c894c2458 4c8b442440 4c01c6 488d7c2448"),
+    "arm64": ("a9b97bfd 910003fd f9000be0 f9000fe1 f9400025 d2801706 9b067ca5 f9429804 8b050084 f90013e4 8b000084 d2800003 f9005483 f9005883 9100c3e2",
+              "f9400be1 f9424c25 d2800606 9b067ca5 f9001fe5 d2800003 f90023e3 f90027e5 f9401be4 8b040021 9100e3e0"),
+    "riscv64": ("f9010113 00113423 00a13823 00b13c23 0005b783 0b800813 030787b3 53053703 00f70733 02e13023 00a70733 00000693 0ad73423 0ad73823 03010613",
+              "01013583 4985b783 03000813 030787b3 02f13c23 00000693 04d13023 04f13423 03013703 00e585b3 03810513"),
 }
 POINTER_SETUP = {
     "x86_64": "48897c2420 4c89ff 488d742420 488d542428",
@@ -60,6 +69,9 @@ def check_callers(runner, target, isa, entry, listing, nm):
         index = locations[start]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
+        if owner == "libp2p_gossip_peer_up":
+            prefix, suffix = (part.split() for part in PEER_UP[isa])
+            prologue = [frame]
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
             raise ValueError(f"{target}: {owner} caller frame differs")
         call_address = start + offset
@@ -69,7 +81,7 @@ def check_callers(runner, target, isa, entry, listing, nm):
         if ([row[1] for row in listing[at_call - len(prefix):at_call]] != prefix or
             [row[1] for row in listing[at_call + 1:at_call + 1 + len(suffix)]] != suffix):
             raise ValueError(f"{target}: {owner} pointer setup or result conversion differs")
-        calls.append({"caller": owner, "address": call_address, "input_slot": slot})
+        calls.append({"caller": owner, "address": call_address, ("output_slot" if owner == "libp2p_gossip_peer_up" else "input_slot"): slot})
     # Read each candidate branch as an instruction. A decoder mismatch cannot
     # change which direct incoming edges the receipt admits.
     incoming = set()
