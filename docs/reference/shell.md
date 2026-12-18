@@ -273,22 +273,25 @@ libp2p_shell_bind(context, addr, result) -> status
 | `addr` | input | [`Address`](node.md#type-address); port 0: any |
 | `result` | output | [`BindResult`](#type-bindresult) |
 
+### Before calling
+
+- Supply an aligned address with family 4 or 6 and a port in the range 0 through 65535. Use distinct storage for the address, context and 48-byte result. The UDP count must be at most four. Follow the [socket and memory conditions](../models/shell-bind.md).
+
 ### Returns
 
-- `LIBP2P_OK`: `result` holds error 0, the socket ID and the bound address, or the OS error.
+- The function returns status 0. Check the first result word for an OS error before using the socket ID and bound address. On error the remaining five words are zero.
 
 ### Function does
 
-- Opens a non-blocking UDP socket: Linux with SOCK_NONBLOCK and SOCK_CLOEXEC; macOS with `libp2p_shell_udp_socket`, which adds FD_CLOEXEC and SO_NOSIGPIPE; Windows with `libp2p_shell_udp_socket`, which turns off WSAECONNRESET.
-- Sets IPV6_V6ONLY on IPv6.
-- Asks for send and receive buffers of `LIBP2P_UDP_BUFFER` bytes; the OS may give less.
-- Binds, then writes the bound address, with the port the OS chose for port 0.
-- Gives the socket the next socket ID, from 0: DIAL, DATAGRAM and SEND_DATAGRAM name the socket by it.
-- Gives the error EINVAL (WSAEINVAL on Windows) when `LIBP2P_SH_MAX_UDP` sockets are bound already.
+- If all four slots are occupied, report EINVAL on Linux and macOS or WSAEINVAL on Windows without opening a socket.
+- Open a nonblocking UDP socket. Linux sets SOCK_NONBLOCK and SOCK_CLOEXEC at creation. On macOS the socket helper also sets FD_CLOEXEC and SO_NOSIGPIPE. On Windows the helper requests suppression of UDP connection resets.
+- Request IPV6_V6ONLY for IPv6, then request four MiB each for receive and send buffers. These options are best effort.
+- Bind the socket and read back the local address, including the port the OS chose when the requested port was zero. On either failure save the OS error and close the socket.
+- Install the socket in the next slot and increment the UDP count. DIAL, DATAGRAM and SEND_DATAGRAM use the slot index as the socket ID.
 
 ### Limits
 
-- Stack of its own: 304 bytes on Linux x86-64, 256 bytes on Linux ARM64, 272 bytes on Linux RISC-V, 304 bytes on macOS x86-64, 256 bytes on macOS ARM64, 304 bytes on Windows x86-64, 256 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- The function uses 304 bytes on x86-64 including the return address, 256 bytes on macOS ARM64 and 208 bytes on Linux ARM64, Windows ARM64 and Linux RISC-V. Nested calls require additional stack space.
 
 ### ABI
 
