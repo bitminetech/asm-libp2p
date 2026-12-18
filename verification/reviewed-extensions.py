@@ -1257,6 +1257,11 @@ REGISTRATIONS = (
          "verification/shell-accept/check.py", "verification/shell-accept/check-linked.py"), (),
     ),
     (
+        "ShellBind", "02a6197ee634ec4921fbbffbd22c17c5c5628c4e", "3063cad7a981588dfdcba3aa99c777c759677ec5", None,
+        ("verification/shell-bind/ExportImage.lean", "verification/shell-bind/ReferenceVectors.lean",
+         "verification/shell-bind/check.py", "verification/shell-bind/check-linked.py"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2124,6 +2129,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_shell_bind = (repo / "lean/Reference/ShellBind.lean").is_file()
+    shell_bind_tools = "3063cad7a981588dfdcba3aa99c777c759677ec5"
+    shell_bind_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "ShellSocket": "verification/shell-socket/check-linked.py",
+    }
     has_shell_accept = (repo / "lean/Reference/ShellAcceptPending.lean").is_file()
     shell_accept_tools = "4ea0803571b6813ed2df42ed5a0eaae425bf9e6c"
     shell_accept_changes = {
@@ -2797,7 +2809,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shell_accept and leaf in shell_accept_changes:
+        if has_shell_bind and leaf in shell_bind_changes:
+            relocated = shell_bind_changes[leaf]
+            unchanged(repo, shell_bind_tools, revision, [relocated])
+        elif has_shell_accept and leaf in shell_accept_changes:
             relocated = shell_accept_changes[leaf]
             unchanged(repo, shell_accept_tools, revision, [relocated])
         elif has_shell_udp_read and leaf in shell_udp_read_changes:
@@ -3944,7 +3959,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shell_accept:
+            if has_shell_bind:
+                guard_pin = shell_bind_tools
+            elif has_shell_accept:
                 guard_pin = shell_accept_tools
             elif has_shell_udp_read:
                 guard_pin = shell_udp_read_tools
