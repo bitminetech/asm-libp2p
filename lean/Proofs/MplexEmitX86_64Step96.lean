@@ -1,0 +1,116 @@
+import Proofs.MplexEmitX86_64Effects
+
+namespace Libp2p.MplexEmit.X86_64
+open X86
+open ShellSize.X86_64 (imul_low multiplied)
+open Handle.X86_64 (shift)
+open Slot.X86_64 (advanced)
+set_option linter.unusedSimpArgs false
+
+open OnStreamClose.X86_64 (cmp branch zero)
+
+
+set_option maxRecDepth 100000
+set_option maxHeartbeats 3500000
+private theorem widthMask : 18446744073709551615#64 = BitVec.allOnes 64 := by decide
+
+local macro "solveStep " run:term : tactic => `(tactic| (have live := $run; simp [X86.step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, wellFormed2,
+    Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.readMem, Ea.addr, Ea.offset,
+    Regs.get, effect, effectWith, load, store,  zero, cmp, Cpu.push, Cpu.popValue, Cpu.setRip, Cpu.writeMem,
+    Flags.addResult, Flags.subResult, BitVec.zero_sub, Value.trunc, Size.mask,
+    BitVec.and_allOnes, Value.signExt, BitVec.signExtend_eq, Scale.toVal, BitVec.mul_comm,
+    BitVec.add_assoc]
+    <;> try simp only [widthMask, BitVec.and_allOnes, BitVec.xor_self, BitVec.and_self, and_self, true_and]))
+
+
+theorem instructionEffect96 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[96]! s = effect 96 s := by
+  change step ⟨.lea .q .rdi {base := some .rsp, disp := 64}, 5⟩ s = _
+  solveStep running
+
+theorem instructionEffect97 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[97]! s = effect 97 s := by
+  change step ⟨.lea .q .rsi {base := some .rsp, disp := 80}, 5⟩ s = _
+  solveStep running
+
+theorem instructionEffect98 (s : Cpu) (running : s.ms = none) (passed : canonical (s.rip + 18446744073709550012#64) = true) :
+    X86.step instructions[98]! s = effect 98 s := by
+  have instr : instructions[98]! = ⟨.call (.rel (-1609#64)), 5⟩ := rfl
+  rw [instr]
+  simp [X86.step, Cpu.stopped, running, Op.lockIllegal, Operand.locked, wellFormed2,
+    Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.readMem, Ea.addr, Ea.offset,
+    Regs.get, effect, effectWith,  load, store, callEffect, Cpu.push, Cpu.setRip, Cpu.writeMem,
+    Flags.addResult, Flags.subResult, BitVec.zero_sub, Value.trunc, Size.mask,
+    BitVec.and_allOnes, Value.signExt, BitVec.signExtend_eq, Scale.toVal, BitVec.mul_comm,
+    BitVec.add_assoc, passed]
+  all_goals try simp only [show (18446744073709551615#64) = BitVec.allOnes 64 by decide,
+    BitVec.and_allOnes, BitVec.xor_self, BitVec.and_self]
+  all_goals try simp [Cpu.setReg]
+
+theorem instructionEffect99 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[99]! s = effect 99 s := by
+  change step ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 80}), 5⟩ s = _
+  solveStep running
+
+theorem instructionEffect100 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[100]! s = effect 100 s := by
+  change step ⟨.lea .q .rsi {base := some .rsp, disp := 88}, 5⟩ s = _
+  solveStep running
+
+theorem instructionEffect101 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[101]! s = effect 101 s := by
+  change step ⟨.movx .zero .d .b .rdx (.mem {base := some .rsi}), 3⟩ s = _
+  solveStep running
+
+theorem instructionEffect102 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[102]! s = effect 102 s := by
+  change step ⟨.mov .b (.mem {base := some .r12}) (.reg .rdx), 4⟩ s = _
+  solveStep running
+
+theorem instructionEffect103 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[103]! s = effect 103 s := by
+  change step ⟨.un .inc .q (.reg .rsi), 3⟩ s = _
+  solveStep running
+
+theorem instructionEffect104 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[104]! s = effect 104 s := by
+  change step ⟨.un .inc .q (.reg .r12), 3⟩ s = _
+  solveStep running
+
+theorem instructionEffect105 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[105]! s = effect 105 s := by
+  change step ⟨.un .dec .q (.reg .rcx), 3⟩ s = _
+  solveStep running
+
+theorem instructionEffect106 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[106]! s = effect 106 s := by
+  change step ⟨.jcc .ne (-18), 2⟩ s = _
+  rw [ShellSize.X86_64.conditional_branch _ _ _ _ running]; rfl
+
+theorem instructionEffect107 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[107]! s = effect 107 s := by
+  change step ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 104}), 5⟩ s = _
+  solveStep running
+
+theorem instructionEffect108 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[108]! s = effect 108 s := by
+  change step ⟨.lea .q .rsi {base := some .rsp, disp := 112}, 5⟩ s = _
+  solveStep running
+
+theorem instructionEffect109 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[109]! s = effect 109 s := by
+  change step ⟨.movx .zero .d .b .rdx (.mem {base := some .rsi}), 3⟩ s = _
+  solveStep running
+
+theorem instructionEffect110 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[110]! s = effect 110 s := by
+  change step ⟨.mov .b (.mem {base := some .r12}) (.reg .rdx), 4⟩ s = _
+  solveStep running
+
+theorem instructionEffect111 (s : Cpu) (running : s.ms = none) :
+    X86.step instructions[111]! s = effect 111 s := by
+  change step ⟨.un .inc .q (.reg .rsi), 3⟩ s = _
+  solveStep running
+
+
+end Libp2p.MplexEmit.X86_64

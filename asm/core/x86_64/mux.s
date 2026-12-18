@@ -839,50 +839,46 @@ LOCAL_FUNCTION libp2p_yamux_emit
 END_FUNCTION libp2p_yamux_emit
 
 /*
- * libp2p_mplex_emit(conn, stream, dst, room) -> dst after what it wrote: reset;
- * NewStream with the decimal ID as name; data messages; close after the
- * queue. The flags say which side opened the stream.
- * rbx conn, rbp stream, r12 position, r13 end, X23 flags, X24 ID << 3,
- * X25 nonzero when we opened it, X26 a count. Extra: the name at 32(%rsp).
+ * libp2p_mplex_emit(state, request, destination, written) -> status.
+ * Use the same stream offset, skip and capacity words as yamux_emit.
+ * The connection word is reserved. Format the public decimal name in
+ * reverse order. Select a payload length before encoding the header so
+ * ChunkTake writes directly to its final position in the wire buffer.
  */
 LOCAL_FUNCTION libp2p_mplex_emit
-    ENTER   160, 112
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    lea     (%rdx,%rcx), %r13
+    ENTER   112
+    mov     %rdi, %r15
+    mov     %rcx, %r14
+    mov     8(%rsi), %rbp
+    add     %r15, %rbp
+    mov     16(%rsi), %rbx
+    add     %rdx, %rbx
+    mov     %rbx, %r12
+    mov     24(%rsi), %r13
+    add     %rbx, %r13
     mov     S_FLAGS(%rbp), %rax
     mov     %rax, X23(%rsp)
     mov     S_ID(%rbp), %rcx
-    shl     $3, %rcx
     mov     %rcx, X24(%rsp)
-    and     $SF_LOCAL, %rax
-    mov     %rax, X25(%rsp)
-    testq   $SF_RST, X23(%rsp)
+    test    $SF_RST, %rax
     jz      1f
-    mov     %r13, %rax
-    sub     %r12, %rax
-    cmp     $16, %rax
+    mov     %r13, %rcx
+    sub     %r12, %rcx
+    cmp     $16, %rcx
     jb      90f
-    mov     $MP_RESET_RECEIVER, %eax
-    mov     $MP_RESET_INITIATOR, %ecx
-    cmpq    $0, X25(%rsp)
-    cmovne  %rcx, %rax
-    mov     X24(%rsp), %rsi
-    or      %rax, %rsi
-    mov     %r12, %rdi
-    xor     %edx, %edx
-    MPLEX_HEADER_CALL 64
-    mov     %rax, %r12
-    orq     $SF_DEAD, X23(%rsp)
-    jmp     90f
-1:  testq   $SF_SYN, X23(%rsp)
+    and     $SF_LOCAL, %rax
+    add     $MP_RESET_RECEIVER, %rax
+    mov     %rax, X25(%rsp)
+    movq    $0, X26(%rsp)
+    jmp     6f
+1:  test    $SF_SYN, %rax
     jz      3f
-    mov     %r13, %rax
-    sub     %r12, %rax
-    cmp     $48, %rax
+    mov     %r13, %rcx
+    sub     %r12, %rcx
+    cmp     $48, %rcx
     jb      90f
-    mov     S_ID(%rbp), %rax                /* the name: the decimal ID, backwards on the stack */
+    movq    $MP_NEW, X25(%rsp)
+    mov     X24(%rsp), %rax
     xor     %r8d, %r8d
     mov     $10, %ecx
 2:  xor     %edx, %edx
@@ -893,45 +889,26 @@ LOCAL_FUNCTION libp2p_mplex_emit
     test    %rax, %rax
     jnz     2b
     mov     %r8, X26(%rsp)
-    mov     %r12, %rdi
-    mov     X24(%rsp), %rsi
-    mov     %r8, %rdx
-    MPLEX_HEADER_CALL 64
-21: decq    X26(%rsp)
-    mov     X26(%rsp), %rcx
-    movzbl  32(%rsp,%rcx), %edx
-    movb    %dl, (%rax)
-    inc     %rax
-    test    %rcx, %rcx
-    jnz     21b
-    mov     %rax, %r12
-    andq    $~SF_SYN, X23(%rsp)
-3:  cmpq    $NONE, S_Q_HEAD(%rbp)           /* data */
+    jmp     6f
+3:  mov     S_Q_HEAD(%rbp), %rax
+    cmp     $NONE, %rax
     je      4f
-    mov     %r13, %rax
-    sub     %r12, %rax
-    cmp     $17, %rax
+    mov     %r13, %rcx
+    sub     %r12, %rcx
+    cmp     $17, %rcx
     jb      90f
-    lea     -16(%rax), %rdx
-    mov     %rbp, %rdi
-    lea     16(%r12), %rsi                  /* data after room for the header, moved down below */
-    TAKE_CHUNK 64
-    mov     %rax, X26(%rsp)
-    mov     $MP_MSG_RECEIVER, %eax
-    mov     $MP_MSG_INITIATOR, %ecx
-    cmpq    $0, X25(%rsp)
-    cmovne  %rcx, %rax
-    mov     X24(%rsp), %rsi
-    or      %rax, %rsi
-    mov     %r12, %rdi
-    mov     X26(%rsp), %rdx
-    MPLEX_HEADER_CALL 64
-    mov     %rax, %rdi
-    lea     16(%r12), %rsi
-    mov     X26(%rsp), %rdx
-    COPY_PACKED (40 + 112)
-    mov     %rax, %r12
-    jmp     3b
+    sub     $16, %rcx
+    add     %r15, %rax
+    mov     (CH_LEN - HB_HEADER)(%rax), %rdx
+    sub     (CH_DONE - HB_HEADER)(%rax), %rdx
+    cmp     %rcx, %rdx
+    cmovae  %rcx, %rdx
+    mov     %rdx, X26(%rsp)
+    mov     X23(%rsp), %rax
+    and     $SF_LOCAL, %rax
+    add     $MP_MSG_RECEIVER, %rax
+    mov     %rax, X25(%rsp)
+    jmp     6f
 4:  mov     X23(%rsp), %rax
     test    $SF_FIN, %rax
     jz      5f
@@ -941,29 +918,78 @@ LOCAL_FUNCTION libp2p_mplex_emit
     sub     %r12, %rcx
     cmp     $16, %rcx
     jb      90f
-    mov     $MP_CLOSE_RECEIVER, %eax
-    mov     $MP_CLOSE_INITIATOR, %ecx
-    cmpq    $0, X25(%rsp)
-    cmovne  %rcx, %rax
-    mov     X24(%rsp), %rsi
-    or      %rax, %rsi
-    mov     %r12, %rdi
-    xor     %edx, %edx
-    MPLEX_HEADER_CALL 64
-    mov     %rax, %r12
-    orq     $SF_FIN_SENT, X23(%rsp)
+    and     $SF_LOCAL, %rax
+    add     $MP_CLOSE_RECEIVER, %rax
+    mov     %rax, X25(%rsp)
+    movq    $0, X26(%rsp)
+    jmp     6f
 5:  mov     X23(%rsp), %rax
-    and     $(SF_FIN_SENT | SF_REMOTE_FIN), %rax
-    cmp     $(SF_FIN_SENT | SF_REMOTE_FIN), %rax
-    jne     90f
+    test    $SF_REMOTE_FIN, %rax
+    jz      90f
+    test    $SF_FIN_SENT, %rax
+    jz      90f
     orq     $SF_DEAD, X23(%rsp)
+    jmp     90f
+6:  mov     X24(%rsp), %rsi
+    shl     $3, %rsi
+    or      X25(%rsp), %rsi
+    mov     X26(%rsp), %rdx
+    mov     %rsi, 64(%rsp)
+    mov     %rdx, 72(%rsp)
+    lea     64(%rsp), %rdi
+    lea     80(%rsp), %rsi
+    call    libp2p_mplex_header
+    mov     80(%rsp), %rcx
+    lea     88(%rsp), %rsi
+91: movzbl  (%rsi), %edx
+    movb    %dl, (%r12)
+    inc     %rsi
+    inc     %r12
+    dec     %rcx
+    jnz     91b
+    mov     104(%rsp), %rcx
+    lea     112(%rsp), %rsi
+92: movzbl  (%rsi), %edx
+    movb    %dl, (%r12)
+    inc     %rsi
+    inc     %r12
+    dec     %rcx
+    jnz     92b
+    mov     X25(%rsp), %rax
+    test    %rax, %rax
+    jz      7f
+    cmp     $MP_CLOSE_RECEIVER, %rax
+    jb      8f
+    cmp     $MP_RESET_RECEIVER, %rax
+    jb      9f
+    orq     $SF_DEAD, X23(%rsp)
+    jmp     90f
+7:  mov     X26(%rsp), %rcx
+71: dec     %rcx
+    movzbl  32(%rsp,%rcx), %edx
+    movb    %dl, (%r12)
+    inc     %r12
+    test    %rcx, %rcx
+    jnz     71b
+    andq    $~SF_SYN, X23(%rsp)
+    jmp     3b
+8:  mov     %rbp, %rdi
+    mov     %r12, %rsi
+    mov     X26(%rsp), %rdx
+    TAKE_CHUNK 64
+    add     %rax, %r12
+    jmp     3b
+9:  orq     $SF_FIN_SENT, X23(%rsp)
+    jmp     5b
 90: mov     X23(%rsp), %rax
     mov     %rax, S_FLAGS(%rbp)
-    mov     %r12, %rax
-    LEAVE   160, 112
+    sub     %rbx, %r12
+    mov     %r12, (%r14)
+    xor     %eax, %eax
+    LEAVE   112
 END_FUNCTION libp2p_mplex_emit
 .p2align 4
-.space 144
+.space 640
 
 /*
  * libp2p_mux_gather(conn, dst, room) -> bytes written: connection frames
@@ -1055,8 +1081,6 @@ LOCAL_FUNCTION libp2p_mux_gather
     mov     %rbp, %rdx
     mov     %r12, %rcx
     sub     %rbp, %rcx
-    testq   $CF_YAMUX, C_FLAGS(%rbx)
-    jz      62f
     sub     %r15, %rdi
     sub     %r15, %rsi
     mov     %rdi, 48(%rsp)
@@ -1069,12 +1093,15 @@ LOCAL_FUNCTION libp2p_mux_gather
     lea     48(%rsp), %rsi
     and     $(-8), %rdx
     lea     80(%rsp), %rcx
+    testq   $CF_YAMUX, C_FLAGS(%rbx)
+    jz      62f
     call    libp2p_yamux_emit
-    mov     80(%rsp), %rax
-    add     %rbp, %rax
     jmp     621f
 62: call    libp2p_mplex_emit
-621: mov    %rax, %rbp
+621:
+    mov     80(%rsp), %rax
+    add     %rbp, %rax
+    mov     %rax, %rbp
     mov     %r12, %rax                      /* out of room: resume here next time */
     sub     %rbp, %rax
     cmp     $(32), %rax

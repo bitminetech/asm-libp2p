@@ -217,3 +217,4 @@ q-opened QOpened verification/q-opened/check-linked.py vectors-runner verificati
 score-decay ScoreDecay verification/score-decay/check-linked.py vectors-runner verification/score-decay/vectors.sh verification/score-decay/vectors.c
 quic-emit QuicEmit verification/quic-emit/check-linked.py vectors-runner verification/quic-emit/vectors.sh verification/quic-emit/vectors.c
 yamux-emit YamuxEmit verification/yamux-emit/check-linked.py vectors-runner verification/yamux-emit/vectors.sh verification/yamux-emit/vectors.c
+mplex-emit MplexEmit verification/mplex-emit/check-linked.py vectors-runner verification/mplex-emit/vectors.sh verification/mplex-emit/vectors.c

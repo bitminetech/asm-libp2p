@@ -856,42 +856,58 @@ Writes the mplex messages a stream has to send.
 ### Signature
 
 ```
-libp2p_mplex_emit(conn, stream, dst, room) -> dst after the messages
+libp2p_mplex_emit(state, request, destination, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `stream` | state | [`Stream`](streams.md#type-stream) slot |
-| `dst` | output | `room` bytes |
-| `room` | input | u64 |
+| `state` | state | Instance storage including the connection, stream and heap |
+| `request` | input | Four consecutive u64 words giving the connection byte offset from state, stream byte offset from state, skip and capacity |
+| `destination` | output | skip + capacity bytes |
+| `written` | output | One u64 giving the byte count, excluding skip |
+
+### Caller must
+
+- Provide four separate, eight-byte-aligned buffers with accessible, nonwrapping extents and keep the input stable. Give the function exclusive access to state and outputs and a separate private stack.
+- Set skip to a value from 0 to 7 and capacity to at most 65,535. Supply distinct live [connection](connections.md#type-connection) and [stream](streams.md#type-stream) slots before the heap. The connection offset reserves the same request word as in yamux. Supply valid stream IDs, links, lengths, byte totals and allocations through every queue removal.
+- Meet the [model assumptions](../models/mplex-emit.md) for each header write and queue operation.
 
 ### Function does
 
-- Reset: ResetInitiator or ResetReceiver; the stream is then dead.
-- NewStream, named by the decimal ID.
-- MessageInitiator or MessageReceiver messages from the queue.
-- CloseInitiator or CloseReceiver after the queue.
-- Initiator when this side opened the stream, else Receiver.
-- A stream that closed both ways is dead.
-- Stops at a message that does not fit.
+- Begin at destination + skip. Stop when the remaining capacity falls below the next message’s threshold.
+- Give reset priority. With at least 16 bytes of room, send ResetInitiator or ResetReceiver, mark the stream dead and stop.
+- For a pending open, require 48 bytes of room. Send NewStream with the unsigned decimal stream ID as its name and clear the open bit.
+- For each queued chunk, require 17 bytes of room. Send MessageInitiator or MessageReceiver with up to the remaining capacity minus 16 bytes of payload. Write the two varints followed immediately by the payload. Consume the bytes and release any completed chunk.
+- After the queue drains, send a requested close once with at least 16 bytes of room. Use CloseInitiator or CloseReceiver. Mark the stream dead when both sides have closed.
+- Select the initiator variant if this side opened the stream and the receiver variant otherwise.
+- Write the number of bytes appended to `written` and return status 0, including when the count is zero.
 
 ### Function never
 
+- Changes the skipped prefix or unused suffix of the destination.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The local stack uses 208 bytes on x86-64 including the return address, 208 bytes on ARM64 and 224 bytes on RISC-V. Nested calls need up to 88, 64 and 48 additional bytes respectively.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mplex_emit`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the address after the messages, not a status.
-- Argument order: `conn`, `stream`, `dst`, `room`.
+- This is an L0 function.
+- The symbol `libp2p_mplex_emit` is local to its object.
+- Use the section 6 core convention with buffer pointers in the order `state`, `request`, `destination`, `written` and a status result.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/mplex-emit.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MplexEmit.ARM64.equal`](../../lean/Proofs/MplexEmitARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MplexEmitARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MplexEmit.X86_64.equal`](../../lean/Proofs/MplexEmitX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MplexEmitX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MplexEmit.RISCV64.equal`](../../lean/Proofs/MplexEmitRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MplexEmitRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_mux_gather`
 
