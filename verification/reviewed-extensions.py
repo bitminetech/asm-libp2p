@@ -1297,6 +1297,12 @@ REGISTRATIONS = (
          "verification/on-open-stream/vectors.sh", "verification/on-open-stream/vectors.c"), (),
     ),
     (
+        "QOpened", "605af9e0bd0086a4023b3e4946974857a031b436", "b13e6b72309c94883d8ffcd7ce0e7e1a3232ef01", None,
+        ("verification/q-opened/ExportImage.lean", "verification/q-opened/ReferenceVectors.lean",
+         "verification/q-opened/check.py", "verification/q-opened/check-linked.py",
+         "verification/q-opened/vectors.sh", "verification/q-opened/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2164,6 +2170,24 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
+    has_q_opened = (repo / "lean/Reference/QOpened.lean").is_file()
+    q_opened_tools = "b13e6b72309c94883d8ffcd7ce0e7e1a3232ef01"
+    q_opened_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "QReset": "verification/qreset/callers.json",
+        "StreamConn": "tests/verify/stream_conn_linked_image.py",
+        "QuicStreamReset": "verification/q-reset/check-linked.py",
+        "QAcked": "verification/q-acked/check-linked.py",
+        "QFin": "verification/q-fin/check-linked.py",
+        "QSend": "verification/q-send/check-linked.py",
+        "QConnOf": "verification/qconn-of/check-linked.py",
+        "QStreamBind": "verification/qstream-bind/check-linked.py",
+        "StreamAbort": "verification/stream-abort/check-linked.py",
+        "StreamHandle": "verification/stream-handle/check-linked.py",
+        "StreamNew": "verification/stream-new/check-linked.py",
+        "Stream": "verification/stream/check-linked.py",
+    }
     has_on_open_stream = (repo / "lean/Reference/OnOpenStream.lean").is_file()
     on_open_stream_tools = "627c068a5337e5732ce000ba10df90de15a660ab"
     on_open_stream_changes = {
@@ -2934,7 +2958,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_open_stream and leaf in on_open_stream_changes:
+        if has_q_opened and leaf in q_opened_changes:
+            relocated = q_opened_changes[leaf]
+            unchanged(repo, q_opened_tools, revision, [relocated])
+        elif has_on_open_stream and leaf in on_open_stream_changes:
             relocated = on_open_stream_changes[leaf]
             unchanged(repo, on_open_stream_tools, revision, [relocated])
         elif has_gossip_peer_up and leaf in gossip_peer_up_changes:
@@ -4102,7 +4129,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_open_stream:
+            if has_q_opened:
+                guard_pin = q_opened_tools
+            elif has_on_open_stream:
                 guard_pin = on_open_stream_tools
             elif has_gossip_peer_up:
                 guard_pin = gossip_peer_up_tools
