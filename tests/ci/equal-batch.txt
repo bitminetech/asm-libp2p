@@ -220,3 +220,4 @@ yamux-emit YamuxEmit verification/yamux-emit/check-linked.py vectors-runner veri
 mplex-emit MplexEmit verification/mplex-emit/check-linked.py vectors-runner verification/mplex-emit/vectors.sh verification/mplex-emit/vectors.c
 reseed Reseed verification/reseed/check-linked.py vectors verification/reseed/vectors.sh verification/reseed/vectors.c
 ns-mixhash NsMixHash verification/ns-mixhash/check-linked.py vectors verification/ns-mixhash/vectors.sh verification/ns-mixhash/vectors.c
+random RandomBlock verification/random/check-linked.py vectors verification/random/vectors.sh verification/random/vectors.c

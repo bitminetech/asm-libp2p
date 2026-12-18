@@ -327,55 +327,53 @@ END_FUNCTION libp2p_heap_free
 
 /* ---------------------------------------------------------------- Random bytes */
 
-/*
- * libp2p_random(dst, n): n bytes from the DRBG: SHA-256(key || counter) blocks,
- * the counter going up by one for each block.
- */
+/* libp2p_random(drbg, block) -> status. Each caller consumes one block.
+ * The hash sees the old counter. The next draw uses its successor. */
 LOCAL_FUNCTION libp2p_random
-    ENTER   160, 96
-    mov     x20, x0
-    mov     x21, x1
-1:  cbz     x21, 9f
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #64
+    UNWIND_ALLOC 64
+    UNWIND_END_PROLOGUE
     mov     x9, #64
-    str     x9, [sp]
-    mov     x9, #LIBP2P_BL_FIXED
-    str     x9, [sp, #8]
+    mov     x10, #LIBP2P_BL_FIXED
+    stp     x9, x10, [sp]
     mov     x9, #40
     str     x9, [sp, #16]
-    ldp     x9, x10, [x27, #ST_DRBG_KEY]
+    ldp     x9, x10, [x0]
     stp     x9, x10, [sp, #24]
-    ldp     x9, x10, [x27, #ST_DRBG_KEY + 16]
+    ldp     x9, x10, [x0, #16]
     stp     x9, x10, [sp, #40]
-    ldr     x9, [x27, #ST_DRBG_COUNT]
+    ldr     x9, [x0, #32]
     str     x9, [sp, #56]
     add     x9, x9, #1
-    str     x9, [x27, #ST_DRBG_COUNT]
+    str     x9, [x0, #32]
     mov     x0, sp
-    add     x1, sp, #64
     CALL_GLOBAL crypto_sha256
-    mov     x2, #32
-    cmp     x21, x2
-    csel    x2, x21, x2, lo
-    sub     x21, x21, x2
-    mov     x0, x20
-    add     x1, sp, #64
-    COPY_PACKED (96 + 96)
-    mov     x20, x0
-    b       1b
-9:  LEAVE   160, 96
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #64
+    UNWIND_FREE 64
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_random
+.p2align 4
+.space 336
 
 /* libp2p_random_below(n) -> a random number below n, for n of 1 or more. */
 LOCAL_FUNCTION libp2p_random_below
-    ENTER   0, 16
+    ENTER   0, 32
     mov     x19, x0
-    mov     x0, sp
-    mov     x1, #8
+    mov     x1, sp
+    add     x0, x27, #ST_DRBG_KEY
     bl      libp2p_random
     ldr     x9, [sp]
     udiv    x10, x9, x19
     msub    x0, x10, x19, x9
-    LEAVE   0, 16
+    LEAVE   0, 32
 END_FUNCTION libp2p_random_below
 
 /* libp2p_reseed(entropy, key) -> status.

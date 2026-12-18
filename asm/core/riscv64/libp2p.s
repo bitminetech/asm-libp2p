@@ -319,59 +319,55 @@ END_FUNCTION libp2p_heap_free
 
 /* ---------------------------------------------------------------- Random bytes */
 
-/*
- * libp2p_random(dst, n): n bytes from the DRBG: SHA-256(key || counter) blocks,
- * the counter going up by one for each block.
- * Extra: sp + FL the ByteList (64 bytes), sp + FL + 64 the block.
- */
+/* libp2p_random(drbg, block) -> status. Each caller consumes one block.
+ * The hash sees the old counter. The next draw uses its successor. */
 LOCAL_FUNCTION libp2p_random
-    ENTER   160, 96
-    mv      s2, a0
-    mv      s3, a1
-1:  beqz    s3, 9f
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 72(sp)
+    UNWIND_SAVE ra, 72
+    UNWIND_END_PROLOGUE
     li      t0, 64
-    sd      t0, FL(sp)
+    sd      t0, 0(sp)
     li      t0, LIBP2P_BL_FIXED
-    sd      t0, (FL + 8)(sp)
+    sd      t0, 8(sp)
     li      t0, 40
-    sd      t0, (FL + 16)(sp)
-    ld      t0, ST_DRBG_KEY(s9)
-    sd      t0, (FL + 24)(sp)
-    ld      t0, (ST_DRBG_KEY + 8)(s9)
-    sd      t0, (FL + 32)(sp)
-    ld      t0, (ST_DRBG_KEY + 16)(s9)
-    sd      t0, (FL + 40)(sp)
-    ld      t0, (ST_DRBG_KEY + 24)(s9)
-    sd      t0, (FL + 48)(sp)
-    ld      t0, ST_DRBG_COUNT(s9)
-    sd      t0, (FL + 56)(sp)
+    sd      t0, 16(sp)
+    ld      t0, 0(a0)
+    sd      t0, 24(sp)
+    ld      t0, 8(a0)
+    sd      t0, 32(sp)
+    ld      t0, 16(a0)
+    sd      t0, 40(sp)
+    ld      t0, 24(a0)
+    sd      t0, 48(sp)
+    ld      t0, 32(a0)
+    sd      t0, 56(sp)
     addi    t0, t0, 1
-    sd      t0, ST_DRBG_COUNT(s9)
-    addi    a0, sp, FL
-    addi    a1, sp, (FL + 64)
+    sd      t0, 32(a0)
+    mv      a0, sp
     CALL_GLOBAL crypto_sha256
-    li      a2, 32
-    bgeu    s3, a2, 2f
-    mv      a2, s3
-2:  sub     s3, s3, a2
-    mv      a0, s2
-    addi    a1, sp, (FL + 64)
-    COPY_PACKED (FL + 96)
-    mv      s2, a0
-    j       1b
-9:  LEAVE   160, 96
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 72(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_random
+.p2align 4
+.space 208
 
 /* libp2p_random_below(n) -> a random number below n, for n of 1 or more. */
 LOCAL_FUNCTION libp2p_random_below
-    ENTER   0, 16
+    ENTER   0, 32
     mv      s1, a0
-    addi    a0, sp, FL
-    li      a1, 8
+    addi    a1, sp, FL
+    addi    a0, s9, ST_DRBG_KEY
     call    libp2p_random
     ld      t0, FL(sp)
     remu    a0, t0, s1
-    LEAVE   0, 16
+    LEAVE   0, 32
 END_FUNCTION libp2p_random_below
 
 /* libp2p_reseed(entropy, key) -> status.

@@ -321,59 +321,50 @@ END_FUNCTION libp2p_heap_free
 
 /* ---------------------------------------------------------------- Random bytes */
 
-/*
- * libp2p_random(dst, n): n bytes from the DRBG: SHA-256(key || counter) blocks,
- * the counter going up by one for each block.
- * Extra: 32(%rsp) the ByteList (64 bytes), 96(%rsp) the block.
- */
+/* libp2p_random(drbg, block) -> status. Each caller consumes one block.
+ * The hash sees the old counter. The next draw uses its successor. */
 LOCAL_FUNCTION libp2p_random
-    ENTER   160, 96
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-1:  test    %r12, %r12
-    jz      9f
-    movq    $64, 32(%rsp)
-    movq    $LIBP2P_BL_FIXED, 40(%rsp)
-    movq    $40, 48(%rsp)
-    mov     ST_DRBG_KEY(%r15), %rax
+    sub     $72, %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    movq    $64, (%rsp)
+    movq    $LIBP2P_BL_FIXED, 8(%rsp)
+    movq    $40, 16(%rsp)
+    mov     (%rdi), %rax
+    mov     %rax, 24(%rsp)
+    mov     8(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     16(%rdi), %rax
+    mov     %rax, 40(%rsp)
+    mov     24(%rdi), %rax
+    mov     %rax, 48(%rsp)
+    mov     32(%rdi), %rax
     mov     %rax, 56(%rsp)
-    mov     (ST_DRBG_KEY + 8)(%r15), %rax
-    mov     %rax, 64(%rsp)
-    mov     (ST_DRBG_KEY + 16)(%r15), %rax
-    mov     %rax, 72(%rsp)
-    mov     (ST_DRBG_KEY + 24)(%r15), %rax
-    mov     %rax, 80(%rsp)
-    mov     ST_DRBG_COUNT(%r15), %rax
-    mov     %rax, 88(%rsp)
-    inc     %rax
-    mov     %rax, ST_DRBG_COUNT(%r15)
-    lea     32(%rsp), %rdi
-    lea     96(%rsp), %rsi
+    add     $1, %rax
+    mov     %rax, 32(%rdi)
+    mov     %rsp, %rdi
     CALL_GLOBAL crypto_sha256
-    mov     $32, %edx
-    cmp     %rdx, %r12
-    cmovb   %r12, %rdx
-    sub     %rdx, %r12
-    mov     %rbp, %rdi
-    lea     96(%rsp), %rsi
-    COPY_PACKED (40 + 96)
-    mov     %rax, %rbp
-    jmp     1b
-9:  LEAVE   160, 96
+    UNWIND_BEGIN_EPILOGUE
+    add     $72, %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_random
+.p2align 4
+.space 416
 
 /* libp2p_random_below(n) -> a random number below n, for n of 1 or more. */
 LOCAL_FUNCTION libp2p_random_below
-    ENTER   0, 16
+    ENTER   0, 32
     mov     %rdi, %rbx
-    lea     32(%rsp), %rdi
-    mov     $8, %esi
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdi
     call    libp2p_random
     mov     32(%rsp), %rax
     xor     %edx, %edx
     div     %rbx
     mov     %rdx, %rax
-    LEAVE   0, 16
+    LEAVE   0, 32
 END_FUNCTION libp2p_random_below
 
 /* libp2p_reseed(entropy, key) -> status.
