@@ -1265,7 +1265,8 @@ libp2p_on_open_stream(state, event, actions) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_on_open_stream` follows the core ABI in Section 6. Its buffer pointers are `state`, `event` and `actions` in that order.
+- Role: L0.
+- The local symbol `libp2p_on_open_stream` follows the core ABI in Section 6. Its buffer pointers are `state`, `event` and `actions` in that order.
 
 ### Proofs
 
