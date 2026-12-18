@@ -5215,7 +5215,10 @@ The local stack uses 80 bytes on each ISA including the x86-64 return address. T
 
 ### ABI
 
-The local L0 symbol `libp2p_on_partial_send` takes pointers to state, request and event in that order under the section 6 core ABI. It returns a u64 status.
+- Role: L0.
+- Symbol: `libp2p_on_partial_send`, local to its object.
+- Convention: section 6 core ABI with a u64 status.
+- Argument order: pointers to state, request and event.
 
 ### Reference
 
