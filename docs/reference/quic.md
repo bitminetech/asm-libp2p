@@ -1095,8 +1095,10 @@ libp2p_q_closed(state, handle, actions, now) -> status
 
 ### ABI
 
-- L0 local symbol `libp2p_q_closed` follows the core ABI in ARCHITECTURE.md section 6.
-- Pass the buffer pointers in the order `state`, `handle`, `actions`, `now`.
+- Role: L0.
+- Symbol: `libp2p_q_closed`, local to its object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `handle`, `actions`, `now`.
 
 ### Proofs
 
