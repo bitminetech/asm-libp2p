@@ -768,44 +768,71 @@ END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
 
-/*
- * libp2p_on_disconnect(event): the application ends the connections of a peer:
- * its secondary connections, then the first.
- * rbx peer, rbp peer index.
- */
+/* libp2p_on_disconnect(state, handle, actions, now) -> status.
+ * Drain secondary connections before closing the primary. */
 LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   16
-    mov     LIBP2P_EV_PEER(%rdi), %rdi
-    LIVE_SLOT_LOOKUP libp2p_peer, 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbx
-    sub     ST_PEER_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $P_SIZE, %ecx
-    div     %rcx
-    mov     %rax, %rbp
-1:  imul    $C_SIZE, P_CONN(%rbx), %rsi
-    add     ST_CONN_OFF(%r15), %rsi
-    add     %r15, %rsi
-    PEER_OTHER %rbp, %rsi, 32
-    test    %rax, %rax
-    jz      2f
-    add     %r15, %rax
-    mov     %rax, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    CALL_CONN_CLOSE 32
-    jmp     1b
-2:  imul    $C_SIZE, P_CONN(%rbx), %rdi
-    add     ST_CONN_OFF(%r15), %rdi
-    add     %r15, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    CALL_CONN_CLOSE 32
-9:  LEAVE   16
+    sub     $(104), %rsp
+    UNWIND_ALLOC 104
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    mov     %rsi, 56(%rsp)
+    lea     48(%rsp), %rdx
+    call    libp2p_peer
+    mov     48(%rsp), %r8
+    cmp     $(0), %r8
+    je      832f
+    mov     16(%rsp), %rdi
+    add     %rdi, %r8
+    mov     8(%r8), %r8
+    mov     $(1680), %r9
+    imul    %r9, %r8
+    mov     1296(%rdi), %r9
+    add     %r9, %r8
+    mov     %r8, 72(%rsp)
+    mov     56(%rsp), %rsi
+    mov     0(%rsi), %r9
+    shl     $(32), %r9
+    shr     $(32), %r9
+    mov     %r9, 64(%rsp)
+    mov     $(7), %r9
+    mov     %r9, 40(%rsp)
+
+/* Search for another active connection, excluding the primary. */
+830:
+    mov     16(%rsp), %rdi
+    lea     64(%rsp), %rsi
+    lea     80(%rsp), %rdx
+    call    libp2p_peer_other
+    mov     80(%rsp), %r8
+    cmp     $(0), %r8
+    jne     831f
+    mov     72(%rsp), %r8
+
+/* Close the secondary if present, else close the primary last. */
+831:
+    mov     %r8, 48(%rsp)
+    mov     16(%rsp), %rdi
+    lea     40(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    mov     32(%rsp), %rcx
+    call    libp2p_conn_close
+    mov     80(%rsp), %r8
+    cmp     $(0), %r8
+    jne     830b
+
+/* A stale handle is a successful no-op. */
+832:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(104), %rsp
+    UNWIND_FREE 104
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_disconnect
 .p2align 4
-.space 144
+.space 208
 
 /* libp2p_conn_close(state, request, actions, now) -> status.
  * The request holds the reason and connection offset. A live connection

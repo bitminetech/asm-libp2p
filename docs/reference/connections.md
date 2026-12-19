@@ -1090,39 +1090,60 @@ libp2p_on_sent(state, event) -> status
 
 ## Function `libp2p_on_disconnect`
 
-Closes every connection of a peer.
+Ends a connected peer’s secondary connections before closing its primary.
 
 ### Signature
 
 ```
-libp2p_on_disconnect(event)
+libp2p_on_disconnect(state, handle, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`DisconnectEvent`](#type-disconnectevent) |
+| `state` | state | Writable node state with the peer and connection tables |
+| `handle` | input | One little-endian u64 peer handle from the [disconnect event](#type-disconnectevent) |
+| `actions` | state | Writable action list and header |
+| `now` | input | One little-endian u64 node time |
+
+### Return value
+
+Returns zero, including for a stale or disconnected handle.
+
+### Caller must
+
+- Pass four disjoint, eight-byte-aligned buffers with valid extents and no address wraparound. Keep the handle and clock stable. Own the writable state, action list and private stack exclusively.
+- Supply initialized tables. For a connected peer, its primary connection index must be in range. Meet the [close requirements](#function-libp2p_conn_close) for each selected connection and reason CLOSED.
 
 ### Function does
 
-- Closes the secondary connections of the peer, then its first, each with the reason CLOSED.
-- Does nothing for a peer that is not connected.
+- Checks the peer handle and connected state. A lookup miss changes no caller data.
+- Finds the first active secondary in table order, closes it with reason CLOSED and repeats the search. Closes the primary with the same reason once the search finds no secondary. The close operation retains pending work when an action cannot fit.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the handle or clock, closes a connection for another peer or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The local frame uses 96 bytes on ARM64 and RISC-V and 104 bytes plus the incoming return address on x86-64. Reserve 3,200 additional bytes for callees.
+- Each secondary leaves the active set before the next search. The number of closes is at most the number of connection slots. The local instruction bound is 32 plus 20 per search, with separate bounds for each nested call.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_on_disconnect`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The local symbol follows the core ABI in ARCHITECTURE.md section 6. Pass the four buffer pointers in the declared order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-disconnect.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnDisconnect.ARM64.equal`](../../lean/Proofs/OnDisconnectARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnDisconnectARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnDisconnect.X86_64.equal`](../../lean/Proofs/OnDisconnectX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnDisconnectX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnDisconnect.RISCV64.equal`](../../lean/Proofs/OnDisconnectRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnDisconnectRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_received`
 

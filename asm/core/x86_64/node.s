@@ -1094,6 +1094,10 @@ LOCAL_FUNCTION libp2p_event
     jmp     90b
 7:  cmp     $(8), %rax
     jne     8f
+    lea     LIBP2P_EV_PEER(%rdi), %rsi
+    mov     %r15, %rdi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_on_disconnect
     jmp     90b
 8:  cmp     $(9), %rax

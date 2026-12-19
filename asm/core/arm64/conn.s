@@ -771,41 +771,73 @@ END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
 
-/*
- * libp2p_on_disconnect(event): the application ends the connections of a peer:
- * its secondary connections, then the first.
- * x19 peer, x20 peer index.
- */
+/* libp2p_on_disconnect(state, handle, actions, now) -> status.
+ * Drain secondary connections before closing the primary. */
 LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   32
-    ldr     x0, [x0, #LIBP2P_EV_PEER]
-    LIVE_SLOT_LOOKUP libp2p_peer, 96
-    cbz     x0, 9f
-    mov     x19, x0
-    TABLE   x9, ST_PEER_OFF
-    sub     x20, x19, x9
-    mov     x10, #P_SIZE
-    udiv    x20, x20, x10
-1:  ldr     x9, [x19, #P_CONN]
-    TABLE   x10, ST_CONN_OFF
-    mov     x11, #C_SIZE
-    madd    x11, x9, x11, x10
-    PEER_OTHER x20, x11, 96
-    cbz     x0, 2f
-    add     x0, x27, x0
-    mov     x1, #LIBP2P_REASON_CLOSED
-    CALL_CONN_CLOSE 96
-    b       1b
-2:  ldr     x9, [x19, #P_CONN]
-    TABLE   x10, ST_CONN_OFF
-    mov     x11, #C_SIZE
-    madd    x0, x9, x11, x10
-    mov     x1, #LIBP2P_REASON_CLOSED
-    CALL_CONN_CLOSE 96
-9:  LEAVE   32
+    stp     x29, x30, [sp, #-96]!
+    UNWIND_SAVE_FPLR_X 96
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    str     x1, [sp, #56]
+    add     x2, sp, #48
+    bl      libp2p_peer
+    ldr     x4, [sp, #48]
+    cmp     x4, #0
+    b.eq    832f
+    ldr     x0, [sp, #16]
+    add     x4, x4, x0
+    ldr     x4, [x4, #8]
+    mov     x5, #1680
+    mul     x4, x4, x5
+    ldr     x5, [x0, #1296]
+    add     x4, x4, x5
+    str     x4, [sp, #72]
+    ldr     x1, [sp, #56]
+    ldr     x5, [x1, #0]
+    lsl     x5, x5, #32
+    lsr     x5, x5, #32
+    str     x5, [sp, #64]
+    mov     x5, #7
+    str     x5, [sp, #40]
+
+/* Search for another active connection, excluding the primary. */
+830:
+    ldr     x0, [sp, #16]
+    add     x1, sp, #64
+    add     x2, sp, #80
+    bl      libp2p_peer_other
+    ldr     x4, [sp, #80]
+    cmp     x4, #0
+    b.ne    831f
+    ldr     x4, [sp, #72]
+
+/* Close the secondary if present, else close the primary last. */
+831:
+    str     x4, [sp, #48]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #40
+    ldr     x2, [sp, #24]
+    ldr     x3, [sp, #32]
+    bl      libp2p_conn_close
+    ldr     x4, [sp, #80]
+    cmp     x4, #0
+    b.ne    830b
+
+/* A stale handle is a successful no-op. */
+832:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #96
+    UNWIND_RESTORE_FPLR_X 96
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_disconnect
 .p2align 4
-.space 160
+.space 240
 
 /* libp2p_conn_close(state, request, actions, now) -> status.
  * The request holds the reason and connection offset. A live connection
