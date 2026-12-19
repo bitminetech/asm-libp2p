@@ -29,7 +29,7 @@ CALLS = {
         ("libp2p_init", "a9b07bfd 910003fd a90153f3", 1904,
          "910263e1 91006360", "910003e0"),
         ("libp2p_step", "a9b97bfd 910003fd a90153f3", 312,
-         "91004341 91006360", "940035dd"),
+         "91004341 91006360", "9400364d"),
         ("libp2p_random_below", "a9bf7bfd 910003fd d100c3ff f90013e1 910003e1", 20,
          "f90013e1 910003e1", "f94013e1 f94003e2"),
         ("libp2p_noise_begin", "a9b07bfd 910003fd a90153f3", 172,
@@ -41,7 +41,7 @@ CALLS = {
         ("libp2p_init", "53 55 4154 4155", 2552,
          "488db424b8000000 90 498d7f18", "488d7c2420"),
         ("libp2p_step", "53 55 4154 4155", 268,
-         "488d7710 90 498d7f18", "e84ae10000"),
+         "488d7710 90 498d7f18", "e8bae10000"),
         ("libp2p_random_below", "4883ec28 4889742420 4889e6", 12,
          "4889742420 4889e6", "488b742420 488b1424"),
         ("libp2p_noise_begin", "53 55 4154 4155", 212,
@@ -53,7 +53,7 @@ CALLS = {
         ("libp2p_init", "d9010113 e006 e422 e826 ec4a", 1434,
          "022c 018c8513", "1888"),
         ("libp2p_step", "7119 e006 e422 e826 ec4a", 228,
-         "010c0593 018c8513", "3e90a0ef"),
+         "010c0593 018c8513", "2f90a0ef"),
         ("libp2p_random_below", "7179 f406 f02e 858a", 8,
          "f02e 858a", "7582 6282"),
         ("libp2p_noise_begin", "716d e006 e422 e826 ec4a", 174,
@@ -74,6 +74,14 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
                 or [raw for _, raw, _ in listing[site - len(args):site]] != args
                 or [raw for _, raw, _ in listing[site + 1:site + 1 + len(suffix)]] != suffix):
             raise ValueError(f"{runner}: changed DRBG setup or continuation in {symbol}")
+
+        if symbol == "libp2p_step":
+            pc, encoding, _ = listing[site + 1]
+            encoded = bytes.fromhex(encoding)
+            encoded = encoded if isa == "x86_64" else encoded[::-1]
+            quic = linked_address(runner, target, 1, nm, "libp2p_quic_actions")
+            if call_target(isa, pc, encoded) != quic:
+                raise ValueError(f"{runner}: step continuation must call libp2p_quic_actions")
 
     edges = []
     for index, (address, encoding, operation) in enumerate(listing):
