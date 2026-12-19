@@ -50,15 +50,15 @@ CALLEES = {
 
 CALLS = {
     "arm64": (
-        ("libp2p_event", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400409", 248,
+        ("libp2p_event", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400409", 264,
          "540000c1 aa0003e1 aa1b03e0 f9400782", "14000046"),
     ),
     "x86_64": (
-        ("libp2p_event", "4883ec08 488b4708", 193,
+        ("libp2p_event", "4883ec08 488b4708", 208,
          "7511 4889fe 4c89ff 498b5608", "eba0"),
     ),
     "riscv64": (
-        ("libp2p_event", "7159 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 650c", 194,
+        ("libp2p_event", "7159 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 650c", 208,
          "00659963 85aa 8566 008d3603", "a8c9"),
     ),
 }

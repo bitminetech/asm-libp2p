@@ -1032,32 +1032,59 @@ LOCAL_FUNCTION libp2p_on_connected
 END_FUNCTION libp2p_on_connected
 .space 32
 
-/* libp2p_on_dial_failed(event): the TCP dial failed: DIAL_FAILED, and the slot is free. */
+/* libp2p_on_dial_failed(state, handle, actions, now) -> status.
+ * The input points to the connection handle in the DIAL_FAILED event.
+ * Only a dialing TCP slot needs teardown. A closing slot needs only release. */
 LOCAL_FUNCTION libp2p_on_dial_failed
-    ENTER   16
-    ldr     x0, [x0, #LIBP2P_EV_CONN]
-    CONN_LOOKUP 96
-    cbz     x0, 9f
-    ldr     x9, [x0, #C_FLAGS]
-    tst     x9, #CF_QUIC
-    b.ne    9f
-    ldr     w9, [x0, #C_PHASE]
-    cmp     w9, #PH_CLOSING
-    b.eq    1f
-    cmp     w9, #PH_DIALING
-    b.ne    9f
-    mov     x9, #LIBP2P_REASON_CONNECT
-    str     x9, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    ldr     x2, [x28, #SC_ACTIONS]
-    add     x3, x28, #SC_NOW
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    add     x2, sp, #48
+    bl      libp2p_conn
+    ldr     x4, [sp, #48]
+    cmp     x4, #0
+    b.eq    831f
+    ldr     x0, [sp, #16]
+    add     x4, x4, x0
+    ldr     x6, [x4, #8]
+    and     x6, x6, #1024
+    cmp     x6, #0
+    b.ne    831f
+    ldr     x5, [x4, #0]
+    lsr     x5, x5, #32
+    cmp     x5, #7
+    b.eq    830f
+    cmp     x5, #1
+    b.ne    831f
+    mov     x4, #1
+    str     x4, [sp, #40]
+    add     x1, sp, #40
+    ldr     x2, [sp, #24]
+    ldr     x3, [sp, #32]
     bl      libp2p_conn_teardown
-1:  mov     x0, x27
-    add     x1, sp, #104
+
+/* Invalidate the slot even if an earlier close already drained it. */
+830:
+    ldr     x0, [sp, #16]
+    add     x1, sp, #48
     bl      libp2p_conn_free
-9:  LEAVE   16
+
+/* Return success, including a stale handle. */
+831:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_dial_failed
+.p2align 4
+.space 32
 
 /* libp2p_on_closed(state, handle, actions, now) -> status.
  * The input points to the connection handle in the CLOSED event.
