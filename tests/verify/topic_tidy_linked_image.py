@@ -27,33 +27,19 @@ X86 = (
 
 # Original frame allocation, call offset, topic argument, and continuation.
 CALLERS = {'arm64': {'libp2p_rpc_sub': ('a9b77bfd', 932, 'aa1903e0', '910983ff a94573fb a9446bf9'),
-           'libp2p_on_unsubscribe': ('a9a57bfd', 460, 'aa1303e0', 'a94573fb a9446bf9 a94363f7'),
-           'libp2p_fanout_maintain': ('a9b67bfd', 120, 'aa1303e0', "14000074 d2800015 f9429f69")},
+           'libp2p_on_unsubscribe': ('a9a57bfd', 460, 'aa1303e0', 'a94573fb a9446bf9 a94363f7')},
  'riscv64': {'libp2p_rpc_sub': ('d4010113', 732, '855e', '6082 6422 64c2'),
-             'libp2p_on_unsubscribe': ('7121', 362, '8526', '6082 6422 64c2'),
-             'libp2p_fanout_maintain': ('7171', 84, '8526', "a281 4981 538cb283")},
+             'libp2p_on_unsubscribe': ('7121', 362, '8526', '6082 6422 64c2')},
  'x86_64': {'libp2p_rpc_sub': ('4881ec78020000', 1081, '488b7c2410', '4881c478020000 415f 415e'),
-            'libp2p_on_unsubscribe': ('4881ec78010000', 508, '4889df', '4881c478010000 415f 415e'),
-            'libp2p_fanout_maintain': ('4883ec68', 107, '4889df', "e90b020000 4531e4 4d3ba738050000")}}
+            'libp2p_on_unsubscribe': ('4881ec78010000', 508, '4889df', '4881c478010000 415f 415e')}}
 
 
-FANOUT_CLEAR_ALLOCATIONS = {
-    "x86_64": (4, "4883ec18"), "arm64": (0, "a9bb7bfd"), "riscv64": (0, "7139"),
-}
-FANOUT_MAINTAIN = {
-    "arm64": (120, "aa1403e0"), "x86_64": (112, "4889ef"), "riscv64": (90, "854a"),
-}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):
     expected = {}
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
-    fanout = linked_address(runner, target, 1, nm, "libp2p_fanout_clear_topic")
-    alloc_index, opcode = FANOUT_CLEAR_ALLOCATIONS[isa]
-    migrated = listing[positions[fanout] + alloc_index][1] == opcode
     for owner, (allocation, offset, prefix, suffix) in CALLERS[isa].items():
-        if migrated and owner == "libp2p_fanout_maintain":
-            offset, prefix = FANOUT_MAINTAIN[isa]
         base = linked_address(runner, target, 1, nm, owner)
         alloc_index = positions[base] + (6 if isa == "x86_64" else 0)
         if listing[alloc_index][1] != allocation:

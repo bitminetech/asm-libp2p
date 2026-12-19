@@ -92,6 +92,10 @@ LOCAL_FUNCTION libp2p_gossip_timers
 9:  LEAVE   32
 END_FUNCTION libp2p_gossip_timers
 
+.p2align 4
+.space 496
+
+.macro EMIT_HEARTBEAT
 /*
  * libp2p_heartbeat(): scores of this heartbeat; IHAVE and IDONTWANT counters reset; broken
  * promises cost a behaviour penalty; mesh maintenance of each topic we
@@ -107,9 +111,9 @@ LOCAL_FUNCTION libp2p_heartbeat
     mov     ST_PEER_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
     jz      2f
-    movq    $0, P_IHAVE_COUNT(%rbx)
-    movq    $0, P_IHAVE_IDS(%rbx)
-    movq    $0, P_DW_COUNT(%rbx)
+    movq    $(0), P_IHAVE_COUNT(%rbx)
+    movq    $(0), P_IHAVE_IDS(%rbx)
+    movq    $(0), P_DW_COUNT(%rbx)
     add     $P_SIZE, %rbx
     dec     %rbp
     jmp     1b
@@ -138,16 +142,40 @@ LOCAL_FUNCTION libp2p_heartbeat
     mov     %rbx, %rdi
     TOPIC_AT 32
     mov     %rax, %r12
-    cmpq    $0, T_USED(%r12)
+    cmpq    $(0), T_USED(%r12)
     je      6f
     testq   $TF_SUBSCRIBED, T_FLAGS(%r12)
     jz      51f
     mov     %rbx, %rdi
     call    libp2p_mesh_maintain
     jmp     52f
-51: cmpq    $0, T_FANOUT(%r12)
+51: cmpq    $(0), T_FANOUT(%r12)
     je      6f
-    mov     %rbx, %rdi
+    mov     ST_PEER_COUNT(%r15), %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    shl     $(6), %rax
+    mov     %rax, 40(%rsp)
+    mov     $PTF_FANOUT, %rax
+    mov     %rax, 48(%rsp)
+    movq    $(0), 56(%rsp)
+    CFG     %rax, LIBP2P_CFG_PUBLISH_THRESHOLD
+    mov     %rax, 64(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 72(%rsp)
+    CFG     %rax, LIBP2P_CFG_D
+    mov     %rax, 80(%rsp)
+    CFG     %rax, LIBP2P_CFG_FANOUT_TTL_MS
+    mov     %rax, 88(%rsp)
+    TABLE   %rdi, ST_PEER_OFF
+    TABLE   %rsi, ST_PT_OFF
+    mov     %rbx, %rax
+    shl     $(6), %rax
+    add     %rax, %rsi
+    lea     32(%rsp), %rdx
+    SCR     %rcx, SC_LIST
+    mov     %r12, %r8
+    lea     ST_DRBG_KEY(%r15), %r9
     call    libp2p_fanout_maintain
 52: mov     %rbx, %rdi
     call    libp2p_emit_gossip
@@ -175,6 +203,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     call    libp2p_seen_expire
     LEAVE   64
 END_FUNCTION libp2p_heartbeat
+.endm
 
 /*
  * libp2p_list_score(list, index, state, result) -> status 0.
@@ -627,87 +656,116 @@ LOCAL_FUNCTION libp2p_keep_outbound
     LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
-/*
- * libp2p_fanout_maintain(topic index): a fanout unused for fanout_ttl ends;
- * else peers below publish_threshold leave it and it grows to D.
- * rbx topic index, rbp topic, r12 peer index then the list, r13 entry then
- * the count, X23 peer then i, X24 places to fill.
- */
+/* Fanout maintenance takes peers, column, transfer, list, topic and drbg.
+ * The candidate request selects existing members. Degree and TTL follow it.
+ * Rebuild membership from the survivors, then draw only from nonmembers. */
 .macro EMIT_FANOUT_MAINTAIN
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   64
-    mov     %rdi, %rbx
-    TOPIC_AT 32
-    mov     %rax, %rbp
-    mov     SC_NOW(%r14), %rax
-    sub     T_FANOUT_LAST(%rbp), %rax
-    cmp     (ST_CONFIG + LIBP2P_CFG_FANOUT_TTL_MS)(%r15), %rax
-    jbe     1f
-    /* TOPIC_AT left the topic index and its offset in adjoining words. */
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_fanout_clear_topic
-    mov     %rbp, %rdi
-    call      libp2p_topic_tidy
-    jmp     9f
-1:  xor     %r12d, %r12d
-2:  cmp     ST_PEER_COUNT(%r15), %r12
-    jae     4f
-    mov     %r12, %rdi
-    mov     %rbx, %rsi
-    PEER_TOPIC_AT 64
-    mov     %rax, %r13
-    testq   $PTF_FANOUT, PT_FLAGS(%r13)
-    jz      3f
-    mov     %r12, %rdi
-    PEER_AT 32
-    mov     %rax, X23(%rsp)
-    mov     %rax, %rdi
-    GS_READY 32
-    test    %rax, %rax
-    jz      21f
-    mov     X23(%rsp), %rax
-    movsd   P_SCORE(%rax), %xmm0
-    movsd   (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(%r15), %xmm1
-    ucomisd %xmm0, %xmm1
-    jbe     3f
-21: andq    $~PTF_FANOUT, PT_FLAGS(%r13)
-    decq    T_FANOUT(%rbp)
-3:  inc     %r12
-    jmp     2b
-4:  mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rax
-    sub     T_FANOUT(%rbp), %rax
-    jbe     9f
-    mov     %rax, X24(%rsp)
-    movsd   (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(%r15), %xmm0
-    mov     %rbx, %rdi
-    xor     %esi, %esi
-    mov     $PTF_FANOUT, %edx
-    CANDIDATES 32
-    mov     %rax, %r13
-    SCR     %r12, SC_LIST
-    mov     %r12, %rdi
-    mov     %r13, %rsi
-    movq    $(0), 32(%rsp)
-    mov     %rsi, 40(%rsp)
-    lea     32(%rsp), %rsi
-    lea     ST_DRBG_KEY(%r15), %rdx
-    call    libp2p_shuffle
-    mov     X24(%rsp), %rax
-    cmp     %rax, %r13
-    cmovae  %rax, %r13
-    movq    $(0), X23(%rsp)
-5:  mov     X23(%rsp), %rax
-    cmp     %r13, %rax
+    sub     $(88), %rsp
+    UNWIND_ALLOC 88
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rcx, 24(%rsp)
+    mov     %r8, 32(%rsp)
+    mov     %r9, 40(%rsp)
+    mov     0(%rdx), %rax
+    mov     %rax, 48(%rsp)
+    mov     48(%rdx), %rax
+    mov     %rax, 56(%rsp)
+    mov     40(%rdx), %rax
+    sub     T_FANOUT_LAST(%r8), %rax
+    mov     56(%rdx), %r10
+    cmp     %rax, %r10
+    jae     1f
+    movq    $(0), 0(%rdx)
+    movq    $(0), 56(%rsp)
+    mov     T_FLAGS(%r8), %rax
+    or      T_PEERS(%r8), %rax
+    or      T_MESH(%r8), %rax
+    jnz     2f
+    movq    $(0), T_USED(%r8)
+    jmp     2f
+1:  call    libp2p_candidates
+2:  mov     0(%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsp), %rcx
+    mov     32(%rsp), %r8
+    mov     0(%rdx), %r9
+    mov     %r9, T_FANOUT(%r8)
+    mov     8(%rdx), %r8
+    mov     48(%rsp), %rax
+    mov     %rsi, %r10
+6:  test    %rax, %rax
+    jz      7f
+    mov     PT_FLAGS(%r10), %r11
+    and     $(-5), %r11
+    mov     %r11, PT_FLAGS(%r10)
+    add     %r8, %r10
+    sub     $(1), %rax
+    jmp     6b
+7:  xor     %eax, %eax
+8:  cmp     %r9, %rax
     jae     9f
-    movl    (%r12,%rax,4), %edi
-    mov     %rbx, %rsi
-    PEER_TOPIC_AT 64
-    orq     $PTF_FANOUT, PT_FLAGS(%rax)
-    incq    T_FANOUT(%rbp)
-    incq    X23(%rsp)
-    jmp     5b
-9:  LEAVE   64
+    mov     (%rcx,%rax,4), %r10d
+    imul    %r8, %r10
+    add     %rsi, %r10
+    mov     PT_FLAGS(%r10), %r11
+    or      $PTF_FANOUT, %r11
+    mov     %r11, PT_FLAGS(%r10)
+    add     $(1), %rax
+    jmp     8b
+9:  mov     56(%rsp), %rax
+    cmp     %rax, %r9
+    jae     5f
+    sub     %r9, %rax
+    mov     %rax, 56(%rsp)
+    mov     48(%rsp), %rax
+    mov     %rax, 0(%rdx)
+    movq    $(0), 16(%rdx)
+    movq    $PTF_FANOUT, 24(%rdx)
+    call    libp2p_candidates
+    mov     16(%rsp), %rsi
+    mov     24(%rsp), %rdi
+    mov     0(%rsi), %rax
+    movq    $(0), 64(%rsp)
+    mov     %rax, 72(%rsp)
+    lea     64(%rsp), %rsi
+    mov     40(%rsp), %rdx
+    call    libp2p_shuffle
+    mov     0(%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsp), %rcx
+    mov     32(%rsp), %r8
+    mov     56(%rsp), %r9
+    mov     72(%rsp), %rax
+    cmp     %r9, %rax
+    jae     3f
+    mov     %rax, %r9
+3:  mov     T_FANOUT(%r8), %rax
+    add     %r9, %rax
+    mov     %rax, T_FANOUT(%r8)
+    mov     8(%rdx), %r8
+    xor     %eax, %eax
+4:  cmp     %r9, %rax
+    jae     5f
+    mov     (%rcx,%rax,4), %r10d
+    imul    %r8, %r10
+    add     %rsi, %r10
+    mov     PT_FLAGS(%r10), %r11
+    or      $PTF_FANOUT, %r11
+    mov     %r11, PT_FLAGS(%r10)
+    add     $(1), %rax
+    jmp     4b
+5:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(88), %rsp
+    UNWIND_FREE 88
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_fanout_maintain
 .endm
 .p2align 4

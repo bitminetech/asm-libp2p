@@ -33,9 +33,9 @@ CALLEES = {
 }
 
 PATHS = {
-    "arm64": {"libp2p_heartbeat": [(328, "aa1b03e0", "f942b760")]},
-    "x86_64": {"libp2p_heartbeat": [(365, "4c89ff", "498bbf68050000")]},
-    "riscv64": {"libp2p_heartbeat": [(250, "8566", "568cb503")]},
+    "arm64": {"libp2p_heartbeat": [(424, "aa1b03e0", "f942b760")]},
+    "x86_64": {"libp2p_heartbeat": [(523, "4c89ff", "498bbf68050000")]},
+    "riscv64": {"libp2p_heartbeat": [(328, "8566", "568cb503")]},
 }
 
 
