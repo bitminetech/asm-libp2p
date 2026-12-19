@@ -1381,6 +1381,12 @@ REGISTRATIONS = (
          "verification/mesh-remove/vectors.sh", "verification/mesh-remove/vectors.c"), (),
     ),
     (
+        "GossipPeerDown", "545a36314044ac9a0b7f5619ad10107f99b0d167", "29ef64e06af861feedd39d8dfc85814692272d1f", None,
+        ("verification/gossip-peer-down/ExportImage.lean", "verification/gossip-peer-down/ReferenceVectors.lean",
+         "verification/gossip-peer-down/check.py", "verification/gossip-peer-down/check-linked.py",
+         "verification/gossip-peer-down/vectors.sh", "verification/gossip-peer-down/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2247,6 +2253,22 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_gossip_peer_down = (repo / "lean/Reference/GossipPeerDown.lean").is_file()
+    gossip_peer_down_tools = "fb036501b5d5931c68d09936367a1a092362ec85"
+    gossip_peer_down_changes = {
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "MeshRemove": "verification/mesh-remove/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "PromiseDropPeer": "verification/promise-drop-peer/check-linked.py",
+        "PeerRelease": "verification/peer-release/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
     }
     has_mesh_remove = (repo / "lean/Reference/MeshRemove.lean").is_file()
     mesh_remove_tools = "29ef64e06af861feedd39d8dfc85814692272d1f"
@@ -3174,7 +3196,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3190,7 +3212,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mesh_remove and leaf in mesh_remove_changes:
+        if has_gossip_peer_down and leaf in gossip_peer_down_changes:
+            relocated = gossip_peer_down_changes[leaf]
+            unchanged(repo, gossip_peer_down_tools, revision, [relocated])
+        elif has_mesh_remove and leaf in mesh_remove_changes:
             relocated = mesh_remove_changes[leaf]
             unchanged(repo, mesh_remove_tools, revision, [relocated])
         elif has_score_mesh_leave and leaf in score_mesh_leave_changes:
@@ -4400,7 +4425,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mesh_remove:
+            if has_gossip_peer_down:
+                guard_pin = gossip_peer_down_tools
+            elif has_mesh_remove:
                 guard_pin = mesh_remove_tools
             elif has_score_mesh_leave:
                 guard_pin = score_mesh_leave_tools
