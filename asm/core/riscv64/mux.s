@@ -209,14 +209,44 @@ LOCAL_FUNCTION libp2p_mux_rst
     ret
 END_FUNCTION libp2p_mux_rst
 
-/* libp2p_mux_error(conn) -> 0: the peer broke the muxer protocol; the connection ends. */
+/* libp2p_mux_error(state, selection, actions, now) -> status.
+ * Load the connection offset and close with LIBP2P_REASON_CLOSED. */
 LOCAL_FUNCTION libp2p_mux_error
-    ENTER   16
-    li      a1, LIBP2P_REASON_CLOSED
-    CALL_CONN_CLOSE 112
+    .option push
+    .option norvc
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      a4, 0(a1)
+    li      a5, 7
+    sd      a5, 16(sp)
+    sd      a4, 24(sp)
+    addi    a1, sp, 16
+    call    libp2p_conn_close
     li      a0, 0
-    LEAVE   16
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_mux_error
+.p2align 4
+.space 48
+
+.macro CALL_MUX_ERROR
+    sub     t0, s1, s9
+    sd      t0, 112(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
+    call    libp2p_mux_error
+.endm
 
 /* ---------------------------------------------------------------- yamux input */
 
@@ -340,8 +370,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     sd      t0, S_SEND_WIN(s6)
 41: END_MUX_FRAME
     j       99f
-80: mv      a0, s1
-    call    libp2p_mux_error
+80: CALL_MUX_ERROR
 99: LEAVE   192
 END_FUNCTION libp2p_yamux_frame
 .endm
@@ -484,8 +513,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     mv      a1, s6
     call    libp2p_mplex_frame
     j       8f
-80: mv      a0, s1
-    call    libp2p_mux_error
+80: CALL_MUX_ERROR
 8:  mv      a0, s5
 9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
@@ -550,13 +578,12 @@ LOCAL_FUNCTION libp2p_mplex_frame
     bnez    t0, 99f
     END_MUX_FRAME
     j       99f
-80: mv      a0, s1
-    call    libp2p_mux_error
+80: CALL_MUX_ERROR
 99: LEAVE   192
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
-.space 240
+.space 224
 
 /* ---------------------------------------------------------------- Frame output */
 

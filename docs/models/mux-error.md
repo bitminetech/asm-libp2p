@@ -1,0 +1,9 @@
+# Handling a multiplexer protocol error
+
+The [pinned muxer requirement](https://github.com/bitminetech/asm-libp2p/blob/0424fe9d0a4f963c22a7a6197b8ee427010b46a6/docs/reference/muxers.md#function-libp2p_mux_error) requires closing the selected connection with reason CLOSED. [MuxError.request](../../lean/Reference/MuxError.lean) sets that reason to seven. The callee operates on the selected record in the connection table. The reason and offset occupy a separate 16-byte request beginning at offset 16 in the local frame.
+
+The [input contract](../../lean/Requirements/MuxError.lean) requires aligned disjoint buffers. The caller keeps the selected offset and time stable, owns state and actions exclusively, and supplies private aligned stack space. The entry conditions require the code images and permissions for the close call and the [ConnClose contract](conn-close.md) for the constructed request. The reference projects external bytes, including the unchanged selection and time. The nested memory footprint must fit in state, actions and the reserved stack.
+
+The public data include addresses, extents, selected slot, clock, phase and all public inputs of the close operation. The local trace is fixed. The paired execution proof carries the callee trace through the only call site. Approved instructions have fixed operand latency under the model. The model excludes speculative execution and physical side channels. The only external effects are the specified state and action changes and status zero.
+
+[Reference cases](../../verification/mux-error/ReferenceVectors.lean) and [executable vectors](../../verification/mux-error/vectors.c) exercise 4,800 combinations each. They cover the fixed reason in dial failures, live and inactive phases, TCP and QUIC, action limits, the generation boundary, stream cleanup, heap release and peer handoff. The [linked check](../../verification/mux-error/check-linked.py) binds all three callers and every nested edge.
