@@ -1953,6 +1953,29 @@ END_FUNCTION libp2p_on_unsubscribe
     bl      libp2p_seen_add
 .endm
 
+/* Called by the PUBLISH and PARTIAL_PEERS handlers with the topic and
+ * its index live. Reuse the 48-byte candidate transfer in the caller. */
+.macro FANOUT_LIST
+    ldr     x9, [x27, #ST_PEER_COUNT]
+    ldr     x10, [x27, #ST_TOPIC_COUNT]
+    lsl     x10, x10, #6
+    stp     x9, x10, [sp, #96]
+    CFG     x9, LIBP2P_CFG_D
+    stp     x9, xzr, [sp, #112]
+    CFG     x9, LIBP2P_CFG_PUBLISH_THRESHOLD
+    ldr     x10, [x28, #SC_NOW]
+    stp     x9, x10, [sp, #128]
+    TABLE   x0, ST_PEER_OFF
+    TABLE   x1, ST_PT_OFF
+    add     x1, x1, x21, lsl #6
+    add     x2, sp, #96
+    SCR     x3, SC_LIST
+    mov     x4, x20
+    add     x5, x27, #ST_DRBG_KEY
+    bl      libp2p_fanout_list
+    ldr     x0, [sp, #96]
+.endm
+
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
  * seen (valid), cached, and sent: with flood_publish to every subscribed
@@ -2021,9 +2044,7 @@ LOCAL_FUNCTION libp2p_on_publish
     mov     x2, #0
     CANDIDATES 96
     b       6f
-3:  mov     x0, x20                         /* the fanout */
-    mov     x1, x21
-    bl      libp2p_fanout_list
+3:  FANOUT_LIST
 6:  mov     x25, x0                         /* send to the list */
     SCR     x24, SC_LIST
     mov     x26, #0
@@ -2074,59 +2095,66 @@ END_FUNCTION libp2p_on_publish
 .p2align 4
 .space 1200
 
-/*
- * libp2p_fanout_list(topic, topic index) -> the count of the fanout peers of
- * a topic we do not subscribe to, in SC_LIST: an empty fanout is filled
- * first with up to D subscribed peers at or above publish_threshold, at
- * random. Our last publish to the topic is now.
- * x19 topic, x20 topic index, x21 list, x22 count, x23 i.
- */
+/* FanoutList takes the same four buffers as Candidates, then the topic
+ * and the generator. The transfer begins with count, stride, degree, zero,
+ * score floor and time. Its first word receives the final peer count. */
 .macro EMIT_FANOUT_LIST
 LOCAL_FUNCTION libp2p_fanout_list
-    ENTER   48
-    mov     x19, x0
-    mov     x20, x1
-    ldr     x9, [x28, #SC_NOW]
-    str     x9, [x19, #T_FANOUT_LAST]
-    ldr     x9, [x19, #T_FANOUT]
-    cbnz    x9, 5f
-    ldr     d0, [x27, #(ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)]
-    mov     x0, x20
-    mov     x1, #0
-    mov     x2, #0
-    CANDIDATES 96
-    mov     x22, x0
-    SCR     x21, SC_LIST
-    mov     x0, x21
-    mov     x1, x22
-    stp     xzr, x1, [sp, #96]
-    add     x1, sp, #96
-    add     x2, x27, #ST_DRBG_KEY
+    stp     x29, x30, [sp, #-96]!
+    UNWIND_SAVE_FPLR_X 96
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    stp     x2, x3, [sp, #32]
+    stp     x4, x5, [sp, #48]
+    ldr     x6, [x2]
+    ldr     x7, [x2, #16]
+    stp     x6, x7, [sp, #64]
+    ldr     x6, [x2, #40]
+    str     x6, [x4, #T_FANOUT_LAST]
+    ldr     x6, [x4, #T_FANOUT]
+    cbnz    x6, 5f
+    str     xzr, [x2, #16]
+    bl      libp2p_candidates
+    ldp     x1, x0, [sp, #32]
+    ldr     x3, [x1]
+    stp     xzr, x3, [sp, #80]
+    add     x1, sp, #80
+    ldr     x2, [sp, #56]
     bl      libp2p_shuffle
-    CFG     x9, LIBP2P_CFG_D
-    cmp     x22, x9
-    csel    x22, x22, x9, lo
-    mov     x23, #0
-4:  cmp     x23, x22
+    ldp     x0, x1, [sp, #16]
+    ldp     x2, x3, [sp, #32]
+    ldr     x4, [sp, #48]
+    ldr     x5, [sp, #72]
+    ldr     x6, [sp, #88]
+    cmp     x6, x5
+    b.hs    3f
+    mov     x5, x6
+3:  str     x5, [x4, #T_FANOUT]
+    ldr     x6, [x2, #8]
+    mov     x7, #0
+4:  cmp     x7, x5
     b.hs    5f
-    ldr     w0, [x21, x23, lsl #2]
-    mov     x1, x20
-    PEER_TOPIC_AT 96
-    ldr     x9, [x0, #PT_FLAGS]
+    ldr     w8, [x3, x7, lsl #2]
+    madd    x8, x8, x6, x1
+    ldr     x9, [x8, #PT_FLAGS]
     orr     x9, x9, #PTF_FANOUT
-    str     x9, [x0, #PT_FLAGS]
-    ldr     x9, [x19, #T_FANOUT]
-    add     x9, x9, #1
-    str     x9, [x19, #T_FANOUT]
-    add     x23, x23, #1
+    str     x9, [x8, #PT_FLAGS]
+    add     x7, x7, #1
     b       4b
-5:  mov     x9, #0xFFF0000000000000         /* the fanout, at any score: -infinity */
-    fmov    d0, x9
-    mov     x0, x20
-    mov     x1, #PTF_FANOUT
-    mov     x2, #0
-    CANDIDATES 96
-    LEAVE   48
+5:  ldr     x4, [sp, #64]
+    str     x4, [x2]
+    mov     x4, #PTF_FANOUT
+    str     x4, [x2, #16]
+    mov     x4, #0xfff0000000000000
+    str     x4, [x2, #32]
+    bl      libp2p_candidates
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #96
+    UNWIND_RESTORE_FPLR_X 96
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_fanout_list
 .endm
 .p2align 4
@@ -2668,9 +2696,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     mov     x2, #0
     CANDIDATES 96
     b       2f
-1:  mov     x0, x20
-    mov     x1, x21
-    bl      libp2p_fanout_list
+1:  FANOUT_LIST
 2:  mov     x25, x0
     SCR     x22, SC_LIST
     mov     x24, #0

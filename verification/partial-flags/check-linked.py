@@ -27,21 +27,21 @@ CALLS = {
         ('libp2p_rpc_partial', 816, 208, 504, 'a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff', 'f9006be0 f9006fe1 aa1b03e0 910343e1 910383e2', 'f94073e0 f90043e0'),
         ('libp2p_wants_partial', 128, 96, 52, 'a9b87bfd', 'f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2', 'f9403be0 aa0003f4'),
         ('libp2p_sends_partial', 128, 96, 52, 'a9b87bfd', 'f90033e0 f90037e1 aa1b03e0 910183e1 9101c3e2', 'f9403be0 d341fc14'),
-        ('libp2p_on_partial_peers', 608, 272, 432, 'a9ba7bfd', 'f9008be0 f9008fe1 aa1b03e0 910443e1 910483e2', 'f94093e0 92400000'),
+        ('libp2p_on_partial_peers', 608, 272, 516, 'a9ba7bfd', 'f9008be0 f9008fe1 aa1b03e0 910443e1 910483e2', 'f94093e0 92400000'),
         ('libp2p_on_partial_peers', 608, 272, 728, 'a9ba7bfd', 'f9008be0 f9008fe1 aa1b03e0 910443e1 910483e2', 'f94093e0 f9000740'),
     ),
     'x86_64': (
         ('libp2p_rpc_partial', 664, 144, 699, '4881ec98020000', '4889bc2490000000 4889b42498000000 4c89ff 488db42490000000 488d9424a0000000', '488b8424a0000000 4889442440'),
         ('libp2p_wants_partial', 72, 32, 40, '4883ec48', '48897c2420 4889742428 4c89ff 488d742420 488d542430', '488b442430 4889c5'),
         ('libp2p_sends_partial', 72, 32, 40, '4883ec48', '48897c2420 4889742428 4c89ff 488d742420 488d542430', '488b442430 48d1e8'),
-        ('libp2p_on_partial_peers', 584, 208, 465, '4881ec48020000', '4889bc24d0000000 4889b424d8000000 4c89ff 488db424d0000000 488d9424e0000000', '488b8424e0000000 83e001'),
+        ('libp2p_on_partial_peers', 584, 208, 586, '4881ec48020000', '4889bc24d0000000 4889b424d8000000 4c89ff 488db424d0000000 488d9424e0000000', '488b8424e0000000 83e001'),
         ('libp2p_on_partial_peers', 584, 208, 959, '4881ec48020000', '4889bc24d0000000 4889b424d8000000 4c89ff 488db424d0000000 488d9424e0000000', '488b8424e0000000 488b4c2418 48894108'),
     ),
     'riscv64': (
         ('libp2p_rpc_partial', 736, 224, 394, 'd2010113', 'f1aa f5ae 8566 118c 1990', '754e e92a'),
         ('libp2p_wants_partial', 144, 112, 40, '7175', 'f8aa fcae 8566 188c 0110', '650a 892a'),
         ('libp2p_sends_partial', 144, 112, 40, '7175', 'f8aa fcae 8566 188c 0110', '650a 00155913'),
-        ('libp2p_on_partial_peers', 656, 288, 332, 'd7010113', 'f22a f62e 8566 120c 1a10', '7552 8905'),
+        ('libp2p_on_partial_peers', 656, 288, 400, 'd7010113', 'f22a f62e 8566 120c 1a10', '7552 8905'),
         ('libp2p_on_partial_peers', 656, 288, 524, 'd7010113', 'f22a f62e 8566 120c 1a10', '7552 00ac3423'),
     ),
 }
@@ -68,7 +68,7 @@ WANTS_READ = {
     "arm64": (44, "a94297e4 8b050063 f9400463 d3430c63 8a040063"),
     "riscv64": (42, "7302 00137313 0062f2b3"),
 }
-WANTS_PEERS_EDGE = {"arm64": 1036, "x86_64": 1318, "riscv64": 752}
+WANTS_PEERS_EDGE = {"arm64": 1120, "x86_64": 1439, "riscv64": 820}
 
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}

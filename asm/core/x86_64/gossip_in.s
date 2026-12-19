@@ -2063,6 +2063,34 @@ END_FUNCTION libp2p_on_unsubscribe
     call    libp2p_seen_add
 .endm
 
+/* Called by the PUBLISH and PARTIAL_PEERS handlers with the topic and
+ * its index live. Reuse the 48-byte candidate transfer in the caller. */
+.macro FANOUT_LIST
+    mov     ST_PEER_COUNT(%r15), %rax
+    mov     %rax, 32(%rsp)
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    shl     $(6), %rax
+    mov     %rax, 40(%rsp)
+    CFG     %rax, LIBP2P_CFG_D
+    mov     %rax, 48(%rsp)
+    movq    $(0), 56(%rsp)
+    CFG     %rax, LIBP2P_CFG_PUBLISH_THRESHOLD
+    mov     %rax, 64(%rsp)
+    mov     SC_NOW(%r14), %rax
+    mov     %rax, 72(%rsp)
+    TABLE   %rdi, ST_PEER_OFF
+    TABLE   %rsi, ST_PT_OFF
+    mov     %r12, %rax
+    shl     $(6), %rax
+    add     %rax, %rsi
+    lea     32(%rsp), %rdx
+    SCR     %rcx, SC_LIST
+    mov     %rbp, %r8
+    lea     ST_DRBG_KEY(%r15), %r9
+    call    libp2p_fanout_list
+    mov     32(%rsp), %rax
+.endm
+
 /*
  * libp2p_on_publish(event): our own message. Already seen: not sent. Else it is
  * seen (valid), cached, and sent: with flood_publish to every subscribed
@@ -2133,9 +2161,7 @@ LOCAL_FUNCTION libp2p_on_publish
     xor     %edx, %edx
     CANDIDATES 32
     jmp     6f
-3:  mov     %rbp, %rdi                      /* the fanout */
-    mov     %r12, %rsi
-    call    libp2p_fanout_list
+3:  FANOUT_LIST
 6:  mov     %rax, X25(%rsp)                 /* send to the list */
     SCR     %rax, SC_LIST
     mov     %rax, X24(%rsp)
@@ -2203,57 +2229,73 @@ END_FUNCTION libp2p_on_publish
 .p2align 4
 .space 1408
 
-/*
- * libp2p_fanout_list(topic, topic index) -> the count of the fanout peers of
- * a topic we do not subscribe to, in SC_LIST: an empty fanout is filled
- * first with up to D subscribed peers at or above publish_threshold, at
- * random. Our last publish to the topic is now.
- * rbx topic, rbp topic index, r12 list, r13 count, X23 i.
- */
+/* FanoutList takes the same four buffers as Candidates, then the topic
+ * and the generator. The transfer begins with count, stride, degree, zero,
+ * score floor and time. Its first word receives the final peer count. */
 .macro EMIT_FANOUT_LIST
 LOCAL_FUNCTION libp2p_fanout_list
-    ENTER   48
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     SC_NOW(%r14), %rax
-    mov     %rax, T_FANOUT_LAST(%rbx)
-    cmpq    $(0), T_FANOUT(%rbx)
-    jne     5f
-    movsd   (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(%r15), %xmm0
-    mov     %rbp, %rdi
-    xor     %esi, %esi
-    xor     %edx, %edx
-    CANDIDATES 32
-    mov     %rax, %r13
-    SCR     %r12, SC_LIST
-    mov     %r12, %rdi
-    mov     %r13, %rsi
-    movq    $(0), 32(%rsp)
-    mov     %rsi, 40(%rsp)
-    lea     32(%rsp), %rsi
-    lea     ST_DRBG_KEY(%r15), %rdx
+    sub     $(88), %rsp
+    UNWIND_ALLOC 88
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rcx, 24(%rsp)
+    mov     %r8, 32(%rsp)
+    mov     %r9, 40(%rsp)
+    mov     0(%rdx), %rax
+    mov     %rax, 48(%rsp)
+    mov     16(%rdx), %rax
+    mov     %rax, 56(%rsp)
+    mov     40(%rdx), %rax
+    mov     %rax, T_FANOUT_LAST(%r8)
+    mov     T_FANOUT(%r8), %rax
+    test    %rax, %rax
+    jnz     5f
+    movq    $(0), 16(%rdx)
+    call    libp2p_candidates
+    mov     16(%rsp), %rsi
+    mov     24(%rsp), %rdi
+    mov     0(%rsi), %rax
+    movq    $(0), 64(%rsp)
+    mov     %rax, 72(%rsp)
+    lea     64(%rsp), %rsi
+    mov     40(%rsp), %rdx
     call    libp2p_shuffle
-    mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rcx
-    cmp     %rcx, %r13
-    cmovae  %rcx, %r13
-    movq    $(0), X23(%rsp)
-4:  mov     X23(%rsp), %rax
-    cmp     %r13, %rax
+    mov     0(%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsp), %rcx
+    mov     32(%rsp), %r8
+    mov     56(%rsp), %r9
+    mov     72(%rsp), %rax
+    cmp     %r9, %rax
+    jae     3f
+    mov     %rax, %r9
+3:  mov     %r9, T_FANOUT(%r8)
+    mov     8(%rdx), %r8
+    xor     %eax, %eax
+4:  cmp     %r9, %rax
     jae     5f
-    movl    (%r12,%rax,4), %edi
-    mov     %rbp, %rsi
-    PEER_TOPIC_AT 32
-    orq     $PTF_FANOUT, PT_FLAGS(%rax)
-    incq    T_FANOUT(%rbx)
-    incq    X23(%rsp)
+    mov     (%rcx,%rax,4), %r10d
+    imul    %r8, %r10
+    add     %rsi, %r10
+    mov     PT_FLAGS(%r10), %r11
+    or      $PTF_FANOUT, %r11
+    mov     %r11, PT_FLAGS(%r10)
+    add     $(1), %rax
     jmp     4b
-5:  movabs  $(0xFFF0000000000000), %rax       /* the fanout, at any score: -infinity */
-    movq    %rax, %xmm0
-    mov     %rbp, %rdi
-    mov     $PTF_FANOUT, %esi
-    xor     %edx, %edx
-    CANDIDATES 32
-    LEAVE   48
+5:  mov     48(%rsp), %rax
+    mov     %rax, 0(%rdx)
+    movq    $PTF_FANOUT, 16(%rdx)
+    movabs  $(0xfff0000000000000), %rax
+    mov     %rax, 32(%rdx)
+    call    libp2p_candidates
+    UNWIND_BEGIN_EPILOGUE
+    add     $(88), %rsp
+    UNWIND_FREE 88
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_fanout_list
 .endm
 .p2align 4
@@ -2820,9 +2862,7 @@ LOCAL_FUNCTION libp2p_on_partial_peers
     xor     %edx, %edx
     CANDIDATES 32
     jmp     2f
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    call    libp2p_fanout_list
+1:  FANOUT_LIST
 2:  mov     %rax, X25(%rsp)
     SCR     %r13, SC_LIST
     movq    $(0), X24(%rsp)

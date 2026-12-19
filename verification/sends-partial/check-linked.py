@@ -49,7 +49,7 @@ RELOCATED_NESTED = {
     "arm64": {"flags": (20, 24, -192), "topic": (36, 40, -21936)},
     "riscv64": {"flags": (12, 16, -176), "topic": (24, 28, -16432)},
 }
-RELOCATED_PEERS = {"arm64": 516, "x86_64": 592, "riscv64": 394}
+RELOCATED_PEERS = {"arm64": 600, "x86_64": 713, "riscv64": 462}
 
 
 def check_callers(runner, target, isa, body, size, listing, nm):
