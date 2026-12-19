@@ -228,3 +228,4 @@ score-mesh-leave ScoreMeshLeave verification/score-mesh-leave/check-linked.py ve
 mesh-remove MeshRemove verification/mesh-remove/check-linked.py vectors-runner verification/mesh-remove/vectors.sh verification/mesh-remove/vectors.c
 gossip-peer-down GossipPeerDown verification/gossip-peer-down/check-linked.py vectors-runner verification/gossip-peer-down/vectors.sh verification/gossip-peer-down/vectors.c
 peer-down PeerDown verification/peer-down/check-linked.py vectors-runner verification/peer-down/vectors.sh verification/peer-down/vectors.c
+fanout-list FanoutList verification/fanout-list/check-linked.py vectors-runner verification/fanout-list/vectors.sh verification/fanout-list/vectors.c

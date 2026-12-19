@@ -1,0 +1,48 @@
+import Proofs.FanoutListARM64Restore
+import Requirements.FanoutListARM64Execution
+
+namespace Libp2p.FanoutList.ARM64
+open Arm64
+open PeerRelease.ARM64 (Observation Access Contains)
+open VarintLength.ARM64 (ambient)
+
+variable {c : Call} {s t u : State} {m n : Arm64.Memory} {x y v : Word}
+set_option maxRecDepth 22000
+set_option maxHeartbeats 6000000
+set_option linter.unusedSimpArgs false
+
+
+theorem scanUnique {k : Word} {q : Candidates.Request}
+    (a : ScanRun c k q s t) (b : ScanRun c k q s u) : t = u :=
+  Candidates.ARM64.unique a.entry a.ran b.ran
+
+theorem drawUnique (a : DrawRun c s t) (b : DrawRun c s u) : t = u := a.ran.unique b.ran
+
+theorem fillUnique {d f : Checkpoints} (a : Fill c d) (b : Fill c f)
+    (enter : d.entered = f.entered) : d.ready = f.ready := by
+  unfold Fill at a b
+  by_cases empty : c.a.q.previous = 0
+  · rw [if_pos empty] at a b
+    obtain ⟨choose,scan,setup,draw,start,loop,exit⟩ := a
+    obtain ⟨choose',scan',setup',draw',start',loop',exit'⟩ := b
+    rw [enter] at choose
+    rw [segment_unique choose choose' rfl] at scan
+    rw [scanUnique scan scan'] at setup
+    rw [segment_unique setup setup' rfl] at draw
+    rw [drawUnique draw draw'] at start
+    rw [segment_unique start start' rfl] at loop
+    rw [segment_unique loop loop' rfl] at exit
+    exact segment_unique exit exit' rfl
+  · rw [if_neg empty] at a b
+    exact a.trans (enter.trans b.symm)
+
+theorem Execution.unique {d f : Checkpoints} (a : Execution c s d t) (b : Execution c s f u) :
+    t = u := by
+  obtain ⟨lead,fill,report,scan,ret⟩ := a
+  obtain ⟨lead',fill',report',scan',ret'⟩ := b
+  rw [fillUnique fill fill' (segment_unique lead lead' rfl)] at report
+  rw [segment_unique report report' rfl] at scan
+  rw [scanUnique scan scan'] at ret
+  exact segment_unique ret ret' rfl
+
+end Libp2p.FanoutList.ARM64

@@ -4541,36 +4541,62 @@ Lists the fanout peers of a topic we do not subscribe to.
 ### Signature
 
 ```
-libp2p_fanout_list(topic, index) -> count
+libp2p_fanout_list(peers, column, transfer, list, topic, drbg) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | state | [`Topic`](gossipsub.md#type-topic) slot |
-| `index` | input | u64: a topic slot index |
+| `peers` | input | Peer table of `n` slots of 184 bytes |
+| `column` | state | The first 64-byte membership cell for this topic, followed by cells at the specified stride |
+| `transfer` | state | Six little-endian u64 words giving peer count `n`, stride in bytes, degree, zero, binary64 publish threshold bits and current time in milliseconds |
+| `list` | scratch | 65,536 little-endian u32 indices, 262,144 bytes in total |
+| `topic` | state | One 456-byte topic slot |
+| `drbg` | state | A 32-byte key followed by the eight-byte little-endian generator counter |
+
+### Returns
+
+- Returns zero. The first transfer word gives the number of indices written for publication.
+
+### Caller must
+
+- Provide six mutually disjoint eight-byte-aligned buffers and a private stack. Keep the input stable and grant exclusive access to the other buffers until return.
+- Supply at most 65,536 peers. Use a stride of 64 times the topic capacity, from 64 to 4,194,304 bytes. For a nonempty table the column spans at least `(n - 1) * stride + 64` bytes. An empty column needs no accessible bytes.
+- Supply consistent membership flags and the fanout count at topic offset 296. Meet the [candidate](#function-libp2p_candidates) and [shuffle](#function-libp2p_shuffle) storage and generator requirements.
 
 ### Function does
 
-- Sets our last publish to the topic to now.
-- An empty fanout is first filled up to `d` at random with subscribed peers at or above `publish_threshold`.
-- Writes the fanout peers to the LIST of the scratch and gives their count.
+- Records the current time at topic offset 304. When the fanout is empty, scans for ready subscribers meeting the publish threshold, shuffles their slot indices and sets membership bit 2 for the first `min(degree, eligible count)` entries. Stores that number at topic offset 296.
+- Preserves an existing fanout and skips the shuffle in that case. In either case, scans for ready subscribers in the fanout and writes their indices in peer table order.
+- Replaces the degree and threshold words with 4 and the binary64 encoding of negative infinity for the final scan. Only the first `n` scratch entries may change.
 
 ### Function never
 
-- Makes an OS call.
+- Allocates storage, calls the OS or retains a borrowed pointer.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Including callees, allow 704 stack bytes on ARM64, 776 bytes below the entry stack pointer plus the eight-byte return address on x86-64, and 752 bytes on RISC-V.
+- At most `60 + 11*n` local instructions, two scans bounded by `10 + 96*n` instructions each and one [shuffle](../models/shuffle.md#bounds-and-call-composition) of at most `n` indices.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_fanout_list`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the count, not a status.
-- Argument order: `topic`, `index`.
+- The local L0 symbol uses the section 6 core ABI. Pass the six pointers in signature order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/FanoutList.lean) defines the fanout update, final list and generator counter.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/fanout-list.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.FanoutList.ARM64.equal`](../../lean/Proofs/FanoutListARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/FanoutListARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.FanoutList.X86_64.equal`](../../lean/Proofs/FanoutListX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/FanoutListX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.FanoutList.RISCV64.equal`](../../lean/Proofs/FanoutListRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/FanoutListRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_message_id`
 
