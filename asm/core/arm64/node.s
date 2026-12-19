@@ -1057,6 +1057,10 @@ LOCAL_FUNCTION libp2p_event
 5:
     cmp     x9, #6
     b.ne    6f
+    add     x1, x0, #LIBP2P_EV_CONN
+    mov     x0, x27
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_on_closed
     b       99f
 6:

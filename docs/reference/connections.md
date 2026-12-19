@@ -929,40 +929,62 @@ libp2p_on_dial_failed(event)
 
 ## Function `libp2p_on_closed`
 
-Frees a connection whose socket the shell closed.
+Releases a TCP connection after the shell reports CLOSED.
 
 ### Signature
 
 ```
-libp2p_on_closed(event)
+libp2p_on_closed(state, handle, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`ClosedEvent`](#type-closedevent) |
+| `state` | state | Writable node state with the connection table |
+| `handle` | input | One little-endian u64 at offset 16 of the CLOSED event |
+| `actions` | state | Writable action list including its header |
+| `now` | input | One little-endian u64 holding the current time |
+
+### Returns
+
+- Returns 0, including for a stale handle. If the action list fills, cleanup continues.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers with valid extents and no address wraparound. Keep the inputs stable and provide exclusive access to state, actions and private stack storage.
+- Supply a valid connection table and meet the connection, stream, peer, heap and action requirements of the [nested calls](../models/on-closed.md).
 
 ### Function does
 
-- For a live TCP connection: runs `libp2p_conn_teardown` with the reason CLOSED.
-- Then frees the slot.
-- Does nothing for a QUIC connection.
+- Checks the index, generation and phase with `libp2p_conn`. A stale handle or a QUIC connection leaves the buffers unchanged.
+- Calls `libp2p_conn_teardown` with `LIBP2P_REASON_CLOSED` for a matching TCP connection outside the CLOSING phase.
+- Calls `libp2p_conn_free` once for every TCP match, including a connection already in CLOSING.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the handle or time buffer, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Retires at most 32 local instructions on ARM64 and 31 on RISC-V and x86-64. The callees have separate bounds.
+- Uses a 64-byte frame on ARM64 and RISC-V and 72 bytes on x86-64, plus the incoming return address on x86-64. The model reserves 3,072 additional bytes for nested calls.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_on_closed`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- The local symbol `libp2p_on_closed` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the buffer pointers in the order `state`, `handle`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-closed.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnClosed.ARM64.equal`](../../lean/Proofs/OnClosedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnClosedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnClosed.X86_64.equal`](../../lean/Proofs/OnClosedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnClosedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnClosed.RISCV64.equal`](../../lean/Proofs/OnClosedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnClosedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_sent`
 

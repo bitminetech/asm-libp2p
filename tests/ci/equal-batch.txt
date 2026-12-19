@@ -235,3 +235,4 @@ on-unsubscribe OnUnsubscribe verification/on-unsubscribe/check-linked.py vectors
 check-event CheckEvent verification/check-event/check-linked.py vectors-runner verification/check-event/vectors.sh verification/check-event/vectors.c
 conn-teardown ConnTeardown verification/conn-teardown/check-linked.py vectors-runner verification/conn-teardown/vectors.sh verification/conn-teardown/vectors.c
 q-closed QClosed verification/q-closed/check-linked.py vectors-runner verification/q-closed/vectors.sh verification/q-closed/vectors.c
+on-closed OnClosed verification/on-closed/check-linked.py vectors-runner verification/on-closed/vectors.sh verification/on-closed/vectors.c

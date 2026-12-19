@@ -51,15 +51,15 @@ CALLEES = {
 # Verify the event tag, four pointer arguments and continuation.
 CALLS = {
     "arm64": (
-        ("libp2p_event", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400409", 188,
+        ("libp2p_event", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400409", 204,
          "f1001d3f 540000e1 aa0003e1 aa1b03e0 f9400782 91004383", "14000051"),
     ),
     "x86_64": (
-        ("libp2p_event", "4883ec08 488b4708", 142,
-         "4883f807 7515 4889fe 4c89ff 498b5608 498d4e10", "ebd3"),
+        ("libp2p_event", "4883ec08 488b4708", 157,
+         "4883f807 7515 4889fe 4c89ff 498b5608 498d4e10", "ebc4"),
     ),
     "riscv64": (
-        ("libp2p_event", "7159 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 650c", 148,
+        ("libp2p_event", "7159 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 650c", 162,
          "431d 00659b63 85aa 8566 008d3603 010d0693", "a8cd"),
     ),
 }
