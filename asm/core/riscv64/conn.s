@@ -1128,29 +1128,57 @@ LOCAL_FUNCTION libp2p_on_dial_failed
 9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
 
-/* libp2p_on_closed(event): the shell closed the TCP socket: teardown when it was live, and the slot is free. */
+/* libp2p_on_closed(state, handle, actions, now) -> status.
+ * The input points to the connection handle in the CLOSED event.
+ * Ignore stale handles and QUIC rows. A closing slot needs only its final release. */
 LOCAL_FUNCTION libp2p_on_closed
-    ENTER   16
-    ld      a0, LIBP2P_EV_CONN(a0)
-    CONN_LOOKUP 112
-    beqz    a0, 9f
-    ld      t0, C_FLAGS(a0)
-    andi    t0, t0, CF_QUIC
-    bnez    t0, 9f
-    lw      a1, C_PHASE(a0)
-    addi    a1, a1, -PH_CLOSING
-    beqz    a1, 1f
-    li      t0, LIBP2P_REASON_CLOSED
-    sd      t0, 112(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    ld      a2, SC_ACTIONS(s10)
-    addi    a3, s10, SC_NOW
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a2, 24(sp)
+    sd      a3, 32(sp)
+    addi    a2, sp, 48
+    call    libp2p_conn
+    ld      a4, 48(sp)
+    beq     a4, zero, 831f
+    ld      a0, 16(sp)
+    add     a4, a4, a0
+    ld      a6, 8(a4)
+    andi    a6, a6, 1024
+    bne     a6, zero, 831f
+    ld      a5, 0(a4)
+    srli    a5, a5, 32
+    li      t0, 7
+    beq     a5, t0, 830f
+    li      a4, 7
+    sd      a4, 40(sp)
+    addi    a1, sp, 40
+    ld      a2, 24(sp)
+    ld      a3, 32(sp)
     call    libp2p_conn_teardown
-1:  mv      a0, s9
-    addi    a1, sp, 120
+
+/* Invalidate the slot even if an earlier close already drained it. */
+830:
+    ld      a0, 16(sp)
+    addi    a1, sp, 48
     call    libp2p_conn_free
-9:  LEAVE   16
+
+/* Return success, including a stale handle. */
+831:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_on_closed
 
 /* libp2p_on_sent(state, event) -> status. */

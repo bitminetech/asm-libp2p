@@ -875,7 +875,7 @@ EMIT_ADD_FROM_LIST
 .p2align 4
 .space 320
 .p2align 4
-.space 720
+.space 704
 EMIT_TOPIC_EVENT
 .purgem EMIT_TOPIC_EVENT
 EMIT_ON_TOPIC_PARAMS

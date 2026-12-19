@@ -492,6 +492,7 @@ libp2p_event(event)
 ### Function does
 
 - Calls the `libp2p_on_<kind>` function of the event kind, with a direct call.
+- For CLOSED, passes the state, a pointer to the connection handle at event offset 16, the action list and a pointer to the current time.
 
 ### Function never
 

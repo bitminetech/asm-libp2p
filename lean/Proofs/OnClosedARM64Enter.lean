@@ -1,0 +1,163 @@
+import Models.OnClosedARM64Events
+import Proofs.OnClosedARM64Facts
+
+namespace Libp2p.OnClosed.ARM64
+open Arm64
+open PeerRelease.ARM64 (Observation Access Contains)
+open VarintLength.ARM64 (ambient)
+
+variable {c : Call} {s t u : State} {m n : Arm64.Memory} {x y v : Word}
+set_option maxRecDepth 100000
+set_option maxHeartbeats 55000000
+set_option linter.unusedSimpArgs false
+
+theorem savedWord (e : Boundary c s) (m : Arm64.Memory) (x y v : Word)
+    (w : c.localWord x) (k : c.localWord y) (ne : x ≠ y) : (m.write64 x v).read64 y = m.read64 y :=
+  (keepStore _ _ (e.isolated _ w _ k ne).flip).whole
+
+theorem savedHere (m : Arm64.Memory) (x v : Word) : (m.write64 x v).read64 x = v :=
+  RandomBlock.store_load _ _ _
+
+theorem initialData (e : Boundary c s) : Inputs c.a s.mem.read64 := by
+  exact e.inputs
+
+
+theorem enter (e : Boundary c s) :
+    ∃ t, Segment c.base s (leadEvents c) t ∧ At c s t (c.base+20) ∧
+      Untouched c.a s.mem t.mem ∧
+      t.readReg64 .x0 = c.a.state ∧ t.readReg64 .x1 = c.a.input := by
+  have hstart := e.start
+  have hlive := e.live
+  have hinput := e.input
+  have hstate := e.state
+  have hactions := e.actions
+  have hnow := e.now
+  have hsp := e.sp
+  have hlink := e.link
+  have hcode := e.code
+  have alignstack := PeerEvict.ARM64.spAlignedOf ({s with sp := c.stack} : State) e.alignment
+  have alignframe := PeerEvict.ARM64.spAlignedOf ({s with sp := c.frame} : State) e.aligned
+  let m0 := poke s.mem (c.frame) (s.readReg64 .x29)
+  have f0 : Same c s m0 := Same.writeAt e (Same.refl c s) (.inl ⟨0,by decide,by decide,by decide,by simp [word]⟩) _
+  have u0 : Untouched c.a s.mem (view m0) :=
+    (localUntouched e s.mem ⟨0,by decide,by decide,by decide,by simp [word]⟩ _)
+  have wr0 := (e.writes (c.frame) (.inl ⟨0,by decide,by decide,by decide,by simp [word]⟩))
+  let m1 := poke m0 (c.frame+8) (c.caller)
+  have f1 : Same c s m1 := Same.writeAt e f0 (.inl ⟨8,by decide,by decide,by decide,rfl⟩) _
+  have u1 : Untouched c.a s.mem (view m1) :=
+    u0.trans (localUntouched e m0 ⟨8,by decide,by decide,by decide,rfl⟩ _)
+  have wr1 := (f0).write (c.frame+8) 8 (e.writes (c.frame+8) (.inl ⟨8,by decide,by decide,by decide,rfl⟩))
+  have image1 := loaded e f1
+  let m2 := poke m1 (c.frame+16) (c.a.state)
+  have f2 : Same c s m2 := Same.writeAt e f1 (.inl ⟨16,by decide,by decide,by decide,rfl⟩) _
+  have u2 : Untouched c.a s.mem (view m2) :=
+    u1.trans (localUntouched e m1 ⟨16,by decide,by decide,by decide,rfl⟩ _)
+  have wr2 := (f1).write (c.frame+16) 8 (e.writes (c.frame+16) (.inl ⟨16,by decide,by decide,by decide,rfl⟩))
+  have image2 := loaded e f2
+  let m3 := poke m2 (c.frame+24) (c.a.actions)
+  have f3 : Same c s m3 := Same.writeAt e f2 (.inl ⟨24,by decide,by decide,by decide,rfl⟩) _
+  have u3 : Untouched c.a s.mem (view m3) :=
+    u2.trans (localUntouched e m2 ⟨24,by decide,by decide,by decide,rfl⟩ _)
+  have wr3 := (f2).write (c.frame+24) 8 (e.writes (c.frame+24) (.inl ⟨24,by decide,by decide,by decide,rfl⟩))
+  have image3 := loaded e f3
+  let m4 := poke m3 (c.frame+32) (c.a.now)
+  have f4 : Same c s m4 := Same.writeAt e f3 (.inl ⟨32,by decide,by decide,by decide,rfl⟩) _
+  have u4 : Untouched c.a s.mem (view m4) :=
+    u3.trans (localUntouched e m3 ⟨32,by decide,by decide,by decide,rfl⟩ _)
+  have wr4 := (f3).write (c.frame+32) 8 (e.writes (c.frame+32) (.inl ⟨32,by decide,by decide,by decide,rfl⟩))
+  have image4 := loaded e f4
+  have hs : Slots c s (view m4) := by
+    simp only [m0,m1,m2,m3,m4,writeView]
+    refine ⟨?_ ,?_ ,?_ ,?_ ,?_ ⟩
+    · rw [savedWord e _ (c.frame+32) (c.frame) _ ⟨32,by decide,by decide,by decide,rfl⟩ ⟨0,by decide,by decide,by decide,by simp [word]⟩ (by simp [BitVec.add_assoc]),
+            savedWord e _ (c.frame+24) (c.frame) _ ⟨24,by decide,by decide,by decide,rfl⟩ ⟨0,by decide,by decide,by decide,by simp [word]⟩ (by simp [BitVec.add_assoc]),
+            savedWord e _ (c.frame+16) (c.frame) _ ⟨16,by decide,by decide,by decide,rfl⟩ ⟨0,by decide,by decide,by decide,by simp [word]⟩ (by simp [BitVec.add_assoc]),
+            savedWord e _ (c.frame+8) (c.frame) _ ⟨8,by decide,by decide,by decide,rfl⟩ ⟨0,by decide,by decide,by decide,by simp [word]⟩ (by simp [BitVec.add_assoc]),
+            savedHere]
+    · rw [savedWord e _ (c.frame+32) (c.frame+8) _ ⟨32,by decide,by decide,by decide,rfl⟩ ⟨8,by decide,by decide,by decide,rfl⟩ (by simp [BitVec.add_assoc]),
+            savedWord e _ (c.frame+24) (c.frame+8) _ ⟨24,by decide,by decide,by decide,rfl⟩ ⟨8,by decide,by decide,by decide,rfl⟩ (by simp [BitVec.add_assoc]),
+            savedWord e _ (c.frame+16) (c.frame+8) _ ⟨16,by decide,by decide,by decide,rfl⟩ ⟨8,by decide,by decide,by decide,rfl⟩ (by simp [BitVec.add_assoc]),
+            savedHere]
+    · rw [savedWord e _ (c.frame+32) (c.frame+16) _ ⟨32,by decide,by decide,by decide,rfl⟩ ⟨16,by decide,by decide,by decide,rfl⟩ (by simp [BitVec.add_assoc]),
+            savedWord e _ (c.frame+24) (c.frame+16) _ ⟨24,by decide,by decide,by decide,rfl⟩ ⟨16,by decide,by decide,by decide,rfl⟩ (by simp [BitVec.add_assoc]),
+            savedHere]
+    · rw [savedWord e _ (c.frame+32) (c.frame+24) _ ⟨32,by decide,by decide,by decide,rfl⟩ ⟨24,by decide,by decide,by decide,rfl⟩ (by simp [BitVec.add_assoc]),
+            savedHere]
+    · rw [savedHere]
+  simp [word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,m0,m1,m2,m3,m4] at hstart hlive hinput hstate hactions hnow hsp hlink hcode alignstack alignframe wr0 wr1 image1 wr2 image2 wr3 image3 wr4 image4
+  let path : List (Fin 32) := [0, 1, 2, 3, 4]
+  have run : Located c.base s path ∧ trace c.base s path = (leadEvents c) := by
+    simp [path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4]
+  let t := roll c.base s path
+  have mem : t.mem = m4 := by simp [t,path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4]
+  refine ⟨t,run.2 ▸ run.1.run,⟨⟨?_,by rw [mem];exact f4,?_,by rw [mem];exact hs⟩,?_,?_⟩,
+    by rw [mem];exact u4,?_,?_⟩
+  · simp [t,path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4]
+  · refine ⟨by simp [t,path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4],?_,?_⟩
+    · intro j lo hi
+      have exclude : ∀ j : BitVec 5, 18 ≤ j.toNat → j.toNat < 29 →
+      j ≠ 0#5 ∧ j ≠ 1#5 ∧ j ≠ 2#5 ∧ j ≠ 3#5 ∧ j ≠ 4#5 ∧ j ≠ 5#5 ∧ j ≠ 6#5 ∧ j ≠ 7#5 ∧
+      j ≠ 8#5 ∧ j ≠ 9#5 ∧ j ≠ 29#5 ∧ j ≠ 30#5 := by decide
+      obtain ⟨a,b,d,f,g,k,l,m,n,o,q,r⟩ := exclude j lo hi
+      simp [t,a,b,d,f,g,k,l,m,n,o,q,r,path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4]
+    · intro j _ _
+      simp [t,path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4]
+  all_goals simp [t,path,trace,Located,roll,
+      r64,
+      State.setPC,State.setMem,State.writeReg64,State.setPState,RegFile.write,
+      evalAddrMode,MemWidth.bytes,address,logic,State.readReg64,RegFile.read,State.spAligned,
+      Reg.lr,Reg.x29,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.xzr,
+      kept,retained,ScoreMeshLeave.ARM64.retained,Reg.x8,Reg.x9,ambient,State.readVReg128,HeapFree.ARM64.ptr,HeapFree.ARM64.arg,
+      word,Call.frame,BitVec.sub_eq_add_neg,BitVec.add_assoc,peek,poke,imageAt,State.readReg64,RegFile.read,State.spAligned,Reg.x0,Reg.x1,Reg.x2,Reg.x3,Reg.x4,Reg.x5,Reg.x6,Reg.x7,Reg.x8,Reg.x9,Reg.lr,Reg.x29,
+      leadEvents,m0,m1,m2,m3,m4,
+      hstart,hlive,hinput,hstate,hactions,hnow,hsp,hlink,hcode,alignstack,alignframe,wr0,wr1,image1,wr2,image2,wr3,image3,wr4,image4]
+
+end Libp2p.OnClosed.ARM64

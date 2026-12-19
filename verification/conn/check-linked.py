@@ -28,8 +28,8 @@ SITES = {
 }
 
 
-# OnSent now borrows the connection word directly from event+16. Its private
-# result slot and the hit/miss check are distinct from the other five callers.
+# OnSent borrows the word at event+16. OnClosed receives the handle pointer directly.
+# Verify each private result slot and the following hit/miss branch.
 ON_SENT = {
     "x86_64": (23, 16, 48, "4883ec38 48897c2420 4889742428 488d7610 488d542430",
                "488b442430 4885c0 742a"),
@@ -37,6 +37,15 @@ ON_SENT = {
               "f94013e8 b4000168"),
     "riscv64": (12, 16, 16, "1101 ec06 e02a e42e 05c1 0810",
                 "63c2 02038263"),
+}
+
+ON_CLOSED = {
+    "arm64": (24, 0, 48, "a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 9100c3e2",
+              "f9401be4 f100009f 54000280"),
+    "x86_64": (24, 0, 48, "4883ec48 48897c2410 4889542418 48894c2420 488d542430",
+              "4c8b442430 4983f800 7455"),
+    "riscv64": (24, 0, 48, "fc010113 00113423 00a13823 00c13c23 02d13023 03010613",
+              "03013703 04070663"),
 }
 
 X86 = (
@@ -58,8 +67,8 @@ def check_callers(runner, target, isa, entry, listing, nm):
         owner = "libp2p_" + function
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
-        if function == "on_sent":
-            call_offset, input_offset, output_slot, setup, result = ON_SENT[isa]
+        if function in {"on_sent", "on_closed"}:
+            call_offset, input_offset, output_slot, setup, result = (ON_SENT if function == "on_sent" else ON_CLOSED)[isa]
             setup_words, result_words = setup.split(), result.split()
             call_address = start + call_offset
             at_call = locations.get(call_address)

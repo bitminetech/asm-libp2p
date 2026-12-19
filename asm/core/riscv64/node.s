@@ -1041,6 +1041,10 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 5:  li      t1, 6
     bne     a1, t1, 6f
+    addi    a1, a0, LIBP2P_EV_CONN
+    mv      a0, s9
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_on_closed
     j       99f
 6:  li      t1, 7
