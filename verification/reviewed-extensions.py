@@ -1468,6 +1468,12 @@ REGISTRATIONS = (
          "verification/mux-error/vectors.sh", "verification/mux-error/vectors.c"), (),
     ),
     (
+        "OnDisconnect", "a83cf024a28704436efddfbff42b267b99cf4fdf", "49e8a471e13c522ad808c00c75508fd3764c8a21", None,
+        ("verification/on-disconnect/ExportImage.lean", "verification/on-disconnect/ReferenceVectors.lean",
+         "verification/on-disconnect/check.py", "verification/on-disconnect/check-linked.py",
+         "tests/runner/on-disconnect-vectors.sh", "tests/runner/on-disconnect.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2334,6 +2340,29 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_on_disconnect = (repo / "lean/Reference/OnDisconnect.lean").is_file()
+    on_disconnect_tools = "49e8a471e13c522ad808c00c75508fd3764c8a21"
+    on_disconnect_changes = {
+        "Peer": "verification/peer/check-linked.py",
+        "PeerOther": "tests/verify/peer_other_linked_image.py",
+        "OnAppScore": "verification/on-app-score/check-linked.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "OnStreamReset": "verification/on-stream-reset/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+        "OnTopicParams": "verification/on-topic-params/check-linked.py",
+        "OnStreamWrite": "verification/on-stream-write/check-linked.py",
+        "OnPartialScore": "verification/on-partial-score/check-linked.py",
+        "OnAccepted": "verification/on-accepted/check-linked.py",
+        "OnDial": "verification/on-dial/check-linked.py",
+        "OnPartialSend": "verification/on-partial-send/check-linked.py",
+        "OnOpenStream": "verification/on-open-stream/check-linked.py",
+        "OnUnsubscribe": "verification/on-unsubscribe/check-linked.py",
+        "OnClosed": "verification/on-closed/check-linked.py",
+        "OnDialFailed": "verification/on-dial-failed/check-linked.py",
+        "ConnClose": "verification/conn-close/check-linked.py",
     }
     has_mux_error = (repo / "lean/Reference/MuxError.lean").is_file()
     mux_error_tools = "0882d3675f5eedc7bc33ed8dd506865ead45dd87"
@@ -3475,7 +3504,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3491,7 +3520,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mux_error and leaf == "WakeAt":
+        if has_on_disconnect and leaf in on_disconnect_changes:
+            relocated = on_disconnect_changes[leaf]
+            unchanged(repo, on_disconnect_tools, revision, [relocated])
+        elif has_mux_error and leaf == "WakeAt":
             relocated = "tests/verify/wake_at_linked_image.py"
             unchanged(repo, "4a20400f22a60d5460371f883352cba8ea1eb1e6", revision, [relocated])
         elif has_mux_error and leaf in mux_error_changes:
@@ -4756,7 +4788,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_mux_error:
+            if has_on_disconnect:
+                guard_pin = on_disconnect_tools
+            elif has_mux_error:
                 guard_pin = mux_error_tools
             elif has_conn_close:
                 guard_pin = conn_close_tools
