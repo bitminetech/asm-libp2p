@@ -17,7 +17,7 @@ CALLERS = ("conn_close", "drain_conn", "quic_gather", "drain")
 # function-relative. Each branch is re-encoded to its actual destination.
 DRAIN_FRAME = {"x86_64": "4881ecd8000000", "arm64": "a9af7bfd", "riscv64": "712d"}
 
-CLOSE = {'arm64': ([84, 120], 'cb1b0263 f90033e3 aa1b03e0 910183e1 9101a3e2', 'aa1303e0 f9400781 9101a3e2', 96), 'x86_64': ([66, 127], '4889d8 4c29f8 4889442420 4c89ff 488d742420 488d542428', '4889df 498b7608 488d542428', 32), 'riscv64': ([68, 106], '419482b3 f896 8566 188c 18b0', '8526 008d3583 18b0', 112)}
+CLOSE = {'arm64': ([108, 120], 'cb1b0263 f90033e3 aa1b03e0 910183e1 9101a3e2', 'aa1303e0 f9400781 9101a3e2', 96), 'x86_64': ([95, 127], '4889d8 4c29f8 4889442420 4c89ff 488d742420 488d542428', '4889df 498b7608 488d542428', 32), 'riscv64': ([88, 106], '419482b3 f896 8566 188c 18b0', '8526 008d3583 18b0', 112)}
 
 SITES = {
     "x86_64": {

@@ -715,24 +715,22 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     CONN_LOOKUP 40
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbp
-    testq   $CF_QUIC, C_FLAGS(%rbp)
+    testq   $CF_QUIC, C_FLAGS(%rax)
     jz      9f
-    cmpl    $PH_DIALING, C_PHASE(%rbp)
+    cmpl    $PH_DIALING, C_PHASE(%rax)
     jne     9f
     mov     QUIC_ACT_REASON(%rbx), %rax
-    mov     %rax, 40(%rsp)
-    lea     40(%rsp), %rdi
-    lea     48(%rsp), %rsi
+    mov     %rax, 32(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_qreason
-    mov     48(%rsp), %rsi
-    mov     %rbp, %rdi
-    call    libp2p_conn_teardown
-    mov     %rbp, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
     mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
+    call    libp2p_conn_teardown
+1:  mov     %r15, %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
@@ -751,17 +749,16 @@ LOCAL_FUNCTION libp2p_q_closed
     test    %rax, %rax
     jz      9f
     add     %r15, %rax
-    mov     %rax, %rbx
-    cmpl    $PH_CLOSING, C_PHASE(%rbx)
+    cmpl    $PH_CLOSING, C_PHASE(%rax)
     je      1f
-    mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_conn_teardown
-1:  mov     %rbx, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
+    movq    $LIBP2P_REASON_CLOSED, 32(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
+    call    libp2p_conn_teardown
+1:  mov     %r15, %rdi
+    lea     40(%rsp), %rsi
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_closed

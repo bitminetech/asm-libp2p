@@ -233,3 +233,4 @@ fanout-maintain FanoutMaintain verification/fanout-maintain/check-linked.py vect
 ctl-prune CtlPrune verification/ctl-prune/check-linked.py vectors-runner verification/ctl-prune/vectors.sh verification/ctl-prune/vectors.c
 on-unsubscribe OnUnsubscribe verification/on-unsubscribe/check-linked.py vectors-runner verification/on-unsubscribe/vectors.sh verification/on-unsubscribe/vectors.c
 check-event CheckEvent verification/check-event/check-linked.py vectors-runner verification/check-event/vectors.sh verification/check-event/vectors.c
+conn-teardown ConnTeardown verification/conn-teardown/check-linked.py vectors-runner verification/conn-teardown/vectors.sh verification/conn-teardown/vectors.c

@@ -864,6 +864,8 @@ EMIT_ON_MESSAGE_ID
 /* Preserve the relative calls in the QUIC event handlers. */
 EMIT_Q_CLOSED
 .purgem EMIT_Q_CLOSED
+.p2align 4
+.space 32
 
 /* Preserve relative calls in the QUIC dispatch group. */
 EMIT_Q_FIN
@@ -967,7 +969,7 @@ EMIT_QUIC_STREAM
 .option pop
 .purgem EMIT_QUIC_STREAM
 .p2align 4
-.space 176
+.space 48
 .purgem RELEASE_STREAM
 .purgem STREAM_MS_OUT
 EMIT_CONN_TEARDOWN

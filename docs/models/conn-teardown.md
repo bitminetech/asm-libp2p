@@ -1,0 +1,21 @@
+# Connection teardown
+
+## Inputs and protocol behavior
+
+The [pinned connection requirements](https://github.com/bitminetech/asm-libp2p/blob/10ae487546d17797b4b5932bfe95327673199dd5/docs/reference/connections.md#function-libp2p_conn_teardown) describe the behavior for stream closure, peer handoff, disconnects and failed dials. The [Lean specification](../../lean/Reference/ConnTeardown.lean) composes those operations over a state and an action list. The implementation passes the reason and connection offset together and uses a separate time buffer.
+
+The [input relation](../../lean/Requirements/ConnTeardown.lean) requires disjoint, aligned buffers and a valid connection in the 1,680-byte table. Stream indices are distinct. Each stream belongs to this connection, its successor is the next head, and the remaining live count decreases by one. The caller supplies valid node configuration, heap state, the stream chain, and the peer and action views reached after draining the chain. The peer lookup excludes this connection. The [index proof](../../lean/Proofs/ConnTeardownIndex.lean) relates the multiply and shifts to the replacement slot.
+
+## Execution and bounds
+
+Each ISA instantiates the reference effects on snapshots of the externally owned bytes. The reference retains the intermediate views required by the callee contracts. Each nested call requires its actual entry conditions, including its code image, readable data, writable output, and a footprint within the permitted state, action list and nested stack. The caller must provision those resources. The proofs construct the call sites and request fields and apply the callee theorems to the resulting machine states. Stream removal runs once per stream. Peer lookup runs only for a primary connection, followed by either gossip startup or peer departure. Only a pending outbound failure attempts action reservation directly. Receive storage release runs on every path.
+
+The local instruction bound is 150 + 96 × the initial stream count, at most 24,726. Add the [stream removal](../../lean/Requirements/StreamKillARM64Equal.lean) bound for each stream and the [heap release](../../lean/Requirements/HeapFreeARM64Equal.lean) bound once. For the selected route add [search](../../lean/Requirements/PeerOtherARM64Equal.lean) and either [gossip startup](../../lean/Requirements/GossipPeerUpARM64Equal.lean) or [departure](../../lean/Requirements/PeerDownARM64Equal.lean), or add [reservation](../../lean/Requirements/ActionReserveARM64Equal.lean) for an unreported dial. The links show the ARM64 definitions. Each ISA uses its own callee budgets. Calls reuse the same 2,048-byte nested stack region. The caller supplies the local frame, nested region and incoming return address separately from the buffers and code. The x86-64 proof tracks MXCSR control bits through scoring.
+
+## Disclosure and external effects
+
+The calling environment controls the invocation time and gives this operation exclusive access. The call descriptor, buffer addresses and extents, configuration, chain, peer and connection metadata, action capacity, allocation choices and the nested requests in the reference are public. Byte contents outside the public inputs can differ, including private stack contents. The only permitted outputs are status zero and the reference changes to state and actions. The caller must keep scratch memory private and control subsequent use of outputs, preparation and invocation timing. The function performs no OS I/O.
+
+The [paired execution claim](../../lean/Requirements/ConnTeardownARM64Pairs.lean) matches the ordered stream calls, route and final release. Each local path fixes instruction fetches and memory addresses. Nested traces use the callee contracts. Timing assumes fixed operand latency for the listed operations, including integer multiplication, on the supported targets. The model excludes speculation and physical side channels.
+
+The [Lean cases](../../verification/conn-teardown/ReferenceVectors.lean) and [executable vectors](../../verification/conn-teardown/vectors.c) exercise 4,320 combinations each. The [linked-image guard](../../verification/conn-teardown/check-linked.py) checks the caller and callee edges in the final code.

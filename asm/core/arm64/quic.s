@@ -736,21 +736,21 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     ldr     w9, [x20, #C_PHASE]
     cmp     w9, #PH_DIALING
     b.ne    9f
-    ldr     x9, [x19, #QUIC_ACT_REASON]
-    str     x9, [sp, #96]
-    add     x0, sp, #96
-    add     x1, sp, #104
+    add     x0, x19, #QUIC_ACT_REASON
+    add     x1, sp, #96
     bl      libp2p_qreason
-    ldr     x1, [sp, #104]
-    mov     x0, x20
-    bl      libp2p_conn_teardown
-    sub     x10, x20, x27
-    str     x10, [sp, #96]
     mov     x0, x27
     add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
+    bl      libp2p_conn_teardown
+1:  mov     x0, x27
+    add     x1, sp, #104
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
+.p2align 4
+.space 16
 
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 .macro EMIT_Q_CLOSED
@@ -765,16 +765,18 @@ LOCAL_FUNCTION libp2p_q_closed
     ldr     x0, [sp, #104]
     cbz     x0, 9f
     add     x0, x27, x0
-    mov     x19, x0
-    ldr     w9, [x19, #C_PHASE]
+    ldr     w9, [x0, #C_PHASE]
     cmp     w9, #PH_CLOSING
     b.eq    1f
-    mov     x1, #LIBP2P_REASON_CLOSED
-    bl      libp2p_conn_teardown
-1:  sub     x10, x19, x27
-    str     x10, [sp, #96]
+    mov     x9, #LIBP2P_REASON_CLOSED
+    str     x9, [sp, #96]
     mov     x0, x27
     add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
+    bl      libp2p_conn_teardown
+1:  mov     x0, x27
+    add     x1, sp, #104
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_closed

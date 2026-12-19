@@ -486,117 +486,261 @@ END_FUNCTION libp2p_conn_out
 .p2align 4
 .space 16
 
-/*
- * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
- * streams (the application hears of its own); then the peer
- * (PEER_DISCONNECTED) when this was its connection and no other is open,
- * else another connection of the peer takes over; or, for a dial not yet
- * reported, DIAL_FAILED; then the receive buffer.
- * rbx conn, rbp reason, r12 peer index, r13 peer.
- */
 .macro EMIT_CONN_TEARDOWN
+/* libp2p_conn_teardown(state, request, actions, now) -> status.
+ * The two request words are the reason and the connection offset.
+ * Frame slots 16..63 retain inputs across calls. The remaining 176
+ * bytes hold one StreamKill request or a shorter nested request. */
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   176
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-1:  mov     C_STREAM_HEAD(%rbx), %rax       /* the streams */
-    cmp     $NONE, %rax
-    je      2f
-    imul    $S_SIZE, %rax, %rdi
-    add     ST_STREAM_OFF(%r15), %rdi
-    add     %r15, %rdi
-    KILL_STREAM
-    jmp     1b
-2:  mov     C_PEER(%rbx), %r12
-    cmp     $NONE, %r12
-    je      3f
-    movq    $NONE, C_PEER(%rbx)             /* this connection no longer counts for the peer */
-    imul    $P_SIZE, %r12, %r13             /* the peer */
-    add     ST_PEER_OFF(%r15), %r13
-    add     %r15, %r13
-    mov     %rbx, %rax
-    sub     ST_CONN_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $C_SIZE, %ecx
-    div     %rcx
-    cmp     P_CONN(%r13), %rax
-    jne     4f                              /* a secondary connection: the peer stays */
-    PEER_OTHER %r12, %rbx, 32
-    test    %rax, %rax
-    jz      21f
-    add     %r15, %rax
-    mov     %rax, %rcx                      /* another connection of the peer takes over */
-    sub     ST_CONN_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $C_SIZE, %r8d
-    div     %r8
-    mov     %rax, P_CONN(%r13)
-    mov     C_FLAGS(%rcx), %rax
-    and     $CF_OUTBOUND, %rax
-    mov     P_FLAGS(%r13), %rdx
-    and     $~PF_OUTBOUND, %rdx
-    or      %rax, %rdx
-    mov     %rdx, P_FLAGS(%r13)
-    mov     (C_ADDR + LIBP2P_ADDR_IP)(%rcx), %rax
-    mov     %rax, P_IP(%r13)
-    mov     (C_ADDR + LIBP2P_ADDR_IP + 8)(%rcx), %rax
-    mov     %rax, (P_IP + 8)(%r13)
-    mov     (C_ADDR + LIBP2P_ADDR_FAMILY)(%rcx), %rax
-    mov     %rax, P_IP_FAMILY(%r13)
-    /* Reuse the peer index in the read-only input to PEER_OTHER. */
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_gossip_peer_up               /* our gossipsub stream again, on that connection */
-    jmp     4f
-21: mov     SC_NOW(%r14), %rax
-    mov     %rax, 40(%rsp)
-    mov     ST_TOPIC_COUNT(%r15), %rax
-    mov     %rax, 48(%rsp)
-    imul    %r12, %rax
-    shl     $(6), %rax
-    add     ST_PT_OFF(%r15), %rax
-    mov     %rax, 56(%rsp)
-    mov     ST_TOPIC_OFF(%r15), %rax
-    mov     %rax, 64(%rsp)
-    mov     %r13, %rax
-    sub     %r15, %rax
-    mov     %rax, 72(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    mov     SC_ACTIONS(%r14), %rdx
+    sub     $(248), %rsp
+    UNWIND_ALLOC 248
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     0(%rcx), %rcx
+    mov     %rcx, 32(%rsp)
+    mov     0(%rsi), %r8
+    mov     %r8, 40(%rsp)
+    mov     8(%rsi), %r8
+    mov     %r8, 48(%rsp)
+
+/* Unlink the head stream, preserving its generation and pending notifications. */
+830:
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     1520(%r8), %rcx
+    cmp     $(-1), %rcx
+    je      833f
+    mov     %rcx, 88(%rsp)
+    mov     1312(%rdi), %r9
+    mov     $(368), %r10
+    imul    %r10, %rcx
+    add     %r9, %rcx
+    mov     %rcx, 64(%rsp)
+    add     %rdi, %rcx
+    mov     312(%rcx), %r10
+    mov     %r10, 72(%rsp)
+    mov     288(%rcx), %r10
+    mov     %r10, 80(%rsp)
+    mov     48(%rsp), %r10
+    mov     %r10, 96(%rsp)
+    add     $(1520), %r10
+    mov     %r10, 104(%rsp)
+    mov     1528(%r8), %r10
+    mov     %r10, 176(%rsp)
+    mov     1544(%r8), %r10
+    mov     %r10, 184(%rsp)
+    mov     1464(%r8), %r10
+    mov     %r10, 192(%rsp)
+    mov     24(%rcx), %r10
+    mov     %r10, 128(%rsp)
+    mov     96(%rcx), %r10
+    mov     %r10, 136(%rsp)
+    mov     104(%rcx), %r10
+    mov     %r10, 144(%rsp)
+    mov     0(%rcx), %r10
+    shl     $(32), %r10
+    mov     88(%rsp), %r11
+    or      %r10, %r11
+    mov     %r11, 224(%rsp)
+    shr     $(32), %r10
+    mov     %r10, 152(%rsp)
+    mov     $(7), %r10
+    mov     %r10, 232(%rsp)
+    mov     $(-1), %r10
+    mov     %r10, 168(%rsp)
+    mov     112(%rcx), %r11
+    mov     %r11, 160(%rsp)
+    mov     $(0), %r10
+    mov     %r10, 112(%rsp)
+    cmp     $(-1), %r11
+    je      831f
+    mov     $(368), %r10
+    imul    %r10, %r11
+    add     %r9, %r11
+    add     $(120), %r11
+    mov     %r11, 112(%rsp)
+
+/* Save the owning peer row for GossipSub streams only. */
+831:
+    mov     $(0), %r10
+    mov     %r10, 120(%rsp)
+    mov     32(%rcx), %r10
+    sub     $(1), %r10
+    cmp     $(2), %r10
+    jae     832f
+    mov     56(%rcx), %r10
+    cmp     $(-1), %r10
+    je      832f
+    mov     $(184), %r11
+    imul    %r11, %r10
+    mov     1328(%rdi), %r11
+    add     %r11, %r10
+    mov     %r10, 120(%rsp)
+    add     %rdi, %r10
+    mov     80(%r10), %r11
+    mov     %r11, 200(%rsp)
+    mov     88(%r10), %r11
+    mov     %r11, 208(%rsp)
+    mov     72(%r10), %r11
+    mov     %r11, 216(%rsp)
+
+/* Report the stream closure and release its storage. */
+832:
+    lea     64(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    call    libp2p_stream_kill
+    jmp     830b
+
+/* Detach the peer and check whether this was its primary connection. */
+833:
+    mov     16(%r8), %rcx
+    cmp     $(-1), %rcx
+    je      836f
+    mov     $(-1), %r9
+    mov     %r9, 16(%r8)
+    mov     %rcx, 64(%rsp)
+    mov     48(%rsp), %r10
+    mov     %r10, 72(%rsp)
+    mov     $(184), %r9
+    imul    %r9, %rcx
+    mov     1328(%rdi), %r9
+    add     %r9, %rcx
+    add     %rdi, %rcx
+    mov     %rcx, 56(%rsp)
+    mov     8(%rcx), %r9
+    mov     $(1680), %r11
+    imul    %r11, %r9
+    mov     1296(%rdi), %r11
+    add     %r11, %r9
+    cmp     %r10, %r9
+    jne     838f
+    lea     64(%rsp), %rsi
+    lea     80(%rsp), %rdx
+    call    libp2p_peer_other
+    mov     80(%rsp), %rcx
+    cmp     $(0), %rcx
+    je      835f
+
+/* Move the peer to the surviving connection and reopen its outbound stream. */
+834:
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %r8
+    mov     1296(%rdi), %r9
+    mov     %rcx, %r10
+    sub     %r9, %r10
+    movabs  $HANDLE_CONN_SCALE, %r9
+    imul    %r9, %r10
+    shl     $(27), %r10
+    shr     $(32), %r10
+    mov     %r10, 8(%r8)
+    add     %rdi, %rcx
+    mov     8(%rcx), %r9
+    and     $(1), %r9
+    mov     72(%r8), %r10
+    and     $(-2), %r10
+    or      %r9, %r10
+    mov     %r10, 72(%r8)
+    mov     48(%rcx), %r9
+    mov     %r9, 96(%r8)
+    mov     56(%rcx), %r9
+    mov     %r9, 104(%r8)
+    mov     32(%rcx), %r9
+    mov     %r9, 112(%r8)
+    lea     64(%rsp), %rsi
+    call    libp2p_gossip_peer_up
+    jmp     838f
+
+/* No connection remains. Supply the topic row and node time for departure. */
+835:
+    mov     16(%rsp), %rdi
+    mov     32(%rsp), %rcx
+    mov     %rcx, 72(%rsp)
+    mov     1352(%rdi), %rcx
+    mov     %rcx, 80(%rsp)
+    mov     64(%rsp), %r8
+    imul    %r8, %rcx
+    shl     $(6), %rcx
+    mov     1360(%rdi), %r8
+    add     %r8, %rcx
+    mov     %rcx, 88(%rsp)
+    mov     1344(%rdi), %r8
+    mov     %r8, 96(%rsp)
+    mov     56(%rsp), %r8
+    sub     %rdi, %r8
+    mov     %r8, 104(%rsp)
+    lea     64(%rsp), %rsi
+    mov     24(%rsp), %rdx
     call    libp2p_peer_down
-    jmp     4f
-3:  mov     C_FLAGS(%rbx), %rax
-    test    $CF_OUTBOUND, %rax
-    jz      4f
-    test    $CF_REPORTED, %rax
-    jnz     4f
-    or      $CF_REPORTED, %rax
-    mov     %rax, C_FLAGS(%rbx)
-    mov     $LIBP2P_ACTION_DIAL_FAILED, %edi
-    mov     $LIBP2P_ACT_FAILED_SIZE, %esi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      4f
-    mov     C_TAG(%rbx), %rcx
-    mov     %rcx, LIBP2P_ACT_TAG(%rax)
-    mov     %rbp, LIBP2P_ACT_REASON(%rax)
-4:  mov     C_RX(%rbx), %rdi
-    mov     %rdi, 48(%rsp)
-    mov     %r15, %rdi
-    lea     48(%rsp), %rsi
+    jmp     838f
+
+/* An unreported outbound dial needs a failure notification. */
+836:
+    mov     8(%r8), %rcx
+    mov     %rcx, %r9
+    and     $(1), %r9
+    cmp     $(0), %r9
+    je      838f
+    mov     %rcx, %r9
+    and     $(256), %r9
+    cmp     $(0), %r9
+    jne     838f
+    or      $(256), %rcx
+    mov     %rcx, 8(%r8)
+    mov     $(32), %r9
+    mov     %r9, 64(%rsp)
+    mov     $(9), %r9
+    mov     %r9, 72(%rsp)
+    mov     24(%rsp), %rdi
+    lea     64(%rsp), %rsi
+    call    libp2p_action
+    cmp     $(0), %rax
+    jne     838f
+
+/* Fill the record only when the reservation succeeded. */
+837:
+    mov     24(%rsp), %rcx
+    mov     8(%rcx), %r9
+    mov     16(%rcx), %r10
+    add     %r9, %rcx
+    add     %r10, %rcx
+    sub     $(32), %rcx
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     24(%r8), %r9
+    mov     %r9, 16(%rcx)
+    mov     40(%rsp), %r9
+    mov     %r9, 24(%rcx)
+
+/* Release the receive allocation and discard the output queue. */
+838:
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     128(%r8), %r9
+    mov     %r9, 64(%rsp)
+    lea     64(%rsp), %rsi
     call    libp2p_heap_free
-    movq    $(0), C_RX(%rbx)
-    movq    $(0), C_RX_LEN(%rbx)
-    movq    $(0), C_OUT_LEN(%rbx)
-    movq    $(0), C_OUT_RAW(%rbx)
-    LEAVE   176
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     $(0), %r9
+    mov     %r9, 128(%r8)
+    mov     %r9, 136(%r8)
+    mov     %r9, 152(%r8)
+    mov     %r9, 1624(%r8)
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(248), %rsp
+    UNWIND_FREE 248
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
-.space 480
+.space 448
 
 /*
  * libp2p_conn_close(conn, reason): ends a live connection: teardown, then a
@@ -611,6 +755,13 @@ LOCAL_FUNCTION libp2p_conn_close
     jb      9f
     cmp     $PH_CLOSING, %eax
     jae     9f
+    sub     %r15, %rdi
+    mov     %rsi, 32(%rsp)
+    mov     %rdi, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_conn_teardown
     movl    $PH_CLOSING, C_PHASE(%rbx)
     mov     %rbx, %rax
@@ -899,22 +1050,21 @@ LOCAL_FUNCTION libp2p_on_dial_failed
     CONN_LOOKUP 40
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbx
-    testq   $CF_QUIC, C_FLAGS(%rbx)
+    testq   $CF_QUIC, C_FLAGS(%rax)
     jnz     9f
-    movl    C_PHASE(%rbx), %eax
+    movl    C_PHASE(%rax), %eax
     cmp     $PH_CLOSING, %eax
     je      1f
     cmp     $PH_DIALING, %eax
     jne     9f
-    mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_CONNECT, %esi
-    call    libp2p_conn_teardown
-1:  mov     %rbx, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
+    movq    $LIBP2P_REASON_CONNECT, 40(%rsp)
     mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
+    call    libp2p_conn_teardown
+1:  mov     %r15, %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
@@ -926,19 +1076,18 @@ LOCAL_FUNCTION libp2p_on_closed
     CONN_LOOKUP 40
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbx
-    testq   $CF_QUIC, C_FLAGS(%rbx)
+    testq   $CF_QUIC, C_FLAGS(%rax)
     jnz     9f
-    cmpl    $PH_CLOSING, C_PHASE(%rbx)
+    cmpl    $PH_CLOSING, C_PHASE(%rax)
     je      1f
-    mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_conn_teardown
-1:  mov     %rbx, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
+    movq    $LIBP2P_REASON_CLOSED, 40(%rsp)
     mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
+    call    libp2p_conn_teardown
+1:  mov     %r15, %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_closed
