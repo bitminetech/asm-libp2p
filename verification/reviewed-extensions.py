@@ -2282,7 +2282,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_ctl_prune = (repo / "lean/Reference/CtlPrune.lean").is_file()
-    ctl_prune_tools = "97966a00946913ca696a89973a0248e231e365e4"
+    ctl_prune_tools = "88d30b62ed20d46537a01806e88b6beccc06a717"
     ctl_prune_changes = {
         "PeerTopicAt": "tests/verify/pt_linked_image.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
