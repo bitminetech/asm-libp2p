@@ -30,7 +30,6 @@ ASM
         arm64) cat >> "$out/check-addr-test.s" <<'ASM'
 FUNCTION test_libp2p_check_event
     ENTER   0
-    mov     x27, x2
     bl    libp2p_check_event
     LEAVE   0
 END_FUNCTION test_libp2p_check_event
@@ -39,7 +38,6 @@ ASM
         x86_64) cat >> "$out/check-addr-test.s" <<'ASM'
 FUNCTION test_libp2p_check_event
     ENTER   0
-    mov     %rdx, %r15
     call    libp2p_check_event
     LEAVE   0
 END_FUNCTION test_libp2p_check_event
@@ -48,7 +46,6 @@ ASM
         riscv64) cat >> "$out/check-addr-test.s" <<'ASM'
 FUNCTION test_libp2p_check_event
     ENTER   0
-    mv     s9, a2
     call    libp2p_check_event
     LEAVE   0
 END_FUNCTION test_libp2p_check_event

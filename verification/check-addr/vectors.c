@@ -44,7 +44,9 @@ static int caller(unsigned kind, size_t extent, uint64_t family, uint64_t port)
         put(state, QUIC_FIELD, 1);
     memcpy(original, event, sizeof event);
 
-    return test_libp2p_check_event(event, event + extent, state) != expected(family, port)
+    _Alignas(8) unsigned char length[8];
+    put(length, 0, extent);
+    return test_libp2p_check_event(event, length, state) != expected(family, port)
         || memcmp(event, original, sizeof event);
 }
 

@@ -22,29 +22,37 @@ CALLS = {"call", "callq", "bl", "jal"}
 JUMPS = {"jmp", "jmpq", "b", "j"}
 BRANCH = re.compile(r"^([a-z.]+) (?:ra, )?(0x[0-9a-f]+)(?:\s|$)")
 
-# Each tuple records the event tag instruction and its skip, then address
-# setup, call and status-preserving epilogue jump. All offsets are local.
+# Each kind guard and the entire route to the shared address check.
+# The offset and bytes are relative to the entry of CheckEvent.
 FRAMES = {
     "arm64": (
-        (0x8c, "f10006bf 54000081", 0x98, "91006260", "14000170"),
-        (0xec, "f1001ebf 540002e1", 0x144, "91006260", "14000145"),
-        (0x5c4, "f10062bf 54000441", 0x648, "91006260", "14000004"),
+        (0x38, "f100049f 54000081 f100e07f 54002423 14000124"),
+        (0xc8, "f1001c9f 540001e1 f102007f 54001fa3 f9401c05 f100c4bf 54001f42 f9403805 f10008bf 54001ee2 f10000bf 54000080 f942f845 f10000bf 54001e40 140000f5"),
+        (0x47c, "f100609f 54000241 f101007f 54000203 f942f845 f10000bf 540001a0 d2a00029 91010529 eb09007f 54000122 f9401c05 d2a00029 eb0900bf 540000a2 d1010066 eb0500df 54000043 14000005"),
     ),
     "x86_64": (
-        (0x83, "4983fc01 750e", 0x8d, "488d7b18", "e9ff040000"),
-        (0xd9, "4983fc07 7556", 0x12b, "488d7b18", "e961040000"),
-        (0x529, "4983fc18 755e", 0x586, "488d7b18", "eb09"),
+        (0x3c, "4983f801 750f 4883f938 0f82f9040000 e902050000"),
+        (0xd0, "4983f807 7545 4881f980000000 0f8262040000 488b4738 4883f831 0f8354040000 488b4770 4883f802 0f8346040000 4883f800 7411 488b82f0050000 4883f800 0f842f040000 e938040000"),
+        (0x509, "4983f818 7536 4883f940 7230 488b82f0050000 4883f800 7423 4881f941000100 731a 488b4738 483d00000100 730e 4989c9 4983e940 4939c1 7202 eb0e"),
     ),
     "riscv64": (
-        (0x62, "4285 00599763", 0x6c, "01848513", "a4e1"),
-        (0x92, "429d 02599e63", 0xca, "01848513", "a4ad"),
-        (0x2ee, "42e1 04599163", 0x32c, "01848513", "a021"),
+        (0x30, "00100293 00571863 03800293 4056ee63 4280006f"),
+        (0xbc, "00700293 02571a63 08000293 3856e863 03853783 03100293 3857f263 07053783 00200293 3657fc63 00078663 5f063783 36078663 3780006f"),
+        (0x414, "01800293 04571063 04000293 0256ec63 5f063783 02078863 00100293 01029293 04128293 0256f063 03853783 00100293 01029293 0057f863 fc068813 00f86463 0140006f"),
     ),
 }
-EPILOGUE = {
-    "arm64": (0x65c, "a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c67bfd d65f03c0"),
-    "x86_64": (0x596, "4883c428 415f 415e 415d 415c 5d 5b c3"),
-    "riscv64": (0x338, "6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6165 8082"),
+ADDRESS_CALL = {
+    "arm64": (0x4dc, "91006000", "a8c17bfd d65f03c0"),
+    "x86_64": (0x557, "4883c718", "4883c408 c3"),
+    "riscv64": (0x46c, "01850513", "00813083 01010113 00008067"),
+}
+PUBLIC_ARGUMENTS = {
+    "arm64": (0x80, "eb1802ff 54000142 14000068 aa1b03e2", 0x228,
+              "cb170309 f90033e9 aa1703e0 910183e1 17ffff95"),
+    "x86_64": (0x60, "488b3c24 483b7c2408 7328 e99e010000", 0x20e,
+               "488b442408 4829f8 4889442420 488d742420 4c89fa e948feffff"),
+    "riscv64": (0x58, "016afe63 8556 a299", 0x1a4,
+                "415b02b3 f896 188c 8666 bd4d"),
 }
 PUBLIC_STATUS = {
     "arm64": (0x90, "aa0003e9 d2800060 b5000b89", 0x20c),
@@ -64,22 +72,20 @@ def resolved(op, choices, destination):
 
 def check_frames(runner, isa, listing, leaf, caller):
     positions = {address: i for i, (address, _, _) in enumerate(listing)}
-    offset, guard = EPILOGUE[isa]
-    epilogue = caller + offset
-    at = positions[epilogue]
-    if [raw for _, raw, _ in listing[at:at + len(guard.split())]] != guard.split():
+    offset, setup, guard = ADDRESS_CALL[isa]
+    at = positions[caller + offset]
+    if listing[at - 1][1] != setup or not resolved(listing[at][2], CALLS, leaf):
+        raise ValueError(f"{runner}: CheckEvent does not pass event + 24 to {LEAF}")
+    if [raw for _, raw, _ in listing[at + 1:at + 1 + len(guard.split())]] != guard.split():
         raise ValueError(f"{runner}: address status is changed in the event epilogue")
     calls = []
-    for event, (tag, pattern, offset, setup, jump) in zip(
-            ("ACCEPTED", "DIAL", "DATAGRAM"), FRAMES[isa]):
+    for event, (tag, pattern) in zip(("ACCEPTED", "DIAL", "DATAGRAM"), FRAMES[isa], strict=True):
         start = positions[caller + tag]
-        if [raw for _, raw, _ in listing[start:start + 2]] != pattern.split():
-            raise ValueError(f"{runner}: {event} kind test differs")
-        at = positions[caller + offset]
-        if listing[at - 1][1] != setup or not resolved(listing[at][2], CALLS, leaf):
-            raise ValueError(f"{runner}: {event} does not pass its aligned address to {LEAF}")
-        if listing[at + 1][1] != jump or not resolved(listing[at + 1][2], JUMPS, epilogue):
-            raise ValueError(f"{runner}: {event} does not forward its status")
+        route = listing[start:start + len(pattern.split())]
+        if [raw for _, raw, _ in route] != pattern.split():
+            raise ValueError(f"{runner}: {event} guards differ")
+        if not resolved(route[-1][2], JUMPS, listing[at - 1][0]):
+            raise ValueError(f"{runner}: {event} does not reach the shared call")
         calls.append({"caller": CALLER, "event": event, "offset": offset, "address_offset": 24})
     return calls
 
@@ -101,6 +107,11 @@ def check_caller(runner, target, isa, leaf, size, nm, listing):
         raise ValueError(f"{runner}: missing CheckAddr caller")
     offset, bytes_after, reject = PUBLIC_STATUS[isa]
     positions = {address: i for i, (address, _, _) in enumerate(listing)}
+    before, guard, after, setup = PUBLIC_ARGUMENTS[isa]
+    for start, expected in ((before, guard), (after, setup)):
+        pos = positions[public + start]
+        if [raw for _, raw, _ in listing[pos:pos + len(expected.split())]] != expected.split():
+            raise ValueError(f"{runner}: event pointer, extent or state setup differs")
     at = positions[public + offset]
     status = listing[at + 1:at + 1 + len(bytes_after.split())]
     if not resolved(listing[at][2], CALLS, caller) or [raw for _, raw, _ in status] != bytes_after.split():

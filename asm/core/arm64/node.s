@@ -468,212 +468,365 @@ END_FUNCTION libp2p_init
 
 /* ---------------------------------------------------------------- Event checks */
 
-/*
- * libp2p_check_event(event, end) -> 0 when the event is well formed and fits
- * before end; 1 otherwise. x19 event, x20 size, x21 kind.
- */
+/* libp2p_check_event(event, extent, state) -> 0 if valid, 2 otherwise.
+ * extent is the number of accessible event bytes. Check the record size
+ * before loading the kind and check each kind's minimum before its fields.
+ * The remaining byte budget rounds down after each variable part.
+ * The three address-bearing events use the shared address check. */
 LOCAL_FUNCTION libp2p_check_event
-    ENTER   0
-    mov     x19, x0
-    sub     x9, x1, x0
-    cmp     x9, #16
-    b.lo    80f
-    ldr     x20, [x19, #LIBP2P_EV_SIZE]
-    cmp     x20, #16
-    b.lo    80f
-    tst     x20, #7
-    b.ne    80f
-    cmp     x20, x9
-    b.hi    80f
-    ldr     x21, [x19, #LIBP2P_EV_KIND]
-    RANGE   x21, 1, LIBP2P_EVENT_LAST, 80f
-    adr     x9, 300f                        /* the minimum size of the kind */
-    ldrh    w9, [x9, x21, lsl #1]
-    cmp     x20, x9
-    b.lo    80f
-    cmp     x21, #LIBP2P_EVENT_ACCEPTED
-    b.ne    1f
-    add     x0, x19, #LIBP2P_EV_ACCEPTED_ADDR
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x5, [x1]
+    cmp     x5, #16
+    b.lo    1520f
+    ldr     x3, [x0]
+    cmp     x5, x3
+    b.lo    1520f
+    cmp     x3, #24
+    b.lo    1520f
+    and     x5, x3, #7
+    cmp     x5, #0
+    b.ne    1520f
+    ldr     x4, [x0, #8]
+1308:  /* ACCEPTED */
+    cmp     x4, #1
+    b.ne    1312f
+    cmp     x3, #56
+    b.lo    1520f
+    b       1526f
+1312:  /* CONNECTED */
+    cmp     x4, #2
+    b.ne    1315f
+    b       1523f
+1315:  /* DIAL_FAILED */
+    cmp     x4, #3
+    b.ne    1319f
+    cmp     x3, #32
+    b.lo    1520f
+    b       1523f
+1319:  /* RECEIVED */
+    cmp     x4, #4
+    b.ne    1327f
+    cmp     x3, #32
+    b.lo    1520f
+    ldr     x5, [x0, #24]
+    mov     x9, #65536
+    add     x9, x9, #1
+    cmp     x5, x9
+    b.hs    1520f
+    sub     x6, x3, #32
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1327:  /* SENT */
+    cmp     x4, #5
+    b.ne    1331f
+    cmp     x3, #32
+    b.lo    1520f
+    b       1523f
+1331:  /* CLOSED */
+    cmp     x4, #6
+    b.ne    1335f
+    cmp     x3, #32
+    b.lo    1520f
+    b       1523f
+1335:  /* DIAL */
+    cmp     x4, #7
+    b.ne    1347f
+    cmp     x3, #128
+    b.lo    1520f
+    ldr     x5, [x0, #56]
+    cmp     x5, #49
+    b.hs    1520f
+    ldr     x5, [x0, #112]
+    cmp     x5, #2
+    b.hs    1520f
+    cmp     x5, #0
+    b.eq    1345f
+    ldr     x5, [x2, #1520]
+    cmp     x5, #0
+    b.eq    1520f
+1345:  /* dialAddr */
+    b       1526f
+1347:  /* DISCONNECT */
+    cmp     x4, #8
+    b.ne    1350f
+    b       1523f
+1350:  /* OPEN_STREAM */
+    cmp     x4, #9
+    b.ne    1375f
+    cmp     x3, #40
+    b.lo    1520f
+    ldr     x5, [x0, #32]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #5
+    b.hs    1520f
+    add     x7, x0, #40
+    sub     x6, x3, #40
+1358:  /* protocol */
+    cmp     x6, #136
+    b.lo    1520f
+    ldr     x4, [x7]
+    cmp     x4, #1
+    b.lo    1520f
+    cmp     x4, #129
+    b.hs    1520f
+    add     x1, x7, #8
+1364:  /* letter */
+    ldrb    w2, [x1]
+    cmp     x2, #10
+    b.eq    1520f
+    add     x1, x1, #1
+    sub     x4, x4, #1
+    cmp     x4, #0
+    b.ne    1364b
+    add     x7, x7, #136
+    sub     x6, x6, #136
+    sub     x5, x5, #1
+    cmp     x5, #0
+    b.ne    1358b
+    b       1523f
+1375:  /* STREAM_WRITE */
+    cmp     x4, #10
+    b.ne    1382f
+    cmp     x3, #32
+    b.lo    1520f
+    ldr     x5, [x0, #24]
+    sub     x6, x3, #32
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1382:  /* STREAM_CLOSE */
+    cmp     x4, #11
+    b.ne    1385f
+    b       1523f
+1385:  /* STREAM_RESET */
+    cmp     x4, #12
+    b.ne    1388f
+    b       1523f
+1388:  /* SUBSCRIBE */
+    cmp     x4, #13
+    b.ne    1396f
+    ldr     x5, [x0, #16]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #24
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1396:  /* UNSUBSCRIBE */
+    cmp     x4, #14
+    b.ne    1404f
+    ldr     x5, [x0, #16]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #24
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1404:  /* PUBLISH */
+    cmp     x4, #15
+    b.ne    1422f
+    cmp     x3, #72
+    b.lo    1520f
+    ldr     x5, [x0, #16]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #33
+    b.hs    1520f
+    ldr     x5, [x0, #56]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #72
+    cmp     x6, x5
+    b.lo    1520f
+    sub     x6, x6, x5
+    and     x6, x6, #-8
+    ldr     x7, [x2, #696]
+    ldr     x5, [x0, #64]
+    cmp     x7, x5
+    b.lo    1520f
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1422:  /* MESSAGE_ID */
+    cmp     x4, #16
+    b.ne    1429f
+    cmp     x3, #64
+    b.lo    1520f
+    ldr     x5, [x0, #24]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #33
+    b.hs    1520f
+    b       1523f
+1429:  /* VALIDATION */
+    cmp     x4, #17
+    b.ne    1436f
+    cmp     x3, #32
+    b.lo    1520f
+    ldr     x5, [x0, #24]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #4
+    b.hs    1520f
+    b       1523f
+1436:  /* APP_SCORE */
+    cmp     x4, #18
+    b.ne    1440f
+    cmp     x3, #32
+    b.lo    1520f
+    b       1523f
+1440:  /* TOPIC_PARAMS */
+    cmp     x4, #19
+    b.ne    1449f
+    cmp     x3, #160
+    b.lo    1520f
+    ldr     x5, [x0, #16]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #160
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1449:  /* PARTIAL_SUBSCRIBE */
+    cmp     x4, #20
+    b.ne    1464f
+    cmp     x3, #32
+    b.lo    1520f
+    ldr     x5, [x0, #16]
+    cmp     x5, #4
+    b.hs    1520f
+    cmp     x5, #0
+    b.eq    1457f
+    ldr     x5, [x2, #1216]
+    cmp     x5, #0
+    b.eq    1520f
+1457:  /* partialName */
+    ldr     x5, [x0, #24]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #32
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1464:  /* PARTIAL_PEERS */
+    cmp     x4, #21
+    b.ne    1472f
+    ldr     x5, [x0, #16]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #24
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1472:  /* PARTIAL_SEND */
+    cmp     x4, #22
+    b.ne    1497f
+    cmp     x3, #56
+    b.lo    1520f
+    ldr     x5, [x0, #24]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #56
+    cmp     x6, x5
+    b.lo    1520f
+    ldr     x7, [x2, #688]
+    sub     x6, x6, x5
+    and     x6, x6, #-8
+    ldr     x5, [x0, #32]
+    cmp     x7, x5
+    b.lo    1520f
+    cmp     x6, x5
+    b.lo    1520f
+    sub     x6, x6, x5
+    and     x6, x6, #-8
+    ldr     x5, [x0, #40]
+    cmp     x7, x5
+    b.lo    1520f
+    cmp     x6, x5
+    b.lo    1520f
+    sub     x6, x6, x5
+    and     x6, x6, #-8
+    ldr     x5, [x0, #48]
+    cmp     x7, x5
+    b.lo    1520f
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1497:  /* PARTIAL_SCORE */
+    cmp     x4, #23
+    b.ne    1509f
+    cmp     x3, #40
+    b.lo    1520f
+    ldr     x5, [x0, #24]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #3
+    b.hs    1520f
+    ldr     x5, [x0, #32]
+    cmp     x5, #1
+    b.lo    1520f
+    cmp     x5, #257
+    b.hs    1520f
+    sub     x6, x3, #40
+    cmp     x6, x5
+    b.lo    1520f
+    b       1523f
+1509:  /* DATAGRAM */
+    cmp     x4, #24
+    b.ne    1520f
+    cmp     x3, #64
+    b.lo    1520f
+    ldr     x5, [x2, #1520]
+    cmp     x5, #0
+    b.eq    1520f
+    mov     x9, #65536
+    add     x9, x9, #65
+    cmp     x3, x9
+    b.hs    1520f
+    ldr     x5, [x0, #56]
+    mov     x9, #65536
+    cmp     x5, x9
+    b.hs    1520f
+    sub     x6, x3, #64
+    cmp     x6, x5
+    b.lo    1520f
+    b       1526f
+1520:  /* bad */
+    mov     x0, #2
+    b       1529f
+1523:  /* ok */
+    mov     x0, #0
+    b       1529f
+1526:  /* address */
+    add     x0, x0, #24
     bl      libp2p_check_addr
-    b       99f
-1:  cmp     x21, #LIBP2P_EVENT_RECEIVED
-    b.ne    2f
-    ldr     x9, [x19, #LIBP2P_EV_COUNT]
-    RANGE   x9, 0, LIBP2P_RECEIVE_MAX, 80f
-    sub     x10, x20, #LIBP2P_EV_DATA
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-2:  cmp     x21, #LIBP2P_EVENT_DIAL
-    b.ne    3f
-    ldr     x9, [x19, #LIBP2P_EV_DIAL_ID_LEN]
-    RANGE   x9, 0, LIBP2P_MAX_PEER_ID, 80f
-    ldr     x9, [x19, #LIBP2P_EV_DIAL_TRANSPORT]
-    cmp     x9, #LIBP2P_QUIC
-    b.hi    80f
-    b.ne    21f
-    ldr     x9, [x27, #ST_QUIC_OFF]         /* QUIC needs QUIC on */
-    cbz     x9, 80f
-21: add     x0, x19, #LIBP2P_EV_DIAL_ADDR
-    bl      libp2p_check_addr
-    b       99f
-3:  cmp     x21, #LIBP2P_EVENT_OPEN_STREAM
-    b.ne    4f
-    ldr     x22, [x19, #LIBP2P_EV_OPEN_COUNT]
-    RANGE   x22, 1, LIBP2P_MAX_PROPOSALS, 80f
-    mov     x9, #LIBP2P_PROTO_SIZE
-    mov     x10, #LIBP2P_EV_OPEN_PROTOCOLS
-    madd    x9, x22, x9, x10
-    cmp     x20, x9
-    b.lo    80f
-    add     x23, x19, #LIBP2P_EV_OPEN_PROTOCOLS
-31: ldr     x12, [x23, #LIBP2P_PROTO_LEN]
-    RANGE   x12, 1, LIBP2P_MAX_PROTOCOL, 80f
-    add     x13, x23, #LIBP2P_PROTO_BYTES
-32: ldrb    w14, [x13], #1
-    cmp     w14, #10
-    b.eq    80f
-    subs    x12, x12, #1
-    b.ne    32b
-    add     x23, x23, #LIBP2P_PROTO_SIZE
-    subs    x22, x22, #1
-    b.ne    31b
-    b       70f
-4:  cmp     x21, #LIBP2P_EVENT_STREAM_WRITE
-    b.ne    5f
-    ldr     x9, [x19, #LIBP2P_EV_STREAM_COUNT]
-    sub     x10, x20, #LIBP2P_EV_STREAM_DATA
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-5:  cmp     x21, #LIBP2P_EVENT_SUBSCRIBE
-    b.eq    51f
-    cmp     x21, #LIBP2P_EVENT_UNSUBSCRIBE
-    b.ne    6f
-51: ldr     x9, [x19, #LIBP2P_EV_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    sub     x10, x20, #LIBP2P_EV_TOPIC
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-6:  cmp     x21, #LIBP2P_EVENT_PUBLISH
-    b.ne    7f
-    ldr     x9, [x19, #LIBP2P_EV_PUB_ID_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_MSG_ID, 80f
-    ldr     x9, [x19, #LIBP2P_EV_PUB_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    ALIGN8  x9
-    ldr     x10, [x19, #LIBP2P_EV_PUB_DATA_LEN]
-    ldr     x11, [x27, #(ST_CONFIG + LIBP2P_CFG_MAX_DATA)]
-    cmp     x10, x11
-    b.hi    80f
-    add     x9, x9, x10
-    add     x9, x9, #LIBP2P_EV_PUB_TOPIC
-    cmp     x9, x20
-    b.hi    80f
-    b       70f
-7:  cmp     x21, #LIBP2P_EVENT_MESSAGE_ID
-    b.ne    8f
-    ldr     x9, [x19, #LIBP2P_EV_MSG_ID_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_MSG_ID, 80f
-    b       70f
-8:  cmp     x21, #LIBP2P_EVENT_VALIDATION
-    b.ne    9f
-    ldr     x9, [x19, #LIBP2P_EV_RESULT]
-    RANGE   x9, 1, 3, 80f
-    b       70f
-9:  cmp     x21, #LIBP2P_EVENT_TOPIC_PARAMS
-    b.ne    10f
-    ldr     x9, [x19, #LIBP2P_EV_TP_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    sub     x10, x20, #LIBP2P_EV_TP_TOPIC
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-10: cmp     x21, #LIBP2P_EVENT_PARTIAL_SUBSCRIBE
-    b.ne    11f
-    ldr     x9, [x19, #LIBP2P_EV_PS_FLAGS]
-    RANGE   x9, 0, 3, 80f
-    cbz     x9, 101f
-    ldr     x10, [x27, #(ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)]
-    cbz     x10, 80f
-101: ldr    x9, [x19, #LIBP2P_EV_PS_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    sub     x10, x20, #LIBP2P_EV_PS_TOPIC
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-11: cmp     x21, #LIBP2P_EVENT_PARTIAL_PEERS
-    b.ne    12f
-    ldr     x9, [x19, #LIBP2P_EV_PP_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    sub     x10, x20, #LIBP2P_EV_PP_TOPIC
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-12: cmp     x21, #LIBP2P_EVENT_PARTIAL_SEND
-    b.ne    13f
-    ldr     x9, [x19, #LIBP2P_EV_PSEND_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    ALIGN8  x9
-    ldr     x11, [x27, #(ST_CONFIG + LIBP2P_CFG_MAX_RPC)]
-    ldr     x10, [x19, #LIBP2P_EV_PSEND_GROUP_LEN]
-    cmp     x10, x11
-    b.hi    80f
-    ALIGN8  x10
-    add     x9, x9, x10
-    ldr     x10, [x19, #LIBP2P_EV_PSEND_META_LEN]
-    cmp     x10, x11
-    b.hi    80f
-    ALIGN8  x10
-    add     x9, x9, x10
-    ldr     x10, [x19, #LIBP2P_EV_PSEND_MSG_LEN]
-    cmp     x10, x11
-    b.hi    80f
-    add     x9, x9, x10
-    add     x9, x9, #LIBP2P_EV_PSEND_BYTES
-    cmp     x9, x20
-    b.hi    80f
-    b       70f
-13: cmp     x21, #LIBP2P_EVENT_PARTIAL_SCORE
-    b.ne    14f
-    ldr     x9, [x19, #LIBP2P_EV_PSCORE_RESULT]
-    RANGE   x9, 1, 2, 80f
-    ldr     x9, [x19, #LIBP2P_EV_PSCORE_TOPIC_LEN]
-    RANGE   x9, 1, LIBP2P_MAX_TOPIC, 80f
-    sub     x10, x20, #LIBP2P_EV_PSCORE_TOPIC
-    cmp     x9, x10
-    b.hi    80f
-    b       70f
-14: cmp     x21, #LIBP2P_EVENT_DATAGRAM
-    b.ne    70f
-    ldr     x9, [x27, #ST_QUIC_OFF]         /* QUIC on */
-    cbz     x9, 80f
-    RANGE   x20, LIBP2P_EV_DG_DATA, (LIBP2P_EV_DG_DATA + LIBP2P_DATAGRAM_MAX + 1), 80f
-    ldr     x9, [x19, #LIBP2P_EV_DG_COUNT]
-    RANGE   x9, 0, LIBP2P_DATAGRAM_MAX, 80f
-    sub     x10, x20, #LIBP2P_EV_DG_DATA
-    cmp     x9, x10
-    b.hi    80f
-    add     x0, x19, #LIBP2P_EV_DG_ADDR
-    bl      libp2p_check_addr
-    b       99f
-70: mov     x0, #0
-    b       99f
-80: mov     x0, #1
-99: LEAVE   0
+1529:  /* done */
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_check_event
-
-    .p2align 1
-/* The minimum size of each event kind, from kind 0. */
-300:
-    .hword  0, LIBP2P_EV_ACCEPTED_SIZE, 24, LIBP2P_EV_CONN_SIZE, LIBP2P_EV_DATA, LIBP2P_EV_CONN_SIZE
-    .hword  LIBP2P_EV_CONN_SIZE, LIBP2P_EV_DIAL_SIZE, LIBP2P_EV_PEER_SIZE, LIBP2P_EV_OPEN_PROTOCOLS
-    .hword  LIBP2P_EV_STREAM_DATA, LIBP2P_EV_STREAM_SIZE, LIBP2P_EV_STREAM_SIZE, LIBP2P_EV_TOPIC
-    .hword  LIBP2P_EV_TOPIC, LIBP2P_EV_PUB_TOPIC, LIBP2P_EV_MSG_ID_SIZE, LIBP2P_EV_VALIDATION_SIZE
-    .hword  LIBP2P_EV_SCORE_SIZE, LIBP2P_EV_TP_TOPIC, LIBP2P_EV_PS_TOPIC, LIBP2P_EV_PP_TOPIC
-    .hword  LIBP2P_EV_PSEND_BYTES, LIBP2P_EV_PSCORE_TOPIC, LIBP2P_EV_DG_DATA
-    .p2align 2
 
 /* libp2p_check_addr(addr) -> 0 for IPv4/IPv6 and a 16-bit port, 2 otherwise. */
 LOCAL_FUNCTION libp2p_check_addr
@@ -773,8 +926,8 @@ FUNCTION libp2p_step
     add     x24, x23, x9
 1:  cmp     x23, x24
     b.hs    2f
-    mov     x0, x23
-    mov     x1, x24
+    b       910f
+911: mov    x2, x27
     bl      libp2p_check_event
     mov     x9, x0
     mov     x0, #LIBP2P_INVALID_EVENT
@@ -853,6 +1006,14 @@ FUNCTION libp2p_step
     str     x9, [x0, #LIBP2P_ACT_TIME]
     mov     x0, #LIBP2P_OK
 99: LEAVE   16
+
+/* The event and configuration are borrowed. Pass the accessible length
+ * in the same private slot that the action sizing path uses later. */
+910: sub    x9, x24, x23
+    str     x9, [sp, #96]
+    mov     x0, x23
+    add     x1, sp, #96
+    b       911b
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
@@ -1155,7 +1316,7 @@ LOCAL_FUNCTION libp2p_event
 END_FUNCTION libp2p_event
 .endm
 .p2align 4
-.space 496
+.space 928
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */
