@@ -11,7 +11,7 @@ set_option maxRecDepth 22000
 set_option maxHeartbeats 6000000
 set_option linter.unusedSimpArgs false
 
-abbrev kept := ScoreMeshLeave.X86_64.saved
+def kept (s : Cpu) := (ScoreMeshLeave.X86_64.saved s,s.mxcsr &&& 0xffc0#32)
 
 structure Held (c : Call) (s t : Cpu) (pos : Nat) (f : Fields) (dest : Word := c.a.cells) : Prop where
   live : t.ms = none

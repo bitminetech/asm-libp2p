@@ -48,7 +48,7 @@ theorem finish (e : Boundary rights c s) {pos : Nat} {dest : Word} (h : Returnin
       restoreEvents,zero,Regs.get,Value.writeView,Value.trunc,
       ip,stack,live,code,old,sp,link,rd,target]
   refine ⟨u,run.2.1 ▸ run.1.run e.rightsCode (run.2.1.symm ▸ run.2.2),?_,?_,by rw [mem];exact h.frame,by rw [mem];exact h.output⟩
-  · refine ⟨?_,?_,h.live,h.keep⟩ <;> simp [u,path,trace,Located,roll,
+  · refine ⟨?_,?_,h.live,congrArg Prod.fst h.keep⟩ <;> simp [u,path,trace,Located,roll,
       effect,plus,load,store,callEffect,observationAt,instructions,sites,offsets,
       Cpu.setReg,Regs.set,Cpu.setRip,Cpu.setFlags,Cpu.undefBit,ret,read,write,permits,
       kept,ScoreMeshLeave.X86_64.saved,destination,

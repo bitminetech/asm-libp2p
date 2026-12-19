@@ -29,8 +29,8 @@ theorem scan (e : Boundary rights c s) (h : Ready c s t pos f)
     simp only [PbNext.layout,answer,show PbNext.X86_64.write = poke from rfl,writeView]
   obtain ⟨saved,fresh,reply⟩ := parserMemory (u:=u) e h effect
   have preserve : kept u = kept t := by
-    obtain ⟨b,bp,g,h',i,j,fs,gs,xm,_,mm⟩ := abi.1
-    simp only [kept,ScoreMeshLeave.X86_64.saved,b,bp,g,h',i,j,fs,gs,xm,mm]
+    obtain ⟨b,bp,g,h',i,j,fs,gs,xm,csr0,mm⟩ := abi.1
+    simp only [kept,ScoreMeshLeave.X86_64.saved,b,bp,g,h',i,j,fs,gs,xm,csr0,mm]
   have stack : u.regs.rsp = c.frame := by
     rw [abi.2.2.1,h.sp];bv_omega
   exact ⟨u,⟨entry,sch,run,steps,h.src,h.io,h.sp⟩,
