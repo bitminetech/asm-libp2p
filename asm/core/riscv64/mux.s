@@ -211,11 +211,11 @@ END_FUNCTION libp2p_mux_rst
 
 /* libp2p_mux_error(conn) -> 0: the peer broke the muxer protocol; the connection ends. */
 LOCAL_FUNCTION libp2p_mux_error
-    ENTER   0
+    ENTER   16
     li      a1, LIBP2P_REASON_CLOSED
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 112
     li      a0, 0
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION libp2p_mux_error
 
 /* ---------------------------------------------------------------- yamux input */
@@ -298,7 +298,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     bne     s2, t1, 2f
     mv      a0, s1
     li      a1, LIBP2P_REASON_CLOSED
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 112
     j       99f
 2:  li      t1, YT_WINDOW
     bltu    t1, s2, 80f
@@ -346,7 +346,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
 END_FUNCTION libp2p_yamux_frame
 .endm
 .p2align 4
-.space 384
+.space 368
 
 /*
  * libp2p_yamux_stream(state, request, out) returns status zero.

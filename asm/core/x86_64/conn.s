@@ -260,11 +260,11 @@ LOCAL_FUNCTION libp2p_conn_plain
     jmp     1b
 8:  mov     %rbx, %rdi
     mov     $LIBP2P_REASON_HANDSHAKE, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
 9:  LEAVE   48
 END_FUNCTION libp2p_conn_plain
 .p2align 4
-.space 80
+.space 64
 
 
 /* libp2p_ms_is(ms, bytes, length, result) -> status. */
@@ -386,7 +386,34 @@ LOCAL_FUNCTION libp2p_conn_new
 END_FUNCTION libp2p_conn_new
 .endm
 .p2align 4
-.space 256
+
+/*
+ * libp2p_conn_opened(conn): the muxer is chosen: phase PH_OPEN, the first
+ * stream ID of this side (yamux: odd for the dialer, even for the
+ * listener), then the peer.
+ */
+LOCAL_FUNCTION libp2p_conn_opened
+    ENTER   0
+    mov     %rdi, %rbx
+    movl    $PH_OPEN, C_PHASE(%rbx)
+    mov     C_FLAGS(%rbx), %rax
+    xor     %ecx, %ecx
+    test    $CF_YAMUX, %al
+    jz      1f
+    mov     $2, %ecx
+    mov     $1, %edx
+    test    $CF_OUTBOUND, %al
+    cmovnz  %rdx, %rcx
+1:  mov     %rcx, C_MX_NEXT_ID(%rbx)
+    xor     %eax, %eax
+    mov     %rax, C_MX_HLEN(%rbx)
+    mov     %rax, C_MX_REMAIN(%rbx)
+    mov     %rbx, %rdi
+    call    libp2p_peer_bind
+    LEAVE   0
+END_FUNCTION libp2p_conn_opened
+.p2align 4
+.space 160
 
 /* Pack the handle for an existing State-relative connection record. */
 LOCAL_FUNCTION libp2p_conn_handle
@@ -740,43 +767,97 @@ LOCAL_FUNCTION libp2p_conn_teardown
 END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
-.space 448
 
 /*
- * libp2p_conn_close(conn, reason): ends a live connection: teardown, then a
- * CLOSE action (kept as a flag for the drain when the list is full); the
- * slot waits in PH_CLOSING for the CLOSED event.
+ * libp2p_on_disconnect(event): the application ends the connections of a peer:
+ * its secondary connections, then the first.
+ * rbx peer, rbp peer index.
  */
-LOCAL_FUNCTION libp2p_conn_close
+LOCAL_FUNCTION libp2p_on_disconnect
     ENTER   16
-    mov     %rdi, %rbx
-    movl    C_PHASE(%rbx), %eax
-    cmp     $PH_DIALING, %eax
-    jb      9f
-    cmp     $PH_CLOSING, %eax
-    jae     9f
-    sub     %r15, %rdi
-    mov     %rsi, 32(%rsp)
-    mov     %rdi, 40(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    mov     SC_ACTIONS(%r14), %rdx
-    lea     SC_NOW(%r14), %rcx
-    call    libp2p_conn_teardown
-    movl    $PH_CLOSING, C_PHASE(%rbx)
-    mov     %rbx, %rax
+    mov     LIBP2P_EV_PEER(%rdi), %rdi
+    LIVE_SLOT_LOOKUP libp2p_peer, 32
+    test    %rax, %rax
+    jz      9f
+    mov     %rax, %rbx
+    sub     ST_PEER_OFF(%r15), %rax
     sub     %r15, %rax
-    mov     %rax, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    call    libp2p_conn_handle
-    mov     %rbx, %rdi
-    mov     SC_ACTIONS(%r14), %rsi
-    lea     40(%rsp), %rdx
-    call    libp2p_conn_send_close
+    xor     %edx, %edx
+    mov     $P_SIZE, %ecx
+    div     %rcx
+    mov     %rax, %rbp
+1:  imul    $C_SIZE, P_CONN(%rbx), %rsi
+    add     ST_CONN_OFF(%r15), %rsi
+    add     %r15, %rsi
+    PEER_OTHER %rbp, %rsi, 32
+    test    %rax, %rax
+    jz      2f
+    add     %r15, %rax
+    mov     %rax, %rdi
+    mov     $LIBP2P_REASON_CLOSED, %esi
+    CALL_CONN_CLOSE 32
+    jmp     1b
+2:  imul    $C_SIZE, P_CONN(%rbx), %rdi
+    add     ST_CONN_OFF(%r15), %rdi
+    add     %r15, %rdi
+    mov     $LIBP2P_REASON_CLOSED, %esi
+    CALL_CONN_CLOSE 32
 9:  LEAVE   16
+END_FUNCTION libp2p_on_disconnect
+.p2align 4
+.space 144
+
+/* libp2p_conn_close(state, request, actions, now) -> status.
+ * The request holds the reason and connection offset. A live connection
+ * enters CLOSING and retains the close obligation if the action cannot fit. */
+LOCAL_FUNCTION libp2p_conn_close
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    mov     %rsi, 56(%rsp)
+    mov     8(%rsi), %r8
+    add     %rdi, %r8
+    mov     0(%r8), %r9
+    shr     $(32), %r9
+    sub     $(1), %r9
+    cmp     $(6), %r9
+    jae     830f
+    call    libp2p_conn_teardown
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %rsi
+    add     $(8), %rsi
+    mov     0(%rsi), %r8
+    add     %rdi, %r8
+    mov     0(%r8), %r9
+    shl     $(32), %r9
+    shr     $(32), %r9
+    mov     $(7), %r10
+    shl     $(32), %r10
+    add     %r10, %r9
+    mov     %r9, 0(%r8)
+    lea     48(%rsp), %rdx
+    call    libp2p_conn_handle
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %rsi
+    mov     8(%rsi), %r8
+    add     %r8, %rdi
+    mov     24(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_conn_send_close
+
+/* Return success, including a released or already closing slot. */
+830:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_close
+.p2align 4
 
 /* libp2p_conn_send_close(conn, actions, handle) -> status.
  * Queue a TCP CLOSE if it fits. Otherwise retain the obligation in the
@@ -1175,42 +1256,8 @@ END_FUNCTION libp2p_on_sent
 /* Keep the checked conn_ms and peer_find call displacements after the smaller SENT frame. */
 .p2align 4
 
-/*
- * libp2p_on_disconnect(event): the application ends the connections of a peer:
- * its secondary connections, then the first.
- * rbx peer, rbp peer index.
- */
-LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   16
-    mov     LIBP2P_EV_PEER(%rdi), %rdi
-    LIVE_SLOT_LOOKUP libp2p_peer, 32
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbx
-    sub     ST_PEER_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $P_SIZE, %ecx
-    div     %rcx
-    mov     %rax, %rbp
-1:  imul    $C_SIZE, P_CONN(%rbx), %rsi
-    add     ST_CONN_OFF(%r15), %rsi
-    add     %r15, %rsi
-    PEER_OTHER %rbp, %rsi, 32
-    test    %rax, %rax
-    jz      2f
-    add     %r15, %rax
-    mov     %rax, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_conn_close
-    jmp     1b
-2:  imul    $C_SIZE, P_CONN(%rbx), %rdi
-    add     ST_CONN_OFF(%r15), %rdi
-    add     %r15, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_conn_close
-9:  LEAVE   16
-END_FUNCTION libp2p_on_disconnect
+.p2align 4
+.space 192
 
 /* ---------------------------------------------------------------- Receiving */
 
@@ -1259,7 +1306,7 @@ LOCAL_FUNCTION libp2p_on_received
     jmp     1b
 8:  mov     %rbx, %rdi
     mov     $LIBP2P_REASON_CLOSED, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
 9:  LEAVE   160
 END_FUNCTION libp2p_on_received
 
@@ -1385,13 +1432,13 @@ LOCAL_FUNCTION libp2p_conn_process
     jmp     92f
 91: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_PEER_ID, %esi
-92: call    libp2p_conn_close
+92: CALL_CONN_CLOSE 32
 99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
 /* Keep the adjacent muxer proposal image fixed. */
 .p2align 4
-.space 112
+.space 80
 
 /* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
  * Reserve the whole pair before publishing either transport frame. */
@@ -1585,37 +1632,14 @@ LOCAL_FUNCTION libp2p_conn_ms
     jmp     99f
 80: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_HANDSHAKE, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 0
 99: LEAVE   0
 END_FUNCTION libp2p_conn_ms
 
 /* ---------------------------------------------------------------- Peers */
 
-/*
- * libp2p_conn_opened(conn): the muxer is chosen: phase PH_OPEN, the first
- * stream ID of this side (yamux: odd for the dialer, even for the
- * listener), then the peer.
- */
-LOCAL_FUNCTION libp2p_conn_opened
-    ENTER   0
-    mov     %rdi, %rbx
-    movl    $PH_OPEN, C_PHASE(%rbx)
-    mov     C_FLAGS(%rbx), %rax
-    xor     %ecx, %ecx
-    test    $CF_YAMUX, %al
-    jz      1f
-    mov     $2, %ecx
-    mov     $1, %edx
-    test    $CF_OUTBOUND, %al
-    cmovnz  %rdx, %rcx
-1:  mov     %rcx, C_MX_NEXT_ID(%rbx)
-    xor     %eax, %eax
-    mov     %rax, C_MX_HLEN(%rbx)
-    mov     %rax, C_MX_REMAIN(%rbx)
-    mov     %rbx, %rdi
-    call    libp2p_peer_bind
-    LEAVE   0
-END_FUNCTION libp2p_conn_opened
+.p2align 4
+.space 64
 
 /* Find the first occupied peer slot with the ID and write its state-relative offset. */
 LOCAL_FUNCTION libp2p_peer_find
@@ -1799,11 +1823,11 @@ LOCAL_FUNCTION libp2p_peer_bind
     add     %r15, %rax
     mov     %rax, %rdi
     mov     $LIBP2P_REASON_DUPLICATE, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
     jmp     85b
 86: mov     %r12, %rdi
     mov     $LIBP2P_REASON_DUPLICATE, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
     mov     %r15, %rdi
     lea     C_RID(%rbx), %rsi
     lea     C_RID_LEN(%rbx), %rdx
@@ -1921,15 +1945,15 @@ LOCAL_FUNCTION libp2p_peer_bind
     jmp     99f
 81: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_PEER_ID, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
     jmp     99f
 82: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_DUPLICATE, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
     jmp     99f
 83: mov     %rbx, %rdi
     mov     $LIBP2P_REASON_LIMIT, %esi
-    call    libp2p_conn_close
+    CALL_CONN_CLOSE 32
 99: LEAVE   192
 END_FUNCTION libp2p_peer_bind
 .endm

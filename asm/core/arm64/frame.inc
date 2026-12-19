@@ -201,3 +201,16 @@
 9063:
     .endif
 .endm
+
+/* Convert the selected connection and failure reason to a private
+ * two-word request in the caller's local storage. The preceding lookup or
+ * framing operation has finished using these words before this call. */
+.macro CALL_CONN_CLOSE slot
+    sub     x3, x0, x27
+    stp     x1, x3, [sp, #\slot]
+    mov     x0, x27
+    add     x1, sp, #\slot
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
+    bl      libp2p_conn_close
+.endm

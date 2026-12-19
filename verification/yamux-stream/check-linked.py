@@ -46,17 +46,17 @@ CALLEES = {
 # Frame allocation, connection offset, stream ID, search side and result conversion.
 CALLS = {
     "arm64": (
-        ("libp2p_yamux_frame", "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 188,
+        ("libp2p_yamux_frame", "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 212,
          "cb1b0269 a9065be9 924002a9 d2400129 f9003be9 aa1b03e0 910183e1 9101e3e2",
          "f9403ff8 b100071f 54000ec0 b4000058 8b180378 f902e675 92800009 b4000158"),
     ),
     "x86_64": (
-        ("libp2p_yamux_frame", "53 55 4154 4155 4156 4157 4881ece8000000", 218,
+        ("libp2p_yamux_frame", "53 55 4154 4155 4156 4157 4881ece8000000", 247,
          "4889d8 4c29f8 4889442420 4c896c2428 4c89e0 4883e001 4883f001 4889442430 4c89ff 488d742420 488d542438",
          "488b442438 4883f8ff 0f845a020000 4885c0 7403 4c01f8 4889442408 4c89a3c8050000 48c783b8050000ffffffff"),
     ),
     "riscv64": (
-        ("libp2p_yamux_frame", "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 224,
+        ("libp2p_yamux_frame", "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", 244,
          "419482b3 f896 fcd2 0019f293 0012c293 e116 8566 188c 0130",
          "6b2a 52fd 1c5b0163 000b0363 9b66 5d34b423 52fd 000b0d63"),
     ),

@@ -603,44 +603,59 @@ libp2p_conn_teardown(state, request, actions, now) -> status
 
 ## Function `libp2p_conn_close`
 
-Ends a live connection and asks the shell to close it.
+Ends a live connection and arranges a transport close.
 
 ### Signature
 
 ```
-libp2p_conn_close(conn, reason)
+libp2p_conn_close(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `reason` | input | u64: `LIBP2P_REASON_<NAME>` |
+| `state` | state | Writable node state with a connection table |
+| `request` | input | Two little-endian u64 words containing the reason and connection offset from the start of state |
+| `actions` | state | Writable action list with its header |
+| `now` | input | Little-endian u64 time |
+
+### Returns
+
+- Returns zero. A pending close stays recorded when the action list has insufficient space.
+
+### Caller must
+
+- Provide four disjoint, eight-byte-aligned buffers without address wraparound. Keep the inputs stable, provide exclusive access to writable buffers and reserve private stack space.
+- Select a complete initialized slot and meet the [nested call requirements](../models/conn-close.md).
 
 ### Function does
 
-- Does nothing unless the connection is between DIALING and CLOSING.
-- Runs `libp2p_conn_teardown`, sets phase CLOSING, and gives CLOSE with `libp2p_conn_send_close`.
+- For phases 1 through 6, tears down the connection, changes the phase to CLOSING, preserves the generation and computes the handle.
+- Calls `libp2p_conn_send_close` to queue CLOSE or set the pending bit. Other phases leave the buffers unchanged.
 
 ### Function never
 
-- Makes an OS call.
-
-### Effects
-
-- The slot stays until the CLOSED event.
+- Releases the slot, changes either input or makes an OS call. The slot remains allocated until CLOSED.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The local frame uses 64 bytes on ARM64 and RISC-V and 72 bytes on x86-64 plus its incoming return address. Reserve another 3,072 bytes for nested calls.
+- The local body retires at most 38 instructions on ARM64, 37 on x86-64 and 39 on RISC-V. Nested bounds apply separately.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_conn_close`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `reason`.
+- The local L0 symbol follows the core ABI in ARCHITECTURE.md section 6. Pass the pointers in the order `state`, `request`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/conn-close.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ConnClose.ARM64.equal`](../../lean/Proofs/ConnCloseARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnCloseARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnClose.X86_64.equal`](../../lean/Proofs/ConnCloseX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnCloseX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnClose.RISCV64.equal`](../../lean/Proofs/ConnCloseRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnCloseRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_conn_send_close`
 

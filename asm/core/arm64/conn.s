@@ -19,6 +19,7 @@
 /* ---------------------------------------------------------------- multistream-select 1.0 */
 
     .p2align 3
+    .space 8
 430:
     .ascii  "/multistream/1.0.0\n"
 .set MS_HEADER_LEN, 19
@@ -252,11 +253,11 @@ LOCAL_FUNCTION libp2p_conn_plain
     b       1b
 8:  mov     x0, x19
     mov     x1, #LIBP2P_REASON_HANDSHAKE
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
 9:  LEAVE   48
 END_FUNCTION libp2p_conn_plain
 .p2align 4
-.space 96
+.space 80
 
 
 /* libp2p_ms_is(ms, bytes, length, result) -> status. */
@@ -376,7 +377,34 @@ LOCAL_FUNCTION libp2p_conn_new
 END_FUNCTION libp2p_conn_new
 .endm
 .p2align 4
-.space 256
+
+/*
+ * libp2p_conn_opened(conn): the muxer is chosen: phase PH_OPEN, the first
+ * stream ID of this side (yamux: odd for the dialer, even for the
+ * listener), then the peer.
+ */
+LOCAL_FUNCTION libp2p_conn_opened
+    ENTER   0
+    mov     x19, x0
+    mov     w9, #PH_OPEN
+    str     w9, [x19, #C_PHASE]
+    ldr     x9, [x19, #C_FLAGS]
+    mov     x10, #0
+    tst     x9, #CF_YAMUX
+    b.eq    1f
+    tst     x9, #CF_OUTBOUND
+    mov     x10, #1
+    mov     x11, #2
+    csel    x10, x10, x11, ne
+1:  str     x10, [x19, #C_MX_NEXT_ID]
+    str     xzr, [x19, #C_MX_HLEN]
+    str     xzr, [x19, #C_MX_REMAIN]
+    mov     x0, x19
+    bl      libp2p_peer_bind
+    LEAVE   0
+END_FUNCTION libp2p_conn_opened
+.p2align 4
+.space 128
 
 /* Pack the handle for an existing State-relative connection record. */
 LOCAL_FUNCTION libp2p_conn_handle
@@ -742,42 +770,96 @@ LOCAL_FUNCTION libp2p_conn_teardown
 END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
-.space 432
 
 /*
- * libp2p_conn_close(conn, reason): ends a live connection: teardown, then a
- * CLOSE action (kept as a flag for the drain when the list is full); the
- * slot waits in PH_CLOSING for the CLOSED event.
+ * libp2p_on_disconnect(event): the application ends the connections of a peer:
+ * its secondary connections, then the first.
+ * x19 peer, x20 peer index.
  */
-LOCAL_FUNCTION libp2p_conn_close
-    ENTER   16
+LOCAL_FUNCTION libp2p_on_disconnect
+    ENTER   32
+    ldr     x0, [x0, #LIBP2P_EV_PEER]
+    LIVE_SLOT_LOOKUP libp2p_peer, 96
+    cbz     x0, 9f
     mov     x19, x0
-    ldr     w9, [x19, #C_PHASE]
-    cmp     w9, #PH_DIALING
-    b.lo    9f
-    cmp     w9, #PH_CLOSING
-    b.hs    9f
-    sub     x3, x19, x27
-    stp     x1, x3, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    ldr     x2, [x28, #SC_ACTIONS]
-    add     x3, x28, #SC_NOW
+    TABLE   x9, ST_PEER_OFF
+    sub     x20, x19, x9
+    mov     x10, #P_SIZE
+    udiv    x20, x20, x10
+1:  ldr     x9, [x19, #P_CONN]
+    TABLE   x10, ST_CONN_OFF
+    mov     x11, #C_SIZE
+    madd    x11, x9, x11, x10
+    PEER_OTHER x20, x11, 96
+    cbz     x0, 2f
+    add     x0, x27, x0
+    mov     x1, #LIBP2P_REASON_CLOSED
+    CALL_CONN_CLOSE 96
+    b       1b
+2:  ldr     x9, [x19, #P_CONN]
+    TABLE   x10, ST_CONN_OFF
+    mov     x11, #C_SIZE
+    madd    x0, x9, x11, x10
+    mov     x1, #LIBP2P_REASON_CLOSED
+    CALL_CONN_CLOSE 96
+9:  LEAVE   32
+END_FUNCTION libp2p_on_disconnect
+.p2align 4
+.space 160
+
+/* libp2p_conn_close(state, request, actions, now) -> status.
+ * The request holds the reason and connection offset. A live connection
+ * enters CLOSING and retains the close obligation if the action cannot fit. */
+LOCAL_FUNCTION libp2p_conn_close
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    str     x1, [sp, #56]
+    ldr     x4, [x1, #8]
+    add     x4, x4, x0
+    ldr     x5, [x4, #0]
+    lsr     x5, x5, #32
+    sub     x5, x5, #1
+    cmp     x5, #6
+    b.hs    830f
     bl      libp2p_conn_teardown
-    mov     w9, #PH_CLOSING
-    str     w9, [x19, #C_PHASE]
-    sub     x3, x19, x27
-    str     x3, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #104
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #56]
+    add     x1, x1, #8
+    ldr     x4, [x1, #0]
+    add     x4, x4, x0
+    ldr     x5, [x4, #0]
+    lsl     x5, x5, #32
+    lsr     x5, x5, #32
+    mov     x6, #7
+    lsl     x6, x6, #32
+    add     x5, x5, x6
+    str     x5, [x4, #0]
+    add     x2, sp, #48
     bl      libp2p_conn_handle
-    mov     x0, x19
-    ldr     x1, [x28, #SC_ACTIONS]
-    add     x2, sp, #104
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #56]
+    ldr     x4, [x1, #8]
+    add     x0, x0, x4
+    ldr     x1, [sp, #24]
+    add     x2, sp, #48
     bl      libp2p_conn_send_close
-9:  LEAVE   16
+
+/* Return success, including a released or already closing slot. */
+830:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_close
+.p2align 4
 
 /* libp2p_conn_send_close(conn, actions, handle) -> status.
  * Queue a TCP CLOSE if it fits. Otherwise retain the obligation in the
@@ -1173,39 +1255,8 @@ END_FUNCTION libp2p_on_sent
 .p2align 4
 .space 32
 
-/*
- * libp2p_on_disconnect(event): the application ends the connections of a peer:
- * its secondary connections, then the first.
- * x19 peer, x20 peer index.
- */
-LOCAL_FUNCTION libp2p_on_disconnect
-    ENTER   32
-    ldr     x0, [x0, #LIBP2P_EV_PEER]
-    LIVE_SLOT_LOOKUP libp2p_peer, 96
-    cbz     x0, 9f
-    mov     x19, x0
-    TABLE   x9, ST_PEER_OFF
-    sub     x20, x19, x9
-    mov     x10, #P_SIZE
-    udiv    x20, x20, x10
-1:  ldr     x9, [x19, #P_CONN]
-    TABLE   x10, ST_CONN_OFF
-    mov     x11, #C_SIZE
-    madd    x11, x9, x11, x10
-    PEER_OTHER x20, x11, 96
-    cbz     x0, 2f
-    add     x0, x27, x0
-    mov     x1, #LIBP2P_REASON_CLOSED
-    bl      libp2p_conn_close
-    b       1b
-2:  ldr     x9, [x19, #P_CONN]
-    TABLE   x10, ST_CONN_OFF
-    mov     x11, #C_SIZE
-    madd    x0, x9, x11, x10
-    mov     x1, #LIBP2P_REASON_CLOSED
-    bl      libp2p_conn_close
-9:  LEAVE   32
-END_FUNCTION libp2p_on_disconnect
+.p2align 4
+.space 192
 
 /* ---------------------------------------------------------------- Receiving */
 
@@ -1254,7 +1305,7 @@ LOCAL_FUNCTION libp2p_on_received
     b       1b
 8:  mov     x0, x19
     mov     x1, #LIBP2P_REASON_CLOSED
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
 9:  LEAVE   160
 END_FUNCTION libp2p_on_received
 
@@ -1374,13 +1425,13 @@ LOCAL_FUNCTION libp2p_conn_process
     b       92f
 91: mov     x0, x19
     mov     x1, #LIBP2P_REASON_PEER_ID
-92: bl      libp2p_conn_close
+92: CALL_CONN_CLOSE 96
 99: LEAVE   160
 END_FUNCTION libp2p_conn_process
 
 /* Keep the adjacent muxer proposal image fixed. */
 .p2align 4
-.space 176
+.space 144
 
 /* libp2p_conn_propose_muxer(conn, proposals, muxers) -> status.
  * Reserve the whole pair before publishing either transport frame. */
@@ -1576,37 +1627,14 @@ LOCAL_FUNCTION libp2p_conn_ms
     b       99f
 80: mov     x0, x19
     mov     x1, #LIBP2P_REASON_HANDSHAKE
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
 99: LEAVE   16
 END_FUNCTION libp2p_conn_ms
 
 /* ---------------------------------------------------------------- Peers */
 
-/*
- * libp2p_conn_opened(conn): the muxer is chosen: phase PH_OPEN, the first
- * stream ID of this side (yamux: odd for the dialer, even for the
- * listener), then the peer.
- */
-LOCAL_FUNCTION libp2p_conn_opened
-    ENTER   0
-    mov     x19, x0
-    mov     w9, #PH_OPEN
-    str     w9, [x19, #C_PHASE]
-    ldr     x9, [x19, #C_FLAGS]
-    mov     x10, #0
-    tst     x9, #CF_YAMUX
-    b.eq    1f
-    tst     x9, #CF_OUTBOUND
-    mov     x10, #1
-    mov     x11, #2
-    csel    x10, x10, x11, ne
-1:  str     x10, [x19, #C_MX_NEXT_ID]
-    str     xzr, [x19, #C_MX_HLEN]
-    str     xzr, [x19, #C_MX_REMAIN]
-    mov     x0, x19
-    bl      libp2p_peer_bind
-    LEAVE   0
-END_FUNCTION libp2p_conn_opened
+.p2align 4
+.space 112
 
 /* Retain the checked relative call from peer_find to compare. */
 .p2align 4
@@ -1786,11 +1814,11 @@ LOCAL_FUNCTION libp2p_peer_bind
     cbz     x0, 86f
     add     x0, x27, x0
     mov     x1, #LIBP2P_REASON_DUPLICATE
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
     b       85b
 86: mov     x0, x21
     mov     x1, #LIBP2P_REASON_DUPLICATE
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
     mov     x0, x27
     add     x1, x19, #C_RID
     add     x2, x19, #C_RID_LEN
@@ -1904,15 +1932,15 @@ LOCAL_FUNCTION libp2p_peer_bind
     b       99f
 81: mov     x0, x19
     mov     x1, #LIBP2P_REASON_PEER_ID
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
     b       99f
 82: mov     x0, x19
     mov     x1, #LIBP2P_REASON_DUPLICATE
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
     b       99f
 83: mov     x0, x19
     mov     x1, #LIBP2P_REASON_LIMIT
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
 99: LEAVE   192
 END_FUNCTION libp2p_peer_bind
 .endm

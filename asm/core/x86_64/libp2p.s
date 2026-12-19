@@ -783,8 +783,8 @@ LOCAL_FUNCTION libp2p_pb_size
     ret
 END_FUNCTION libp2p_pb_size
 
-EMIT_PEER_BIND
-.purgem EMIT_PEER_BIND
+.p2align 4
+.space 2048
 
 /* Place helpers after the verified relative calls in GossipSub and QUIC. */
 EMIT_PEND_FREE
@@ -974,13 +974,10 @@ EMIT_CTL_IWANT
 /* Emit the expanded frame callers outside the pinned relative-call spans. */
 EMIT_MUX_DATA
 .purgem EMIT_MUX_DATA
-EMIT_YAMUX_FRAME
-.purgem EMIT_YAMUX_FRAME
+.p2align 4
+.space 880
 EMIT_MPLEX_FRAME
 .purgem EMIT_MPLEX_FRAME
-.purgem END_MUX_FRAME
-.purgem PACK_KILL
-.purgem PACK_STREAM
 
 /* Keep the expanded candidate scans outside checked call displacements. */
 EMIT_GS_IDONTWANT
@@ -1010,6 +1007,16 @@ EMIT_RPC_CONTROL
 .purgem EMIT_RPC_CONTROL
 EMIT_CTL_PRUNE
 .purgem EMIT_CTL_PRUNE
+
+/* These callers reserve private connection close requests. */
+EMIT_PEER_BIND
+.purgem EMIT_PEER_BIND
+EMIT_YAMUX_FRAME
+.purgem EMIT_YAMUX_FRAME
+.purgem END_MUX_FRAME
+.purgem PACK_KILL
+.purgem PACK_STREAM
+
 .purgem CANDIDATES
 .purgem ADD_LIST
 .purgem JOIN_MESH

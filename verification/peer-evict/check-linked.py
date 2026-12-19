@@ -25,24 +25,24 @@ LENGTHS = {"arm64": 29, "x86_64": 29, "riscv64": 32}
 # setup through the direct call, then the result reload and miss check.
 PATHS = {
     "arm64": {
-        "libp2p_peer_bind": (288, 96, 496,
+        "libp2p_peer_bind": (288, 96, 544,
             "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "f942a769 d37df129 f9429f6a a9062be9 910183e0 f942ab61 8b010361 f9429b62 8b020362 9101c3e3",
-            "f9403be0 b4002040",
+            'f9403be0 b40021c0',
         ),
     },
     "x86_64": {
-        "libp2p_peer_bind": (232, 32, 634,
+        "libp2p_peer_bind": (232, 32, 692,
             "53 55 4154 4155 4156 4157 4881ece8000000",
             "498b8748050000 48c1e003 4889442420 498b8738050000 4889442428 488d7c2420 498bb750050000 4c01fe 498b9730050000 4c01fa 488d4c2430",
-            "488b442430 4885c0 0f841a050000",
+            '488b442430 4885c0 0f845a050000',
         ),
     },
     "riscv64": {
-        "libp2p_peer_bind": (304, 112, 390,
+        "libp2p_peer_bind": (304, 112, 430,
             "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "548cb283 028e f896 538cb283 fc96 1888 550cb583 95e6 530cb603 9666 0114",
-            "650a 2a050763",
+            '650a 2c050b63',
         ),
     },
 }
