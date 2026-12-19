@@ -1414,6 +1414,12 @@ REGISTRATIONS = (
          "verification/ctl-prune/cases.inc"), (),
     ),
     (
+        "OnUnsubscribe", "929e77a0c61ed9892da785ee1ce0661e787a752a", "b18899232269386660751183cd27e3c6b193458b", None,
+        ("verification/on-unsubscribe/ExportImage.lean", "verification/on-unsubscribe/ReferenceVectors.lean",
+         "verification/on-unsubscribe/check.py", "verification/on-unsubscribe/check-linked.py",
+         "verification/on-unsubscribe/vectors.sh", "verification/on-unsubscribe/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2280,6 +2286,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_on_unsubscribe = (repo / "lean/Reference/OnUnsubscribe.lean").is_file()
+    on_unsubscribe_tools = "b18899232269386660751183cd27e3c6b193458b"
+    on_unsubscribe_changes = {
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "Hash": "verification/hash/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "MeshRemove": "verification/mesh-remove/check-linked.py",
+        "PruneTo": "verification/prune-to/check-linked.py",
+        "GSAnnounce": "verification/gs-announce/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
     }
     has_ctl_prune = (repo / "lean/Reference/CtlPrune.lean").is_file()
     ctl_prune_tools = "88d30b62ed20d46537a01806e88b6beccc06a717"
@@ -3289,7 +3309,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3305,7 +3325,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_ctl_prune and leaf in ctl_prune_changes:
+        if has_on_unsubscribe and leaf in on_unsubscribe_changes:
+            relocated = on_unsubscribe_changes[leaf]
+            unchanged(repo, on_unsubscribe_tools, revision, [relocated])
+        elif has_ctl_prune and leaf in ctl_prune_changes:
             relocated = ctl_prune_changes[leaf]
             unchanged(repo, ctl_prune_tools, revision, [relocated])
         elif has_fanout_maintain and leaf in fanout_maintain_changes:
@@ -4535,7 +4558,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_ctl_prune:
+            if has_on_unsubscribe:
+                guard_pin = on_unsubscribe_tools
+            elif has_ctl_prune:
                 guard_pin = ctl_prune_tools
             elif has_fanout_maintain:
                 guard_pin = fanout_maintain_tools
