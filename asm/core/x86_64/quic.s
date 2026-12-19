@@ -510,6 +510,15 @@ LOCAL_FUNCTION libp2p_quic_action
     jmp     9f
 3:  cmp     $QUIC_ACTION_DIAL_FAILED, %rax
     jne     4f
+    /* Copy the tag and reason out of the state-owned QUIC action. */
+    mov     QUIC_ACT_TAG(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     QUIC_ACT_REASON(%rdi), %rax
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_q_dial_failed
     jmp     9f
 4:  cmp     $QUIC_ACTION_CLOSED, %rax
@@ -714,32 +723,53 @@ LOCAL_FUNCTION libp2p_q_connected
 9:  LEAVE   208
 END_FUNCTION libp2p_q_connected
 
-/* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */
+/* libp2p_q_dial_failed(state, request, actions, now) -> status.
+ * The input holds the connection tag and raw QUIC failure reason.
+ * Only a dialing QUIC slot needs teardown and release. */
 LOCAL_FUNCTION libp2p_q_dial_failed
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     QUIC_ACT_TAG(%rbx), %rdi
-    CONN_LOOKUP 40
-    test    %rax, %rax
-    jz      9f
-    testq   $CF_QUIC, C_FLAGS(%rax)
-    jz      9f
-    cmpl    $PH_DIALING, C_PHASE(%rax)
-    jne     9f
-    mov     QUIC_ACT_REASON(%rbx), %rax
-    mov     %rax, 32(%rsp)
-    lea     32(%rsp), %rdi
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    mov     %rsi, 56(%rsp)
+    lea     48(%rsp), %rdx
+    call    libp2p_conn
+    mov     48(%rsp), %r8
+    cmp     $(0), %r8
+    je      830f
+    mov     16(%rsp), %rdi
+    add     %rdi, %r8
+    mov     8(%r8), %r10
+    and     $(1024), %r10
+    cmp     $(0), %r10
+    je      830f
+    mov     0(%r8), %r9
+    shr     $(32), %r9
+    cmp     $(1), %r9
+    jne     830f
+    mov     56(%rsp), %rdi
+    add     $(8), %rdi
     lea     40(%rsp), %rsi
     call    libp2p_qreason
-    mov     %r15, %rdi
+    mov     16(%rsp), %rdi
     lea     40(%rsp), %rsi
-    mov     SC_ACTIONS(%r14), %rdx
-    lea     SC_NOW(%r14), %rcx
+    mov     24(%rsp), %rdx
+    mov     32(%rsp), %rcx
     call    libp2p_conn_teardown
-1:  mov     %r15, %rdi
+    mov     16(%rsp), %rdi
     lea     48(%rsp), %rsi
     call    libp2p_conn_free
-9:  LEAVE   16
+
+/* Return success, including a stale handle. */
+830:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_dial_failed
 
 .macro EMIT_Q_CLOSED
@@ -1279,7 +1309,7 @@ END_FUNCTION libp2p_quic_gather
 EMIT_QUIC_ACTION
 .purgem EMIT_QUIC_ACTION
 .p2align 4
-.space 320
+.space 288
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

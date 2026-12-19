@@ -28,7 +28,7 @@ SITES = {
 }
 
 
-# OnSent borrows the word at event+16. OnClosed and OnDialFailed receive the handle pointer directly.
+# OnSent borrows the word at event+16. OnClosed, OnDialFailed and QDialFailed receive the handle pointer directly.
 # Verify each private result slot and the following hit/miss branch.
 ON_SENT = {
     "x86_64": (23, 16, 48, "4883ec38 48897c2420 4889742428 488d7610 488d542430",
@@ -57,7 +57,18 @@ ON_DIAL_FAILED = {
               "03013703 04070a63"),
 }
 
-BORROWED = {"on_sent": ON_SENT, "on_closed": ON_CLOSED, "on_dial_failed": ON_DIAL_FAILED}
+Q_DIAL_FAILED = {
+    "arm64": (28, 0, 48, "a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 f9001fe1 9100c3e2",
+              "f9401be4 f100009f 540002e0"),
+    "x86_64": (29, 0, 48, "4883ec48 48897c2410 4889542418 48894c2420 4889742438 488d542430",
+              "4c8b442430 4983f800 7461"),
+    "riscv64": (28, 0, 48, "fc010113 00113423 00a13823 00c13c23 02d13023 02b13c23 03010613",
+              "03013703 04070c63"),
+}
+
+BORROWED = {
+    "q_dial_failed": Q_DIAL_FAILED, "on_sent": ON_SENT, "on_closed": ON_CLOSED, "on_dial_failed": ON_DIAL_FAILED,
+}
 
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rcx, rdx"), (7, "mov rdx, rsi"),

@@ -237,3 +237,4 @@ conn-teardown ConnTeardown verification/conn-teardown/check-linked.py vectors-ru
 q-closed QClosed verification/q-closed/check-linked.py vectors-runner verification/q-closed/vectors.sh verification/q-closed/vectors.c
 on-closed OnClosed verification/on-closed/check-linked.py vectors-runner verification/on-closed/vectors.sh verification/on-closed/vectors.c
 on-dial-failed OnDialFailed verification/on-dial-failed/check-linked.py vectors-runner verification/on-dial-failed/vectors.sh verification/on-dial-failed/vectors.c
+q-dial-failed QDialFailed verification/q-dial-failed/check-linked.py vectors-runner verification/q-dial-failed/vectors.sh verification/q-dial-failed/vectors.c
