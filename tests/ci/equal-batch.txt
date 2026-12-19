@@ -240,3 +240,4 @@ on-dial-failed OnDialFailed verification/on-dial-failed/check-linked.py vectors-
 q-dial-failed QDialFailed verification/q-dial-failed/check-linked.py vectors-runner verification/q-dial-failed/vectors.sh verification/q-dial-failed/vectors.c
 conn-close ConnClose verification/conn-close/check-linked.py vectors-runner verification/conn-close/vectors.sh verification/conn-close/vectors.c
 mux-error MuxError verification/mux-error/check-linked.py vectors-runner verification/mux-error/vectors.sh verification/mux-error/vectors.c
+on-disconnect OnDisconnect verification/on-disconnect/check-linked.py vectors-runner tests/runner/on-disconnect-vectors.sh tests/runner/on-disconnect.c
