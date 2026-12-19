@@ -577,7 +577,22 @@ LOCAL_FUNCTION libp2p_conn_teardown
     addi    a1, sp, 112
     call    libp2p_gossip_peer_up               # our gossipsub stream again, on that connection
     j       4f
-21: mv      a0, s4
+21: ld      t0, SC_NOW(s10)
+    sd      t0, 120(sp)
+    ld      t0, ST_TOPIC_COUNT(s9)
+    sd      t0, 128(sp)
+    mul     t0, t0, s3
+    slli    t0, t0, 6
+    ld      t1, ST_PT_OFF(s9)
+    add     t0, t0, t1
+    sd      t0, 136(sp)
+    ld      t0, ST_TOPIC_OFF(s9)
+    sd      t0, 144(sp)
+    sub     t0, s4, s9
+    sd      t0, 152(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
     call    libp2p_peer_down
     j       4f
 3:  ld      t0, C_FLAGS(s1)
@@ -1861,61 +1876,89 @@ LOCAL_FUNCTION libp2p_peer_release
     ret
 END_FUNCTION libp2p_peer_release
 
-/*
- * libp2p_peer_down(peer): its connection ended: gossipsub forgets it,
- * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
- */
+/* libp2p_peer_down(state, request, actions) -> status.
+ * Borrow the first five request words for GossipPeerDown. The last gives
+ * the state-relative peer offset. Publish its old generation before reuse. */
 .macro EMIT_PEER_DOWN
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   192
-    mv      s1, a0
-    PEER_IDX FL
-    sd      a0, FL(sp)
-    ld      t0, SC_NOW(s10)
-    sd      t0, (FL + 8)(sp)
-    ld      t0, ST_TOPIC_COUNT(s9)
-    sd      t0, (FL + 16)(sp)
-    mul     t0, t0, a0
-    slli    t0, t0, 6
-    ld      t1, ST_PT_OFF(s9)
-    add     t0, t0, t1
-    sd      t0, (FL + 24)(sp)
-    ld      t0, ST_TOPIC_OFF(s9)
-    sd      t0, (FL + 32)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -96
+    sd      ra, 88(sp)
+    sd      a0, 48(sp)
+    sd      a1, 56(sp)
+    sd      a2, 64(sp)
+    ld      t0, 40(a1)
+    add     t0, a0, t0
+    sd      t0, 72(sp)
     call    libp2p_gossip_peer_down
-    li      a0, LIBP2P_ACTION_PEER_DISCONNECTED
-    li      a1, LIBP2P_ACT_PD_SIZE
-    APPEND_ACTION 112
-    beqz    a0, 1f
-    mv      s2, a0
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, s1, 112
-    sd      a0, LIBP2P_ACT_PEER(s2)
-    ld      a2, P_ID_LEN(s1)
-    sd      a2, LIBP2P_ACT_PD_ID_LEN(s2)
-    addi    a0, s2, LIBP2P_ACT_PD_ID
-    addi    a1, s1, P_ID
-    COPY_DIRECT (FL + 32), s2, s1, LIBP2P_ACT_PD_SIZE, P_SIZE
-1:  li      t0, NONE
-    sd      t0, P_CONN(s1)
-    sd      t0, P_GS_OUT(s1)
-    sd      t0, P_GS_IN(s1)
-    CFG     t0, LIBP2P_CFG_SCORING
-    CFG     t1, LIBP2P_CFG_RETAIN_SCORE_MS
+    li      t0, LIBP2P_ACT_PD_SIZE
+    sd      t0, 0(sp)
+    li      t0, LIBP2P_ACTION_PEER_DISCONNECTED
+    sd      t0, 8(sp)
+    ld      a0, 64(sp)
+    mv      a1, sp
+    call    libp2p_action
+    bnez    a0, 1f
+    ld      a2, 64(sp)
+    ld      a1, 72(sp)
+    ld      t0, LIBP2P_BL_COUNT(a2)
+    add     a2, a2, t0
+    addi    a2, a2, (LIBP2P_BL_FIXED - LIBP2P_ACT_PD_SIZE)
+    ld      t0, 56(sp)
+    ld      t0, 0(t0)
+    ld      t1, P_GEN(a1)
+    slli    t1, t1, 32
+    add     t1, t1, t0
+    sd      t1, LIBP2P_ACT_PEER(a2)
+    ld      t2, P_ID_LEN(a1)
+    sd      t2, LIBP2P_ACT_PD_ID_LEN(a2)
+    li      t0, 48
+    sd      zero, 0(sp)
+    sd      t0, 8(sp)
+    sd      t0, 16(sp)
+    sd      zero, 24(sp)
+    sd      zero, 32(sp)
+    sd      t2, 40(sp)
+    mv      a0, sp
+    addi    a1, a1, P_ID
+    addi    a2, a2, LIBP2P_ACT_PD_ID
+    call    libp2p_copy
+1:  ld      a0, 48(sp)
+    ld      a1, 56(sp)
+    ld      a2, 72(sp)
+    li      t0, NONE
+    sd      t0, P_CONN(a2)
+    sd      t0, P_GS_OUT(a2)
+    sd      t0, P_GS_IN(a2)
+    ld      t0, (ST_CONFIG + LIBP2P_CFG_SCORING)(a0)
+    ld      t1, (ST_CONFIG + LIBP2P_CFG_RETAIN_SCORE_MS)(a0)
     beqz    t0, 2f
     beqz    t1, 2f
-    ld      t2, SC_NOW(s10)
-    add     t2, t2, t1
-    sd      t2, P_EXPIRE(s1)
-    li      t0, PS_RETAINED
-    sw      t0, P_STATE(s1)
-    lwu     t0, P_GEN(s1)                   # old handles no longer work
-    addiw   t0, t0, 1
-    sw      t0, P_GEN(s1)
+    ld      t0, 8(a1)
+    add     t0, t0, t1
+    sd      t0, P_EXPIRE(a2)
+    ld      t0, P_GEN(a2)
+    addi    t0, t0, 1
+    slli    t0, t0, 32
+    srli    t0, t0, 32
+    li      t1, PS_RETAINED
+    slli    t1, t1, 32
+    add     t0, t0, t1
+    sd      t0, P_GEN(a2)
     j       9f
-2:  RELEASE_PEER s1
-9:  LEAVE   192
+2:  ld      t0, 16(a1)
+    slli    t0, t0, 3
+    sd      t0, 0(sp)
+    ld      t0, 24(a1)
+    add     a1, a0, t0
+    mv      a0, sp
+    call    libp2p_peer_release
+9:  li      a0, 0
+    ld      ra, 88(sp)
+    addi    sp, sp, 96
+    ret
+    .option pop
 END_FUNCTION libp2p_peer_down
 .endm
 .p2align 4

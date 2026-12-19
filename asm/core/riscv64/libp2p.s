@@ -960,14 +960,14 @@ EMIT_STREAM_OPEN
 EMIT_PEER_DOWN
 .purgem EMIT_PEER_DOWN
 .p2align 4
-.space 592
+.space 688
 .option push
 .option norvc
 EMIT_QUIC_STREAM
 .option pop
 .purgem EMIT_QUIC_STREAM
 .p2align 4
-.space 224
+.space 176
 .purgem RELEASE_STREAM
 .purgem STREAM_MS_OUT
 EMIT_CONN_TEARDOWN

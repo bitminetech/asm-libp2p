@@ -1712,43 +1712,67 @@ libp2p_peer_release(words, row, peer) -> status
 
 ## Function `libp2p_peer_down`
 
-Ends a peer whose last connection ended.
+Disconnects a peer after its last connection closes.
 
 ### Signature
 
 ```
-libp2p_peer_down(peer)
+libp2p_peer_down(state, request, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | state | [`Peer`](connections.md#type-peer) slot |
+| `state` | state | Core state, including the peer, its topic cells and the promise table |
+| `request` | input | Six little-endian u64 words giving the peer index, current time in milliseconds, topic count, first cell offset, first topic offset and peer offset |
+| `actions` | state | Writable action list with a 24-byte header and space for the bytes already written |
+
+### Returns
+
+- Returns zero after cleanup, including when there is too little space for the notification.
+
+### Caller must
+
+- Supply three disjoint buffers aligned to eight bytes and separate private stack space. Keep the request stable and grant exclusive access to state and actions.
+- Give offsets from the state base. Select the connected peer with the supplied index, an ID of at most 48 bytes and a row of 1 to 4,096 cells. Satisfy the [GossipSub departure conditions](gossipsub.md#function-libp2p_gossip_peer_down).
+- Set the action header to the list extent in bytes, the offset 24 and a multiple of eight giving the bytes already written after the header.
 
 ### Function does
 
-- Takes the peer out of gossipsub with `libp2p_gossip_peer_down`, and gives PEER_DISCONNECTED.
-- With scoring on and `retain_score_ms` above 0, keeps the slot as retained until then, with a new generation; else frees it.
+- Removes the peer from GossipSub. If at least 80 bytes remain, appends a PEER_DISCONNECTED record with the old handle, ID length, ID bytes and zero padding.
+- Clears the connection and stream links. When scoring and retention are enabled, advances the generation modulo 2³² and sets the expiry to the current time plus the retention interval modulo 2⁶⁴. Otherwise frees the slot and clears the peer's row.
 
 ### Function never
 
-- Makes an OS call.
+- Allocates memory or makes an OS call.
 
 ### Effects
 
-- Handles of the peer stop working.
+- Invalidates the old handle. Mesh departure scoring may set floating-point exception flags.
 
 ### Limits
 
-- Stack of its own: 288 bytes on x86-64 (return address included), 288 bytes on ARM64, 304 bytes on RISC-V.
+- Including nested calls, needs 192 bytes of stack on ARM64 and x86-64 or 240 bytes on RISC-V. The x86-64 caller also supplies the eight-byte return address.
+- Executes at most 61 local instructions on ARM64, 69 on x86-64 and 75 on RISC-V. The [model](../models/peer-down.md) gives separate bounds for the nested calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_peer_down`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`.
+- The local L0 symbol uses the section 6 core ABI with pointers to `state`, `request` and `actions` in that order.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/PeerDown.lean) specifies the notification, link removal and final peer state.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/peer-down.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerDown.ARM64.equal`](../../lean/Proofs/PeerDownARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerDownARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerDown.X86_64.equal`](../../lean/Proofs/PeerDownX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerDownX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerDown.RISCV64.equal`](../../lean/Proofs/PeerDownRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerDownRISCV64Equal.lean) | Linux |
 
 ## Type `Connection`
 
