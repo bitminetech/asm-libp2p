@@ -223,6 +223,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("GSSendSub", "edc5fb3f1351d6c87435c9cd88491e34d3d8bc94", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "463d6391643d62573aaa88d0c54729e21c1fe50e", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "835b28a814ea0e1fa803358cdd2df08517ef051a", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("MuxError", "e40d8c3500b6c6e9c7b7444e14432a2b9894ff92", "b1e2e54930c139f7ab7e725755e8f0105e844031"),
         ("ConnClose", "71e3eb87922db7ed4912216559bd4801c6be85a6", "6a5964b87d9d645a0f8921c9b19f69d415fa2813"),
         ("QDialFailed", "d7cea621fe0dcaa4cfe3823ec848c287027abab9", "a8fa503015015de1774ceb06e590f951f7ed097a"),
         ("OnDialFailed", "9753970cf9fee6366310f5efda4fddceca968298", "dd6ce04ad1c22b2775d80e75dda346fe21dee173"),
