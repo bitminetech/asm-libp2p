@@ -4076,6 +4076,7 @@ libp2p_mesh_remove(cell, topic, now, scoring) -> status
 
 - Makes one call to `libp2p_score_mesh_leave`.
 - Uses 32 bytes of stack on all three ISAs. Including the callee and return storage, the bounds are 32 bytes on ARM64, 40 on x86-64 and 80 on RISC-V.
+- Executes at most 38 instructions on ARM64, 41 on x86-64 and 1,006 on RISC-V, including nested calls.
 
 ### ABI
 
@@ -4083,6 +4084,20 @@ libp2p_mesh_remove(cell, topic, now, scoring) -> status
 - Symbol: `libp2p_mesh_remove`, local to its object.
 - Convention: core ABI.
 - Pass pointers in the order `cell`, `topic`, `now`, `scoring`.
+
+### Reference
+
+- The [mesh removal reference](../../lean/Reference/MeshRemove.lean) applies the departure penalty before it changes membership and the mesh count.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/mesh-remove.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MeshRemove.ARM64.equal`](../../lean/Proofs/MeshRemoveARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MeshRemoveARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MeshRemove.X86_64.equal`](../../lean/Proofs/MeshRemoveX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MeshRemoveX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MeshRemove.RISCV64.equal`](../../lean/Proofs/MeshRemoveRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MeshRemoveRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_candidates`
 
