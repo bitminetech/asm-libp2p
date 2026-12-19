@@ -893,6 +893,7 @@ libp2p_quic_action(action)
 ### Function does
 
 - SEND, CONNECTED, DIAL_FAILED, CLOSED, STREAM_OPENED, STREAM_DATA, STREAM_FIN, STREAM_RESET, STREAM_ACKED: a direct call to `libp2p_q_<kind>`.
+- Before CLOSED, copies the connection handle from the action into a private input word and passes the state, actions and time explicitly.
 - Before STREAM_OPENED and STREAM_FIN, copies the action to private stack storage so the input cannot overlap writable state.
 - Before STREAM_RESET, snapshots the requested handle and each accessible lookup field. For a live row it also prepares the stream termination descriptor.
 - WAKEUP: keeps its time, in microseconds, for `libp2p_quic_pump`.
@@ -1051,40 +1052,61 @@ libp2p_q_dial_failed(action)
 
 ## Function `libp2p_q_closed`
 
-Ends a QUIC connection that asm-quic closed.
+Ends a QUIC connection after asm-quic reports CLOSED.
 
 ### Signature
 
 ```
-libp2p_q_closed(action)
+libp2p_q_closed(state, handle, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic CLOSED action |
+| `state` | state | Writable node state with the connection table and QUIC handle map |
+| `handle` | input | One little-endian u64 copied from the CLOSED action |
+| `actions` | state | Writable action list including its header |
+| `now` | input | One little-endian u64 holding the current time |
+
+### Returns
+
+- Returns 0, including for a stale handle. If the action list fills, cleanup continues.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers with valid extents and no address wraparound. Keep the inputs stable and provide exclusive access to state, actions and private stack storage.
+- Supply a valid QUIC map and meet the connection, stream, peer, heap and action requirements of the [nested calls](../models/q-closed.md).
 
 ### Function does
 
-- Finds the connection of the asm-quic handle.
-- Not in the CLOSING phase: `libp2p_conn_teardown` with `LIBP2P_REASON_CLOSED`.
-- Then frees the slot.
+- Looks up the full handle using `libp2p_qconn_of`. A miss leaves the buffers unchanged.
+- Calls `libp2p_conn_teardown` with `LIBP2P_REASON_CLOSED` for a matching connection outside the CLOSING phase.
+- Calls `libp2p_conn_free` once for every match, including a connection already in CLOSING.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the handle or time buffer, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Retires at most 28 local instructions on ARM64 and RISC-V and 27 on x86-64. The callees have separate bounds.
+- Uses a 64-byte frame on ARM64 and RISC-V and 72 bytes on x86-64, plus the incoming return address on x86-64. The model reserves 3,072 additional bytes for nested calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_q_closed`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- L0 local symbol `libp2p_q_closed` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the buffer pointers in the order `state`, `handle`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/q-closed.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QClosed.ARM64.equal`](../../lean/Proofs/QClosedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QClosedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QClosed.X86_64.equal`](../../lean/Proofs/QClosedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QClosedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QClosed.RISCV64.equal`](../../lean/Proofs/QClosedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QClosedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_q_opened`
 

@@ -21,18 +21,18 @@ CALLS = {"call", "callq", "bl", "jal"}
 JUMPS = {"jmp", "jmpq", "b", "j"}
 BRANCH = re.compile(r"^(callq?|jal|j[a-z.]*|bl|b[a-z.]*|cbn?z|tbn?z) (?:[^, ]+, )*(0x[0-9a-f]+)(?:\s|$)")
 
-# Frame instruction, call, aligned input slot, and exact setup/result windows.
+# Frame instruction, call, aligned output slot, and exact setup/result windows.
 FRAMES = {
     "arm64": (
-        (0, 'a9b97bfd', 48, 96, 'f9400809 f90033e9 aa1b03e0 910183e1 9101a3e2', 'f94037e0 b40001e0 8b000360', 116),
+        (0, 'a9bc7bfd', 24, 48, 'a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 9100c3e2', 'f9401be4 f100009f 54000200 f9400be0 8b000084', 100),
         (0, 'a9b87bfd', 184, 72, '91006021 910123e2', 'f94027e4 b4000244 f9400be0 8b000084', 264),
     ),
     "x86_64": (
-        (10, '4883ec38', 36, 32, '488b4710 4889442420 4c89ff 488d742420 488d542428', '488b442428 4885c0 7434 4c01f8', 103),
+        (0, '4883ec48', 24, 48, '4883ec48 48897c2410 4889542418 48894c2420 488d542430', '4c8b442430 4983f800 7444 488b7c2410 4901f8', 108),
         (0, '4881ec98000000', 236, 88, '4883c618 488d542458', '4c8b442458 4d85c0 744b 488b7c2420 4901f8', 326),
     ),
     "riscv64": (
-        (0, '1101', 16, 16, '01053283 e816 8566 080c 0830', '6562 c50d 9566', 64),
+        (0, 'fc010113', 24, 48, 'fc010113 00113423 00a13823 00c13c23 02d13023 03010613', '03013703 04070063 01013503 00a70733', 96),
         (0, 'f8010113', 180, 72, '01858593 04810613', '04813703 04070463 01013503 00a70733', 260),
     ),
 }
@@ -72,13 +72,13 @@ def check_callers(runner, target, isa, listing, leaf, size, nm):
             raise ValueError(f"{runner}: {owner} does not resolve to {LEAF}")
         if [raw for _, raw, _ in listing[at + 1:at + 1 + len(suffix)]] != suffix:
             raise ValueError(f"{runner}: {owner} does not reload and rebase a nonzero result")
-        miss_index = -3 if owner == "libp2p_q_opened" else -2
-        if not resolved(listing[at + 1 + suffix.index(suffix[miss_index])][2], {"cbz", "beqz", "je"}, caller + miss):
+        miss_index = -3
+        if not resolved(listing[at + 1 + suffix.index(suffix[miss_index])][2], {"cbz", "beqz", "je", "b.eq"}, caller + miss):
             raise ValueError(f"{runner}: {owner} no-match branch differs")
         if owner == "libp2p_q_opened":
             receipts.append(dict(caller=owner, offset=call, action_offset=24, output_slot=slot))
         else:
-            receipts.append(dict(caller=owner, offset=call, input_slot=slot, output_slot=slot + 8))
+            receipts.append(dict(caller=owner, offset=call, input="borrowed handle", output_slot=slot))
     for address, _, operation in listing:
         branch = BRANCH.match(operation)
         if branch and not leaf <= address < leaf + size:
