@@ -131,7 +131,7 @@ def validate(args):
             return requirement_bytes(data)
         source_pin = "7e8cfb242aae6ae19fb2d26f0f5b5ded069f8d29"
         if path == "docs/reference/connections.md":
-            source_pin = "80d7b568efda0e1072fad7443740e46c406b6ae8"
+            source_pin = "43a2ac3ce1ddfa544426b59936a93297d2ebc3b5"
         if reviewed(source_pin) != reviewed(args.commit):
             raise SystemExit(f"internal requirement changed: {path}")
     excluded = [f":(exclude){path}" for path in (*providers, *prior)]
