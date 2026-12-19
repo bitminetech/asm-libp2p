@@ -1450,6 +1450,12 @@ REGISTRATIONS = (
          "verification/on-dial-failed/vectors.sh", "verification/on-dial-failed/vectors.c"), (),
     ),
     (
+        "QDialFailed", "67be12aba36cc1df7175e137fef8879c38b74d19", "64a0ed7254149f344a9d9049d6a388f8699b294a", None,
+        ("verification/q-dial-failed/ExportImage.lean", "verification/q-dial-failed/ReferenceVectors.lean",
+         "verification/q-dial-failed/check.py", "verification/q-dial-failed/check-linked.py",
+         "verification/q-dial-failed/vectors.sh", "verification/q-dial-failed/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2316,6 +2322,20 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_q_dial_failed = (repo / "lean/Reference/QDialFailed.lean").is_file()
+    q_dial_failed_tools = "64a0ed7254149f344a9d9049d6a388f8699b294a"
+    q_dial_failed_changes = {
+        "Conn": "verification/conn/check-linked.py",
+        "ConnFree": "verification/conn-free/check-linked.py",
+        "ConnTeardown": "verification/conn-teardown/check-linked.py",
+        "QReason": "verification/qreason/check-linked.py",
+        "QAcked": "verification/q-acked/check-linked.py",
+        "QClosed": "verification/q-closed/check-linked.py",
+        "QFin": "verification/q-fin/check-linked.py",
+        "QOpened": "verification/q-opened/check-linked.py",
+        "QuicStreamReset": "verification/q-reset/check-linked.py",
+        "QSend": "verification/q-send/check-linked.py",
     }
     has_on_dial_failed = (repo / "lean/Reference/OnDialFailed.lean").is_file()
     on_dial_failed_tools = "7fbcd9e66f04f49e17f79dbad336d0b6e4fedf29"
@@ -3417,7 +3437,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3433,7 +3453,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_dial_failed and leaf in on_dial_failed_changes:
+        if has_q_dial_failed and leaf in q_dial_failed_changes:
+            relocated = q_dial_failed_changes[leaf]
+            unchanged(repo, q_dial_failed_tools, revision, [relocated])
+        elif has_on_dial_failed and leaf in on_dial_failed_changes:
             relocated = on_dial_failed_changes[leaf]
             unchanged(repo, on_dial_failed_tools, revision, [relocated])
         elif has_on_closed and leaf in on_closed_changes:
@@ -4686,7 +4709,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_dial_failed:
+            if has_q_dial_failed:
+                guard_pin = q_dial_failed_tools
+            elif has_on_dial_failed:
                 guard_pin = "4d73b66e05179df778d0624b22f4e8b7f2e66f6a"
             elif has_on_closed:
                 guard_pin = on_closed_tools
