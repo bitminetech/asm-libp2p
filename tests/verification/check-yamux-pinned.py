@@ -403,6 +403,10 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
             proof_paths.append(":(exclude,glob)lean/Proofs/QClosed*.lean")
             semantic.extend((":(exclude,glob)lean/Models/QClosed*.lean",
                              ":(exclude,glob)lean/Requirements/QClosed*.lean"))
+        if name == "OnDial":
+            proof_paths.append(":(exclude,glob)lean/Proofs/OnDialFailed*.lean")
+            semantic.extend((":(exclude,glob)lean/Models/OnDialFailed*.lean",
+                             ":(exclude,glob)lean/Requirements/OnDialFailed*.lean"))
         if name == "SeenArgs":
             proof_paths.append(":(exclude,glob)lean/Proofs/SeenArgsKeep*.lean")
             semantic.extend((":(exclude,glob)lean/Models/SeenArgsKeep*.lean",
