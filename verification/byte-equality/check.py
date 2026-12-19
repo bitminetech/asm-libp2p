@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("CheckEvent", "be884453149311dd9d75238a8986be1bbdb90ce2", "964c694986936e262b0ad48cd3663d4b2e21d02c"),
         ("OnUnsubscribe", "944338c30c5c0a2adb72c2493790f50b6b142ddc", "678ffe8f0db54b6b5cfd7acedb42ca4b58e41d14"),
         ("CtlPrune", "31f4df26d5d94200dc6ad7c7a1c7e13000813bba", "5f3bcfdf000fd044d024f1798da0def10e8ed381"),
         ("FanoutMaintain", "23708c6d8f53f529d9947bed2fc077dd38fb283b", "65372e1e49eb1e58248b521c62e54e2792d4d883"),
