@@ -405,6 +405,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      s4, a0
     mv      a0, s3
     mv      a1, s4
+    sd      zero, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     CFG     t0, LIBP2P_CFG_D
     sub     t0, t0, s6
@@ -431,9 +435,12 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     CFG     s7, LIBP2P_CFG_D_SCORE          # the best D_score stay; the rest in random order
     bltu    s7, s4, 41f
     mv      s7, s4
-41: slli    a0, s7, 2
-    add     a0, s3, a0
+41: mv      a0, s3
     sub     a1, s4, s7
+    sd      s7, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     CFG     s7, LIBP2P_CFG_D                # kept: list[0..D)
     CFG     t0, LIBP2P_CFG_D_OUT
@@ -479,6 +486,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      s4, a0
     mv      a0, s3
     mv      a1, s4
+    sd      zero, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     mv      a1, s4
     bltu    s4, s7, 61f
@@ -533,6 +544,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mv      s4, a0
     mv      a0, s3
     mv      a1, s4
+    sd      zero, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     CFG     t0, LIBP2P_CFG_OPPORTUNISTIC_PEERS
     mv      a1, s4
@@ -671,6 +686,10 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     SCR     s3, SC_LIST
     mv      a0, s3
     mv      a1, s4
+    sd      zero, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     bltu    s4, s6, 41f
     mv      s4, s6
@@ -793,6 +812,10 @@ LOCAL_FUNCTION libp2p_emit_gossip
     SCR     s6, SC_LIST
     mv      a0, s6
     mv      a1, s7
+    sd      zero, 240(sp)
+    sd      a1, 248(sp)
+    addi    a1, sp, 240
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     fcvt.d.lu fa0, s7                       # max(D_lazy, gossip_factor x candidates)
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_GOSSIP_FACTOR)(s9)

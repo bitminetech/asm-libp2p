@@ -1546,27 +1546,48 @@ LOCAL_FUNCTION libp2p_candidates
 END_FUNCTION libp2p_candidates
 .endm
 .p2align 4
-.space 320
+.space 336
 
-/* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
+/* libp2p_shuffle(list, range, drbg) -> status.
+ * The range holds the first u32 index and count. Keep the list pointer
+ * aligned even when the protected prefix contains an odd number of peers. */
 LOCAL_FUNCTION libp2p_shuffle
-    ENTER   16
-    mov     x19, x0
-    mov     x20, x1
-1:  cmp     x20, #1
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #32
+    UNWIND_ALLOC 32
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    ldr     x4, [x1, #8]
+    add     x3, x0, x3, lsl #2
+    str     x2, [sp, #8]
+    str     x3, [sp, #16]
+1:  cmp     x4, #1
     b.ls    9f
-    str     x20, [sp, #96]
-    add     x1, sp, #96
-    add     x0, x27, #ST_DRBG_KEY
+    str     x4, [sp]
+    sub     x4, x4, #1
+    str     x4, [sp, #24]
+    ldr     x0, [sp, #8]
+    mov     x1, sp
     bl      libp2p_random_below
-    ldr     x0, [sp, #96]
-    sub     x20, x20, #1
-    ldr     w9, [x19, x0, lsl #2]
-    ldr     w10, [x19, x20, lsl #2]
-    str     w10, [x19, x0, lsl #2]
-    str     w9, [x19, x20, lsl #2]
+    ldr     x2, [sp]
+    ldr     x3, [sp, #16]
+    ldr     x4, [sp, #24]
+    ldr     w5, [x3, x2, lsl #2]
+    ldr     w6, [x3, x4, lsl #2]
+    str     w6, [x3, x2, lsl #2]
+    str     w5, [x3, x4, lsl #2]
     b       1b
-9:  LEAVE   16
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #32
+    UNWIND_FREE 32
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shuffle
 
 /* ---------------------------------------------------------------- Application events */
@@ -1678,6 +1699,9 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     x23, x0
     mov     x0, x22
     mov     x1, x23
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     mov     x24, #0
 4:  cmp     x24, x23
@@ -2038,6 +2062,9 @@ LOCAL_FUNCTION libp2p_fanout_list
     SCR     x21, SC_LIST
     mov     x0, x21
     mov     x1, x22
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     CFG     x9, LIBP2P_CFG_D
     cmp     x22, x9

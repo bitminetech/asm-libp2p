@@ -4136,39 +4136,68 @@ libp2p_candidates(peers, column, transfer, list) -> status
 
 ## Function `libp2p_shuffle`
 
-Puts a list of u32 values in a random order.
+Reorders a range of candidate peer indices in place using Fisher–Yates.
 
 ### Signature
 
 ```
-libp2p_shuffle(list, count)
+libp2p_shuffle(list, range, drbg) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `list` | state | `count` u32 |
-| `count` | input | u64 |
+| `list` | state | 65,536 little-endian u32 slots |
+| `range` | input | Two little-endian u64 words, first index and count |
+| `drbg` | state | 32 key bytes followed by a little-endian u64 counter |
+
+### Returns
+
+- Returns zero on completion.
+
+### Caller must
+
+- Pass three disjoint, 8-byte-aligned buffers. Keep the input stable and give the function exclusive access to both state buffers and its private stack.
+- Ensure that first plus count is at most 65,536. Pass the aligned list base even when the first index is odd.
+- Permit disclosure of the permutation of candidate positions.
 
 ### Function does
 
-- Shuffles with Fisher-Yates and the DRBG.
+- Draws an index below the remaining count, exchanges that entry with the last remaining entry, then shortens the range by one. Stops when at most one entry remains.
 
 ### Function never
 
-- Makes an OS call.
+- Changes a list entry outside the range, modifies the generator key or makes an OS call.
+
+### Effects
+
+- Advances the generator counter once per exchange, modulo 2⁶⁴. Empty and singleton ranges consume no draws.
 
 ### Limits
 
-- The shuffle frame uses 112 bytes on x86-64 including the return address, 112 bytes on ARM64 and 128 bytes on RISC-V. Each iteration passes a separate stack word to [`libp2p_random_below`](node.md#function-libp2p_random_below).
+- Uses at most 65,535 draws. Including callees, the stack requires 608 bytes on ARM64, 688 bytes on x86-64 including return addresses and 656 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_shuffle`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `list`, `count`.
+- Convention: core ABI in section 6 of ARCHITECTURE.md.
+- Argument order: `list`, `range`, `drbg`.
+
+### Reference
+
+- [Fisher–Yates with bounded draws](../../lean/Reference/Shuffle.lean) uses [the node generator](node.md#function-libp2p_random_below).
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/shuffle.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.Shuffle.ARM64.equal`](../../lean/Proofs/ShuffleARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ShuffleARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.Shuffle.X86_64.equal`](../../lean/Proofs/ShuffleX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ShuffleX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.Shuffle.RISCV64.equal`](../../lean/Proofs/ShuffleRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ShuffleRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_subscribe`
 

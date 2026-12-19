@@ -398,6 +398,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, %rsi
+    movq    $(0), 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rsi
     sub     X24(%rsp), %rsi
@@ -423,9 +427,13 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     (ST_CONFIG + LIBP2P_CFG_D_SCORE)(%r15), %rax    /* the best D_score stay; the rest in random order */
     cmp     %r13, %rax
     cmovae  %r13, %rax
-    lea     (%r12,%rax,4), %rdi
+    mov     %r12, %rdi
     mov     %r13, %rsi
     sub     %rax, %rsi
+    movq    %rax, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rax          /* kept: list[0..D) */
     mov     %rax, X25(%rsp)
@@ -474,6 +482,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, %rsi
+    movq    $(0), 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     mov     X25(%rsp), %rsi
     cmp     %rsi, %r13
@@ -531,6 +543,10 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     %rax, %r13
     mov     %r12, %rdi
     mov     %r13, %rsi
+    movq    $(0), 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     mov     (ST_CONFIG + LIBP2P_CFG_OPPORTUNISTIC_PEERS)(%r15), %rsi
     cmp     %rsi, %r13
@@ -672,6 +688,10 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     SCR     %r12, SC_LIST
     mov     %r12, %rdi
     mov     %r13, %rsi
+    movq    $(0), 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     mov     X24(%rsp), %rax
     cmp     %rax, %r13
@@ -803,6 +823,10 @@ LOCAL_FUNCTION libp2p_emit_gossip
     mov     %rax, X24(%rsp)
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
+    movq    $(0), 160(%rsp)
+    mov     %rsi, 168(%rsp)
+    lea     160(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     cvtsi2sdq X25(%rsp), %xmm0              /* max(D_lazy, gossip_factor x candidates) */
     mulsd   (ST_CONFIG + LIBP2P_CFG_GOSSIP_FACTOR)(%r15), %xmm0

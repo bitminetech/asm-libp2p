@@ -50,7 +50,7 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (180,)),
            'libp2p_subscribe': (608, 112, 'a9ba7bfd', (468,)),
            'libp2p_fanout_clear_topic': (128, 96, 'a9b87bfd', (76,)),
            'libp2p_on_unsubscribe': (432, 112, 'a9a57bfd', (260,)),
-           'libp2p_fanout_list': (144, 96, 'a9b77bfd', (244,)),
+           'libp2p_fanout_list': (144, 96, 'a9b77bfd', (256,)),
            'libp2p_score': (160, 128, 'a9b67bfd', (168,)),
            'libp2p_score_mesh_leave': (128, 96, 'a9b87bfd', (108,)),
            'libp2p_mesh_maintain': (160, 128, 'a9b67bfd', (140,)),
@@ -63,7 +63,7 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (180,)),
             'libp2p_subscribe': (584, 48, '4881ec48020000', (485,)),
             'libp2p_fanout_clear_topic': (72, 32, '4883ec48', (60,)),
             'libp2p_on_unsubscribe': (376, 48, '4881ec78010000', (260,)),
-            'libp2p_fanout_list': (88, 32, '4883ec58', (250,)),
+            'libp2p_fanout_list': (88, 32, '4883ec58', (273,)),
             'libp2p_score': (104, 64, '4883ec68', (209,)),
             'libp2p_score_mesh_leave': (72, 32, '4883ec48', (125,)),
             'libp2p_mesh_maintain': (104, 64, '4883ec68', (142,)),
@@ -76,7 +76,7 @@ CALLERS = {'arm64': {'libp2p_gossip_peer_down': (160, 128, 'a9b67bfd', (180,)),
              'libp2p_subscribe': (656, 128, 'd7010113', (366,)),
              'libp2p_fanout_clear_topic': (144, 112, '7175', (54,)),
              'libp2p_on_unsubscribe': (448, 128, '7121', (194,)),
-             'libp2p_fanout_list': (160, 112, '7135', (178,)),
+             'libp2p_fanout_list': (160, 112, '7135', (188,)),
              'libp2p_score': (176, 144, '7171', (114,)),
              'libp2p_score_mesh_leave': (144, 112, '7175', (70,)),
              'libp2p_mesh_maintain': (176, 144, '7171', (88,)),
@@ -91,7 +91,7 @@ FANOUT_CLEAR = {
     "riscv64": (64, 40, 0, "7139", 44,
                 "f44e f852 8526 102c 1830", "72e2 00548533"),
 }
-FANOUT_MAINTAIN_OFFSETS = {"arm64": (176, 524), "x86_64": (172, 577), "riscv64": (122, 366)}
+FANOUT_MAINTAIN_OFFSETS = {"arm64": (176, 536), "x86_64": (172, 600), "riscv64": (122, 376)}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):
