@@ -2294,9 +2294,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_check_event = (repo / "lean/Reference/CheckEvent.lean").is_file()
-    check_event_tools = "29e5a0edecdbf5d67269fd529c1d499d855ba322"
+    check_event_tools = "56b40064b413e63f3d57c67d1d74cff6e7cdc56b"
     check_event_changes = {
         "CheckAddr": "verification/check-addr/check-linked.py",
+        "RandomBlock": "verification/random/check-linked.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
     }
