@@ -83,7 +83,7 @@ theorem executePath {j k : Nat} {xs : List Label} {f g : Stage} (e : Boundary c 
 
 theorem execute {xs : List Label} (e : Boundary c p s) (sch : Schedule c.q xs) :
     ∃ t, Run c p s t ∧ Segment c.base c.caller s (events c xs) t ∧
-      Stable p s t ∧ t.regs.get? .PC = some c.caller ∧ t.regs.get? .x10 = some 0#64 ∧
+      Reach p s t ∧ t.regs.get? .PC = some c.caller ∧ t.regs.get? .x10 = some 0#64 ∧
       t.mem = (result c p s).mem ∧ Footprint c p s t := by
   obtain ⟨a,first,inv⟩ := beginCheck e
   have h : Fits c.q 0 := Nat.zero_le _

@@ -67,7 +67,7 @@ theorem branch5 (e : Boundary c p s) (l : Live c p s t 5) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 69) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 276 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg28 m _ ((prepare_read (by decide)).trans left)
   have rhs : (rX_bits (.Regidx 0)).run m = .ok 0#64 m := rfl
   have ex := IdxFind.RISCV64.branch m (.Regidx 28) (.Regidx 0) true x 0#64 _ _ (256#13)
@@ -86,7 +86,7 @@ theorem branch8 (e : Boundary c p s) (l : Live c p s t 8) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg13 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg28 m _ ((prepare_read (by decide)).trans right)
   have ex := KeepOutbound.RISCV64.execute_bgeu m _ x y (.Regidx 13) (.Regidx 28) 236 _
@@ -105,7 +105,7 @@ theorem branch13 (e : Boundary c p s) (l : Live c p s t 13) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 22) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 88 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg14 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := IdxFind.RISCV64.branch m (.Regidx 14) (.Regidx 5) true x y _ _ (36#13)
@@ -124,7 +124,7 @@ theorem branch19 (e : Boundary c p s) (l : Live c p s t 19) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 23) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 92 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := ShellSize.RISCV64.execute_bltu m _ x y (.Regidx 16) (.Regidx 5) 16 _
@@ -143,7 +143,7 @@ theorem branch22 (e : Boundary c p s) (l : Live c p s t 22) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs : (rX_bits (.Regidx 0)).run m = .ok 0#64 m := rfl
   have ex := IdxFind.RISCV64.branch m (.Regidx 16) (.Regidx 0) false x 0#64 _ _ (180#13)
@@ -162,7 +162,7 @@ theorem branch23 (e : Boundary c p s) (l : Live c p s t 23) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 55) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 220 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg29 m _ ((prepare_read (by decide)).trans left)
   have rhs : (rX_bits (.Regidx 0)).run m = .ok 0#64 m := rfl
   have ex := IdxFind.RISCV64.branch m (.Regidx 29) (.Regidx 0) false x 0#64 _ _ (128#13)
@@ -181,7 +181,7 @@ theorem branch25 (e : Boundary c p s) (l : Live c p s t 25) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg15 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := ShellSize.RISCV64.execute_bltu m _ x y (.Regidx 15) (.Regidx 5) 168 _
@@ -200,7 +200,7 @@ theorem branch29 (e : Boundary c p s) (l : Live c p s t 29) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 6) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 24 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs : (rX_bits (.Regidx 0)).run m = .ok 0#64 m := rfl
   have ex := IdxFind.RISCV64.branch m (.Regidx 16) (.Regidx 0) true x 0#64 _ _ (8100#13)
@@ -219,7 +219,7 @@ theorem branch31 (e : Boundary c p s) (l : Live c p s t 31) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 6) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 24 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := IdxFind.RISCV64.branch m (.Regidx 16) (.Regidx 5) true x y _ _ (8092#13)
@@ -238,7 +238,7 @@ theorem branch33 (e : Boundary c p s) (l : Live c p s t 33) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 41) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 164 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := IdxFind.RISCV64.branch m (.Regidx 16) (.Regidx 5) true x y _ _ (32#13)
@@ -257,7 +257,7 @@ theorem branch35 (e : Boundary c p s) (l : Live c p s t 35) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := IdxFind.RISCV64.branch m (.Regidx 16) (.Regidx 5) false x y _ _ (128#13)
@@ -276,7 +276,7 @@ theorem branch38 (e : Boundary c p s) (l : Live c p s t 38) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg28 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := ShellSize.RISCV64.execute_bltu m _ x y (.Regidx 28) (.Regidx 5) 116 _
@@ -295,7 +295,7 @@ theorem branch43 (e : Boundary c p s) (l : Live c p s t 43) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg28 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg5 m _ ((prepare_read (by decide)).trans right)
   have ex := ShellSize.RISCV64.execute_bltu m _ x y (.Regidx 28) (.Regidx 5) 96 _
@@ -314,7 +314,7 @@ theorem branch53 (e : Boundary c p s) (l : Live c p s t 53) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 47) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 188 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg14 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg28 m _ ((prepare_read (by decide)).trans right)
   have ex := IdxFind.RISCV64.branch m (.Regidx 14) (.Regidx 28) false x y _ _ (8168#13)
@@ -333,7 +333,7 @@ theorem branch57 (e : Boundary c p s) (l : Live c p s t 57) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 63) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 252 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg16 m _ ((prepare_read (by decide)).trans left)
   have rhs : (rX_bits (.Regidx 0)).run m = .ok 0#64 m := rfl
   have ex := IdxFind.RISCV64.branch m (.Regidx 16) (.Regidx 0) true x 0#64 _ _ (24#13)
@@ -352,7 +352,7 @@ theorem branch59 (e : Boundary c p s) (l : Live c p s t 59) {x : Address}
     rw [BitVec.add_assoc]; rfl
   have aligned : Sail.BitVec.access (sitePC c.base 67) 0 = 0#1 :=
     VarintLength.RISCV64.aligned_offset _ e.even 268 (by decide)
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   have lhs := reg28 m _ ((prepare_read (by decide)).trans left)
   have rhs := reg15 m _ ((prepare_read (by decide)).trans right)
   have ex := ShellSize.RISCV64.execute_bltu m _ x y (.Regidx 28) (.Regidx 15) 32 _
@@ -380,7 +380,7 @@ theorem jump21 (e : Boundary c p s) (l : Live c p s t 21) :
     rw [BitVec.add_assoc];rfl
   exact execute_jump _ _ _ _ (2097100#21) cur (read_put _ _ _) dest
     (VarintLength.RISCV64.aligned_offset _ e.even 32 (by decide))
-    (e.profile _ (l.stable.put .nextPC _ rfl)).1
+    (e.profile _ (l.stable.put .nextPC _ rfl).toStable).1
 
 theorem jump40 (e : Boundary c p s) (l : Live c p s t 40) :
     (executeScalar (siteAt 40).scalar).run (prepared c.base 40 t) = .ok (.Retire_Success ())
@@ -392,7 +392,7 @@ theorem jump40 (e : Boundary c p s) (l : Live c p s t 40) :
     rw [BitVec.add_assoc];rfl
   exact execute_jump _ _ _ _ (20#21) cur (read_put _ _ _) dest
     (VarintLength.RISCV64.aligned_offset _ e.even 180 (by decide))
-    (e.profile _ (l.stable.put .nextPC _ rfl)).1
+    (e.profile _ (l.stable.put .nextPC _ rfl).toStable).1
 
 theorem jump54 (e : Boundary c p s) (l : Live c p s t 54) :
     (executeScalar (siteAt 54).scalar).run (prepared c.base 54 t) = .ok (.Retire_Success ())
@@ -404,7 +404,7 @@ theorem jump54 (e : Boundary c p s) (l : Live c p s t 54) :
     rw [BitVec.add_assoc];rfl
   exact execute_jump _ _ _ _ (36#21) cur (read_put _ _ _) dest
     (VarintLength.RISCV64.aligned_offset _ e.even 252 (by decide))
-    (e.profile _ (l.stable.put .nextPC _ rfl)).1
+    (e.profile _ (l.stable.put .nextPC _ rfl).toStable).1
 
 theorem jump62 (e : Boundary c p s) (l : Live c p s t 62) :
     (executeScalar (siteAt 62).scalar).run (prepared c.base 62 t) = .ok (.Retire_Success ())
@@ -416,7 +416,7 @@ theorem jump62 (e : Boundary c p s) (l : Live c p s t 62) :
     rw [BitVec.add_assoc];rfl
   exact execute_jump _ _ _ _ (12#21) cur (read_put _ _ _) dest
     (VarintLength.RISCV64.aligned_offset _ e.even 260 (by decide))
-    (e.profile _ (l.stable.put .nextPC _ rfl)).1
+    (e.profile _ (l.stable.put .nextPC _ rfl).toStable).1
 
 theorem jump66 (e : Boundary c p s) (l : Live c p s t 66) :
     (executeScalar (siteAt 66).scalar).run (prepared c.base 66 t) = .ok (.Retire_Success ())
@@ -428,7 +428,7 @@ theorem jump66 (e : Boundary c p s) (l : Live c p s t 66) :
     rw [BitVec.add_assoc];rfl
   exact execute_jump _ _ _ _ (32#21) cur (read_put _ _ _) dest
     (VarintLength.RISCV64.aligned_offset _ e.even 296 (by decide))
-    (e.profile _ (l.stable.put .nextPC _ rfl)).1
+    (e.profile _ (l.stable.put .nextPC _ rfl).toStable).1
 
 theorem jump68 (e : Boundary c p s) (l : Live c p s t 68) :
     (executeScalar (siteAt 68).scalar).run (prepared c.base 68 t) = .ok (.Retire_Success ())
@@ -440,7 +440,7 @@ theorem jump68 (e : Boundary c p s) (l : Live c p s t 68) :
     rw [BitVec.add_assoc];rfl
   exact execute_jump _ _ _ _ (8#21) cur (read_put _ _ _) dest
     (VarintLength.RISCV64.aligned_offset _ e.even 280 (by decide))
-    (e.profile _ (l.stable.put .nextPC _ rfl)).1
+    (e.profile _ (l.stable.put .nextPC _ rfl).toStable).1
 
 
 end Libp2p.PbNext.RISCV64

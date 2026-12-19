@@ -1167,64 +1167,118 @@ LOCAL_FUNCTION libp2p_ctl_graft
 9:  LEAVE   368
 END_FUNCTION libp2p_ctl_graft
 
-/*
- * libp2p_ctl_prune(peer index, p, n): a PRUNE: the peer leaves our mesh of the
- * topic, and we do not GRAFT it again for its backoff (in seconds) or
- * prune_backoff. Exchanged peers are not used.
- * s1 peer index, s2 p, s3 end, s4 topic name, s5 length, s6 backoff ms.
- */
+/* libp2p_ctl_prune(input, request, topics, cells) -> status.
+ * Decode the last name and backoff, then compare occupied topic names.
+ * The request holds byte offset, length, topic count, default, now and scoring.
+ * The peer's cells are in the same order as the topic records. */
 .macro EMIT_CTL_PRUNE
 LOCAL_FUNCTION libp2p_ctl_prune
-    ENTER   384
-    mv      s1, a0
-    mv      s2, a1
-    add     s3, a1, a2
-    li      s4, 0
-    CFG     s6, LIBP2P_CFG_PRUNE_BACKOFF_MS
-1:  mv      a0, s2
-    mv      a1, s3
-    PB_NEXT 448, s2
+    .option push
+    .option norvc
+    addi    sp, sp, -128
+    sd      ra, 8(sp)
+    sd      a1, 16(sp)
+    sd      a2, 24(sp)
+    sd      a3, 32(sp)
+    ld      a4, 0(a1)
+    add     a4, a0, a4
+    sd      a4, 40(sp)
+    ld      a5, 8(a1)
+    sd      a5, 48(sp)
+    sd      zero, 56(sp)
+    li      a6, -1
+    sd      a6, 64(sp)
+    ld      a6, 24(a1)
+    sd      a6, 72(sp)
+1:  ld      a4, 40(sp)
+    ld      a5, 48(sp)
+    andi    a0, a4, -8
+    andi    a6, a4, 7
+    sd      a6, 80(sp)
+    sd      a5, 88(sp)
+    addi    a1, sp, 80
+    call    libp2p_pb_next
+    ld      a4, 80(sp)
+    li      a5, 1
+    bne     a4, a5, 4f
+    ld      a4, 40(sp)
+    ld      a5, 48(sp)
+    ld      a6, 120(sp)
+    add     a7, a4, a6
+    sd      a7, 40(sp)
+    sub     a5, a5, a6
+    sd      a5, 48(sp)
+    ld      a5, 88(sp)
+    ld      a6, 96(sp)
+    ld      a7, 104(sp)
     li      t0, 1
-    bne     a0, t0, 2f
-    mv      s2, a5
-    bne     a1, t0, 11f
+    bne     a5, t0, 2f
     li      t0, 2
-    bne     a2, t0, 1b
-    mv      s4, a3
-    mv      s5, a4
+    bne     a6, t0, 1b
+    add     a7, a4, a7
+    sd      a7, 56(sp)
+    ld      a7, 112(sp)
+    sd      a7, 64(sp)
     j       1b
-11: li      t0, 3
-    bne     a1, t0, 1b
-    bnez    a2, 1b
-    li      t0, 86400                       # at most a day
-    bltu    a3, t0, 12f
-    mv      a3, t0
-12: li      t0, 1000
-    mul     s6, a3, t0
+2:  li      t0, 3
+    bne     a5, t0, 1b
+    bnez    a6, 1b
+    li      t0, 1350
+    slli    t0, t0, 6
+    bltu    a7, t0, 3f
+    mv      a7, t0
+3:  li      t0, 1000
+    mul     a7, a7, t0
+    sd      a7, 72(sp)
     j       1b
-2:  beqz    s4, 9f
-    mv      a0, s4
-    mv      a1, s5
-    FIND_TOPIC 160
-    beqz    a0, 9f
-    mv      s3, a0
-    TOPIC_IDX FL
-    mv      a1, a0
-    mv      a0, s1
-    PEER_TOPIC_AT 128
-    mv      s2, a0
-    ld      a1, PT_FLAGS(a0)
-    andi    a1, a1, PTF_MESH
-    beqz    a1, 3f
-    mv      a1, s3
-    MESH_REMOVE_RECORDS
-3:  ld      t0, SC_NOW(s10)
-    add     t0, t0, s6
-    ld      t1, PT_BACKOFF(s2)
-    bgeu    t0, t1, 4f
-    mv      t0, t1
-4:  sd      t0, PT_BACKOFF(s2)
-9:  LEAVE   384
+4:  ld      a4, 64(sp)
+    li      t0, 257
+    bgeu    a4, t0, 9f
+    ld      a5, 56(sp)
+    ld      a6, 16(sp)
+    ld      a6, 16(a6)
+    ld      a1, 24(sp)
+    ld      a0, 32(sp)
+5:  beqz    a6, 9f
+    ld      a7, T_USED(a1)
+    beqz    a7, 7f
+    ld      a7, T_LEN(a1)
+    bne     a7, a4, 7f
+    addi    a2, a1, T_NAME
+    li      a3, 0
+6:  beq     a3, a4, 8f
+    add     a7, a5, a3
+    lbu     a7, 0(a7)
+    add     t0, a2, a3
+    lbu     t0, 0(t0)
+    bne     a7, t0, 7f
+    addi    a3, a3, 1
+    j       6b
+7:  addi    a0, a0, 64
+    addi    a1, a1, T_SIZE
+    addi    a6, a6, -1
+    j       5b
+8:  sd      a0, 32(sp)
+    ld      a4, PT_FLAGS(a0)
+    andi    a4, a4, PTF_MESH
+    beqz    a4, 81f
+    ld      a2, 16(sp)
+    addi    a2, a2, 32
+    addi    a3, a2, 8
+    call    libp2p_mesh_remove
+81: ld      a0, 32(sp)
+    ld      a1, 16(sp)
+    ld      a1, 32(a1)
+    ld      a2, 72(sp)
+    add     a1, a1, a2
+    ld      a2, PT_BACKOFF(a0)
+    bgeu    a2, a1, 9f
+    sd      a1, PT_BACKOFF(a0)
+9:  li      a0, 0
+    ld      ra, 8(sp)
+    addi    sp, sp, 128
+    ret
+    .option pop
 END_FUNCTION libp2p_ctl_prune
 .endm
 

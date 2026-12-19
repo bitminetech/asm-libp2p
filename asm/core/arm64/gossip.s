@@ -1232,6 +1232,20 @@ LOCAL_FUNCTION libp2p_rpc_control
     b       1b
 4:  cmp     x9, #4
     b.ne    5f
+    and     x3, x1, #7
+    and     x0, x1, #-8
+    add     x1, sp, #96
+    stp     x3, x2, [x1]
+    ldr     x4, [x27, #ST_TOPIC_COUNT]
+    CFG     x5, LIBP2P_CFG_PRUNE_BACKOFF_MS
+    stp     x4, x5, [x1, #16]
+    ldr     x5, [x28, #SC_NOW]
+    CFG     x6, LIBP2P_CFG_SCORING
+    stp     x5, x6, [x1, #32]
+    TABLE   x2, ST_TOPIC_OFF
+    TABLE   x3, ST_PT_OFF
+    mul     x4, x19, x4
+    add     x3, x3, x4, lsl #6
     bl      libp2p_ctl_prune
     b       1b
 5:  cmp     x9, #5

@@ -21,8 +21,36 @@ def Edge (c : Call) (i : Fin 85) (t u : Machine) : Prop :=
   ∀ {es v}, Segment c.base c.caller u es v →
     Segment c.base c.caller t (observe c.base (siteAt i) t :: es) v
 
+/-- Initialized registers remain initialized across the decoder,
+    including scratch registers used by the next callee. -/
+structure Reach (p : Mapping) (s t : Machine) : Prop extends Stable p s t where
+  initialized : ∀ r, (s.regs.get? r).isSome → (t.regs.get? r).isSome
+
+instance {p : Mapping} {s t : Machine} : Coe (Reach p s t) (Stable p s t) :=
+  ⟨Reach.toStable⟩
+
+theorem Reach.refl (p : Mapping) (s : Machine) : Reach p s s :=
+  ⟨Stable.refl _ _, fun _ h => h⟩
+
+theorem Reach.put {p : Mapping} {s t : Machine} (h : Reach p s t)
+    (reg : Register) (value : RegisterType reg) (allowed : volatile reg = true) :
+    Reach p s (put t reg value) := by
+  refine ⟨h.toStable.put reg value allowed, ?_⟩
+  intro r known
+  by_cases eq : r = reg
+  · subst r
+    rw [read_put]
+    rfl
+  rw [read_put_other _ _ _ _ eq]
+  exact h.initialized r known
+
+theorem Reach.patch {p : Mapping} {s t : Machine} (h : Reach p s t) (a v : Address)
+    (ordinary : ∀ i < 8, p.ordinary (a + BitVec.ofNat 64 i)) :
+    Reach p s (patchWord t a v) :=
+  ⟨h.toStable.patch _ _ ordinary, h.initialized⟩
+
 structure Live (c : Call) (p : Mapping) (s t : Machine) (i : Fin 85) : Prop where
-  stable : Stable p s t
+  stable : Reach p s t
   loaded : ImageMapped (p.view t) c.base
   pc : t.regs.get? .PC = some (sitePC c.base i)
 
@@ -65,7 +93,7 @@ theorem Live.step (l : Live c p s t i) (e : Boundary c p s) {target : Address}
       .ok (.Retire_Success ()) u) (next : u.regs.get? .nextPC = some target) :
     Edge c i t (put u .PC target) := by
   intro _ _ tail
-  exact step_for_boundary e l.stable l.loaded (List.getElem_mem i.isLt) l.pc effect next tail
+  exact step_for_boundary e l.stable.toStable l.loaded (List.getElem_mem i.isLt) l.pc effect next tail
 
 theorem Live.writeReg (l : Live c p s t i) (e : Boundary c p s) (r : Register) (v : RegisterType r)
     (changed : volatile r = true) (other : .nextPC ≠ r) (seq : sequentialTarget 0 i = sitePC 0 j)
@@ -73,7 +101,7 @@ theorem Live.writeReg (l : Live c p s t i) (e : Boundary c p s) (r : Register) (
       .ok (.Retire_Success ()) (put (prepared c.base i t) r v)) :
     let n := advanceRegister c.base i t r v
     Edge c i t n ∧ Live c p s n j := by
-  refine ⟨l.step e effect ?_,advance_stable l.stable _ i r v changed,l.loaded,?_⟩
+  refine ⟨l.step e effect ?_,((l.stable.put .nextPC _ rfl).put r v changed).put .PC _ rfl,l.loaded,?_⟩
   · rw [read_put_other _ _ _ _ other]; exact read_put _ _ _
   · exact (read_put _ _ _).trans (congrArg some (pc_next _ _ _ seq))
 
@@ -87,9 +115,9 @@ theorem Live.store (l : Live c p s t i) (e : Boundary c p s)
     (seq : sequentialTarget 0 i = sitePC 0 j) :
     let n := storeAdvanced p c.base i t a word
     Edge c i t n ∧ Live c p s n j := by
-  have prep : Stable p s (prepared c.base i t) := l.stable.put .nextPC _ rfl
+  have prep : Reach p s (prepared c.base i t) := l.stable.put .nextPC _ rfl
   have grant := QEvent.RISCV64.output_vmem (value := word) imm effective
-    (e.write _ prep _ ok) align pointer
+    (e.write _ prep.toStable _ ok) align pointer
   have effect := QEvent.RISCV64.execute_store_value _ _ word src dst imm value grant
   have next : (patchWord (prepared c.base i t) (p.physical a) word).regs.get? .nextPC =
       some (sequentialTarget c.base i) := read_put _ _ _
@@ -116,7 +144,7 @@ theorem Live.load (l : Live c p s t i) (e : Boundary c p s)
     let n := advanceRegister c.base i t reg (castWord word)
     Edge c i t n ∧ Live c p s n j := by
   apply l.writeReg e reg _ changed other seq
-  have prep : Stable p s (prepared c.base i t) := l.stable.put .nextPC _ rfl
+  have prep : Stable p s (prepared c.base i t) := (l.stable.put .nextPC _ rfl).toStable
   obtain ⟨status,mode,ms,mprv,user,translation⟩ := e.dataProfile _ prep
   have read := IdxFind.RISCV64.field_vmem_from_RAM src status mode ms mprv user translation
     (e.read _ prep a 8 ok).ordinary align pointer effective (e.readUnmasked _ prep a 8 ok)

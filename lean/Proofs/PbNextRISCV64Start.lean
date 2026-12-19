@@ -28,7 +28,7 @@ theorem beginCheck (e : Boundary c p s) :
   have pc : s.regs.get? .PC = some (sitePC c.base 0) := by
     change s.regs.get? .PC = some (c.base+0#64)
     rw [BitVec.add_zero]; exact e.pc
-  have l0 : Live c p s s 0 := ⟨Stable.refl _ _,e.image,pc⟩
+  have l0 : Live c p s s 0 := ⟨Reach.refl _ _,e.image,pc⟩
   have v11at0 : s.regs.get? .x11 = some (c.actions) := by
     simp (disch := decide) only [advance_other,advance_known,store_other,redirected,proceeded,e.requestPtr,e.actionPtr]
   have ok0 : c.readable (c.actions) 8 := .inl ⟨rfl,(.inl rfl)⟩

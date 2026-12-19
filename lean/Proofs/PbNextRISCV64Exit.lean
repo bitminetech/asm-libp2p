@@ -36,7 +36,7 @@ theorem storedWire {m : Machine} (h : t.mem = m.mem) (base : Address)
 
 theorem finishCheck {n : Nat} (e : Boundary c p s)
     (inv : Inv c p s t n (.report (reference c.q))) :
-    ∃ u, Segment c.base c.caller t (endPath c) u ∧ Stable p s u ∧
+    ∃ u, Segment c.base c.caller t (endPath c) u ∧ Reach p s u ∧
       u.regs.get? .PC = some c.caller ∧ u.regs.get? .x10 = some 0#64 ∧ u.mem = (result c p s).mem := by
   have l0 : Live c p s t 74 := inv.live
   obtain ⟨old28,old29,old14,old15,old13⟩ := inv.regs
@@ -142,10 +142,10 @@ theorem finishCheck {n : Nat} (e : Boundary c p s)
   let m10 := advanceRegister c.base 83 m9 .x10 (0#64)
   obtain ⟨edge9,l10⟩ := l9.writeReg (j:=84) e .x10 (0#64) rfl (by decide) rfl ex9
   have link := (l10.stable.registers .x1 rfl).trans e.returnPtr
-  have prep : Stable p s (prepared c.base 84 m10) := l10.stable.put .nextPC _ rfl
+  have prep : Reach p s (prepared c.base 84 m10) := l10.stable.put .nextPC _ rfl
   have ret := execute_saved_return (prepared c.base 84 m10) c.caller (sequentialTarget c.base 84)
     (by rw [prepare_read (by decide)]; exact link) (read_put _ _ _) e.returnEven
-    (e.profile _ prep).1 (e.profile _ prep).2
+    (e.profile _ prep.toStable).1 (e.profile _ prep.toStable).2
   let m11 := returns c.base c.caller m10
   have edge10 : Edge c 84 m10 m11 := l10.step e ret (read_put _ _ _)
   refine ⟨m11,?_,?_⟩

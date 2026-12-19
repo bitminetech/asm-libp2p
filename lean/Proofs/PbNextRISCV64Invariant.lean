@@ -34,7 +34,7 @@ theorem Live.loadByte {i j : Fin 85} (l : Live c p s t i) (e : Boundary c p s)
     Edge c i t n ∧ Live c p s n j := by
   apply l.writeReg e _ _ rfl (by decide) seq
   let m := prepared c.base i t
-  have prep : Stable p s m := l.stable.put .nextPC _ rfl
+  have prep : Stable p s m := (l.stable.put .nextPC _ rfl).toStable
   obtain ⟨status,mode,ms,mprv,user,trans⟩ := e.dataProfile _ prep
   have mapped := byte_vmem_from_RAM status mode ms mprv user trans (e.read m prep a 1 ok).ordinary
   have access := IdLess.RISCV64.vmem_read_address (reg5 m _ ((prepare_read (by decide)).trans known))

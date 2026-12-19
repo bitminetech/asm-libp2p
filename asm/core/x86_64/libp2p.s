@@ -951,8 +951,8 @@ EMIT_MS_TAKE
 /* Keep the checked call displacements outside the expanded reader frames. */
 EMIT_NOISE_PAYLOAD
 .purgem EMIT_NOISE_PAYLOAD
-EMIT_RPC_CONTROL
-.purgem EMIT_RPC_CONTROL
+.p2align 4
+.space 624
 EMIT_RPC_HANDLE
 .purgem EMIT_RPC_HANDLE
 .include "field-bytes.s"
@@ -963,8 +963,8 @@ EMIT_RPC_MSG
 .include "ctl-extensions.s"
 EMIT_RPC_PARTIAL
 .purgem EMIT_RPC_PARTIAL
-EMIT_CTL_PRUNE
-.purgem EMIT_CTL_PRUNE
+.p2align 4
+.space 560
 EMIT_CTL_IHAVE
 .purgem EMIT_CTL_IHAVE
 EMIT_CTL_IWANT
@@ -1006,6 +1006,10 @@ EMIT_EMIT_GOSSIP
 .purgem EMIT_EMIT_GOSSIP
 EMIT_HEARTBEAT
 .purgem EMIT_HEARTBEAT
+EMIT_RPC_CONTROL
+.purgem EMIT_RPC_CONTROL
+EMIT_CTL_PRUNE
+.purgem EMIT_CTL_PRUNE
 .purgem CANDIDATES
 .purgem ADD_LIST
 .purgem JOIN_MESH

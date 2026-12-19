@@ -3805,42 +3805,69 @@ libp2p_ctl_graft(peer, p, n)
 
 ## Function `libp2p_ctl_prune`
 
-Handles a PRUNE of a peer.
+Processes a GossipSub ControlPrune message for one peer.
 
 ### Signature
 
 ```
-libp2p_ctl_prune(peer, p, n)
+libp2p_ctl_prune(input, request, topics, cells) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `p` | input | n bytes: ControlPrune |
-| `n` | input | u64 |
+| `input` | input | An aligned buffer containing the message at the requested byte offset |
+| `request` | input | Six little-endian u64 words giving byte offset, message length, topic capacity, default backoff in milliseconds, current time in milliseconds and the scoring setting |
+| `topics` | state | A contiguous array of 456-byte topic slots |
+| `cells` | state | The peer’s row of 64-byte membership cells, one per topic slot |
+
+### Returns
+
+- Returns zero, including when no topic matches.
+
+### Caller must
+
+- Provide four disjoint, eight-byte-aligned buffers and a private stack. Keep the input and request stable and grant exclusive access to the two tables.
+- Supply an offset below eight, a length that fits the input after that offset and at most 4,096 topic slots. The buffers must fit without address wraparound.
+- Bound each topic name by 256 bytes and maintain consistent membership bits, mesh counts and topic metadata. A joined cell needs a positive mesh count. Supply valid fields and permissions for [mesh removal](#function-libp2p_mesh_remove).
 
 ### Function does
 
-- Takes the peer out of our mesh of the topic.
-- Sets a backoff: the backoff of the PRUNE in seconds, at most one day, or `prune_backoff_ms` without one.
-- Ignores the exchanged peers.
+- Reads fields with [the protobuf reader](#function-libp2p_pb_next). Uses the last correctly typed topic and backoff before the first malformed field or the end of the message. Ignores exchanged peers.
+- Converts backoff seconds to milliseconds after capping the wire value at 86,400 seconds. Uses the configured default when the message supplies no valid backoff.
+- Finds the first live topic matching the name byte for byte. Missing names, names longer than 256 bytes and failed searches leave both tables unchanged.
+- For a joined peer, scores the departure, clears membership and decrements the mesh count. For any match, stores the greater of the old backoff and the current time plus the delay, with addition modulo 2⁶⁴.
 
 ### Function never
 
-- Makes an OS call.
+- Allocates storage, retains the message or calls the OS.
 
 ### Limits
 
-- Own stack use is 480 bytes on x86-64 including the return address, 480 bytes on ARM64 and 496 bytes on RISC-V.
+- Including callees, allow 160 stack bytes on ARM64, 176 bytes below the entry stack pointer plus the eight-byte return address on x86-64, and 208 bytes on RISC-V.
+- For a message of `n` bytes and `k` topic slots, the execution takes at most `1100 + 612*(n+1) + 2400*k` modeled instructions.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_ctl_prune`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `p`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `input`, `request`, `topics`, `cells`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/CtlPrune.lean) defines field handling, topic lookup, membership changes and backoff.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/ctl-prune.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.CtlPrune.ARM64.equal`](../../lean/Proofs/CtlPruneARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/CtlPruneARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.CtlPrune.X86_64.equal`](../../lean/Proofs/CtlPruneX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/CtlPruneX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.CtlPrune.RISCV64.equal`](../../lean/Proofs/CtlPruneRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/CtlPruneRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_ctl_ihave`
 
