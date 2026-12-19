@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("FanoutList", "cc18cdc9f64e4bff198821d9099838a323774f93", "18b477cad156275eab7798f023bcc0757a1bacfc"),
         ("PeerDown", "18e9271073acaa4bd410fc718ea22e90086e0421", "ab615d9241cfcffb140e45da03d363323949e5c3"),
         ("GossipPeerDown", "f35dbc1d6df80b08a0d39ca4b7e4138cf2a7f37d", "3697e17b4daf8284c13a3d8ca42422399ca33681"),
         ("MeshRemove", "1b99172d519e2f970816150f92c6e78cf9d66b24", "2e13a1ff70a24b692e87dda6188904a20d089728"),
