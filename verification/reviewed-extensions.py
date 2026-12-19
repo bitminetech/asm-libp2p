@@ -1420,6 +1420,12 @@ REGISTRATIONS = (
          "verification/on-unsubscribe/vectors.sh", "verification/on-unsubscribe/vectors.c"), (),
     ),
     (
+        "CheckEvent", "477f7edce61ce0ffb329f341b6cb590ccdebe411", "29e5a0edecdbf5d67269fd529c1d499d855ba322", None,
+        ("verification/check-event/ExportImage.lean", "verification/check-event/ReferenceVectors.lean",
+         "verification/check-event/check.py", "verification/check-event/check-linked.py",
+         "verification/check-event/vectors.sh", "verification/check-event/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2286,6 +2292,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_check_event = (repo / "lean/Reference/CheckEvent.lean").is_file()
+    check_event_tools = "29e5a0edecdbf5d67269fd529c1d499d855ba322"
+    check_event_changes = {
+        "CheckAddr": "verification/check-addr/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
     }
     has_on_unsubscribe = (repo / "lean/Reference/OnUnsubscribe.lean").is_file()
     on_unsubscribe_tools = "b18899232269386660751183cd27e3c6b193458b"
@@ -3309,7 +3322,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3325,7 +3338,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_unsubscribe and leaf in on_unsubscribe_changes:
+        if has_check_event and leaf in check_event_changes:
+            relocated = check_event_changes[leaf]
+            unchanged(repo, check_event_tools, revision, [relocated])
+        elif has_on_unsubscribe and leaf in on_unsubscribe_changes:
             relocated = on_unsubscribe_changes[leaf]
             unchanged(repo, on_unsubscribe_tools, revision, [relocated])
         elif has_ctl_prune and leaf in ctl_prune_changes:
@@ -4263,6 +4279,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             relocated = "tests/verify/handle_linked_image.py"
             unchanged(repo, "825b3c4b1f9fa7a9529c50e8bfbee7748a962caa", revision, [relocated])
         tools_at_checkpoint = [path for path in tools if path != relocated]
+        if has_check_event and leaf == "CheckAddr":
+            # The event wrapper passes an extent pointer and the state argument directly.
+            for wrapper in ("tests/runner/check-addr-vectors.sh", "verification/check-addr/vectors.c"):
+                unchanged(repo, check_event_tools, revision, [wrapper])
+                tools_at_checkpoint.remove(wrapper)
         if has_gs_send_ids and leaf in ("GSRpc", "GSSendGraft", "GSSendPrune"):
             for placement in ("verification/pb-head/check-linked.py", "verification/pb-head/reviewed-placement.json"):
                 unchanged(repo, gs_send_ids_tools, revision, [placement])
@@ -4558,7 +4579,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_unsubscribe:
+            if has_check_event:
+                guard_pin = check_event_tools
+            elif has_on_unsubscribe:
                 guard_pin = on_unsubscribe_tools
             elif has_ctl_prune:
                 guard_pin = ctl_prune_tools
