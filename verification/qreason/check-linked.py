@@ -32,26 +32,26 @@ X86 = (
     (52, 1, "ret"),
 )
 
-# Local allocation, aligned input and output slots, function-relative call
+# Local allocation, first aligned local word, function-relative call
 # offset, prologue, reason field load and pointer setup, then output use.
 CALLERS = {
     "x86_64": {
-        "libp2p_q_dial_failed": (56, 40, 103,
+        "libp2p_q_dial_failed": (56, 32, 100,
             "53 55 4154 4155 4156 4157 4883ec38",
-            "488b4320 4889442428 488d7c2428 488d742430",
-            "488b742430 4889ef", "libp2p_conn_teardown"),
+            "488b4320 4889442420 488d7c2420 488d742428",
+            "4c89ff 488d742428 498b5608 498d4e10", "libp2p_conn_teardown"),
     },
     "arm64": {
-        "libp2p_q_dial_failed": (112, 96, 120,
+        "libp2p_q_dial_failed": (112, 96, 112,
             "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "f9401269 f90033e9 910183e0 9101a3e1",
-            "f94037e1 aa1403e0", "libp2p_conn_teardown"),
+            "91008260 910183e1",
+            "aa1b03e0 910183e1 f9400782 91004383", "libp2p_conn_teardown"),
     },
     "riscv64": {
-        "libp2p_q_dial_failed": (128, 112, 86,
+        "libp2p_q_dial_failed": (128, 112, 82,
             "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "0204b283 f896 1888 18ac",
-            "75e6 854a", "libp2p_conn_teardown"),
+            "02048513 188c",
+            "8566 188c 008d3603 010d0693", "libp2p_conn_teardown"),
     },
 }
 
@@ -63,8 +63,11 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     for caller, (frame, first, offset, prologue, setup, result, consumer) in CALLERS[isa].items():
-        slots = tuple(range(first, first + 16, 8))
-        if first % 8 or first + 16 > frame:
+        # x86 stages the reason locally. ARM and RISC-V borrow action+32.
+        # The teardown request pairs the translated reason and connection offset.
+        output = first + 8 if isa == "x86_64" else first
+        slots = tuple(range(first, output + 16, 8))
+        if first % 8 or output + 16 > frame:
             raise ValueError(f"{caller}: invalid input and output stack slots")
         address = linked_address(runner, target, offset + 4, nm, caller)
         start = positions[address]
@@ -93,7 +96,7 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
             forward = BRANCH.match(listing[i + 1 + len(result)][2])
             if not forward or forward[1] not in CALLS or int(forward[2], 16) != resolved:
                 raise ValueError(f"{runner}: {caller} does not reach {consumer}")
-        calls.append({"caller": caller, "offset": offset, "frame": frame, "slots": slots,
+        calls.append({"caller": caller, "offset": offset, "frame": frame, "slots": slots, "output_slot": slots[-2],
                       "setup": before, "result": after, "consumer": consumer})
     if expected:
         raise ValueError(f"{runner}: missing QReason call edges {sorted(expected)}")

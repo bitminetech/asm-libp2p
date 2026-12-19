@@ -28,7 +28,7 @@ PATHS = {
             (48, "f903180b f9000bea 910043e1", "a8c27bfd"),
         ],
         "libp2p_conn_teardown": [
-            (720, "f90033e0 aa1b03e0 910183e1", "f900427f"),
+            (816, "f9400be0 f9401be4 8b000084 f9404085 f90023e5 910103e1", "f9400be0"),
         ],
         "libp2p_stream_free": [
             (32, "f9400be0 f9400fe1 91002021", "f9400be0"),
@@ -64,7 +64,7 @@ PATHS = {
             (60, "48898f30060000 48890424 4889e6", "4883c408"),
         ],
         "libp2p_conn_teardown": [
-            (839, "48897c2430 4c89ff 488d742430", "48c7838000000000000000"),
+            (987, "488b7c2410 4c8b442430 4901f8 4d8b8880000000 4c894c2440 488d742440", "488b7c2410"),
         ],
         "libp2p_stream_free": [
             (31, "488b3c24 488b742408 4883c608", "488b3c24"),
@@ -100,7 +100,7 @@ PATHS = {
             (48, "62753823 00613423 00810593", "00013083"),
         ],
         "libp2p_conn_teardown": [
-            (674, "f4aa 8566 10ac", "0804b023"),
+            (800, "01013503 03013703 00a70733 08073783 04f13023 04010593", "01013503"),
         ],
         "libp2p_stream_free": [
             (32, "00813503 01013583 00858593", "00813503"),
@@ -142,7 +142,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing, objdump):
         for offset, setup, after in paths:
             pc = origin + offset
             at = positions[pc]
-            if [row[1] for row in listing[at-3:at]] != setup.split() or listing[at+1][1] != after:
+            if [row[1] for row in listing[at-len(setup.split()):at]] != setup.split() or listing[at+1][1] != after:
                 raise ValueError(f"{runner}: changed argument or continuation at {caller}+{offset}")
             expected[pc] = dict(caller=caller, offset=offset)
     edges = []

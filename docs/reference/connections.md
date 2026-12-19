@@ -538,43 +538,68 @@ libp2p_conn_out(conn, source, slice) -> status
 
 ## Function `libp2p_conn_teardown`
 
-Ends the streams of a connection, then its peer or dial, then its receive buffer.
+Ends the streams of one connection, updates its peer or pending dial and releases its receive storage.
 
 ### Signature
 
 ```
-libp2p_conn_teardown(conn, reason)
+libp2p_conn_teardown(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `reason` | input | u64: `LIBP2P_REASON_<NAME>` |
+| `state` | state | Writable node state containing the [connection](#type-connection), stream, peer and heap tables |
+| `request` | input | Two little-endian u64 words holding the reason and the connection byte offset from the start of state |
+| `actions` | state | Writable action list with its current capacity, offset and used count |
+| `now` | input | One little-endian u64 holding the current time |
+
+### Returns
+
+- Returns 0. A full action list can suppress a notification. Cleanup still completes.
+
+### Caller must
+
+- Supply four separate, eight-byte-aligned buffers without address wraparound. Give this call exclusive access and keep the inputs stable.
+- Supply a live connection, a finite list of distinct owned streams, valid heap and peer tables, and the nested call inputs described in the [model](../models/conn-teardown.md).
 
 ### Function does
 
-- Ends each stream with `libp2p_stream_kill` and the reason CLOSED.
-- For the first connection of a peer: another open connection of the peer takes over when there is one (the peer keeps its slot, and our gossipsub stream opens again on it); else the peer goes with `libp2p_peer_down`.
-- For a secondary connection, the peer stays.
-- For a dial not yet reported, gives DIAL_FAILED with the reason.
-- Frees the receive buffer and empties the output buffer.
+- Ends each stream with the CLOSED reason, following the connection head after each removal.
+- Detaches the connection from its peer. For a primary connection, looks for a replacement. If one exists, updates the primary index, direction and address, then opens the gossip stream on the replacement. Otherwise it runs peer departure. A secondary connection leaves the peer in place.
+- Marks an unreported outbound dial as reported and attempts to emit DIAL_FAILED with its tag and the supplied reason.
+- Releases the receive buffer and clears the receive, output and parser fields.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or changes the request or time buffers.
 
 ### Limits
 
-- The frame occupies 272 bytes on x86-64 including the return address, 272 bytes on ARM64 and 288 bytes on RISC-V.
+- Processes at most 256 streams. The local path retires at most 150 instructions plus 96 per stream. The six callees have separate bounds in the [model](../models/conn-teardown.md).
+- Reserves 240 bytes on ARM64 and RISC-V and 248 on x86-64, plus up to 2,048 bytes for nested calls. The incoming x86-64 return address occupies another eight bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_conn_teardown`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `reason`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `actions`, `now`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/ConnTeardown.lean) defines the order of calls and writes for each route.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/conn-teardown.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ConnTeardown.ARM64.equal`](../../lean/Proofs/ConnTeardownARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnTeardownARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnTeardown.X86_64.equal`](../../lean/Proofs/ConnTeardownX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnTeardownX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ConnTeardown.RISCV64.equal`](../../lean/Proofs/ConnTeardownRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ConnTeardownRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_conn_close`
 

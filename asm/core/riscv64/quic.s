@@ -788,18 +788,16 @@ LOCAL_FUNCTION libp2p_q_dial_failed
     lwu     t0, C_PHASE(s2)
     li      t1, PH_DIALING
     bne     t0, t1, 9f
-    ld      t0, QUIC_ACT_REASON(s1)
-    sd      t0, 112(sp)
-    addi    a0, sp, 112
-    addi    a1, sp, 120
+    addi    a0, s1, QUIC_ACT_REASON
+    addi    a1, sp, 112
     call    libp2p_qreason
-    ld      a1, 120(sp)
-    mv      a0, s2
-    call    libp2p_conn_teardown
-    sub     t1, s2, s9
-    sd      t1, FL(sp)
     mv      a0, s9
-    addi    a1, sp, FL
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
+    call    libp2p_conn_teardown
+1:  mv      a0, s9
+    addi    a1, sp, 120
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
@@ -807,28 +805,40 @@ END_FUNCTION libp2p_q_dial_failed
 /* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 .macro EMIT_Q_CLOSED
 LOCAL_FUNCTION libp2p_q_closed
-    ENTER   16
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
     ld      t0, QUIC_ACT_CONN(a0)
-    sd      t0, 112(sp)
+    sd      t0, 16(sp)
     mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 120
+    addi    a1, sp, 16
+    addi    a2, sp, 24
     call    libp2p_qconn_of
-    ld      a0, 120(sp)
+    ld      a0, 24(sp)
     beqz    a0, 9f
     add     a0, s9, a0
-    mv      s1, a0
-    lwu     t0, C_PHASE(s1)
+    lwu     t0, C_PHASE(a0)
     li      t1, PH_CLOSING
     beq     t0, t1, 1f
-    li      a1, LIBP2P_REASON_CLOSED
-    call    libp2p_conn_teardown
-1:  sub     t1, s1, s9
-    sd      t1, FL(sp)
+    li      t0, LIBP2P_REASON_CLOSED
+    sd      t0, 16(sp)
     mv      a0, s9
-    addi    a1, sp, FL
+    addi    a1, sp, 16
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
+    call    libp2p_conn_teardown
+1:  mv      a0, s9
+    addi    a1, sp, 24
     call    libp2p_conn_free
-9:  LEAVE   16
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4

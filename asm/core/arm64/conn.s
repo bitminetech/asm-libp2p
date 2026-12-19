@@ -484,109 +484,265 @@ END_FUNCTION libp2p_conn_out
 .p2align 4
 .space 16
 
-/*
- * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
- * streams (the application hears of its own); then the peer
- * (PEER_DISCONNECTED) when this was its connection and no other is open,
- * else another connection of the peer takes over; or, for a dial not yet
- * reported, DIAL_FAILED; then the receive buffer.
- * x19 conn, x20 reason, x21 peer index, x22 peer.
- */
 .macro EMIT_CONN_TEARDOWN
+/* libp2p_conn_teardown(state, request, actions, now) -> status.
+ * The two request words are the reason and the connection offset.
+ * Frame slots 16..63 retain inputs across calls. The remaining 176
+ * bytes hold one StreamKill request or a shorter nested request. */
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   176
-    mov     x19, x0
-    mov     x20, x1
-1:  ldr     x9, [x19, #C_STREAM_HEAD]        /* the streams */
-    cmn     x9, #1
-    b.eq    2f
-    TABLE   x10, ST_STREAM_OFF
-    mov     x11, #S_SIZE
-    madd    x0, x9, x11, x10
-    KILL_STREAM
-    b       1b
-2:  ldr     x21, [x19, #C_PEER]
-    cmn     x21, #1
-    b.eq    3f
-    mov     x9, #NONE                       /* this connection no longer counts for the peer */
-    str     x9, [x19, #C_PEER]
-    TABLE   x10, ST_PEER_OFF
-    mov     x11, #P_SIZE
-    madd    x22, x21, x11, x10              /* the peer */
-    TABLE   x10, ST_CONN_OFF
-    sub     x9, x19, x10
-    mov     x11, #C_SIZE
-    udiv    x9, x9, x11
-    ldr     x10, [x22, #P_CONN]
-    cmp     x9, x10
-    b.ne    4f                              /* a secondary connection: the peer stays */
-    PEER_OTHER x21, x19, 96
-    cbz     x0, 21f
-    add     x0, x27, x0
-    TABLE   x10, ST_CONN_OFF                /* another connection of the peer takes over */
-    sub     x9, x0, x10
-    mov     x11, #C_SIZE
-    udiv    x9, x9, x11
-    str     x9, [x22, #P_CONN]
-    ldr     x9, [x0, #C_FLAGS]
-    and     x9, x9, #CF_OUTBOUND
-    ldr     x10, [x22, #P_FLAGS]
-    and     x10, x10, #~PF_OUTBOUND
-    orr     x10, x10, x9
-    str     x10, [x22, #P_FLAGS]
-    ldp     x9, x10, [x0, #(C_ADDR + LIBP2P_ADDR_IP)]
-    stp     x9, x10, [x22, #P_IP]
-    ldr     x9, [x0, #(C_ADDR + LIBP2P_ADDR_FAMILY)]
-    str     x9, [x22, #P_IP_FAMILY]
-    /* Reuse the peer index in the read-only input to PEER_OTHER. */
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_gossip_peer_up               /* our gossipsub stream again, on that connection */
-    b       4f
-21: ldr     x9, [x28, #SC_NOW]
-    str     x9, [sp, #104]
-    ldr     x9, [x27, #ST_TOPIC_COUNT]
-    str     x9, [sp, #112]
-    mul     x9, x9, x21
-    ldr     x10, [x27, #ST_PT_OFF]
-    add     x9, x10, x9, lsl #6
-    str     x9, [sp, #120]
-    ldr     x9, [x27, #ST_TOPIC_OFF]
-    sub     x10, x22, x27
-    stp     x9, x10, [sp, #128]
-    mov     x0, x27
-    add     x1, sp, #96
-    ldr     x2, [x28, #SC_ACTIONS]
+    stp     x29, x30, [sp, #-240]!
+    UNWIND_SAVE_FPLR_X 240
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    ldr     x3, [x3, #0]
+    str     x3, [sp, #32]
+    ldr     x4, [x1, #0]
+    str     x4, [sp, #40]
+    ldr     x4, [x1, #8]
+    str     x4, [sp, #48]
+
+/* Unlink the head stream, preserving its generation and pending notifications. */
+830:
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x3, [x4, #1520]
+    cmn     x3, #1
+    b.eq    833f
+    str     x3, [sp, #88]
+    ldr     x5, [x0, #1312]
+    mov     x6, #368
+    mul     x3, x3, x6
+    add     x3, x3, x5
+    str     x3, [sp, #64]
+    add     x3, x3, x0
+    ldr     x6, [x3, #312]
+    str     x6, [sp, #72]
+    ldr     x6, [x3, #288]
+    str     x6, [sp, #80]
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #96]
+    add     x6, x6, #1520
+    str     x6, [sp, #104]
+    ldr     x6, [x4, #1528]
+    str     x6, [sp, #176]
+    ldr     x6, [x4, #1544]
+    str     x6, [sp, #184]
+    ldr     x6, [x4, #1464]
+    str     x6, [sp, #192]
+    ldr     x6, [x3, #24]
+    str     x6, [sp, #128]
+    ldr     x6, [x3, #96]
+    str     x6, [sp, #136]
+    ldr     x6, [x3, #104]
+    str     x6, [sp, #144]
+    ldr     x6, [x3, #0]
+    lsl     x6, x6, #32
+    ldr     x7, [sp, #88]
+    orr     x7, x7, x6
+    str     x7, [sp, #224]
+    lsr     x6, x6, #32
+    str     x6, [sp, #152]
+    mov     x6, #7
+    str     x6, [sp, #232]
+    mov     x6, #-1
+    str     x6, [sp, #168]
+    ldr     x7, [x3, #112]
+    str     x7, [sp, #160]
+    mov     x6, #0
+    str     x6, [sp, #112]
+    cmn     x7, #1
+    b.eq    831f
+    mov     x6, #368
+    mul     x7, x7, x6
+    add     x7, x7, x5
+    add     x7, x7, #120
+    str     x7, [sp, #112]
+
+/* Save the owning peer row for GossipSub streams only. */
+831:
+    mov     x6, #0
+    str     x6, [sp, #120]
+    ldr     x6, [x3, #32]
+    sub     x6, x6, #1
+    cmp     x6, #2
+    b.hs    832f
+    ldr     x6, [x3, #56]
+    cmn     x6, #1
+    b.eq    832f
+    mov     x7, #184
+    mul     x6, x6, x7
+    ldr     x7, [x0, #1328]
+    add     x6, x6, x7
+    str     x6, [sp, #120]
+    add     x6, x6, x0
+    ldr     x7, [x6, #80]
+    str     x7, [sp, #200]
+    ldr     x7, [x6, #88]
+    str     x7, [sp, #208]
+    ldr     x7, [x6, #72]
+    str     x7, [sp, #216]
+
+/* Report the stream closure and release its storage. */
+832:
+    add     x1, sp, #64
+    ldr     x2, [sp, #24]
+    bl      libp2p_stream_kill
+    b       830b
+
+/* Detach the peer and check whether this was its primary connection. */
+833:
+    ldr     x3, [x4, #16]
+    cmn     x3, #1
+    b.eq    836f
+    mov     x5, #-1
+    str     x5, [x4, #16]
+    str     x3, [sp, #64]
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #72]
+    mov     x5, #184
+    mul     x3, x3, x5
+    ldr     x5, [x0, #1328]
+    add     x3, x3, x5
+    add     x3, x3, x0
+    str     x3, [sp, #56]
+    ldr     x5, [x3, #8]
+    mov     x7, #1680
+    mul     x5, x5, x7
+    ldr     x7, [x0, #1296]
+    add     x5, x5, x7
+    cmp     x5, x6
+    b.ne    838f
+    add     x1, sp, #64
+    add     x2, sp, #80
+    bl      libp2p_peer_other
+    ldr     x3, [sp, #80]
+    cmp     x3, #0
+    b.eq    835f
+
+/* Move the peer to the surviving connection and reopen its outbound stream. */
+834:
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #56]
+    ldr     x5, [x0, #1296]
+    mov     x6, x3
+    sub     x6, x6, x5
+    movz    x5, #((HANDLE_CONN_SCALE >> 0) & 0xffff), lsl #0
+    movk    x5, #((HANDLE_CONN_SCALE >> 16) & 0xffff), lsl #16
+    movk    x5, #((HANDLE_CONN_SCALE >> 32) & 0xffff), lsl #32
+    mul     x6, x6, x5
+    lsl     x6, x6, #27
+    lsr     x6, x6, #32
+    str     x6, [x4, #8]
+    add     x3, x3, x0
+    ldr     x5, [x3, #8]
+    and     x5, x5, #1
+    ldr     x6, [x4, #72]
+    and     x6, x6, #-2
+    orr     x6, x6, x5
+    str     x6, [x4, #72]
+    ldr     x5, [x3, #48]
+    str     x5, [x4, #96]
+    ldr     x5, [x3, #56]
+    str     x5, [x4, #104]
+    ldr     x5, [x3, #32]
+    str     x5, [x4, #112]
+    add     x1, sp, #64
+    bl      libp2p_gossip_peer_up
+    b       838f
+
+/* No connection remains. Supply the topic row and node time for departure. */
+835:
+    ldr     x0, [sp, #16]
+    ldr     x3, [sp, #32]
+    str     x3, [sp, #72]
+    ldr     x3, [x0, #1352]
+    str     x3, [sp, #80]
+    ldr     x4, [sp, #64]
+    mul     x3, x3, x4
+    lsl     x3, x3, #6
+    ldr     x4, [x0, #1360]
+    add     x3, x3, x4
+    str     x3, [sp, #88]
+    ldr     x4, [x0, #1344]
+    str     x4, [sp, #96]
+    ldr     x4, [sp, #56]
+    sub     x4, x4, x0
+    str     x4, [sp, #104]
+    add     x1, sp, #64
+    ldr     x2, [sp, #24]
     bl      libp2p_peer_down
-    b       4f
-3:  ldr     x9, [x19, #C_FLAGS]
-    tst     x9, #CF_OUTBOUND
-    b.eq    4f
-    tst     x9, #CF_REPORTED
-    b.ne    4f
-    orr     x9, x9, #CF_REPORTED
-    str     x9, [x19, #C_FLAGS]
-    mov     x0, #LIBP2P_ACTION_DIAL_FAILED
-    mov     x1, #LIBP2P_ACT_FAILED_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 4f
-    ldr     x9, [x19, #C_TAG]
-    str     x9, [x0, #LIBP2P_ACT_TAG]
-    str     x20, [x0, #LIBP2P_ACT_REASON]
-4:  ldr     x0, [x19, #C_RX]
-    str     x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+    b       838f
+
+/* An unreported outbound dial needs a failure notification. */
+836:
+    ldr     x3, [x4, #8]
+    mov     x5, x3
+    and     x5, x5, #1
+    cmp     x5, #0
+    b.eq    838f
+    mov     x5, x3
+    and     x5, x5, #256
+    cmp     x5, #0
+    b.ne    838f
+    orr     x3, x3, #256
+    str     x3, [x4, #8]
+    mov     x5, #32
+    str     x5, [sp, #64]
+    mov     x5, #9
+    str     x5, [sp, #72]
+    ldr     x0, [sp, #24]
+    add     x1, sp, #64
+    bl      libp2p_action
+    cmp     x0, #0
+    b.ne    838f
+
+/* Fill the record only when the reservation succeeded. */
+837:
+    ldr     x3, [sp, #24]
+    ldr     x5, [x3, #8]
+    ldr     x6, [x3, #16]
+    add     x3, x3, x5
+    add     x3, x3, x6
+    sub     x3, x3, #32
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x5, [x4, #24]
+    str     x5, [x3, #16]
+    ldr     x5, [sp, #40]
+    str     x5, [x3, #24]
+
+/* Release the receive allocation and discard the output queue. */
+838:
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x5, [x4, #128]
+    str     x5, [sp, #64]
+    add     x1, sp, #64
     bl      libp2p_heap_free
-    str     xzr, [x19, #C_RX]
-    str     xzr, [x19, #C_RX_LEN]
-    str     xzr, [x19, #C_OUT_LEN]
-    str     xzr, [x19, #C_OUT_RAW]
-    LEAVE   176
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    mov     x5, #0
+    str     x5, [x4, #128]
+    str     x5, [x4, #136]
+    str     x5, [x4, #152]
+    str     x5, [x4, #1624]
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #240
+    UNWIND_RESTORE_FPLR_X 240
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
-.space 448
+.space 432
 
 /*
  * libp2p_conn_close(conn, reason): ends a live connection: teardown, then a
@@ -601,6 +757,12 @@ LOCAL_FUNCTION libp2p_conn_close
     b.lo    9f
     cmp     w9, #PH_CLOSING
     b.hs    9f
+    sub     x3, x19, x27
+    stp     x1, x3, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_conn_teardown
     mov     w9, #PH_CLOSING
     str     w9, [x19, #C_PHASE]
@@ -876,22 +1038,23 @@ LOCAL_FUNCTION libp2p_on_dial_failed
     ldr     x0, [x0, #LIBP2P_EV_CONN]
     CONN_LOOKUP 96
     cbz     x0, 9f
-    mov     x19, x0
-    ldr     x9, [x19, #C_FLAGS]
+    ldr     x9, [x0, #C_FLAGS]
     tst     x9, #CF_QUIC
     b.ne    9f
-    ldr     w9, [x19, #C_PHASE]
+    ldr     w9, [x0, #C_PHASE]
     cmp     w9, #PH_CLOSING
     b.eq    1f
     cmp     w9, #PH_DIALING
     b.ne    9f
-    mov     x0, x19
-    mov     x1, #LIBP2P_REASON_CONNECT
-    bl      libp2p_conn_teardown
-1:  sub     x10, x19, x27
-    str     x10, [sp, #96]
+    mov     x9, #LIBP2P_REASON_CONNECT
+    str     x9, [sp, #96]
     mov     x0, x27
     add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
+    bl      libp2p_conn_teardown
+1:  mov     x0, x27
+    add     x1, sp, #104
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
@@ -902,20 +1065,20 @@ LOCAL_FUNCTION libp2p_on_closed
     ldr     x0, [x0, #LIBP2P_EV_CONN]
     CONN_LOOKUP 96
     cbz     x0, 9f
-    mov     x19, x0
-    ldr     x9, [x19, #C_FLAGS]
-    tst     x9, #CF_QUIC
-    b.ne    9f
-    ldr     w9, [x19, #C_PHASE]
+    ldr     x9, [x0, #C_FLAGS]
+    tbnz    x9, #10, 9f             /* CF_QUIC */
+    ldr     w9, [x0, #C_PHASE]
     cmp     w9, #PH_CLOSING
     b.eq    1f
-    mov     x0, x19
-    mov     x1, #LIBP2P_REASON_CLOSED
-    bl      libp2p_conn_teardown
-1:  sub     x10, x19, x27
-    str     x10, [sp, #96]
+    mov     x9, #LIBP2P_REASON_CLOSED
+    str     x9, [sp, #96]
     mov     x0, x27
     add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
+    bl      libp2p_conn_teardown
+1:  mov     x0, x27
+    add     x1, sp, #104
     bl      libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_closed

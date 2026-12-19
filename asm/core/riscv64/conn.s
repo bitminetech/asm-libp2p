@@ -516,113 +516,263 @@ END_FUNCTION libp2p_conn_out
 .p2align 4
 .space 16
 
-/*
- * libp2p_conn_teardown(conn, reason): ends everything above the socket: the
- * streams (the application hears of its own); then the peer
- * (PEER_DISCONNECTED) when this was its connection and no other is open,
- * else another connection of the peer takes over; or, for a dial not yet
- * reported, DIAL_FAILED; then the receive buffer.
- * s1 conn, s2 reason, s3 peer index, s4 peer.
- */
 .macro EMIT_CONN_TEARDOWN
+/* libp2p_conn_teardown(state, request, actions, now) -> status.
+ * The two request words are the reason and the connection offset.
+ * Frame slots 16..63 retain inputs across calls. The remaining 176
+ * bytes hold one StreamKill request or a shorter nested request. */
 LOCAL_FUNCTION libp2p_conn_teardown
-    ENTER   176
-    mv      s1, a0
-    mv      s2, a1
-1:  ld      t0, C_STREAM_HEAD(s1)           # the streams
-    li      t1, NONE
-    beq     t0, t1, 2f
-    TABLE   t1, ST_STREAM_OFF
-    li      t2, S_SIZE
-    mul     t0, t0, t2
-    add     a0, t1, t0
-    KILL_STREAM
-    j       1b
-2:  ld      s3, C_PEER(s1)
-    li      t0, NONE
-    beq     s3, t0, 3f
-    sd      t0, C_PEER(s1)                  # this connection no longer counts for the peer
-    TABLE   t1, ST_PEER_OFF
-    li      t2, P_SIZE
-    mul     t2, s3, t2
-    add     s4, t1, t2                      # the peer
-    TABLE   t1, ST_CONN_OFF
-    sub     t0, s1, t1
-    li      t2, C_SIZE
-    divu    t0, t0, t2
-    ld      t1, P_CONN(s4)
-    bne     t0, t1, 4f                      # a secondary connection: the peer stays
-    PEER_OTHER s3, s1, 112
-    beqz    a0, 21f
-    add     a0, s9, a0
-    TABLE   t1, ST_CONN_OFF                 # another connection of the peer takes over
-    sub     t0, a0, t1
-    li      t2, C_SIZE
-    divu    t0, t0, t2
-    sd      t0, P_CONN(s4)
-    ld      t0, C_FLAGS(a0)
-    andi    t0, t0, CF_OUTBOUND
-    ld      t1, P_FLAGS(s4)
-    andi    t1, t1, ~PF_OUTBOUND
-    or      t1, t1, t0
-    sd      t1, P_FLAGS(s4)
-    ld      t0, (C_ADDR + LIBP2P_ADDR_IP)(a0)
-    ld      t1, (C_ADDR + LIBP2P_ADDR_IP + 8)(a0)
-    sd      t0, P_IP(s4)
-    sd      t1, (P_IP + 8)(s4)
-    ld      t0, (C_ADDR + LIBP2P_ADDR_FAMILY)(a0)
-    sd      t0, P_IP_FAMILY(s4)
-    /* Reuse the peer index in the read-only input to PEER_OTHER. */
-    mv      a0, s9
-    addi    a1, sp, 112
-    call    libp2p_gossip_peer_up               # our gossipsub stream again, on that connection
-    j       4f
-21: ld      t0, SC_NOW(s10)
-    sd      t0, 120(sp)
-    ld      t0, ST_TOPIC_COUNT(s9)
-    sd      t0, 128(sp)
-    mul     t0, t0, s3
-    slli    t0, t0, 6
-    ld      t1, ST_PT_OFF(s9)
-    add     t0, t0, t1
-    sd      t0, 136(sp)
-    ld      t0, ST_TOPIC_OFF(s9)
-    sd      t0, 144(sp)
-    sub     t0, s4, s9
-    sd      t0, 152(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    ld      a2, SC_ACTIONS(s10)
+    .option push
+    .option norvc
+    addi    sp, sp, -240
+    UNWIND_ALLOC 240
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a2, 24(sp)
+    ld      a3, 0(a3)
+    sd      a3, 32(sp)
+    ld      a4, 0(a1)
+    sd      a4, 40(sp)
+    ld      a4, 8(a1)
+    sd      a4, 48(sp)
+
+/* Unlink the head stream, preserving its generation and pending notifications. */
+830:
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a3, 1520(a4)
+    li      t0, -1
+    beq     a3, t0, 833f
+    sd      a3, 88(sp)
+    ld      a5, 1312(a0)
+    li      a6, 368
+    mul     a3, a3, a6
+    add     a3, a3, a5
+    sd      a3, 64(sp)
+    add     a3, a3, a0
+    ld      a6, 312(a3)
+    sd      a6, 72(sp)
+    ld      a6, 288(a3)
+    sd      a6, 80(sp)
+    ld      a6, 48(sp)
+    sd      a6, 96(sp)
+    addi    a6, a6, 1520
+    sd      a6, 104(sp)
+    ld      a6, 1528(a4)
+    sd      a6, 176(sp)
+    ld      a6, 1544(a4)
+    sd      a6, 184(sp)
+    ld      a6, 1464(a4)
+    sd      a6, 192(sp)
+    ld      a6, 24(a3)
+    sd      a6, 128(sp)
+    ld      a6, 96(a3)
+    sd      a6, 136(sp)
+    ld      a6, 104(a3)
+    sd      a6, 144(sp)
+    ld      a6, 0(a3)
+    slli    a6, a6, 32
+    ld      a7, 88(sp)
+    or      a7, a7, a6
+    sd      a7, 224(sp)
+    srli    a6, a6, 32
+    sd      a6, 152(sp)
+    li      a6, 7
+    sd      a6, 232(sp)
+    li      a6, -1
+    sd      a6, 168(sp)
+    ld      a7, 112(a3)
+    sd      a7, 160(sp)
+    li      a6, 0
+    sd      a6, 112(sp)
+    li      t0, -1
+    beq     a7, t0, 831f
+    li      a6, 368
+    mul     a7, a7, a6
+    add     a7, a7, a5
+    addi    a7, a7, 120
+    sd      a7, 112(sp)
+
+/* Save the owning peer row for GossipSub streams only. */
+831:
+    li      a6, 0
+    sd      a6, 120(sp)
+    ld      a6, 32(a3)
+    addi    a6, a6, -1
+    li      t0, 2
+    bgeu    a6, t0, 832f
+    ld      a6, 56(a3)
+    li      t0, -1
+    beq     a6, t0, 832f
+    li      a7, 184
+    mul     a6, a6, a7
+    ld      a7, 1328(a0)
+    add     a6, a6, a7
+    sd      a6, 120(sp)
+    add     a6, a6, a0
+    ld      a7, 80(a6)
+    sd      a7, 200(sp)
+    ld      a7, 88(a6)
+    sd      a7, 208(sp)
+    ld      a7, 72(a6)
+    sd      a7, 216(sp)
+
+/* Report the stream closure and release its storage. */
+832:
+    addi    a1, sp, 64
+    ld      a2, 24(sp)
+    call    libp2p_stream_kill
+    j       830b
+
+/* Detach the peer and check whether this was its primary connection. */
+833:
+    ld      a3, 16(a4)
+    li      t0, -1
+    beq     a3, t0, 836f
+    li      a5, -1
+    sd      a5, 16(a4)
+    sd      a3, 64(sp)
+    ld      a6, 48(sp)
+    sd      a6, 72(sp)
+    li      a5, 184
+    mul     a3, a3, a5
+    ld      a5, 1328(a0)
+    add     a3, a3, a5
+    add     a3, a3, a0
+    sd      a3, 56(sp)
+    ld      a5, 8(a3)
+    li      a7, 1680
+    mul     a5, a5, a7
+    ld      a7, 1296(a0)
+    add     a5, a5, a7
+    bne     a5, a6, 838f
+    addi    a1, sp, 64
+    addi    a2, sp, 80
+    call    libp2p_peer_other
+    ld      a3, 80(sp)
+    beq     a3, zero, 835f
+
+/* Move the peer to the surviving connection and reopen its outbound stream. */
+834:
+    ld      a0, 16(sp)
+    ld      a4, 56(sp)
+    ld      a5, 1296(a0)
+    mv      a6, a3
+    sub     a6, a6, a5
+    li      a5, HANDLE_CONN_SCALE
+    mul     a6, a6, a5
+    slli    a6, a6, 27
+    srli    a6, a6, 32
+    sd      a6, 8(a4)
+    add     a3, a3, a0
+    ld      a5, 8(a3)
+    andi    a5, a5, 1
+    ld      a6, 72(a4)
+    andi    a6, a6, -2
+    or      a6, a6, a5
+    sd      a6, 72(a4)
+    ld      a5, 48(a3)
+    sd      a5, 96(a4)
+    ld      a5, 56(a3)
+    sd      a5, 104(a4)
+    ld      a5, 32(a3)
+    sd      a5, 112(a4)
+    addi    a1, sp, 64
+    call    libp2p_gossip_peer_up
+    j       838f
+
+/* No connection remains. Supply the topic row and node time for departure. */
+835:
+    ld      a0, 16(sp)
+    ld      a3, 32(sp)
+    sd      a3, 72(sp)
+    ld      a3, 1352(a0)
+    sd      a3, 80(sp)
+    ld      a4, 64(sp)
+    mul     a3, a3, a4
+    slli    a3, a3, 6
+    ld      a4, 1360(a0)
+    add     a3, a3, a4
+    sd      a3, 88(sp)
+    ld      a4, 1344(a0)
+    sd      a4, 96(sp)
+    ld      a4, 56(sp)
+    sub     a4, a4, a0
+    sd      a4, 104(sp)
+    addi    a1, sp, 64
+    ld      a2, 24(sp)
     call    libp2p_peer_down
-    j       4f
-3:  ld      t0, C_FLAGS(s1)
-    andi    t1, t0, CF_OUTBOUND
-    beqz    t1, 4f
-    andi    t1, t0, CF_REPORTED
-    bnez    t1, 4f
-    ori     t0, t0, CF_REPORTED
-    sd      t0, C_FLAGS(s1)
-    li      a0, LIBP2P_ACTION_DIAL_FAILED
-    li      a1, LIBP2P_ACT_FAILED_SIZE
-    APPEND_ACTION 112
-    beqz    a0, 4f
-    ld      t0, C_TAG(s1)
-    sd      t0, LIBP2P_ACT_TAG(a0)
-    sd      s2, LIBP2P_ACT_REASON(a0)
-4:  ld      a0, C_RX(s1)
-    sd      a0, 104(sp)
-    mv      a0, s9
-    addi    a1, sp, 104
+    j       838f
+
+/* An unreported outbound dial needs a failure notification. */
+836:
+    ld      a3, 8(a4)
+    mv      a5, a3
+    andi    a5, a5, 1
+    beq     a5, zero, 838f
+    mv      a5, a3
+    andi    a5, a5, 256
+    bne     a5, zero, 838f
+    ori     a3, a3, 256
+    sd      a3, 8(a4)
+    li      a5, 32
+    sd      a5, 64(sp)
+    li      a5, 9
+    sd      a5, 72(sp)
+    ld      a0, 24(sp)
+    addi    a1, sp, 64
+    call    libp2p_action
+    bne     a0, zero, 838f
+
+/* Fill the record only when the reservation succeeded. */
+837:
+    ld      a3, 24(sp)
+    ld      a5, 8(a3)
+    ld      a6, 16(a3)
+    add     a3, a3, a5
+    add     a3, a3, a6
+    addi    a3, a3, -32
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a5, 24(a4)
+    sd      a5, 16(a3)
+    ld      a5, 40(sp)
+    sd      a5, 24(a3)
+
+/* Release the receive allocation and discard the output queue. */
+838:
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a5, 128(a4)
+    sd      a5, 64(sp)
+    addi    a1, sp, 64
     call    libp2p_heap_free
-    sd      zero, C_RX(s1)
-    sd      zero, C_RX_LEN(s1)
-    sd      zero, C_OUT_LEN(s1)
-    sd      zero, C_OUT_RAW(s1)
-    LEAVE   176
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    li      a5, 0
+    sd      a5, 128(a4)
+    sd      a5, 136(a4)
+    sd      a5, 152(a4)
+    sd      a5, 1624(a4)
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 240
+    UNWIND_FREE 240
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_conn_teardown
 .endm
 .p2align 4
-.space 384
+.space 368
 
 /*
  * libp2p_conn_close(conn, reason): ends a live connection: teardown, then a
@@ -637,6 +787,13 @@ LOCAL_FUNCTION libp2p_conn_close
     bltu    t0, t1, 9f
     li      t1, PH_CLOSING
     bgeu    t0, t1, 9f
+    sub     t0, s1, s9
+    sd      a1, FL(sp)
+    sd      t0, (FL + 8)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_conn_teardown
     li      t0, PH_CLOSING
     sw      t0, C_PHASE(s1)
@@ -950,22 +1107,23 @@ LOCAL_FUNCTION libp2p_on_dial_failed
     ld      a0, LIBP2P_EV_CONN(a0)
     CONN_LOOKUP 112
     beqz    a0, 9f
-    mv      s1, a0
-    ld      t0, C_FLAGS(s1)
+    ld      t0, C_FLAGS(a0)
     andi    t0, t0, CF_QUIC
     bnez    t0, 9f
-    lwu     t0, C_PHASE(s1)
+    lwu     t0, C_PHASE(a0)
     li      t1, PH_CLOSING
     beq     t0, t1, 1f
     li      t1, PH_DIALING
     bne     t0, t1, 9f
-    mv      a0, s1
-    li      a1, LIBP2P_REASON_CONNECT
-    call    libp2p_conn_teardown
-1:  sub     t1, s1, s9
-    sd      t1, FL(sp)
+    li      t0, LIBP2P_REASON_CONNECT
+    sd      t0, 112(sp)
     mv      a0, s9
-    addi    a1, sp, FL
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
+    call    libp2p_conn_teardown
+1:  mv      a0, s9
+    addi    a1, sp, 120
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_dial_failed
@@ -976,20 +1134,21 @@ LOCAL_FUNCTION libp2p_on_closed
     ld      a0, LIBP2P_EV_CONN(a0)
     CONN_LOOKUP 112
     beqz    a0, 9f
-    mv      s1, a0
-    ld      t0, C_FLAGS(s1)
+    ld      t0, C_FLAGS(a0)
     andi    t0, t0, CF_QUIC
     bnez    t0, 9f
-    lwu     t0, C_PHASE(s1)
-    li      t1, PH_CLOSING
-    beq     t0, t1, 1f
-    mv      a0, s1
-    li      a1, LIBP2P_REASON_CLOSED
-    call    libp2p_conn_teardown
-1:  sub     t1, s1, s9
-    sd      t1, FL(sp)
+    lw      a1, C_PHASE(a0)
+    addi    a1, a1, -PH_CLOSING
+    beqz    a1, 1f
+    li      t0, LIBP2P_REASON_CLOSED
+    sd      t0, 112(sp)
     mv      a0, s9
-    addi    a1, sp, FL
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
+    call    libp2p_conn_teardown
+1:  mv      a0, s9
+    addi    a1, sp, 120
     call    libp2p_conn_free
 9:  LEAVE   16
 END_FUNCTION libp2p_on_closed
