@@ -951,8 +951,9 @@ LOCAL_FUNCTION libp2p_event
     jmp     99f
 13: cmp     $(14), %rax
     jne     14f
-    call    libp2p_on_unsubscribe
-    jmp     99f
+    mov     %r15, %rsi
+    jmp     914f
+    .space 2
 14: cmp     $(15), %rax
     jne     15f
     call    libp2p_on_publish
@@ -1140,6 +1141,9 @@ LOCAL_FUNCTION libp2p_event
     mov     %rax, 552(%rsi)
     mov     %r8, 560(%rsi)
     call    libp2p_on_partial_send
+    jmp     99b
+914: lea    SC_NOW(%r14), %rdx
+    call    libp2p_on_unsubscribe
     jmp     99b
 END_FUNCTION libp2p_event
 .endm

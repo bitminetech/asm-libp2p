@@ -1,0 +1,17 @@
+import Models.OnUnsubscribeARM64Calls
+
+namespace Libp2p.OnUnsubscribe.ARM64
+open Arm64
+open PeerRelease.ARM64 (Observation Access Contains)
+open VarintLength.ARM64 (ambient)
+
+
+def ABI (s t : State) :=
+  t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = .Running ∧
+  t.readReg64 .lr = s.readReg64 .lr ∧ t.readReg64 .x29 = s.readReg64 .x29 ∧
+  {ScoreMeshLeave.ARM64.retained t with sp := 0} =
+    {ScoreMeshLeave.ARM64.retained s with sp := 0} ∧
+  (∀ j : BitVec 5, 18 ≤ j.toNat → j.toNat < 29 → t.readReg64 (.gpr j) = s.readReg64 (.gpr j)) ∧
+  (∀ j : BitVec 5, j ≠ 0 → j ≠ 1 → t.readVReg128 j = s.readVReg128 j)
+
+end Libp2p.OnUnsubscribe.ARM64

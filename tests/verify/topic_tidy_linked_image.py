@@ -26,12 +26,9 @@ X86 = (
 )
 
 # Original frame allocation, call offset, topic argument, and continuation.
-CALLERS = {'arm64': {'libp2p_rpc_sub': ('a9b77bfd', 932, 'aa1903e0', '910983ff a94573fb a9446bf9'),
-           'libp2p_on_unsubscribe': ('a9a57bfd', 460, 'aa1303e0', 'a94573fb a9446bf9 a94363f7')},
- 'riscv64': {'libp2p_rpc_sub': ('d4010113', 732, '855e', '6082 6422 64c2'),
-             'libp2p_on_unsubscribe': ('7121', 362, '8526', '6082 6422 64c2')},
- 'x86_64': {'libp2p_rpc_sub': ('4881ec78020000', 1081, '488b7c2410', '4881c478020000 415f 415e'),
-            'libp2p_on_unsubscribe': ('4881ec78010000', 508, '4889df', '4881c478010000 415f 415e')}}
+CALLERS = {'arm64': {'libp2p_rpc_sub': ('a9b77bfd', 932, 'aa1903e0', '910983ff a94573fb a9446bf9')},
+ 'riscv64': {'libp2p_rpc_sub': ('d4010113', 732, '855e', '6082 6422 64c2')},
+ 'x86_64': {'libp2p_rpc_sub': ('4881ec78020000', 1081, '488b7c2410', '4881c478020000 415f 415e')}}
 
 
 

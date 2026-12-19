@@ -4485,41 +4485,67 @@ the final zero count and preservation of all other state and input bytes.
 
 ## Function `libp2p_on_unsubscribe`
 
-Leaves a topic.
+Leaves a local GossipSub topic.
 
 ### Signature
 
 ```
-libp2p_on_unsubscribe(event)
+libp2p_on_unsubscribe(event, state, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`UnsubscribeEvent`](#type-unsubscribeevent) |
+| `event` | input | A validated [`UnsubscribeEvent`](#type-unsubscribeevent) with the topic bytes inline |
+| `state` | state | The node buffer containing the peer table, topics, membership matrix, heap and outbound queues |
+| `now` | input | One little-endian u64 word holding the current time in milliseconds |
+
+### Returns
+
+- Returns zero, including when the topic is absent or already unsubscribed.
+
+### Caller must
+
+- Supply three disjoint eight-byte-aligned buffers with no address wraparound. Keep the input bytes stable and grant exclusive access to the node and private stack.
+- Supply a name of 1 to 256 bytes, at most 4,096 topic slots and at most 65,535 peer slots. Keep topic metadata, peer rows, mesh counts, allocator state and queues consistent. A mesh member requires a positive count.
+- Meet the clock, scoring and sender requirements of [PRUNE](#function-libp2p_prune_to), [mesh removal](#function-libp2p_mesh_remove) and [announcements](#function-libp2p_gs_announce). The current time plus the configured backoff must fit in a u64 for each PRUNE.
 
 ### Function does
 
-- Clears our partial flags of the topic.
-- Sends PRUNE with `unsub_backoff_ms` to each mesh peer and takes it out of the mesh.
-- Tells every peer, and frees the topic when nothing uses it.
-- Does nothing when we do not subscribe.
+- Finds the first live topic matching the exact length and bytes. Leaves state unchanged on a miss or if we do not subscribe.
+- Clears the subscription and both local partial flags. Visits every peer in table order. For each mesh member it extends backoff, attempts PRUNE with `unsub_backoff_ms`, scores the departure and removes the member even when the queue cannot accept a message.
+- Announces the unsubscribe to eligible peers. Releases the topic only if flags, peer count, mesh count and fanout count are all zero.
 
 ### Function never
 
-- Makes an OS call.
+- Calls the OS or retains either input pointer.
 
 ### Limits
 
-- Own stack use is 432 bytes on x86-64 including the return address, 432 bytes on ARM64 and 448 bytes on RISC-V.
+- Allow 4,096 bytes for nested calls below the function’s private frame. The frame takes 128 bytes on ARM64 and RISC-V and 136 bytes on x86-64 plus its eight-byte return address.
+- With `k` topic slots and `n` peers, execution takes at most `110 + 2400*k + 15200*n` modeled instructions including callees.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_on_unsubscribe`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `event`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `event`, `state`, `now`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/OnUnsubscribe.lean) defines search, ordered peer departures, announcement and topic release.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/on-unsubscribe.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.OnUnsubscribe.ARM64.equal`](../../lean/Proofs/OnUnsubscribeARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnUnsubscribeARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnUnsubscribe.X86_64.equal`](../../lean/Proofs/OnUnsubscribeX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnUnsubscribeX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.OnUnsubscribe.RISCV64.equal`](../../lean/Proofs/OnUnsubscribeRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/OnUnsubscribeRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_on_publish`
 

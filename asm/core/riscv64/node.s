@@ -933,8 +933,11 @@ LOCAL_FUNCTION libp2p_event
     j       99f
 13: li      t1, 14
     bne     a1, t1, 14f
-    call    libp2p_on_unsubscribe
-    j       99f
+    mv      a1, s9
+    .option push
+    .option norvc
+    j       914f
+    .option pop
 14: li      t1, 15
     bne     a1, t1, 15f
     call    libp2p_on_publish
@@ -1129,6 +1132,9 @@ LOCAL_FUNCTION libp2p_event
     sd      a3, 552(a1)
     sd      a5, 560(a1)
     call    libp2p_on_partial_send
+    j       99b
+914: addi   a2, s10, SC_NOW
+    call    libp2p_on_unsubscribe
     j       99b
 END_FUNCTION libp2p_event
 .endm

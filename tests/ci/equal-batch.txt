@@ -231,3 +231,4 @@ peer-down PeerDown verification/peer-down/check-linked.py vectors-runner verific
 fanout-list FanoutList verification/fanout-list/check-linked.py vectors-runner verification/fanout-list/vectors.sh verification/fanout-list/vectors.c
 fanout-maintain FanoutMaintain verification/fanout-maintain/check-linked.py vectors-runner verification/fanout-maintain/vectors.sh verification/fanout-maintain/vectors.c
 ctl-prune CtlPrune verification/ctl-prune/check-linked.py vectors-runner verification/ctl-prune/vectors.sh verification/ctl-prune/vectors.c
+on-unsubscribe OnUnsubscribe verification/on-unsubscribe/check-linked.py vectors-runner verification/on-unsubscribe/vectors.sh verification/on-unsubscribe/vectors.c
