@@ -2376,6 +2376,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_conn_close = (repo / "lean/Reference/ConnClose.lean").is_file()
     conn_close_tools = "70b9343e2a6c04242eec9c0d57aa141fd7e48d55"
     conn_close_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Handle": "tests/verify/handle_linked_image.py",
         "PeerConns": "tests/verify/peer_conns_linked_image.py",
         "PeerOther": "tests/verify/peer_other_linked_image.py",
