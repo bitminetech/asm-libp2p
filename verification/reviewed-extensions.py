@@ -1369,6 +1369,12 @@ REGISTRATIONS = (
          "verification/shuffle/cases.inc"), (),
     ),
     (
+        "ScoreMeshLeave", "778bcf577b988ede3d00b463976fabed527534de", "4e087063cd5f757f4162d1720a04d498e8577428", None,
+        ("verification/score-mesh-leave/ExportImage.lean", "verification/score-mesh-leave/ReferenceVectors.lean",
+         "verification/score-mesh-leave/check.py", "verification/score-mesh-leave/check-linked.py",
+         "verification/score-mesh-leave/vectors.sh", "verification/score-mesh-leave/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2235,6 +2241,27 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_score_mesh_leave = (repo / "lean/Reference/ScoreMeshLeave.lean").is_file()
+    score_mesh_leave_tools = "4e087063cd5f757f4162d1720a04d498e8577428"
+    score_mesh_leave_changes = {
+        "Decay": "verification/decay/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "ListScore": "tests/verify/list_score_linked_image.py",
+        "Params": "tests/verify/params_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "KeepOutbound": "tests/verify/keep_outbound_linked_image.py",
+        "PeerId": "verification/peer-id/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "PeerTopic": "verification/peer-topic/check-linked.py",
+        "AddFromList": "verification/add-from-list/check-linked.py",
+        "PruneTo": "verification/prune-to/check-linked.py",
+        "GSAnnounce": "verification/gs-announce/check-linked.py",
+        "SortScore": "verification/sort-score/check-linked.py",
+        "Candidates": "verification/candidates/check-linked.py",
     }
     has_shuffle = (repo / "lean/Reference/Shuffle.lean").is_file()
     shuffle_tools = "a96d86d7edc3736c234db8fd1765c40287f9be30"
@@ -3133,7 +3160,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3149,7 +3176,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_shuffle and leaf in shuffle_changes:
+        if has_score_mesh_leave and leaf in score_mesh_leave_changes:
+            relocated = score_mesh_leave_changes[leaf]
+            unchanged(repo, score_mesh_leave_tools, revision, [relocated])
+        elif has_shuffle and leaf in shuffle_changes:
             relocated = shuffle_changes[leaf]
             unchanged(repo, shuffle_tools, revision, [relocated])
         elif has_random_below and leaf in random_below_changes:
