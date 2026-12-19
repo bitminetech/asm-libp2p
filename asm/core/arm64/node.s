@@ -1040,6 +1040,10 @@ LOCAL_FUNCTION libp2p_event
 2:
     cmp     x9, #3
     b.ne    3f
+    add     x1, x0, #LIBP2P_EV_CONN
+    mov     x0, x27
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_on_dial_failed
     b       99f
 3:

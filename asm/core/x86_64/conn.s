@@ -1043,30 +1043,54 @@ LOCAL_FUNCTION libp2p_on_connected
     ret
 END_FUNCTION libp2p_on_connected
 
-/* libp2p_on_dial_failed(event): the TCP dial failed: DIAL_FAILED, and the slot is free. */
+/* libp2p_on_dial_failed(state, handle, actions, now) -> status.
+ * The input points to the connection handle in the DIAL_FAILED event.
+ * Only a dialing TCP slot needs teardown. A closing slot needs only release. */
 LOCAL_FUNCTION libp2p_on_dial_failed
-    ENTER   16
-    mov     LIBP2P_EV_CONN(%rdi), %rdi
-    CONN_LOOKUP 40
-    test    %rax, %rax
-    jz      9f
-    testq   $CF_QUIC, C_FLAGS(%rax)
-    jnz     9f
-    movl    C_PHASE(%rax), %eax
-    cmp     $PH_CLOSING, %eax
-    je      1f
-    cmp     $PH_DIALING, %eax
-    jne     9f
-    movq    $LIBP2P_REASON_CONNECT, 40(%rsp)
-    mov     %r15, %rdi
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    lea     48(%rsp), %rdx
+    call    libp2p_conn
+    mov     48(%rsp), %r8
+    cmp     $(0), %r8
+    je      831f
+    mov     16(%rsp), %rdi
+    add     %rdi, %r8
+    mov     8(%r8), %r10
+    and     $(1024), %r10
+    cmp     $(0), %r10
+    jne     831f
+    mov     0(%r8), %r9
+    shr     $(32), %r9
+    cmp     $(7), %r9
+    je      830f
+    cmp     $(1), %r9
+    jne     831f
+    mov     $(1), %r8
+    mov     %r8, 40(%rsp)
     lea     40(%rsp), %rsi
-    mov     SC_ACTIONS(%r14), %rdx
-    lea     SC_NOW(%r14), %rcx
+    mov     24(%rsp), %rdx
+    mov     32(%rsp), %rcx
     call    libp2p_conn_teardown
-1:  mov     %r15, %rdi
+
+/* Invalidate the slot even if an earlier close already drained it. */
+830:
+    mov     16(%rsp), %rdi
     lea     48(%rsp), %rsi
     call    libp2p_conn_free
-9:  LEAVE   16
+
+/* Return success, including a stale handle. */
+831:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_dial_failed
 
 /* libp2p_on_closed(state, handle, actions, now) -> status.

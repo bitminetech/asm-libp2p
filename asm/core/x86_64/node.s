@@ -1059,6 +1059,10 @@ LOCAL_FUNCTION libp2p_event
     jmp     90f
 2:  cmp     $(3), %rax
     jne     3f
+    lea     LIBP2P_EV_CONN(%rdi), %rsi
+    mov     %r15, %rdi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_on_dial_failed
     jmp     90f
 3:  cmp     $(4), %rax

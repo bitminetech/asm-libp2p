@@ -28,7 +28,7 @@ SITES = {
 }
 
 
-# OnSent borrows the word at event+16. OnClosed receives the handle pointer directly.
+# OnSent borrows the word at event+16. OnClosed and OnDialFailed receive the handle pointer directly.
 # Verify each private result slot and the following hit/miss branch.
 ON_SENT = {
     "x86_64": (23, 16, 48, "4883ec38 48897c2420 4889742428 488d7610 488d542430",
@@ -47,6 +47,17 @@ ON_CLOSED = {
     "riscv64": (24, 0, 48, "fc010113 00113423 00a13823 00c13c23 02d13023 03010613",
               "03013703 04070663"),
 }
+
+ON_DIAL_FAILED = {
+    "arm64": (24, 0, 48, "a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 9100c3e2",
+              "f9401be4 f100009f 540002c0"),
+    "x86_64": (24, 0, 48, "4883ec48 48897c2410 4889542418 48894c2420 488d542430",
+              "4c8b442430 4983f800 745b"),
+    "riscv64": (24, 0, 48, "fc010113 00113423 00a13823 00c13c23 02d13023 03010613",
+              "03013703 04070a63"),
+}
+
+BORROWED = {"on_sent": ON_SENT, "on_closed": ON_CLOSED, "on_dial_failed": ON_DIAL_FAILED}
 
 X86 = (
     (0, "sub rsp, 0x38"), (4, "mov rcx, rdx"), (7, "mov rdx, rsi"),
@@ -67,15 +78,15 @@ def check_callers(runner, target, isa, entry, listing, nm):
         owner = "libp2p_" + function
         start = HANDLE["linked_address"](runner, target, 1, nm, owner)
         index = locations[start]
-        if function in {"on_sent", "on_closed"}:
-            call_offset, input_offset, output_slot, setup, result = (ON_SENT if function == "on_sent" else ON_CLOSED)[isa]
+        if function in BORROWED:
+            call_offset, input_offset, output_slot, setup, result = BORROWED[function][isa]
             setup_words, result_words = setup.split(), result.split()
             call_address = start + call_offset
             at_call = locations.get(call_address)
             if (at_call != index + len(setup_words)
                     or [row[1] for row in listing[index:at_call]] != setup_words
                     or [row[1] for row in listing[at_call + 1:at_call + 1 + len(result_words)]] != result_words):
-                raise ValueError(f"{target}: {owner} SENT buffer setup or result check differs")
+                raise ValueError(f"{target}: {owner} buffer setup or result check differs")
             calls.append({"caller": owner, "address": call_address,
                           "input_offset": input_offset, "output_slot": output_slot})
             continue

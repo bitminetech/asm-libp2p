@@ -81,7 +81,7 @@ def checked_dispatch(args, isa, listing, entry):
     resume_pc = int(resumed[2], 16)
     epilogue = EPILOGUE[isa].split()
     resume_index = locations[resume_pc]
-    if (not pc < resume_pc or resume_pc != start + {"arm64": 532, "x86_64": 450, "riscv64": 408}[isa] or
+    if (not pc < resume_pc or resume_pc != start + {"arm64": 548, "x86_64": 465, "riscv64": 422}[isa] or
             [row[1] for row in listing[resume_index:resume_index + len(epilogue)]] != epilogue):
         raise ValueError(f"{args.target}: APP_SCORE arm skips the dispatch epilogue")
     return {"caller": name, "call_offset": pc - start, "resume": resume_pc, "setup": setup.split()}
