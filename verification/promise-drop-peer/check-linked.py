@@ -21,29 +21,30 @@ CALL_OPS = {"call", "callq", "bl", "jal"}
 
 LENGTHS = {"arm64": 15, "x86_64": 14, "riscv64": 12}
 
-# The caller saves the peer index in a nonvolatile register before borrowing
-# its scratch slot. The first continuation initializes the later topic scan.
+# Pin the entire prefix. The state and request pointers pass through unchanged,
+# so the first request word is the drop query.
 CALLER = "libp2p_gossip_peer_down"
 CALLS = {
-    "arm64": ((CALLER, 160, 96, 76, "a9b67bfd",
-               "aa0003f4 f90033f4 aa1b03e0 910183e1", "d2800015 f942a776"),),
-    "x86_64": ((CALLER, 104, 40, 59, "4883ec68",
-                "488b442428 4889c5 4c89ff 488d742428", "4531e4 4d8baf48050000"),),
-    "riscv64": ((CALLER, 176, 112, 56, "7171",
-                "892a f8ca 8566 188c", "4981 548cba03"),),
+    "arm64": ((CALLER, 48,
+        "a9bc7bfd 910003fd 91002023 910e6004 f9400825 f9400c26 f9401027 8b060006 8b070007 f9000fe3 a90217e4 a9031fe6",
+        "f94017e4 b4000484"),),
+    "x86_64": ((CALLER, 58,
+        "4883ec38 488d4608 4889442408 488d8798030000 4889442410 488b4610 4889442418 488b4618 4801f8 4889442420 488b4620 4801f8 4889442428",
+        "488b442418 4885c0"),),
+    "riscv64": ((CALLER, 56,
+        "fc010113 02113c23 00858293 00513423 39850293 00513823 0105b283 00513c23 0185b283 005502b3 02513023 0205b283 005502b3 02513423",
+        "01813283 08028e63"),),
 }
 
 
 def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
-    for symbol, frame, slot, offset, prologue, setup, continuation in CALLS[isa]:
+    for symbol, offset, setup, continuation in CALLS[isa]:
         caller = linked_address(runner, target, 1, nm, symbol)
-        entry = indices[caller] + (6 if isa == "x86_64" else 0)
-        needed = 8
-        if listing[entry][1] != prologue or slot % 8 != 0 or slot + needed > frame:
-            raise ValueError(f"{runner}: changed local frame of {symbol}")
-        expected[caller + offset] = (symbol, frame, slot, offset, setup.split(), continuation.split())
+        if caller + offset not in indices or indices[caller + offset] != indices[caller] + len(setup.split()):
+            raise ValueError(f"{runner}: changed argument prefix of {symbol}")
+        expected[caller + offset] = (symbol, offset, setup.split(), continuation.split())
 
     edges = []
     for index, (address, encoding, operation) in enumerate(listing):
@@ -59,13 +60,12 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         encoded = encoded if isa == "x86_64" else encoded[::-1]
         if len(encoded) != size or call_target(isa, address, encoded) != leaf:
             raise ValueError(f"{runner}: encoded call at {address:#x} does not reach {ENTRY}")
-        symbol, frame, slot, offset, setup, continuation = expected.pop(address)
+        symbol, offset, setup, continuation = expected.pop(address)
         before = [row[1] for row in listing[index - len(setup):index]]
         after = [row[1] for row in listing[index + 1:index + 1 + len(continuation)]]
         if before != setup or after != continuation:
             raise ValueError(f"{runner}: changed {symbol} arguments or result consumption")
-        edges.append({"caller": symbol, "offset": offset, "frame": frame,
-                      "query_offset": slot,
+        edges.append({"caller": symbol, "offset": offset, "request_offset": 0,
                       "setup": setup, "continuation": continuation})
     if expected:
         raise ValueError(f"{runner}: missing the original calls to {ENTRY}")

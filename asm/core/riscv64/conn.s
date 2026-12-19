@@ -1865,9 +1865,25 @@ END_FUNCTION libp2p_peer_release
  * libp2p_peer_down(peer): its connection ended: gossipsub forgets it,
  * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
  */
+.macro EMIT_PEER_DOWN
 LOCAL_FUNCTION libp2p_peer_down
     ENTER   192
     mv      s1, a0
+    PEER_IDX FL
+    sd      a0, FL(sp)
+    ld      t0, SC_NOW(s10)
+    sd      t0, (FL + 8)(sp)
+    ld      t0, ST_TOPIC_COUNT(s9)
+    sd      t0, (FL + 16)(sp)
+    mul     t0, t0, a0
+    slli    t0, t0, 6
+    ld      t1, ST_PT_OFF(s9)
+    add     t0, t0, t1
+    sd      t0, (FL + 24)(sp)
+    ld      t0, ST_TOPIC_OFF(s9)
+    sd      t0, (FL + 32)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    libp2p_gossip_peer_down
     li      a0, LIBP2P_ACTION_PEER_DISCONNECTED
     li      a1, LIBP2P_ACT_PD_SIZE
@@ -1901,3 +1917,6 @@ LOCAL_FUNCTION libp2p_peer_down
 2:  RELEASE_PEER s1
 9:  LEAVE   192
 END_FUNCTION libp2p_peer_down
+.endm
+.p2align 4
+.space 352

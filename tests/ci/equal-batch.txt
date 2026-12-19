@@ -226,3 +226,4 @@ random-below RandomBelow verification/random-below/check-linked.py vectors verif
 shuffle Shuffle verification/shuffle/check-linked.py vectors verification/shuffle/vectors.sh verification/shuffle/vectors.c
 score-mesh-leave ScoreMeshLeave verification/score-mesh-leave/check-linked.py vectors-runner verification/score-mesh-leave/vectors.sh verification/score-mesh-leave/vectors.c
 mesh-remove MeshRemove verification/mesh-remove/check-linked.py vectors-runner verification/mesh-remove/vectors.sh verification/mesh-remove/vectors.c
+gossip-peer-down GossipPeerDown verification/gossip-peer-down/check-linked.py vectors-runner verification/gossip-peer-down/vectors.sh verification/gossip-peer-down/vectors.c

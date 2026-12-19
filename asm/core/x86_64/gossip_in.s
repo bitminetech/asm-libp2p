@@ -129,55 +129,80 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     ret
 END_FUNCTION libp2p_gossip_peer_up
 
-/*
- * libp2p_gossip_peer_down(peer): a peer left: out of every mesh (with the mesh
- * failure penalty), fanout and topic; its promises are forgotten. Its
- * score counters and backoffs stay for a retained score.
- * rbx peer, rbp peer index, r12 topic index, r13 topics, X23 topic, rbx holds the cell across mesh removal.
- */
+/* libp2p_gossip_peer_down(state, request) -> status.
+ * The request holds the peer index, current time, topic count and state-relative
+ * offsets of the peer's first cell and the first topic. Borrow its first word
+ * for promise removal. Preserve the peer's backoffs and retained scores. */
 LOCAL_FUNCTION libp2p_gossip_peer_down
-    ENTER   64
-    mov     %rdi, %rbx
-    PEER_IDX 32
-    mov     %rax, %rbp
-    mov     %r15, %rdi
-    lea     40(%rsp), %rsi
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    lea     8(%rsi), %rax
+    mov     %rax, 8(%rsp)
+    lea     (ST_CONFIG + LIBP2P_CFG_SCORING)(%rdi), %rax
+    mov     %rax, 16(%rsp)
+    mov     16(%rsi), %rax
+    mov     %rax, 24(%rsp)
+    mov     24(%rsi), %rax
+    add     %rdi, %rax
+    mov     %rax, 32(%rsp)
+    mov     32(%rsi), %rax
+    add     %rdi, %rax
+    mov     %rax, 40(%rsp)
     call    libp2p_promise_drop_peer
-    xor     %r12d, %r12d
-    mov     ST_TOPIC_COUNT(%r15), %r13
-1:  cmp     %r13, %r12
-    jae     9f
-    mov     %r12, %rdi
-    TOPIC_AT 32
-    mov     %rax, X23(%rsp)
-    cmpq    $0, T_USED(%rax)
-    je      3f
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    PEER_TOPIC_AT 64
-    mov     %rax, %rbx
-    testb   $PTF_MESH, PT_FLAGS(%rax)
+1:  mov     24(%rsp), %rax
+    test    %rax, %rax
+    jz      9f
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+    mov     T_USED(%rsi), %rax
+    test    %rax, %rax
+    jz      3f
+    mov     PT_FLAGS(%rdi), %rax
+    and     $PTF_MESH, %rax
     jz      2f
-    mov     %rax, %rdi
-    mov     X23(%rsp), %rsi
-    MESH_REMOVE_RECORDS
-2:  mov     %rbx, %rax
-    mov     PT_FLAGS(%rax), %rcx
-    mov     X23(%rsp), %rdx
-    test    $PTF_SUBSCRIBED, %cl
-    jz      21f
-    decq    T_PEERS(%rdx)
-21: test    $PTF_FANOUT, %cl
-    jz      22f
-    decq    T_FANOUT(%rdx)
-22: xor     %ecx, %ecx
-    mov     %rcx, PT_FLAGS(%rax)
-    mov     %rdx, %rdi
-    call    libp2p_topic_tidy
-3:  inc     %r12
+    mov     8(%rsp), %rdx
+    mov     16(%rsp), %rcx
+    call    libp2p_mesh_remove
+    mov     32(%rsp), %rdi
+    mov     40(%rsp), %rsi
+2:  mov     PT_FLAGS(%rdi), %rax
+    mov     %rax, %rcx
+    and     $PTF_SUBSCRIBED, %rcx
+    mov     T_PEERS(%rsi), %rdx
+    sub     %rcx, %rdx
+    mov     %rdx, T_PEERS(%rsi)
+    shr     $2, %rax
+    and     $1, %rax
+    mov     T_FANOUT(%rsi), %r8
+    sub     %rax, %r8
+    mov     %r8, T_FANOUT(%rsi)
+    xor     %eax, %eax
+    mov     %rax, PT_FLAGS(%rdi)
+    mov     T_FLAGS(%rsi), %rcx
+    mov     T_MESH(%rsi), %r9
+    or      %rdx, %rcx
+    or      %r9, %rcx
+    or      %r8, %rcx
+    jnz     3f
+    mov     %rax, T_USED(%rsi)
+3:  add     $PT_SIZE, %rdi
+    add     $T_SIZE, %rsi
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     24(%rsp), %rax
+    sub     $1, %rax
+    mov     %rax, 24(%rsp)
     jmp     1b
-9:  LEAVE   64
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gossip_peer_down
+.p2align 4
+.space 48
 
 /* libp2p_gossip_out_ready(state, request) -> status.
  * Advertise negotiated extensions before sending active subscriptions.

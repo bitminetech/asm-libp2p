@@ -957,7 +957,10 @@ EMIT_STREAM_KILL
 EMIT_STREAM_OPEN
 .purgem EMIT_STREAM_OPEN
 .p2align 4
-.space 992
+EMIT_PEER_DOWN
+.purgem EMIT_PEER_DOWN
+.p2align 4
+.space 592
 .option push
 .option norvc
 EMIT_QUIC_STREAM

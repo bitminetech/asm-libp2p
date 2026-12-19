@@ -137,56 +137,73 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     .option pop
 END_FUNCTION libp2p_gossip_peer_up
 
-/*
- * libp2p_gossip_peer_down(peer): a peer left: out of every mesh (with the mesh
- * failure penalty), fanout and topic; its promises are forgotten. Its
- * score counters and backoffs stay for a retained score.
- * s1 peer, s2 peer index, s3 topic index, s4 topics, s5 topic, s6 entry,
- * s7 flags.
- */
+/* libp2p_gossip_peer_down(state, request) -> status.
+ * The request holds the peer index, current time, topic count and state-relative
+ * offsets of the peer's first cell and the first topic. Borrow its first word
+ * for promise removal. Preserve the peer's backoffs and retained scores. */
 LOCAL_FUNCTION libp2p_gossip_peer_down
-    ENTER   64
-    mv      s1, a0
-    PEER_IDX FL
-    mv      s2, a0
-    sd      s2, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    sd      ra, 56(sp)
+    addi    t0, a1, 8
+    sd      t0, 8(sp)
+    addi    t0, a0, (ST_CONFIG + LIBP2P_CFG_SCORING)
+    sd      t0, 16(sp)
+    ld      t0, 16(a1)
+    sd      t0, 24(sp)
+    ld      t0, 24(a1)
+    add     t0, a0, t0
+    sd      t0, 32(sp)
+    ld      t0, 32(a1)
+    add     t0, a0, t0
+    sd      t0, 40(sp)
     call    libp2p_promise_drop_peer
-    li      s3, 0
-    ld      s4, ST_TOPIC_COUNT(s9)
-1:  bgeu    s3, s4, 9f
-    mv      a0, s3
-    TOPIC_AT FL
-    mv      s5, a0
-    ld      t0, T_USED(s5)
+1:  ld      t0, 24(sp)
+    beqz    t0, 9f
+    ld      a0, 32(sp)
+    ld      a1, 40(sp)
+    ld      t0, T_USED(a1)
     beqz    t0, 3f
-    mv      a0, s2
-    mv      a1, s3
-    PEER_TOPIC_AT 144
-    mv      s6, a0
-    ld      a1, PT_FLAGS(a0)
-    andi    a1, a1, PTF_MESH
-    beqz    a1, 2f
-    mv      a1, s5
-    MESH_REMOVE_RECORDS
-2:  ld      s7, PT_FLAGS(s6)
-    andi    t0, s7, PTF_SUBSCRIBED
-    beqz    t0, 21f
-    ld      t0, T_PEERS(s5)
+    ld      t0, PT_FLAGS(a0)
+    andi    t0, t0, PTF_MESH
+    beqz    t0, 2f
+    ld      a2, 8(sp)
+    ld      a3, 16(sp)
+    call    libp2p_mesh_remove
+    ld      a0, 32(sp)
+    ld      a1, 40(sp)
+2:  ld      t0, PT_FLAGS(a0)
+    andi    t1, t0, PTF_SUBSCRIBED
+    ld      t2, T_PEERS(a1)
+    sub     t2, t2, t1
+    sd      t2, T_PEERS(a1)
+    srli    t0, t0, 2
+    andi    t1, t0, 1
+    ld      t3, T_FANOUT(a1)
+    sub     t3, t3, t1
+    sd      t3, T_FANOUT(a1)
+    sd      zero, PT_FLAGS(a0)
+    ld      t0, T_FLAGS(a1)
+    ld      t1, T_MESH(a1)
+    or      t0, t0, t2
+    or      t0, t0, t1
+    or      t0, t0, t3
+    bnez    t0, 3f
+    sd      zero, T_USED(a1)
+3:  addi    a0, a0, PT_SIZE
+    addi    a1, a1, T_SIZE
+    sd      a0, 32(sp)
+    sd      a1, 40(sp)
+    ld      t0, 24(sp)
     addi    t0, t0, -1
-    sd      t0, T_PEERS(s5)
-21: andi    t0, s7, PTF_FANOUT
-    beqz    t0, 22f
-    ld      t0, T_FANOUT(s5)
-    addi    t0, t0, -1
-    sd      t0, T_FANOUT(s5)
-22: sd      zero, PT_FLAGS(s6)
-    mv      a0, s5
-    call    libp2p_topic_tidy
-3:  addi    s3, s3, 1
+    sd      t0, 24(sp)
     j       1b
-9:  LEAVE   64
+9:  li      a0, 0
+    ld      ra, 56(sp)
+    addi    sp, sp, 64
+    ret
+    .option pop
 END_FUNCTION libp2p_gossip_peer_down
 
 /* libp2p_gossip_out_ready(state, request) -> status.
