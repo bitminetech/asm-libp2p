@@ -1438,6 +1438,12 @@ REGISTRATIONS = (
          "verification/q-closed/vectors.sh", "verification/q-closed/vectors.c"), (),
     ),
     (
+        "OnClosed", "8b3dde3a9929f366fce51acbd8ee13c7defd6ff0", "6064920db3f15a4cd26bc222b7a64abeba1f25ad", None,
+        ("verification/on-closed/ExportImage.lean", "verification/on-closed/ReferenceVectors.lean",
+         "verification/on-closed/check.py", "verification/on-closed/check-linked.py",
+         "verification/on-closed/vectors.sh", "verification/on-closed/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2304,6 +2310,27 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_on_closed = (repo / "lean/Reference/OnClosed.lean").is_file()
+    on_closed_tools = "6064920db3f15a4cd26bc222b7a64abeba1f25ad"
+    on_closed_changes = {
+        "Conn": "verification/conn/check-linked.py",
+        "OnAppScore": "verification/on-app-score/check-linked.py",
+        "OnSent": "verification/on-sent/check-linked.py",
+        "OnDatagram": "verification/on-datagram/check-linked.py",
+        "OnStreamClose": "verification/on-stream-close/check-linked.py",
+        "ConnFree": "verification/conn-free/check-linked.py",
+        "OnStreamReset": "verification/on-stream-reset/check-linked.py",
+        "OnConnected": "verification/on-connected/check-linked.py",
+        "OnTopicParams": "verification/on-topic-params/check-linked.py",
+        "OnStreamWrite": "verification/on-stream-write/check-linked.py",
+        "OnPartialScore": "verification/on-partial-score/check-linked.py",
+        "OnAccepted": "verification/on-accepted/check-linked.py",
+        "OnDial": "verification/on-dial/check-linked.py",
+        "OnPartialSend": "verification/on-partial-send/check-linked.py",
+        "OnOpenStream": "verification/on-open-stream/check-linked.py",
+        "OnUnsubscribe": "verification/on-unsubscribe/check-linked.py",
+        "ConnTeardown": "verification/conn-teardown/check-linked.py",
     }
     has_q_closed = (repo / "lean/Reference/QClosed.lean").is_file()
     q_closed_tools = "74f3c21bf753ba1b6f5709afcf4340d4b098669f"
@@ -3362,7 +3389,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3378,7 +3405,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_q_closed and leaf in q_closed_changes:
+        if has_on_closed and leaf in on_closed_changes:
+            relocated = on_closed_changes[leaf]
+            unchanged(repo, on_closed_tools, revision, [relocated])
+        elif has_q_closed and leaf in q_closed_changes:
             relocated = q_closed_changes[leaf]
             unchanged(repo, q_closed_tools, revision, [relocated])
         elif has_conn_teardown and leaf in conn_teardown_changes:
@@ -4625,7 +4655,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_q_closed:
+            if has_on_closed:
+                guard_pin = on_closed_tools
+            elif has_q_closed:
                 guard_pin = "76151d7e9c1954f5e3519501c8476bb722e874ec"
             elif has_conn_teardown:
                 guard_pin = conn_teardown_tools
