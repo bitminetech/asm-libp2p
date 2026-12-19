@@ -537,6 +537,15 @@ LOCAL_FUNCTION libp2p_quic_action
     b       9f
 3:  cmp     x9, #QUIC_ACTION_DIAL_FAILED
     b.ne    4f
+    /* Copy the tag and reason out of the state-owned QUIC action. */
+    ldr     x9, [x0, #QUIC_ACT_TAG]
+    str     x9, [sp, #96]
+    ldr     x9, [x0, #QUIC_ACT_REASON]
+    str     x9, [sp, #104]
+    mov     x0, x27
+    add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_q_dial_failed
     b       9f
 4:  cmp     x9, #QUIC_ACTION_CLOSED
@@ -729,35 +738,58 @@ LOCAL_FUNCTION libp2p_q_connected
 9:  LEAVE   208
 END_FUNCTION libp2p_q_connected
 
-/* libp2p_q_dial_failed(action): our QUIC dial failed: DIAL_FAILED with its reason, and the slot is free. */
+/* libp2p_q_dial_failed(state, request, actions, now) -> status.
+ * The input holds the connection tag and raw QUIC failure reason.
+ * Only a dialing QUIC slot needs teardown and release. */
 LOCAL_FUNCTION libp2p_q_dial_failed
-    ENTER   16
-    mov     x19, x0
-    ldr     x0, [x19, #QUIC_ACT_TAG]
-    CONN_LOOKUP 96
-    cbz     x0, 9f
-    mov     x20, x0
-    ldr     x9, [x20, #C_FLAGS]
-    tst     x9, #CF_QUIC
-    b.eq    9f
-    ldr     w9, [x20, #C_PHASE]
-    cmp     w9, #PH_DIALING
-    b.ne    9f
-    add     x0, x19, #QUIC_ACT_REASON
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    str     x1, [sp, #56]
+    add     x2, sp, #48
+    bl      libp2p_conn
+    ldr     x4, [sp, #48]
+    cmp     x4, #0
+    b.eq    830f
+    ldr     x0, [sp, #16]
+    add     x4, x4, x0
+    ldr     x6, [x4, #8]
+    and     x6, x6, #1024
+    cmp     x6, #0
+    b.eq    830f
+    ldr     x5, [x4, #0]
+    lsr     x5, x5, #32
+    cmp     x5, #1
+    b.ne    830f
+    ldr     x0, [sp, #56]
+    add     x0, x0, #8
+    add     x1, sp, #40
     bl      libp2p_qreason
-    mov     x0, x27
-    add     x1, sp, #96
-    ldr     x2, [x28, #SC_ACTIONS]
-    add     x3, x28, #SC_NOW
+    ldr     x0, [sp, #16]
+    add     x1, sp, #40
+    ldr     x2, [sp, #24]
+    ldr     x3, [sp, #32]
     bl      libp2p_conn_teardown
-1:  mov     x0, x27
-    add     x1, sp, #104
+    ldr     x0, [sp, #16]
+    add     x1, sp, #48
     bl      libp2p_conn_free
-9:  LEAVE   16
+
+/* Return success, including a stale handle. */
+830:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_dial_failed
 .p2align 4
-.space 16
+.space 48
 
 .macro EMIT_Q_CLOSED
 /* libp2p_q_closed(state, handle, actions, now) -> status.
@@ -1280,7 +1312,7 @@ END_FUNCTION libp2p_quic_gather
 EMIT_QUIC_ACTION
 .purgem EMIT_QUIC_ACTION
 .p2align 4
-.space 256
+.space 224
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

@@ -893,6 +893,7 @@ libp2p_quic_action(action)
 ### Function does
 
 - SEND, CONNECTED, DIAL_FAILED, CLOSED, STREAM_OPENED, STREAM_DATA, STREAM_FIN, STREAM_RESET, STREAM_ACKED: a direct call to `libp2p_q_<kind>`.
+- Before DIAL_FAILED, copies the connection tag and raw QUIC reason to a 16-byte private request. The dispatcher passes this request separately from writable state and actions.
 - Before CLOSED, copies the connection handle from the action into a private input word and passes the state, actions and time explicitly.
 - Before STREAM_OPENED and STREAM_FIN, copies the action to private stack storage so the input cannot overlap writable state.
 - Before STREAM_RESET, snapshots the requested handle and each accessible lookup field. For a live row it also prepares the stream termination descriptor.
@@ -1016,39 +1017,62 @@ libp2p_q_connected(action)
 
 ## Function `libp2p_q_dial_failed`
 
-Ends our QUIC dial that asm-quic could not finish.
+Handles an unsuccessful outbound QUIC dial.
 
 ### Signature
 
 ```
-libp2p_q_dial_failed(action)
+libp2p_q_dial_failed(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `action` | input | an asm-quic DIAL_FAILED action |
+| `state` | state | Writable node state with the connection table |
+| `request` | input | Two little-endian u64 words holding the connection tag and raw QUIC reason |
+| `actions` | state | Writable action list including its header |
+| `now` | input | One little-endian u64 holding the current time |
+
+### Returns
+
+- Returns 0, including for a stale handle. If the action list fills, cleanup continues.
+
+### Caller must
+
+- Supply separate eight-byte-aligned buffers with valid extents and no address wraparound. Keep the inputs stable and provide exclusive access to state, actions and private stack storage.
+- Supply a valid connection table and meet the connection, stream, peer, heap and action requirements of the [nested calls](../models/q-dial-failed.md).
 
 ### Function does
 
-- Finds the connection of the tag; it must be a QUIC connection in the DIALING phase.
-- `libp2p_conn_teardown` with the reason of `libp2p_qreason`, which gives the DIAL_FAILED action, then frees the slot.
+- Checks the index, generation and phase with `libp2p_conn`. A stale handle or a TCP connection leaves the buffers unchanged.
+- For a matching QUIC connection in DIALING, translates the reason with `libp2p_qreason`, calls `libp2p_conn_teardown` and releases the slot with `libp2p_conn_free`.
+- Leaves all other phases unchanged, including CLOSING.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the request or time buffer, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Retires at most 36 local instructions on ARM64 and 35 on RISC-V and x86-64. The callees have separate bounds.
+- Uses a 64-byte frame on ARM64 and RISC-V and 72 bytes on x86-64, plus the incoming return address on x86-64. The model reserves 3,072 additional bytes for nested calls.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_q_dial_failed`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `action`.
+- The local symbol `libp2p_q_dial_failed` follows the core ABI in ARCHITECTURE.md section 6.
+- Pass the buffer pointers in the order `state`, `request`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/q-dial-failed.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.QDialFailed.ARM64.equal`](../../lean/Proofs/QDialFailedARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QDialFailedARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QDialFailed.X86_64.equal`](../../lean/Proofs/QDialFailedX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QDialFailedX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.QDialFailed.RISCV64.equal`](../../lean/Proofs/QDialFailedRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/QDialFailedRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_q_closed`
 

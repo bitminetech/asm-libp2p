@@ -36,22 +36,13 @@ X86 = (
 # offset, prologue, reason field load and pointer setup, then output use.
 CALLERS = {
     "x86_64": {
-        "libp2p_q_dial_failed": (56, 32, 100,
-            "53 55 4154 4155 4156 4157 4883ec38",
-            "488b4320 4889442420 488d7c2420 488d742428",
-            "4c89ff 488d742428 498b5608 498d4e10", "libp2p_conn_teardown"),
+        "libp2p_q_dial_failed": (72, 40, 97, '4883ec48 48897c2410 4889542418 48894c2420 4889742438 488d542430', '488b7c2438 4883c708 488d742428', '488b7c2410 488d742428 488b542418 488b4c2420', 'libp2p_conn_teardown'),
     },
     "arm64": {
-        "libp2p_q_dial_failed": (112, 96, 112,
-            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
-            "91008260 910183e1",
-            "aa1b03e0 910183e1 f9400782 91004383", "libp2p_conn_teardown"),
+        "libp2p_q_dial_failed": (64, 40, 96, 'a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 f9001fe1 9100c3e2', 'f9401fe0 91002000 9100a3e1', 'f9400be0 9100a3e1 f9400fe2 f94013e3', 'libp2p_conn_teardown'),
     },
     "riscv64": {
-        "libp2p_q_dial_failed": (128, 112, 82,
-            "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
-            "02048513 188c",
-            "8566 188c 008d3603 010d0693", "libp2p_conn_teardown"),
+        "libp2p_q_dial_failed": (64, 40, 88, 'fc010113 00113423 00a13823 00c13c23 02d13023 02b13c23 03010613', '03813503 00850513 02810593', '01013503 02810593 01813603 02013683', 'libp2p_conn_teardown'),
     },
 }
 
@@ -63,9 +54,9 @@ def check_callers(runner, target, isa, leaf, size, nm, listing):
     positions = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     for caller, (frame, first, offset, prologue, setup, result, consumer) in CALLERS[isa].items():
-        # x86 stages the reason locally. ARM and RISC-V borrow action+32.
-        # The teardown request pairs the translated reason and connection offset.
-        output = first + 8 if isa == "x86_64" else first
+        # The request holds the tag and raw reason. The translated reason
+        # and the selected connection offset occupy adjacent stack words.
+        output = first
         slots = tuple(range(first, output + 16, 8))
         if first % 8 or output + 16 > frame:
             raise ValueError(f"{caller}: invalid input and output stack slots")
