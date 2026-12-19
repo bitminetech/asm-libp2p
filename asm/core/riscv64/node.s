@@ -480,196 +480,342 @@ END_FUNCTION libp2p_init
 
 /* ---------------------------------------------------------------- Event checks */
 
-/*
- * libp2p_check_event(event, end) -> 0 when the event is well formed and fits
- * before end; 1 otherwise. s1 event, s2 size, s3 kind.
- */
+/* libp2p_check_event(event, extent, state) -> 0 if valid, 2 otherwise.
+ * extent is the number of accessible event bytes. Check the record size
+ * before loading the kind and check each kind's minimum before its fields.
+ * The remaining byte budget rounds down after each variable part.
+ * The three address-bearing events use the shared address check. */
 LOCAL_FUNCTION libp2p_check_event
-    ENTER   0
-    mv      s1, a0
-    sub     t0, a1, a0
-    li      t1, 16
-    bltu    t0, t1, 80f
-    ld      s2, LIBP2P_EV_SIZE(s1)
-    bltu    s2, t1, 80f
-    andi    t1, s2, 7
-    bnez    t1, 80f
-    bltu    t0, s2, 80f
-    ld      s3, LIBP2P_EV_KIND(s1)
-    RANGE   s3, 1, LIBP2P_EVENT_LAST, 80f
-    lla     t0, 300f                        # the minimum size of the kind
-    slli    t1, s3, 1
-    add     t0, t0, t1
-    lhu     t0, 0(t0)
-    bltu    s2, t0, 80f
-    li      t0, LIBP2P_EVENT_ACCEPTED
-    bne     s3, t0, 1f
-    addi    a0, s1, LIBP2P_EV_ACCEPTED_ADDR
-    call    libp2p_check_addr
-    j       99f
-1:  li      t0, LIBP2P_EVENT_RECEIVED
-    bne     s3, t0, 2f
-    ld      t0, LIBP2P_EV_COUNT(s1)
-    RANGE   t0, 0, LIBP2P_RECEIVE_MAX, 80f
-    addi    t1, s2, -LIBP2P_EV_DATA
-    bltu    t1, t0, 80f
-    j       70f
-2:  li      t0, LIBP2P_EVENT_DIAL
-    bne     s3, t0, 3f
-    ld      t0, LIBP2P_EV_DIAL_ID_LEN(s1)
-    RANGE   t0, 0, LIBP2P_MAX_PEER_ID, 80f
-    ld      t0, LIBP2P_EV_DIAL_TRANSPORT(s1)
-    RANGE   t0, 0, LIBP2P_QUIC, 80f
-    beqz    t0, 21f
-    ld      t0, ST_QUIC_OFF(s9)             # QUIC needs QUIC on
-    beqz    t0, 80f
-21: addi    a0, s1, LIBP2P_EV_DIAL_ADDR
-    call    libp2p_check_addr
-    j       99f
-3:  li      t0, LIBP2P_EVENT_OPEN_STREAM
-    bne     s3, t0, 4f
-    ld      s4, LIBP2P_EV_OPEN_COUNT(s1)
-    RANGE   s4, 1, LIBP2P_MAX_PROPOSALS, 80f
-    li      t0, LIBP2P_PROTO_SIZE
-    mul     t0, s4, t0
-    addi    t0, t0, LIBP2P_EV_OPEN_PROTOCOLS
-    bltu    s2, t0, 80f
-    addi    s5, s1, LIBP2P_EV_OPEN_PROTOCOLS
-31: ld      t2, LIBP2P_PROTO_LEN(s5)
-    RANGE   t2, 1, LIBP2P_MAX_PROTOCOL, 80f
-    addi    t3, s5, LIBP2P_PROTO_BYTES
+    .option push
+    .option norvc
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      a5, 0(a1)
+    li      t0, 16
+    bltu    a5, t0, 1520f
+    ld      a3, 0(a0)
+    bltu    a5, a3, 1520f
+    li      t0, 24
+    bltu    a3, t0, 1520f
+    andi    a5, a3, 7
+    bne     a5, zero, 1520f
+    ld      a4, 8(a0)
+1308:  /* ACCEPTED */
+    li      t0, 1
+    bne     a4, t0, 1312f
+    li      t0, 56
+    bltu    a3, t0, 1520f
+    j       1526f
+1312:  /* CONNECTED */
+    li      t0, 2
+    bne     a4, t0, 1315f
+    j       1523f
+1315:  /* DIAL_FAILED */
+    li      t0, 3
+    bne     a4, t0, 1319f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    j       1523f
+1319:  /* RECEIVED */
+    li      t0, 4
+    bne     a4, t0, 1327f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    ld      a5, 24(a0)
+    li      t0, 1
+    slli    t0, t0, 16
+    addi    t0, t0, 1
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -32
+    bltu    a6, a5, 1520f
+    j       1523f
+1327:  /* SENT */
+    li      t0, 5
+    bne     a4, t0, 1331f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    j       1523f
+1331:  /* CLOSED */
+    li      t0, 6
+    bne     a4, t0, 1335f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    j       1523f
+1335:  /* DIAL */
+    li      t0, 7
+    bne     a4, t0, 1347f
+    li      t0, 128
+    bltu    a3, t0, 1520f
+    ld      a5, 56(a0)
+    li      t0, 49
+    bgeu    a5, t0, 1520f
+    ld      a5, 112(a0)
+    li      t0, 2
+    bgeu    a5, t0, 1520f
+    beq     a5, zero, 1345f
+    ld      a5, 1520(a2)
+    beq     a5, zero, 1520f
+1345:  /* dialAddr */
+    j       1526f
+1347:  /* DISCONNECT */
+    li      t0, 8
+    bne     a4, t0, 1350f
+    j       1523f
+1350:  /* OPEN_STREAM */
+    li      t0, 9
+    bne     a4, t0, 1375f
+    li      t0, 40
+    bltu    a3, t0, 1520f
+    ld      a5, 32(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 5
+    bgeu    a5, t0, 1520f
+    addi    a7, a0, 40
+    addi    a6, a3, -40
+1358:  /* protocol */
+    li      t0, 136
+    bltu    a6, t0, 1520f
+    ld      a4, 0(a7)
+    li      t0, 1
+    bltu    a4, t0, 1520f
+    li      t0, 129
+    bgeu    a4, t0, 1520f
+    addi    a1, a7, 8
+1364:  /* letter */
+    lbu     a2, 0(a1)
     li      t0, 10
-32: lbu     t4, 0(t3)
-    addi    t3, t3, 1
-    beq     t4, t0, 80f
-    addi    t2, t2, -1
-    bnez    t2, 32b
-    addi    s5, s5, LIBP2P_PROTO_SIZE
-    addi    s4, s4, -1
-    bnez    s4, 31b
-    j       70f
-4:  li      t0, LIBP2P_EVENT_STREAM_WRITE
-    bne     s3, t0, 5f
-    ld      t0, LIBP2P_EV_STREAM_COUNT(s1)
-    addi    t1, s2, -LIBP2P_EV_STREAM_DATA
-    bltu    t1, t0, 80f
-    j       70f
-5:  li      t0, LIBP2P_EVENT_SUBSCRIBE
-    beq     s3, t0, 51f
-    li      t0, LIBP2P_EVENT_UNSUBSCRIBE
-    bne     s3, t0, 6f
-51: ld      t0, LIBP2P_EV_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    addi    t1, s2, -LIBP2P_EV_TOPIC
-    bltu    t1, t0, 80f
-    j       70f
-6:  li      t0, LIBP2P_EVENT_PUBLISH
-    bne     s3, t0, 7f
-    ld      t0, LIBP2P_EV_PUB_ID_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_MSG_ID, 80f
-    ld      t0, LIBP2P_EV_PUB_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    ALIGN8  t0
-    ld      t1, LIBP2P_EV_PUB_DATA_LEN(s1)
-    CFG     t2, LIBP2P_CFG_MAX_DATA
-    bltu    t2, t1, 80f
-    add     t0, t0, t1
-    addi    t0, t0, LIBP2P_EV_PUB_TOPIC
-    bltu    s2, t0, 80f
-    j       70f
-7:  li      t0, LIBP2P_EVENT_MESSAGE_ID
-    bne     s3, t0, 8f
-    ld      t0, LIBP2P_EV_MSG_ID_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_MSG_ID, 80f
-    j       70f
-8:  li      t0, LIBP2P_EVENT_VALIDATION
-    bne     s3, t0, 9f
-    ld      t0, LIBP2P_EV_RESULT(s1)
-    RANGE   t0, 1, 3, 80f
-    j       70f
-9:  li      t0, LIBP2P_EVENT_TOPIC_PARAMS
-    bne     s3, t0, 10f
-    ld      t0, LIBP2P_EV_TP_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    addi    t1, s2, -LIBP2P_EV_TP_TOPIC
-    bltu    t1, t0, 80f
-    j       70f
-10: li      t0, LIBP2P_EVENT_PARTIAL_SUBSCRIBE
-    bne     s3, t0, 11f
-    ld      t0, LIBP2P_EV_PS_FLAGS(s1)
-    RANGE   t0, 0, 3, 80f
-    beqz    t0, 101f
-    CFG     t1, LIBP2P_CFG_PARTIAL_MESSAGES
-    beqz    t1, 80f
-101: ld     t0, LIBP2P_EV_PS_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    addi    t1, s2, -LIBP2P_EV_PS_TOPIC
-    bltu    t1, t0, 80f
-    j       70f
-11: li      t0, LIBP2P_EVENT_PARTIAL_PEERS
-    bne     s3, t0, 12f
-    ld      t0, LIBP2P_EV_PP_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    addi    t1, s2, -LIBP2P_EV_PP_TOPIC
-    bltu    t1, t0, 80f
-    j       70f
-12: li      t0, LIBP2P_EVENT_PARTIAL_SEND
-    bne     s3, t0, 13f
-    ld      t0, LIBP2P_EV_PSEND_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    ALIGN8  t0
-    CFG     t2, LIBP2P_CFG_MAX_RPC
-    ld      t1, LIBP2P_EV_PSEND_GROUP_LEN(s1)
-    bltu    t2, t1, 80f
-    ALIGN8  t1
-    add     t0, t0, t1
-    ld      t1, LIBP2P_EV_PSEND_META_LEN(s1)
-    bltu    t2, t1, 80f
-    ALIGN8  t1
-    add     t0, t0, t1
-    ld      t1, LIBP2P_EV_PSEND_MSG_LEN(s1)
-    bltu    t2, t1, 80f
-    add     t0, t0, t1
-    addi    t0, t0, LIBP2P_EV_PSEND_BYTES
-    bltu    s2, t0, 80f
-    j       70f
-13: li      t0, LIBP2P_EVENT_PARTIAL_SCORE
-    bne     s3, t0, 14f
-    ld      t0, LIBP2P_EV_PSCORE_RESULT(s1)
-    RANGE   t0, 1, 2, 80f
-    ld      t0, LIBP2P_EV_PSCORE_TOPIC_LEN(s1)
-    RANGE   t0, 1, LIBP2P_MAX_TOPIC, 80f
-    addi    t1, s2, -LIBP2P_EV_PSCORE_TOPIC
-    bltu    t1, t0, 80f
-    j       70f
-14: li      t0, LIBP2P_EVENT_DATAGRAM
-    bne     s3, t0, 70f
-    ld      t0, ST_QUIC_OFF(s9)             # QUIC on
-    beqz    t0, 80f
-    RANGE   s2, LIBP2P_EV_DG_DATA, (LIBP2P_EV_DG_DATA + LIBP2P_DATAGRAM_MAX + 1), 80f
-    ld      t0, LIBP2P_EV_DG_COUNT(s1)
-    RANGE   t0, 0, LIBP2P_DATAGRAM_MAX, 80f
-    addi    t1, s2, -LIBP2P_EV_DG_DATA
-    bltu    t1, t0, 80f
-    addi    a0, s1, LIBP2P_EV_DG_ADDR
+    beq     a2, t0, 1520f
+    addi    a1, a1, 1
+    addi    a4, a4, -1
+    bne     a4, zero, 1364b
+    addi    a7, a7, 136
+    addi    a6, a6, -136
+    addi    a5, a5, -1
+    bne     a5, zero, 1358b
+    j       1523f
+1375:  /* STREAM_WRITE */
+    li      t0, 10
+    bne     a4, t0, 1382f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    ld      a5, 24(a0)
+    addi    a6, a3, -32
+    bltu    a6, a5, 1520f
+    j       1523f
+1382:  /* STREAM_CLOSE */
+    li      t0, 11
+    bne     a4, t0, 1385f
+    j       1523f
+1385:  /* STREAM_RESET */
+    li      t0, 12
+    bne     a4, t0, 1388f
+    j       1523f
+1388:  /* SUBSCRIBE */
+    li      t0, 13
+    bne     a4, t0, 1396f
+    ld      a5, 16(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -24
+    bltu    a6, a5, 1520f
+    j       1523f
+1396:  /* UNSUBSCRIBE */
+    li      t0, 14
+    bne     a4, t0, 1404f
+    ld      a5, 16(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -24
+    bltu    a6, a5, 1520f
+    j       1523f
+1404:  /* PUBLISH */
+    li      t0, 15
+    bne     a4, t0, 1422f
+    li      t0, 72
+    bltu    a3, t0, 1520f
+    ld      a5, 16(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 33
+    bgeu    a5, t0, 1520f
+    ld      a5, 56(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -72
+    bltu    a6, a5, 1520f
+    sub     a6, a6, a5
+    andi    a6, a6, -8
+    ld      a7, 696(a2)
+    ld      a5, 64(a0)
+    bltu    a7, a5, 1520f
+    bltu    a6, a5, 1520f
+    j       1523f
+1422:  /* MESSAGE_ID */
+    li      t0, 16
+    bne     a4, t0, 1429f
+    li      t0, 64
+    bltu    a3, t0, 1520f
+    ld      a5, 24(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 33
+    bgeu    a5, t0, 1520f
+    j       1523f
+1429:  /* VALIDATION */
+    li      t0, 17
+    bne     a4, t0, 1436f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    ld      a5, 24(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 4
+    bgeu    a5, t0, 1520f
+    j       1523f
+1436:  /* APP_SCORE */
+    li      t0, 18
+    bne     a4, t0, 1440f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    j       1523f
+1440:  /* TOPIC_PARAMS */
+    li      t0, 19
+    bne     a4, t0, 1449f
+    li      t0, 160
+    bltu    a3, t0, 1520f
+    ld      a5, 16(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -160
+    bltu    a6, a5, 1520f
+    j       1523f
+1449:  /* PARTIAL_SUBSCRIBE */
+    li      t0, 20
+    bne     a4, t0, 1464f
+    li      t0, 32
+    bltu    a3, t0, 1520f
+    ld      a5, 16(a0)
+    li      t0, 4
+    bgeu    a5, t0, 1520f
+    beq     a5, zero, 1457f
+    ld      a5, 1216(a2)
+    beq     a5, zero, 1520f
+1457:  /* partialName */
+    ld      a5, 24(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -32
+    bltu    a6, a5, 1520f
+    j       1523f
+1464:  /* PARTIAL_PEERS */
+    li      t0, 21
+    bne     a4, t0, 1472f
+    ld      a5, 16(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -24
+    bltu    a6, a5, 1520f
+    j       1523f
+1472:  /* PARTIAL_SEND */
+    li      t0, 22
+    bne     a4, t0, 1497f
+    li      t0, 56
+    bltu    a3, t0, 1520f
+    ld      a5, 24(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -56
+    bltu    a6, a5, 1520f
+    ld      a7, 688(a2)
+    sub     a6, a6, a5
+    andi    a6, a6, -8
+    ld      a5, 32(a0)
+    bltu    a7, a5, 1520f
+    bltu    a6, a5, 1520f
+    sub     a6, a6, a5
+    andi    a6, a6, -8
+    ld      a5, 40(a0)
+    bltu    a7, a5, 1520f
+    bltu    a6, a5, 1520f
+    sub     a6, a6, a5
+    andi    a6, a6, -8
+    ld      a5, 48(a0)
+    bltu    a7, a5, 1520f
+    bltu    a6, a5, 1520f
+    j       1523f
+1497:  /* PARTIAL_SCORE */
+    li      t0, 23
+    bne     a4, t0, 1509f
+    li      t0, 40
+    bltu    a3, t0, 1520f
+    ld      a5, 24(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 3
+    bgeu    a5, t0, 1520f
+    ld      a5, 32(a0)
+    li      t0, 1
+    bltu    a5, t0, 1520f
+    li      t0, 257
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -40
+    bltu    a6, a5, 1520f
+    j       1523f
+1509:  /* DATAGRAM */
+    li      t0, 24
+    bne     a4, t0, 1520f
+    li      t0, 64
+    bltu    a3, t0, 1520f
+    ld      a5, 1520(a2)
+    beq     a5, zero, 1520f
+    li      t0, 1
+    slli    t0, t0, 16
+    addi    t0, t0, 65
+    bgeu    a3, t0, 1520f
+    ld      a5, 56(a0)
+    li      t0, 1
+    slli    t0, t0, 16
+    bgeu    a5, t0, 1520f
+    addi    a6, a3, -64
+    bltu    a6, a5, 1520f
+    j       1526f
+1520:  /* bad */
+    li      a0, 2
+    j       1529f
+1523:  /* ok */
+    li      a0, 0
+    j       1529f
+1526:  /* address */
+    addi    a0, a0, 24
     call    libp2p_check_addr
-    j       99f
-70: li      a0, 0
-    j       99f
-80: li      a0, 1
-99: LEAVE   0
+1529:  /* done */
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_check_event
-
-    .p2align 1
-/* The minimum size of each event kind, from kind 0. */
-300:
-    .hword  0, LIBP2P_EV_ACCEPTED_SIZE, 24, LIBP2P_EV_CONN_SIZE, LIBP2P_EV_DATA, LIBP2P_EV_CONN_SIZE
-    .hword  LIBP2P_EV_CONN_SIZE, LIBP2P_EV_DIAL_SIZE, LIBP2P_EV_PEER_SIZE, LIBP2P_EV_OPEN_PROTOCOLS
-    .hword  LIBP2P_EV_STREAM_DATA, LIBP2P_EV_STREAM_SIZE, LIBP2P_EV_STREAM_SIZE, LIBP2P_EV_TOPIC
-    .hword  LIBP2P_EV_TOPIC, LIBP2P_EV_PUB_TOPIC, LIBP2P_EV_MSG_ID_SIZE, LIBP2P_EV_VALIDATION_SIZE
-    .hword  LIBP2P_EV_SCORE_SIZE, LIBP2P_EV_TP_TOPIC, LIBP2P_EV_PS_TOPIC, LIBP2P_EV_PP_TOPIC
-    .hword  LIBP2P_EV_PSEND_BYTES, LIBP2P_EV_PSCORE_TOPIC, LIBP2P_EV_DG_DATA
-    .p2align 2
 
 /* libp2p_check_addr(addr) -> 0 for IPv4/IPv6 and a 16-bit port, 2 otherwise. */
 LOCAL_FUNCTION libp2p_check_addr
@@ -768,8 +914,8 @@ FUNCTION libp2p_step
     add     s6, s5, t0
 1:  bgeu    s5, s6, 2f
     mv      a0, s5
-    mv      a1, s6
-    call    libp2p_check_event
+    j       910f
+911: call   libp2p_check_event
     mv      t0, a0
     li      a0, LIBP2P_INVALID_EVENT
     bnez    t0, 99f
@@ -848,6 +994,14 @@ FUNCTION libp2p_step
     sd      t0, LIBP2P_ACT_TIME(a0)
     li      a0, LIBP2P_OK
 99: LEAVE   16
+
+/* The event and configuration are borrowed. Pass the accessible length
+ * in the same private slot that the action sizing path uses later. */
+910: sub    t0, s6, s5
+    sd      t0, 112(sp)
+    addi    a1, sp, 112
+    mv      a2, s9
+    j       911b
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
@@ -1139,7 +1293,7 @@ LOCAL_FUNCTION libp2p_event
 END_FUNCTION libp2p_event
 .endm
 .p2align 4
-.space 384
+.space 144
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */

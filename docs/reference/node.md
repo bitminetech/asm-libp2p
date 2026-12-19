@@ -308,40 +308,65 @@ libp2p_layout(config, tables) -> status, size
 
 ## Function `libp2p_check_event`
 
-Checks that one event is well formed and fits in the event list.
+Checks one unvalidated event before the dispatcher handles any event in the list.
 
 ### Signature
 
 ```
-libp2p_check_event(event, end) -> 0 or 1
+libp2p_check_event(event, extent, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`Event`](#type-event) |
-| `end` | input | u64: the address after the last event |
+| `event` | input | Unvalidated bytes of one [event](#type-event) and any remaining events |
+| `extent` | input | One little-endian u64 containing the independently established number of accessible bytes starting at `event` |
+| `state` | input | Read-only node state with its initialized 2,048-byte configuration prefix |
+
+### Returns
+
+- Returns `0` for a valid event and `2` for an invalid or truncated event. The enclosing step translates failure to `LIBP2P_INVALID_EVENT` before committing any changes.
+
+### Caller must
+
+- Supply eight-byte-aligned input buffers of the declared extents without address wraparound. Keep the bytes stable and the private stack separate. The event extent may be zero.
+- Treat validation fields, feature switches and configured limits as public under the [model assumptions](../models/check-event.md).
 
 ### Function does
 
-- Takes an event whose size is at least 16, a multiple of 8, within `end`, of a known kind, and at least the fixed size of its kind.
-- Applies the rules of its kind: addresses, counts and lengths within the event and within their limits.
+- Checks the available extent before reading the event header. Requires an eight-byte multiple of at least 24 bytes within the extent, a known kind and its complete fixed fields.
+- Checks kind-specific lengths, counts, proposal names, feature flags and variable parts. For events with addresses, checks family and port through [address validation](#function-libp2p_check_addr).
 
 ### Function never
 
-- Makes an OS call.
+- Changes the event, extent or node, retains a pointer, queues an action or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Uses at most 16 private stack bytes, including any nested return address. Allow eight additional bytes on x86-64 for the incoming return address.
+- Retires at most 9,049 modeled instructions including address validation.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_check_event`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 0 when the event is good, else 1, not a status.
-- Argument order: `event`, `end`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `event`, `extent`, `state`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/CheckEventValidation.lean) defines acceptance and the two possible statuses for all 24 event kinds.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/check-event.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.CheckEvent.ARM64.equal`](../../lean/Proofs/CheckEventARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/CheckEventARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.CheckEvent.X86_64.equal`](../../lean/Proofs/CheckEventX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/CheckEventX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.CheckEvent.RISCV64.equal`](../../lean/Proofs/CheckEventRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/CheckEventRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_check_addr`
 

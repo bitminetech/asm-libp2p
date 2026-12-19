@@ -475,213 +475,373 @@ END_FUNCTION libp2p_init
 
 /* ---------------------------------------------------------------- Event checks */
 
-/*
- * libp2p_check_event(event, end) -> 0 when the event is well formed and fits
- * before end; 1 otherwise. rbx event, rbp size, r12 kind, r13 a count.
- */
+/* libp2p_check_event(event, extent, state) -> 0 if valid, 2 otherwise.
+ * extent is the number of accessible event bytes. Check the record size
+ * before loading the kind and check each kind's minimum before its fields.
+ * The remaining byte budget rounds down after each variable part.
+ * The three address-bearing events use the shared address check. */
 LOCAL_FUNCTION libp2p_check_event
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rax
-    sub     %rdi, %rax
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     0(%rsi), %rax
     cmp     $16, %rax
-    jb      80f
-    mov     LIBP2P_EV_SIZE(%rbx), %rbp
-    cmp     $16, %rbp
-    jb      80f
-    test    $7, %rbp
-    jnz     80f
-    cmp     %rax, %rbp
-    ja      80f
-    mov     LIBP2P_EV_KIND(%rbx), %r12
-    RANGE   %r12, 1, LIBP2P_EVENT_LAST, 80f
-    lea     300f(%rip), %rax                /* the minimum size of the kind */
-    movzwl  (%rax,%r12,2), %eax
-    cmp     %rax, %rbp
-    jb      80f
-    cmp     $LIBP2P_EVENT_ACCEPTED, %r12
-    jne     1f
-    lea     LIBP2P_EV_ACCEPTED_ADDR(%rbx), %rdi
+    jb      1520f
+    mov     0(%rdi), %rcx
+    cmp     %rcx, %rax
+    jb      1520f
+    cmp     $24, %rcx
+    jb      1520f
+    mov     %rcx, %rax
+    and     $7, %rax
+    cmp     $0, %rax
+    jne     1520f
+    mov     8(%rdi), %r8
+1308:  /* ACCEPTED */
+    cmp     $1, %r8
+    jne     1312f
+    cmp     $56, %rcx
+    jb      1520f
+    jmp     1526f
+1312:  /* CONNECTED */
+    cmp     $2, %r8
+    jne     1315f
+    jmp     1523f
+1315:  /* DIAL_FAILED */
+    cmp     $3, %r8
+    jne     1319f
+    cmp     $32, %rcx
+    jb      1520f
+    jmp     1523f
+1319:  /* RECEIVED */
+    cmp     $4, %r8
+    jne     1327f
+    cmp     $32, %rcx
+    jb      1520f
+    mov     24(%rdi), %rax
+    cmp     $65537, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $32, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1327:  /* SENT */
+    cmp     $5, %r8
+    jne     1331f
+    cmp     $32, %rcx
+    jb      1520f
+    jmp     1523f
+1331:  /* CLOSED */
+    cmp     $6, %r8
+    jne     1335f
+    cmp     $32, %rcx
+    jb      1520f
+    jmp     1523f
+1335:  /* DIAL */
+    cmp     $7, %r8
+    jne     1347f
+    cmp     $128, %rcx
+    jb      1520f
+    mov     56(%rdi), %rax
+    cmp     $49, %rax
+    jae     1520f
+    mov     112(%rdi), %rax
+    cmp     $2, %rax
+    jae     1520f
+    cmp     $0, %rax
+    je      1345f
+    mov     1520(%rdx), %rax
+    cmp     $0, %rax
+    je      1520f
+1345:  /* dialAddr */
+    jmp     1526f
+1347:  /* DISCONNECT */
+    cmp     $8, %r8
+    jne     1350f
+    jmp     1523f
+1350:  /* OPEN_STREAM */
+    cmp     $9, %r8
+    jne     1375f
+    cmp     $40, %rcx
+    jb      1520f
+    mov     32(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $5, %rax
+    jae     1520f
+    mov     %rdi, %r10
+    add     $40, %r10
+    mov     %rcx, %r9
+    sub     $40, %r9
+1358:  /* protocol */
+    cmp     $136, %r9
+    jb      1520f
+    mov     0(%r10), %r8
+    cmp     $1, %r8
+    jb      1520f
+    cmp     $129, %r8
+    jae     1520f
+    mov     %r10, %rsi
+    add     $8, %rsi
+1364:  /* letter */
+    movzbl  0(%rsi), %edx
+    cmp     $10, %rdx
+    je      1520f
+    add     $1, %rsi
+    sub     $1, %r8
+    cmp     $0, %r8
+    jne     1364b
+    add     $136, %r10
+    sub     $136, %r9
+    sub     $1, %rax
+    cmp     $0, %rax
+    jne     1358b
+    jmp     1523f
+1375:  /* STREAM_WRITE */
+    cmp     $10, %r8
+    jne     1382f
+    cmp     $32, %rcx
+    jb      1520f
+    mov     24(%rdi), %rax
+    mov     %rcx, %r9
+    sub     $32, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1382:  /* STREAM_CLOSE */
+    cmp     $11, %r8
+    jne     1385f
+    jmp     1523f
+1385:  /* STREAM_RESET */
+    cmp     $12, %r8
+    jne     1388f
+    jmp     1523f
+1388:  /* SUBSCRIBE */
+    cmp     $13, %r8
+    jne     1396f
+    mov     16(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $24, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1396:  /* UNSUBSCRIBE */
+    cmp     $14, %r8
+    jne     1404f
+    mov     16(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $24, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1404:  /* PUBLISH */
+    cmp     $15, %r8
+    jne     1422f
+    cmp     $72, %rcx
+    jb      1520f
+    mov     16(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $33, %rax
+    jae     1520f
+    mov     56(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $72, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    sub     %rax, %r9
+    and     $-8, %r9
+    mov     696(%rdx), %r10
+    mov     64(%rdi), %rax
+    cmp     %rax, %r10
+    jb      1520f
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1422:  /* MESSAGE_ID */
+    cmp     $16, %r8
+    jne     1429f
+    cmp     $64, %rcx
+    jb      1520f
+    mov     24(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $33, %rax
+    jae     1520f
+    jmp     1523f
+1429:  /* VALIDATION */
+    cmp     $17, %r8
+    jne     1436f
+    cmp     $32, %rcx
+    jb      1520f
+    mov     24(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $4, %rax
+    jae     1520f
+    jmp     1523f
+1436:  /* APP_SCORE */
+    cmp     $18, %r8
+    jne     1440f
+    cmp     $32, %rcx
+    jb      1520f
+    jmp     1523f
+1440:  /* TOPIC_PARAMS */
+    cmp     $19, %r8
+    jne     1449f
+    cmp     $160, %rcx
+    jb      1520f
+    mov     16(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $160, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1449:  /* PARTIAL_SUBSCRIBE */
+    cmp     $20, %r8
+    jne     1464f
+    cmp     $32, %rcx
+    jb      1520f
+    mov     16(%rdi), %rax
+    cmp     $4, %rax
+    jae     1520f
+    cmp     $0, %rax
+    je      1457f
+    mov     1216(%rdx), %rax
+    cmp     $0, %rax
+    je      1520f
+1457:  /* partialName */
+    mov     24(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $32, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1464:  /* PARTIAL_PEERS */
+    cmp     $21, %r8
+    jne     1472f
+    mov     16(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $24, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1472:  /* PARTIAL_SEND */
+    cmp     $22, %r8
+    jne     1497f
+    cmp     $56, %rcx
+    jb      1520f
+    mov     24(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $56, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    mov     688(%rdx), %r10
+    sub     %rax, %r9
+    and     $-8, %r9
+    mov     32(%rdi), %rax
+    cmp     %rax, %r10
+    jb      1520f
+    cmp     %rax, %r9
+    jb      1520f
+    sub     %rax, %r9
+    and     $-8, %r9
+    mov     40(%rdi), %rax
+    cmp     %rax, %r10
+    jb      1520f
+    cmp     %rax, %r9
+    jb      1520f
+    sub     %rax, %r9
+    and     $-8, %r9
+    mov     48(%rdi), %rax
+    cmp     %rax, %r10
+    jb      1520f
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1497:  /* PARTIAL_SCORE */
+    cmp     $23, %r8
+    jne     1509f
+    cmp     $40, %rcx
+    jb      1520f
+    mov     24(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $3, %rax
+    jae     1520f
+    mov     32(%rdi), %rax
+    cmp     $1, %rax
+    jb      1520f
+    cmp     $257, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $40, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1523f
+1509:  /* DATAGRAM */
+    cmp     $24, %r8
+    jne     1520f
+    cmp     $64, %rcx
+    jb      1520f
+    mov     1520(%rdx), %rax
+    cmp     $0, %rax
+    je      1520f
+    cmp     $65601, %rcx
+    jae     1520f
+    mov     56(%rdi), %rax
+    cmp     $65536, %rax
+    jae     1520f
+    mov     %rcx, %r9
+    sub     $64, %r9
+    cmp     %rax, %r9
+    jb      1520f
+    jmp     1526f
+1520:  /* bad */
+    mov     $2, %eax
+    jmp     1529f
+1523:  /* ok */
+    mov     $0, %eax
+    jmp     1529f
+1526:  /* address */
+    add     $24, %rdi
     call    libp2p_check_addr
-    jmp     99f
-1:  cmp     $LIBP2P_EVENT_RECEIVED, %r12
-    jne     2f
-    mov     LIBP2P_EV_COUNT(%rbx), %rax
-    RANGE   %rax, 0, LIBP2P_RECEIVE_MAX, 80f
-    lea     -LIBP2P_EV_DATA(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-2:  cmp     $LIBP2P_EVENT_DIAL, %r12
-    jne     3f
-    mov     LIBP2P_EV_DIAL_ID_LEN(%rbx), %rax
-    RANGE   %rax, 0, LIBP2P_MAX_PEER_ID, 80f
-    mov     LIBP2P_EV_DIAL_TRANSPORT(%rbx), %rax
-    cmp     $LIBP2P_QUIC, %rax
-    ja      80f
-    jne     21f
-    cmpq    $0, ST_QUIC_OFF(%r15)           /* QUIC needs QUIC on */
-    je      80f
-21: lea     LIBP2P_EV_DIAL_ADDR(%rbx), %rdi
-    call    libp2p_check_addr
-    jmp     99f
-3:  cmp     $LIBP2P_EVENT_OPEN_STREAM, %r12
-    jne     4f
-    mov     LIBP2P_EV_OPEN_COUNT(%rbx), %r13
-    RANGE   %r13, 1, LIBP2P_MAX_PROPOSALS, 80f
-    imul    $LIBP2P_PROTO_SIZE, %r13, %rax
-    add     $LIBP2P_EV_OPEN_PROTOCOLS, %rax
-    cmp     %rax, %rbp
-    jb      80f
-    lea     LIBP2P_EV_OPEN_PROTOCOLS(%rbx), %r8
-31: mov     LIBP2P_PROTO_LEN(%r8), %rcx
-    RANGE   %rcx, 1, LIBP2P_MAX_PROTOCOL, 80f
-    lea     LIBP2P_PROTO_BYTES(%r8), %rdx
-32: movzbl  (%rdx), %eax
-    inc     %rdx
-    cmp     $10, %eax
-    je      80f
-    dec     %rcx
-    jnz     32b
-    add     $LIBP2P_PROTO_SIZE, %r8
-    dec     %r13
-    jnz     31b
-    jmp     70f
-4:  cmp     $LIBP2P_EVENT_STREAM_WRITE, %r12
-    jne     5f
-    mov     LIBP2P_EV_STREAM_COUNT(%rbx), %rax
-    lea     -LIBP2P_EV_STREAM_DATA(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-5:  cmp     $LIBP2P_EVENT_SUBSCRIBE, %r12
-    je      51f
-    cmp     $LIBP2P_EVENT_UNSUBSCRIBE, %r12
-    jne     6f
-51: mov     LIBP2P_EV_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    lea     -LIBP2P_EV_TOPIC(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-6:  cmp     $LIBP2P_EVENT_PUBLISH, %r12
-    jne     7f
-    mov     LIBP2P_EV_PUB_ID_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_MSG_ID, 80f
-    mov     LIBP2P_EV_PUB_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    ALIGN8  %rax
-    mov     LIBP2P_EV_PUB_DATA_LEN(%rbx), %rcx
-    cmp     (ST_CONFIG + LIBP2P_CFG_MAX_DATA)(%r15), %rcx
-    ja      80f
-    add     %rcx, %rax
-    add     $LIBP2P_EV_PUB_TOPIC, %rax
-    cmp     %rbp, %rax
-    ja      80f
-    jmp     70f
-7:  cmp     $LIBP2P_EVENT_MESSAGE_ID, %r12
-    jne     8f
-    mov     LIBP2P_EV_MSG_ID_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_MSG_ID, 80f
-    jmp     70f
-8:  cmp     $LIBP2P_EVENT_VALIDATION, %r12
-    jne     9f
-    mov     LIBP2P_EV_RESULT(%rbx), %rax
-    RANGE   %rax, 1, 3, 80f
-    jmp     70f
-9:  cmp     $LIBP2P_EVENT_TOPIC_PARAMS, %r12
-    jne     10f
-    mov     LIBP2P_EV_TP_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    lea     -(LIBP2P_EV_TP_TOPIC)(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-10: cmp     $LIBP2P_EVENT_PARTIAL_SUBSCRIBE, %r12
-    jne     11f
-    mov     LIBP2P_EV_PS_FLAGS(%rbx), %rax
-    RANGE   %rax, 0, 3, 80f
-    test    %rax, %rax
-    jz      101f
-    cmpq    $0, (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
-    je      80f
-101: mov    LIBP2P_EV_PS_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    lea     -LIBP2P_EV_PS_TOPIC(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-11: cmp     $LIBP2P_EVENT_PARTIAL_PEERS, %r12
-    jne     12f
-    mov     LIBP2P_EV_PP_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    lea     -LIBP2P_EV_PP_TOPIC(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-12: cmp     $LIBP2P_EVENT_PARTIAL_SEND, %r12
-    jne     13f
-    mov     LIBP2P_EV_PSEND_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    ALIGN8  %rax
-    mov     (ST_CONFIG + LIBP2P_CFG_MAX_RPC)(%r15), %rdx
-    mov     LIBP2P_EV_PSEND_GROUP_LEN(%rbx), %rcx
-    cmp     %rdx, %rcx
-    ja      80f
-    ALIGN8  %rcx
-    add     %rcx, %rax
-    mov     LIBP2P_EV_PSEND_META_LEN(%rbx), %rcx
-    cmp     %rdx, %rcx
-    ja      80f
-    ALIGN8  %rcx
-    add     %rcx, %rax
-    mov     LIBP2P_EV_PSEND_MSG_LEN(%rbx), %rcx
-    cmp     %rdx, %rcx
-    ja      80f
-    add     %rcx, %rax
-    add     $LIBP2P_EV_PSEND_BYTES, %rax
-    cmp     %rbp, %rax
-    ja      80f
-    jmp     70f
-13: cmp     $LIBP2P_EVENT_PARTIAL_SCORE, %r12
-    jne     14f
-    mov     LIBP2P_EV_PSCORE_RESULT(%rbx), %rax
-    RANGE   %rax, 1, 2, 80f
-    mov     LIBP2P_EV_PSCORE_TOPIC_LEN(%rbx), %rax
-    RANGE   %rax, 1, LIBP2P_MAX_TOPIC, 80f
-    lea     -LIBP2P_EV_PSCORE_TOPIC(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    jmp     70f
-14: cmp     $LIBP2P_EVENT_DATAGRAM, %r12
-    jne     70f
-    cmpq    $0, ST_QUIC_OFF(%r15)           /* QUIC on */
-    je      80f
-    RANGE   %rbp, LIBP2P_EV_DG_DATA, (LIBP2P_EV_DG_DATA + LIBP2P_DATAGRAM_MAX + 1), 80f
-    mov     LIBP2P_EV_DG_COUNT(%rbx), %rax
-    RANGE   %rax, 0, LIBP2P_DATAGRAM_MAX, 80f
-    lea     -LIBP2P_EV_DG_DATA(%rbp), %rcx
-    cmp     %rcx, %rax
-    ja      80f
-    lea     LIBP2P_EV_DG_ADDR(%rbx), %rdi
-    call    libp2p_check_addr
-    jmp     99f
-70: xor     %eax, %eax
-    jmp     99f
-80: mov     $1, %eax
-99: LEAVE   0
+1529:  /* done */
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_check_event
-
-    .p2align 1
-/* The minimum size of each event kind, from kind 0. */
-300:
-    .short  0, LIBP2P_EV_ACCEPTED_SIZE, 24, LIBP2P_EV_CONN_SIZE, LIBP2P_EV_DATA, LIBP2P_EV_CONN_SIZE
-    .short  LIBP2P_EV_CONN_SIZE, LIBP2P_EV_DIAL_SIZE, LIBP2P_EV_PEER_SIZE, LIBP2P_EV_OPEN_PROTOCOLS
-    .short  LIBP2P_EV_STREAM_DATA, LIBP2P_EV_STREAM_SIZE, LIBP2P_EV_STREAM_SIZE, LIBP2P_EV_TOPIC
-    .short  LIBP2P_EV_TOPIC, LIBP2P_EV_PUB_TOPIC, LIBP2P_EV_MSG_ID_SIZE, LIBP2P_EV_VALIDATION_SIZE
-    .short  LIBP2P_EV_SCORE_SIZE, LIBP2P_EV_TP_TOPIC, LIBP2P_EV_PS_TOPIC, LIBP2P_EV_PP_TOPIC
-    .short  LIBP2P_EV_PSEND_BYTES, LIBP2P_EV_PSCORE_TOPIC, LIBP2P_EV_DG_DATA
-    .p2align 2
 
 /* libp2p_check_addr(addr) -> 0 for IPv4/IPv6 and a 16-bit port, 2 otherwise. */
 LOCAL_FUNCTION libp2p_check_addr
@@ -781,8 +941,8 @@ FUNCTION libp2p_step
 1:  mov     X23(%rsp), %rdi
     cmp     X24(%rsp), %rdi
     jae     2f
-    mov     X24(%rsp), %rsi
-    call    libp2p_check_event
+    jmp     910f
+911: call   libp2p_check_event
     mov     %rax, %rcx
     mov     $LIBP2P_INVALID_EVENT, %eax
     test    %rcx, %rcx
@@ -866,6 +1026,15 @@ FUNCTION libp2p_step
     mov     %rcx, LIBP2P_ACT_TIME(%rax)
     mov     $LIBP2P_OK, %eax
 99: LEAVE   16
+
+/* The event and configuration are borrowed. Pass the accessible length
+ * in the same private slot that the action sizing path uses later. */
+910: mov    X24(%rsp), %rax
+    sub     %rdi, %rax
+    mov     %rax, 32(%rsp)
+    lea     32(%rsp), %rsi
+    mov     %r15, %rdx
+    jmp     911b
 END_FUNCTION libp2p_step
 
 /* libp2p_event(event): handles one checked event: a direct call for each kind. */
@@ -1148,7 +1317,7 @@ LOCAL_FUNCTION libp2p_event
 END_FUNCTION libp2p_event
 .endm
 .p2align 4
-.space 400
+.space 480
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */
