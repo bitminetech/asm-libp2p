@@ -1188,71 +1188,120 @@ LOCAL_FUNCTION libp2p_ctl_graft
 9:  LEAVE   368
 END_FUNCTION libp2p_ctl_graft
 
-/*
- * libp2p_ctl_prune(peer index, p, n): a PRUNE: the peer leaves our mesh of the
- * topic, and we do not GRAFT it again for its backoff (in seconds) or
- * prune_backoff. Exchanged peers are not used.
- * rbx peer index, rbp p then the entry, r12 end then the topic index,
- * r13 topic name, X23 its length, X24 backoff ms.
- */
+/* libp2p_ctl_prune(input, request, topics, cells) -> status.
+ * Decode the last name and backoff, then compare occupied topic names.
+ * The request holds byte offset, length, topic count, default, now and scoring.
+ * The peer's cells are in the same order as the topic records. */
 .macro EMIT_CTL_PRUNE
 LOCAL_FUNCTION libp2p_ctl_prune
-    ENTER   384
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    lea     (%rsi,%rdx), %r12
-    xor     %r13d, %r13d
-    mov     (ST_CONFIG + LIBP2P_CFG_PRUNE_BACKOFF_MS)(%r15), %rax
-    mov     %rax, X24(%rsp)
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    PB_NEXT 368, %rbp
+    sub     $(136), %rsp
+    UNWIND_ALLOC 136
+    UNWIND_END_PROLOGUE
+    mov     %rsi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    add     0(%rsi), %rdi
+    mov     %rdi, 40(%rsp)
+    mov     8(%rsi), %r8
+    mov     %r8, 48(%rsp)
+    movq    $(0), 56(%rsp)
+    movq    $(-1), 64(%rsp)
+    mov     24(%rsi), %r8
+    mov     %r8, 72(%rsp)
+1:  mov     40(%rsp), %rdi
+    mov     48(%rsp), %r8
+    mov     %rdi, %r9
+    and     $(-8), %rdi
+    and     $(7), %r9
+    mov     %r9, 80(%rsp)
+    mov     %r8, 88(%rsp)
+    lea     80(%rsp), %rsi
+    call    libp2p_pb_next
+    mov     80(%rsp), %rax
     cmp     $(1), %rax
+    jne     4f
+    mov     40(%rsp), %rdi
+    mov     48(%rsp), %r8
+    mov     120(%rsp), %r9
+    lea     (%rdi,%r9), %r10
+    mov     %r10, 40(%rsp)
+    sub     %r9, %r8
+    mov     %r8, 48(%rsp)
+    mov     88(%rsp), %r8
+    mov     96(%rsp), %r9
+    mov     104(%rsp), %r10
+    cmp     $(1), %r8
     jne     2f
-    mov     %r8, %rbp
-    cmp     $(1), %rdx
-    jne     11f
-    cmp     $(2), %rcx
+    cmp     $(2), %r9
     jne     1b
-    mov     %rsi, %r13
-    mov     %rdi, X23(%rsp)
+    add     %rdi, %r10
+    mov     %r10, 56(%rsp)
+    mov     112(%rsp), %r10
+    mov     %r10, 64(%rsp)
     jmp     1b
-11: cmp     $(3), %rdx
+2:  cmp     $(3), %r8
     jne     1b
-    test    %rcx, %rcx
-    jnz     1b
-    mov     $(86400), %eax                    /* at most a day */
-    cmp     %rax, %rsi
-    cmovae  %rax, %rsi
-    imul    $(1000), %rsi, %rsi
-    mov     %rsi, X24(%rsp)
+    test    %r9, %r9
+    jne     1b
+    cmp     $(86400), %r10
+    jb      3f
+    mov     $(86400), %r10
+3:  mov     $(1000), %r9
+    imul    %r9, %r10
+    mov     %r10, 72(%rsp)
     jmp     1b
-2:  test    %r13, %r13
-    jz      9f
-    mov     %r13, %rdi
-    mov     X23(%rsp), %rsi
-    FIND_TOPIC 80
+4:  mov     64(%rsp), %r8
+    cmp     $(257), %r8
+    jae     9f
+    mov     56(%rsp), %r9
+    mov     16(%rsp), %r10
+    mov     16(%r10), %r10
+    mov     24(%rsp), %rsi
+    mov     32(%rsp), %rdi
+5:  test    %r10, %r10
+    je      9f
+    mov     T_USED(%rsi), %rax
     test    %rax, %rax
-    jz      9f
-    mov     %rax, %rdi
-    mov     %rax, %r12
-    TOPIC_IDX 32
-    mov     %rbx, %rdi
-    mov     %rax, %rsi
-    PEER_TOPIC_AT 48
-    mov     %rax, %rbp
-    testb   $PTF_MESH, PT_FLAGS(%rbp)
-    jz      3f
-    mov     %rax, %rdi
-    mov     %r12, %rsi
-    MESH_REMOVE_RECORDS
-3:  mov     SC_NOW(%r14), %rcx
-    add     X24(%rsp), %rcx
-    mov     PT_BACKOFF(%rbp), %rdx
-    cmp     %rcx, %rdx
-    cmova   %rdx, %rcx
-    mov     %rcx, PT_BACKOFF(%rbp)
-9:  LEAVE   384
+    je      7f
+    mov     T_LEN(%rsi), %rax
+    cmp     %r8, %rax
+    jne     7f
+    lea     T_NAME(%rsi), %rdx
+    xor     %ecx, %ecx
+6:  cmp     %r8, %rcx
+    je      8f
+    movzbl  (%r9,%rcx), %eax
+    movzbl  (%rdx,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     7f
+    add     $(1), %rcx
+    jmp     6b
+7:  add     $(64), %rdi
+    add     $T_SIZE, %rsi
+    sub     $(1), %r10
+    jmp     5b
+8:  mov     %rdi, 32(%rsp)
+    mov     PT_FLAGS(%rdi), %rax
+    and     $PTF_MESH, %rax
+    je      81f
+    mov     16(%rsp), %rdx
+    add     $(32), %rdx
+    lea     8(%rdx), %rcx
+    call    libp2p_mesh_remove
+81: mov     32(%rsp), %rdi
+    mov     16(%rsp), %rsi
+    mov     32(%rsi), %rsi
+    add     72(%rsp), %rsi
+    mov     PT_BACKOFF(%rdi), %rdx
+    cmp     %rsi, %rdx
+    jae     9f
+    mov     %rsi, PT_BACKOFF(%rdi)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(136), %rsp
+    UNWIND_FREE 136
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_ctl_prune
 .endm
 

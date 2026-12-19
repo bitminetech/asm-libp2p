@@ -16,15 +16,15 @@ SYMBOL = "libp2p_dw_ring"
 SITES = {
     "x86_64": (
         ("libp2p_gossip_peer_up", 0x4b, 64, 136, "4881ec88000000", "488b742420"),
-        ("libp2p_rpc_control", 0x126, 32, 104, "4883ec68", "4889c2"),
+        ("libp2p_rpc_control", 0x18c, 32, 104, "4883ec68", "4889c2"),
     ),
     "arm64": (
         ("libp2p_gossip_peer_up", 0x3c, 48, 112, "a9b97bfd", "f9400be1"),
-        ("libp2p_rpc_control", 0x11c, 96, 160, "a9b67bfd", "aa0003e2"),
+        ("libp2p_rpc_control", 0x15c, 96, 160, "a9b67bfd", "aa0003e2"),
     ),
     "riscv64": (
         ("libp2p_gossip_peer_up", 0x3c, 48, 112, "f9010113", "01013583"),
-        ("libp2p_rpc_control", 0xca, 112, 176, "7171", "862a"),
+        ("libp2p_rpc_control", 0x104, 112, 176, "7171", "862a"),
     ),
 }
 # The input is forwarded unchanged. Only the offset output is local.

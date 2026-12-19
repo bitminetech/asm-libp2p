@@ -1122,65 +1122,123 @@ LOCAL_FUNCTION libp2p_ctl_graft
 9:  LEAVE   368
 END_FUNCTION libp2p_ctl_graft
 
-/*
- * libp2p_ctl_prune(peer index, p, n): a PRUNE: the peer leaves our mesh of the
- * topic, and we do not GRAFT it again for its backoff (in seconds) or
- * prune_backoff. Exchanged peers are not used.
- * x19 peer index, x20 p, x21 end, x22 topic name, x23 length, x24 backoff ms.
- */
+/* libp2p_ctl_prune(input, request, topics, cells) -> status.
+ * Decode the last name and backoff, then compare occupied topic names.
+ * The request holds byte offset, length, topic count, default, now and scoring.
+ * The peer's cells are in the same order as the topic records. */
 .macro EMIT_CTL_PRUNE
 LOCAL_FUNCTION libp2p_ctl_prune
-    ENTER   384
-    mov     x19, x0
-    mov     x20, x1
-    add     x21, x1, x2
-    mov     x22, #0
-    CFG     x24, LIBP2P_CFG_PRUNE_BACKOFF_MS
-1:  mov     x0, x20
-    mov     x1, x21
-    PB_NEXT 432, x20
-    cmp     x0, #1
+    stp     x29, x30, [sp, #-128]!
+    UNWIND_SAVE_FPLR_X 128
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x1, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    ldr     x4, [x1]
+    add     x4, x0, x4
+    str     x4, [sp, #40]
+    ldr     x5, [x1, #8]
+    str     x5, [sp, #48]
+    str     xzr, [sp, #56]
+    mov     x6, #-1
+    str     x6, [sp, #64]
+    ldr     x6, [x1, #24]
+    str     x6, [sp, #72]
+1:  ldr     x4, [sp, #40]
+    ldr     x5, [sp, #48]
+    and     x0, x4, #-8
+    and     x6, x4, #7
+    str     x6, [sp, #80]
+    str     x5, [sp, #88]
+    add     x1, sp, #80
+    bl      libp2p_pb_next
+    ldr     x4, [sp, #80]
+    cmp     x4, #1
+    b.ne    4f
+    ldr     x4, [sp, #40]
+    ldr     x5, [sp, #48]
+    ldr     x6, [sp, #120]
+    add     x7, x4, x6
+    str     x7, [sp, #40]
+    sub     x5, x5, x6
+    str     x5, [sp, #48]
+    ldr     x5, [sp, #88]
+    ldr     x6, [sp, #96]
+    ldr     x7, [sp, #104]
+    cmp     x5, #1
     b.ne    2f
-    mov     x20, x5
-    cmp     x1, #1
-    b.ne    11f
-    cmp     x2, #2
+    cmp     x6, #2
     b.ne    1b
-    mov     x22, x3
-    mov     x23, x4
+    add     x7, x4, x7
+    str     x7, [sp, #56]
+    ldr     x7, [sp, #112]
+    str     x7, [sp, #64]
     b       1b
-11: cmp     x1, #3
+2:  cmp     x5, #3
     b.ne    1b
-    cmp     x2, #0
-    b.ne    1b
-    MOV64   x9, 86400                       /* at most a day */
-    cmp     x3, x9
-    csel    x3, x3, x9, lo
-    mov     x9, #1000
-    mul     x24, x3, x9
+    cbnz    x6, 1b
+    mov     x8, #1350
+    lsl     x8, x8, #6
+    cmp     x7, x8
+    b.lo    3f
+    mov     x7, x8
+3:  mov     x8, #1000
+    mul     x7, x7, x8
+    str     x7, [sp, #72]
     b       1b
-2:  cbz     x22, 9f
-    mov     x0, x22
-    mov     x1, x23
-    FIND_TOPIC 144
-    cbz     x0, 9f
-    mov     x21, x0
-    TOPIC_IDX 96
-    mov     x1, x0
-    mov     x0, x19
-    PEER_TOPIC_AT 112
-    mov     x20, x0
-    ldr     x9, [x20, #PT_FLAGS]
-    tbz     x9, #1, 3f
-    mov     x1, x21
-    MESH_REMOVE_RECORDS
-3:  ldr     x9, [x28, #SC_NOW]
-    add     x9, x9, x24
-    ldr     x10, [x20, #PT_BACKOFF]
-    cmp     x10, x9
-    csel    x9, x10, x9, hi
-    str     x9, [x20, #PT_BACKOFF]
-9:  LEAVE   384
+4:  ldr     x4, [sp, #64]
+    cmp     x4, #257
+    b.hs    9f
+    ldr     x5, [sp, #56]
+    ldr     x6, [sp, #16]
+    ldr     x6, [x6, #16]
+    ldr     x1, [sp, #24]
+    ldr     x0, [sp, #32]
+5:  cbz     x6, 9f
+    ldr     x7, [x1, #T_USED]
+    cbz     x7, 7f
+    ldr     x7, [x1, #T_LEN]
+    cmp     x7, x4
+    b.ne    7f
+    add     x2, x1, #T_NAME
+    mov     x3, #0
+6:  cmp     x3, x4
+    b.eq    8f
+    ldrb    w7, [x5, x3]
+    ldrb    w8, [x2, x3]
+    cmp     x7, x8
+    b.ne    7f
+    add     x3, x3, #1
+    b       6b
+7:  add     x0, x0, #64
+    add     x1, x1, #T_SIZE
+    sub     x6, x6, #1
+    b       5b
+8:  str     x0, [sp, #32]
+    ldr     x4, [x0, #PT_FLAGS]
+    and     x4, x4, #PTF_MESH
+    cbz     x4, 81f
+    ldr     x2, [sp, #16]
+    add     x2, x2, #32
+    add     x3, x2, #8
+    bl      libp2p_mesh_remove
+81: ldr     x0, [sp, #32]
+    ldr     x1, [sp, #16]
+    ldr     x1, [x1, #32]
+    ldr     x2, [sp, #72]
+    add     x1, x1, x2
+    ldr     x2, [x0, #PT_BACKOFF]
+    cmp     x2, x1
+    b.hs    9f
+    str     x1, [x0, #PT_BACKOFF]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #128
+    UNWIND_RESTORE_FPLR_X 128
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_ctl_prune
 .endm
 

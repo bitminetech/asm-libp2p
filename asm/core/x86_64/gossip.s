@@ -1212,6 +1212,25 @@ LOCAL_FUNCTION libp2p_rpc_control
     jmp     1b
 4:  cmp     $(4), %r9
     jne     5f
+    mov     %rsi, %rdi
+    and     $(7), %rsi
+    and     $(-8), %rdi
+    mov     %rsi, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    mov     ST_TOPIC_COUNT(%r15), %r8
+    mov     %r8, 48(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_PRUNE_BACKOFF_MS)(%r15), %r9
+    mov     %r9, 56(%rsp)
+    mov     SC_NOW(%r14), %r9
+    mov     %r9, 64(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15), %r9
+    mov     %r9, 72(%rsp)
+    lea     32(%rsp), %rsi
+    TABLE   %rdx, ST_TOPIC_OFF
+    TABLE   %rcx, ST_PT_OFF
+    imul    %rbx, %r8
+    shl     $(6), %r8
+    add     %r8, %rcx
     call    libp2p_ctl_prune
     jmp     1b
 5:  cmp     $(5), %r9
