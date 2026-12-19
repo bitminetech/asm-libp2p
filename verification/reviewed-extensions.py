@@ -1375,6 +1375,12 @@ REGISTRATIONS = (
          "verification/score-mesh-leave/vectors.sh", "verification/score-mesh-leave/vectors.c"), (),
     ),
     (
+        "MeshRemove", "241705e8edf48b0dbdaa0f0e92333c3edba72e6f", "29ef64e06af861feedd39d8dfc85814692272d1f", None,
+        ("verification/mesh-remove/ExportImage.lean", "verification/mesh-remove/ReferenceVectors.lean",
+         "verification/mesh-remove/check.py", "verification/mesh-remove/check-linked.py",
+         "verification/mesh-remove/vectors.sh", "verification/mesh-remove/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2241,6 +2247,12 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_mesh_remove = (repo / "lean/Reference/MeshRemove.lean").is_file()
+    mesh_remove_tools = "29ef64e06af861feedd39d8dfc85814692272d1f"
+    mesh_remove_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
     }
     has_score_mesh_leave = (repo / "lean/Reference/ScoreMeshLeave.lean").is_file()
     score_mesh_leave_tools = "3f87904d99a07d91fec24aecd822540dfbc409b0"
@@ -3162,7 +3174,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3178,7 +3190,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_score_mesh_leave and leaf in score_mesh_leave_changes:
+        if has_mesh_remove and leaf in mesh_remove_changes:
+            relocated = mesh_remove_changes[leaf]
+            unchanged(repo, mesh_remove_tools, revision, [relocated])
+        elif has_score_mesh_leave and leaf in score_mesh_leave_changes:
             relocated = score_mesh_leave_changes[leaf]
             unchanged(repo, score_mesh_leave_tools, revision, [relocated])
         elif has_shuffle and leaf in shuffle_changes:
@@ -4385,7 +4400,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_score_mesh_leave:
+            if has_mesh_remove:
+                guard_pin = mesh_remove_tools
+            elif has_score_mesh_leave:
                 guard_pin = score_mesh_leave_tools
             elif has_shuffle:
                 guard_pin = shuffle_tools
