@@ -1381,7 +1381,7 @@ REGISTRATIONS = (
          "verification/mesh-remove/vectors.sh", "verification/mesh-remove/vectors.c"), (),
     ),
     (
-        "GossipPeerDown", "545a36314044ac9a0b7f5619ad10107f99b0d167", "29ef64e06af861feedd39d8dfc85814692272d1f", None,
+        "GossipPeerDown", "545a36314044ac9a0b7f5619ad10107f99b0d167", "fb036501b5d5931c68d09936367a1a092362ec85", None,
         ("verification/gossip-peer-down/ExportImage.lean", "verification/gossip-peer-down/ReferenceVectors.lean",
          "verification/gossip-peer-down/check.py", "verification/gossip-peer-down/check-linked.py",
          "verification/gossip-peer-down/vectors.sh", "verification/gossip-peer-down/vectors.c"), (),
