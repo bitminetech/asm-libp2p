@@ -1932,51 +1932,128 @@ LOCAL_FUNCTION libp2p_fanout_clear_topic
     ret
 END_FUNCTION libp2p_fanout_clear_topic
 
-/*
- * libp2p_on_unsubscribe(event): we leave a topic, and our partial flags of it
- * end: every mesh peer gets PRUNE with unsubscribe_backoff and leaves the
- * mesh; every gossipsub peer hears of it.
- * s1 topic, s2 topic index, s3 peer index.
- */
+/* libp2p_on_unsubscribe(event, state, now) -> status.
+ * The checked event contains a length and inline name. Walk the matching
+ * column in peer order. The PRUNE and announcement requests share the
+ * final three words of the announcement record. */
 .macro EMIT_ON_UNSUBSCRIBE
 LOCAL_FUNCTION libp2p_on_unsubscribe
-    ENTER   336
-    ld      a1, LIBP2P_EV_TOPIC_LEN(a0)
-    addi    a0, a0, LIBP2P_EV_TOPIC
-    FIND_TOPIC 160
-    beqz    a0, 9f
-    mv      s1, a0
-    ld      t0, T_FLAGS(s1)
-    andi    t1, t0, TF_SUBSCRIBED
-    beqz    t1, 9f
-    andi    t0, t0, ~(TF_SUBSCRIBED | TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL)
-    sd      t0, T_FLAGS(s1)
-    TOPIC_IDX FL
-    mv      s2, a0
-    li      s3, 0
-1:  ld      t0, ST_PEER_COUNT(s9)
-    bgeu    s3, t0, 3f
-    mv      a0, s3
-    mv      a1, s2
-    PEER_TOPIC_AT 128
-    ld      t0, PT_FLAGS(a0)
-    andi    t0, t0, PTF_MESH
-    beqz    t0, 2f
-    mv      a0, s3
-    mv      a1, s2
-    CFG     a2, LIBP2P_CFG_UNSUB_BACKOFF_MS
-    PRUNE_TO
-    mv      a0, s3
-    mv      a1, s2
-    MESH_REMOVE
-2:  addi    s3, s3, 1
+    .option push
+    .option norvc
+    addi    sp, sp, -128
+    sd      ra, 8(sp)
+    sd      a1, 16(sp)
+    sd      a2, 112(sp)
+    ld      a4, LIBP2P_EV_TOPIC_LEN(a0)
+    addi    a5, a0, LIBP2P_EV_TOPIC
+    ld      a6, ST_TOPIC_COUNT(a1)
+    ld      a7, ST_TOPIC_OFF(a1)
+    add     a1, a1, a7
+    li      a0, 0
+5:  beqz    a6, 9f
+    ld      a7, T_USED(a1)
+    beqz    a7, 7f
+    ld      a7, T_LEN(a1)
+    bne     a7, a4, 7f
+    addi    a2, a1, T_NAME
+    li      a3, 0
+6:  beq     a3, a4, 8f
+    add     a7, a5, a3
+    lbu     a7, 0(a7)
+    add     t0, a2, a3
+    lbu     t0, 0(t0)
+    bne     a7, t0, 7f
+    addi    a3, a3, 1
+    j       6b
+7:  addi    a0, a0, 1
+    addi    a1, a1, T_SIZE
+    addi    a6, a6, -1
+    j       5b
+8:  ld      a7, T_FLAGS(a1)
+    andi    t0, a7, TF_SUBSCRIBED
+    beqz    t0, 9f
+    andi    a7, a7, ~(TF_SUBSCRIBED | TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL)
+    sd      a7, T_FLAGS(a1)
+    sd      a1, 24(sp)
+    sd      a0, 88(sp)
+    ld      a4, 16(sp)
+    sub     a5, a1, a4
+    sd      a5, 72(sp)
+    ld      a5, ST_PEER_OFF(a4)
+    sd      a5, 56(sp)
+    ld      a5, ST_PEER_COUNT(a4)
+    sd      a5, 64(sp)
+    ld      a6, ST_TOPIC_COUNT(a4)
+    slli    a6, a6, 6
+    sd      a6, 40(sp)
+    ld      a6, ST_PT_OFF(a4)
+    add     a6, a4, a6
+    slli    a0, a0, 6
+    add     a0, a6, a0
+    ld      a2, 112(sp)
+    ld      a6, 0(a2)
+    sd      a6, 96(sp)
+    ld      a6, (ST_CONFIG + LIBP2P_CFG_UNSUB_BACKOFF_MS)(a4)
+    sd      a6, 104(sp)
+    li      a3, 0
+1:  beqz    a5, 3f
+    ld      a6, PT_FLAGS(a0)
+    andi    a6, a6, PTF_MESH
+    beqz    a6, 2f
+    sd      a0, 32(sp)
+    sd      a5, 48(sp)
+    sd      a3, 80(sp)
+    ld      a0, 16(sp)
+    addi    a1, sp, 80
+    call    libp2p_prune_to
+    /* Give the scoring call a fully defined integer register file
+       independent of the send path's caller-saved scratch values. */
+    li      t0, 0
+    li      t1, 0
+    li      t2, 0
+    li      a4, 0
+    li      a5, 0
+    li      a6, 0
+    li      a7, 0
+    li      t3, 0
+    li      t4, 0
+    li      t5, 0
+    li      t6, 0
+    ld      a0, 32(sp)
+    ld      a1, 24(sp)
+    addi    a2, sp, 96
+    ld      a3, 16(sp)
+    addi    a3, a3, (ST_CONFIG + LIBP2P_CFG_SCORING)
+    call    libp2p_mesh_remove
+    ld      a0, 32(sp)
+    ld      a5, 48(sp)
+    ld      a3, 80(sp)
+2:  ld      a6, 40(sp)
+    add     a0, a0, a6
+    addi    a5, a5, -1
+    addi    a3, a3, 1
     j       1b
-3:  mv      a0, s1
-    li      a1, 0
-    GS_ANNOUNCE
-    mv      a0, s1
-    call    libp2p_topic_tidy
-9:  LEAVE   336
+3:  sd      zero, 80(sp)
+    sd      zero, 88(sp)
+    sd      zero, 96(sp)
+    ld      a0, 16(sp)
+    addi    a1, sp, 56
+    call    libp2p_gs_announce
+    ld      a0, 24(sp)
+    ld      a1, T_FLAGS(a0)
+    ld      a2, T_PEERS(a0)
+    or      a1, a1, a2
+    ld      a2, T_MESH(a0)
+    or      a1, a1, a2
+    ld      a2, T_FANOUT(a0)
+    or      a1, a1, a2
+    bnez    a1, 9f
+    sd      zero, T_USED(a0)
+9:  li      a0, 0
+    ld      ra, 8(sp)
+    addi    sp, sp, 128
+    ret
+    .option pop
 END_FUNCTION libp2p_on_unsubscribe
 .endm
 .p2align 4

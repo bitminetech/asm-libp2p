@@ -950,8 +950,8 @@ LOCAL_FUNCTION libp2p_event
 13:
     cmp     x9, #14
     b.ne    14f
-    bl      libp2p_on_unsubscribe
-    b       99f
+    mov     x1, x27
+    b       914f
 14:
     cmp     x9, #15
     b.ne    15f
@@ -1148,6 +1148,9 @@ LOCAL_FUNCTION libp2p_event
     str     x3, [x1, #552]
     str     x5, [x1, #560]
     bl      libp2p_on_partial_send
+    b       99b
+914: add    x2, x28, #SC_NOW
+    bl      libp2p_on_unsubscribe
     b       99b
 END_FUNCTION libp2p_event
 .endm

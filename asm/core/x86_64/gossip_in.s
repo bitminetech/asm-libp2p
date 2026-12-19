@@ -1965,53 +1965,114 @@ LOCAL_FUNCTION libp2p_fanout_clear_topic
     ret
 END_FUNCTION libp2p_fanout_clear_topic
 
-/*
- * libp2p_on_unsubscribe(event): we leave a topic, and our partial flags of it
- * end: every mesh peer gets PRUNE with unsubscribe_backoff and leaves the
- * mesh; every gossipsub peer hears of it. rbx topic, rbp topic index, r12
- * peer index.
- */
+/* libp2p_on_unsubscribe(event, state, now) -> status.
+ * The checked event contains a length and inline name. Walk the matching
+ * column in peer order. The PRUNE and announcement requests share the
+ * final three words of the announcement record. */
 .macro EMIT_ON_UNSUBSCRIBE
 LOCAL_FUNCTION libp2p_on_unsubscribe
-    ENTER   336
-    lea     LIBP2P_EV_TOPIC(%rdi), %rax
-    mov     LIBP2P_EV_TOPIC_LEN(%rdi), %rsi
-    mov     %rax, %rdi
-    FIND_TOPIC 80
+    sub     $(136), %rsp
+    UNWIND_ALLOC 136
+    UNWIND_END_PROLOGUE
+    mov     %rsi, 16(%rsp)
+    mov     %rdx, 112(%rsp)
+    mov     LIBP2P_EV_TOPIC_LEN(%rdi), %r8
+    lea     LIBP2P_EV_TOPIC(%rdi), %r9
+    mov     ST_TOPIC_COUNT(%rsi), %r10
+    add     ST_TOPIC_OFF(%rsi), %rsi
+    xor     %edi, %edi
+5:  test    %r10, %r10
+    je      9f
+    mov     T_USED(%rsi), %rax
     test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbx
-    mov     T_FLAGS(%rbx), %rax
+    je      7f
+    mov     T_LEN(%rsi), %rax
+    cmp     %r8, %rax
+    jne     7f
+    lea     T_NAME(%rsi), %rdx
+    xor     %ecx, %ecx
+6:  cmp     %r8, %rcx
+    je      8f
+    movzbl  (%r9,%rcx), %eax
+    movzbl  (%rdx,%rcx), %r11d
+    cmp     %r11, %rax
+    jne     7f
+    add     $(1), %rcx
+    jmp     6b
+7:  add     $(1), %rdi
+    add     $T_SIZE, %rsi
+    sub     $(1), %r10
+    jmp     5b
+8:  mov     T_FLAGS(%rsi), %rax
     test    $TF_SUBSCRIBED, %rax
-    jz      9f
+    je      9f
     and     $~(TF_SUBSCRIBED | TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL), %rax
-    mov     %rax, T_FLAGS(%rbx)
-    mov     %rbx, %rdi
-    TOPIC_IDX 32
-    mov     %rax, %rbp
-    xor     %r12d, %r12d
-1:  cmp     ST_PEER_COUNT(%r15), %r12
-    jae     3f
-    mov     %r12, %rdi
-    mov     %rbp, %rsi
-    PEER_TOPIC_AT 48
-    testq   $PTF_MESH, PT_FLAGS(%rax)
-    jz      2f
-    mov     %r12, %rdi
-    mov     %rbp, %rsi
-    mov     (ST_CONFIG + LIBP2P_CFG_UNSUB_BACKOFF_MS)(%r15), %rdx
-    PRUNE_TO
-    mov     %r12, %rdi
-    mov     %rbp, %rsi
-    MESH_REMOVE
-2:  inc     %r12
+    mov     %rax, T_FLAGS(%rsi)
+    mov     %rsi, 24(%rsp)
+    mov     %rdi, 88(%rsp)
+    mov     16(%rsp), %r8
+    sub     %r8, %rsi
+    mov     %rsi, 72(%rsp)
+    mov     ST_PEER_OFF(%r8), %r9
+    mov     %r9, 56(%rsp)
+    mov     ST_PEER_COUNT(%r8), %r9
+    mov     %r9, 64(%rsp)
+    mov     ST_TOPIC_COUNT(%r8), %r10
+    shl     $(6), %r10
+    mov     %r10, 40(%rsp)
+    mov     ST_PT_OFF(%r8), %r10
+    add     %r8, %r10
+    shl     $(6), %rdi
+    add     %r10, %rdi
+    mov     112(%rsp), %rdx
+    mov     (%rdx), %r10
+    mov     %r10, 96(%rsp)
+    mov     (ST_CONFIG + LIBP2P_CFG_UNSUB_BACKOFF_MS)(%r8), %r10
+    mov     %r10, 104(%rsp)
+    xor     %ecx, %ecx
+1:  test    %r9, %r9
+    je      3f
+    mov     PT_FLAGS(%rdi), %r10
+    and     $PTF_MESH, %r10
+    je      2f
+    mov     %rdi, 32(%rsp)
+    mov     %r9, 48(%rsp)
+    mov     %rcx, 80(%rsp)
+    mov     16(%rsp), %rdi
+    lea     80(%rsp), %rsi
+    call    libp2p_prune_to
+    mov     32(%rsp), %rdi
+    mov     24(%rsp), %rsi
+    lea     96(%rsp), %rdx
+    mov     16(%rsp), %rcx
+    add     $(ST_CONFIG + LIBP2P_CFG_SCORING), %rcx
+    call    libp2p_mesh_remove
+    mov     32(%rsp), %rdi
+    mov     48(%rsp), %r9
+    mov     80(%rsp), %rcx
+2:  add     40(%rsp), %rdi
+    sub     $(1), %r9
+    add     $(1), %rcx
     jmp     1b
-3:  mov     %rbx, %rdi
-    xor     %esi, %esi
-    GS_ANNOUNCE
-    mov     %rbx, %rdi
-    call    libp2p_topic_tidy
-9:  LEAVE   336
+3:  movq    $(0), 80(%rsp)
+    movq    $(0), 88(%rsp)
+    movq    $(0), 96(%rsp)
+    mov     16(%rsp), %rdi
+    lea     56(%rsp), %rsi
+    call    libp2p_gs_announce
+    mov     24(%rsp), %rdi
+    mov     T_FLAGS(%rdi), %rsi
+    or      T_PEERS(%rdi), %rsi
+    or      T_MESH(%rdi), %rsi
+    or      T_FANOUT(%rdi), %rsi
+    jne     9f
+    movq    $(0), T_USED(%rdi)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(136), %rsp
+    UNWIND_FREE 136
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_unsubscribe
 .endm
 .p2align 4

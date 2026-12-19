@@ -1866,52 +1866,119 @@ LOCAL_FUNCTION libp2p_fanout_clear_topic
     ret
 END_FUNCTION libp2p_fanout_clear_topic
 
-/*
- * libp2p_on_unsubscribe(event): we leave a topic, and our partial flags of it
- * end: every mesh peer gets PRUNE with unsubscribe_backoff and leaves the
- * mesh; every gossipsub peer hears of it.
- */
+/* libp2p_on_unsubscribe(event, state, now) -> status.
+ * The checked event contains a length and inline name. Walk the matching
+ * column in peer order. The PRUNE and announcement requests share the
+ * final three words of the announcement record. */
 .macro EMIT_ON_UNSUBSCRIBE
 LOCAL_FUNCTION libp2p_on_unsubscribe
-    ENTER   336
-    add     x0, x0, #LIBP2P_EV_TOPIC
-    ldr     x1, [x0, #(LIBP2P_EV_TOPIC_LEN - LIBP2P_EV_TOPIC)]
-    FIND_TOPIC 144
-    cbz     x0, 9f
-    mov     x19, x0
-    ldr     x9, [x19, #T_FLAGS]
-    tst     x9, #TF_SUBSCRIBED
-    b.eq    9f
-    mov     x10, #(TF_SUBSCRIBED | TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL)
-    bic     x9, x9, x10
-    str     x9, [x19, #T_FLAGS]
-    TOPIC_IDX 96
-    mov     x20, x0
-    mov     x21, #0
-1:  ldr     x9, [x27, #ST_PEER_COUNT]
-    cmp     x21, x9
-    b.hs    3f
-    mov     x0, x21
-    mov     x1, x20
-    PEER_TOPIC_AT 112
-    ldr     x9, [x0, #PT_FLAGS]
-    tst     x9, #PTF_MESH
-    b.eq    2f
-    mov     x0, x21
-    mov     x1, x20
-    CFG     x2, LIBP2P_CFG_UNSUB_BACKOFF_MS
-    PRUNE_TO
-    mov     x0, x21
-    mov     x1, x20
-    MESH_REMOVE
-2:  add     x21, x21, #1
+    stp     x29, x30, [sp, #-128]!
+    UNWIND_SAVE_FPLR_X 128
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x1, [sp, #16]
+    str     x2, [sp, #112]
+    ldr     x4, [x0, #LIBP2P_EV_TOPIC_LEN]
+    add     x5, x0, #LIBP2P_EV_TOPIC
+    ldr     x6, [x1, #ST_TOPIC_COUNT]
+    ldr     x7, [x1, #ST_TOPIC_OFF]
+    add     x1, x1, x7
+    mov     x0, #0
+5:  cbz     x6, 9f
+    ldr     x7, [x1, #T_USED]
+    cbz     x7, 7f
+    ldr     x7, [x1, #T_LEN]
+    cmp     x7, x4
+    b.ne    7f
+    add     x2, x1, #T_NAME
+    mov     x3, #0
+6:  cmp     x3, x4
+    b.eq    8f
+    ldrb    w7, [x5, x3]
+    ldrb    w8, [x2, x3]
+    cmp     x7, x8
+    b.ne    7f
+    add     x3, x3, #1
+    b       6b
+7:  add     x0, x0, #1
+    add     x1, x1, #T_SIZE
+    sub     x6, x6, #1
+    b       5b
+8:  ldr     x7, [x1, #T_FLAGS]
+    and     x8, x7, #TF_SUBSCRIBED
+    cbz     x8, 9f
+    and     x7, x7, #~TF_SUBSCRIBED
+    and     x7, x7, #~(TF_REQUESTS_PARTIAL | TF_SUPPORTS_PARTIAL)
+    str     x7, [x1, #T_FLAGS]
+    str     x1, [sp, #24]
+    str     x0, [sp, #88]
+    ldr     x4, [sp, #16]
+    sub     x5, x1, x4
+    str     x5, [sp, #72]
+    ldr     x5, [x4, #ST_PEER_OFF]
+    str     x5, [sp, #56]
+    ldr     x5, [x4, #ST_PEER_COUNT]
+    str     x5, [sp, #64]
+    ldr     x6, [x4, #ST_TOPIC_COUNT]
+    lsl     x6, x6, #6
+    str     x6, [sp, #40]
+    ldr     x6, [x4, #ST_PT_OFF]
+    add     x6, x4, x6
+    lsl     x0, x0, #6
+    add     x0, x6, x0
+    ldr     x2, [sp, #112]
+    ldr     x6, [x2]
+    str     x6, [sp, #96]
+    ldr     x6, [x4, #(ST_CONFIG + LIBP2P_CFG_UNSUB_BACKOFF_MS)]
+    str     x6, [sp, #104]
+    mov     x3, #0
+1:  cbz     x5, 3f
+    ldr     x6, [x0, #PT_FLAGS]
+    and     x6, x6, #PTF_MESH
+    cbz     x6, 2f
+    str     x0, [sp, #32]
+    str     x5, [sp, #48]
+    str     x3, [sp, #80]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #80
+    bl      libp2p_prune_to
+    ldr     x0, [sp, #32]
+    ldr     x1, [sp, #24]
+    add     x2, sp, #96
+    ldr     x3, [sp, #16]
+    add     x3, x3, #(ST_CONFIG + LIBP2P_CFG_SCORING)
+    bl      libp2p_mesh_remove
+    ldr     x0, [sp, #32]
+    ldr     x5, [sp, #48]
+    ldr     x3, [sp, #80]
+2:  ldr     x6, [sp, #40]
+    add     x0, x0, x6
+    sub     x5, x5, #1
+    add     x3, x3, #1
     b       1b
-3:  mov     x0, x19
-    mov     x1, #0
-    GS_ANNOUNCE
-    mov     x0, x19
-    bl      libp2p_topic_tidy
-9:  LEAVE   336
+3:  str     xzr, [sp, #80]
+    str     xzr, [sp, #88]
+    str     xzr, [sp, #96]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #56
+    bl      libp2p_gs_announce
+    ldr     x0, [sp, #24]
+    ldr     x1, [x0, #T_FLAGS]
+    ldr     x2, [x0, #T_PEERS]
+    orr     x1, x1, x2
+    ldr     x2, [x0, #T_MESH]
+    orr     x1, x1, x2
+    ldr     x2, [x0, #T_FANOUT]
+    orr     x1, x1, x2
+    cbnz    x1, 9f
+    str     xzr, [x0, #T_USED]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #128
+    UNWIND_RESTORE_FPLR_X 128
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_on_unsubscribe
 .endm
 .p2align 4
