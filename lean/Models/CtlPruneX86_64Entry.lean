@@ -79,10 +79,14 @@ structure Boundary (rights : Rights) (c : Call) (s : Cpu) : Prop where
     PbNext.Valid (next c.a.q n) →
     PbNext.Inputs t.mem.read (read t.mem) (c.a.chunk n) c.io (next c.a.q n) →
     PbNext.X86_64.Boundary rights c.decoder t (next c.a.q n)
+  rounding : mxcsrRC s.mxcsr = 0
+  gradual : s.mxcsr &&& 0x8040#32 = 0
+  masked : (s.mxcsr >>> 7) &&& 0x3f#32 = 0x3f#32
   removeEnvironment : ∀ i, CtlPrune.target c.a.q = some i → ∀ t : Cpu, Same c s t.mem →
     t.rip = c.remove → t.ms = none → t.regs.rsp = c.frame-8 →
     ret t = c.base+409 →
     t.regs.rdi = c.a.cell i → t.regs.rsi = c.a.topic i →
+    t.mxcsr &&& 0xffc0#32 = s.mxcsr &&& 0xffc0#32 →
     t.regs.rdx = c.a.request+32 → t.regs.rcx = c.a.request+40 →
     MeshRemove.valid (c.a.q.row i).mesh →
     MeshRemove.Inputs (read t.mem) (c.a.cell i) (c.a.topic i) (c.a.request+32) (c.a.request+40) (c.a.q.row i).mesh →
