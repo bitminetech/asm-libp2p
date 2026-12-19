@@ -1462,6 +1462,12 @@ REGISTRATIONS = (
          "verification/conn-close/vectors.sh", "verification/conn-close/vectors.c"), (),
     ),
     (
+        "MuxError", "f90974c2f721fd5422b23973b1e3fe9569cd7e0f", "0882d3675f5eedc7bc33ed8dd506865ead45dd87", None,
+        ("verification/mux-error/ExportImage.lean", "verification/mux-error/ReferenceVectors.lean",
+         "verification/mux-error/check.py", "verification/mux-error/check-linked.py",
+         "verification/mux-error/vectors.sh", "verification/mux-error/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2328,6 +2334,13 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_mux_error = (repo / "lean/Reference/MuxError.lean").is_file()
+    mux_error_tools = "0882d3675f5eedc7bc33ed8dd506865ead45dd87"
+    mux_error_changes = {
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "ConnClose": "verification/conn-close/check-linked.py",
+        "MuxEndFrame": "verification/mux-end-frame/check-linked.py",
     }
     has_conn_close = (repo / "lean/Reference/ConnClose.lean").is_file()
     conn_close_tools = "70b9343e2a6c04242eec9c0d57aa141fd7e48d55"
@@ -3462,7 +3475,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3478,7 +3491,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_close and leaf in conn_close_changes:
+        if has_mux_error and leaf in mux_error_changes:
+            relocated = mux_error_changes[leaf]
+            unchanged(repo, mux_error_tools, revision, [relocated])
+        elif has_conn_close and leaf in conn_close_changes:
             relocated = conn_close_changes[leaf]
             unchanged(repo, conn_close_tools, revision, [relocated])
         elif has_q_dial_failed and leaf in q_dial_failed_changes:
@@ -4737,7 +4753,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_close:
+            if has_mux_error:
+                guard_pin = mux_error_tools
+            elif has_conn_close:
                 guard_pin = conn_close_tools
             elif has_q_dial_failed:
                 guard_pin = q_dial_failed_tools
