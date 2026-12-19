@@ -645,7 +645,8 @@ libp2p_conn_close(state, request, actions, now) -> status
 
 ### ABI
 
-- The local L0 symbol follows the core ABI in ARCHITECTURE.md section 6. Pass the pointers in the order `state`, `request`, `actions`, `now`.
+- Role: L0.
+- The local symbol follows the core ABI in ARCHITECTURE.md section 6. Pass the pointers in the order `state`, `request`, `actions`, `now`.
 
 ### Proofs
 
