@@ -89,6 +89,10 @@ LOCAL_FUNCTION libp2p_gossip_timers
 9:  LEAVE   32
 END_FUNCTION libp2p_gossip_timers
 
+.p2align 4
+.space 352
+
+.macro EMIT_HEARTBEAT
 /*
  * libp2p_heartbeat(): scores of this heartbeat; IHAVE and IDONTWANT counters reset; broken
  * promises cost a behaviour penalty; mesh maintenance of each topic we
@@ -142,7 +146,30 @@ LOCAL_FUNCTION libp2p_heartbeat
     j       52f
 51: ld      t0, T_FANOUT(s3)
     beqz    t0, 6f
-    mv      a0, s1
+    ld      t0, ST_PEER_COUNT(s9)
+    sd      t0, 112(sp)
+    ld      t0, ST_TOPIC_COUNT(s9)
+    slli    t0, t0, 6
+    sd      t0, 120(sp)
+    li      t0, PTF_FANOUT
+    sd      t0, 128(sp)
+    sd      zero, 136(sp)
+    CFG     t0, LIBP2P_CFG_PUBLISH_THRESHOLD
+    sd      t0, 144(sp)
+    ld      t0, SC_NOW(s10)
+    sd      t0, 152(sp)
+    CFG     t0, LIBP2P_CFG_D
+    sd      t0, 160(sp)
+    CFG     t0, LIBP2P_CFG_FANOUT_TTL_MS
+    sd      t0, 168(sp)
+    TABLE   a0, ST_PEER_OFF
+    TABLE   a1, ST_PT_OFF
+    slli    t0, s1, 6
+    add     a1, a1, t0
+    addi    a2, sp, 112
+    SCR     a3, SC_LIST
+    mv      a4, s3
+    addi    a5, s9, ST_DRBG_KEY
     call    libp2p_fanout_maintain
 52: mv      a0, s1
     call    libp2p_emit_gossip
@@ -173,6 +200,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     call    libp2p_seen_expire
     LEAVE   64
 END_FUNCTION libp2p_heartbeat
+.endm
 
 /*
  * libp2p_list_score(list, index, state, result) -> status 0.
@@ -621,94 +649,118 @@ LOCAL_FUNCTION libp2p_keep_outbound
     LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
-/*
- * libp2p_fanout_maintain(topic index): a fanout unused for fanout_ttl ends;
- * else peers below publish_threshold leave it and it grows to D.
- * s1 topic index, s2 topic, s3 peer index, s4 entry, s5 peer, s6 room.
- */
+/* Fanout maintenance takes peers, column, transfer, list, topic and drbg.
+ * The candidate request selects existing members. Degree and TTL follow it.
+ * Rebuild membership from the survivors, then draw only from nonmembers. */
 .macro EMIT_FANOUT_MAINTAIN
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   64
-    mv      s1, a0
-    TOPIC_AT FL
-    mv      s2, a0
-    ld      t0, SC_NOW(s10)
-    ld      t1, T_FANOUT_LAST(s2)
+    .option push
+    .option norvc
+    addi    sp, sp, -96
+    sd      ra, 88(sp)
+    sd      a0, 0(sp)
+    sd      a1, 8(sp)
+    sd      a2, 16(sp)
+    sd      a3, 24(sp)
+    sd      a4, 32(sp)
+    sd      a5, 40(sp)
+    ld      t0, 0(a2)
+    sd      t0, 48(sp)
+    ld      t0, 48(a2)
+    sd      t0, 56(sp)
+    ld      t0, 40(a2)
+    ld      t1, T_FANOUT_LAST(a4)
     sub     t0, t0, t1
-    CFG     t1, LIBP2P_CFG_FANOUT_TTL_MS
+    ld      t1, 56(a2)
     bgeu    t1, t0, 1f
-    sub     t0, s2, s9
-    sd      s1, FL(sp)
-    sd      t0, (FL + 8)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    call    libp2p_fanout_clear_topic
-    mv      a0, s2
-    call      libp2p_topic_tidy
-    j       9f
-1:  li      s3, 0
-2:  ld      t0, ST_PEER_COUNT(s9)
-    bgeu    s3, t0, 4f
-    mv      a0, s3
-    mv      a1, s1
-    PEER_TOPIC_AT 144
-    mv      s4, a0
-    ld      t0, PT_FLAGS(s4)
-    andi    t0, t0, PTF_FANOUT
-    beqz    t0, 3f
-    mv      a0, s3
-    PEER_AT FL
-    mv      s5, a0
-    GS_READY FL
-    beqz    a0, 21f
-    fld     fa0, P_SCORE(s5)
-    fld     fa1, (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(s9)
-    flt.d   t0, fa0, fa1
-    beqz    t0, 3f
-21: ld      t0, PT_FLAGS(s4)
-    andi    t0, t0, ~PTF_FANOUT
-    sd      t0, PT_FLAGS(s4)
-    ld      t0, T_FANOUT(s2)
+    sd      zero, 0(a2)
+    sd      zero, 56(sp)
+    ld      t0, T_FLAGS(a4)
+    ld      t1, T_PEERS(a4)
+    or      t0, t0, t1
+    ld      t1, T_MESH(a4)
+    or      t0, t0, t1
+    bnez    t0, 2f
+    sd      zero, T_USED(a4)
+    j       2f
+1:  call    libp2p_candidates
+2:  ld      a0, 0(sp)
+    ld      a1, 8(sp)
+    ld      a2, 16(sp)
+    ld      a3, 24(sp)
+    ld      a4, 32(sp)
+    ld      a5, 0(a2)
+    sd      a5, T_FANOUT(a4)
+    ld      a4, 8(a2)
+    ld      t0, 48(sp)
+    mv      t1, a1
+6:  beqz    t0, 7f
+    ld      t2, PT_FLAGS(t1)
+    andi    t2, t2, -5
+    sd      t2, PT_FLAGS(t1)
+    add     t1, t1, a4
     addi    t0, t0, -1
-    sd      t0, T_FANOUT(s2)
-3:  addi    s3, s3, 1
-    j       2b
-4:  ld      t0, T_FANOUT(s2)
-    CFG     t1, LIBP2P_CFG_D
-    bgeu    t0, t1, 9f
-    sub     s6, t1, t0
-    fld     fa0, (ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)(s9)
-    mv      a0, s1
-    li      a1, 0
-    li      a2, PTF_FANOUT
-    CANDIDATES 112
-    mv      s4, a0
-    SCR     s3, SC_LIST
-    mv      a0, s3
-    mv      a1, s4
-    sd      zero, 112(sp)
-    sd      a1, 120(sp)
-    addi    a1, sp, 112
-    addi    a2, s9, ST_DRBG_KEY
-    call    libp2p_shuffle
-    bltu    s4, s6, 41f
-    mv      s4, s6
-41: li      s5, 0
-5:  bgeu    s5, s4, 9f
-    slli    t0, s5, 2
-    add     t0, s3, t0
-    lwu     a0, 0(t0)
-    mv      a1, s1
-    PEER_TOPIC_AT 144
-    ld      t0, PT_FLAGS(a0)
-    ori     t0, t0, PTF_FANOUT
-    sd      t0, PT_FLAGS(a0)
-    ld      t0, T_FANOUT(s2)
+    j       6b
+7:  li      t0, 0
+8:  bgeu    t0, a5, 9f
+    slli    t1, t0, 2
+    add     t1, a3, t1
+    lwu     t1, 0(t1)
+    mul     t1, t1, a4
+    add     t1, a1, t1
+    ld      t2, PT_FLAGS(t1)
+    ori     t2, t2, PTF_FANOUT
+    sd      t2, PT_FLAGS(t1)
     addi    t0, t0, 1
-    sd      t0, T_FANOUT(s2)
-    addi    s5, s5, 1
-    j       5b
-9:  LEAVE   64
+    j       8b
+9:  ld      t0, 56(sp)
+    bgeu    a5, t0, 5f
+    sub     t0, t0, a5
+    sd      t0, 56(sp)
+    ld      t0, 48(sp)
+    sd      t0, 0(a2)
+    sd      zero, 16(a2)
+    li      t0, PTF_FANOUT
+    sd      t0, 24(a2)
+    call    libp2p_candidates
+    ld      a1, 16(sp)
+    ld      a0, 24(sp)
+    ld      t0, 0(a1)
+    sd      zero, 64(sp)
+    sd      t0, 72(sp)
+    addi    a1, sp, 64
+    ld      a2, 40(sp)
+    call    libp2p_shuffle
+    ld      a0, 0(sp)
+    ld      a1, 8(sp)
+    ld      a2, 16(sp)
+    ld      a3, 24(sp)
+    ld      a4, 32(sp)
+    ld      a5, 56(sp)
+    ld      t0, 72(sp)
+    bgeu    t0, a5, 3f
+    mv      a5, t0
+3:  ld      t0, T_FANOUT(a4)
+    add     t0, t0, a5
+    sd      t0, T_FANOUT(a4)
+    ld      a4, 8(a2)
+    li      t0, 0
+4:  bgeu    t0, a5, 5f
+    slli    t1, t0, 2
+    add     t1, a3, t1
+    lwu     t1, 0(t1)
+    mul     t1, t1, a4
+    add     t1, a1, t1
+    ld      t2, PT_FLAGS(t1)
+    ori     t2, t2, PTF_FANOUT
+    sd      t2, PT_FLAGS(t1)
+    addi    t0, t0, 1
+    j       4b
+5:  li      a0, 0
+    ld      ra, 88(sp)
+    addi    sp, sp, 96
+    ret
+    .option pop
 END_FUNCTION libp2p_fanout_maintain
 .endm
 .p2align 4

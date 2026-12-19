@@ -5120,39 +5120,70 @@ effects. Each includes the linked outbound lookup.
 
 ## Function `libp2p_fanout_maintain`
 
-Maintains the fanout of a topic in the heartbeat.
+Maintains a topic’s fanout during the heartbeat.
 
 ### Signature
 
 ```
-libp2p_fanout_maintain(topic)
+libp2p_fanout_maintain(peers, column, transfer, list, topic, drbg) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `topic` | input | u64: a topic slot index |
+| `peers` | input | Peer table of `n` slots of 184 bytes |
+| `column` | state | The first 64-byte membership cell for this topic, followed by cells at the specified stride |
+| `transfer` | state | Eight little-endian u64 words giving peer count `n`, byte stride, 4, zero, binary64 publish threshold bits, current time in milliseconds, target degree and fanout lifetime in milliseconds |
+| `list` | scratch | 65,536 little-endian u32 indices, 262,144 bytes in total |
+| `topic` | state | One 456-byte topic slot |
+| `drbg` | state | A 32-byte key followed by the eight-byte little-endian generator counter |
+
+### Returns
+
+- Returns zero. The topic slot holds the updated fanout count at offset 296.
+
+### Caller must
+
+- Give the function six disjoint, eight-byte-aligned buffers and private stack storage. Keep the peer table stable and give the function exclusive access to the remaining buffers.
+- Supply at most 65,536 peers and a stride of 64 times the topic capacity, from 64 to 4,194,304 bytes. The column spans at least `(n - 1) * stride + 64` bytes for a nonempty table. An empty column needs no accessible bytes.
+- Supply a live topic without a local subscription. Keep its count consistent with the membership bits. Each fanout member must subscribe to the topic. Meet the [candidate](#function-libp2p_candidates) and [shuffle](#function-libp2p_shuffle) storage and generator requirements.
 
 ### Function does
 
-- Ends a fanout unused for longer than `fanout_ttl_ms`, and frees the topic when nothing uses it.
-- Else takes out peers that are not ready or score below `publish_threshold`, and fills it up to `d` at random.
+- Computes elapsed milliseconds since the last publication at topic offset 304 by unsigned subtraction modulo 2⁶⁴. If elapsed time exceeds the lifetime, clears the fanout and applies the [topic release rule](#function-libp2p_topic_tidy) with a zero fanout count.
+- Otherwise retains ready subscribers already in the fanout who meet the publish threshold. If their count falls below the target, shuffles the remaining eligible indices and adds as many as needed or available. A lower target alone does not remove eligible members.
+- Updates membership bit 2 and the fanout count. It may overwrite transfer words 0, 2 and 3 and the first `n` list entries. Only a refill can advance the generator counter.
 
 ### Function never
 
-- Makes an OS call.
+- Allocates storage, calls the OS or retains a borrowed pointer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including callees, allow 704 stack bytes on ARM64, 776 bytes below the entry stack pointer plus the eight-byte return address on x86-64, and 752 bytes on RISC-V.
+- At most `104 + 30*n` local instructions, two scans bounded by `10 + 96*n` instructions each and one [shuffle](../models/shuffle.md#bounds-and-call-composition) of at most `n` indices.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_fanout_maintain`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `topic`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `peers`, `column`, `transfer`, `list`, `topic`, `drbg`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/FanoutMaintain.lean) defines expiry, member selection, topic usage and counter updates.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/fanout-maintain.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.FanoutMaintain.ARM64.equal`](../../lean/Proofs/FanoutMaintainARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/FanoutMaintainARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.FanoutMaintain.X86_64.equal`](../../lean/Proofs/FanoutMaintainX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/FanoutMaintainX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.FanoutMaintain.RISCV64.equal`](../../lean/Proofs/FanoutMaintainRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/FanoutMaintainRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_emit_gossip`
 

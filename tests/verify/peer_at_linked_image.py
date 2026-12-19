@@ -67,7 +67,6 @@ CALLERS = {
         "libp2p_on_partial_peers": (584, 64, "4881ec48020000", ((1208, 1),)),
         "libp2p_heartbeat": (104, 32, "4883ec68", ((160, 0),)),
         "libp2p_mesh_maintain": (104, 32, "4883ec68", ((215, 0),)),
-        "libp2p_fanout_maintain": (104, 32, "4883ec68", ((239, 0),)),
         "libp2p_emit_gossip": (296, 64, "4881ec28010000", ((845, 1), (1565, 1))),
     },
     "arm64": {
@@ -84,7 +83,6 @@ CALLERS = {
         "libp2p_on_partial_peers": (608, 128, "a9ba7bfd", ((972, 1),)),
         "libp2p_heartbeat": (160, 96, "a9b67bfd", ((148, 0),)),
         "libp2p_mesh_maintain": (160, 96, "a9b67bfd", ((196, 0),)),
-        "libp2p_fanout_maintain": (160, 96, "a9b67bfd", ((236, 0),)),
         "libp2p_emit_gossip": (352, 128, "a9aa7bfd", ((624, 1), (1192, 1))),
     },
     "riscv64": {
@@ -101,7 +99,6 @@ CALLERS = {
         "libp2p_on_partial_peers": (656, 144, "d7010113", ((720, 1),)),
         "libp2p_heartbeat": (176, 112, "7171", ((118, 0),)),
         "libp2p_mesh_maintain": (176, 112, "7171", ((124, 0),)),
-        "libp2p_fanout_maintain": (176, 112, "7171", ((154, 0),)),
         "libp2p_emit_gossip": (368, 144, "7149", ((500, 1), (884, 1))),
     },
 }
@@ -126,10 +123,6 @@ WANTS_PARTIAL_CALLS = (
     ("libp2p_emit_gossip", 0), ("libp2p_emit_gossip", 1),
 )
 
-FANOUT_CLEAR_ALLOCATIONS = {
-    "x86_64": (4, "4883ec18"), "arm64": (0, "a9bb7bfd"), "riscv64": (0, "7139"),
-}
-FANOUT_MAINTAIN_OFFSETS = {"x86_64": 244, "arm64": 236, "riscv64": 160}
 GOSSIP_IN_READY = {
     "x86_64": (40, 24, "4883ec28", ((55, 5),)),
     "arm64": (64, 40, "a9bc7bfd", ((48, 5),)),
@@ -145,9 +138,6 @@ def check_callers(runner, target, isa, leaf, nm, listing):
     wants = linked_address(runner, target, 1, nm, "libp2p_wants_partial")
     wants_moved = listing[positions[wants]][1] == WANTS_PARTIAL_ALLOCATIONS[isa]
     moves = dict(zip(WANTS_PARTIAL_CALLS, WANTS_PARTIAL_RELOCATION[isa], strict=True))
-    fanout = linked_address(runner, target, 1, nm, "libp2p_fanout_clear_topic")
-    alloc_index, opcode = FANOUT_CLEAR_ALLOCATIONS[isa]
-    fanout_moved = listing[positions[fanout] + alloc_index][1] == opcode
     for owner, (extent, slot, allocation, edges) in CALLERS[isa].items():
         base = linked_address(runner, target, 1, nm, owner)
         portable_ready = (owner == "libp2p_gossip_in_ready"
@@ -158,8 +148,6 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         if [r[1] for r in listing[alloc_index:alloc_index + len(allocation.split())]] != allocation.split() or slot % 8 or slot + (16 if portable_ready else 32) > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for index, (offset, frame) in enumerate(edges):
-            if fanout_moved and owner == "libp2p_fanout_maintain":
-                offset = FANOUT_MAINTAIN_OFFSETS[isa]
             if relocated:
                 offset += SEND_PARTIAL_RELOCATION[isa].get(owner, 0)
             if wants_moved:

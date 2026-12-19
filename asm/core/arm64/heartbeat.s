@@ -93,6 +93,10 @@ LOCAL_FUNCTION libp2p_gossip_timers
 9:  LEAVE   32
 END_FUNCTION libp2p_gossip_timers
 
+.p2align 4
+.space 448
+
+.macro EMIT_HEARTBEAT
 /*
  * libp2p_heartbeat(): scores of this heartbeat; IHAVE and IDONTWANT counters reset; broken
  * promises cost a behaviour penalty; mesh maintenance of each topic we
@@ -149,7 +153,25 @@ LOCAL_FUNCTION libp2p_heartbeat
     b       52f
 51: ldr     x9, [x21, #T_FANOUT]
     cbz     x9, 6f
-    mov     x0, x19
+    ldr     x9, [x27, #ST_PEER_COUNT]
+    ldr     x10, [x27, #ST_TOPIC_COUNT]
+    lsl     x10, x10, #6
+    stp     x9, x10, [sp, #96]
+    mov     x9, #PTF_FANOUT
+    stp     x9, xzr, [sp, #112]
+    CFG     x9, LIBP2P_CFG_PUBLISH_THRESHOLD
+    ldr     x10, [x28, #SC_NOW]
+    stp     x9, x10, [sp, #128]
+    CFG     x9, LIBP2P_CFG_D
+    CFG     x10, LIBP2P_CFG_FANOUT_TTL_MS
+    stp     x9, x10, [sp, #144]
+    TABLE   x0, ST_PEER_OFF
+    TABLE   x1, ST_PT_OFF
+    add     x1, x1, x19, lsl #6
+    add     x2, sp, #96
+    SCR     x3, SC_LIST
+    mov     x4, x21
+    add     x5, x27, #ST_DRBG_KEY
     bl      libp2p_fanout_maintain
 52: mov     x0, x19
     bl      libp2p_emit_gossip
@@ -180,6 +202,7 @@ LOCAL_FUNCTION libp2p_heartbeat
     bl      libp2p_seen_expire
     LEAVE   64
 END_FUNCTION libp2p_heartbeat
+.endm
 
 /*
  * libp2p_list_score(list, index, state, result) -> status 0.
@@ -603,93 +626,108 @@ LOCAL_FUNCTION libp2p_keep_outbound
     LEAVE   16
 END_FUNCTION libp2p_keep_outbound
 
-/*
- * libp2p_fanout_maintain(topic index): a fanout unused for fanout_ttl ends;
- * else peers below publish_threshold leave it and it grows to D.
- * x19 topic index, x20 topic, x21 peer index.
- */
+/* Fanout maintenance takes peers, column, transfer, list, topic and drbg.
+ * The candidate request selects existing members. Degree and TTL follow it.
+ * Rebuild membership from the survivors, then draw only from nonmembers. */
 .macro EMIT_FANOUT_MAINTAIN
 LOCAL_FUNCTION libp2p_fanout_maintain
-    ENTER   64
-    mov     x19, x0
-    TOPIC_AT 96
-    mov     x20, x0
-    ldr     x9, [x28, #SC_NOW]
-    ldr     x10, [x20, #T_FANOUT_LAST]
-    sub     x9, x9, x10
-    CFG     x10, LIBP2P_CFG_FANOUT_TTL_MS
-    cmp     x9, x10
-    b.ls    1f
-    sub     x9, x20, x27
-    stp     x19, x9, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_fanout_clear_topic
-    mov     x0, x20
-    bl      libp2p_topic_tidy
-    b       9f
-1:  mov     x21, #0
-2:  ldr     x9, [x27, #ST_PEER_COUNT]
-    cmp     x21, x9
-    b.hs    4f
-    mov     x0, x21
-    mov     x1, x19
-    PEER_TOPIC_AT 128
-    mov     x22, x0
-    ldr     x9, [x22, #PT_FLAGS]
-    tst     x9, #PTF_FANOUT
-    b.eq    3f
-    mov     x0, x21
-    PEER_AT 96
-    mov     x23, x0
-    GS_READY 96
-    cbz     x0, 21f
-    ldr     d0, [x23, #P_SCORE]
-    ldr     d1, [x27, #(ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)]
-    fcmp    d0, d1
-    b.pl    3f
-21: ldr     x9, [x22, #PT_FLAGS]
+    stp     x29, x30, [sp, #-96]!
+    UNWIND_SAVE_FPLR_X 96
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    stp     x2, x3, [sp, #32]
+    stp     x4, x5, [sp, #48]
+    ldr     x6, [x2]
+    ldr     x7, [x2, #48]
+    stp     x6, x7, [sp, #64]
+    ldr     x6, [x2, #40]
+    ldr     x7, [x4, #T_FANOUT_LAST]
+    sub     x6, x6, x7
+    ldr     x7, [x2, #56]
+    cmp     x7, x6
+    b.hs    1f
+    str     xzr, [x2]
+    str     xzr, [sp, #72]
+    ldr     x6, [x4, #T_FLAGS]
+    ldr     x7, [x4, #T_PEERS]
+    orr     x6, x6, x7
+    ldr     x7, [x4, #T_MESH]
+    orr     x6, x6, x7
+    cbnz    x6, 2f
+    str     xzr, [x4, #T_USED]
+    b       2f
+1:  bl      libp2p_candidates
+2:  ldp     x0, x1, [sp, #16]
+    ldp     x2, x3, [sp, #32]
+    ldr     x4, [sp, #48]
+    ldr     x5, [x2]
+    str     x5, [x4, #T_FANOUT]
+    ldr     x6, [x2, #8]
+    ldr     x7, [sp, #64]
+    mov     x8, x1
+6:  cbz     x7, 7f
+    ldr     x9, [x8, #PT_FLAGS]
     and     x9, x9, #~PTF_FANOUT
-    str     x9, [x22, #PT_FLAGS]
-    ldr     x9, [x20, #T_FANOUT]
-    sub     x9, x9, #1
-    str     x9, [x20, #T_FANOUT]
-3:  add     x21, x21, #1
-    b       2b
-4:  ldr     x24, [x20, #T_FANOUT]
-    CFG     x9, LIBP2P_CFG_D
-    subs    x24, x9, x24
-    b.ls    9f
-    ldr     d0, [x27, #(ST_CONFIG + LIBP2P_CFG_PUBLISH_THRESHOLD)]
-    mov     x0, x19
-    mov     x1, #0
-    mov     x2, #PTF_FANOUT
-    CANDIDATES 96
-    mov     x22, x0
-    SCR     x21, SC_LIST
-    mov     x0, x21
-    mov     x1, x22
-    stp     xzr, x1, [sp, #96]
-    add     x1, sp, #96
-    add     x2, x27, #ST_DRBG_KEY
-    bl      libp2p_shuffle
-    cmp     x22, x24
-    csel    x22, x22, x24, lo
-    mov     x23, #0
-5:  cmp     x23, x22
+    str     x9, [x8, #PT_FLAGS]
+    add     x8, x8, x6
+    sub     x7, x7, #1
+    b       6b
+7:  mov     x7, #0
+8:  cmp     x7, x5
     b.hs    9f
-    ldr     w0, [x21, x23, lsl #2]
-    mov     x1, x19
-    PEER_TOPIC_AT 128
-    ldr     x9, [x0, #PT_FLAGS]
+    ldr     w8, [x3, x7, lsl #2]
+    madd    x8, x8, x6, x1
+    ldr     x9, [x8, #PT_FLAGS]
     orr     x9, x9, #PTF_FANOUT
-    str     x9, [x0, #PT_FLAGS]
-    ldr     x9, [x20, #T_FANOUT]
-    add     x9, x9, #1
-    str     x9, [x20, #T_FANOUT]
-    add     x23, x23, #1
-    b       5b
-9:  LEAVE   64
+    str     x9, [x8, #PT_FLAGS]
+    add     x7, x7, #1
+    b       8b
+9:  ldr     x6, [sp, #72]
+    cmp     x5, x6
+    b.hs    5f
+    sub     x6, x6, x5
+    str     x6, [sp, #72]
+    ldr     x6, [sp, #64]
+    str     x6, [x2]
+    mov     x6, #PTF_FANOUT
+    stp     xzr, x6, [x2, #16]
+    bl      libp2p_candidates
+    ldp     x1, x0, [sp, #32]
+    ldr     x3, [x1]
+    stp     xzr, x3, [sp, #80]
+    add     x1, sp, #80
+    ldr     x2, [sp, #56]
+    bl      libp2p_shuffle
+    ldp     x0, x1, [sp, #16]
+    ldp     x2, x3, [sp, #32]
+    ldr     x4, [sp, #48]
+    ldr     x5, [sp, #72]
+    ldr     x6, [sp, #88]
+    cmp     x6, x5
+    b.hs    3f
+    mov     x5, x6
+3:  ldr     x6, [x4, #T_FANOUT]
+    add     x6, x6, x5
+    str     x6, [x4, #T_FANOUT]
+    ldr     x6, [x2, #8]
+    mov     x7, #0
+4:  cmp     x7, x5
+    b.hs    5f
+    ldr     w8, [x3, x7, lsl #2]
+    madd    x8, x8, x6, x1
+    ldr     x9, [x8, #PT_FLAGS]
+    orr     x9, x9, #PTF_FANOUT
+    str     x9, [x8, #PT_FLAGS]
+    add     x7, x7, #1
+    b       4b
+5:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #96
+    UNWIND_RESTORE_FPLR_X 96
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_fanout_maintain
 .endm
 .p2align 4

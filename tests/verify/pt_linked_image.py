@@ -49,8 +49,7 @@ CALLERS = {'arm64': {'libp2p_rpc_sub': (608, 112, 'a9b77bfd', (464, 772)),
            'libp2p_fanout_clear_topic': (128, 96, 'a9b87bfd', (76,)),
            'libp2p_on_unsubscribe': (432, 112, 'a9a57bfd', (260,)),
            'libp2p_score': (160, 128, 'a9b67bfd', (168,)),
-           'libp2p_mesh_maintain': (160, 128, 'a9b67bfd', (140,)),
-           'libp2p_fanout_maintain': (160, 128, 'a9b67bfd', (176, 444))},
+           'libp2p_mesh_maintain': (160, 128, 'a9b67bfd', (140,))},
  'x86_64': {'libp2p_rpc_sub': (632, 48, '4881ec78020000', (559, 899)),
             'libp2p_ctl_graft': (408, 80, '4881ec98010000', (299,)),
             'libp2p_ctl_prune': (424, 48, '4881eca8010000', (450,)),
@@ -58,8 +57,7 @@ CALLERS = {'arm64': {'libp2p_rpc_sub': (608, 112, 'a9b77bfd', (464, 772)),
             'libp2p_fanout_clear_topic': (72, 32, '4883ec48', (60,)),
             'libp2p_on_unsubscribe': (376, 48, '4881ec78010000', (260,)),
             'libp2p_score': (104, 64, '4883ec68', (209,)),
-            'libp2p_mesh_maintain': (104, 64, '4883ec68', (142,)),
-            'libp2p_fanout_maintain': (104, 64, '4883ec68', (167, 475))},
+            'libp2p_mesh_maintain': (104, 64, '4883ec68', (142,))},
  'riscv64': {'libp2p_rpc_sub': (704, 128, 'd4010113', (360, 596)),
              'libp2p_ctl_graft': (480, 160, '7105', (210,)),
              'libp2p_ctl_prune': (496, 128, '7141', (288,)),
@@ -67,8 +65,7 @@ CALLERS = {'arm64': {'libp2p_rpc_sub': (608, 112, 'a9b77bfd', (464, 772)),
              'libp2p_fanout_clear_topic': (144, 112, '7175', (54,)),
              'libp2p_on_unsubscribe': (448, 128, '7121', (196,)),
              'libp2p_score': (176, 144, '7171', (114,)),
-             'libp2p_mesh_maintain': (176, 144, '7171', (88,)),
-             'libp2p_fanout_maintain': (176, 144, '7171', (116, 304))}}
+             'libp2p_mesh_maintain': (176, 144, '7171', (88,))}}
 
 
 FANOUT_CLEAR = {
@@ -79,7 +76,6 @@ FANOUT_CLEAR = {
     "riscv64": (64, 40, 0, "7139", 44,
                 "f44e f852 8526 102c 1830", "72e2 00548533"),
 }
-FANOUT_MAINTAIN_OFFSETS = {"arm64": (176, 536), "x86_64": (172, 600), "riscv64": (122, 376)}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):
@@ -94,8 +90,6 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         if migrated and owner == "libp2p_fanout_clear_topic":
             expected[base + edge] = (owner, edge, frame, local_slot, (setup, result))
             continue
-        if migrated and owner == "libp2p_fanout_maintain":
-            edges = FANOUT_MAINTAIN_OFFSETS[isa]
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for offset in edges:

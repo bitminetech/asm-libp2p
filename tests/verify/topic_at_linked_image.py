@@ -55,9 +55,8 @@ CALLERS = {
         "libp2p_on_validation": (200, 32, "4881ecc8000000", ((635, 0),)),
         "libp2p_wants_partial": (72, 32, "4883ec48", ((84, 0),)),
         "libp2p_sends_partial": (72, 32, "4883ec48", ((87, 0),)),
-        "libp2p_heartbeat": (104, 32, "4883ec68", ((264, 0),)),
+        "libp2p_heartbeat": (104, 32, "4883ec68", ((268, 0),)),
         "libp2p_mesh_maintain": (104, 32, "4883ec68", ((45, 0),)),
-        "libp2p_fanout_maintain": (104, 32, "4883ec68", ((45, 0),)),
         "libp2p_emit_gossip": (296, 64, "4881ec28010000", ((48, 1),)),
     },
     "arm64": {
@@ -67,7 +66,6 @@ CALLERS = {
         "libp2p_sends_partial": (128, 96, "a9b87bfd", ((88, 0),)),
         "libp2p_heartbeat": (160, 96, "a9b67bfd", ((228, 0),)),
         "libp2p_mesh_maintain": (160, 96, "a9b67bfd", ((52, 0),)),
-        "libp2p_fanout_maintain": (160, 96, "a9b67bfd", ((52, 0),)),
         "libp2p_emit_gossip": (352, 128, "a9aa7bfd", ((52, 1),)),
     },
     "riscv64": {
@@ -77,7 +75,6 @@ CALLERS = {
         "libp2p_sends_partial": (144, 112, "7175", ((62, 0),)),
         "libp2p_heartbeat": (176, 112, "7171", ((174, 0),)),
         "libp2p_mesh_maintain": (176, 112, "7171", ((40, 0),)),
-        "libp2p_fanout_maintain": (176, 112, "7171", ((40, 0),)),
         "libp2p_emit_gossip": (368, 144, "7149", ((40, 1),)),
     },
 }

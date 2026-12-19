@@ -229,3 +229,4 @@ mesh-remove MeshRemove verification/mesh-remove/check-linked.py vectors-runner v
 gossip-peer-down GossipPeerDown verification/gossip-peer-down/check-linked.py vectors-runner verification/gossip-peer-down/vectors.sh verification/gossip-peer-down/vectors.c
 peer-down PeerDown verification/peer-down/check-linked.py vectors-runner verification/peer-down/vectors.sh verification/peer-down/vectors.c
 fanout-list FanoutList verification/fanout-list/check-linked.py vectors-runner verification/fanout-list/vectors.sh verification/fanout-list/vectors.c
+fanout-maintain FanoutMaintain verification/fanout-maintain/check-linked.py vectors-runner verification/fanout-maintain/vectors.sh verification/fanout-maintain/vectors.c
