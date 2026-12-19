@@ -1,3 +1,24 @@
+/* Convert peer and topic slot indices to disjoint record pointers. */
+.macro MESH_REMOVE
+    ldr     x2, [x27, #ST_TOPIC_COUNT]
+    madd    x0, x0, x2, x1
+    ldr     x2, [x27, #ST_PT_OFF]
+    add     x0, x2, x0, lsl #6
+    add     x0, x27, x0
+    ldr     x2, [x27, #ST_TOPIC_OFF]
+    mov     x3, #T_SIZE
+    madd    x1, x1, x3, x2
+    add     x1, x27, x1
+    MESH_REMOVE_RECORDS
+.endm
+
+/* The cell and topic pointers are already in the first two argument registers. */
+.macro MESH_REMOVE_RECORDS
+    add     x2, x28, #SC_NOW
+    add     x3, x27, #(ST_CONFIG + LIBP2P_CFG_SCORING)
+    bl      libp2p_mesh_remove
+.endm
+
 /* Pack the peer, topic and unit increment in the caller's scratch frame. */
 .macro COUNT_INVALID
     stp     x0, x1, [sp, #96]
@@ -136,11 +157,9 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     PEER_TOPIC_AT 128
     mov     x24, x0
     ldr     x25, [x24, #PT_FLAGS]
-    tst     x25, #PTF_MESH
-    b.eq    2f
-    mov     x0, x20
-    mov     x1, x21
-    bl      libp2p_mesh_remove
+    tbz     x25, #1, 2f
+    mov     x1, x23
+    MESH_REMOVE_RECORDS
 2:  ldr     x25, [x24, #PT_FLAGS]
     tst     x25, #PTF_SUBSCRIBED
     b.eq    21f
@@ -630,7 +649,6 @@ LOCAL_FUNCTION libp2p_rpc_sub
     cbz     x0, 9f
     mov     x25, x0
     TOPIC_IDX 96
-    mov     x26, x0
     mov     x1, x0
     mov     x0, x19
     PEER_TOPIC_AT 112
@@ -638,11 +656,9 @@ LOCAL_FUNCTION libp2p_rpc_sub
     ldr     x9, [x23, #PT_FLAGS]
     tst     x9, #PTF_SUBSCRIBED
     b.eq    9f
-    tst     x9, #PTF_MESH
-    b.eq    6f
-    mov     x0, x19
-    mov     x1, x26
-    bl      libp2p_mesh_remove
+    tbz     x9, #1, 6f
+    mov     x1, x25
+    MESH_REMOVE_RECORDS
 6:  ldr     x9, [x23, #PT_FLAGS]
     tst     x9, #PTF_FANOUT
     b.eq    7f
@@ -1131,18 +1147,16 @@ LOCAL_FUNCTION libp2p_ctl_prune
     mov     x1, x23
     FIND_TOPIC 144
     cbz     x0, 9f
-    TOPIC_IDX 96
     mov     x21, x0
+    TOPIC_IDX 96
+    mov     x1, x0
     mov     x0, x19
-    mov     x1, x21
     PEER_TOPIC_AT 112
     mov     x20, x0
     ldr     x9, [x20, #PT_FLAGS]
-    tst     x9, #PTF_MESH
-    b.eq    3f
-    mov     x0, x19
+    tbz     x9, #1, 3f
     mov     x1, x21
-    bl      libp2p_mesh_remove
+    MESH_REMOVE_RECORDS
 3:  ldr     x9, [x28, #SC_NOW]
     add     x9, x9, x24
     ldr     x10, [x20, #PT_BACKOFF]
@@ -1432,25 +1446,31 @@ END_FUNCTION libp2p_mesh_add
 .p2align 4
 .space 128
 
-/* libp2p_mesh_remove(peer index, topic index): the peer leaves our mesh of the topic, with the mesh failure penalty. */
+/* libp2p_mesh_remove(cell, topic, now, scoring) -> status.
+ * Charge the penalty before clearing membership and decrementing the count. */
 LOCAL_FUNCTION libp2p_mesh_remove
-    ENTER   64
-    mov     x19, x0
-    mov     x20, x1
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
     bl      libp2p_score_mesh_leave
-    mov     x0, x19
-    mov     x1, x20
-    PEER_TOPIC_AT 128
-    ldr     x9, [x0, #PT_FLAGS]
-    and     x9, x9, #~PTF_MESH
-    str     x9, [x0, #PT_FLAGS]
-    mov     x0, x20
-    TOPIC_AT 96
-    ldr     x9, [x0, #T_MESH]
-    sub     x9, x9, #1
-    str     x9, [x0, #T_MESH]
-    LEAVE   64
+    ldp     x2, x3, [sp, #16]
+    ldr     x4, [x2, #PT_FLAGS]
+    and     x4, x4, #~PTF_MESH
+    str     x4, [x2, #PT_FLAGS]
+    ldr     x4, [x3, #T_MESH]
+    sub     x4, x4, #1
+    str     x4, [x3, #T_MESH]
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mesh_remove
+.p2align 4
+.space 128
 
 /* libp2p_candidates(peers, column, transfer, list) -> status 0.
  * Scan the peer records and one topic column in peer order. Comparing
@@ -1808,7 +1828,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     PRUNE_TO
     mov     x0, x21
     mov     x1, x20
-    bl      libp2p_mesh_remove
+    MESH_REMOVE
 2:  add     x21, x21, #1
     b       1b
 3:  mov     x0, x19

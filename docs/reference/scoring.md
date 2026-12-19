@@ -521,39 +521,70 @@ The message ID handler supplies five little-endian u64 words in order. They hold
 
 ## Function `libp2p_score_mesh_leave`
 
-Applies the mesh failure penalty when a peer leaves a mesh.
+Charges the mesh failure penalty when a peer leaves a topic.
 
 ### Signature
 
 ```
-libp2p_score_mesh_leave(peer, topic)
+libp2p_score_mesh_leave(cell, topic, now, scoring) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
+| `cell` | state | 64-byte peer-topic record |
+| `topic` | input | 456-byte topic record |
+| `now` | input | Little-endian u64 time in milliseconds |
+| `scoring` | input | Little-endian u64 scoring switch |
+
+### Returns
+
+- Returns zero on every valid call.
+
+### Caller must
+
+- Provide eight-byte aligned pointers with the entire declared lengths available and keep all inputs stable.
+- Own the cell exclusively and keep it separate from the other arguments. Supply private stack space disjoint from the records.
+- Use round-to-nearest, ties-to-even with gradual underflow and masked floating-point exceptions.
 
 ### Function does
 
-- For a mesh peer whose P3 is active and below its threshold: adds the square of the deficit to P3b.
+- Tests whether scoring is enabled, the topic is used, bit 1 is set in both the topic and cell flags and the unsigned elapsed time since graft strictly exceeds the activation interval.
+- When those tests pass and deliveries are below the threshold, adds the squared delivery deficit to the mesh failure counter at cell offset 40.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or allocates memory.
+
+### Effects
+
+- Preserves unrelated record bytes. Floating-point exceptions accumulate in the target status flags.
+- The caller must charge a departure only once.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Executes at most 25 instructions on ARM64, 27 on x86-64 and 990 on RISC-V including the call to `libp2p_decay`.
+- Uses no stack on ARM64, eight bytes on x86-64 including the return address and 48 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_score_mesh_leave`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`.
+- This is a local L0 symbol `libp2p_score_mesh_leave` using the core ABI.
+- Pass pointers in the order `cell`, `topic`, `now`, `scoring`.
+
+### Reference
+
+- The [mesh failure reference](../../lean/Reference/ScoreMeshLeave.lean) defines the tests and the three separately rounded operations.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/score-mesh-leave.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.ScoreMeshLeave.ARM64.equal`](../../lean/Proofs/ScoreMeshLeaveARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreMeshLeaveARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreMeshLeave.X86_64.equal`](../../lean/Proofs/ScoreMeshLeaveX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreMeshLeaveX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.ScoreMeshLeave.RISCV64.equal`](../../lean/Proofs/ScoreMeshLeaveRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/ScoreMeshLeaveRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_decay`
 

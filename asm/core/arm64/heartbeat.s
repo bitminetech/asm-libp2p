@@ -384,7 +384,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     PRUNE_TO
 11: mov     x0, x23
     mov     x1, x19
-    bl      libp2p_mesh_remove
+    MESH_REMOVE
 2:  add     x23, x23, #1
     b       1b
 3:  ldr     x24, [x20, #T_MESH]             /* too few */
@@ -451,7 +451,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     PRUNE_TO
     ldr     w0, [x21, x23, lsl #2]
     mov     x1, x19
-    bl      libp2p_mesh_remove
+    MESH_REMOVE
     add     x23, x23, #1
     b       5b
 6:  ldr     x24, [x20, #T_MESH]             /* outbound quota */
