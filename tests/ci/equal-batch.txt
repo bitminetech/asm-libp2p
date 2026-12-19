@@ -239,3 +239,4 @@ on-closed OnClosed verification/on-closed/check-linked.py vectors-runner verific
 on-dial-failed OnDialFailed verification/on-dial-failed/check-linked.py vectors-runner verification/on-dial-failed/vectors.sh verification/on-dial-failed/vectors.c
 q-dial-failed QDialFailed verification/q-dial-failed/check-linked.py vectors-runner verification/q-dial-failed/vectors.sh verification/q-dial-failed/vectors.c
 conn-close ConnClose verification/conn-close/check-linked.py vectors-runner verification/conn-close/vectors.sh verification/conn-close/vectors.c
+mux-error MuxError verification/mux-error/check-linked.py vectors-runner verification/mux-error/vectors.sh verification/mux-error/vectors.c

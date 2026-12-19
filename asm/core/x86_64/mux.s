@@ -194,14 +194,38 @@ LOCAL_FUNCTION libp2p_mux_rst
     ret
 END_FUNCTION libp2p_mux_rst
 
-/* libp2p_mux_error(conn) -> 0: the peer broke the muxer protocol; the connection ends. */
+/* libp2p_mux_error(state, selection, actions, now) -> status.
+ * Load the connection offset and close with LIBP2P_REASON_CLOSED. */
 LOCAL_FUNCTION libp2p_mux_error
-    ENTER   16
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    CALL_CONN_CLOSE 32
-    xor     %eax, %eax
-    LEAVE   16
+    sub     $(40), %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     0(%rsi), %r8
+    mov     $(7), %r9
+    mov     %r9, 16(%rsp)
+    mov     %r8, 24(%rsp)
+    lea     16(%rsp), %rsi
+    call    libp2p_conn_close
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(40), %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mux_error
+.p2align 4
+.space 32
+
+.macro CALL_MUX_ERROR
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
+    call    libp2p_mux_error
+.endm
 
 /* ---------------------------------------------------------------- yamux input */
 
@@ -330,8 +354,7 @@ LOCAL_FUNCTION libp2p_yamux_frame
     add     %rcx, S_SEND_WIN(%rax)
 41: END_MUX_FRAME
     jmp     99f
-80: mov     %rbx, %rdi
-    call    libp2p_mux_error
+80: CALL_MUX_ERROR
 99: LEAVE   192
 END_FUNCTION libp2p_yamux_frame
 .endm
@@ -471,8 +494,7 @@ LOCAL_FUNCTION libp2p_mplex_feed
     mov     X24(%rsp), %rsi
     call    libp2p_mplex_frame
     jmp     8f
-80: mov     %rbx, %rdi
-    call    libp2p_mux_error
+80: CALL_MUX_ERROR
 8:  mov     X23(%rsp), %rax
 9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
@@ -540,13 +562,12 @@ LOCAL_FUNCTION libp2p_mplex_frame
     jne     99f
     END_MUX_FRAME
     jmp     99f
-80: mov     %rbx, %rdi
-    call    libp2p_mux_error
+80: CALL_MUX_ERROR
 99: LEAVE   192
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
-.space 384
+.space 352
 
 /* ---------------------------------------------------------------- Frame output */
 

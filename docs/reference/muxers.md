@@ -334,33 +334,54 @@ Closes a connection whose peer broke the muxer protocol.
 ### Signature
 
 ```
-libp2p_mux_error(conn) -> 0
+libp2p_mux_error(state, selection, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `state` | state | Writable node state containing the connection table |
+| `selection` | input | One little-endian u64 offset from state to the selected connection |
+| `actions` | state | Writable action list with its header |
+| `now` | input | One little-endian u64 time |
+
+### Returns
+
+- Returns status zero, including when the connection is already closing.
+
+### Caller must
+
+- Provide four disjoint, eight-byte-aligned buffers with valid extents and no address wraparound. Keep selection and time stable. Grant exclusive access to state, actions and private stack space.
+- Supply a complete initialized connection slot and meet the [close requirements](connections.md#function-libp2p_conn_close) for reason CLOSED.
 
 ### Function does
 
-- Closes the connection with the reason CLOSED, and gives 0.
+- Pairs the selected offset with `LIBP2P_REASON_CLOSED` in private stack storage and calls `libp2p_conn_close`. A live connection moves to CLOSING. A full action list leaves a pending close.
 
 ### Function never
 
-- Makes an OS call.
+- Changes either input or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The local frame occupies 32 bytes on ARM64 and RISC-V and 40 bytes on x86-64 plus its incoming return address. Reserve 3,200 more bytes for the nested call.
+- At most 11 local instructions retire on ARM64, 10 on x86-64 and 12 on RISC-V. The close call has its own bound.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `libp2p_mux_error`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 0, the bytes taken, not a status.
-- Argument order: `conn`.
+- The local symbol follows the core ABI in ARCHITECTURE.md section 6. Pass the four buffer pointers in the declared order.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/mux-error.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MuxError.ARM64.equal`](../../lean/Proofs/MuxErrorARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxErrorARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MuxError.X86_64.equal`](../../lean/Proofs/MuxErrorX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxErrorX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MuxError.RISCV64.equal`](../../lean/Proofs/MuxErrorRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MuxErrorRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_yamux_feed`
 
