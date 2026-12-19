@@ -1407,6 +1407,13 @@ REGISTRATIONS = (
          "verification/fanout-maintain/cases.inc"), (),
     ),
     (
+        "CtlPrune", "48d19f1b04923658903b76514ea2904088c69a12", "97966a00946913ca696a89973a0248e231e365e4", None,
+        ("verification/ctl-prune/ExportImage.lean", "verification/ctl-prune/ReferenceVectors.lean",
+         "verification/ctl-prune/check.py", "verification/ctl-prune/check-linked.py",
+         "verification/ctl-prune/vectors.sh", "verification/ctl-prune/vectors.c",
+         "verification/ctl-prune/cases.inc"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2273,6 +2280,22 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_ctl_prune = (repo / "lean/Reference/CtlPrune.lean").is_file()
+    ctl_prune_tools = "97966a00946913ca696a89973a0248e231e365e4"
+    ctl_prune_changes = {
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "Hash": "verification/hash/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "MeshRemove": "verification/mesh-remove/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
+        "CtlExtensions": "verification/ctl-extensions/check-linked.py",
+        "CtlIdontwant": "verification/ctl-idontwant/check-linked.py",
+        "DwRing": "verification/dw-ring/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
     }
     has_fanout_maintain = (repo / "lean/Reference/FanoutMaintain.lean").is_file()
     fanout_maintain_tools = "5a7154266fee2c922370f88f482052a6aac06a36"
@@ -3266,7 +3289,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3282,7 +3305,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_fanout_maintain and leaf in fanout_maintain_changes:
+        if has_ctl_prune and leaf in ctl_prune_changes:
+            relocated = ctl_prune_changes[leaf]
+            unchanged(repo, ctl_prune_tools, revision, [relocated])
+        elif has_fanout_maintain and leaf in fanout_maintain_changes:
             relocated = fanout_maintain_changes[leaf]
             unchanged(repo, fanout_maintain_tools, revision, [relocated])
         elif has_fanout_list and leaf in fanout_list_changes:
@@ -4509,7 +4535,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_fanout_maintain:
+            if has_ctl_prune:
+                guard_pin = ctl_prune_tools
+            elif has_fanout_maintain:
                 guard_pin = fanout_maintain_tools
             elif has_fanout_list:
                 guard_pin = fanout_list_tools
