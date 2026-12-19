@@ -3491,7 +3491,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_mux_error and leaf in mux_error_changes:
+        if has_mux_error and leaf == "WakeAt":
+            relocated = "tests/verify/wake_at_linked_image.py"
+            unchanged(repo, "4a20400f22a60d5460371f883352cba8ea1eb1e6", revision, [relocated])
+        elif has_mux_error and leaf in mux_error_changes:
             relocated = mux_error_changes[leaf]
             unchanged(repo, mux_error_tools, revision, [relocated])
         elif has_conn_close and leaf in conn_close_changes:
