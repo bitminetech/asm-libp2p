@@ -4029,39 +4029,58 @@ The stack bound including nested calls is 88 bytes on x86-64 including return ad
 
 ## Function `libp2p_mesh_remove`
 
-Takes a peer out of our mesh of a topic.
+Charges the departure penalty and removes a peer from a topic mesh.
 
 ### Signature
 
 ```
-libp2p_mesh_remove(peer, topic)
+libp2p_mesh_remove(cell, topic, now, scoring) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `topic` | input | u64: a topic slot index |
+| `cell` | state | 64-byte peer-topic record |
+| `topic` | state | 456-byte topic record |
+| `now` | input | Little-endian u64 time in milliseconds |
+| `scoring` | input | Little-endian u64 scoring switch |
+
+### Returns
+
+- Returns zero on every valid call.
+
+### Caller must
+
+- Provide eight-byte aligned pointers with the entire declared lengths available and keep all inputs stable.
+- Own the cell exclusively and keep it separate from the other arguments. Supply private stack space disjoint from the records.
+- Use round-to-nearest, ties-to-even with gradual underflow and masked floating-point exceptions.
+- Pass a current member of this topic with a positive mesh count. Keep the topic record disjoint from all other arguments and exclusively writable.
 
 ### Function does
 
-- Applies the mesh failure penalty with `libp2p_score_mesh_leave`, then unmarks and uncounts the peer.
+- Tests whether scoring is enabled, the topic is used, bit 1 is set in both the topic and cell flags and the unsigned elapsed time since graft strictly exceeds the activation interval.
+- When those tests pass and deliveries are below the threshold, adds the squared delivery deficit to the mesh failure counter at cell offset 40.
+- After scoring, clears the membership bit in the cell and decrements the topic mesh count at offset 288.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or allocates memory.
+
+### Effects
+
+- Preserves unrelated record bytes. Floating-point exceptions accumulate in the target status flags.
+- The caller must charge a departure only once.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Makes one call to `libp2p_score_mesh_leave`.
+- Uses 32 bytes of stack on all three ISAs. Including the callee and return storage, the bounds are 32 bytes on ARM64, 40 on x86-64 and 80 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_mesh_remove`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `topic`.
+- This is a local L0 symbol `libp2p_mesh_remove` using the core ABI.
+- Pass pointers in the order `cell`, `topic`, `now`, `scoring`.
 
 ## Function `libp2p_candidates`
 

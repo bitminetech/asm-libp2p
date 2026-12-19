@@ -96,6 +96,18 @@ def check(args, runner, image, vectors=False):
             raise ValueError(f"{runner}: x86 decode differs: {normalized}")
 
     expected = {caller + offset for offset, _, _ in SITES[isa]}
+    if isa == "riscv64":
+        departure = known_symbol(args, runner, vectors, "libp2p_score_mesh_leave", 636)
+        pc = departure + 580
+        index = by_address[pc]
+        setup = "00d13423 00013823 00010513 00810593 01010613".split()
+        resume = "01813503 00013683 02853703 00100f93".split()
+        raw = bytes.fromhex(listing[index][1])[::-1]
+        if (RELOCATION["call_target"](isa, pc, raw) != entry
+                or [r[1] for r in listing[index - len(setup):index]] != setup
+                or [r[1] for r in listing[index + 1:index + 1 + len(resume)]] != resume):
+            raise ValueError(f"{runner}: mesh leave square setup, call or continuation differs")
+        expected.add(pc)
     if vectors:
         bridge = known_symbol(args, runner, vectors, BRIDGE, 1)
         expected.add(bridge)

@@ -1,3 +1,23 @@
+/* Convert peer and topic slot indices to disjoint record pointers. */
+.macro MESH_REMOVE
+    imul    ST_TOPIC_COUNT(%r15), %rdi
+    add     %rsi, %rdi
+    shl     $(6), %rdi
+    add     ST_PT_OFF(%r15), %rdi
+    add     %r15, %rdi
+    imul    $T_SIZE, %rsi, %rsi
+    add     ST_TOPIC_OFF(%r15), %rsi
+    add     %r15, %rsi
+    MESH_REMOVE_RECORDS
+.endm
+
+/* The cell and topic pointers are already in the first two argument registers. */
+.macro MESH_REMOVE_RECORDS
+    lea     SC_NOW(%r14), %rdx
+    lea     (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15), %rcx
+    call    libp2p_mesh_remove
+.endm
+
 /* Pack the peer, topic and unit increment in the caller's scratch frame. */
 .macro COUNT_INVALID
     mov     %rdi, 32(%rsp)
@@ -113,7 +133,7 @@ END_FUNCTION libp2p_gossip_peer_up
  * libp2p_gossip_peer_down(peer): a peer left: out of every mesh (with the mesh
  * failure penalty), fanout and topic; its promises are forgotten. Its
  * score counters and backoffs stay for a retained score.
- * rbx peer, rbp peer index, r12 topic index, r13 topics, X23 topic, X24 entry.
+ * rbx peer, rbp peer index, r12 topic index, r13 topics, X23 topic, rbx holds the cell across mesh removal.
  */
 LOCAL_FUNCTION libp2p_gossip_peer_down
     ENTER   64
@@ -135,13 +155,13 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
     mov     %rbp, %rdi
     mov     %r12, %rsi
     PEER_TOPIC_AT 64
-    mov     %rax, X24(%rsp)
-    testq   $PTF_MESH, PT_FLAGS(%rax)
+    mov     %rax, %rbx
+    testb   $PTF_MESH, PT_FLAGS(%rax)
     jz      2f
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    call    libp2p_mesh_remove
-2:  mov     X24(%rsp), %rax
+    mov     %rax, %rdi
+    mov     X23(%rsp), %rsi
+    MESH_REMOVE_RECORDS
+2:  mov     %rbx, %rax
     mov     PT_FLAGS(%rax), %rcx
     mov     X23(%rsp), %rdx
     test    $PTF_SUBSCRIBED, %cl
@@ -150,7 +170,8 @@ LOCAL_FUNCTION libp2p_gossip_peer_down
 21: test    $PTF_FANOUT, %cl
     jz      22f
     decq    T_FANOUT(%rdx)
-22: movq    $0, PT_FLAGS(%rax)
+22: xor     %ecx, %ecx
+    mov     %rcx, PT_FLAGS(%rax)
     mov     %rdx, %rdi
     call    libp2p_topic_tidy
 3:  inc     %r12
@@ -637,7 +658,7 @@ LOCAL_FUNCTION libp2p_rpc_sub
     or      %rsi, %rdx
     or      $PTF_SUBSCRIBED, %rdx
     mov     %rdx, PT_FLAGS(%rax)
-    test    $PTF_SUBSCRIBED, %rcx
+    test    $PTF_SUBSCRIBED, %cl
     jnz     9f
     mov     X25(%rsp), %rax
     incq    T_PEERS(%rax)
@@ -654,19 +675,18 @@ LOCAL_FUNCTION libp2p_rpc_sub
     mov     %rax, X25(%rsp)
     mov     %rax, %rdi
     TOPIC_IDX 32
-    mov     %rax, X26(%rsp)
     mov     %rax, %rsi
     mov     %rbx, %rdi
     PEER_TOPIC_AT 48
     mov     %rax, X23(%rsp)
     mov     PT_FLAGS(%rax), %rcx
-    test    $PTF_SUBSCRIBED, %rcx
+    test    $PTF_SUBSCRIBED, %cl
     jz      9f
-    test    $PTF_MESH, %rcx
+    test    $PTF_MESH, %cl
     jz      6f
-    mov     %rbx, %rdi
-    mov     X26(%rsp), %rsi
-    call    libp2p_mesh_remove
+    mov     %rax, %rdi
+    mov     X25(%rsp), %rsi
+    MESH_REMOVE_RECORDS
 6:  mov     X23(%rsp), %rax
     mov     PT_FLAGS(%rax), %rcx
     test    $PTF_FANOUT, %rcx
@@ -1190,17 +1210,17 @@ LOCAL_FUNCTION libp2p_ctl_prune
     test    %rax, %rax
     jz      9f
     mov     %rax, %rdi
-    TOPIC_IDX 32
     mov     %rax, %r12
+    TOPIC_IDX 32
     mov     %rbx, %rdi
-    mov     %r12, %rsi
+    mov     %rax, %rsi
     PEER_TOPIC_AT 48
     mov     %rax, %rbp
-    testq   $PTF_MESH, PT_FLAGS(%rbp)
+    testb   $PTF_MESH, PT_FLAGS(%rbp)
     jz      3f
-    mov     %rbx, %rdi
+    mov     %rax, %rdi
     mov     %r12, %rsi
-    call    libp2p_mesh_remove
+    MESH_REMOVE_RECORDS
 3:  mov     SC_NOW(%r14), %rcx
     add     X24(%rsp), %rcx
     mov     PT_BACKOFF(%rbp), %rdx
@@ -1519,21 +1539,31 @@ END_FUNCTION libp2p_mesh_add
 .p2align 4
 .space 144
 
-/* libp2p_mesh_remove(peer index, topic index): the peer leaves our mesh of the topic, with the mesh failure penalty. */
+/* libp2p_mesh_remove(cell, topic, now, scoring) -> status.
+ * Charge the penalty before clearing membership and decrementing the count. */
 LOCAL_FUNCTION libp2p_mesh_remove
-    ENTER   64
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    mov     %rsi, 8(%rsp)
     call    libp2p_score_mesh_leave
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    PEER_TOPIC_AT 64
-    andq    $~PTF_MESH, PT_FLAGS(%rax)
-    mov     %rbp, %rdi
-    TOPIC_AT 32
-    decq    T_MESH(%rax)
-    LEAVE   64
+    mov     (%rsp), %rdx
+    mov     8(%rsp), %rcx
+    mov     PT_FLAGS(%rdx), %r8
+    and     $~PTF_MESH, %r8
+    mov     %r8, PT_FLAGS(%rdx)
+    mov     T_MESH(%rcx), %r8
+    sub     $1, %r8
+    mov     %r8, T_MESH(%rcx)
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mesh_remove
+.p2align 4
+.space 112
 
 /* libp2p_candidates(peers, column, transfer, list) -> status 0.
  * Scan the peer records and one topic column in peer order. Comparing
@@ -1899,7 +1929,7 @@ LOCAL_FUNCTION libp2p_on_unsubscribe
     PRUNE_TO
     mov     %r12, %rdi
     mov     %rbp, %rsi
-    call    libp2p_mesh_remove
+    MESH_REMOVE
 2:  inc     %r12
     jmp     1b
 3:  mov     %rbx, %rdi

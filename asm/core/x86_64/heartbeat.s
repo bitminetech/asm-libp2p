@@ -383,7 +383,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     PRUNE_TO
 11: mov     X23(%rsp), %rdi
     mov     %rbx, %rsi
-    call    libp2p_mesh_remove
+    MESH_REMOVE
 2:  incq    X23(%rsp)
     jmp     1b
 3:  mov     T_MESH(%rbp), %rax              /* too few */
@@ -457,7 +457,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     X23(%rsp), %rax
     movl    (%r12,%rax,4), %edi
     mov     %rbx, %rsi
-    call    libp2p_mesh_remove
+    MESH_REMOVE
     incq    X23(%rsp)
     jmp     5b
 6:  mov     T_MESH(%rbp), %rax              /* outbound quota */

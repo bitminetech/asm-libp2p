@@ -30,24 +30,15 @@ X86 = ((0, 7, 'imul rax, qword ptr [rsi], 0x1c8'),
  (63, 1, 'ret'))
 
 # Exact argument producers and guarded result consumers for the original call sites.
-FRAMES = {'arm64': {'libp2p_score': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94047e0 b40007a0 8b000360'),
-           'libp2p_score_mesh_leave': ('f90033e0 aa1b03e0 910183e1 9101a3e2',
-                                       'f94037e0 b4000440 8b000360')},
- 'riscv64': {'libp2p_score': ('e92a 8566 090c 0930', '656a c565 9566'),
-             'libp2p_score_mesh_leave': ('f8aa 8566 188c 18b0', '7566 c125 9566')},
+FRAMES = {'arm64': {'libp2p_score': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94047e0 b40007a0 8b000360')},
+ 'riscv64': {'libp2p_score': ('e92a 8566 090c 0930', '656a c565 9566')},
  'x86_64': {'libp2p_score': ('48897c2440 4889742450 4889542458 4c89ff 488d742440 488d542448',
-                             '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f8421010000 4c01f8'),
-            'libp2p_score_mesh_leave': ('48897c2420 4889742430 4889542438 4c89ff 488d742420 488d542428',
-                                        '488b442428 488b7c2420 488b742430 488b542438 4885c0 0f8480000000 '
-                                        '4c01f8')}}
+                             '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f8421010000 4c01f8')}}
 
 # Frame allocation, aligned input slot, prologue encoding and resolved call offsets.
-CALLERS = {'arm64': {'libp2p_score': (160, 128, 'a9b67bfd', (116,)),
-           'libp2p_score_mesh_leave': (128, 96, 'a9b87bfd', (56,))},
- 'riscv64': {'libp2p_score': (176, 144, '7171', (86,)),
-             'libp2p_score_mesh_leave': (144, 112, '7175', (42,))},
- 'x86_64': {'libp2p_score': (104, 64, '4883ec68', (133,)),
-            'libp2p_score_mesh_leave': (72, 32, '4883ec48', (51,))}}
+CALLERS = {'arm64': {'libp2p_score': (160, 128, 'a9b67bfd', (116,))},
+ 'riscv64': {'libp2p_score': (176, 144, '7171', (86,))},
+ 'x86_64': {'libp2p_score': (104, 64, '4883ec68', (133,))}}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):

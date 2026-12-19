@@ -456,31 +456,26 @@ END_FUNCTION libp2p_score_duplicate
 .p2align 4
 .space 64
 
-/*
- * libp2p_score_mesh_leave(peer index, topic index): the peer leaves our mesh:
- * with P3 active and below its threshold, P3b += the deficit squared.
- */
+/* libp2p_score_mesh_leave(cell, topic, now, scoring) -> status.
+ * With P3 active and below its threshold, P3b gains the squared deficit. */
 LOCAL_FUNCTION libp2p_score_mesh_leave
-    ENTER   32
-    mov     x19, x0
-    mov     x20, x1
-    mov     x0, x1
-    TOPIC_PARAMS 96, 9f
-    mov     x21, x0
-    mov     x0, x19
-    mov     x1, x20
-    PEER_TOPIC_AT 96
-    ldr     x9, [x0, #PT_FLAGS]
-    tst     x9, #PTF_MESH
-    b.eq    9f
-    ldr     x9, [x28, #SC_NOW]
-    ldr     x10, [x0, #PT_GRAFT_TIME]
-    sub     x9, x9, x10
-    ldr     x10, [x21, #LIBP2P_TP_MESH_ACTIVATION_MS]
-    cmp     x9, x10
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x3]
+    cbz     x4, 9f
+    ldr     x4, [x1, #T_USED]
+    cbz     x4, 9f
+    ldr     x4, [x1, #T_FLAGS]
+    tbz     x4, #1, 9f
+    ldr     x4, [x0, #PT_FLAGS]
+    tbz     x4, #1, 9f
+    ldr     x4, [x2]
+    ldr     x5, [x0, #PT_GRAFT_TIME]
+    sub     x4, x4, x5
+    ldr     x5, [x1, #(T_PARAMS + LIBP2P_TP_MESH_ACTIVATION_MS)]
+    cmp     x4, x5
     b.ls    9f
     ldr     d0, [x0, #PT_MESH_DEL]
-    ldr     d1, [x21, #LIBP2P_TP_MESH_THRESHOLD]
+    ldr     d1, [x1, #(T_PARAMS + LIBP2P_TP_MESH_THRESHOLD)]
     fcmp    d0, d1
     b.pl    9f
     fsub    d0, d1, d0
@@ -488,8 +483,11 @@ LOCAL_FUNCTION libp2p_score_mesh_leave
     ldr     d1, [x0, #PT_MESH_FAIL]
     fadd    d0, d0, d1
     str     d0, [x0, #PT_MESH_FAIL]
-9:  LEAVE   32
+9:  mov     x0, #0
+    ret
 END_FUNCTION libp2p_score_mesh_leave
+.p2align 4
+.space 128
 
 /* libp2p_decay(counter, factor, threshold): update one binary64 counter. A leaf. */
 LOCAL_FUNCTION libp2p_decay

@@ -1,0 +1,13 @@
+# Mesh failure on departure
+
+## Source
+
+The [GossipSub v1.1 score specification](https://github.com/libp2p/specs/blob/c750236de43cd8b246a824b377dfdb26bae686db/pubsub/gossipsub/gossipsub-v1.1.md#the-score-function) defines P3b. The [pinned leanp2p scoring model](https://github.com/etheorem/leanp2p/blob/f7ea7f1969a086f0ff0e77dc05e269d08cc42043/packages/libp2p/protocols/Libp2p/Protocols/Gossipsub/Score.lean) supplies the scoring context. The [repository departure rule](https://github.com/bitminetech/asm-libp2p/blob/6cf294f577d8a3302145c08810a165670c69c9b5/docs/reference/scoring.md#function-libp2p_score_mesh_leave) specifies the active deficit update. The [Lean reference](../../lean/Reference/ScoreMeshLeave.lean) computes elapsed time modulo 2⁶⁴, tests the strict activation and delivery thresholds, then rounds the subtraction, multiplication and addition separately.
+
+## Assumptions
+
+The [caller](../reference/scoring.md#function-libp2p_score_mesh_leave) supplies four aligned records, stable input fields, exclusive cell access, a private stack, mapped code and a valid return site outside the body. Addresses, configuration, membership, time and all scoring fields inspected by this operation are public. The trace comparison fixes these values. The timing claim assumes the modeled instruction costs for a fixed public trace. It excludes speculative execution, cache state and physical leakage.
+
+ARM64 and x86-64 use their pinned binary64 operations, with nearest-even rounding, masked traps and gradual underflow. RISC-V uses ordinary mapped user RAM, initialized registers and the floating-point control and status conditions in the [entry contract](../../lean/Models/ScoreMeshLeaveRISCV64Contract.lean). Integer operations implement comparison and rounded addition and subtraction. The square calls [Decay](../../lean/Requirements/DecayRISCV64Equal.lean) on two copies of the deficit and a zero threshold. The proof covers that call, return, private stack words, canonical NaNs and sticky exception flags.
+
+The [linked checker](../../verification/score-mesh-leave/check-linked.py) binds the caller, the exported image, and the RISC-V square and its destination. It checks the production and direct-test images. This relies on the pinned ISA semantics, the scoped decoder, binary extraction, and preservation of the loaded code and relocations. The [assembly tests](../../verification/score-mesh-leave/vectors.c) compare every result, status, exception flags and surrounding buffers against the hardware arithmetic oracle. The [Lean tests](../../verification/score-mesh-leave/ReferenceVectors.lean) check the result digest over the same 146,663 ordered cases per ISA, including subnormals, infinities, NaNs and the activation boundary.

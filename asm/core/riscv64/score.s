@@ -777,39 +777,218 @@ LOCAL_FUNCTION libp2p_score_duplicate
     .option pop
 END_FUNCTION libp2p_score_duplicate
 
-/*
- * libp2p_score_mesh_leave(peer index, topic index): the peer leaves our mesh:
- * with P3 active and below its threshold, P3b += the deficit squared.
- */
+/* libp2p_score_mesh_leave(cell, topic, now, scoring) -> status.
+ * Binary64 with explicit integer significands and nearest-even rounding.
+ * The two additions share the same block. t6 distinguishes the second pass.
+ * Decay with a zero threshold computes the unmodified squared deficit. */
+.macro EMIT_SCORE_MESH_LEAVE
+.option push
+.option norvc
 LOCAL_FUNCTION libp2p_score_mesh_leave
-    ENTER   32
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, a1
-    TOPIC_PARAMS 112, 9f
-    mv      s3, a0
-    mv      a0, s1
-    mv      a1, s2
-    PEER_TOPIC_AT 112
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 40(sp)
+    UNWIND_SAVE ra, 40
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a3)
+    beqz    t0, .Lleave_done
+    ld      t0, T_USED(a1)
+    beqz    t0, .Lleave_done
+    ld      t0, T_FLAGS(a1)
+    andi    t0, t0, TF_PARAMS
+    beqz    t0, .Lleave_done
     ld      t0, PT_FLAGS(a0)
     andi    t0, t0, PTF_MESH
-    beqz    t0, 9f
-    ld      t0, SC_NOW(s10)
+    beqz    t0, .Lleave_done
+    ld      t0, 0(a2)
     ld      t1, PT_GRAFT_TIME(a0)
     sub     t0, t0, t1
-    ld      t1, LIBP2P_TP_MESH_ACTIVATION_MS(s3)
-    bgeu    t1, t0, 9f
-    fld     fa0, PT_MESH_DEL(a0)
-    fld     fa1, LIBP2P_TP_MESH_THRESHOLD(s3)
-    flt.d   t0, fa0, fa1
-    beqz    t0, 9f
-    fsub.d  fa0, fa1, fa0
-    fmul.d  fa0, fa0, fa0
-    fld     fa1, PT_MESH_FAIL(a0)
-    fadd.d  fa0, fa0, fa1
-    fsd     fa0, PT_MESH_FAIL(a0)
-9:  LEAVE   32
+    ld      t1, (T_PARAMS + LIBP2P_TP_MESH_ACTIVATION_MS)(a1)
+    bgeu    t1, t0, .Lleave_done
+
+    ld      a4, PT_MESH_DEL(a0)
+    ld      a3, (T_PARAMS + LIBP2P_TP_MESH_THRESHOLD)(a1)
+    slli    t0, a4, 1
+    slli    t1, a3, 1
+    li      t2, 2047
+    slli    t2, t2, 53
+    bltu    t2, t0, .Lleave_unordered
+    bltu    t2, t1, .Lleave_unordered
+    or      t2, t0, t1
+    beqz    t2, .Lleave_done
+    xor     t3, a4, a3
+    bltz    t3, .Lleave_signs
+    bltz    a4, .Lleave_negative
+    bgeu    a4, a3, .Lleave_done
+    j       .Lleave_deficit
+.Lleave_negative:
+    bgeu    a3, a4, .Lleave_done
+    j       .Lleave_deficit
+.Lleave_signs:
+    bgez    a4, .Lleave_done
+.Lleave_deficit:
+    sd      a0, 24(sp)
+    li      t0, 1
+    slli    t0, t0, 63
+    xor     a4, a4, t0
+    li      t6, 0
+
+    /* a3 and a4 are the operands. Order by magnitude. */
+.Lleave_sum:
+    li      a2, 0
+    slli    t0, a3, 1
+    slli    t1, a4, 1
+    bgeu    t0, t1, .Lleave_ordered
+    mv      t0, a3
+    mv      a3, a4
+    mv      a4, t0
+.Lleave_ordered:
+    srli    t3, a3, 63
+    xor     t2, a3, a4
+    srli    t2, t2, 63
+    slli    a5, a3, 1
+    srli    a5, a5, 53
+    slli    a6, a4, 1
+    srli    a6, a6, 53
+    slli    t1, a3, 12
+    srli    t1, t1, 12
+    slli    a7, a4, 12
+    srli    a7, a7, 12
+    li      t0, 2047
+    beq     a5, t0, .Lleave_special
+    li      t0, 1
+    slli    t0, t0, 52
+    beqz    a5, .Lleave_subnormal_hi
+    or      t1, t1, t0
+    j       .Lleave_unpack_lo
+.Lleave_subnormal_hi:
+    li      a5, 1
+.Lleave_unpack_lo:
+    beqz    a6, .Lleave_subnormal_lo
+    or      a7, a7, t0
+    j       .Lleave_align
+.Lleave_subnormal_lo:
+    li      a6, 1
+
+    /* Three low bits retain guard, round and sticky information. */
+.Lleave_align:
+    slli    t1, t1, 3
+    slli    a7, a7, 3
+    sub     t0, a5, a6
+    beqz    t0, .Lleave_combine
+    li      t4, 64
+    bgeu    t0, t4, .Lleave_far
+    sub     t4, t4, t0
+    sll     t4, a7, t4
+    snez    t4, t4
+    srl     a7, a7, t0
+    or      a7, a7, t4
+    j       .Lleave_combine
+.Lleave_far:
+    snez    a7, a7
+.Lleave_combine:
+    bnez    t2, .Lleave_subtract
+    add     t1, t1, a7
+    srli    t0, t1, 56
+    beqz    t0, .Lleave_round
+    andi    t0, t1, 1
+    srli    t1, t1, 1
+    or      t1, t1, t0
+    addi    a5, a5, 1
+    j       .Lleave_round
+.Lleave_subtract:
+    sub     t1, t1, a7
+    beqz    t1, .Lleave_zero
+    li      t4, 1
+.Lleave_normalize:
+    beq     a5, t4, .Lleave_round
+    srli    t0, t1, 55
+    bnez    t0, .Lleave_round
+    slli    t1, t1, 1
+    addi    a5, a5, -1
+    j       .Lleave_normalize
+.Lleave_zero:
+    li      a3, 0
+    j       .Lleave_accrue
+
+.Lleave_round:
+    andi    t0, t1, 7
+    snez    a2, t0
+    srli    t0, t1, 3
+    andi    t0, t0, 1
+    addi    t1, t1, 3
+    add     t1, t1, t0
+    srli    t1, t1, 3
+    addi    a5, a5, -1
+    slli    a5, a5, 52
+    add     a3, a5, t1
+    li      t0, 2047
+    slli    t0, t0, 52
+    bltu    a3, t0, .Lleave_pack
+    mv      a3, t0
+    li      a2, 5
+.Lleave_pack:
+    slli    t3, t3, 63
+    or      a3, a3, t3
+    j       .Lleave_accrue
+
+.Lleave_special:
+    /* A NaN sorts above infinity. Both signaling inputs raise NV. */
+    bnez    t1, .Lleave_nan_hi
+    bne     a6, t0, .Lleave_accrue
+    beqz    t2, .Lleave_accrue
+    li      a2, 16
+    j       .Lleave_nan
+.Lleave_nan_hi:
+    srli    t4, t1, 51
+    beqz    t4, .Lleave_signal
+    bne     a6, t0, .Lleave_nan
+    beqz    a7, .Lleave_nan
+    srli    t4, a7, 51
+    bnez    t4, .Lleave_nan
+.Lleave_signal:
+    li      a2, 16
+.Lleave_nan:
+    li      a3, 2047
+    slli    a3, a3, 1
+    ori     a3, a3, 1
+    slli    a3, a3, 51
+.Lleave_accrue:
+    csrs    fflags, a2
+    bnez    t6, .Lleave_commit
+    sd      a3, 0(sp)
+    sd      a3, 8(sp)
+    sd      zero, 16(sp)
+    mv      a0, sp
+    addi    a1, sp, 8
+    addi    a2, sp, 16
+    call    libp2p_decay
+    ld      a0, 24(sp)
+    ld      a3, 0(sp)
+    ld      a4, PT_MESH_FAIL(a0)
+    li      t6, 1
+    j       .Lleave_sum
+.Lleave_commit:
+    sd      a3, PT_MESH_FAIL(a0)
+    j       .Lleave_done
+.Lleave_unordered:
+    li      a2, 16
+    csrs    fflags, a2
+.Lleave_done:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 40(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_score_mesh_leave
+.option pop
+.endm
+
+.p2align 4
+.space 176
 
 /* libp2p_decay(counter, factor, threshold): update one binary64 counter. A leaf. */
 LOCAL_FUNCTION libp2p_decay

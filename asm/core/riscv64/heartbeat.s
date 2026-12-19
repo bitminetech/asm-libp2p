@@ -391,7 +391,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     PRUNE_TO
 11: mv      a0, s5
     mv      a1, s1
-    call    libp2p_mesh_remove
+    MESH_REMOVE
 2:  addi    s5, s5, 1
     j       1b
 3:  ld      s6, T_MESH(s2)                  # too few
@@ -463,7 +463,7 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     add     t0, s3, t0
     lwu     a0, 0(t0)
     mv      a1, s1
-    call    libp2p_mesh_remove
+    MESH_REMOVE
     addi    s5, s5, 1
     j       5b
 6:  ld      s6, T_MESH(s2)                  # outbound quota
