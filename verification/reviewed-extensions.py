@@ -2239,6 +2239,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_shuffle = (repo / "lean/Reference/Shuffle.lean").is_file()
     shuffle_tools = "a96d86d7edc3736c234db8fd1765c40287f9be30"
     shuffle_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
         "WantsPartial": "verification/wants-partial/check-linked.py",
