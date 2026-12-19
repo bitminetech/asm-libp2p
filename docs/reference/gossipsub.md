@@ -4582,7 +4582,10 @@ libp2p_fanout_list(peers, column, transfer, list, topic, drbg) -> status
 
 ### ABI
 
-- The local L0 symbol uses the section 6 core ABI. Pass the six pointers in signature order.
+- Role: L0.
+- Symbol: `libp2p_fanout_list`, local to its object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `peers`, `column`, `transfer`, `list`, `topic`, `drbg`.
 
 ### Reference
 
