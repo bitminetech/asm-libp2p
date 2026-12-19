@@ -1634,28 +1634,42 @@ LOCAL_FUNCTION libp2p_candidates
 END_FUNCTION libp2p_candidates
 .endm
 .p2align 4
-.space 368
+.space 352
 
-/* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). rbx list, rbp count. */
+/* libp2p_shuffle(list, range, drbg) -> status.
+ * The range holds the first u32 index and count. Keep the list pointer
+ * aligned even when the protected prefix contains an odd number of peers. */
 LOCAL_FUNCTION libp2p_shuffle
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-1:  cmp     $1, %rbp
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    mov     8(%rsi), %rcx
+    lea     (%rdi,%rax,4), %rax
+    mov     %rdx, 8(%rsp)
+    mov     %rax, 16(%rsp)
+1:  cmp     $1, %rcx
     jbe     9f
-    mov     %rbp, %rdi
-    mov     %rdi, 32(%rsp)
-    lea     32(%rsp), %rsi
-    lea     ST_DRBG_KEY(%r15), %rdi
+    mov     %rcx, (%rsp)
+    sub     $1, %rcx
+    mov     %rcx, 24(%rsp)
+    mov     8(%rsp), %rdi
+    mov     %rsp, %rsi
     call    libp2p_random_below
-    mov     32(%rsp), %rax
-    dec     %rbp
-    movl    (%rbx,%rax,4), %ecx
-    movl    (%rbx,%rbp,4), %edx
-    movl    %edx, (%rbx,%rax,4)
-    movl    %ecx, (%rbx,%rbp,4)
+    mov     (%rsp), %rdx
+    mov     16(%rsp), %rax
+    mov     24(%rsp), %rcx
+    movl    (%rax,%rdx,4), %r8d
+    movl    (%rax,%rcx,4), %r9d
+    movl    %r9d, (%rax,%rdx,4)
+    movl    %r8d, (%rax,%rcx,4)
     jmp     1b
-9:  LEAVE   16
+9:  mov     $0, %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_shuffle
 
 /* ---------------------------------------------------------------- Application events */
@@ -1767,6 +1781,10 @@ LOCAL_FUNCTION libp2p_subscribe
     mov     %rax, X23(%rsp)
     mov     %r13, %rdi
     mov     %rax, %rsi
+    movq    $(0), 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     movq    $(0), X24(%rsp)
 4:  mov     X24(%rsp), %rax
@@ -2155,6 +2173,10 @@ LOCAL_FUNCTION libp2p_fanout_list
     SCR     %r12, SC_LIST
     mov     %r12, %rdi
     mov     %r13, %rsi
+    movq    $(0), 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     ST_DRBG_KEY(%r15), %rdx
     call    libp2p_shuffle
     mov     (ST_CONFIG + LIBP2P_CFG_D)(%r15), %rcx
     cmp     %rcx, %r13

@@ -399,6 +399,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     x22, x0
     mov     x0, x21
     mov     x1, x22
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     CFG     x9, LIBP2P_CFG_D
     sub     x9, x9, x24
@@ -425,8 +428,11 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     CFG     x25, LIBP2P_CFG_D_SCORE         /* the best D_score stay; the rest in random order */
     cmp     x25, x22
     csel    x25, x25, x22, lo
-    add     x0, x21, x25, lsl #2
+    mov     x0, x21
     sub     x1, x22, x25
+    stp     x25, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     CFG     x25, LIBP2P_CFG_D               /* kept: list[0..D) */
     CFG     x9, LIBP2P_CFG_D_OUT
@@ -469,6 +475,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     x22, x0
     mov     x0, x21
     mov     x1, x22
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     cmp     x22, x25
     csel    x1, x22, x25, lo
@@ -522,6 +531,9 @@ LOCAL_FUNCTION libp2p_mesh_maintain
     mov     x22, x0
     mov     x0, x21
     mov     x1, x22
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     CFG     x9, LIBP2P_CFG_OPPORTUNISTIC_PEERS
     cmp     x22, x9
@@ -657,6 +669,9 @@ LOCAL_FUNCTION libp2p_fanout_maintain
     SCR     x21, SC_LIST
     mov     x0, x21
     mov     x1, x22
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     cmp     x22, x24
     csel    x22, x22, x24, lo
@@ -772,6 +787,9 @@ LOCAL_FUNCTION libp2p_emit_gossip
     SCR     x24, SC_LIST
     mov     x0, x24
     mov     x1, x25
+    stp     xzr, x1, [sp, #224]
+    add     x1, sp, #224
+    add     x2, x27, #ST_DRBG_KEY
     bl      libp2p_shuffle
     ucvtf   d0, x25                         /* max(D_lazy, gossip_factor x candidates) */
     ldr     d1, [x27, #(ST_CONFIG + LIBP2P_CFG_GOSSIP_FACTOR)]

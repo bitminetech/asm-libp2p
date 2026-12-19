@@ -1599,31 +1599,47 @@ LOCAL_FUNCTION libp2p_candidates
 END_FUNCTION libp2p_candidates
 .endm
 .p2align 4
-.space 240
+.space 272
 
-/* libp2p_shuffle(list, count): a random order of the u32 values (Fisher-Yates). */
+/* libp2p_shuffle(list, range, drbg) -> status.
+ * The range holds the first u32 index and count. Keep the list pointer
+ * aligned even when the protected prefix contains an odd number of peers. */
 LOCAL_FUNCTION libp2p_shuffle
-    ENTER   16
-    mv      s1, a0
-    mv      s2, a1
-1:  li      t0, 1
-    bgeu    t0, s2, 9f
-    sd      s2, FL(sp)
-    addi    a1, sp, FL
-    addi    a0, s9, ST_DRBG_KEY
+    addi    sp, sp, -48
+    sd      ra, 40(sp)
+    ld      t0, 0(a1)
+    ld      t1, 8(a1)
+    slli    t0, t0, 2
+    add     t0, a0, t0
+    sd      a2, 8(sp)
+    sd      t0, 16(sp)
+1:  li      t2, 1
+    bgeu    t2, t1, 9f
+    sd      t1, 0(sp)
+    addi    t1, t1, -1
+    sd      t1, 24(sp)
+    ld      a0, 8(sp)
+    mv      a1, sp
     call    libp2p_random_below
-    ld      a0, FL(sp)
-    addi    s2, s2, -1
-    slli    t0, a0, 2
-    add     t0, s1, t0
-    slli    t1, s2, 2
-    add     t1, s1, t1
-    lwu     t2, 0(t0)
-    lwu     t3, 0(t1)
-    sw      t3, 0(t0)
-    sw      t2, 0(t1)
+    ld      t0, 0(sp)
+    ld      t2, 16(sp)
+    ld      t1, 24(sp)
+    slli    t0, t0, 2
+    add     t0, t2, t0
+    slli    t3, t1, 2
+    add     t3, t2, t3
+    lw      t4, 0(t0)
+    lw      t5, 0(t3)
+    sw      t5, 0(t0)
+    sw      t4, 0(t3)
     j       1b
-9:  LEAVE   16
+9:  li      a0, 0
+    ld      ra, 40(sp)
+    addi    sp, sp, 48
+    .option push
+    .option norvc
+    ret
+    .option pop
 END_FUNCTION libp2p_shuffle
 
 /* ---------------------------------------------------------------- Application events */
@@ -1735,6 +1751,10 @@ LOCAL_FUNCTION libp2p_subscribe
     mv      s5, a0
     mv      a0, s4
     mv      a1, s5
+    sd      zero, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     li      s6, 0
 4:  bgeu    s6, s5, 5f
@@ -2119,6 +2139,10 @@ LOCAL_FUNCTION libp2p_fanout_list
     SCR     s3, SC_LIST
     mv      a0, s3
     mv      a1, s4
+    sd      zero, 112(sp)
+    sd      a1, 120(sp)
+    addi    a1, sp, 112
+    addi    a2, s9, ST_DRBG_KEY
     call    libp2p_shuffle
     CFG     t0, LIBP2P_CFG_D
     bltu    s4, t0, 31f
