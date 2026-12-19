@@ -19,6 +19,8 @@ DRAIN_FRAME = {"x86_64": "4881ecd8000000", "arm64": "a9af7bfd", "riscv64": "712d
 
 CLOSE = {'arm64': ([108, 120], 'cb1b0263 f90033e3 aa1b03e0 910183e1 9101a3e2', 'aa1303e0 f9400781 9101a3e2', 96), 'x86_64': ([95, 127], '4889d8 4c29f8 4889442420 4c89ff 488d742420 488d542428', '4889df 498b7608 488d542428', 32), 'riscv64': ([88, 106], '419482b3 f896 8566 188c 18b0', '8526 008d3583 18b0', 112)}
 
+PORTABLE_CLOSE = {'arm64': ('a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 f9001fe1 f9400424 8b000084 f9400085 d360fca5 d10004a5 f10018bf 540002e2', 108, 'f9400be0 f9401fe1 91002021 f9400024 8b000084 f9400085 d3607ca5 d360fca5 d28000e6 d3607cc6 8b0600a5 f9000085 9100c3e2', 'f9400be0 f9401fe1 f9400424 8b040000 f9400fe1 9100c3e2'), 'x86_64': ('4883ec48 48897c2410 4889542418 48894c2420 4889742438 4c8b4608 4901f8 4d8b08 49c1e920 4983e901 4983f906 735f', 106, '488b7c2410 488b742438 4883c608 4c8b06 4901f8 4d8b08 49c1e120 49c1e920 49c7c207000000 49c1e220 4d01d1 4d8908 488d542430', '488b7c2410 488b742438 4c8b4608 4c01c7 488b742418 488d542430'), 'riscv64': ('fc010113 00113423 00a13823 00c13c23 02d13023 02b13c23 0085b703 00a70733 00073783 0207d793 fff78793 00600293 0457fe63', 108, '01013503 03813583 00858593 0005b703 00a70733 00073783 02079793 0207d793 00700813 02081813 010787b3 00f73023 03010613', '01013503 03813583 0085b703 00e50533 01813583 03010613')}
+
 SITES = {
     "x86_64": {
         "setup": "4c29f8 4889442428 4c89ff 488d742428 488d542430",
@@ -71,9 +73,16 @@ def check_callers(runner, target, isa, entry, listing, nm):
         frame = DRAIN_FRAME[isa] if function == "drain_conn" else spec["frames"][frame_class]
         saved = HANDLE["SAVED"][isa].split()
         prologue = saved + [frame] if isa == "x86_64" else [frame] + saved
+        if function == "conn_close":
+            prologue = PORTABLE_CLOSE[isa][0].split()
         if [row[1] for row in listing[index:index + len(prologue)]] != prologue:
             raise ValueError(f"{target}: {owner} caller frame differs")
-        if function in ("conn_close", "drain"):
+        if function == "conn_close":
+            _, offset, before, after = PORTABLE_CLOSE[isa]
+            prefix, suffix = before.split(), after.split()
+            call_address = start + offset
+            slot = None  # second input word, not a stack slot
+        elif function == "drain":
             offsets, before, after, slot = CLOSE[isa]
             prefix, suffix = before.split(), after.split()
             call_address = start + offsets[int(function == "drain")]

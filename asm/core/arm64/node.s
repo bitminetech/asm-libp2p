@@ -1324,7 +1324,7 @@ LOCAL_FUNCTION libp2p_event
 END_FUNCTION libp2p_event
 .endm
 .p2align 4
-.space 928
+.space 896
 
 /* libp2p_free_kept(state) -> status. Detach the head before releasing
  * its storage. Each next offset lives in the allocation header. */
@@ -1388,7 +1388,7 @@ LOCAL_FUNCTION libp2p_timers
     mov     x10, #LIBP2P_REASON_CONNECT
     csel    x1, x10, x1, eq
     mov     x0, x19
-    bl      libp2p_conn_close
+    CALL_CONN_CLOSE 96
     b       2f
 11: WAKE_AT 96
 2:  add     x19, x19, #C_SIZE
