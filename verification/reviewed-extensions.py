@@ -1432,6 +1432,12 @@ REGISTRATIONS = (
          "verification/conn-teardown/vectors.sh", "verification/conn-teardown/vectors.c"), (),
     ),
     (
+        "QClosed", "4bdccef6c6cfd2fe821c130ebda97c23bdc33e5e", "74f3c21bf753ba1b6f5709afcf4340d4b098669f", None,
+        ("verification/q-closed/ExportImage.lean", "verification/q-closed/ReferenceVectors.lean",
+         "verification/q-closed/check.py", "verification/q-closed/check-linked.py",
+         "verification/q-closed/vectors.sh", "verification/q-closed/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2298,6 +2304,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_q_closed = (repo / "lean/Reference/QClosed.lean").is_file()
+    q_closed_tools = "74f3c21bf753ba1b6f5709afcf4340d4b098669f"
+    q_closed_changes = {
+        "QConnOf": "verification/qconn-of/check-linked.py",
+        "ConnFree": "verification/conn-free/check-linked.py",
+        "ConnTeardown": "verification/conn-teardown/check-linked.py",
+        "QAcked": "verification/q-acked/check-linked.py",
+        "QFin": "verification/q-fin/check-linked.py",
+        "QOpened": "verification/q-opened/check-linked.py",
+        "QuicStreamReset": "verification/q-reset/check-linked.py",
+        "QSend": "verification/q-send/check-linked.py",
     }
     has_conn_teardown = (repo / "lean/Reference/ConnTeardown.lean").is_file()
     conn_teardown_tools = "0885d671d89ab4b3ffdacc48a3591ddd3e997abb"
@@ -3344,7 +3362,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3360,7 +3378,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_conn_teardown and leaf in conn_teardown_changes:
+        if has_q_closed and leaf in q_closed_changes:
+            relocated = q_closed_changes[leaf]
+            unchanged(repo, q_closed_tools, revision, [relocated])
+        elif has_conn_teardown and leaf in conn_teardown_changes:
             relocated = conn_teardown_changes[leaf]
             unchanged(repo, conn_teardown_tools, revision, [relocated])
         elif has_check_event and leaf in check_event_changes:
@@ -4604,7 +4625,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_conn_teardown:
+            if has_q_closed:
+                guard_pin = q_closed_tools
+            elif has_conn_teardown:
                 guard_pin = conn_teardown_tools
             elif has_check_event:
                 guard_pin = check_event_tools
