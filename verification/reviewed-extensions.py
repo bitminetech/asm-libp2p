@@ -1407,7 +1407,7 @@ REGISTRATIONS = (
          "verification/fanout-maintain/cases.inc"), (),
     ),
     (
-        "CtlPrune", "48d19f1b04923658903b76514ea2904088c69a12", "97966a00946913ca696a89973a0248e231e365e4", None,
+        "CtlPrune", "48d19f1b04923658903b76514ea2904088c69a12", "8bff4be6301c89e96db2dd188ab7f5341368be1c", None,
         ("verification/ctl-prune/ExportImage.lean", "verification/ctl-prune/ReferenceVectors.lean",
          "verification/ctl-prune/check.py", "verification/ctl-prune/check-linked.py",
          "verification/ctl-prune/vectors.sh", "verification/ctl-prune/vectors.c",
