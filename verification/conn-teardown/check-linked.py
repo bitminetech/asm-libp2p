@@ -142,8 +142,8 @@ CALLEES = {
 CALLERS = {
     "arm64": {
         "libp2p_q_closed": (
-            "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400809 f90033e9 aa1b03e0 910183e1 9101a3e2 ?4 f94037e0 b40001e0 8b000360 b9400409 71001d3f 54000100 d28000e9 f90033e9 aa1b03e0 910183e1 f9400782 91004383 ?4 aa1b03e0 9101a3e1 ?4 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c77bfd d65f03c0",
-            ((48, 'bl', 'libp2p_qconn_of'), (100, 'bl', 'libp2p_conn_teardown'), (112, 'bl', 'libp2p_conn_free'))),
+            "a9bc7bfd 910003fd f9000be0 f9000fe2 f90013e3 9100c3e2 ?4 f9401be4 f100009f 54000200 f9400be0 8b000084 f9400085 d360fca5 f1001cbf 540000e0 d28000e4 f90017e4 9100a3e1 f9400fe2 f94013e3 ?4 f9400be0 9100c3e1 ?4 d2800000 a8c47bfd d65f03c0",
+            ((24, 'bl', 'libp2p_qconn_of'), (84, 'bl', 'libp2p_conn_teardown'), (96, 'bl', 'libp2p_conn_free'))),
         "libp2p_on_closed": (
             "a9b97bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb f9400800 f90033e0 aa1b03e0 910183e1 9101a3e2 ?4 f94037e0 8b000364 f100001f 9a9f1080 b4000200 f9400409 375001c9 b9400409 71001d3f 54000100 d28000e9 f90033e9 aa1b03e0 910183e1 f9400782 91004383 ?4 aa1b03e0 9101a3e1 ?4 a94573fb a9446bf9 a94363f7 a9425bf5 a94153f3 a8c77bfd d65f03c0",
             ((48, 'bl', 'libp2p_conn'), (116, 'bl', 'libp2p_conn_teardown'), (128, 'bl', 'libp2p_conn_free'))),
@@ -159,8 +159,8 @@ CALLERS = {
     },
     "x86_64": {
         "libp2p_q_closed": (
-            "53 55 4154 4155 4156 4157 4883ec38 488b4710 4889442420 4c89ff 488d742420 488d542428 ?5 488b442428 4885c0 7434 4c01f8 83780407 741e 48c744242007000000 4c89ff 488d742420 498b5608 498d4e10 ?5 4c89ff 488d742428 ?5 4883c438 415f 415e 415d 415c 5d 5b c3",
-            ((36, 'call', 'libp2p_qconn_of'), (85, 'call', 'libp2p_conn_teardown'), (98, 'call', 'libp2p_conn_free'))),
+            "4883ec48 48897c2410 4889542418 48894c2420 488d542430 ?5 4c8b442430 4983f800 7444 488b7c2410 4901f8 4d8b08 49c1e920 4983f907 7420 49c7c007000000 4c89442428 488d742428 488b542418 488b4c2420 ?5 488b7c2410 488d742430 ?5 48c7c000000000 4883c448 c3",
+            ((24, 'call', 'libp2p_qconn_of'), (88, 'call', 'libp2p_conn_teardown'), (103, 'call', 'libp2p_conn_free'))),
         "libp2p_on_closed": (
             "53 55 4154 4155 4156 4157 4883ec38 488b7f10 48897c2428 4c89ff 488d742428 488d542430 ?5 488b442430 4d8d0407 4885c0 490f45c0 4885c0 743b 48f7400800040000 7531 83780407 741e 48c744242807000000 4c89ff 488d742428 498b5608 498d4e10 ?5 4c89ff 488d742430 ?5 4883c438 415f 415e 415d 415c 5d 5b c3",
             ((36, 'call', 'libp2p_conn'), (103, 'call', 'libp2p_conn_teardown'), (116, 'call', 'libp2p_conn_free'))),
@@ -176,8 +176,8 @@ CALLERS = {
     },
     "riscv64": {
         "libp2p_q_closed": (
-            "1101 e406 01053283 e816 8566 080c 0830 ?4 6562 c50d 9566 00456283 431d 00628c63 429d e816 8566 080c 008d3603 010d0693 ?4 8566 082c ?4 60a2 6105 8082",
-            ((16, 'jal', 'libp2p_qconn_of'), (52, 'jal', 'libp2p_conn_teardown'), (60, 'jal', 'libp2p_conn_free'))),
+            "fc010113 00113423 00a13823 00c13c23 02d13023 03010613 ?4 03013703 04070063 01013503 00a70733 00073783 0207d793 00700293 00578e63 00700713 02e13423 02810593 01813603 02013683 ?4 01013503 03010593 ?4 00000513 00813083 04010113 00008067",
+            ((24, 'jal', 'libp2p_qconn_of'), (80, 'jal', 'libp2p_conn_teardown'), (92, 'jal', 'libp2p_conn_free'))),
         "libp2p_on_closed": (
             "7119 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee 6908 f8aa 8566 188c 18b0 ?4 7566 c111 9566 c905 00853283 4002f293 02029363 414c 15e5 c999 429d f896 8566 188c 008d3603 010d0693 ?4 8566 18ac ?4 6082 6422 64c2 6962 7982 7a22 7ac2 7b62 6b86 6c26 6cc6 6d66 7d86 6109 8082",
             ((38, 'jal', 'libp2p_conn'), (84, 'jal', 'libp2p_conn_teardown'), (92, 'jal', 'libp2p_conn_free'))),

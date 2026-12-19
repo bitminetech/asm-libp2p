@@ -514,6 +514,13 @@ LOCAL_FUNCTION libp2p_quic_action
     jmp     9f
 4:  cmp     $QUIC_ACTION_CLOSED, %rax
     jne     5f
+    /* Copy the handle out of the state-owned QUIC action. */
+    mov     QUIC_ACT_CONN(%rdi), %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_q_closed
     jmp     9f
 5:  cmp     $QUIC_ACTION_STREAM_OPENED, %rax
@@ -735,32 +742,49 @@ LOCAL_FUNCTION libp2p_q_dial_failed
 9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
 
-/* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 .macro EMIT_Q_CLOSED
+/* libp2p_q_closed(state, handle, actions, now) -> status.
+ * The caller copies the handle from the QUIC action into an input word.
+ * A stale handle is harmless. A closing slot needs only its final release. */
 LOCAL_FUNCTION libp2p_q_closed
-    ENTER   16
-    mov     QUIC_ACT_CONN(%rdi), %rax
-    mov     %rax, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
+    sub     $(72), %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    lea     48(%rsp), %rdx
     call    libp2p_qconn_of
-    mov     40(%rsp), %rax
-    test    %rax, %rax
-    jz      9f
-    add     %r15, %rax
-    cmpl    $PH_CLOSING, C_PHASE(%rax)
-    je      1f
-    movq    $LIBP2P_REASON_CLOSED, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    mov     SC_ACTIONS(%r14), %rdx
-    lea     SC_NOW(%r14), %rcx
-    call    libp2p_conn_teardown
-1:  mov     %r15, %rdi
+    mov     48(%rsp), %r8
+    cmp     $(0), %r8
+    je      831f
+    mov     16(%rsp), %rdi
+    add     %rdi, %r8
+    mov     0(%r8), %r9
+    shr     $(32), %r9
+    cmp     $(7), %r9
+    je      830f
+    mov     $(7), %r8
+    mov     %r8, 40(%rsp)
     lea     40(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    mov     32(%rsp), %rcx
+    call    libp2p_conn_teardown
+
+/* Invalidate the slot even if an earlier close already drained it. */
+830:
+    mov     16(%rsp), %rdi
+    lea     48(%rsp), %rsi
     call    libp2p_conn_free
-9:  LEAVE   16
+
+/* Return success, including a stale handle. */
+831:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(72), %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4
@@ -1255,7 +1279,7 @@ END_FUNCTION libp2p_quic_gather
 EMIT_QUIC_ACTION
 .purgem EMIT_QUIC_ACTION
 .p2align 4
-.space 352
+.space 320
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the

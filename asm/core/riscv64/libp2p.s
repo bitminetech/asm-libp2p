@@ -865,7 +865,6 @@ EMIT_ON_MESSAGE_ID
 EMIT_Q_CLOSED
 .purgem EMIT_Q_CLOSED
 .p2align 4
-.space 32
 
 /* Preserve relative calls in the QUIC dispatch group. */
 EMIT_Q_FIN

@@ -574,6 +574,13 @@ LOCAL_FUNCTION libp2p_quic_action
     j       9f
 4:  li      t1, QUIC_ACTION_CLOSED
     bne     t0, t1, 5f
+    /* Copy the handle out of the state-owned QUIC action. */
+    ld      a3, QUIC_ACT_CONN(a0)
+    sd      a3, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_q_closed
     j       9f
 5:  li      t1, QUIC_ACTION_STREAM_OPENED
@@ -802,43 +809,55 @@ LOCAL_FUNCTION libp2p_q_dial_failed
 9:  LEAVE   16
 END_FUNCTION libp2p_q_dial_failed
 
-/* libp2p_q_closed(action): a QUIC connection is over: teardown when it was live, and the slot is free. */
 .macro EMIT_Q_CLOSED
+/* libp2p_q_closed(state, handle, actions, now) -> status.
+ * The caller copies the handle from the QUIC action into an input word.
+ * A stale handle is harmless. A closing slot needs only its final release. */
 LOCAL_FUNCTION libp2p_q_closed
-    addi    sp, sp, -32
-    UNWIND_ALLOC 32
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
     sd      ra, 8(sp)
     UNWIND_SAVE ra, 8
     UNWIND_END_PROLOGUE
-    ld      t0, QUIC_ACT_CONN(a0)
-    sd      t0, 16(sp)
-    mv      a0, s9
-    addi    a1, sp, 16
-    addi    a2, sp, 24
+    sd      a0, 16(sp)
+    sd      a2, 24(sp)
+    sd      a3, 32(sp)
+    addi    a2, sp, 48
     call    libp2p_qconn_of
-    ld      a0, 24(sp)
-    beqz    a0, 9f
-    add     a0, s9, a0
-    lwu     t0, C_PHASE(a0)
-    li      t1, PH_CLOSING
-    beq     t0, t1, 1f
-    li      t0, LIBP2P_REASON_CLOSED
-    sd      t0, 16(sp)
-    mv      a0, s9
-    addi    a1, sp, 16
-    ld      a2, SC_ACTIONS(s10)
-    addi    a3, s10, SC_NOW
+    ld      a4, 48(sp)
+    beq     a4, zero, 831f
+    ld      a0, 16(sp)
+    add     a4, a4, a0
+    ld      a5, 0(a4)
+    srli    a5, a5, 32
+    li      t0, 7
+    beq     a5, t0, 830f
+    li      a4, 7
+    sd      a4, 40(sp)
+    addi    a1, sp, 40
+    ld      a2, 24(sp)
+    ld      a3, 32(sp)
     call    libp2p_conn_teardown
-1:  mv      a0, s9
-    addi    a1, sp, 24
+
+/* Invalidate the slot even if an earlier close already drained it. */
+830:
+    ld      a0, 16(sp)
+    addi    a1, sp, 48
     call    libp2p_conn_free
-9:  UNWIND_BEGIN_EPILOGUE
+
+/* Return success, including a stale handle. */
+831:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
     ld      ra, 8(sp)
     UNWIND_RESTORE ra
-    addi    sp, sp, 32
-    UNWIND_FREE 32
+    addi    sp, sp, 64
+    UNWIND_FREE 64
     UNWIND_END_EPILOGUE
     ret
+    .option pop
 END_FUNCTION libp2p_q_closed
 .endm
 .p2align 4
@@ -1330,7 +1349,6 @@ END_FUNCTION libp2p_quic_gather
 EMIT_QUIC_ACTION
 .purgem EMIT_QUIC_ACTION
 .p2align 4
-.space 16
 
 /*
  * libp2p_quic_pump(): runs asm-quic for the step. Each round hands on the
