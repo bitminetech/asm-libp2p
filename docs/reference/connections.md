@@ -1758,7 +1758,8 @@ libp2p_peer_down(state, request, actions) -> status
 
 ### ABI
 
-- The local L0 symbol uses the section 6 core ABI with pointers to `state`, `request` and `actions` in that order.
+- Role: L0.
+- Local symbol `libp2p_peer_down` uses the section 6 core ABI with pointers to `state`, `request` and `actions` in that order.
 
 ### Reference
 
