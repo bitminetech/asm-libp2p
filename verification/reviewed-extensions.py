@@ -4735,7 +4735,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             cold_check = "verification/qconn-of/check.py"
             unchanged(repo, qconn_of_cold_pin, revision, [cold_check])
             tools_at_checkpoint.remove(cold_check)
-            if has_reset:
+            # The QClosed and ConnTeardown inventories already check this
+            # exact file against their respective dispatch layouts above.
+            if has_reset and relocated != "verification/qconn-of/check-linked.py":
                 link_check = "verification/qconn-of/check-linked.py"
                 pin = conn_free_tools if has_conn_free else qreset_opened_pin
                 pin = conn_new_tools if has_conn_new else pin
