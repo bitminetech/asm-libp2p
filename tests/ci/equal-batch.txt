@@ -225,3 +225,4 @@ peer-id-proto PeerIdProto verification/peer-id-proto/check-linked.py vectors ver
 random-below RandomBelow verification/random-below/check-linked.py vectors verification/random-below/vectors.sh verification/random-below/vectors.c
 shuffle Shuffle verification/shuffle/check-linked.py vectors verification/shuffle/vectors.sh verification/shuffle/vectors.c
 score-mesh-leave ScoreMeshLeave verification/score-mesh-leave/check-linked.py vectors-runner verification/score-mesh-leave/vectors.sh verification/score-mesh-leave/vectors.c
+mesh-remove MeshRemove verification/mesh-remove/check-linked.py vectors-runner verification/mesh-remove/vectors.sh verification/mesh-remove/vectors.c
