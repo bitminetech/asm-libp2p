@@ -51,7 +51,6 @@ FRAMES = {
 # Per owner: allocated frame, TopicAt index slot, allocation encoding, and resolved call sites.
 CALLERS = {
     "x86_64": {
-        "libp2p_gossip_peer_down": (104, 32, "4883ec68", ((114, 0),)),
         "libp2p_ctl_iwant": (184, 32, "4881ecb8000000", ((551, 0),)),
         "libp2p_on_validation": (200, 32, "4881ecc8000000", ((635, 0),)),
         "libp2p_wants_partial": (72, 32, "4883ec48", ((84, 0),)),
@@ -62,7 +61,6 @@ CALLERS = {
         "libp2p_emit_gossip": (296, 64, "4881ec28010000", ((48, 1),)),
     },
     "arm64": {
-        "libp2p_gossip_peer_down": (160, 96, "a9b67bfd", ((120, 0),)),
         "libp2p_ctl_iwant": (240, 96, "a9b17bfd", ((444, 0),)),
         "libp2p_on_validation": (256, 96, "a9b07bfd", ((524, 0),)),
         "libp2p_wants_partial": (128, 96, "a9b87bfd", ((88, 0),)),
@@ -73,7 +71,6 @@ CALLERS = {
         "libp2p_emit_gossip": (352, 128, "a9aa7bfd", ((52, 1),)),
     },
     "riscv64": {
-        "libp2p_gossip_peer_down": (176, 112, "7171", ((82, 0),)),
         "libp2p_ctl_iwant": (256, 112, "7111", ((312, 0),)),
         "libp2p_on_validation": (272, 112, "716d", ((388, 0),)),
         "libp2p_wants_partial": (144, 112, "7175", ((60, 0),)),

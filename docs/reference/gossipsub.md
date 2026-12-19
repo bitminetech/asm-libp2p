@@ -3033,44 +3033,67 @@ libp2p_gossip_peer_up(state, peerIndex) -> status
 
 ## Function `libp2p_gossip_peer_down`
 
-Takes a peer that left out of every topic.
+Removes a disconnected peer from every topic.
 
 ### Signature
 
 ```
-libp2p_gossip_peer_down(peer)
+libp2p_gossip_peer_down(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | state | [`Peer`](connections.md#type-peer) slot |
+| `state` | state | Core state containing the promise table, peer-topic cells and topics |
+| `request` | input | Five consecutive little-endian u64 words giving the peer index, time in milliseconds, topic count, first cell offset and first topic offset |
+
+### Returns
+
+- Returns zero after processing all topics.
+
+### Caller must
+
+- Give the function exclusive access to state and keep the request stable. Both buffers must be aligned to eight bytes and disjoint.
+- Select the peer's row of 64-byte cells and the array of 456-byte topics using offsets from the state base. Validate the full extents, the promise table and the counts before calling.
+- Supply consistent membership and counter fields and the time and scoring inputs required by [mesh removal](#function-libp2p_mesh_remove).
 
 ### Function does
 
-- Forgets its promises.
-- Takes it out of each mesh with `libp2p_mesh_remove` (with the mesh failure penalty), and out of fanouts and subscriber counts.
-- Frees topics nothing uses any more.
+- Clears promises for this peer and skips unused topics.
+- Charges eligible mesh departures before removing the peer. Decrements the subscriber and fanout counts according to the old flags and clears the peer's membership word.
+- Releases a topic when its retaining flags and all three counts are zero.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or allocates memory.
 
 ### Effects
 
-- Its score counters and backoffs stay for a retained score.
+- Preserves backoffs and retained scores except for the applicable mesh failure penalty. The scoring operation can set floating-point exception flags.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including nested frames, reserves 96 bytes on ARM64 and x86-64, and 144 bytes on RISC-V. On x86-64 the caller also supplies the eight-byte return address.
+- With n topics, executes at most 8,224 instructions plus 75n on ARM64, 85n on x86-64 or 1,046n on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_gossip_peer_down`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`.
+- The local L0 symbol `libp2p_gossip_peer_down` uses the section 6 core ABI. Its pointer arguments are `state` followed by `request`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/GossipPeerDown.lean) combines promise removal with the topic traversal.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/gossip-peer-down.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.GossipPeerDown.ARM64.equal`](../../lean/Proofs/GossipPeerDownARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipPeerDownARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GossipPeerDown.X86_64.equal`](../../lean/Proofs/GossipPeerDownX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipPeerDownX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.GossipPeerDown.RISCV64.equal`](../../lean/Proofs/GossipPeerDownRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/GossipPeerDownRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_gossip_out_ready`
 

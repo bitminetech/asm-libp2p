@@ -128,56 +128,73 @@ LOCAL_FUNCTION libp2p_gossip_peer_up
     ret
 END_FUNCTION libp2p_gossip_peer_up
 
-/*
- * libp2p_gossip_peer_down(peer): a peer left: out of every mesh (with the mesh
- * failure penalty), fanout and topic; its promises are forgotten. Its
- * score counters and backoffs stay for a retained score.
- * x19 peer, x20 peer index, x21 topic index, x22 topics.
- */
+/* libp2p_gossip_peer_down(state, request) -> status.
+ * The request holds the peer index, current time, topic count and state-relative
+ * offsets of the peer's first cell and the first topic. Borrow its first word
+ * for promise removal. Preserve the peer's backoffs and retained scores. */
 LOCAL_FUNCTION libp2p_gossip_peer_down
-    ENTER   64
-    mov     x19, x0
-    PEER_IDX 96
-    mov     x20, x0
-    str     x20, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    add     x3, x1, #8
+    add     x4, x0, #(ST_CONFIG + LIBP2P_CFG_SCORING)
+    ldr     x5, [x1, #16]
+    ldr     x6, [x1, #24]
+    ldr     x7, [x1, #32]
+    add     x6, x0, x6
+    add     x7, x0, x7
+    str     x3, [sp, #24]
+    stp     x4, x5, [sp, #32]
+    stp     x6, x7, [sp, #48]
     bl      libp2p_promise_drop_peer
-    mov     x21, #0
-    ldr     x22, [x27, #ST_TOPIC_COUNT]
-1:  cmp     x21, x22
-    b.hs    9f
-    mov     x0, x21
-    TOPIC_AT 96
-    mov     x23, x0
-    ldr     x9, [x23, #T_USED]
-    cbz     x9, 3f
-    mov     x0, x20
-    mov     x1, x21
-    PEER_TOPIC_AT 128
-    mov     x24, x0
-    ldr     x25, [x24, #PT_FLAGS]
-    tbz     x25, #1, 2f
-    mov     x1, x23
-    MESH_REMOVE_RECORDS
-2:  ldr     x25, [x24, #PT_FLAGS]
-    tst     x25, #PTF_SUBSCRIBED
-    b.eq    21f
-    ldr     x9, [x23, #T_PEERS]
-    sub     x9, x9, #1
-    str     x9, [x23, #T_PEERS]
-21: tst     x25, #PTF_FANOUT
-    b.eq    22f
-    ldr     x9, [x23, #T_FANOUT]
-    sub     x9, x9, #1
-    str     x9, [x23, #T_FANOUT]
-22: str     xzr, [x24, #PT_FLAGS]
-    mov     x0, x23
-    bl      libp2p_topic_tidy
-3:  add     x21, x21, #1
+1:  ldr     x4, [sp, #40]
+    cbz     x4, 9f
+    ldp     x0, x1, [sp, #48]
+    ldr     x4, [x1, #T_USED]
+    cbz     x4, 3f
+    ldr     x4, [x0, #PT_FLAGS]
+    and     x4, x4, #PTF_MESH
+    cbz     x4, 2f
+    ldr     x2, [sp, #24]
+    ldr     x3, [sp, #32]
+    bl      libp2p_mesh_remove
+    ldp     x0, x1, [sp, #48]
+2:  ldr     x4, [x0, #PT_FLAGS]
+    and     x5, x4, #PTF_SUBSCRIBED
+    ldr     x6, [x1, #T_PEERS]
+    sub     x6, x6, x5
+    str     x6, [x1, #T_PEERS]
+    lsr     x4, x4, #2
+    and     x5, x4, #1
+    ldr     x7, [x1, #T_FANOUT]
+    sub     x7, x7, x5
+    str     x7, [x1, #T_FANOUT]
+    str     xzr, [x0, #PT_FLAGS]
+    ldr     x4, [x1, #T_FLAGS]
+    ldr     x5, [x1, #T_MESH]
+    orr     x4, x4, x6
+    orr     x4, x4, x5
+    orr     x4, x4, x7
+    cbnz    x4, 3f
+    str     xzr, [x1, #T_USED]
+3:  add     x0, x0, #PT_SIZE
+    add     x1, x1, #T_SIZE
+    stp     x0, x1, [sp, #48]
+    ldr     x4, [sp, #40]
+    sub     x4, x4, #1
+    str     x4, [sp, #40]
     b       1b
-9:  LEAVE   64
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_gossip_peer_down
+.p2align 4
+.space 96
 
 /* libp2p_gossip_out_ready(state, request) -> status.
  * Advertise negotiated extensions before sending active subscriptions.
