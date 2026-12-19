@@ -45,15 +45,12 @@ FRAMES = {
 # Owner frame extent, input slot, allocation encoding and resolved call offsets.
 CALLERS = {
     "x86_64": {
-        "libp2p_peer_down": (232, 32, "4881ece8000000", (41,)),
         "libp2p_score": (104, 48, "4883ec68", (62,)),
     },
     "arm64": {
-        "libp2p_peer_down": (288, 96, "a9ae7bfd", (52,)),
         "libp2p_score": (160, 112, "a9b67bfd", (64,)),
     },
     "riscv64": {
-        "libp2p_peer_down": (304, 112, "7169", (42,)),
         "libp2p_score": (176, 128, "7171", (54,)),
     },
 }

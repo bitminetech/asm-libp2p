@@ -550,7 +550,22 @@ LOCAL_FUNCTION libp2p_conn_teardown
     lea     32(%rsp), %rsi
     call    libp2p_gossip_peer_up               /* our gossipsub stream again, on that connection */
     jmp     4f
-21: mov     %r13, %rdi
+21: mov     SC_NOW(%r14), %rax
+    mov     %rax, 40(%rsp)
+    mov     ST_TOPIC_COUNT(%r15), %rax
+    mov     %rax, 48(%rsp)
+    imul    %r12, %rax
+    shl     $(6), %rax
+    add     ST_PT_OFF(%r15), %rax
+    mov     %rax, 56(%rsp)
+    mov     ST_TOPIC_OFF(%r15), %rax
+    mov     %rax, 64(%rsp)
+    mov     %r13, %rax
+    sub     %r15, %rax
+    mov     %rax, 72(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
     call    libp2p_peer_down
     jmp     4f
 3:  mov     C_FLAGS(%rbx), %rax
@@ -1807,58 +1822,85 @@ LOCAL_FUNCTION libp2p_peer_release
     ret
 END_FUNCTION libp2p_peer_release
 
-/*
- * libp2p_peer_down(peer): its connection ended: gossipsub forgets it,
- * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
- */
+/* libp2p_peer_down(state, request, actions) -> status.
+ * Borrow the first five request words for GossipPeerDown. The last gives
+ * the state-relative peer offset. Publish its old generation before reuse. */
 .macro EMIT_PEER_DOWN
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   192
-    mov     %rdi, %rbx
-    PEER_IDX 32
-    mov     %rax, 32(%rsp)
-    mov     SC_NOW(%r14), %rcx
-    mov     %rcx, 40(%rsp)
-    mov     ST_TOPIC_COUNT(%r15), %rcx
-    mov     %rcx, 48(%rsp)
-    imul    %rcx, %rax
-    shl     $(6), %rax
-    add     ST_PT_OFF(%r15), %rax
-    mov     %rax, 56(%rsp)
-    mov     ST_TOPIC_OFF(%r15), %rax
-    mov     %rax, 64(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    sub     $(88), %rsp
+    UNWIND_ALLOC 88
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 48(%rsp)
+    mov     %rsi, 56(%rsp)
+    mov     %rdx, 64(%rsp)
+    mov     40(%rsi), %rax
+    add     %rdi, %rax
+    mov     %rax, 72(%rsp)
     call    libp2p_gossip_peer_down
-    mov     $LIBP2P_ACTION_PEER_DISCONNECTED, %edi
-    mov     $LIBP2P_ACT_PD_SIZE, %esi
-    APPEND_ACTION 32
+    movq    $(LIBP2P_ACT_PD_SIZE), (%rsp)
+    movq    $(LIBP2P_ACTION_PEER_DISCONNECTED), 8(%rsp)
+    mov     64(%rsp), %rdi
+    mov     %rsp, %rsi
+    call    libp2p_action
     test    %rax, %rax
-    jz      1f
-    mov     %rax, %rbp
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rbx, 32
-    mov     %rax, LIBP2P_ACT_PEER(%rbp)
-    mov     P_ID_LEN(%rbx), %rdx
-    mov     %rdx, LIBP2P_ACT_PD_ID_LEN(%rbp)
-    lea     LIBP2P_ACT_PD_ID(%rbp), %rdi
-    lea     P_ID(%rbx), %rsi
-    COPY_DIRECT (40 + 32), %rbp, %rbx, LIBP2P_ACT_PD_SIZE, P_SIZE
-1:  movq    $NONE, P_CONN(%rbx)
-    movq    $NONE, P_GS_OUT(%rbx)
-    movq    $NONE, P_GS_IN(%rbx)
-    mov     (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15), %rax
-    mov     (ST_CONFIG + LIBP2P_CFG_RETAIN_SCORE_MS)(%r15), %rcx
+    jne     1f
+    mov     64(%rsp), %rdx
+    mov     72(%rsp), %rsi
+    add     LIBP2P_BL_COUNT(%rdx), %rdx
+    sub     $(LIBP2P_ACT_PD_SIZE - LIBP2P_BL_FIXED), %rdx
+    mov     56(%rsp), %rcx
+    mov     P_GEN(%rsi), %rax
+    shl     $(32), %rax
+    add     (%rcx), %rax
+    mov     %rax, LIBP2P_ACT_PEER(%rdx)
+    mov     P_ID_LEN(%rsi), %rax
+    mov     %rax, LIBP2P_ACT_PD_ID_LEN(%rdx)
+    movq    $(0), (%rsp)
+    movq    $(48), 8(%rsp)
+    movq    $(48), 16(%rsp)
+    movq    $(0), 24(%rsp)
+    movq    $(0), 32(%rsp)
+    mov     %rax, 40(%rsp)
+    mov     %rsp, %rdi
+    add     $(P_ID), %rsi
+    add     $(LIBP2P_ACT_PD_ID), %rdx
+    call    libp2p_copy
+1:  mov     48(%rsp), %rdi
+    mov     56(%rsp), %rsi
+    mov     72(%rsp), %rdx
+    movq    $(NONE), P_CONN(%rdx)
+    movq    $(NONE), P_GS_OUT(%rdx)
+    movq    $(NONE), P_GS_IN(%rdx)
+    mov     (ST_CONFIG + LIBP2P_CFG_SCORING)(%rdi), %rax
+    mov     (ST_CONFIG + LIBP2P_CFG_RETAIN_SCORE_MS)(%rdi), %rcx
     test    %rax, %rax
-    jz      2f
+    je      2f
     test    %rcx, %rcx
-    jz      2f
-    add     SC_NOW(%r14), %rcx
-    mov     %rcx, P_EXPIRE(%rbx)
-    movl    $PS_RETAINED, P_STATE(%rbx)
-    incl    P_GEN(%rbx)                     /* old handles no longer work */
+    je      2f
+    add     8(%rsi), %rcx
+    mov     %rcx, P_EXPIRE(%rdx)
+    mov     P_GEN(%rdx), %rax
+    add     $(1), %rax
+    shl     $(32), %rax
+    shr     $(32), %rax
+    mov     $(PS_RETAINED), %rcx
+    shl     $(32), %rcx
+    add     %rcx, %rax
+    mov     %rax, P_GEN(%rdx)
     jmp     9f
-2:  RELEASE_PEER %rbx
-9:  LEAVE   192
+2:  mov     16(%rsi), %rax
+    shl     $(3), %rax
+    mov     %rax, (%rsp)
+    mov     24(%rsi), %rsi
+    add     %rdi, %rsi
+    mov     %rsp, %rdi
+    call    libp2p_peer_release
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(88), %rsp
+    UNWIND_FREE 88
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer_down
 .endm
 .p2align 4

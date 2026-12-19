@@ -46,19 +46,19 @@ CALLEES = {
 CALLS = {
     "arm64": (
         ("libp2p_conn_teardown", "a9af7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 528,
-         "aa1b03e0 910183e1", "1400001e aa1603e0"),
+         "aa1b03e0 910183e1", "1400002b f9400b89"),
         ("libp2p_peer_bind", "a9ae7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", 1452,
          "f9400a69 f90033e9 aa1b03e0 910183e1", "14000021 f240013f"),
     ),
     "x86_64": (
         ("libp2p_conn_teardown", "53 55 4154 4155 4156 4157 4881ecd8000000", 618,
-         "4c89ff 488d742420", "eb76 4c89ef"),
+         "4c89ff 488d742420", "e9bf000000 498b4610"),
         ("libp2p_peer_bind", "53 55 4154 4155 4156 4157 4881ece8000000", 1897,
          "488b4310 4889442420 4c89ff 488d742420", "eb7e 48f7430801000000"),
     ),
     "riscv64": (
         ("libp2p_conn_teardown", "712d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea", 522,
-         "8566 188c", "a085 8552"),
+         "8566 188c", "a071 010d3283"),
         ("libp2p_peer_bind", "7169 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea", 1016,
          "0104b283 f896 8566 188c", "a095 0084b283"),
     ),

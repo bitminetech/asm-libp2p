@@ -5,6 +5,7 @@
  * L0 libp2p_shuffle(list, range, drbg) -> status. See docs/reference/gossipsub.md#function-libp2p_shuffle.
  * L0 libp2p_score_mesh_leave(cell, topic, now, scoring) -> status. See docs/reference/scoring.md#function-libp2p_score_mesh_leave.
  * L0 libp2p_mesh_remove(cell, topic, now, scoring) -> status. See docs/reference/gossipsub.md#function-libp2p_mesh_remove.
+ * L0 libp2p_peer_down(state, request, actions) -> status. See docs/reference/connections.md#function-libp2p_peer_down.
  * L0 libp2p_gossip_peer_down(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gossip_peer_down.
  * L0 libp2p_gs_push(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_push.
  * L0 libp2p_gs_rpc(state, request) -> status. See docs/reference/gossipsub.md#function-libp2p_gs_rpc.

@@ -543,7 +543,20 @@ LOCAL_FUNCTION libp2p_conn_teardown
     add     x1, sp, #96
     bl      libp2p_gossip_peer_up               /* our gossipsub stream again, on that connection */
     b       4f
-21: mov     x0, x22
+21: ldr     x9, [x28, #SC_NOW]
+    str     x9, [sp, #104]
+    ldr     x9, [x27, #ST_TOPIC_COUNT]
+    str     x9, [sp, #112]
+    mul     x9, x9, x21
+    ldr     x10, [x27, #ST_PT_OFF]
+    add     x9, x10, x9, lsl #6
+    str     x9, [sp, #120]
+    ldr     x9, [x27, #ST_TOPIC_OFF]
+    sub     x10, x22, x27
+    stp     x9, x10, [sp, #128]
+    mov     x0, x27
+    add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
     bl      libp2p_peer_down
     b       4f
 3:  ldr     x9, [x19, #C_FLAGS]
@@ -1771,60 +1784,78 @@ LOCAL_FUNCTION libp2p_peer_release
     ret
 END_FUNCTION libp2p_peer_release
 
-/*
- * libp2p_peer_down(peer): its connection ended: gossipsub forgets it,
- * PEER_DISCONNECTED, then the slot is retained for its score, or freed.
- */
+/* libp2p_peer_down(state, request, actions) -> status.
+ * Borrow the first five request words for GossipPeerDown. The last gives
+ * the state-relative peer offset. Publish its old generation before reuse. */
 .macro EMIT_PEER_DOWN
 LOCAL_FUNCTION libp2p_peer_down
-    ENTER   192
-    mov     x19, x0
-    PEER_IDX 96
-    str     x0, [sp, #96]
-    ldr     x9, [x28, #SC_NOW]
-    str     x9, [sp, #104]
-    ldr     x9, [x27, #ST_TOPIC_COUNT]
-    str     x9, [sp, #112]
-    mul     x9, x9, x0
-    ldr     x10, [x27, #ST_PT_OFF]
-    add     x9, x10, x9, lsl #6
-    str     x9, [sp, #120]
-    ldr     x9, [x27, #ST_TOPIC_OFF]
-    str     x9, [sp, #128]
-    mov     x0, x27
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-96]!
+    UNWIND_SAVE_FPLR_X 96
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    ldr     x3, [x1, #40]
+    add     x3, x0, x3
+    stp     x2, x3, [sp, #32]
     bl      libp2p_gossip_peer_down
-    mov     x0, #LIBP2P_ACTION_PEER_DISCONNECTED
-    mov     x1, #LIBP2P_ACT_PD_SIZE
-    APPEND_ACTION 96
-    cbz     x0, 1f
-    mov     x20, x0
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, x19, 96
-    str     x0, [x20, #LIBP2P_ACT_PEER]
-    ldr     x2, [x19, #P_ID_LEN]
-    str     x2, [x20, #LIBP2P_ACT_PD_ID_LEN]
-    add     x0, x20, #LIBP2P_ACT_PD_ID
-    add     x1, x19, #P_ID
-    COPY_DIRECT (96 + 32), x20, x19, LIBP2P_ACT_PD_SIZE, P_SIZE
-1:  mov     x9, #NONE
-    str     x9, [x19, #P_CONN]
-    str     x9, [x19, #P_GS_OUT]
-    str     x9, [x19, #P_GS_IN]
-    CFG     x9, LIBP2P_CFG_SCORING
-    CFG     x10, LIBP2P_CFG_RETAIN_SCORE_MS
-    cbz     x9, 2f
-    cbz     x10, 2f
-    ldr     x11, [x28, #SC_NOW]
-    add     x11, x11, x10
-    str     x11, [x19, #P_EXPIRE]
-    mov     w9, #PS_RETAINED
-    str     w9, [x19, #P_STATE]
-    ldr     w9, [x19, #P_GEN]               /* old handles no longer work */
-    add     w9, w9, #1
-    str     w9, [x19, #P_GEN]
+    mov     x4, #LIBP2P_ACT_PD_SIZE
+    mov     x5, #LIBP2P_ACTION_PEER_DISCONNECTED
+    stp     x4, x5, [sp, #48]
+    ldr     x0, [sp, #32]
+    add     x1, sp, #48
+    bl      libp2p_action
+    cbnz    x0, 1f
+    ldp     x2, x1, [sp, #32]
+    ldr     x3, [x2, #LIBP2P_BL_COUNT]
+    add     x2, x2, x3
+    sub     x2, x2, #(LIBP2P_ACT_PD_SIZE - LIBP2P_BL_FIXED)
+    ldr     x3, [sp, #24]
+    ldr     x3, [x3]
+    ldr     x4, [x1, #P_GEN]
+    lsl     x4, x4, #32
+    add     x4, x4, x3
+    ldr     x5, [x1, #P_ID_LEN]
+    stp     x4, x5, [x2, #LIBP2P_ACT_PEER]
+    mov     x3, #48
+    stp     xzr, x3, [sp, #48]
+    stp     x3, xzr, [sp, #64]
+    stp     xzr, x5, [sp, #80]
+    add     x0, sp, #48
+    add     x1, x1, #P_ID
+    add     x2, x2, #LIBP2P_ACT_PD_ID
+    bl      libp2p_copy
+1:  ldp     x0, x1, [sp, #16]
+    ldr     x2, [sp, #40]
+    mov     x3, #NONE
+    str     x3, [x2, #P_CONN]
+    stp     x3, x3, [x2, #P_GS_OUT]
+    ldr     x3, [x0, #(ST_CONFIG + LIBP2P_CFG_SCORING)]
+    ldr     x4, [x0, #(ST_CONFIG + LIBP2P_CFG_RETAIN_SCORE_MS)]
+    cbz     x3, 2f
+    cbz     x4, 2f
+    ldr     x3, [x1, #8]
+    add     x3, x3, x4
+    str     x3, [x2, #P_EXPIRE]
+    ldr     x3, [x2, #P_GEN]
+    add     x3, x3, #1
+    and     x3, x3, #0xffffffff
+    mov     x4, #(PS_RETAINED << 32)
+    add     x3, x3, x4
+    str     x3, [x2, #P_GEN]
     b       9f
-2:  RELEASE_PEER x19
-9:  LEAVE   192
+2:  ldp     x3, x4, [x1, #16]
+    lsl     x3, x3, #3
+    str     x3, [sp, #48]
+    add     x1, x0, x4
+    add     x0, sp, #48
+    bl      libp2p_peer_release
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #96
+    UNWIND_RESTORE_FPLR_X 96
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_peer_down
 .endm
 .p2align 4
