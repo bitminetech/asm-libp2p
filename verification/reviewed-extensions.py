@@ -3234,7 +3234,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_peer_down and leaf in peer_down_changes:
+        if has_peer_down and leaf == "Shuffle":
+            relocated = "verification/shuffle/check-linked.py"
+            unchanged(repo, "cb96355d56b31f24ed5e75e09bfd0f1ca5d330d7", revision, [relocated])
+        elif has_peer_down and leaf in peer_down_changes:
             relocated = peer_down_changes[leaf]
             unchanged(repo, peer_down_tools, revision, [relocated])
         elif has_gossip_peer_down and leaf in gossip_peer_down_changes:
@@ -4347,7 +4350,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_ns_mixhash:
+            if has_peer_down:
+                SHARED["unchanged"](repo, "cb96355d56b31f24ed5e75e09bfd0f1ca5d330d7", revision, [checker])
+            elif has_ns_mixhash:
                 SHARED["unchanged"](repo, "e67beca5a19e49d1bc15c4d744411fb2cd5584fb", revision, [checker])
             elif has_pb_next:
                 SHARED["unchanged"](repo, "07d962a0924a0b1344bf654348f9690e0d8425df", revision, [checker])
