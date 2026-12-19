@@ -2344,6 +2344,8 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_on_disconnect = (repo / "lean/Reference/OnDisconnect.lean").is_file()
     on_disconnect_tools = "49e8a471e13c522ad808c00c75508fd3764c8a21"
     on_disconnect_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
         "Peer": "verification/peer/check-linked.py",
         "PeerOther": "tests/verify/peer_other_linked_image.py",
         "OnAppScore": "verification/on-app-score/check-linked.py",
@@ -4683,7 +4685,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 pin = conn_propose_muxer_tools
             if has_on_connected:
                 pin = on_connected_tools
-            if has_peer_down:
+            if has_on_disconnect:
+                SHARED["unchanged"](repo, "c0502a635e301e33f87bc5965e2365605f18d739", revision, [checker])
+            elif has_peer_down:
                 SHARED["unchanged"](repo, "cb96355d56b31f24ed5e75e09bfd0f1ca5d330d7", revision, [checker])
             elif has_ns_mixhash:
                 SHARED["unchanged"](repo, "e67beca5a19e49d1bc15c4d744411fb2cd5584fb", revision, [checker])
