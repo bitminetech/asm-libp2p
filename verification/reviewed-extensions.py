@@ -1426,6 +1426,12 @@ REGISTRATIONS = (
          "verification/check-event/vectors.sh", "verification/check-event/vectors.c"), (),
     ),
     (
+        "ConnTeardown", "d2349c3ea8692b664bac8d4c000eab2f49905280", "0885d671d89ab4b3ffdacc48a3591ddd3e997abb", None,
+        ("verification/conn-teardown/ExportImage.lean", "verification/conn-teardown/ReferenceVectors.lean",
+         "verification/conn-teardown/check.py", "verification/conn-teardown/check-linked.py",
+         "verification/conn-teardown/vectors.sh", "verification/conn-teardown/vectors.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2292,6 +2298,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_conn_teardown = (repo / "lean/Reference/ConnTeardown.lean").is_file()
+    conn_teardown_tools = "0885d671d89ab4b3ffdacc48a3591ddd3e997abb"
+    conn_teardown_changes = {
+        "ConnHandle": "verification/conn-handle/check-linked.py",
+        "PeerOther": "tests/verify/peer_other_linked_image.py",
+        "QConnOf": "verification/qconn-of/check-linked.py",
+        "QReason": "verification/qreason/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "HeapFree": "verification/heap-free/check-linked.py",
+        "ConnFree": "verification/conn-free/check-linked.py",
+        "ConnSendClose": "verification/conn-send-close/check-linked.py",
+        "StreamKill": "verification/stream-kill/check-linked.py",
+        "GossipPeerUp": "verification/gossip-peer-up/check-linked.py",
+        "PeerDown": "verification/peer-down/check-linked.py",
     }
     has_check_event = (repo / "lean/Reference/CheckEvent.lean").is_file()
     check_event_tools = "56b40064b413e63f3d57c67d1d74cff6e7cdc56b"
@@ -3323,7 +3344,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3339,7 +3360,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_check_event and leaf in check_event_changes:
+        if has_conn_teardown and leaf in conn_teardown_changes:
+            relocated = conn_teardown_changes[leaf]
+            unchanged(repo, conn_teardown_tools, revision, [relocated])
+        elif has_check_event and leaf in check_event_changes:
             relocated = check_event_changes[leaf]
             unchanged(repo, check_event_tools, revision, [relocated])
         elif has_on_unsubscribe and leaf in on_unsubscribe_changes:
@@ -4580,7 +4604,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_check_event:
+            if has_conn_teardown:
+                guard_pin = conn_teardown_tools
+            elif has_check_event:
                 guard_pin = check_event_tools
             elif has_on_unsubscribe:
                 guard_pin = on_unsubscribe_tools
