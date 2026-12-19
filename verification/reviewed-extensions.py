@@ -1369,7 +1369,7 @@ REGISTRATIONS = (
          "verification/shuffle/cases.inc"), (),
     ),
     (
-        "ScoreMeshLeave", "778bcf577b988ede3d00b463976fabed527534de", "4e087063cd5f757f4162d1720a04d498e8577428", None,
+        "ScoreMeshLeave", "778bcf577b988ede3d00b463976fabed527534de", "3f87904d99a07d91fec24aecd822540dfbc409b0", None,
         ("verification/score-mesh-leave/ExportImage.lean", "verification/score-mesh-leave/ReferenceVectors.lean",
          "verification/score-mesh-leave/check.py", "verification/score-mesh-leave/check-linked.py",
          "verification/score-mesh-leave/vectors.sh", "verification/score-mesh-leave/vectors.c"), (),
@@ -2243,8 +2243,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_score_mesh_leave = (repo / "lean/Reference/ScoreMeshLeave.lean").is_file()
-    score_mesh_leave_tools = "4e087063cd5f757f4162d1720a04d498e8577428"
+    score_mesh_leave_tools = "3f87904d99a07d91fec24aecd822540dfbc409b0"
     score_mesh_leave_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
         "Decay": "verification/decay/check-linked.py",
         "Hash": "verification/hash/check-linked.py",
         "ListScore": "tests/verify/list_score_linked_image.py",
@@ -4383,7 +4385,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_shuffle:
+            if has_score_mesh_leave:
+                guard_pin = score_mesh_leave_tools
+            elif has_shuffle:
                 guard_pin = shuffle_tools
             elif has_random_below:
                 guard_pin = random_below_tools
