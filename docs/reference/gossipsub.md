@@ -3079,7 +3079,10 @@ libp2p_gossip_peer_down(state, request) -> status
 
 ### ABI
 
-- The local L0 symbol `libp2p_gossip_peer_down` uses the section 6 core ABI. Its pointer arguments are `state` followed by `request`.
+- Role: L0.
+- Symbol: `libp2p_gossip_peer_down`, local to its object.
+- Convention: the section 6 core ABI for each ISA.
+- Argument order: `state`, `request`.
 
 ### Reference
 
