@@ -569,7 +569,9 @@ libp2p_score_mesh_leave(cell, topic, now, scoring) -> status
 
 ### ABI
 
-- This is a local L0 symbol `libp2p_score_mesh_leave` using the core ABI.
+- Role: L0.
+- Symbol: `libp2p_score_mesh_leave`, local to its object.
+- Convention: core ABI.
 - Pass pointers in the order `cell`, `topic`, `now`, `scoring`.
 
 ### Reference

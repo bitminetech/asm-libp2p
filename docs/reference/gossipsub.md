@@ -4079,7 +4079,9 @@ libp2p_mesh_remove(cell, topic, now, scoring) -> status
 
 ### ABI
 
-- This is a local L0 symbol `libp2p_mesh_remove` using the core ABI.
+- Role: L0.
+- Symbol: `libp2p_mesh_remove`, local to its object.
+- Convention: core ABI.
 - Pass pointers in the order `cell`, `topic`, `now`, `scoring`.
 
 ## Function `libp2p_candidates`
