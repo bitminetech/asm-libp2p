@@ -506,7 +506,17 @@ LOCAL_FUNCTION libp2p_rpc_handle
     b       1b
 4:  cmp     x9, #10
     b.ne    1b
+    sub     x1, x1, x27
+    str     x0, [sp, #128]
+    str     x1, [sp, #136]
+    str     x2, [sp, #144]
+    mov     x0, x27
+    add     x1, sp, #128
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, sp, #152
     bl      libp2p_rpc_partial
+    cbnz    x0, 1b
+    ldr     x0, [sp, #152]
     orr     x23, x23, x0
     b       1b
 8:  ldr     x9, [x22, #P_FLAGS]             /* its extensions are known now */
@@ -824,124 +834,264 @@ END_FUNCTION libp2p_rpc_msg
 .p2align 4
 .space 224
 
-/*
- * libp2p_rpc_partial(peer index, p, n) -> 1 when a PARTIAL action refers to
- * the bytes of the RPC, else 0: the PartialMessagesExtension of a peer that
- * has the extension, when partial_messages is on: topicID (field 1, 1 to
- * LIBP2P_MAX_TOPIC bytes) and groupID (2) must be there; partialMessage (3)
- * counts only on a topic we want partial messages on; partsMetadata (4).
- * PARTIAL gives the bytes, with the peer's flags on the topic, when metadata
- * or a message is left.
- * x19 peer index, x20 p, x21 end, x22 topic, x23 topic length, x24 group,
- * x25 group length, x26 action. sp + 96: metadata, then message (address
- * and length each); sp + 128: the peer's flags; sp + 136: our topic flags.
- */
 .macro EMIT_RPC_PARTIAL
+/* libp2p_rpc_partial(state, request, actions, retained) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   48, 672
-    mov     x19, x0
-    mov     x20, x1
-    add     x21, x1, x2
-    mov     x22, #0
-    mov     x24, #0
-    mov     x26, #0
-    stp     xzr, xzr, [sp, #96]
-    stp     xzr, xzr, [sp, #112]
-    CFG     x9, LIBP2P_CFG_PARTIAL_MESSAGES
-    cbz     x9, 9f
-    mov     x0, x19
-    PEER_AT (96 + 80)
-    ldr     x9, [x0, #P_FLAGS]
-    tst     x9, #PF_PARTIAL
-    b.eq    9f
-1:  mov     x0, x20
-    mov     x1, x21
-    PB_NEXT 768, x20
-    cmp     x0, #1
-    b.ne    2f
-    mov     x20, x5
-    cmp     x2, #2
-    b.ne    1b
-    cmp     x1, #1
-    b.ne    11f
-    mov     x22, x3
-    mov     x23, x4
-    b       1b
-11: cmp     x1, #2
-    b.ne    12f
-    mov     x24, x3
-    mov     x25, x4
-    b       1b
-12: cmp     x1, #3
-    b.ne    13f
-    stp     x3, x4, [sp, #112]              /* the message */
-    b       1b
-13: cmp     x1, #4
-    b.ne    1b
-    stp     x3, x4, [sp, #96]               /* the metadata */
-    b       1b
-2:  cmn     x0, #1
-    b.eq    9f
-    cbz     x22, 9f
-    cbz     x24, 9f
-    sub     x9, x23, #1                     /* 1 to LIBP2P_MAX_TOPIC bytes */
-    cmp     x9, #(LIBP2P_MAX_TOPIC - 1)
-    b.hi    9f
-    stp     xzr, xzr, [sp, #128]            /* the peer's flags, our topic flags */
-    mov     x0, x22
-    mov     x1, x23
-    FIND_TOPIC 384
-    cbz     x0, 21f
-    ldr     x9, [x0, #T_FLAGS]
-    str     x9, [sp, #136]
-    TOPIC_IDX 208
-    mov     x1, x0
-    mov     x0, x19
-    PARTIAL_FLAGS 208
-    str     x0, [sp, #128]
-    ldr     x9, [sp, #136]                  /* a message: only on a topic we want them on */
-    tst     x9, #TF_REQUESTS_PARTIAL
-    b.ne    3f
-21: stp     xzr, xzr, [sp, #112]
-3:  ldr     x9, [sp, #104]
-    ldr     x10, [sp, #120]
-    orr     x9, x9, x10
-    cbz     x9, 9f                          /* nothing to give */
-    add     x1, x23, #(LIBP2P_ACT_PM_TOPIC + 7)
-    and     x1, x1, #~7
-    mov     x0, #LIBP2P_ACTION_PARTIAL
-    APPEND_ACTION 144
-    cbz     x0, 9f
-    mov     x26, x0
-    mov     x0, x19
-    PEER_AT (96 + 80)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, x0, 144
-    str     x0, [x26, #LIBP2P_ACT_PM_PEER]
-    ldr     x9, [sp, #128]
-    str     x9, [x26, #LIBP2P_ACT_PM_FLAGS]
-    str     x23, [x26, #LIBP2P_ACT_PM_TOPIC_LEN]
-    sub     x9, x24, x27                    /* offsets from the start of the state */
-    str     x9, [x26, #LIBP2P_ACT_PM_GROUP_OFF]
-    str     x25, [x26, #LIBP2P_ACT_PM_GROUP_LEN]
-    ldp     x9, x10, [sp, #96]
-    sub     x9, x9, x27
-    cmp     x10, #0
-    csel    x9, xzr, x9, eq
-    str     x9, [x26, #LIBP2P_ACT_PM_META_OFF]
-    str     x10, [x26, #LIBP2P_ACT_PM_META_LEN]
-    ldp     x9, x10, [sp, #112]
-    sub     x9, x9, x27
-    cmp     x10, #0
-    csel    x9, xzr, x9, eq
-    str     x9, [x26, #LIBP2P_ACT_PM_MSG_OFF]
-    str     x10, [x26, #LIBP2P_ACT_PM_MSG_LEN]
-    add     x0, x26, #LIBP2P_ACT_PM_TOPIC
-    mov     x1, x22
-    mov     x2, x23
-    COPY_PACKED (96 + 128)
-    mov     x26, #1
-9:  mov     x0, x26
-    LEAVE   48, 672
+    stp     x29, x30, [sp, #-496]!
+    UNWIND_SAVE_FPLR_X 496
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    str     x3, [sp, #40]
+    ldr     x4, [x0, #1216]
+    cmp     x4, #0
+    b.eq    841f
+    ldr     x5, [x1, #0]
+    ldr     x4, [x0, #1328]
+    add     x4, x4, x0
+    mov     x6, x5
+    mov     x7, #184
+    mul     x6, x6, x7
+    add     x4, x4, x6
+    ldr     x7, [x4, #72]
+    and     x7, x7, #64
+    cmp     x7, #0
+    b.eq    841f
+    ldr     x6, [x4, #0]
+    lsl     x6, x6, #32
+    orr     x6, x6, x5
+    str     x6, [sp, #48]
+    ldr     x4, [x1, #8]
+    str     x4, [sp, #56]
+    ldr     x5, [x1, #16]
+    str     x5, [sp, #64]
+    mov     x6, #0
+    str     x6, [sp, #72]
+    str     x6, [sp, #80]
+    str     x6, [sp, #88]
+    str     x6, [sp, #96]
+    str     x6, [sp, #104]
+    str     x6, [sp, #112]
+    str     x6, [sp, #120]
+    str     x6, [sp, #128]
+    str     x6, [sp, #136]
+
+/* Read one protobuf field from the unconsumed slice. */
+830:
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #56]
+    add     x0, x0, x4
+    and     x0, x0, #-8
+    and     x4, x4, #7
+    str     x4, [sp, #144]
+    ldr     x5, [sp, #64]
+    str     x5, [sp, #152]
+    add     x1, sp, #144
+    bl      libp2p_pb_next
+    ldr     x4, [sp, #144]
+    cmp     x4, #0
+    b.eq    834f
+    cmp     x4, #1
+    b.ne    841f
+    ldr     x4, [sp, #56]
+    ldr     x5, [sp, #64]
+    ldr     x6, [sp, #184]
+    sub     x5, x5, x6
+    str     x5, [sp, #64]
+    add     x6, x6, x4
+    str     x6, [sp, #56]
+    ldr     x5, [sp, #160]
+    cmp     x5, #2
+    b.ne    830b
+    ldr     x5, [sp, #152]
+    ldr     x6, [sp, #168]
+    add     x4, x4, x6
+    ldr     x7, [sp, #176]
+    cmp     x5, #1
+    b.eq    831f
+    cmp     x5, #2
+    b.eq    832f
+    cmp     x5, #3
+    b.eq    833f
+    cmp     x5, #4
+    b.ne    830b
+    str     x4, [sp, #104]
+    str     x7, [sp, #112]
+    b       830b
+
+/* Retain the last topic. */
+831:
+    str     x4, [sp, #120]
+    str     x7, [sp, #128]
+    b       830b
+
+/* Retain the last group. */
+832:
+    str     x4, [sp, #72]
+    str     x7, [sp, #80]
+    b       830b
+
+/* Retain the last message. */
+833:
+    str     x4, [sp, #88]
+    str     x7, [sp, #96]
+    b       830b
+
+/* Require a group field and a topic of 1 to 256 bytes. */
+834:
+    ldr     x5, [sp, #72]
+    cmp     x5, #0
+    b.eq    841f
+    ldr     x6, [sp, #128]
+    cmp     x6, #0
+    b.eq    841f
+    cmp     x6, #257
+    b.hs    841f
+    ldr     x4, [sp, #16]
+    ldr     x5, [sp, #120]
+    add     x4, x4, x5
+    add     x5, sp, #208
+    str     x6, [sp, #192]
+
+/* Copy the topic into the aligned lookup key. */
+835:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    835b
+    add     x0, sp, #208
+    add     x1, sp, #192
+    add     x2, sp, #200
+    bl      libp2p_hash
+    ldr     x0, [sp, #16]
+    add     x1, sp, #192
+    add     x2, sp, #464
+    bl      libp2p_topic_find
+    ldr     x4, [sp, #464]
+    cmn     x4, #1
+    b.eq    836f
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x5, [x1, #0]
+    ldr     x6, [x0, #1352]
+    mul     x5, x5, x6
+    add     x5, x5, x4
+    lsl     x5, x5, #6
+    ldr     x6, [x0, #1360]
+    add     x5, x5, x6
+    add     x5, x5, x0
+    ldr     x6, [x5, #0]
+    lsr     x6, x6, #3
+    and     x6, x6, #3
+    str     x6, [sp, #136]
+    mov     x7, #456
+    mul     x4, x4, x7
+    ldr     x5, [x0, #1344]
+    add     x4, x4, x5
+    add     x4, x4, x0
+    ldr     x5, [x4, #8]
+    and     x5, x5, #4
+    cmp     x5, #0
+    b.ne    837f
+
+/* Ignore messages on topics without a local request. */
+836:
+    mov     x6, #0
+    str     x6, [sp, #96]
+
+/* Reserve the action only if metadata or a message remains. */
+837:
+    ldr     x4, [sp, #112]
+    ldr     x5, [sp, #96]
+    orr     x4, x4, x5
+    cmp     x4, #0
+    b.eq    841f
+    ldr     x0, [sp, #32]
+    ldr     x4, [x0, #8]
+    ldr     x5, [x0, #16]
+    add     x4, x4, x5
+    add     x4, x4, x0
+    str     x4, [sp, #488]
+    ldr     x4, [sp, #128]
+    add     x4, x4, #95
+    and     x4, x4, #-8
+    str     x4, [sp, #472]
+    mov     x6, #20
+    str     x6, [sp, #480]
+    add     x1, sp, #472
+    bl      libp2p_action
+    cmp     x0, #0
+    b.ne    843f
+    ldr     x4, [sp, #488]
+    ldr     x6, [sp, #48]
+    str     x6, [x4, #16]
+    ldr     x6, [sp, #136]
+    str     x6, [x4, #24]
+    ldr     x6, [sp, #128]
+    str     x6, [x4, #32]
+    ldr     x6, [sp, #72]
+    str     x6, [x4, #40]
+    ldr     x6, [sp, #80]
+    str     x6, [x4, #48]
+    ldr     x6, [sp, #112]
+    str     x6, [x4, #64]
+    cmp     x6, #0
+    b.eq    838f
+    ldr     x7, [sp, #104]
+    str     x7, [x4, #56]
+
+/* A zero length leaves the metadata offset cleared. */
+838:
+    ldr     x6, [sp, #96]
+    str     x6, [x4, #80]
+    cmp     x6, #0
+    b.eq    839f
+    ldr     x7, [sp, #88]
+    str     x7, [x4, #72]
+
+/* A zero length leaves the message offset cleared. */
+839:
+    mov     x5, x4
+    add     x5, x5, #88
+    add     x4, sp, #208
+    ldr     x6, [sp, #128]
+
+/* Append the exact topic bytes to the record. */
+840:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    840b
+    mov     x6, #1
+    b       842f
+
+/* No action refers to the RPC. */
+841:
+    mov     x6, #0
+
+/* Publish the retention decision and return success. */
+842:
+    ldr     x3, [sp, #40]
+    str     x6, [x3, #0]
+    mov     x0, #0
+
+/* A failed reservation returns its status without publishing output. */
+843:
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #496
+    UNWIND_RESTORE_FPLR_X 496
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_rpc_partial
 .endm
 

@@ -45,6 +45,21 @@ ADAPTERS = {
 }
 
 # Owner, allocated frame bytes, request slot, direct call offset, allocation.
+RPC_PARTIAL = {
+    "arm64": [
+        "f100009f 540006a0 f94013e0 f9400404 f9400805 8b050084 8b000084 f900f7e4 f94043e4 91017c84 927df084 f900efe4 d2800286 f900f3e6 910763e1",
+        "f100001f 54000521 f940f7e4 f9401be6 f9000886 f94047e6 f9000c86"
+    ],
+    "x86_64": [
+        "4983f800 0f84fd000000 488b7c2420 4c8b4708 4c8b4f10 4d01c8 4901f8 4c898424e8010000 4c8b842480000000 4983c05f 4983e0f8 4c898424d8010000 49c7c214000000 4c899424e0010000 488db424d8010000",
+        "4883f800 0f85ba000000 4c8b8424e8010000 4c8b542430 4d895010 4c8b942488000000 4d895018"
+    ],
+    "riscv64": [
+        "00f76733 0c070263 02013503 00853703 01053783 00f70733 00a70733 1ee13423 08013703 05f70713 ff877713 1ce13c23 01400813 1f013023 1d810593",
+        "08051c63 1e813703 03013803 01073823 08813803 01073c23 08013803"
+    ]
+}
+
 CALLS = {
     "arm64": (
         ("libp2p_conn_teardown", 240, 64, 728, "a9b17bfd 910003fd f9000be0 f9000fe2 f9400063 f90013e3 f9400024 f90017e4 f9400424 f9001be4"),
@@ -56,7 +71,7 @@ CALLS = {
         ("libp2p_peer_bind", 288, 96, 1056, "a9ae7bfd"),
         ("libp2p_peer_down", 96, 48, 48, "a9ba7bfd"),
         ("libp2p_rpc_msg", 784, 96, 820, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff"),
-        ("libp2p_rpc_partial", 816, 144, 572, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a83ff"),
+        ('libp2p_rpc_partial', 496, 472, 644, 'a9a17bfd 910003fd f9000be0 f9000fe1 f90013e2 f90017e3'),
         ("libp2p_step", 112, 96, 472, "a9b97bfd"),
         ("libp2p_stream_data", 256, 96, 180, "a9b07bfd"),
         ("libp2p_stream_ms", 288, 96, 276, "a9ae7bfd"),
@@ -72,7 +87,7 @@ CALLS = {
         ("libp2p_peer_bind", 232, 32, 1381, "4881ece8000000"),
         ("libp2p_peer_down", 88, 0, 61, "4883ec58"),
         ("libp2p_rpc_msg", 632, 32, 1053, "4881ec78020000"),
-        ("libp2p_rpc_partial", 664, 80, 798, "4881ec98020000"),
+        ('libp2p_rpc_partial', 504, 472, 815, '4881ecf8010000 48897c2410 4889742418 4889542420 48894c2428'),
         ("libp2p_step", 56, 32, 466, "4883ec38"),
         ("libp2p_stream_data", 200, 32, 206, "4881ecc8000000"),
         ("libp2p_stream_ms", 232, 32, 355, "4881ece8000000"),
@@ -88,7 +103,7 @@ CALLS = {
         ("libp2p_peer_bind", 304, 112, 770, "7169"),
         ("libp2p_peer_down", 96, 0, 60, "fa010113"),
         ("libp2p_rpc_msg", 704, 112, 580, "d4010113"),
-        ("libp2p_rpc_partial", 736, 160, 446, "d2010113"),
+        ('libp2p_rpc_partial', 496, 472, 612, 'e1010113 00113423 00a13823 00b13c23 02c13023 02d13423'),
         ("libp2p_step", 128, 112, 352, "7119"),
         ("libp2p_stream_data", 272, 112, 154, "716d"),
         ("libp2p_stream_ms", 304, 112, 240, "7169"),
@@ -127,7 +142,9 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
     indices = {address: index for index, (address, _, _) in enumerate(listing)}
     expected = {}
     for symbol, frame, slot, offset, prologue in CALLS[isa]:
-        if symbol == "libp2p_peer_down":
+        if symbol == "libp2p_rpc_partial":
+            setup, continuation = RPC_PARTIAL[isa]
+        elif symbol == "libp2p_peer_down":
             setup, continuation = PEER_DOWN[isa]
         elif symbol == "libp2p_conn_teardown":
             setup, continuation = TEARDOWN[isa]
@@ -138,7 +155,7 @@ def caller_edge(runner, target, isa, leaf, length, nm, listing):
         if symbol == "libp2p_step" and target.startswith("macos-"):
             symbol = "_" + symbol
         caller = linked_address(runner, target, 1, nm, symbol)
-        entry = indices[caller] + (6 if isa == "x86_64" and symbol not in ("libp2p_on_open_stream", "libp2p_peer_down", "libp2p_conn_teardown") else 0)
+        entry = indices[caller] + (6 if isa == "x86_64" and symbol not in ("libp2p_rpc_partial", "libp2p_on_open_stream", "libp2p_peer_down", "libp2p_conn_teardown") else 0)
         needed = 16
         if [r[1] for r in listing[entry:entry + len(prologue.split())]] != prologue.split() or slot % 8 != 0 or slot + needed > frame:
             raise ValueError(f"{runner}: changed local frame of {symbol}")

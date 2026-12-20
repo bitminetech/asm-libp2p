@@ -532,7 +532,17 @@ LOCAL_FUNCTION libp2p_rpc_handle
     j       1b
 4:  li      t0, 10
     bne     t1, t0, 1b
+    sub     a1, a1, s9
+    sd      a0, 144(sp)
+    sd      a1, 152(sp)
+    sd      a2, 160(sp)
+    mv      a0, s9
+    addi    a1, sp, 144
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, sp, 168
     call    libp2p_rpc_partial
+    bnez    a0, 1b
+    ld      a0, 168(sp)
     or      s5, s5, a0
     j       1b
 8:  ld      t0, P_FLAGS(s4)                 # its extensions are known now
@@ -850,133 +860,257 @@ END_FUNCTION libp2p_rpc_msg
 .p2align 4
 .space 192
 
-/*
- * libp2p_rpc_partial(peer index, p, n) -> 1 when a PARTIAL action refers to
- * the bytes of the RPC, else 0: the PartialMessagesExtension of a peer that
- * has the extension, when partial_messages is on: topicID (field 1, 1 to
- * LIBP2P_MAX_TOPIC bytes) and groupID (2) must be there; partialMessage (3)
- * counts only on a topic we want partial messages on; partsMetadata (4).
- * PARTIAL gives the bytes, with the peer's flags on the topic, when metadata
- * or a message is left.
- * s1 peer index, s2 p, s3 end, s4 topic, s5 topic length, s6 group,
- * s7 group length, s8 action. sp + FL: metadata, then message (address
- * and length each); sp + FL + 32: the peer's flags; sp + FL + 40: our
- * topic flags.
- */
 .macro EMIT_RPC_PARTIAL
+/* libp2p_rpc_partial(state, request, actions, retained) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   624
-    mv      s1, a0
-    mv      s2, a1
-    add     s3, a1, a2
-    li      s4, 0
-    li      s6, 0
-    li      s8, 0
-    sd      zero, (FL + 0)(sp)
-    sd      zero, (FL + 8)(sp)
-    sd      zero, (FL + 16)(sp)
-    sd      zero, (FL + 24)(sp)
-    CFG     t0, LIBP2P_CFG_PARTIAL_MESSAGES
-    beqz    t0, 9f
-    mv      a0, s1
-    PEER_AT (FL + 80)
-    ld      t0, P_FLAGS(a0)
-    andi    t0, t0, PF_PARTIAL
-    beqz    t0, 9f
-1:  mv      a0, s2
-    mv      a1, s3
-    PB_NEXT 688, s2
+    .option push
+    .option norvc
+    addi    sp, sp, -496
+    UNWIND_ALLOC 496
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    sd      a3, 40(sp)
+    ld      a4, 1216(a0)
+    beq     a4, zero, 841f
+    ld      a5, 0(a1)
+    ld      a4, 1328(a0)
+    add     a4, a4, a0
+    mv      a6, a5
+    li      a7, 184
+    mul     a6, a6, a7
+    add     a4, a4, a6
+    ld      a7, 72(a4)
+    andi    a7, a7, 64
+    beq     a7, zero, 841f
+    ld      a6, 0(a4)
+    slli    a6, a6, 32
+    or      a6, a6, a5
+    sd      a6, 48(sp)
+    ld      a4, 8(a1)
+    sd      a4, 56(sp)
+    ld      a5, 16(a1)
+    sd      a5, 64(sp)
+    li      a6, 0
+    sd      a6, 72(sp)
+    sd      a6, 80(sp)
+    sd      a6, 88(sp)
+    sd      a6, 96(sp)
+    sd      a6, 104(sp)
+    sd      a6, 112(sp)
+    sd      a6, 120(sp)
+    sd      a6, 128(sp)
+    sd      a6, 136(sp)
+
+/* Read one protobuf field from the unconsumed slice. */
+830:
+    ld      a0, 16(sp)
+    ld      a4, 56(sp)
+    add     a0, a0, a4
+    andi    a0, a0, -8
+    andi    a4, a4, 7
+    sd      a4, 144(sp)
+    ld      a5, 64(sp)
+    sd      a5, 152(sp)
+    addi    a1, sp, 144
+    call    libp2p_pb_next
+    ld      a4, 144(sp)
+    beq     a4, zero, 834f
     li      t0, 1
-    bne     a0, t0, 2f
-    mv      s2, a5
+    bne     a4, t0, 841f
+    ld      a4, 56(sp)
+    ld      a5, 64(sp)
+    ld      a6, 184(sp)
+    sub     a5, a5, a6
+    sd      a5, 64(sp)
+    add     a6, a6, a4
+    sd      a6, 56(sp)
+    ld      a5, 160(sp)
     li      t0, 2
-    bne     a2, t0, 1b
+    bne     a5, t0, 830b
+    ld      a5, 152(sp)
+    ld      a6, 168(sp)
+    add     a4, a4, a6
+    ld      a7, 176(sp)
     li      t0, 1
-    bne     a1, t0, 11f
-    mv      s4, a3
-    mv      s5, a4
-    j       1b
-11: li      t0, 2
-    bne     a1, t0, 12f
-    mv      s6, a3
-    mv      s7, a4
-    j       1b
-12: li      t0, 3
-    bne     a1, t0, 13f
-    sd      a3, (FL + 16)(sp)               # the message
-    sd      a4, (FL + 24)(sp)
-    j       1b
-13: li      t0, 4
-    bne     a1, t0, 1b
-    sd      a3, (FL + 0)(sp)                # the metadata
-    sd      a4, (FL + 8)(sp)
-    j       1b
-2:  li      t0, NONE
-    beq     a0, t0, 9f
-    beqz    s4, 9f
-    beqz    s6, 9f
-    addi    t0, s5, -1                      # 1 to LIBP2P_MAX_TOPIC bytes
-    li      t1, (LIBP2P_MAX_TOPIC - 1)
-    bltu    t1, t0, 9f
-    sd      zero, (FL + 32)(sp)             # the peer's flags, our topic flags
-    sd      zero, (FL + 40)(sp)
-    mv      a0, s4
-    mv      a1, s5
-    FIND_TOPIC 400
-    beqz    a0, 21f
-    ld      t0, T_FLAGS(a0)
-    sd      t0, (FL + 40)(sp)
-    TOPIC_IDX (FL + 112)
-    mv      a1, a0
-    mv      a0, s1
-    PARTIAL_FLAGS (FL + 112)
-    sd      a0, (FL + 32)(sp)
-    ld      t0, (FL + 40)(sp)               # a message: only on a topic we want them on
-    andi    t0, t0, TF_REQUESTS_PARTIAL
-    bnez    t0, 3f
-21: sd      zero, (FL + 16)(sp)
-    sd      zero, (FL + 24)(sp)
-3:  ld      t0, (FL + 8)(sp)
-    ld      t1, (FL + 24)(sp)
-    or      t0, t0, t1
-    beqz    t0, 9f                          # nothing to give
-    addi    a1, s5, (LIBP2P_ACT_PM_TOPIC + 7)
-    andi    a1, a1, ~7
-    li      a0, LIBP2P_ACTION_PARTIAL
-    APPEND_ACTION 160
-    beqz    a0, 9f
-    mv      s8, a0
-    mv      a0, s1
-    PEER_AT (FL + 80)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 160
-    sd      a0, LIBP2P_ACT_PM_PEER(s8)
-    ld      t0, (FL + 32)(sp)
-    sd      t0, LIBP2P_ACT_PM_FLAGS(s8)
-    sd      s5, LIBP2P_ACT_PM_TOPIC_LEN(s8)
-    sub     t0, s6, s9                      # offsets from the start of the state
-    sd      t0, LIBP2P_ACT_PM_GROUP_OFF(s8)
-    sd      s7, LIBP2P_ACT_PM_GROUP_LEN(s8)
-    ld      t0, (FL + 0)(sp)
-    ld      t1, (FL + 8)(sp)
-    sub     t0, t0, s9
-    bnez    t1, 4f
-    li      t0, 0
-4:  sd      t0, LIBP2P_ACT_PM_META_OFF(s8)
-    sd      t1, LIBP2P_ACT_PM_META_LEN(s8)
-    ld      t0, (FL + 16)(sp)
-    ld      t1, (FL + 24)(sp)
-    sub     t0, t0, s9
-    bnez    t1, 5f
-    li      t0, 0
-5:  sd      t0, LIBP2P_ACT_PM_MSG_OFF(s8)
-    sd      t1, LIBP2P_ACT_PM_MSG_LEN(s8)
-    addi    a0, s8, LIBP2P_ACT_PM_TOPIC
-    mv      a1, s4
-    mv      a2, s5
-    COPY_PACKED (FL + 128)
-    li      s8, 1
-9:  mv      a0, s8
-    LEAVE   624
+    beq     a5, t0, 831f
+    li      t0, 2
+    beq     a5, t0, 832f
+    li      t0, 3
+    beq     a5, t0, 833f
+    li      t0, 4
+    bne     a5, t0, 830b
+    sd      a4, 104(sp)
+    sd      a7, 112(sp)
+    j       830b
+
+/* Retain the last topic. */
+831:
+    sd      a4, 120(sp)
+    sd      a7, 128(sp)
+    j       830b
+
+/* Retain the last group. */
+832:
+    sd      a4, 72(sp)
+    sd      a7, 80(sp)
+    j       830b
+
+/* Retain the last message. */
+833:
+    sd      a4, 88(sp)
+    sd      a7, 96(sp)
+    j       830b
+
+/* Require a group field and a topic of 1 to 256 bytes. */
+834:
+    ld      a5, 72(sp)
+    beq     a5, zero, 841f
+    ld      a6, 128(sp)
+    beq     a6, zero, 841f
+    li      t0, 257
+    bgeu    a6, t0, 841f
+    ld      a4, 16(sp)
+    ld      a5, 120(sp)
+    add     a4, a4, a5
+    addi    a5, sp, 208
+    sd      a6, 192(sp)
+
+/* Copy the topic into the aligned lookup key. */
+835:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 835b
+    addi    a0, sp, 208
+    addi    a1, sp, 192
+    addi    a2, sp, 200
+    call    libp2p_hash
+    ld      a0, 16(sp)
+    addi    a1, sp, 192
+    addi    a2, sp, 464
+    call    libp2p_topic_find
+    ld      a4, 464(sp)
+    li      t0, -1
+    beq     a4, t0, 836f
+    ld      a0, 16(sp)
+    ld      a1, 24(sp)
+    ld      a5, 0(a1)
+    ld      a6, 1352(a0)
+    mul     a5, a5, a6
+    add     a5, a5, a4
+    slli    a5, a5, 6
+    ld      a6, 1360(a0)
+    add     a5, a5, a6
+    add     a5, a5, a0
+    ld      a6, 0(a5)
+    srli    a6, a6, 3
+    andi    a6, a6, 3
+    sd      a6, 136(sp)
+    li      a7, 456
+    mul     a4, a4, a7
+    ld      a5, 1344(a0)
+    add     a4, a4, a5
+    add     a4, a4, a0
+    ld      a5, 8(a4)
+    andi    a5, a5, 4
+    bne     a5, zero, 837f
+
+/* Ignore messages on topics without a local request. */
+836:
+    li      a6, 0
+    sd      a6, 96(sp)
+
+/* Reserve the action only if metadata or a message remains. */
+837:
+    ld      a4, 112(sp)
+    ld      a5, 96(sp)
+    or      a4, a4, a5
+    beq     a4, zero, 841f
+    ld      a0, 32(sp)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+    add     a4, a4, a5
+    add     a4, a4, a0
+    sd      a4, 488(sp)
+    ld      a4, 128(sp)
+    addi    a4, a4, 95
+    andi    a4, a4, -8
+    sd      a4, 472(sp)
+    li      a6, 20
+    sd      a6, 480(sp)
+    addi    a1, sp, 472
+    call    libp2p_action
+    bne     a0, zero, 843f
+    ld      a4, 488(sp)
+    ld      a6, 48(sp)
+    sd      a6, 16(a4)
+    ld      a6, 136(sp)
+    sd      a6, 24(a4)
+    ld      a6, 128(sp)
+    sd      a6, 32(a4)
+    ld      a6, 72(sp)
+    sd      a6, 40(a4)
+    ld      a6, 80(sp)
+    sd      a6, 48(a4)
+    ld      a6, 112(sp)
+    sd      a6, 64(a4)
+    beq     a6, zero, 838f
+    ld      a7, 104(sp)
+    sd      a7, 56(a4)
+
+/* A zero length leaves the metadata offset cleared. */
+838:
+    ld      a6, 96(sp)
+    sd      a6, 80(a4)
+    beq     a6, zero, 839f
+    ld      a7, 88(sp)
+    sd      a7, 72(a4)
+
+/* A zero length leaves the message offset cleared. */
+839:
+    mv      a5, a4
+    addi    a5, a5, 88
+    addi    a4, sp, 208
+    ld      a6, 128(sp)
+
+/* Append the exact topic bytes to the record. */
+840:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 840b
+    li      a6, 1
+    j       842f
+
+/* No action refers to the RPC. */
+841:
+    li      a6, 0
+
+/* Publish the retention decision and return success. */
+842:
+    ld      a3, 40(sp)
+    sd      a6, 0(a3)
+    li      a0, 0
+
+/* A failed reservation returns its status without publishing output. */
+843:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 496
+    UNWIND_FREE 496
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_rpc_partial
 .endm
 

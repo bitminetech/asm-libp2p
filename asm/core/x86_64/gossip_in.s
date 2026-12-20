@@ -528,7 +528,18 @@ LOCAL_FUNCTION libp2p_rpc_handle
     jmp     1b
 4:  cmp     $(10), %r9
     jne     1b
+    sub     %r15, %rsi
+    mov     %rdi, 64(%rsp)
+    mov     %rsi, 72(%rsp)
+    mov     %rdx, 80(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     88(%rsp), %rcx
     call    libp2p_rpc_partial
+    test    %rax, %rax
+    jne     1b
+    mov     88(%rsp), %rax
     or      %rax, X23(%rsp)
     jmp     1b
 8:  orq     $PF_EXT_SEEN, P_FLAGS(%r13)     /* its extensions are known now */
@@ -870,142 +881,262 @@ END_FUNCTION libp2p_rpc_msg
 .p2align 4
 .space 208
 
-/*
- * libp2p_rpc_partial(peer index, p, n) -> 1 when a PARTIAL action refers to
- * the bytes of the RPC, else 0: the PartialMessagesExtension of a peer that
- * has the extension, when partial_messages is on: topicID (field 1, 1 to
- * LIBP2P_MAX_TOPIC bytes) and groupID (2) must be there; partialMessage (3)
- * counts only on a topic we want partial messages on; partsMetadata (4).
- * PARTIAL gives the bytes, with the peer's flags on the topic, when metadata
- * or a message is left.
- * rbx peer index, rbp p, r12 end, r13 topic, X23 topic length, X24 group,
- * X25 group length, X26 action then the result. 32(%rsp): metadata, then
- * message (address and length each); 64(%rsp): the peer's flags;
- * 72(%rsp): our topic flags.
- */
 .macro EMIT_RPC_PARTIAL
+/* libp2p_rpc_partial(state, request, actions, retained) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_partial
-    ENTER   624
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    lea     (%rsi,%rdx), %r12
-    xor     %r13d, %r13d
-    movq    $(0), X24(%rsp)
-    movq    $(0), X26(%rsp)
-    movq    $(0), 32(%rsp)
-    movq    $(0), 40(%rsp)
-    movq    $(0), 48(%rsp)
-    movq    $(0), 56(%rsp)
-    cmpq    $(0), (ST_CONFIG + LIBP2P_CFG_PARTIAL_MESSAGES)(%r15)
-    je      9f
-    PEER_AT (32 + 80)
-    testq   $PF_PARTIAL, P_FLAGS(%rax)
-    jz      9f
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    PB_NEXT 608, %rbp
-    cmp     $(1), %rax
-    jne     2f
-    mov     %r8, %rbp
-    cmp     $(2), %rcx
-    jne     1b
-    cmp     $(1), %rdx
-    jne     11f
-    mov     %rsi, %r13
-    mov     %rdi, X23(%rsp)
-    jmp     1b
-11: cmp     $(2), %rdx
-    jne     12f
-    mov     %rsi, X24(%rsp)
-    mov     %rdi, X25(%rsp)
-    jmp     1b
-12: cmp     $(3), %rdx
-    jne     13f
-    mov     %rsi, 48(%rsp)                  /* the message */
-    mov     %rdi, 56(%rsp)
-    jmp     1b
-13: cmp     $(4), %rdx
-    jne     1b
-    mov     %rsi, 32(%rsp)                  /* the metadata */
-    mov     %rdi, 40(%rsp)
-    jmp     1b
-2:  cmp     $NONE, %rax
-    je      9f
-    test    %r13, %r13
-    jz      9f
-    cmpq    $(0), X24(%rsp)
-    je      9f
-    mov     X23(%rsp), %rax                 /* 1 to LIBP2P_MAX_TOPIC bytes */
-    dec     %rax
-    cmp     $(LIBP2P_MAX_TOPIC - 1), %rax
-    ja      9f
-    movq    $(0), 64(%rsp)                    /* the peer's flags, our topic flags */
-    movq    $(0), 72(%rsp)
-    mov     %r13, %rdi
-    mov     X23(%rsp), %rsi
-    FIND_TOPIC 320
-    test    %rax, %rax
-    jz      21f
-    mov     T_FLAGS(%rax), %rcx
-    mov     %rcx, 72(%rsp)
-    mov     %rax, %rdi
-    TOPIC_IDX 144
-    mov     %rax, %rsi
-    mov     %rbx, %rdi
-    PARTIAL_FLAGS 144
-    mov     %rax, 64(%rsp)
-    testq   $TF_REQUESTS_PARTIAL, 72(%rsp)  /* a message: only on a topic we want them on */
-    jnz     3f
-21: movq    $(0), 48(%rsp)
-    movq    $(0), 56(%rsp)
-3:  mov     40(%rsp), %rax
-    or      56(%rsp), %rax
-    jz      9f                              /* nothing to give */
-    mov     X23(%rsp), %rsi
-    add     $(LIBP2P_ACT_PM_TOPIC + 7), %rsi
-    and     $~7, %rsi
-    mov     $LIBP2P_ACTION_PARTIAL, %edi
-    APPEND_ACTION 80
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, X26(%rsp)
-    mov     %rbx, %rdi
-    PEER_AT (32 + 80)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rax, 80
-    mov     X26(%rsp), %rcx
-    mov     %rax, LIBP2P_ACT_PM_PEER(%rcx)
-    mov     64(%rsp), %rax
-    mov     %rax, LIBP2P_ACT_PM_FLAGS(%rcx)
-    mov     X23(%rsp), %rax
-    mov     %rax, LIBP2P_ACT_PM_TOPIC_LEN(%rcx)
-    mov     X24(%rsp), %rax                 /* offsets from the start of the state */
-    sub     %r15, %rax
-    mov     %rax, LIBP2P_ACT_PM_GROUP_OFF(%rcx)
-    mov     X25(%rsp), %rax
-    mov     %rax, LIBP2P_ACT_PM_GROUP_LEN(%rcx)
-    mov     32(%rsp), %rax
-    sub     %r15, %rax
-    mov     40(%rsp), %rdx
-    test    %rdx, %rdx
-    jnz     4f
-    xor     %eax, %eax
-4:  mov     %rax, LIBP2P_ACT_PM_META_OFF(%rcx)
-    mov     %rdx, LIBP2P_ACT_PM_META_LEN(%rcx)
-    mov     48(%rsp), %rax
-    sub     %r15, %rax
-    mov     56(%rsp), %rdx
-    test    %rdx, %rdx
-    jnz     5f
-    xor     %eax, %eax
-5:  mov     %rax, LIBP2P_ACT_PM_MSG_OFF(%rcx)
-    mov     %rdx, LIBP2P_ACT_PM_MSG_LEN(%rcx)
-    lea     LIBP2P_ACT_PM_TOPIC(%rcx), %rdi
-    mov     %r13, %rsi
-    mov     X23(%rsp), %rdx
-    COPY_PACKED (40 + 128)
-    movq    $(1), X26(%rsp)
-9:  mov     X26(%rsp), %rax
-    LEAVE   624
+    sub     $(504), %rsp
+    UNWIND_ALLOC 504
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rsi, 24(%rsp)
+    mov     %rdx, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    mov     1216(%rdi), %r8
+    cmp     $(0), %r8
+    je      841f
+    mov     0(%rsi), %r9
+    mov     1328(%rdi), %r8
+    add     %rdi, %r8
+    mov     %r9, %r10
+    mov     $(184), %r11
+    imul    %r11, %r10
+    add     %r10, %r8
+    mov     72(%r8), %r11
+    and     $(64), %r11
+    cmp     $(0), %r11
+    je      841f
+    mov     0(%r8), %r10
+    shl     $(32), %r10
+    or      %r9, %r10
+    mov     %r10, 48(%rsp)
+    mov     8(%rsi), %r8
+    mov     %r8, 56(%rsp)
+    mov     16(%rsi), %r9
+    mov     %r9, 64(%rsp)
+    mov     $(0), %r10
+    mov     %r10, 72(%rsp)
+    mov     %r10, 80(%rsp)
+    mov     %r10, 88(%rsp)
+    mov     %r10, 96(%rsp)
+    mov     %r10, 104(%rsp)
+    mov     %r10, 112(%rsp)
+    mov     %r10, 120(%rsp)
+    mov     %r10, 128(%rsp)
+    mov     %r10, 136(%rsp)
+
+/* Read one protobuf field from the unconsumed slice. */
+830:
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %r8
+    add     %r8, %rdi
+    and     $(-8), %rdi
+    and     $(7), %r8
+    mov     %r8, 144(%rsp)
+    mov     64(%rsp), %r9
+    mov     %r9, 152(%rsp)
+    lea     144(%rsp), %rsi
+    call    libp2p_pb_next
+    mov     144(%rsp), %r8
+    cmp     $(0), %r8
+    je      834f
+    cmp     $(1), %r8
+    jne     841f
+    mov     56(%rsp), %r8
+    mov     64(%rsp), %r9
+    mov     184(%rsp), %r10
+    sub     %r10, %r9
+    mov     %r9, 64(%rsp)
+    add     %r8, %r10
+    mov     %r10, 56(%rsp)
+    mov     160(%rsp), %r9
+    cmp     $(2), %r9
+    jne     830b
+    mov     152(%rsp), %r9
+    mov     168(%rsp), %r10
+    add     %r10, %r8
+    mov     176(%rsp), %r11
+    cmp     $(1), %r9
+    je      831f
+    cmp     $(2), %r9
+    je      832f
+    cmp     $(3), %r9
+    je      833f
+    cmp     $(4), %r9
+    jne     830b
+    mov     %r8, 104(%rsp)
+    mov     %r11, 112(%rsp)
+    jmp     830b
+
+/* Retain the last topic. */
+831:
+    mov     %r8, 120(%rsp)
+    mov     %r11, 128(%rsp)
+    jmp     830b
+
+/* Retain the last group. */
+832:
+    mov     %r8, 72(%rsp)
+    mov     %r11, 80(%rsp)
+    jmp     830b
+
+/* Retain the last message. */
+833:
+    mov     %r8, 88(%rsp)
+    mov     %r11, 96(%rsp)
+    jmp     830b
+
+/* Require a group field and a topic of 1 to 256 bytes. */
+834:
+    mov     72(%rsp), %r9
+    cmp     $(0), %r9
+    je      841f
+    mov     128(%rsp), %r10
+    cmp     $(0), %r10
+    je      841f
+    cmp     $(257), %r10
+    jae     841f
+    mov     16(%rsp), %r8
+    mov     120(%rsp), %r9
+    add     %r9, %r8
+    lea     208(%rsp), %r9
+    mov     %r10, 192(%rsp)
+
+/* Copy the topic into the aligned lookup key. */
+835:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     835b
+    lea     208(%rsp), %rdi
+    lea     192(%rsp), %rsi
+    lea     200(%rsp), %rdx
+    call    libp2p_hash
+    mov     16(%rsp), %rdi
+    lea     192(%rsp), %rsi
+    lea     464(%rsp), %rdx
+    call    libp2p_topic_find
+    mov     464(%rsp), %r8
+    cmp     $(-1), %r8
+    je      836f
+    mov     16(%rsp), %rdi
+    mov     24(%rsp), %rsi
+    mov     0(%rsi), %r9
+    mov     1352(%rdi), %r10
+    imul    %r10, %r9
+    add     %r8, %r9
+    shl     $(6), %r9
+    mov     1360(%rdi), %r10
+    add     %r10, %r9
+    add     %rdi, %r9
+    mov     0(%r9), %r10
+    shr     $(3), %r10
+    and     $(3), %r10
+    mov     %r10, 136(%rsp)
+    mov     $(456), %r11
+    imul    %r11, %r8
+    mov     1344(%rdi), %r9
+    add     %r9, %r8
+    add     %rdi, %r8
+    mov     8(%r8), %r9
+    and     $(4), %r9
+    cmp     $(0), %r9
+    jne     837f
+
+/* Ignore messages on topics without a local request. */
+836:
+    mov     $(0), %r10
+    mov     %r10, 96(%rsp)
+
+/* Reserve the action only if metadata or a message remains. */
+837:
+    mov     112(%rsp), %r8
+    mov     96(%rsp), %r9
+    or      %r9, %r8
+    cmp     $(0), %r8
+    je      841f
+    mov     32(%rsp), %rdi
+    mov     8(%rdi), %r8
+    mov     16(%rdi), %r9
+    add     %r9, %r8
+    add     %rdi, %r8
+    mov     %r8, 488(%rsp)
+    mov     128(%rsp), %r8
+    add     $(95), %r8
+    and     $(-8), %r8
+    mov     %r8, 472(%rsp)
+    mov     $(20), %r10
+    mov     %r10, 480(%rsp)
+    lea     472(%rsp), %rsi
+    call    libp2p_action
+    cmp     $(0), %rax
+    jne     843f
+    mov     488(%rsp), %r8
+    mov     48(%rsp), %r10
+    mov     %r10, 16(%r8)
+    mov     136(%rsp), %r10
+    mov     %r10, 24(%r8)
+    mov     128(%rsp), %r10
+    mov     %r10, 32(%r8)
+    mov     72(%rsp), %r10
+    mov     %r10, 40(%r8)
+    mov     80(%rsp), %r10
+    mov     %r10, 48(%r8)
+    mov     112(%rsp), %r10
+    mov     %r10, 64(%r8)
+    cmp     $(0), %r10
+    je      838f
+    mov     104(%rsp), %r11
+    mov     %r11, 56(%r8)
+
+/* A zero length leaves the metadata offset cleared. */
+838:
+    mov     96(%rsp), %r10
+    mov     %r10, 80(%r8)
+    cmp     $(0), %r10
+    je      839f
+    mov     88(%rsp), %r11
+    mov     %r11, 72(%r8)
+
+/* A zero length leaves the message offset cleared. */
+839:
+    mov     %r8, %r9
+    add     $(88), %r9
+    lea     208(%rsp), %r8
+    mov     128(%rsp), %r10
+
+/* Append the exact topic bytes to the record. */
+840:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     840b
+    mov     $(1), %r10
+    jmp     842f
+
+/* No action refers to the RPC. */
+841:
+    mov     $(0), %r10
+
+/* Publish the retention decision and return success. */
+842:
+    mov     40(%rsp), %rcx
+    mov     %r10, 0(%rcx)
+    mov     $(0), %rax
+
+/* A failed reservation returns its status without publishing output. */
+843:
+    UNWIND_BEGIN_EPILOGUE
+    add     $(504), %rsp
+    UNWIND_FREE 504
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_rpc_partial
 .endm
 
