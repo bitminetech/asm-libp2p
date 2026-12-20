@@ -1468,7 +1468,7 @@ REGISTRATIONS = (
          "verification/mux-error/vectors.sh", "verification/mux-error/vectors.c"), (),
     ),
     (
-        "MplexFrame", "20e19910c1b727950e598b59220b947023950a2c", "5b2f644df9d998abab68da415296bff3bb82914a", None,
+        "MplexFrame", "20e19910c1b727950e598b59220b947023950a2c", "9e54b8f52588eb02f627be040f182a5b29e67a3d", None,
         ("verification/mplex-frame/ExportImage.lean", "verification/mplex-frame/ReferenceVectors.lean",
          "verification/mplex-frame/check.py", "verification/mplex-frame/check-linked.py",
          "tests/runner/mplex-frame-vectors.sh", "tests/runner/mplex-frame.c"), (),
@@ -2342,7 +2342,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_mplex_frame = (repo / "lean/Reference/MplexFrame.lean").is_file()
-    mplex_frame_tools = "5b2f644df9d998abab68da415296bff3bb82914a"
+    mplex_frame_tools = "9e54b8f52588eb02f627be040f182a5b29e67a3d"
     mplex_frame_changes = {
         "Zero": "verification/zero/check.py",
         "ByteEquality": "verification/byte-equality/check.py",
