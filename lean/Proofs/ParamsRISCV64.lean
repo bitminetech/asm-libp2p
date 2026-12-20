@@ -245,6 +245,7 @@ private theorem suffix {c : Call} {p : Placement} {s t : Machine}
     (link : s.regs.get? .x1 = some c.stop) :
     ∃ f, ClosedExecution c.base c.stop (PeerSafe c p) t (([17, 18, 19] : List (Fin 20)).map (expectedEvent c)) f ∧
       Stable p s f ∧ f.regs.get? .x10 = some 0#64 ∧
+      f.regs.get? .x14 = t.regs.get? .x14 ∧
       f.mem = (patchWord t (p.physical c.output) value).mem := by
   let u := stored c.base (p.physical c.output) value t
   let v := writeAdvanced c.base 18 u .x10 0#64
@@ -305,8 +306,12 @@ private theorem suffix {c : Call} {p : Placement} {s t : Machine}
   have edge9 : observe c.base (siteAt 19) v = expectedEvent c 19 := rfl
   have retire := step7.cons (step8.cons (step9.cons (.done f (read_put _ _ _))))
   rw [edge7, edge8, edge9] at retire
-  refine ⟨f, retire, stable_branch stableV c.base 19 c.stop, ?_, ?_⟩
+  refine ⟨f, retire, stable_branch stableV c.base 19 c.stop, ?_, ?_, ?_⟩
   · simp (disch := decide) only [f, v, jumpAdvanced, writeAdvanced, finishAt, prepared, read_put_other, read_put]
+  · simp (disch := decide) only [f, v, u, jumpAdvanced, writeAdvanced, finishAt, prepared,
+      stored, read_put_other]
+    change (prepared c.base 17 t).regs.get? .x14 = _
+    exact read_put_other _ _ _ _ (by decide)
   · exact patchWord_mem_congr m t _ _ rfl
 
 
@@ -374,7 +379,7 @@ private theorem mask_bit (f : Address) : (f &&& 2#64) >>> (1 : Nat) =
 set_option maxRecDepth 6000 in
 set_option maxHeartbeats 8000000 in
 set_option linter.unusedSimpArgs false in
-theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
+theorem closed_refinement_with_temp {c : Call} {p : Placement} {s : Machine}
     (b : Boundary c p s) (loaded : ImageMapped (p.view s) c.base)
     (pc0 : s.regs.get? .PC = some (sitePC c.base 0))
     (argState : s.regs.get? .x10 = some c.state)
@@ -383,6 +388,7 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     (link : s.regs.get? .x1 = some c.stop) :
     ∃ f, ClosedExecution c.base c.stop (PeerSafe c p) s (path.map (expectedEvent c)) f ∧
       Stable p s f ∧ f.regs.get? .x10 = some 0#64 ∧
+      (∃ v, f.regs.get? .x14 = some v) ∧
       f.mem = (patchWord s (p.physical c.output) (c.result p s)).mem := by
   let idx := c.index p s
   let start := c.start p s
@@ -711,7 +717,7 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
   have output : t17.regs.get? .x12 = some c.output := (stable17.1.registers .x12 rfl).trans argOutput
   have computed : t17.regs.get? .x11 = some value := by
     simp (disch := decide) only [t17, writeAdvanced, finishAt, read_put_other, read_put]
-  obtain ⟨f, tail, kept, zero, memory⟩ := suffix b stable17 loaded pc17 value output computed link
+  obtain ⟨f, tail, kept, zero, temporary, memory⟩ := suffix b stable17 loaded pc17 value output computed link
   have e0 : observe c.base (siteAt 0) s = expectedEvent c 0 := by
     change Observation.mk _ _ ((s.regs.get? .x11).map fun a => (a, 8)) = _
     rw [argIndex]
@@ -743,8 +749,24 @@ theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
     rfl
   have run := step0.cons (step1.cons (step2.cons (step3.cons (step4.cons (step5.cons (step6.cons (step7.cons (step8.cons (step9.cons (step10.cons (step11.cons (step12.cons (step13.cons (step14.cons (step15.cons (step16.cons (tail)))))))))))))))))
   rw [e0, e1, e6, e8, e12] at run
-  refine ⟨f, run, kept, zero, ?_⟩
+  refine ⟨f, run, kept, zero, ⟨enabledBit,?_⟩, ?_⟩
+  · rw [temporary]
+    simp (disch := decide) only [t17,t16,t15,t14,writeAdvanced,finishAt,prepared,read_put_other,read_put]
   rw [memory, correct]
   exact patchWord_mem_congr t17 s _ _ rfl
+
+theorem closed_refinement {c : Call} {p : Placement} {s : Machine}
+    (b : Boundary c p s) (loaded : ImageMapped (p.view s) c.base)
+    (pc0 : s.regs.get? .PC = some (sitePC c.base 0))
+    (argState : s.regs.get? .x10 = some c.state)
+    (argIndex : s.regs.get? .x11 = some c.input)
+    (argOutput : s.regs.get? .x12 = some c.output)
+    (link : s.regs.get? .x1 = some c.stop) :
+    ∃ f, ClosedExecution c.base c.stop (PeerSafe c p) s (path.map (expectedEvent c)) f ∧
+      Stable p s f ∧ f.regs.get? .x10 = some 0#64 ∧
+      f.mem = (patchWord s (p.physical c.output) (c.result p s)).mem := by
+  obtain ⟨f, run, kept, zero, _, memory⟩ :=
+    closed_refinement_with_temp b loaded pc0 argState argIndex argOutput link
+  exact ⟨f, run, kept, zero, memory⟩
 
 end Libp2p.Params.RISCV64
