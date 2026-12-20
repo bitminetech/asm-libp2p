@@ -520,6 +520,14 @@ LOCAL_FUNCTION libp2p_rpc_handle
     mv      a2, a4
     li      t0, 1
     bne     t1, t0, 2f
+    sub     a1, a1, s9
+    sd      a0, 144(sp)
+    sd      a1, 152(sp)
+    sd      a2, 160(sp)
+    mv      a0, s9
+    addi    a1, sp, 144
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_rpc_sub
     j       1b
 2:  li      t0, 2
@@ -608,131 +616,310 @@ END_FUNCTION libp2p_peer_topic
 .p2align 4
 .space 192
 
-.macro NOTIFY_PEER_TOPIC
-    ld      t0, ST_PEER_OFF(s9)
-    add     t0, s9, t0
-    li      t1, P_SIZE
-    mul     t1, t1, a0
-    add     t0, t0, t1
-    lwu     t0, P_GEN(t0)
-    slli    t0, t0, 32
-    or      t0, t0, a0
-    sd      t0, FL(sp)
-    sd      a2, (FL + 8)(sp)
-    ld      a0, SC_ACTIONS(s10)
-    addi    a2, sp, FL
-    call    libp2p_peer_topic
-.endm
-
-/*
- * libp2p_rpc_sub(peer index, p, n): one SubOpts: subscribe (field 1), topicid
- * (field 2), requestsPartial (3) and supportsSendingPartial (4). The peer's
- * subscription and its partial flags are noted, with PEER_TOPIC for a new
- * one; leaving a topic takes it out of our mesh and fanout of the topic.
- * s1 peer index, s2 p, s3 end, s4 subscribe, s5 topic name, s6 length,
- * s7 topic, s8 partial flags (LIBP2P_PARTIAL_*) then the topic index.
- */
 .macro EMIT_RPC_SUB
+/* libp2p_rpc_sub(state, request, actions, now) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   592
-    mv      s1, a0
-    mv      s2, a1
-    add     s3, a1, a2
-    li      s4, 0
-    li      s5, 0
-    li      s8, 0
-1:  mv      a0, s2
-    mv      a1, s3
-    PB_NEXT 656, s2
+    .option push
+    .option norvc
+    addi    sp, sp, -640
+    UNWIND_ALLOC 640
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    sd      a3, 40(sp)
+    ld      a5, 0(a1)
+    ld      a4, 1328(a0)
+    add     a4, a4, a0
+    mv      a6, a5
+    li      a7, 184
+    mul     a6, a6, a7
+    add     a4, a4, a6
+    ld      a6, 0(a4)
+    slli    a6, a6, 32
+    or      a6, a6, a5
+    sd      a6, 48(sp)
+    ld      a4, 8(a1)
+    sd      a4, 56(sp)
+    ld      a5, 16(a1)
+    sd      a5, 64(sp)
+    li      a6, 0
+    sd      a6, 72(sp)
+    sd      a6, 80(sp)
+    sd      a6, 120(sp)
+    sd      a6, 128(sp)
+
+/* Decode the next SubOpts field from the packet. */
+830:
+    ld      a0, 16(sp)
+    ld      a4, 56(sp)
+    add     a0, a0, a4
+    andi    a0, a0, -8
+    andi    a4, a4, 7
+    sd      a4, 144(sp)
+    ld      a5, 64(sp)
+    sd      a5, 152(sp)
+    addi    a1, sp, 144
+    call    libp2p_pb_next
+    ld      a4, 144(sp)
+    beq     a4, zero, 835f
     li      t0, 1
-    bne     a0, t0, 2f
-    mv      s2, a5
-    bne     a1, t0, 11f
-    snez    s4, a3
-    j       1b
-11: li      t0, 2
-    bne     a1, t0, 12f
-    bne     a2, t0, 1b
-    mv      s5, a3
-    mv      s6, a4
-    j       1b
-12: bnez    a2, 1b                          # requestsPartial: supports too
-    beqz    a3, 1b
+    bne     a4, t0, 846f
+    ld      a4, 56(sp)
+    ld      a5, 64(sp)
+    ld      a6, 184(sp)
+    sub     a5, a5, a6
+    sd      a5, 64(sp)
+    add     a6, a6, a4
+    sd      a6, 56(sp)
+    ld      a5, 152(sp)
+    ld      a6, 160(sp)
+    ld      a7, 168(sp)
+    li      t0, 2
+    bne     a5, t0, 831f
+    li      t0, 2
+    bne     a6, t0, 830b
+    add     a4, a4, a7
+    sd      a4, 120(sp)
+    ld      a7, 176(sp)
+    sd      a7, 128(sp)
+    j       830b
+
+/* Ignore non-varint options. */
+831:
+    bne     a6, zero, 830b
+    li      t0, 1
+    bne     a5, t0, 833f
+    beq     a7, zero, 832f
+    li      a7, 1
+
+/* Store the subscription bit. */
+832:
+    sd      a7, 72(sp)
+    j       830b
+
+/* A request also declares support. */
+833:
+    beq     a7, zero, 830b
     li      t0, 3
-    bne     a1, t0, 13f
-    ori     s8, s8, (LIBP2P_PARTIAL_REQUESTS | LIBP2P_PARTIAL_SUPPORTS)
-    j       1b
-13: li      t0, 4
-    bne     a1, t0, 1b
-    ori     s8, s8, LIBP2P_PARTIAL_SUPPORTS
-    j       1b
-2:  li      t0, NONE
-    beq     a0, t0, 9f
-    beqz    s5, 9f
-    beqz    s6, 9f
-    li      t0, LIBP2P_MAX_TOPIC
-    bltu    t0, s6, 9f
-    beqz    s4, 5f
-    mv      a0, s5                          # subscribe
-    mv      a1, s6
-    GET_TOPIC 160
-    beqz    a0, 9f
-    mv      s7, a0
-    TOPIC_IDX FL
-    mv      a1, a0
-    mv      a0, s1
-    PEER_TOPIC_AT 128
-    ld      t0, PT_FLAGS(a0)
-    andi    t2, t0, ~(PTF_REQUESTS_PARTIAL | PTF_SUPPORTS_PARTIAL)
-    slli    t3, s8, 3
-    or      t2, t2, t3
-    ori     t2, t2, PTF_SUBSCRIBED
-    sd      t2, PT_FLAGS(a0)
-    andi    t1, t0, PTF_SUBSCRIBED
-    bnez    t1, 9f
-    ld      t0, T_PEERS(s7)
-    addi    t0, t0, 1
-    sd      t0, T_PEERS(s7)
-    mv      a0, s1
-    mv      a1, s7
-    li      a2, 1
-    NOTIFY_PEER_TOPIC
-    j       9f
-5:  mv      a0, s5                          # unsubscribe
-    mv      a1, s6
-    FIND_TOPIC 160
-    beqz    a0, 9f
-    mv      s7, a0
-    TOPIC_IDX FL
-    mv      a1, a0
-    mv      a0, s1
-    PEER_TOPIC_AT 128
-    mv      s5, a0
-    ld      t0, PT_FLAGS(s5)
-    andi    t1, t0, PTF_SUBSCRIBED
-    beqz    t1, 9f
-    andi    t1, t0, PTF_MESH
-    beqz    t1, 6f
-    mv      a1, s7
-    MESH_REMOVE_RECORDS
-6:  ld      t0, PT_FLAGS(s5)
-    andi    t1, t0, PTF_FANOUT
-    beqz    t1, 7f
-    ld      t1, T_FANOUT(s7)
-    addi    t1, t1, -1
-    sd      t1, T_FANOUT(s7)
-7:  andi    t0, t0, ~(PTF_SUBSCRIBED | PTF_FANOUT | PTF_REQUESTS_PARTIAL | PTF_SUPPORTS_PARTIAL)
-    sd      t0, PT_FLAGS(s5)
-    ld      t0, T_PEERS(s7)
-    addi    t0, t0, -1
-    sd      t0, T_PEERS(s7)
-    mv      a0, s1
-    mv      a1, s7
-    li      a2, 0
-    NOTIFY_PEER_TOPIC
-    mv      a0, s7
-    call    libp2p_topic_tidy
-9:  LEAVE   592
+    bne     a5, t0, 834f
+    li      a7, 24
+    sd      a7, 80(sp)
+    j       830b
+
+/* Remember support without clearing requests. */
+834:
+    li      t0, 4
+    bne     a5, t0, 830b
+    ld      a7, 80(sp)
+    ori     a7, a7, 16
+    sd      a7, 80(sp)
+    j       830b
+
+/* Require a topic of 1 to 256 bytes. */
+835:
+    ld      a6, 128(sp)
+    beq     a6, zero, 846f
+    li      t0, 257
+    bgeu    a6, t0, 846f
+    ld      a4, 16(sp)
+    ld      a5, 120(sp)
+    add     a4, a4, a5
+    addi    a5, sp, 208
+    sd      a6, 192(sp)
+
+/* Stage the topic in a private, aligned record. */
+836:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 836b
+    addi    a0, sp, 208
+    addi    a1, sp, 192
+    addi    a2, sp, 200
+    call    libp2p_hash
+    ld      a0, 16(sp)
+    addi    a1, sp, 192
+    addi    a2, sp, 464
+    call    libp2p_topic_find
+    ld      a4, 464(sp)
+    li      t0, -1
+    bne     a4, t0, 838f
+    ld      a6, 72(sp)
+    beq     a6, zero, 846f
+    ld      a0, 16(sp)
+    ld      a5, 1344(a0)
+    add     a5, a5, a0
+    ld      a6, 1352(a0)
+    li      a4, 0
+
+/* Find the first unused topic row. */
+837:
+    beq     a6, zero, 846f
+    ld      a7, 0(a5)
+    beq     a7, zero, 838f
+    addi    a5, a5, 456
+    addi    a4, a4, 1
+    addi    a6, a6, -1
+    j       837b
+
+/* Compute the selected topic and peer membership addresses. */
+838:
+    ld      a0, 16(sp)
+    ld      a1, 24(sp)
+    ld      a5, 0(a1)
+    ld      a6, 1352(a0)
+    mul     a5, a5, a6
+    add     a5, a5, a4
+    slli    a5, a5, 6
+    ld      a6, 1360(a0)
+    add     a5, a5, a6
+    add     a5, a5, a0
+    sd      a5, 96(sp)
+    li      a7, 456
+    mul     a4, a4, a7
+    ld      a6, 1344(a0)
+    add     a4, a4, a6
+    add     a4, a4, a0
+    sd      a4, 104(sp)
+    ld      a6, 0(a5)
+    andi    a6, a6, 1
+    ld      a7, 72(sp)
+    bne     a6, a7, 839f
+    beq     a7, zero, 846f
+    j       843f
+
+/* Queue the transition before changing any state. */
+839:
+    sd      a7, 56(sp)
+    ld      a0, 32(sp)
+    addi    a1, sp, 176
+    addi    a2, sp, 48
+    call    libp2p_peer_topic
+    bne     a0, zero, 847f
+    ld      a6, 72(sp)
+    beq     a6, zero, 844f
+    ld      a6, 464(sp)
+    li      t0, -1
+    bne     a6, t0, 842f
+    ld      a4, 104(sp)
+    li      a7, 1
+    sd      a7, 0(a4)
+    li      a7, 0
+    sd      a7, 8(a4)
+    ld      a6, 128(sp)
+    sd      a6, 16(a4)
+    ld      a6, 200(sp)
+    sd      a6, 24(a4)
+    mv      a5, a4
+    addi    a5, a5, 32
+    li      a6, 53
+
+/* Clear the name and counters of the new row. */
+840:
+    sd      a7, 0(a5)
+    addi    a5, a5, 8
+    addi    a6, a6, -1
+    bne     a6, zero, 840b
+    mv      a5, a4
+    addi    a5, a5, 32
+    addi    a4, sp, 208
+    ld      a6, 128(sp)
+
+/* Copy the exact name into the new topic. */
+841:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 841b
+
+/* Count the new subscriber. */
+842:
+    ld      a4, 104(sp)
+    ld      a5, 312(a4)
+    addi    a5, a5, 1
+    sd      a5, 312(a4)
+
+/* Replace the partial flags and set the subscribed bit. */
+843:
+    ld      a5, 96(sp)
+    ld      a6, 0(a5)
+    andi    a6, a6, -25
+    ld      a7, 80(sp)
+    or      a6, a6, a7
+    ori     a6, a6, 1
+    sd      a6, 0(a5)
+    j       846f
+
+/* Apply the mesh departure penalty when needed. */
+844:
+    ld      a0, 96(sp)
+    ld      a6, 0(a0)
+    andi    a6, a6, 2
+    beq     a6, zero, 845f
+    ld      a1, 104(sp)
+    ld      a2, 40(sp)
+    ld      a3, 16(sp)
+    addi    a3, a3, 920
+    /* Initialize the scratch registers required by the scoring ABI. */
+    li      t0, 0
+    li      t1, 0
+    li      t2, 0
+    li      a4, 0
+    li      a5, 0
+    li      a6, 0
+    li      a7, 0
+    li      t3, 0
+    li      t4, 0
+    li      t5, 0
+    li      t6, 0
+    call    libp2p_mesh_remove
+
+/* Drop membership and release an unreferenced topic. */
+845:
+    ld      a0, 96(sp)
+    ld      a1, 104(sp)
+    ld      a4, 0(a0)
+    mv      a5, a4
+    srli    a5, a5, 2
+    andi    a5, a5, 1
+    ld      a6, 296(a1)
+    sub     a6, a6, a5
+    sd      a6, 296(a1)
+    andi    a4, a4, -32
+    sd      a4, 0(a0)
+    ld      a5, 312(a1)
+    addi    a5, a5, -1
+    sd      a5, 312(a1)
+    ld      a4, 8(a1)
+    ld      a7, 288(a1)
+    or      a4, a4, a7
+    or      a4, a4, a6
+    or      a4, a4, a5
+    bne     a4, zero, 846f
+    sd      a4, 0(a1)
+
+/* Return success. */
+846:
+    li      a0, 0
+
+/* On insufficient action space the node state is untouched. */
+847:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 640
+    UNWIND_FREE 640
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_rpc_sub
 .endm
 

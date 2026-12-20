@@ -516,6 +516,14 @@ LOCAL_FUNCTION libp2p_rpc_handle
     mov     %rbx, %rdi
     cmp     $(1), %r9
     jne     2f
+    sub     %r15, %rsi
+    mov     %rdi, 64(%rsp)
+    mov     %rsi, 72(%rsp)
+    mov     %rdx, 80(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_rpc_sub
     jmp     1b
 2:  cmp     $(2), %r9
@@ -601,145 +609,308 @@ END_FUNCTION libp2p_peer_topic
 .p2align 4
 .space 480
 
-.macro NOTIFY_PEER_TOPIC
-    imul    $(P_SIZE), %rdi, %rax
-    add     ST_PEER_OFF(%r15), %rax
-    mov     P_GEN(%r15,%rax), %eax
-    shl     $(32), %rax
-    or      %rdi, %rax
-    mov     %rax, 32(%rsp)
-    mov     %rdx, 40(%rsp)
-    mov     SC_ACTIONS(%r14), %rdi
-    lea     32(%rsp), %rdx
-    call    libp2p_peer_topic
-.endm
-
-/*
- * libp2p_rpc_sub(peer index, p, n): one SubOpts: subscribe (field 1), topicid
- * (field 2), requestsPartial (3) and supportsSendingPartial (4). The peer's
- * subscription and its partial flags are noted, with PEER_TOPIC for a new
- * one; leaving a topic takes it out of our mesh and fanout of the topic.
- * rbx peer index, rbp p, r12 end, r13 subscribe, X23 topic name then the
- * entry, X24 length, X25 topic, X26 partial flags (LIBP2P_PARTIAL_*) then
- * the topic index.
- */
 .macro EMIT_RPC_SUB
+/* libp2p_rpc_sub(state, request, actions, now) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   592
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    lea     (%rsi,%rdx), %r12
-    xor     %r13d, %r13d
-    movq    $(0), X23(%rsp)
-    movq    $(0), X26(%rsp)
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    PB_NEXT 576, %rbp
-    cmp     $(1), %rax
-    jne     2f
-    mov     %r8, %rbp
-    cmp     $(1), %rdx
-    jne     11f
-    xor     %r13d, %r13d
-    test    %rsi, %rsi
-    setne   %r13b
-    jmp     1b
-11: cmp     $(2), %rdx
-    jne     12f
-    cmp     $(2), %rcx
-    jne     1b
-    mov     %rsi, X23(%rsp)
-    mov     %rdi, X24(%rsp)
-    jmp     1b
-12: test    %rcx, %rcx                      /* requestsPartial: supports too */
-    jnz     1b
-    test    %rsi, %rsi
-    jz      1b
-    cmp     $(3), %rdx
-    jne     13f
-    orq     $(LIBP2P_PARTIAL_REQUESTS | LIBP2P_PARTIAL_SUPPORTS), X26(%rsp)
-    jmp     1b
-13: cmp     $(4), %rdx
-    jne     1b
-    orq     $LIBP2P_PARTIAL_SUPPORTS, X26(%rsp)
-    jmp     1b
-2:  cmp     $NONE, %rax
-    je      9f
-    mov     X23(%rsp), %rax
-    test    %rax, %rax
-    jz      9f
-    mov     X24(%rsp), %rcx
-    test    %rcx, %rcx
-    jz      9f
-    cmp     $LIBP2P_MAX_TOPIC, %rcx
-    ja      9f
-    test    %r13, %r13
-    jz      5f
-    mov     %rax, %rdi                      /* subscribe */
-    mov     %rcx, %rsi
-    GET_TOPIC 80
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, X25(%rsp)
-    mov     %rax, %rdi
-    TOPIC_IDX 32
-    mov     %rax, %rsi
-    mov     %rbx, %rdi
-    PEER_TOPIC_AT 48
-    mov     PT_FLAGS(%rax), %rcx
-    mov     %rcx, %rdx
-    and     $~(PTF_REQUESTS_PARTIAL | PTF_SUPPORTS_PARTIAL), %rdx
-    mov     X26(%rsp), %rsi
-    shl     $(3), %rsi
-    or      %rsi, %rdx
-    or      $PTF_SUBSCRIBED, %rdx
-    mov     %rdx, PT_FLAGS(%rax)
-    test    $PTF_SUBSCRIBED, %cl
-    jnz     9f
-    mov     X25(%rsp), %rax
-    incq    T_PEERS(%rax)
-    mov     %rbx, %rdi
-    mov     %rax, %rsi
-    mov     $(1), %edx
-    NOTIFY_PEER_TOPIC
-    jmp     9f
-5:  mov     %rax, %rdi                      /* unsubscribe */
-    mov     %rcx, %rsi
-    FIND_TOPIC 80
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, X25(%rsp)
-    mov     %rax, %rdi
-    TOPIC_IDX 32
-    mov     %rax, %rsi
-    mov     %rbx, %rdi
-    PEER_TOPIC_AT 48
-    mov     %rax, X23(%rsp)
-    mov     PT_FLAGS(%rax), %rcx
-    test    $PTF_SUBSCRIBED, %cl
-    jz      9f
-    test    $PTF_MESH, %cl
-    jz      6f
-    mov     %rax, %rdi
-    mov     X25(%rsp), %rsi
-    MESH_REMOVE_RECORDS
-6:  mov     X23(%rsp), %rax
-    mov     PT_FLAGS(%rax), %rcx
-    test    $PTF_FANOUT, %rcx
-    jz      7f
-    mov     X25(%rsp), %rdx
-    decq    T_FANOUT(%rdx)
-7:  and     $~(PTF_SUBSCRIBED | PTF_FANOUT | PTF_REQUESTS_PARTIAL | PTF_SUPPORTS_PARTIAL), %rcx
-    mov     %rcx, PT_FLAGS(%rax)
-    mov     X25(%rsp), %rax
-    decq    T_PEERS(%rax)
-    mov     %rbx, %rdi
-    mov     %rax, %rsi
-    xor     %edx, %edx
-    NOTIFY_PEER_TOPIC
-    mov     X25(%rsp), %rdi
-    call    libp2p_topic_tidy
-9:  LEAVE   592
+    sub     $(648), %rsp
+    UNWIND_ALLOC 648
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rsi, 24(%rsp)
+    mov     %rdx, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    mov     0(%rsi), %r9
+    mov     1328(%rdi), %r8
+    add     %rdi, %r8
+    mov     %r9, %r10
+    mov     $(184), %r11
+    imul    %r11, %r10
+    add     %r10, %r8
+    mov     0(%r8), %r10
+    shl     $(32), %r10
+    or      %r9, %r10
+    mov     %r10, 48(%rsp)
+    mov     8(%rsi), %r8
+    mov     %r8, 56(%rsp)
+    mov     16(%rsi), %r9
+    mov     %r9, 64(%rsp)
+    mov     $(0), %r10
+    mov     %r10, 72(%rsp)
+    mov     %r10, 80(%rsp)
+    mov     %r10, 120(%rsp)
+    mov     %r10, 128(%rsp)
+
+/* Decode the next SubOpts field from the packet. */
+830:
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %r8
+    add     %r8, %rdi
+    and     $(-8), %rdi
+    and     $(7), %r8
+    mov     %r8, 144(%rsp)
+    mov     64(%rsp), %r9
+    mov     %r9, 152(%rsp)
+    lea     144(%rsp), %rsi
+    call    libp2p_pb_next
+    mov     144(%rsp), %r8
+    cmp     $(0), %r8
+    je      835f
+    cmp     $(1), %r8
+    jne     846f
+    mov     56(%rsp), %r8
+    mov     64(%rsp), %r9
+    mov     184(%rsp), %r10
+    sub     %r10, %r9
+    mov     %r9, 64(%rsp)
+    add     %r8, %r10
+    mov     %r10, 56(%rsp)
+    mov     152(%rsp), %r9
+    mov     160(%rsp), %r10
+    mov     168(%rsp), %r11
+    cmp     $(2), %r9
+    jne     831f
+    cmp     $(2), %r10
+    jne     830b
+    add     %r11, %r8
+    mov     %r8, 120(%rsp)
+    mov     176(%rsp), %r11
+    mov     %r11, 128(%rsp)
+    jmp     830b
+
+/* Ignore non-varint options. */
+831:
+    cmp     $(0), %r10
+    jne     830b
+    cmp     $(1), %r9
+    jne     833f
+    cmp     $(0), %r11
+    je      832f
+    mov     $(1), %r11
+
+/* Store the subscription bit. */
+832:
+    mov     %r11, 72(%rsp)
+    jmp     830b
+
+/* A request also declares support. */
+833:
+    cmp     $(0), %r11
+    je      830b
+    cmp     $(3), %r9
+    jne     834f
+    mov     $(24), %r11
+    mov     %r11, 80(%rsp)
+    jmp     830b
+
+/* Remember support without clearing requests. */
+834:
+    cmp     $(4), %r9
+    jne     830b
+    mov     80(%rsp), %r11
+    or      $(16), %r11
+    mov     %r11, 80(%rsp)
+    jmp     830b
+
+/* Require a topic of 1 to 256 bytes. */
+835:
+    mov     128(%rsp), %r10
+    cmp     $(0), %r10
+    je      846f
+    cmp     $(257), %r10
+    jae     846f
+    mov     16(%rsp), %r8
+    mov     120(%rsp), %r9
+    add     %r9, %r8
+    lea     208(%rsp), %r9
+    mov     %r10, 192(%rsp)
+
+/* Stage the topic in a private, aligned record. */
+836:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     836b
+    lea     208(%rsp), %rdi
+    lea     192(%rsp), %rsi
+    lea     200(%rsp), %rdx
+    call    libp2p_hash
+    mov     16(%rsp), %rdi
+    lea     192(%rsp), %rsi
+    lea     464(%rsp), %rdx
+    call    libp2p_topic_find
+    mov     464(%rsp), %r8
+    cmp     $(-1), %r8
+    jne     838f
+    mov     72(%rsp), %r10
+    cmp     $(0), %r10
+    je      846f
+    mov     16(%rsp), %rdi
+    mov     1344(%rdi), %r9
+    add     %rdi, %r9
+    mov     1352(%rdi), %r10
+    mov     $(0), %r8
+
+/* Find the first unused topic row. */
+837:
+    cmp     $(0), %r10
+    je      846f
+    mov     0(%r9), %r11
+    cmp     $(0), %r11
+    je      838f
+    add     $(456), %r9
+    add     $(1), %r8
+    sub     $(1), %r10
+    jmp     837b
+
+/* Compute the selected topic and peer membership addresses. */
+838:
+    mov     16(%rsp), %rdi
+    mov     24(%rsp), %rsi
+    mov     0(%rsi), %r9
+    mov     1352(%rdi), %r10
+    imul    %r10, %r9
+    add     %r8, %r9
+    shl     $(6), %r9
+    mov     1360(%rdi), %r10
+    add     %r10, %r9
+    add     %rdi, %r9
+    mov     %r9, 96(%rsp)
+    mov     $(456), %r11
+    imul    %r11, %r8
+    mov     1344(%rdi), %r10
+    add     %r10, %r8
+    add     %rdi, %r8
+    mov     %r8, 104(%rsp)
+    mov     0(%r9), %r10
+    and     $(1), %r10
+    mov     72(%rsp), %r11
+    cmp     %r11, %r10
+    jne     839f
+    cmp     $(0), %r11
+    je      846f
+    jmp     843f
+
+/* Queue the transition before changing any state. */
+839:
+    mov     %r11, 56(%rsp)
+    mov     32(%rsp), %rdi
+    lea     176(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    libp2p_peer_topic
+    cmp     $(0), %rax
+    jne     847f
+    mov     72(%rsp), %r10
+    cmp     $(0), %r10
+    je      844f
+    mov     464(%rsp), %r10
+    cmp     $(-1), %r10
+    jne     842f
+    mov     104(%rsp), %r8
+    mov     $(1), %r11
+    mov     %r11, 0(%r8)
+    mov     $(0), %r11
+    mov     %r11, 8(%r8)
+    mov     128(%rsp), %r10
+    mov     %r10, 16(%r8)
+    mov     200(%rsp), %r10
+    mov     %r10, 24(%r8)
+    mov     %r8, %r9
+    add     $(32), %r9
+    mov     $(53), %r10
+
+/* Clear the name and counters of the new row. */
+840:
+    mov     %r11, 0(%r9)
+    add     $(8), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     840b
+    mov     %r8, %r9
+    add     $(32), %r9
+    lea     208(%rsp), %r8
+    mov     128(%rsp), %r10
+
+/* Copy the exact name into the new topic. */
+841:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     841b
+
+/* Count the new subscriber. */
+842:
+    mov     104(%rsp), %r8
+    mov     312(%r8), %r9
+    add     $(1), %r9
+    mov     %r9, 312(%r8)
+
+/* Replace the partial flags and set the subscribed bit. */
+843:
+    mov     96(%rsp), %r9
+    mov     0(%r9), %r10
+    and     $(-25), %r10
+    mov     80(%rsp), %r11
+    or      %r11, %r10
+    or      $(1), %r10
+    mov     %r10, 0(%r9)
+    jmp     846f
+
+/* Apply the mesh departure penalty when needed. */
+844:
+    mov     96(%rsp), %rdi
+    mov     0(%rdi), %r10
+    and     $(2), %r10
+    cmp     $(0), %r10
+    je      845f
+    mov     104(%rsp), %rsi
+    mov     40(%rsp), %rdx
+    mov     16(%rsp), %rcx
+    add     $(920), %rcx
+    call    libp2p_mesh_remove
+
+/* Drop membership and release an unreferenced topic. */
+845:
+    mov     96(%rsp), %rdi
+    mov     104(%rsp), %rsi
+    mov     0(%rdi), %r8
+    mov     %r8, %r9
+    shr     $(2), %r9
+    and     $(1), %r9
+    mov     296(%rsi), %r10
+    sub     %r9, %r10
+    mov     %r10, 296(%rsi)
+    and     $(-32), %r8
+    mov     %r8, 0(%rdi)
+    mov     312(%rsi), %r9
+    sub     $(1), %r9
+    mov     %r9, 312(%rsi)
+    mov     8(%rsi), %r8
+    mov     288(%rsi), %r11
+    or      %r11, %r8
+    or      %r10, %r8
+    or      %r9, %r8
+    cmp     $(0), %r8
+    jne     846f
+    mov     %r8, 0(%rsi)
+
+/* Return success. */
+846:
+    mov     $(0), %rax
+
+/* On insufficient action space the node state is untouched. */
+847:
+    UNWIND_BEGIN_EPILOGUE
+    add     $(648), %rsp
+    UNWIND_FREE 648
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
