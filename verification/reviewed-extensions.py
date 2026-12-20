@@ -1468,10 +1468,34 @@ REGISTRATIONS = (
          "verification/mux-error/vectors.sh", "verification/mux-error/vectors.c"), (),
     ),
     (
+        "OnDisconnect", "a83cf024a28704436efddfbff42b267b99cf4fdf", "49e8a471e13c522ad808c00c75508fd3764c8a21", None,
+        ("verification/on-disconnect/ExportImage.lean", "verification/on-disconnect/ReferenceVectors.lean",
+         "verification/on-disconnect/check.py", "verification/on-disconnect/check-linked.py",
+         "tests/runner/on-disconnect-vectors.sh", "tests/runner/on-disconnect.c"), (),
+    ),
+    (
+        "MplexFrame", "20e19910c1b727950e598b59220b947023950a2c", "9e54b8f52588eb02f627be040f182a5b29e67a3d", None,
+        ("verification/mplex-frame/ExportImage.lean", "verification/mplex-frame/ReferenceVectors.lean",
+         "verification/mplex-frame/check.py", "verification/mplex-frame/check-linked.py",
+         "tests/runner/mplex-frame-vectors.sh", "tests/runner/mplex-frame.c"), (),
+    ),
+    (
+        "YamuxFrame", "da2bbeda87ee9c991014eab8a6bf0b0d15c93803", "56c09700aab5a9e9f15078b5299c68568fcf83c5", None,
+        ("verification/yamux-frame/ExportImage.lean", "verification/yamux-frame/ReferenceVectors.lean",
+         "verification/yamux-frame/check.py", "verification/yamux-frame/check-linked.py",
+         "tests/runner/yamux-frame-vectors.sh", "tests/runner/yamux-frame.c"), (),
+    ),
+    (
         "RpcPartial", "ac377afe59311e84812a4f9722b2dfecfe5a3fdf", "6da3161f09671f7799c3298caeeb13ea1a35c886", None,
         ("verification/rpc-partial/ExportImage.lean", "verification/rpc-partial/ReferenceVectors.lean",
          "verification/rpc-partial/check.py", "verification/rpc-partial/check-linked.py",
          "tests/runner/rpc-partial-vectors.sh", "tests/runner/rpc-partial.c"), (),
+    ),
+    (
+        "RpcSub", "c243fc789c2a274768044a227f9381eb8adba8e3", "2f3e9ad7fdf65b0839a8b3ded8839f132fb6f90d", None,
+        ("verification/rpc-sub/ExportImage.lean", "verification/rpc-sub/ReferenceVectors.lean",
+         "verification/rpc-sub/check.py", "verification/rpc-sub/check-linked.py",
+         "tests/runner/rpc-sub-vectors.sh", "tests/runner/rpc-sub.c"), (),
     ),
     (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
@@ -2340,6 +2364,22 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_rpc_sub = (repo / "lean/Reference/RpcSub.lean").is_file()
+    rpc_sub_tools = "2f3e9ad7fdf65b0839a8b3ded8839f132fb6f90d"
+    rpc_sub_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "TopicTidy": "tests/verify/topic_tidy_linked_image.py",
+        "Hash": "verification/hash/check-linked.py",
+        "TopicGet": "verification/topic-get/check-linked.py",
+        "PeerTopic": "verification/peer-topic/check-linked.py",
+        "MeshRemove": "verification/mesh-remove/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
+        "RpcPartial": "verification/rpc-partial/check-linked.py",
     }
     has_rpc_partial = (repo / "lean/Reference/RpcPartial.lean").is_file()
     rpc_partial_tools = "6da3161f09671f7799c3298caeeb13ea1a35c886"
@@ -3545,7 +3585,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("RpcPartial", "YamuxFrame", "MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("RpcSub", "RpcPartial", "YamuxFrame", "MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3561,7 +3601,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_rpc_partial and leaf in rpc_partial_changes:
+        if has_rpc_sub and leaf in rpc_sub_changes:
+            relocated = rpc_sub_changes[leaf]
+            unchanged(repo, rpc_sub_tools, revision, [relocated])
+        elif has_rpc_partial and leaf in rpc_partial_changes:
             relocated = rpc_partial_changes[leaf]
             unchanged(repo, rpc_partial_tools, revision, [relocated])
         elif has_yamux_frame and leaf in yamux_frame_changes:
@@ -4842,7 +4885,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_rpc_partial:
+            if has_rpc_sub:
+                guard_pin = rpc_sub_tools
+            elif has_rpc_partial:
                 guard_pin = rpc_partial_tools
             elif has_yamux_frame:
                 guard_pin = yamux_frame_tools
