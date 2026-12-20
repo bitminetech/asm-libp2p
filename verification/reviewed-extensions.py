@@ -2378,7 +2378,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "PeerAt": "tests/verify/peer_at_linked_image.py",
     }
     has_score = (repo / "lean/Reference/PeerScore.lean").is_file()
-    score_tools = "0b083ef135f683bd1622e223815f56549afbefc6"
+    score_tools = "4ea4bc8cc41177ba1292c4372942b0ba457f90b7"
     score_changes = {
         "Params": "tests/verify/params_linked_image.py",
         "PeerIdx": "tests/verify/peer_idx_linked_image.py",
@@ -2408,6 +2408,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
     has_rpc_msg = (repo / "lean/Reference/RpcMsg.lean").is_file()
     rpc_msg_tools = "455b543a1b0c05d8452168f7bff09d6a238296fc"
     rpc_msg_changes = {
+        "ByteComparison": "tests/verify/handle_linked_image.py",
         "TopicFind": "verification/topic-find/check-linked.py",
         "PbNext": "verification/pb-next/check-linked.py",
         "Hash": "verification/hash/check-linked.py",
