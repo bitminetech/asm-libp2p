@@ -223,7 +223,7 @@ def later_provider_exclusions(repo: Path, trusted: str, commit: str) -> list[str
         ("GSSendSub", "edc5fb3f1351d6c87435c9cd88491e34d3d8bc94", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "463d6391643d62573aaa88d0c54729e21c1fe50e", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "835b28a814ea0e1fa803358cdd2df08517ef051a", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
-        ("MplexFrame", "13daf6d3a69e9c42acf1f49e2fea8e5046d2c92e", "0d3dc1cb57d26b565eb1c9138f6d5500a874dc4d"),
+        ("MplexFrame", "29266f1390eea642586453089b40fa54542c5b27", "9d50fad57ced15e06b2e8b63c13a0be2476a2366"),
         ("OnDisconnect", "4027ab82e6dbeb29b67747f25002b99ee9bac7c5", "8509d8248fe6abcfbd6f2e503b4c737e461ce1fb"),
         ("MuxError", "e40d8c3500b6c6e9c7b7444e14432a2b9894ff92", "b1e2e54930c139f7ab7e725755e8f0105e844031"),
         ("ConnClose", "71e3eb87922db7ed4912216559bd4801c6be85a6", "6a5964b87d9d645a0f8921c9b19f69d415fa2813"),

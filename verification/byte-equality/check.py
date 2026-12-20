@@ -249,7 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
-        ("MplexFrame", "bd5ff28c64873a0c75577fe52be568610c34d4a4", "0d3dc1cb57d26b565eb1c9138f6d5500a874dc4d"),
+        ("MplexFrame", "bd5ff28c64873a0c75577fe52be568610c34d4a4", "9d50fad57ced15e06b2e8b63c13a0be2476a2366"),
         ("OnDisconnect", "e540c48fd33f826efea32e38c60a4153de9dcaf3", "8509d8248fe6abcfbd6f2e503b4c737e461ce1fb"),
         ("MuxError", "0424fe9d0a4f963c22a7a6197b8ee427010b46a6", "b1e2e54930c139f7ab7e725755e8f0105e844031"),
         ("ConnClose", "81c66ed62bbdc13ff9b8fda4c1e633e4a645a98c", "6a5964b87d9d645a0f8921c9b19f69d415fa2813"),
