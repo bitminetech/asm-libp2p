@@ -3487,10 +3487,10 @@ Zero means success, including ignored options. One means the PEER_TOPIC notifica
 
 ### ABI
 
-- Role L0
-- Local symbol `libp2p_rpc_sub`
-- Core ABI for each ISA under ARCHITECTURE.md section 6
-- Argument order `state`, `request`, `actions`, `now`
+- Role: L0.
+- Symbol: `libp2p_rpc_sub`, local to its object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `actions`, `now`.
 
 ### Proofs
 
