@@ -1468,10 +1468,10 @@ REGISTRATIONS = (
          "verification/mux-error/vectors.sh", "verification/mux-error/vectors.c"), (),
     ),
     (
-        "YamuxFrame", "da2bbeda87ee9c991014eab8a6bf0b0d15c93803", "56c09700aab5a9e9f15078b5299c68568fcf83c5", None,
-        ("verification/yamux-frame/ExportImage.lean", "verification/yamux-frame/ReferenceVectors.lean",
-         "verification/yamux-frame/check.py", "verification/yamux-frame/check-linked.py",
-         "tests/runner/yamux-frame-vectors.sh", "tests/runner/yamux-frame.c"), (),
+        "RpcPartial", "ac377afe59311e84812a4f9722b2dfecfe5a3fdf", "6da3161f09671f7799c3298caeeb13ea1a35c886", None,
+        ("verification/rpc-partial/ExportImage.lean", "verification/rpc-partial/ReferenceVectors.lean",
+         "verification/rpc-partial/check.py", "verification/rpc-partial/check-linked.py",
+         "tests/runner/rpc-partial-vectors.sh", "tests/runner/rpc-partial.c"), (),
     ),
     (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
@@ -2340,6 +2340,21 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_rpc_partial = (repo / "lean/Reference/RpcPartial.lean").is_file()
+    rpc_partial_tools = "6da3161f09671f7799c3298caeeb13ea1a35c886"
+    rpc_partial_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "Handle": "tests/verify/handle_linked_image.py",
+        "ByteComparison": "tests/verify/handle_linked_image.py",
+        "PeerAt": "tests/verify/peer_at_linked_image.py",
+        "TopicIdx": "tests/verify/topic_idx_linked_image.py",
+        "Hash": "verification/hash/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "ActionReserve": "verification/action/check-linked.py",
+        "PartialFlags": "verification/partial-flags/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
     }
     has_yamux_frame = (repo / "lean/Reference/YamuxFrame.lean").is_file()
     yamux_frame_tools = "56c09700aab5a9e9f15078b5299c68568fcf83c5"
@@ -3530,7 +3545,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("YamuxFrame", "MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("RpcPartial", "YamuxFrame", "MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3546,7 +3561,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_yamux_frame and leaf in yamux_frame_changes:
+        if has_rpc_partial and leaf in rpc_partial_changes:
+            relocated = rpc_partial_changes[leaf]
+            unchanged(repo, rpc_partial_tools, revision, [relocated])
+        elif has_yamux_frame and leaf in yamux_frame_changes:
             relocated = yamux_frame_changes[leaf]
             unchanged(repo, yamux_frame_tools, revision, [relocated])
         elif has_mplex_frame and leaf in mplex_frame_changes:
@@ -4824,7 +4842,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_yamux_frame:
+            if has_rpc_partial:
+                guard_pin = rpc_partial_tools
+            elif has_yamux_frame:
                 guard_pin = yamux_frame_tools
             elif has_mplex_frame:
                 guard_pin = mplex_frame_tools
