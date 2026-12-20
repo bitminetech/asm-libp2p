@@ -972,7 +972,7 @@ EMIT_MS_TAKE
 EMIT_NOISE_PAYLOAD
 .purgem EMIT_NOISE_PAYLOAD
 .p2align 4
-.space 480
+.space 448
 EMIT_RPC_HANDLE
 .purgem EMIT_RPC_HANDLE
 .include "field-bytes.s"
@@ -1049,7 +1049,6 @@ EMIT_MUX_DATA
 .purgem ALLOC_BODY
 .purgem PB_BYTES_CALL
 .purgem RESERVE_RPC
-.purgem NOTIFY_PEER_TOPIC
 .purgem GET_TOPIC
 .purgem HEAP_ALLOC
 .purgem COUNT_INVALID

@@ -244,3 +244,4 @@ on-disconnect OnDisconnect verification/on-disconnect/check-linked.py vectors-ru
 mplex-frame MplexFrame verification/mplex-frame/check-linked.py vectors-runner tests/runner/mplex-frame-vectors.sh tests/runner/mplex-frame.c
 yamux-frame YamuxFrame verification/yamux-frame/check-linked.py vectors-runner tests/runner/yamux-frame-vectors.sh tests/runner/yamux-frame.c
 rpc-partial RpcPartial verification/rpc-partial/check-linked.py vectors-runner tests/runner/rpc-partial-vectors.sh tests/runner/rpc-partial.c
+rpc-sub RpcSub verification/rpc-sub/check-linked.py vectors-runner tests/runner/rpc-sub-vectors.sh tests/runner/rpc-sub.c

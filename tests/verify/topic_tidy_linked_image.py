@@ -25,10 +25,10 @@ X86 = (
     (36, 1, "ret"),
 )
 
-# Original frame allocation, call offset, topic argument, and continuation.
-CALLERS = {'arm64': {'libp2p_rpc_sub': ('a9b77bfd', 932, 'aa1903e0', '910983ff a94573fb a9446bf9')},
- 'riscv64': {'libp2p_rpc_sub': ('d4010113', 732, '855e', '6082 6422 64c2')},
- 'x86_64': {'libp2p_rpc_sub': ('4881ec78020000', 1081, '488b7c2410', '4881c478020000 415f 415e')}}
+# No direct callers remain. Reject any new incoming call until its ABI is checked.
+CALLERS = {'arm64': {},
+ 'riscv64': {},
+ 'x86_64': {}}
 
 
 

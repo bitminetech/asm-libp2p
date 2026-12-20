@@ -3427,7 +3427,7 @@ libp2p_peer_topic(actions, topic, request) -> status
 
 - Role: L0.
 - The local symbol `libp2p_peer_topic` takes three buffer pointers in signature order under the core ABI.
-- The two `libp2p_rpc_sub` sites prepare the peer handle and flag. A full action list still suppresses the notification without reversing the subscription change.
+- The `libp2p_rpc_sub` caller prepares the peer handle and flag. It checks the notification status before changing the subscription.
 
 ### Reference and proofs
 
@@ -3443,43 +3443,64 @@ The [reference](../../lean/Reference/PeerTopic.lean) uses the shared handle enco
 
 ## Function `libp2p_rpc_sub`
 
-Handles one subscription change of a peer.
+Handles one subscription option received from a peer.
 
 ### Signature
 
 ```
-libp2p_rpc_sub(peer, p, n)
+libp2p_rpc_sub(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `p` | input | n bytes |
-| `n` | input | u64 |
+| `state` | state | Node state containing the packet and topic, peer and subscription tables |
+| `request` | input | Three little-endian u64 words giving peer slot, packet offset in state and byte length |
+| `actions` | state | Action buffer with capacity, start offset and occupied byte count |
+| `now` | input | Current time as one little-endian u64 |
+
+### Return value
+
+Zero means success, including ignored options. One means the PEER_TOPIC notification would exceed capacity. Both writable buffers remain unchanged on that failure.
+
+### Caller must
+
+- Supply disjoint, eight-byte-aligned buffers with valid extents, consistent tables and a readable packet. Keep inputs stable and own writable storage and the private stack exclusively.
+- Provide a valid peer slot, at most 4,096 topic rows and a positive mesh count for each mesh membership. Unused rows must have no active subscription for this peer.
+- Meet the entry requirements of each reached field reader, hash, lookup, notification and mesh removal call.
 
 ### Function does
 
-- Takes subscribe (field 1), topicid (field 2) of 1 to `LIBP2P_MAX_TOPIC` bytes, requestsPartial (field 3) and supportsSendingPartial (field 4); requestsPartial implies supportsSendingPartial.
-- Subscribe: sets the partial flags of the peer in the topic; a new subscription marks the peer subscribed, counts it, and gives PEER_TOPIC; a topic slot is taken when needed.
-- Unsubscribe: takes the peer out of our mesh and fanout of the topic, clears its partial flags, uncounts it, gives PEER_TOPIC, and frees the topic when nothing uses it.
-- Ignores an unsubscription that changes nothing, or a topic with no free slot.
+- Reads subscribe (field 1), topicid (field 2), requestsPartial (field 3) and supportsSendingPartial (field 4). A request implies support. Ignores malformed options and names outside 1 to 256 bytes.
+- Refreshes partial flags on a repeated subscription. On a new subscription, takes a free topic slot if necessary, increments the subscriber count and emits PEER_TOPIC.
+- On departure, emits PEER_TOPIC, removes any mesh and fanout membership, clears subscription and partial flags, decrements the subscriber count and releases an unused topic.
+- Ignores redundant departures and subscriptions needing an unavailable slot.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains pointers into the request.
 
 ### Limits
 
-- Own stack use is 688 bytes on x86-64 including the return address, 752 bytes on ARM64 and 704 bytes on RISC-V.
+- Uses 656 bytes on x86-64 including the return address and 640 bytes on ARM64 and RISC-V. The caller provides another 4,096 bytes for nested calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `libp2p_rpc_sub`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `p`, `n`.
+- Role L0
+- Local symbol `libp2p_rpc_sub`
+- Core ABI for each ISA under ARCHITECTURE.md section 6
+- Argument order `state`, `request`, `actions`, `now`
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/rpc-sub.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.RpcSub.ARM64.equal`](../../lean/Proofs/RpcSubARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcSubARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RpcSub.X86_64.equal`](../../lean/Proofs/RpcSubX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcSubX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RpcSub.RISCV64.equal`](../../lean/Proofs/RpcSubRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcSubRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_rpc_msg`
 

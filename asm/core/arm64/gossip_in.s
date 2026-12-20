@@ -494,6 +494,14 @@ LOCAL_FUNCTION libp2p_rpc_handle
     mov     x2, x4
     cmp     x9, #1
     b.ne    2f
+    sub     x1, x1, x27
+    str     x0, [sp, #128]
+    str     x1, [sp, #136]
+    str     x2, [sp, #144]
+    mov     x0, x27
+    add     x1, sp, #128
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_rpc_sub
     b       1b
 2:  cmp     x9, #2
@@ -579,132 +587,314 @@ END_FUNCTION libp2p_peer_topic
 .p2align 4
 .space 368
 
-.macro NOTIFY_PEER_TOPIC
-    ldr     x9, [x27, #ST_PEER_OFF]
-    add     x9, x27, x9
-    mov     x10, #P_SIZE
-    madd    x9, x0, x10, x9
-    ldr     w9, [x9, #P_GEN]
-    orr     x9, x0, x9, lsl #32
-    stp     x9, x2, [sp, #96]
-    ldr     x0, [x28, #SC_ACTIONS]
-    add     x2, sp, #96
-    bl      libp2p_peer_topic
-.endm
-
-/*
- * libp2p_rpc_sub(peer index, p, n): one SubOpts: subscribe (field 1), topicid
- * (field 2), requestsPartial (3) and supportsSendingPartial (4). The peer's
- * subscription and its partial flags are noted, with PEER_TOPIC for a new
- * one; leaving a topic takes it out of our mesh and fanout of the topic.
- * x19 peer index, x20 p, x21 end, x22 subscribe, x23 topic name, x24 length,
- * x25 topic, x26 partial flags (LIBP2P_PARTIAL_*).
- */
 .macro EMIT_RPC_SUB
+/* libp2p_rpc_sub(state, request, actions, now) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_sub
-    ENTER   48, 608
-    mov     x19, x0
-    mov     x20, x1
-    add     x21, x1, x2
-    mov     x22, #0
-    mov     x23, #0
-    mov     x26, #0
-1:  mov     x0, x20
-    mov     x1, x21
-    PB_NEXT 704, x20
-    cmp     x0, #1
-    b.ne    2f
-    mov     x20, x5
-    cmp     x1, #1
-    b.ne    11f
-    cmp     x3, #0
-    cset    x22, ne
-    b       1b
-11: cmp     x1, #2
-    b.ne    12f
-    cmp     x2, #2
-    b.ne    1b
-    mov     x23, x3
-    mov     x24, x4
-    b       1b
-12: cmp     x2, #0                          /* requestsPartial: supports too */
-    b.ne    1b
-    cbz     x3, 1b
-    cmp     x1, #3
-    b.ne    13f
-    orr     x26, x26, #(LIBP2P_PARTIAL_REQUESTS | LIBP2P_PARTIAL_SUPPORTS)
-    b       1b
-13: cmp     x1, #4
-    b.ne    1b
-    orr     x26, x26, #LIBP2P_PARTIAL_SUPPORTS
-    b       1b
-2:  cmn     x0, #1
-    b.eq    9f
-    cbz     x23, 9f
-    cbz     x24, 9f
-    cmp     x24, #LIBP2P_MAX_TOPIC
-    b.hi    9f
-    cbz     x22, 5f
-    mov     x0, x23                         /* subscribe */
-    mov     x1, x24
-    GET_TOPIC 144
-    cbz     x0, 9f
-    mov     x25, x0
-    TOPIC_IDX 96
-    mov     x1, x0
-    mov     x0, x19
-    PEER_TOPIC_AT 112
-    ldr     x9, [x0, #PT_FLAGS]
-    mov     x10, #(PTF_REQUESTS_PARTIAL | PTF_SUPPORTS_PARTIAL)
-    bic     x11, x9, x10
-    orr     x11, x11, x26, lsl #3
-    orr     x11, x11, #PTF_SUBSCRIBED
-    str     x11, [x0, #PT_FLAGS]
-    tst     x9, #PTF_SUBSCRIBED
-    b.ne    9f
-    ldr     x9, [x25, #T_PEERS]
-    add     x9, x9, #1
-    str     x9, [x25, #T_PEERS]
-    mov     x0, x19
-    mov     x1, x25
-    mov     x2, #1
-    NOTIFY_PEER_TOPIC
-    b       9f
-5:  mov     x0, x23                         /* unsubscribe */
-    mov     x1, x24
-    FIND_TOPIC 144
-    cbz     x0, 9f
-    mov     x25, x0
-    TOPIC_IDX 96
-    mov     x1, x0
-    mov     x0, x19
-    PEER_TOPIC_AT 112
-    mov     x23, x0
-    ldr     x9, [x23, #PT_FLAGS]
-    tst     x9, #PTF_SUBSCRIBED
-    b.eq    9f
-    tbz     x9, #1, 6f
-    mov     x1, x25
-    MESH_REMOVE_RECORDS
-6:  ldr     x9, [x23, #PT_FLAGS]
-    tst     x9, #PTF_FANOUT
-    b.eq    7f
-    ldr     x10, [x25, #T_FANOUT]
-    sub     x10, x10, #1
-    str     x10, [x25, #T_FANOUT]
-7:  mov     x10, #(PTF_SUBSCRIBED | PTF_FANOUT | PTF_REQUESTS_PARTIAL | PTF_SUPPORTS_PARTIAL)
-    bic     x9, x9, x10
-    str     x9, [x23, #PT_FLAGS]
-    ldr     x9, [x25, #T_PEERS]
-    sub     x9, x9, #1
-    str     x9, [x25, #T_PEERS]
-    mov     x0, x19
-    mov     x1, x25
-    mov     x2, #0
-    NOTIFY_PEER_TOPIC
-    mov     x0, x25
-    bl      libp2p_topic_tidy
-9:  LEAVE   48, 608
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #624
+    UNWIND_ALLOC 624
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    str     x3, [sp, #40]
+    ldr     x5, [x1, #0]
+    ldr     x4, [x0, #1328]
+    add     x4, x4, x0
+    mov     x6, x5
+    mov     x7, #184
+    mul     x6, x6, x7
+    add     x4, x4, x6
+    ldr     x6, [x4, #0]
+    lsl     x6, x6, #32
+    orr     x6, x6, x5
+    str     x6, [sp, #48]
+    ldr     x4, [x1, #8]
+    str     x4, [sp, #56]
+    ldr     x5, [x1, #16]
+    str     x5, [sp, #64]
+    mov     x6, #0
+    str     x6, [sp, #72]
+    str     x6, [sp, #80]
+    str     x6, [sp, #120]
+    str     x6, [sp, #128]
+
+/* Decode the next SubOpts field from the packet. */
+830:
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #56]
+    add     x0, x0, x4
+    and     x0, x0, #-8
+    and     x4, x4, #7
+    str     x4, [sp, #144]
+    ldr     x5, [sp, #64]
+    str     x5, [sp, #152]
+    add     x1, sp, #144
+    bl      libp2p_pb_next
+    ldr     x4, [sp, #144]
+    cmp     x4, #0
+    b.eq    835f
+    cmp     x4, #1
+    b.ne    846f
+    ldr     x4, [sp, #56]
+    ldr     x5, [sp, #64]
+    ldr     x6, [sp, #184]
+    sub     x5, x5, x6
+    str     x5, [sp, #64]
+    add     x6, x6, x4
+    str     x6, [sp, #56]
+    ldr     x5, [sp, #152]
+    ldr     x6, [sp, #160]
+    ldr     x7, [sp, #168]
+    cmp     x5, #2
+    b.ne    831f
+    cmp     x6, #2
+    b.ne    830b
+    add     x4, x4, x7
+    str     x4, [sp, #120]
+    ldr     x7, [sp, #176]
+    str     x7, [sp, #128]
+    b       830b
+
+/* Ignore non-varint options. */
+831:
+    cmp     x6, #0
+    b.ne    830b
+    cmp     x5, #1
+    b.ne    833f
+    cmp     x7, #0
+    b.eq    832f
+    mov     x7, #1
+
+/* Store the subscription bit. */
+832:
+    str     x7, [sp, #72]
+    b       830b
+
+/* A request also declares support. */
+833:
+    cmp     x7, #0
+    b.eq    830b
+    cmp     x5, #3
+    b.ne    834f
+    mov     x7, #24
+    str     x7, [sp, #80]
+    b       830b
+
+/* Remember support without clearing requests. */
+834:
+    cmp     x5, #4
+    b.ne    830b
+    ldr     x7, [sp, #80]
+    orr     x7, x7, #16
+    str     x7, [sp, #80]
+    b       830b
+
+/* Require a topic of 1 to 256 bytes. */
+835:
+    ldr     x6, [sp, #128]
+    cmp     x6, #0
+    b.eq    846f
+    cmp     x6, #257
+    b.hs    846f
+    ldr     x4, [sp, #16]
+    ldr     x5, [sp, #120]
+    add     x4, x4, x5
+    add     x5, sp, #208
+    str     x6, [sp, #192]
+
+/* Stage the topic in a private, aligned record. */
+836:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    836b
+    add     x0, sp, #208
+    add     x1, sp, #192
+    add     x2, sp, #200
+    bl      libp2p_hash
+    ldr     x0, [sp, #16]
+    add     x1, sp, #192
+    add     x2, sp, #464
+    bl      libp2p_topic_find
+    ldr     x4, [sp, #464]
+    cmn     x4, #1
+    b.ne    838f
+    ldr     x6, [sp, #72]
+    cmp     x6, #0
+    b.eq    846f
+    ldr     x0, [sp, #16]
+    ldr     x5, [x0, #1344]
+    add     x5, x5, x0
+    ldr     x6, [x0, #1352]
+    mov     x4, #0
+
+/* Find the first unused topic row. */
+837:
+    cmp     x6, #0
+    b.eq    846f
+    ldr     x7, [x5, #0]
+    cmp     x7, #0
+    b.eq    838f
+    add     x5, x5, #456
+    add     x4, x4, #1
+    sub     x6, x6, #1
+    b       837b
+
+/* Compute the selected topic and peer membership addresses. */
+838:
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #24]
+    ldr     x5, [x1, #0]
+    ldr     x6, [x0, #1352]
+    mul     x5, x5, x6
+    add     x5, x5, x4
+    lsl     x5, x5, #6
+    ldr     x6, [x0, #1360]
+    add     x5, x5, x6
+    add     x5, x5, x0
+    str     x5, [sp, #96]
+    mov     x7, #456
+    mul     x4, x4, x7
+    ldr     x6, [x0, #1344]
+    add     x4, x4, x6
+    add     x4, x4, x0
+    str     x4, [sp, #104]
+    ldr     x6, [x5, #0]
+    and     x6, x6, #1
+    ldr     x7, [sp, #72]
+    cmp     x6, x7
+    b.ne    839f
+    cmp     x7, #0
+    b.eq    846f
+    b       843f
+
+/* Queue the transition before changing any state. */
+839:
+    str     x7, [sp, #56]
+    ldr     x0, [sp, #32]
+    add     x1, sp, #176
+    add     x2, sp, #48
+    bl      libp2p_peer_topic
+    cmp     x0, #0
+    b.ne    847f
+    ldr     x6, [sp, #72]
+    cmp     x6, #0
+    b.eq    844f
+    ldr     x6, [sp, #464]
+    cmn     x6, #1
+    b.ne    842f
+    ldr     x4, [sp, #104]
+    mov     x7, #1
+    str     x7, [x4, #0]
+    mov     x7, #0
+    str     x7, [x4, #8]
+    ldr     x6, [sp, #128]
+    str     x6, [x4, #16]
+    ldr     x6, [sp, #200]
+    str     x6, [x4, #24]
+    mov     x5, x4
+    add     x5, x5, #32
+    mov     x6, #53
+
+/* Clear the name and counters of the new row. */
+840:
+    str     x7, [x5, #0]
+    add     x5, x5, #8
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    840b
+    mov     x5, x4
+    add     x5, x5, #32
+    add     x4, sp, #208
+    ldr     x6, [sp, #128]
+
+/* Copy the exact name into the new topic. */
+841:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    841b
+
+/* Count the new subscriber. */
+842:
+    ldr     x4, [sp, #104]
+    ldr     x5, [x4, #312]
+    add     x5, x5, #1
+    str     x5, [x4, #312]
+
+/* Replace the partial flags and set the subscribed bit. */
+843:
+    ldr     x5, [sp, #96]
+    ldr     x6, [x5, #0]
+    and     x6, x6, #-25
+    ldr     x7, [sp, #80]
+    orr     x6, x6, x7
+    orr     x6, x6, #1
+    str     x6, [x5, #0]
+    b       846f
+
+/* Apply the mesh departure penalty when needed. */
+844:
+    ldr     x0, [sp, #96]
+    ldr     x6, [x0, #0]
+    and     x6, x6, #2
+    cmp     x6, #0
+    b.eq    845f
+    ldr     x1, [sp, #104]
+    ldr     x2, [sp, #40]
+    ldr     x3, [sp, #16]
+    add     x3, x3, #920
+    bl      libp2p_mesh_remove
+
+/* Drop membership and release an unreferenced topic. */
+845:
+    ldr     x0, [sp, #96]
+    ldr     x1, [sp, #104]
+    ldr     x4, [x0, #0]
+    mov     x5, x4
+    lsr     x5, x5, #2
+    and     x5, x5, #1
+    ldr     x6, [x1, #296]
+    sub     x6, x6, x5
+    str     x6, [x1, #296]
+    and     x4, x4, #-32
+    str     x4, [x0, #0]
+    ldr     x5, [x1, #312]
+    sub     x5, x5, #1
+    str     x5, [x1, #312]
+    ldr     x4, [x1, #8]
+    ldr     x7, [x1, #288]
+    orr     x4, x4, x7
+    orr     x4, x4, x6
+    orr     x4, x4, x5
+    cmp     x4, #0
+    b.ne    846f
+    str     x4, [x1, #0]
+
+/* Return success. */
+846:
+    mov     x0, #0
+
+/* On insufficient action space the node state is untouched. */
+847:
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #624
+    UNWIND_FREE 624
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
