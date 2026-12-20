@@ -245,3 +245,4 @@ mplex-frame MplexFrame verification/mplex-frame/check-linked.py vectors-runner t
 yamux-frame YamuxFrame verification/yamux-frame/check-linked.py vectors-runner tests/runner/yamux-frame-vectors.sh tests/runner/yamux-frame.c
 rpc-partial RpcPartial verification/rpc-partial/check-linked.py vectors-runner tests/runner/rpc-partial-vectors.sh tests/runner/rpc-partial.c
 rpc-sub RpcSub verification/rpc-sub/check-linked.py vectors-runner tests/runner/rpc-sub-vectors.sh tests/runner/rpc-sub.c
+rpc-msg RpcMsg verification/rpc-msg/check-linked.py vectors-runner tests/runner/rpc-msg-vectors.sh tests/runner/rpc-msg.c

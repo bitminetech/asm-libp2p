@@ -24,9 +24,6 @@ LENGTHS = {"arm64": 12, "x86_64": 11, "riscv64": 13}
 # Call offset, argument setup and continuation. Call targets are decoded below.
 PATHS = {
     "arm64": {
-        "libp2p_rpc_msg": [
-            (1308, "cb1b030a f90033ea aa1b03e0 910183e1", "14000009"),
-        ],
         "libp2p_on_validation": [
             (1028, "cb1b028a f90033ea aa1b03e0 910183e1", "a94573fb"),
         ],
@@ -38,9 +35,6 @@ PATHS = {
         ],
     },
     "x86_64": {
-        "libp2p_rpc_msg": [
-            (1700, "4889f9 4c29f9 48894c2420 4c89ff 488d742420", "eb26"),
-        ],
         "libp2p_on_validation": [
             (1320, "4889e9 4c29f9 48894c2420 4c89ff 488d742420", "4881c4c8000000"),
         ],
@@ -52,9 +46,6 @@ PATHS = {
         ],
     },
     "riscv64": {
-        "libp2p_rpc_msg": [
-            (896, "419b0333 f89a 8566 188c", "a819"),
-        ],
         "libp2p_on_validation": [
             (772, "41990333 f89a 8566 188c", "6082"),
         ],

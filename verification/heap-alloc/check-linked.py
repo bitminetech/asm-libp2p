@@ -32,9 +32,7 @@ CALLERS = {
         ("libp2p_gossip_rx", "a9b07bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb", (
             ((148,), "f90033e0 aa1b03e0 910183e1 9101a3e2 libp2p_heap_alloc f94037e0"),
         )),
-        ("libp2p_rpc_msg", "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", (
-            ((476,), "f90033e0 aa1b03e0 910183e1 9101a3e2 libp2p_heap_alloc f94037e0"),
-        )),
+        ('libp2p_rpc_msg', 'a9bf7bfd 910003fd d109c3ff f9000be0 f9000fe1 f90013e2', (((656,), '8b0100a5 f900f3e5 f900f7e7 8b0700c6 f900fbe6 f9400be0 910143e1 910763e2 libp2p_heap_alloc f940efe5 f10000bf 54000940'),)),
         ("libp2p_on_publish", "a9ba7bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10983ff", (
             ((376,), "f90033e0 aa1b03e0 910183e1 9101a3e2 libp2p_heap_alloc f94037e0"),
         )),
@@ -50,9 +48,7 @@ CALLERS = {
         ("libp2p_gossip_rx", "53 55 4154 4155 4156 4157 4881ecc8000000", (
             ((198,), "48897c2420 4c89ff 488d742420 488d542428 libp2p_heap_alloc 488b442428"),
         )),
-        ("libp2p_rpc_msg", "53 55 4154 4155 4156 4157 4881ec78020000", (
-            ((587,), "48897c2420 4c89ff 488d742420 488d542428 libp2p_heap_alloc 488b442428"),
-        )),
+        ('libp2p_rpc_msg', '4881ec88020000 48897c2410 4889742418 4889542420 48894c2428', (((806,), '4901f1 4c898c24e0010000 4c899c24e8010000 4d01da 4c899424f0010000 488b7c2410 488d742450 488d9424d8010000 libp2p_heap_alloc 4c8b8c24d8010000 4983f900 0f844e010000'),)),
         ("libp2p_on_publish", "53 55 4154 4155 4156 4157 4881ec48020000", (
             ((381,), "48897c2420 4c89ff 488d742420 488d542428 libp2p_heap_alloc 488b442428"),
         )),
@@ -68,9 +64,7 @@ CALLERS = {
         ("libp2p_gossip_rx", "716d e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((138,), "f8aa 8566 188c 18b0 libp2p_heap_alloc 7566"),
         )),
-        ("libp2p_rpc_msg", "d4010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
-            ((372,), "f8aa 8566 188c 18b0 libp2p_heap_alloc 7566"),
-        )),
+        ('libp2p_rpc_msg', 'd8010113 00113423 00a13823 00b13c23 02c13023 02d13423', (((668,), '00b787b3 1ef13023 1f113423 01180833 1f013823 01013503 05010593 1d810613 libp2p_heap_alloc 1d813783 10078e63 01013703'),)),
         ("libp2p_on_publish", "d7010113 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee", (
             ((284,), "f8aa 8566 188c 18b0 libp2p_heap_alloc 7566"),
         )),

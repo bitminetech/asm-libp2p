@@ -3504,44 +3504,64 @@ Zero means success, including ignored options. One means the PEER_TOPIC notifica
 
 ## Function `libp2p_rpc_msg`
 
-Handles one published message of a peer.
+Handles one published message received from a peer.
 
 ### Signature
 
 ```
-libp2p_rpc_msg(peer, p, n)
+libp2p_rpc_msg(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `p` | input | n bytes |
-| `n` | input | u64 |
+| `state` | state | Node state containing the packet, peer and topic tables, subscription grid, pending slots and heap |
+| `request` | input | Three little-endian u64 words giving peer slot, packet offset in state and byte length |
+| `actions` | state | Action buffer with capacity, start offset and occupied byte count |
+| `now` | input | Current time as one little-endian u64 |
+
+### Return value
+
+Zero means the message was handled or ignored. One means the MESSAGE action would exceed capacity. In that case both writable buffers are unchanged.
+
+### Caller must
+
+- Supply separate, eight-byte-aligned buffers with valid extents, a readable packet and a valid peer slot. Own the state, actions and private stack exclusively. Keep both input buffers stable.
+- Provide consistent peer and topic tables, a subscription grid, a pending table with at most 1,048,576 slots, and a valid allocator. The packet must lie outside the header and blocks available to the allocator.
+- Limit the topic table to 4,096 rows and meet the entry requirements for every reached callee.
 
 ### Function does
 
-- Takes data (field 2) and topic (field 4).
-- Drops a message of a topic we do not subscribe to.
-- Counts an invalid message of the peer for from, seqno, signature or key (fields 1, 3, 5, 6: StrictNoSign), or data above `max_data`.
-- Else copies the data to a pending slot and gives MESSAGE: the application gives its ID with MESSAGE_ID.
-- Drops the message when no pending slot, heap block or action room is free.
+- Reads data (field 2) and topic (field 4). The last length-delimited occurrence of each wins. Ignores malformed packets, names outside 1 to 256 bytes and topics without an active subscription.
+- Applies StrictNoSign. Fields 1, 3, 5 and 6 or data above `max_data` trigger invalid-message scoring for the peer and topic when scoring is enabled and configured.
+- Selects a free pending slot, checks action capacity, allocates a block, copies the data and appends MESSAGE with the pending and peer handles, the data location and the topic.
+- Ignores messages when no pending slot or heap block is available.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains pointers into the request.
 
 ### Limits
 
-- Own stack use is 688 bytes on x86-64 including the return address, 784 bytes on ARM64 and 704 bytes on RISC-V.
+- Uses 656 bytes on x86-64 including the return address and 640 bytes on ARM64 and RISC-V. The caller provides another 4,096 bytes for nested calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_rpc_msg`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `peer`, `p`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/rpc-msg.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.RpcMsg.ARM64.equal`](../../lean/Proofs/RpcMsgARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcMsgARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RpcMsg.X86_64.equal`](../../lean/Proofs/RpcMsgX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcMsgX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RpcMsg.RISCV64.equal`](../../lean/Proofs/RpcMsgRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcMsgRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_rpc_control`
 

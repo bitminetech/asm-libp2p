@@ -19,16 +19,6 @@
     bl      libp2p_mesh_remove
 .endm
 
-/* Pack the peer, topic and unit increment in the caller's scratch frame. */
-.macro COUNT_INVALID
-    stp     x0, x1, [sp, #96]
-    mov     x9, #1
-    str     x9, [sp, #112]
-    mov     x0, x27
-    add     x1, sp, #96
-    bl      libp2p_score_invalid
-.endm
-
 /*
  * gossipsub input of the ARM64 core: the RPC reader of a peer's stream,
  * subscriptions, messages, control messages, the gossipsub events of the
@@ -506,6 +496,14 @@ LOCAL_FUNCTION libp2p_rpc_handle
     b       1b
 2:  cmp     x9, #2
     b.ne    3f
+    sub     x1, x1, x27
+    str     x0, [sp, #128]
+    str     x1, [sp, #136]
+    str     x2, [sp, #144]
+    mov     x0, x27
+    add     x1, sp, #128
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_rpc_msg
     b       1b
 3:  cmp     x9, #3
@@ -900,117 +898,319 @@ END_FUNCTION libp2p_rpc_sub
 .p2align 4
 .space 64
 
-/*
- * libp2p_rpc_msg(peer index, p, n): one published Message. Only data (2) and
- * topic (4) may be there (StrictNoSign); from, seqno, signature or key, or
- * data above max_data, count as an invalid message of the peer. A message
- * of a topic we do not subscribe to is dropped. Otherwise it waits in a
- * pending slot, with MESSAGE, for its ID.
- * x19 peer index, x20 p, x21 end, x22 data, x23 data length, x24 topic
- * name, x25 its length, x26 1 when a signing field is there.
- */
 .macro EMIT_RPC_MSG
+/* libp2p_rpc_msg(state, request, actions, now) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   48, 640
-    mov     x19, x0
-    mov     x20, x1
-    add     x21, x1, x2
-    mov     x22, #0
-    mov     x23, #0
-    mov     x24, #0
-    mov     x26, #0
-1:  mov     x0, x20
-    mov     x1, x21
-    PB_NEXT 736, x20
-    cmp     x0, #1
-    b.ne    2f
-    mov     x20, x5
-    cmp     x1, #2
-    b.ne    11f
-    mov     x22, x3
-    mov     x23, x4
-    b       1b
-11: cmp     x1, #4
-    b.ne    12f
-    mov     x24, x3
-    mov     x25, x4
-    b       1b
-12: cmp     x1, #6
-    b.hi    1b
-    mov     x26, #1                         /* from, seqno, signature or key */
-    b       1b
-2:  cmn     x0, #1
-    b.eq    9f
-    cbz     x24, 9f
-    mov     x0, x24
-    mov     x1, x25
-    FIND_TOPIC 352
-    cbz     x0, 9f
-    ldr     x9, [x0, #T_FLAGS]
-    tst     x9, #TF_SUBSCRIBED
-    b.eq    9f
-    mov     x20, x0
-    TOPIC_IDX 176
-    mov     x21, x0
-    CFG     x9, LIBP2P_CFG_MAX_DATA
-    cmp     x23, x9
-    cset    x9, hi
-    orr     x26, x26, x9
-    cbz     x26, 3f
-    b       70f
-    nop
-    nop
-    nop
-3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
-    cbz     x0, 9f
-    mov     x24, x0
-    mov     x0, x23
-    HEAP_ALLOC
-    cbz     x0, 8f
-    str     x0, [x24, #PD_DATA]
-    add     x0, x27, x0
-    mov     x1, x22
-    mov     x2, x23
-    COPY_PACKED (96 + 96)
-    str     x19, [x24, #PD_PEER]
-    str     x21, [x24, #PD_TOPIC]
-    str     x23, [x24, #PD_DATA_LEN]
-    ldr     x9, [x28, #SC_NOW]
-    str     x9, [x24, #PD_TIME]
-    mov     w9, #PDS_WAIT_ID
-    str     w9, [x24, #PD_STATE]
-    ldr     x9, [x20, #T_LEN]               /* MESSAGE */
-    add     x1, x9, #(LIBP2P_ACT_MSG_TOPIC + 7)
-    and     x1, x1, #~7
-    mov     x0, #LIBP2P_ACTION_MESSAGE
-    APPEND_ACTION 96
-    cbz     x0, 8f
-    mov     x25, x0
-    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, x24, 112
-    str     x0, [x25, #LIBP2P_ACT_HANDLE]
-    mov     x0, x19
-    PEER_AT (96 + 48)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, x0, 112
-    str     x0, [x25, #LIBP2P_ACT_MSG_PEER]
-    ldr     x9, [x24, #PD_DATA]
-    str     x9, [x25, #LIBP2P_ACT_MSG_DATA_OFF]
-    str     x23, [x25, #LIBP2P_ACT_MSG_DATA_LEN]
-    ldr     x2, [x20, #T_LEN]
-    str     x2, [x25, #LIBP2P_ACT_MSG_TOPIC_LEN]
-    add     x0, x25, #LIBP2P_ACT_MSG_TOPIC
-    add     x1, x20, #T_NAME
-    COPY_PACKED (96 + 96)
-    b       9f
-8:  sub     x10, x24, x27
-    str     x10, [sp, #96]
-    mov     x0, x27
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #624
+    UNWIND_ALLOC 624
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x1, [sp, #24]
+    str     x2, [sp, #32]
+    str     x3, [sp, #40]
+    ldr     x5, [x1, #0]
+    ldr     x4, [x0, #1328]
+    add     x4, x4, x0
+    mov     x6, x5
+    mov     x7, #184
+    mul     x6, x6, x7
+    add     x4, x4, x6
+    ldr     x6, [x4, #0]
+    lsl     x6, x6, #32
+    orr     x6, x6, x5
+    str     x6, [sp, #48]
+    ldr     x4, [x1, #8]
+    str     x4, [sp, #56]
+    ldr     x5, [x1, #16]
+    str     x5, [sp, #64]
+    mov     x6, #0
+    str     x6, [sp, #72]
+    str     x6, [sp, #80]
+    str     x6, [sp, #88]
+    str     x6, [sp, #120]
+    str     x6, [sp, #128]
+
+/* Read the next protobuf field. */
+830:
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #56]
+    add     x0, x0, x4
+    and     x0, x0, #-8
+    and     x4, x4, #7
+    str     x4, [sp, #144]
+    ldr     x5, [sp, #64]
+    str     x5, [sp, #152]
+    add     x1, sp, #144
+    bl      libp2p_pb_next
+    ldr     x4, [sp, #144]
+    cmp     x4, #0
+    b.eq    833f
+    cmp     x4, #1
+    b.ne    844f
+    ldr     x4, [sp, #56]
+    ldr     x5, [sp, #64]
+    ldr     x6, [sp, #184]
+    sub     x5, x5, x6
+    str     x5, [sp, #64]
+    add     x6, x6, x4
+    str     x6, [sp, #56]
+    ldr     x5, [sp, #152]
+    ldr     x6, [sp, #160]
+    ldr     x7, [sp, #168]
+    cmp     x5, #4
+    b.ne    831f
+    cmp     x6, #2
+    b.ne    830b
+    add     x4, x4, x7
+    str     x4, [sp, #120]
+    ldr     x7, [sp, #176]
+    str     x7, [sp, #128]
+    b       830b
+
+/* Remember the last data field. */
+831:
+    cmp     x5, #2
+    b.ne    832f
+    cmp     x6, #2
+    b.ne    830b
+    add     x4, x4, x7
+    str     x4, [sp, #72]
+    ldr     x7, [sp, #176]
+    str     x7, [sp, #80]
+    b       830b
+
+/* Reject signing fields under StrictNoSign. */
+832:
+    cmp     x5, #7
+    b.hs    830b
+    mov     x7, #1
+    str     x7, [sp, #88]
+    b       830b
+
+/* Require a topic of 1 to 256 bytes. */
+833:
+    ldr     x6, [sp, #128]
+    cmp     x6, #0
+    b.eq    844f
+    cmp     x6, #257
+    b.hs    844f
+    ldr     x4, [sp, #16]
+    ldr     x5, [sp, #120]
+    add     x4, x4, x5
+    add     x5, sp, #208
+    str     x6, [sp, #192]
+
+/* Stage the topic for hashing and lookup. */
+834:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    834b
+    add     x0, sp, #208
+    add     x1, sp, #192
+    add     x2, sp, #200
+    bl      libp2p_hash
+    ldr     x0, [sp, #16]
+    add     x1, sp, #192
+    add     x2, sp, #464
+    bl      libp2p_topic_find
+    ldr     x4, [sp, #464]
+    cmn     x4, #1
+    b.eq    844f
+    ldr     x0, [sp, #16]
+    ldr     x6, [x0, #1344]
+    add     x6, x6, x0
+    mov     x7, #456
+    mul     x4, x4, x7
+    add     x6, x6, x4
+    ldr     x7, [x6, #8]
+    and     x7, x7, #1
+    cmp     x7, #0
+    b.eq    844f
+    ldr     x4, [sp, #88]
+    cmp     x4, #0
+    b.ne    835f
+    ldr     x4, [sp, #80]
+    ldr     x5, [x0, #696]
+    cmp     x5, x4
+    b.hs    836f
+
+/* Count invalid messages for subscribed topics. */
+835:
+    ldr     x1, [sp, #24]
+    ldr     x4, [x1, #0]
+    str     x4, [sp, #96]
+    ldr     x4, [sp, #464]
+    str     x4, [sp, #104]
+    mov     x4, #1
+    str     x4, [sp, #112]
     add     x1, sp, #96
-    bl      libp2p_pend_free
-    b       9f
-70: mov     x0, x19                         /* invalid */
-    mov     x1, x21
-    COUNT_INVALID
-9:  LEAVE   48, 640
+    bl      libp2p_score_invalid
+    b       844f
+
+/* Find a pending slot without modifying it. */
+836:
+    ldr     x5, [x0, #1424]
+    add     x5, x5, x0
+    ldr     x6, [x0, #1432]
+    mov     x4, #0
+
+/* Check the high half of the pending header. */
+837:
+    cmp     x6, #0
+    b.eq    844f
+    ldr     x7, [x5, #0]
+    mov     x3, x7
+    lsr     x3, x3, #32
+    cmp     x3, #0
+    b.eq    838f
+    add     x5, x5, #96
+    add     x4, x4, #1
+    sub     x6, x6, #1
+    b       837b
+
+/* Check action capacity before allocating. */
+838:
+    str     x5, [sp, #96]
+    add     x7, x7, #1
+    lsl     x7, x7, #32
+    orr     x7, x7, x4
+    str     x7, [sp, #104]
+    ldr     x1, [sp, #32]
+    ldr     x4, [x1, #0]
+    ldr     x5, [x1, #8]
+    ldr     x6, [x1, #16]
+    add     x5, x5, x6
+    sub     x4, x4, x5
+    ldr     x7, [sp, #128]
+    add     x7, x7, #63
+    and     x7, x7, #-8
+    mov     x0, #1
+    cmp     x4, x7
+    b.hs    839f
+    b       845f
+
+/* Save the action geometry and reserve heap space. */
+839:
+    add     x5, x5, x1
+    str     x5, [sp, #480]
+    str     x7, [sp, #488]
+    add     x6, x6, x7
+    str     x6, [sp, #496]
+    ldr     x0, [sp, #16]
+    add     x1, sp, #80
+    add     x2, sp, #472
+    bl      libp2p_heap_alloc
+    ldr     x5, [sp, #472]
+    cmp     x5, #0
+    b.eq    844f
+    ldr     x4, [sp, #16]
+    add     x5, x5, x4
+    ldr     x6, [sp, #80]
+    cmp     x6, #0
+    b.eq    841f
+    ldr     x7, [sp, #72]
+    add     x4, x4, x7
+
+/* Copy packet data to the allocation. */
+840:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    840b
+
+/* Initialize the pending request and generation. */
+841:
+    ldr     x4, [sp, #96]
+    ldr     x5, [sp, #104]
+    lsr     x5, x5, #32
+    mov     x6, #1
+    lsl     x6, x6, #32
+    orr     x5, x5, x6
+    str     x5, [x4, #0]
+    ldr     x1, [sp, #24]
+    ldr     x5, [x1, #0]
+    str     x5, [x4, #8]
+    ldr     x5, [sp, #464]
+    str     x5, [x4, #16]
+    ldr     x5, [sp, #472]
+    str     x5, [x4, #24]
+    ldr     x5, [sp, #80]
+    str     x5, [x4, #32]
+    ldr     x1, [sp, #40]
+    ldr     x5, [x1, #0]
+    str     x5, [x4, #40]
+    mov     x5, #0
+    str     x5, [x4, #48]
+    str     x5, [x4, #56]
+    str     x5, [x4, #64]
+    str     x5, [x4, #72]
+    str     x5, [x4, #80]
+    str     x5, [x4, #88]
+
+/* Write MESSAGE and zero the final word before copying. */
+842:
+    ldr     x1, [sp, #32]
+    ldr     x5, [sp, #496]
+    str     x5, [x1, #16]
+    ldr     x4, [sp, #480]
+    ldr     x6, [sp, #488]
+    str     x6, [x4, #0]
+    mov     x5, #16
+    str     x5, [x4, #8]
+    ldr     x5, [sp, #104]
+    str     x5, [x4, #16]
+    ldr     x5, [sp, #48]
+    str     x5, [x4, #24]
+    ldr     x5, [sp, #472]
+    str     x5, [x4, #32]
+    ldr     x5, [sp, #80]
+    str     x5, [x4, #40]
+    ldr     x5, [sp, #128]
+    str     x5, [x4, #48]
+    add     x6, x6, x4
+    mov     x5, #0
+    sub     x6, x6, #8
+    str     x5, [x6, #0]
+    mov     x5, x4
+    add     x5, x5, #56
+    add     x4, sp, #208
+    ldr     x6, [sp, #128]
+
+/* Copy the topic into the action. */
+843:
+    ldrb    w7, [x4, #0]
+    strb    w7, [x5, #0]
+    add     x4, x4, #1
+    add     x5, x5, #1
+    sub     x6, x6, #1
+    cmp     x6, #0
+    b.ne    843b
+
+/* Return success. */
+844:
+    mov     x0, #0
+
+/* Report capacity failure without modifying state. */
+845:
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #624
+    UNWIND_FREE 624
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_rpc_msg
 .endm
 .p2align 4
