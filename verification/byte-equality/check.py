@@ -451,6 +451,11 @@ def validate(args):
             SHARED["unchanged"](args.candidate, reviewed_pin, args.commit, paths)
         dependency_paths.extend(f":(exclude){path}" for path in paths)
         later.extend(".".join(Path(path).with_suffix("").parts[1:]) for path in paths)
+    if (args.trusted / "lean/Reference/PeerScore.lean").is_file():
+        strengthened = "lean/Proofs/ParamsRISCV64.lean"
+        SHARED["unchanged"](args.candidate, "61214c2124cee914d90095bec3ea203c849d5167",
+                            args.commit, [strengthened])
+        dependency_paths.append(f":(exclude){strengthened}")
     SHARED["unchanged"](args.candidate, parent, args.commit, dependency_paths)
     for name in PROVIDERS:
         source = f"lean/Proofs/{name}.lean"
