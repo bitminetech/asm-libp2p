@@ -489,7 +489,12 @@ LOCAL_FUNCTION libp2p_rpc_handle
     cmpl    $PS_CONNECTED, P_STATE(%r13)
     jne     9f
     mov     %r13, %rdi
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    lea     SC_NOW(%r14), %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_score
+    movsd   32(%rsp), %xmm0
     movsd   (ST_CONFIG + LIBP2P_CFG_GRAYLIST_THRESHOLD)(%r15), %xmm1
     ucomisd %xmm0, %xmm1
     ja      8f
@@ -1650,7 +1655,12 @@ LOCAL_FUNCTION libp2p_ctl_graft
     PEER_AT 32
     mov     %rax, X24(%rsp)
     mov     %rax, %rdi
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    lea     SC_NOW(%r14), %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_score
+    movsd   32(%rsp), %xmm0
     xorpd   %xmm1, %xmm1
     ucomisd %xmm0, %xmm1
     ja      8f
@@ -1849,7 +1859,12 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     PEER_AT (32 + 16)
     mov     %rax, %r13
     mov     %rax, %rdi
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    lea     SC_NOW(%r14), %rdx
+    lea     48(%rsp), %rcx
     call    libp2p_score
+    movsd   48(%rsp), %xmm0
     movsd   (ST_CONFIG + LIBP2P_CFG_GOSSIP_THRESHOLD)(%r15), %xmm1
     ucomisd %xmm0, %xmm1
     ja      9f
@@ -1984,7 +1999,12 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     PEER_AT 32
     mov     %rax, %r13
     mov     %rax, %rdi
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    lea     SC_NOW(%r14), %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_score
+    movsd   32(%rsp), %xmm0
     movsd   (ST_CONFIG + LIBP2P_CFG_GOSSIP_THRESHOLD)(%r15), %xmm1
     ucomisd %xmm0, %xmm1
     ja      9f
@@ -2051,7 +2071,7 @@ END_FUNCTION libp2p_ctl_iwant
 
 
 .p2align 4
-.space 640
+.space 624
 
 /* ---------------------------------------------------------------- Mesh */
 

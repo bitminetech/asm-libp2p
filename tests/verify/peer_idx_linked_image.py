@@ -38,20 +38,20 @@ FRAMES = {
     },
     "riscv64": {
         112: ("41950533 f8aa 8566 188c 18b0", "7566"),
-        128: ("41950533 e12a 8566 010c 0130", "652a"),
+        128: ('41950533 08a13023 000c8513 08010593 08810613', '08813503'),
     },
 }
 
 # Owner frame extent, input slot, allocation encoding and resolved call offsets.
 CALLERS = {
     "x86_64": {
-        "libp2p_score": (104, 48, "4883ec68", (62,)),
+        "libp2p_score": (104, 48, '4883ec68', (78,)),
     },
     "arm64": {
-        "libp2p_score": (160, 112, "a9b67bfd", (64,)),
+        "libp2p_score": (160, 112, 'a9b67bfd', (80,)),
     },
     "riscv64": {
-        "libp2p_score": (176, 128, "7171", (54,)),
+        "libp2p_score": (176, 128, 'f5010113', (108,)),
     },
 }
 

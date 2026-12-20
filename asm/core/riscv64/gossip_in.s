@@ -491,7 +491,12 @@ LOCAL_FUNCTION libp2p_rpc_handle
     li      t1, PS_CONNECTED
     bne     t0, t1, 9f
     mv      a0, s4
+    mv      a1, a0
+    mv      a0, s9
+    addi    a2, s10, SC_NOW
+    addi    a3, sp, 112
     call    libp2p_score
+    fld     fa0, 112(sp)
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_GRAYLIST_THRESHOLD)(s9)
     flt.d   t0, fa0, fa1
     bnez    t0, 8f
@@ -1668,7 +1673,12 @@ LOCAL_FUNCTION libp2p_ctl_graft
 2:  mv      a0, s1
     PEER_AT FL
     mv      s6, a0
+    mv      a1, a0
+    mv      a0, s9
+    addi    a2, s10, SC_NOW
+    addi    a3, sp, 112
     call    libp2p_score
+    fld     fa0, 112(sp)
     fmv.d.x ft0, zero
     flt.d   t0, fa0, ft0
     bnez    t0, 8f
@@ -1865,7 +1875,12 @@ LOCAL_FUNCTION libp2p_ctl_ihave
     mv      a0, s1
     PEER_AT (FL + 16)
     mv      s4, a0
+    mv      a1, a0
+    mv      a0, s9
+    addi    a2, s10, SC_NOW
+    addi    a3, sp, 128
     call    libp2p_score
+    fld     fa0, 128(sp)
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_GOSSIP_THRESHOLD)(s9)
     flt.d   t0, fa0, fa1
     bnez    t0, 9f
@@ -1989,7 +2004,12 @@ LOCAL_FUNCTION libp2p_ctl_iwant
     mv      a0, s1
     PEER_AT FL
     mv      s4, a0
+    mv      a1, a0
+    mv      a0, s9
+    addi    a2, s10, SC_NOW
+    addi    a3, sp, 112
     call    libp2p_score
+    fld     fa0, 112(sp)
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_GOSSIP_THRESHOLD)(s9)
     flt.d   t0, fa0, fa1
     bnez    t0, 9f
@@ -2048,7 +2068,7 @@ END_FUNCTION libp2p_ctl_iwant
 
 
 .p2align 4
-.space 368
+.space 352
 
 /* ---------------------------------------------------------------- Mesh */
 
