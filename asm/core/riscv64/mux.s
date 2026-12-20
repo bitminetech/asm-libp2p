@@ -508,9 +508,14 @@ LOCAL_FUNCTION libp2p_mplex_feed
     beq     a1, t0, 80f
     beqz    a1, 2b
     sd      zero, C_MX_HLEN(s1)
-    mv      a2, a0
-    mv      a0, s1
-    mv      a1, s6
+    sub     t0, s1, s9
+    sd      t0, 112(sp)
+    sd      s6, 120(sp)
+    sd      a0, 128(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_mplex_frame
     j       8f
 80: CALL_MUX_ERROR
@@ -518,72 +523,239 @@ LOCAL_FUNCTION libp2p_mplex_feed
 9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
 
-/*
- * libp2p_mplex_frame(conn, header, length): one mplex header: the stream ID and
- * flag in the first varint, the data length in the second.
- * s1 conn, s2 ID, s3 flag, s4 length, s5 stream.
- */
 .macro EMIT_MPLEX_FRAME
+/* libp2p_mplex_frame(state, request, actions, now) -> status.
+ * The request holds the connection offset, header and payload length. */
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   192
-    mv      s1, a0
-    srli    s2, a1, 3
-    andi    s3, a1, 7
-    mv      s4, a2
-    li      t0, LIBP2P_MPLEX_MAX
-    bltu    t0, s4, 80f
-    li      t0, MP_RESET_INITIATOR
-    bltu    t0, s3, 80f
-    srli    t0, s2, 28                      # IDs below 2^28
-    bnez    t0, 80f
-    sd      s4, C_MX_REMAIN(s1)
-    li      t0, NONE
-    sd      t0, C_MX_STREAM(s1)
-    sd      zero, C_MX_FLAGS(s1)
-    bnez    s3, 1f
-    li      a2, 0
-    MUX_FIND
-    bnez    a0, 80f
-    mv      a0, s1
-    mv      a1, s2
-    li      a2, 0
-    STREAM_NEW
-    bnez    a0, 9f
-    slli    a1, s2, 3
-    addi    a1, a1, MP_RESET_RECEIVER
-    sd      a1, FL(sp)
-    addi    a0, s1, C_RSTS
-    addi    a1, sp, FL
+    .option push
+    .option norvc
+    addi    sp, sp, -256
+    UNWIND_ALLOC 256
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a2, 24(sp)
+    sd      a3, 32(sp)
+    sd      a1, 56(sp)
+    ld      a4, 0(a1)
+    sd      a4, 48(sp)
+    ld      a5, 16(a1)
+    li      a6, 1
+    slli    a6, a6, 20
+    addi    a6, a6, 1
+    bgeu    a5, a6, 837f
+    ld      a6, 8(a1)
+    srli    a6, a6, 31
+    bne     a6, zero, 837f
+    ld      a6, 8(a1)
+    andi    a6, a6, 7
+    li      t0, 7
+    beq     a6, t0, 837f
+    add     a4, a4, a0
+    sd      a5, 1472(a4)
+    li      a7, -1
+    sd      a7, 1464(a4)
+    li      a7, 0
+    sd      a7, 1480(a4)
+    ld      a5, 1520(a4)
+    sd      a5, 64(sp)
+    ld      a5, 8(a1)
+    srli    a5, a5, 3
+    sd      a5, 72(sp)
+    andi    a6, a6, 1
+    sd      a6, 80(sp)
+    addi    a1, sp, 64
+    addi    a2, sp, 88
+    call    libp2p_mux_find
+    ld      a1, 56(sp)
+    ld      a5, 8(a1)
+    andi    a5, a5, 7
+    ld      a4, 88(sp)
+    bne     a5, zero, 830f
+    bne     a4, zero, 837f
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    sd      a4, 64(sp)
+    addi    a1, sp, 64
+    addi    a2, sp, 88
+    call    libp2p_stream_new
+    ld      a4, 88(sp)
+    bne     a4, zero, 838f
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a1, 56(sp)
+    ld      a5, 8(a1)
+    addi    a5, a5, 5
+    sd      a5, 64(sp)
+    addi    a4, a4, 1632
+    sd      a4, 72(sp)
+    ld      a0, 72(sp)
+    addi    a1, sp, 64
     call    libp2p_mux_rst
-    j       9f
-1:  andi    t0, s3, 1                       # odd flags: from the receiver, so the stream is ours
-    li      a2, 0
-    beqz    t0, 2f
-    li      a2, SF_LOCAL
-2:
-    MUX_FIND
-    mv      s5, a0
-    beqz    s5, 9f                          # no such stream: drop the data
-    mv      a0, s5
-    STREAM_INDEX FL
-    sd      a0, C_MX_STREAM(s1)
-    li      t0, MP_MSG_INITIATOR
-    bgeu    t0, s3, 9f
-    li      t1, YF_FIN                      # close, or reset
-    li      t0, MP_CLOSE_INITIATOR
-    bgeu    t0, s3, 3f
-    li      t1, YF_RST
-3:  sd      t1, C_MX_FLAGS(s1)
-9:  ld      t0, C_MX_REMAIN(s1)
-    bnez    t0, 99f
-    END_MUX_FRAME
-    j       99f
-80: CALL_MUX_ERROR
-99: LEAVE   192
+    j       838f
+
+/* Message, close or reset. Ignore a missing stream. */
+830:
+    beq     a4, zero, 838f
+    ld      a0, 16(sp)
+    addi    a1, sp, 88
+    addi    a2, sp, 96
+    call    libp2p_stream_index
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a3, 96(sp)
+    sd      a3, 1464(a4)
+    ld      a1, 56(sp)
+    ld      a5, 8(a1)
+    andi    a5, a5, 7
+    li      t0, 3
+    bgeu    a5, t0, 831f
+    ld      a6, 16(a1)
+    bne     a6, zero, 838f
+    li      a6, -1
+    sd      a6, 1464(a4)
+    j       838f
+
+/* Store FIN for Close or RST for Reset. Defer until the data is consumed. */
+831:
+    li      t0, 5
+    bgeu    a5, t0, 832f
+    li      a6, 4
+    j       833f
+
+/* Reset on either side. */
+832:
+    li      a6, 8
+
+/* For an empty signal, finish the stream now. */
+833:
+    sd      a6, 1480(a4)
+    ld      a6, 16(a1)
+    bne     a6, zero, 838f
+    ld      a5, 88(sp)
+    sd      a5, 64(sp)
+    add     a5, a5, a0
+    ld      a6, 48(sp)
+    sd      a6, 240(sp)
+    li      a6, 1
+    sd      a6, 248(sp)
+    ld      a6, 0(a5)
+    slli    a6, a6, 32
+    or      a6, a6, a3
+    sd      a6, 224(sp)
+    li      a6, 7
+    sd      a6, 232(sp)
+    ld      a6, 1480(a4)
+    li      t0, 4
+    beq     a6, t0, 836f
+    sd      a3, 88(sp)
+    mv      a3, a5
+    ld      a6, 312(a3)
+    sd      a6, 72(sp)
+    ld      a6, 288(a3)
+    sd      a6, 80(sp)
+    ld      a6, 48(sp)
+    sd      a6, 96(sp)
+    addi    a6, a6, 1520
+    sd      a6, 104(sp)
+    ld      a6, 1528(a4)
+    sd      a6, 176(sp)
+    ld      a6, 1544(a4)
+    sd      a6, 184(sp)
+    ld      a6, 24(a3)
+    sd      a6, 128(sp)
+    ld      a6, 96(a3)
+    sd      a6, 136(sp)
+    ld      a6, 104(a3)
+    sd      a6, 144(sp)
+    ld      a6, 0(a3)
+    slli    a6, a6, 32
+    srli    a6, a6, 32
+    sd      a6, 152(sp)
+    li      a6, -1
+    sd      a6, 192(sp)
+    ld      a7, 120(a3)
+    sd      a7, 168(sp)
+    ld      a5, 1312(a0)
+    li      t0, -1
+    beq     a7, t0, 834f
+    li      a6, 368
+    mul     a7, a7, a6
+    add     a7, a7, a5
+    addi    a7, a7, 112
+    sd      a7, 104(sp)
+
+/* The next link points back through this slot. */
+834:
+    ld      a7, 112(a3)
+    sd      a7, 160(sp)
+    li      a6, 0
+    sd      a6, 112(sp)
+    li      t0, -1
+    beq     a7, t0, 835f
+    li      a6, 368
+    mul     a7, a7, a6
+    add     a7, a7, a5
+    addi    a7, a7, 120
+    sd      a7, 112(sp)
+
+/* Only GossipSub streams carry peer links. */
+835:
+    li      a6, 0
+    sd      a6, 120(sp)
+    ld      a6, 32(a3)
+    addi    a6, a6, -1
+    li      t0, 2
+    bgeu    a6, t0, 836f
+    ld      a6, 56(a3)
+    li      t0, -1
+    beq     a6, t0, 836f
+    li      a7, 184
+    mul     a6, a6, a7
+    ld      a7, 1328(a0)
+    add     a6, a6, a7
+    sd      a6, 120(sp)
+    add     a6, a6, a0
+    ld      a7, 80(a6)
+    sd      a7, 200(sp)
+    ld      a7, 88(a6)
+    sd      a7, 208(sp)
+    ld      a7, 72(a6)
+    sd      a7, 216(sp)
+
+/* Consume FIN or RST after detaching the current slot. */
+836:
+    addi    a1, sp, 64
+    ld      a2, 24(sp)
+    call    libp2p_mux_end_frame
+    j       838f
+
+/* End the connection on malformed input or a duplicate NewStream. */
+837:
+    ld      a0, 16(sp)
+    ld      a1, 56(sp)
+    ld      a2, 24(sp)
+    ld      a3, 32(sp)
+    call    libp2p_mux_error
+
+/* Return success after recording any required protocol action. */
+838:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 256
+    UNWIND_FREE 256
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
-.space 224
+.space 208
 
 /* ---------------------------------------------------------------- Frame output */
 

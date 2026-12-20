@@ -567,27 +567,38 @@ libp2p_mplex_feed(conn, p, n) -> taken
 
 ## Function `libp2p_mplex_frame`
 
-Handles one mplex header.
+Handles one decoded mplex header and prepares the connection for its payload.
 
 ### Signature
 
 ```
-libp2p_mplex_frame(conn, header, length)
+libp2p_mplex_frame(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
-| `header` | input | u64: stream ID << 3 | flag |
-| `length` | input | u64: data bytes |
+| `state` | state | Writable node state with connection and stream tables |
+| `request` | input | Three little-endian u64 words holding the connection offset, encoded stream ID and flag, and payload length |
+| `actions` | state | Writable action list with initialized header |
+| `now` | input | One little-endian u64 clock reading |
+
+### Return value
+
+Returns zero. Protocol errors trigger the connection error transition.
+
+### Caller must
+
+- Supply four disjoint, eight-byte-aligned buffers with valid extents and no address wraparound. Keep the request and clock stable and give the function exclusive access to writable state, actions and private stack.
+- Select an initialized [connection](connections.md#type-connection) with a finite, consistent stream chain. Meet the entry conditions for each reached lookup, allocation, reset, index, end-of-frame or error operation. The live stream fields, links, heap allocations, peer and action capacity must agree with their snapshots.
 
 ### Function does
 
-- NewStream (flag 0): opens a stream of the peer; its name is dropped; resets it when no slot is free.
-- Message, Close and Reset: finds the stream (odd flags come from the receiver side, so the stream is ours); Close acts as FIN and Reset as RST at the end of the message; data for no stream is dropped.
-- Ends the connection with `libp2p_mux_error` for data above `LIBP2P_MPLEX_MAX`, a flag above 6, an ID of 2^28 or more, or a NewStream for an ID in use.
+- Rejects payloads above 1,048,576 bytes, IDs of 2^28 or more and flag 7 through `libp2p_mux_error`. A duplicate NewStream also triggers this error after initializing the frame.
+- For NewStream, opens an incoming stream and discards its name. If allocation fails, attempts to queue a reset.
+- For flags 1 through 6, looks up the ID and side. Odd flags name a locally initiated stream. Unmatched payload is discarded. A matched payload selects its stream until the payload is exhausted.
+- Records FIN for Close and RST for Reset. An empty payload processes the signal immediately. An empty ordinary Message clears the stream selection.
 
 ### Function never
 
@@ -595,14 +606,24 @@ libp2p_mplex_frame(conn, header, length)
 
 ### Limits
 
-- Uses 288 bytes of stack on x86-64 including the return address, 288 bytes on ARM64 and 304 bytes on RISC-V.
+- Uses 272 bytes of stack on x86-64 including the return address and 256 bytes on ARM64 and RISC-V, plus 4,096 bytes reserved for nested calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_mplex_frame`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`, `header`, `length`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/mplex-frame.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.MplexFrame.ARM64.equal`](../../lean/Proofs/MplexFrameARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MplexFrameARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MplexFrame.X86_64.equal`](../../lean/Proofs/MplexFrameX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MplexFrameX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.MplexFrame.RISCV64.equal`](../../lean/Proofs/MplexFrameRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/MplexFrameRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_yamux_header`
 
