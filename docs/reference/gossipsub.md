@@ -3628,44 +3628,69 @@ The transfer record holds the starting byte offset (zero through seven), availab
 
 ## Function `libp2p_rpc_partial`
 
-Handles the partial message RPC of a peer.
+Handles one PartialMessagesExtension received from a peer.
 
 ### Signature
 
 ```
-libp2p_rpc_partial(peer, p, n) -> 1 or 0
+libp2p_rpc_partial(state, request, actions, retained) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | u64: a peer slot index |
-| `p` | input | n bytes: PartialMessagesExtension |
-| `n` | input | u64 |
+| `state` | input | Node state including the received RPC and tables |
+| `request` | input | Three little-endian u64 words giving peer slot, extension offset in state and byte length |
+| `actions` | state | Writable action list with initialized header |
+| `retained` | output | One little-endian u64 |
+
+### Return value
+
+Returns zero on success. A value of one means the action would exceed capacity. That case leaves both writable buffers unchanged.
+
+### Caller must
+
+- Supply four disjoint, eight-byte-aligned buffers whose extents fit in the address space. Keep inputs stable and give the function exclusive access to writable buffers and its private stack.
+- Provide an initialized peer slot and consistent topic, subscription and action tables. The packet span must be readable in state. Meet the entry conditions of each reached field reader, digest, topic lookup and action reservation.
+- Keep referenced packet bytes alive when the function reports retention. Read the retention flag only after success.
 
 ### Function does
 
-- Heard only with `partial_messages` on, from a peer marked PF_PARTIAL.
-- Takes topicID (field 1, 1 to `LIBP2P_MAX_TOPIC` bytes) and groupID (field 2), which must be there, partialMessage (field 3) and partsMetadata (field 4).
-- Drops partialMessage on a topic we do not want partial messages on.
-- Gives PARTIAL with the flags of the peer on the topic when metadata or a message is left; its group, metadata and message point into the RPC.
-- Gives 1 when it gave PARTIAL, else 0.
+- Checks the node setting and the peer's negotiated partial-message capability.
+- Reads the last length-delimited occurrence of each of the four fields. Requires a topic of 1 to 256 bytes and a group field. An empty group is valid.
+- Keeps message bytes only for a matching topic that accepts partial messages. Metadata may be delivered independently.
+- Appends a PARTIAL action if message or metadata bytes remain. The action includes a copy of the topic and offsets into state for the group and any nonempty payloads.
+- Writes one to `retained` on delivery and zero when the extension is ignored, including malformed input.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or changes the packet or subscription tables.
 
 ### Limits
 
-- Own stack use is 720 bytes on x86-64 including the return address, 816 bytes on ARM64 and 736 bytes on RISC-V.
+- Uses 512 bytes of stack on x86-64 including the return address and 496 bytes on ARM64 and RISC-V. The caller provides another 4,096 bytes for nested calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_rpc_partial`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns 1 or 0, not a status.
-- Argument order: `peer`, `p`, `n`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `actions`, `retained`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/RpcPartial.lean) composes the EthLib-backed protobuf reader, topic lookup and action reservation.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/rpc-partial.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.RpcPartial.ARM64.equal`](../../lean/Proofs/RpcPartialARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcPartialARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RpcPartial.X86_64.equal`](../../lean/Proofs/RpcPartialX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcPartialX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.RpcPartial.RISCV64.equal`](../../lean/Proofs/RpcPartialRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/RpcPartialRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_backoff_secs`
 

@@ -972,7 +972,7 @@ EMIT_MS_TAKE
 EMIT_NOISE_PAYLOAD
 .purgem EMIT_NOISE_PAYLOAD
 .p2align 4
-.space 528
+.space 480
 EMIT_RPC_HANDLE
 .purgem EMIT_RPC_HANDLE
 .include "field-bytes.s"
@@ -984,7 +984,7 @@ EMIT_RPC_MSG
 EMIT_RPC_PARTIAL
 .purgem EMIT_RPC_PARTIAL
 .p2align 4
-.space 512
+.space 768
 EMIT_CTL_IHAVE
 .purgem EMIT_CTL_IHAVE
 EMIT_CTL_IWANT
