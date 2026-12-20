@@ -54,21 +54,18 @@ FRAMES = {
 # Owner frame extent, input slot, allocation encoding and resolved call offsets.
 CALLERS = {
     "x86_64": {
-        "libp2p_rpc_msg": (632, 112, "4881ec78020000", (446,)),
         "libp2p_ctl_graft": (408, 64, "4881ec98010000", (252,)),
         "libp2p_subscribe": (584, 32, "4881ec48020000", (274,)),
         "libp2p_on_publish": (584, 64, "4881ec48020000", (364,)),
         "libp2p_on_partial_peers": (584, 96, "4881ec48020000", (208,)),
     },
     "arm64": {
-        "libp2p_rpc_msg": (784, 176, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", (368,)),
         "libp2p_ctl_graft": (464, 128, "a9a37bfd", (228,)),
         "libp2p_subscribe": (608, 96, "a9ba7bfd", (280,)),
         "libp2p_on_publish": (608, 128, "a9ba7bfd", (360,)),
         "libp2p_on_partial_peers": (608, 160, "a9ba7bfd", (212,)),
     },
     "riscv64": {
-        "libp2p_rpc_msg": (704, 192, "d4010113", (296,)),
         "libp2p_ctl_graft": (480, 144, "7105", (186,)),
         "libp2p_subscribe": (656, 112, "d7010113", (238,)),
         "libp2p_on_publish": (656, 144, "d7010113", (274,)),

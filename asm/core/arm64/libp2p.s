@@ -972,7 +972,7 @@ EMIT_MS_TAKE
 EMIT_NOISE_PAYLOAD
 .purgem EMIT_NOISE_PAYLOAD
 .p2align 4
-.space 448
+.space 416
 EMIT_RPC_HANDLE
 .purgem EMIT_RPC_HANDLE
 .include "field-bytes.s"
@@ -980,6 +980,8 @@ EMIT_RPC_SUB
 .purgem EMIT_RPC_SUB
 EMIT_RPC_MSG
 .purgem EMIT_RPC_MSG
+.p2align 4
+.space 368
 .include "ctl-extensions.s"
 EMIT_RPC_PARTIAL
 .purgem EMIT_RPC_PARTIAL
@@ -1051,7 +1053,6 @@ EMIT_MUX_DATA
 .purgem RESERVE_RPC
 .purgem GET_TOPIC
 .purgem HEAP_ALLOC
-.purgem COUNT_INVALID
 .purgem SEND_IDS
 .purgem PB_NEXT
 .purgem ADD_TO_COUNTER

@@ -18,16 +18,6 @@
     call    libp2p_mesh_remove
 .endm
 
-/* Pack the peer, topic and unit increment in the caller's scratch frame. */
-.macro COUNT_INVALID
-    mov     %rdi, 32(%rsp)
-    mov     %rsi, 40(%rsp)
-    movq    $(1), 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_score_invalid
-.endm
-
 /*
  * gossipsub input of the x86-64 core: the RPC reader of a peer's stream,
  * subscriptions, messages, control messages, the gossipsub events of the
@@ -528,6 +518,14 @@ LOCAL_FUNCTION libp2p_rpc_handle
     jmp     1b
 2:  cmp     $(2), %r9
     jne     3f
+    sub     %r15, %rsi
+    mov     %rdi, 64(%rsp)
+    mov     %rsi, 72(%rsp)
+    mov     %rdx, 80(%rsp)
+    mov     %r15, %rdi
+    lea     64(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_rpc_msg
     jmp     1b
 3:  cmp     $(3), %r9
@@ -915,130 +913,313 @@ END_FUNCTION libp2p_rpc_sub
 .endm
 .p2align 4
 
-/*
- * libp2p_rpc_msg(peer index, p, n): one published Message. Only data (2) and
- * topic (4) may be there (StrictNoSign); from, seqno, signature or key, or
- * data above max_data, count as an invalid message of the peer. A message
- * of a topic we do not subscribe to is dropped. Otherwise it waits in a
- * pending slot, with MESSAGE, for its ID.
- * rbx peer index, rbp p then the topic, r12 end then the topic index,
- * r13 data, X23 data length, X24 topic name then the pending slot, X25 its
- * length then the action, X26 nonzero when a signing field is there.
- */
 .macro EMIT_RPC_MSG
+/* libp2p_rpc_msg(state, request, actions, now) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   592
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    lea     (%rsi,%rdx), %r12
-    xor     %r13d, %r13d
-    movq    $(0), X23(%rsp)
-    movq    $(0), X24(%rsp)
-    movq    $(0), X26(%rsp)
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    PB_NEXT 576, %rbp
-    cmp     $(1), %rax
-    jne     2f
-    mov     %r8, %rbp
-    cmp     $(2), %rdx
-    jne     11f
-    mov     %rsi, %r13
-    mov     %rdi, X23(%rsp)
-    jmp     1b
-11: cmp     $(4), %rdx
-    jne     12f
-    mov     %rsi, X24(%rsp)
-    mov     %rdi, X25(%rsp)
-    jmp     1b
-12: cmp     $(6), %rdx
-    ja      1b
-    movq    $(1), X26(%rsp)                   /* from, seqno, signature or key */
-    jmp     1b
-2:  cmp     $NONE, %rax
-    je      9f
-    mov     X24(%rsp), %rdi
-    test    %rdi, %rdi
-    jz      9f
-    mov     X25(%rsp), %rsi
-    FIND_TOPIC 288
-    test    %rax, %rax
-    jz      9f
-    testq   $TF_SUBSCRIBED, T_FLAGS(%rax)
-    jz      9f
-    mov     %rax, %rbp
-    mov     %rax, %rdi
-    TOPIC_IDX 112
-    mov     %rax, %r12
-    mov     X23(%rsp), %rax
-    cmp     (ST_CONFIG + LIBP2P_CFG_MAX_DATA)(%r15), %rax
-    jbe     21f
-    movq    $(1), X26(%rsp)
-21: cmpq    $(0), X26(%rsp)
-    je      3f
-    jmp     70f
-    .fill 11, 1, 0x90
-3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, X24(%rsp)
-    mov     X23(%rsp), %rdi
-    HEAP_ALLOC
-    test    %rax, %rax
-    jz      8f
-    mov     X24(%rsp), %rcx
-    mov     %rax, PD_DATA(%rcx)
-    lea     (%r15,%rax), %rdi
-    mov     %r13, %rsi
-    mov     X23(%rsp), %rdx
-    COPY_PACKED (40 + 96)
-    mov     X24(%rsp), %rax
-    mov     %rbx, PD_PEER(%rax)
-    mov     %r12, PD_TOPIC(%rax)
-    mov     X23(%rsp), %rcx
-    mov     %rcx, PD_DATA_LEN(%rax)
-    mov     SC_NOW(%r14), %rcx
-    mov     %rcx, PD_TIME(%rax)
-    movl    $PDS_WAIT_ID, PD_STATE(%rax)
-    mov     T_LEN(%rbp), %rsi               /* MESSAGE */
-    add     $(LIBP2P_ACT_MSG_TOPIC + 7), %rsi
-    and     $-8, %rsi
-    mov     $LIBP2P_ACTION_MESSAGE, %edi
-    APPEND_ACTION 32
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, X25(%rsp)
-    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, X24(%rsp), 48
-    mov     X25(%rsp), %rcx
-    mov     %rax, LIBP2P_ACT_HANDLE(%rcx)
-    mov     %rbx, %rdi
-    PEER_AT (32 + 48)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, %rax, 48
-    mov     X25(%rsp), %rcx
-    mov     %rax, LIBP2P_ACT_MSG_PEER(%rcx)
-    mov     X24(%rsp), %rax
-    mov     PD_DATA(%rax), %rdx
-    mov     %rdx, LIBP2P_ACT_MSG_DATA_OFF(%rcx)
-    mov     X23(%rsp), %rdx
-    mov     %rdx, LIBP2P_ACT_MSG_DATA_LEN(%rcx)
-    mov     T_LEN(%rbp), %rdx
-    mov     %rdx, LIBP2P_ACT_MSG_TOPIC_LEN(%rcx)
-    lea     LIBP2P_ACT_MSG_TOPIC(%rcx), %rdi
-    lea     T_NAME(%rbp), %rsi
-    COPY_PACKED (40 + 96)
-    jmp     9f
-8:  mov     X24(%rsp), %rdi
-    mov     %rdi, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    call    libp2p_pend_free
-    jmp     9f
-70: mov     %rbx, %rdi                      /* invalid */
-    mov     %r12, %rsi
-    COUNT_INVALID
-9:  LEAVE   592
+    sub     $(648), %rsp
+    UNWIND_ALLOC 648
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rsi, 24(%rsp)
+    mov     %rdx, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    mov     0(%rsi), %r9
+    mov     1328(%rdi), %r8
+    add     %rdi, %r8
+    mov     %r9, %r10
+    mov     $(184), %r11
+    imul    %r11, %r10
+    add     %r10, %r8
+    mov     0(%r8), %r10
+    shl     $(32), %r10
+    or      %r9, %r10
+    mov     %r10, 48(%rsp)
+    mov     8(%rsi), %r8
+    mov     %r8, 56(%rsp)
+    mov     16(%rsi), %r9
+    mov     %r9, 64(%rsp)
+    mov     $(0), %r10
+    mov     %r10, 72(%rsp)
+    mov     %r10, 80(%rsp)
+    mov     %r10, 88(%rsp)
+    mov     %r10, 120(%rsp)
+    mov     %r10, 128(%rsp)
+
+/* Read the next protobuf field. */
+830:
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %r8
+    add     %r8, %rdi
+    and     $(-8), %rdi
+    and     $(7), %r8
+    mov     %r8, 144(%rsp)
+    mov     64(%rsp), %r9
+    mov     %r9, 152(%rsp)
+    lea     144(%rsp), %rsi
+    call    libp2p_pb_next
+    mov     144(%rsp), %r8
+    cmp     $(0), %r8
+    je      833f
+    cmp     $(1), %r8
+    jne     844f
+    mov     56(%rsp), %r8
+    mov     64(%rsp), %r9
+    mov     184(%rsp), %r10
+    sub     %r10, %r9
+    mov     %r9, 64(%rsp)
+    add     %r8, %r10
+    mov     %r10, 56(%rsp)
+    mov     152(%rsp), %r9
+    mov     160(%rsp), %r10
+    mov     168(%rsp), %r11
+    cmp     $(4), %r9
+    jne     831f
+    cmp     $(2), %r10
+    jne     830b
+    add     %r11, %r8
+    mov     %r8, 120(%rsp)
+    mov     176(%rsp), %r11
+    mov     %r11, 128(%rsp)
+    jmp     830b
+
+/* Remember the last data field. */
+831:
+    cmp     $(2), %r9
+    jne     832f
+    cmp     $(2), %r10
+    jne     830b
+    add     %r11, %r8
+    mov     %r8, 72(%rsp)
+    mov     176(%rsp), %r11
+    mov     %r11, 80(%rsp)
+    jmp     830b
+
+/* Reject signing fields under StrictNoSign. */
+832:
+    cmp     $(7), %r9
+    jae     830b
+    mov     $(1), %r11
+    mov     %r11, 88(%rsp)
+    jmp     830b
+
+/* Require a topic of 1 to 256 bytes. */
+833:
+    mov     128(%rsp), %r10
+    cmp     $(0), %r10
+    je      844f
+    cmp     $(257), %r10
+    jae     844f
+    mov     16(%rsp), %r8
+    mov     120(%rsp), %r9
+    add     %r9, %r8
+    lea     208(%rsp), %r9
+    mov     %r10, 192(%rsp)
+
+/* Stage the topic for hashing and lookup. */
+834:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     834b
+    lea     208(%rsp), %rdi
+    lea     192(%rsp), %rsi
+    lea     200(%rsp), %rdx
+    call    libp2p_hash
+    mov     16(%rsp), %rdi
+    lea     192(%rsp), %rsi
+    lea     464(%rsp), %rdx
+    call    libp2p_topic_find
+    mov     464(%rsp), %r8
+    cmp     $(-1), %r8
+    je      844f
+    mov     16(%rsp), %rdi
+    mov     1344(%rdi), %r10
+    add     %rdi, %r10
+    mov     $(456), %r11
+    imul    %r11, %r8
+    add     %r8, %r10
+    mov     8(%r10), %r11
+    and     $(1), %r11
+    cmp     $(0), %r11
+    je      844f
+    mov     88(%rsp), %r8
+    cmp     $(0), %r8
+    jne     835f
+    mov     80(%rsp), %r8
+    mov     696(%rdi), %r9
+    cmp     %r8, %r9
+    jae     836f
+
+/* Count invalid messages for subscribed topics. */
+835:
+    mov     24(%rsp), %rsi
+    mov     0(%rsi), %r8
+    mov     %r8, 96(%rsp)
+    mov     464(%rsp), %r8
+    mov     %r8, 104(%rsp)
+    mov     $(1), %r8
+    mov     %r8, 112(%rsp)
+    lea     96(%rsp), %rsi
+    call    libp2p_score_invalid
+    jmp     844f
+
+/* Find a pending slot without modifying it. */
+836:
+    mov     1424(%rdi), %r9
+    add     %rdi, %r9
+    mov     1432(%rdi), %r10
+    mov     $(0), %r8
+
+/* Check the high half of the pending header. */
+837:
+    cmp     $(0), %r10
+    je      844f
+    mov     0(%r9), %r11
+    mov     %r11, %rcx
+    shr     $(32), %rcx
+    cmp     $(0), %rcx
+    je      838f
+    add     $(96), %r9
+    add     $(1), %r8
+    sub     $(1), %r10
+    jmp     837b
+
+/* Check action capacity before allocating. */
+838:
+    mov     %r9, 96(%rsp)
+    add     $(1), %r11
+    shl     $(32), %r11
+    or      %r8, %r11
+    mov     %r11, 104(%rsp)
+    mov     32(%rsp), %rsi
+    mov     0(%rsi), %r8
+    mov     8(%rsi), %r9
+    mov     16(%rsi), %r10
+    add     %r10, %r9
+    sub     %r9, %r8
+    mov     128(%rsp), %r11
+    add     $(63), %r11
+    and     $(-8), %r11
+    mov     $(1), %rax
+    cmp     %r11, %r8
+    jae     839f
+    jmp     845f
+
+/* Save the action geometry and reserve heap space. */
+839:
+    add     %rsi, %r9
+    mov     %r9, 480(%rsp)
+    mov     %r11, 488(%rsp)
+    add     %r11, %r10
+    mov     %r10, 496(%rsp)
+    mov     16(%rsp), %rdi
+    lea     80(%rsp), %rsi
+    lea     472(%rsp), %rdx
+    call    libp2p_heap_alloc
+    mov     472(%rsp), %r9
+    cmp     $(0), %r9
+    je      844f
+    mov     16(%rsp), %r8
+    add     %r8, %r9
+    mov     80(%rsp), %r10
+    cmp     $(0), %r10
+    je      841f
+    mov     72(%rsp), %r11
+    add     %r11, %r8
+
+/* Copy packet data to the allocation. */
+840:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     840b
+
+/* Initialize the pending request and generation. */
+841:
+    mov     96(%rsp), %r8
+    mov     104(%rsp), %r9
+    shr     $(32), %r9
+    mov     $(1), %r10
+    shl     $(32), %r10
+    or      %r10, %r9
+    mov     %r9, 0(%r8)
+    mov     24(%rsp), %rsi
+    mov     0(%rsi), %r9
+    mov     %r9, 8(%r8)
+    mov     464(%rsp), %r9
+    mov     %r9, 16(%r8)
+    mov     472(%rsp), %r9
+    mov     %r9, 24(%r8)
+    mov     80(%rsp), %r9
+    mov     %r9, 32(%r8)
+    mov     40(%rsp), %rsi
+    mov     0(%rsi), %r9
+    mov     %r9, 40(%r8)
+    mov     $(0), %r9
+    mov     %r9, 48(%r8)
+    mov     %r9, 56(%r8)
+    mov     %r9, 64(%r8)
+    mov     %r9, 72(%r8)
+    mov     %r9, 80(%r8)
+    mov     %r9, 88(%r8)
+
+/* Write MESSAGE and zero the final word before copying. */
+842:
+    mov     32(%rsp), %rsi
+    mov     496(%rsp), %r9
+    mov     %r9, 16(%rsi)
+    mov     480(%rsp), %r8
+    mov     488(%rsp), %r10
+    mov     %r10, 0(%r8)
+    mov     $(16), %r9
+    mov     %r9, 8(%r8)
+    mov     104(%rsp), %r9
+    mov     %r9, 16(%r8)
+    mov     48(%rsp), %r9
+    mov     %r9, 24(%r8)
+    mov     472(%rsp), %r9
+    mov     %r9, 32(%r8)
+    mov     80(%rsp), %r9
+    mov     %r9, 40(%r8)
+    mov     128(%rsp), %r9
+    mov     %r9, 48(%r8)
+    add     %r8, %r10
+    mov     $(0), %r9
+    sub     $(8), %r10
+    mov     %r9, 0(%r10)
+    mov     %r8, %r9
+    add     $(56), %r9
+    lea     208(%rsp), %r8
+    mov     128(%rsp), %r10
+
+/* Copy the topic into the action. */
+843:
+    movzbq  0(%r8), %r11
+    movb    %r11b, 0(%r9)
+    add     $(1), %r8
+    add     $(1), %r9
+    sub     $(1), %r10
+    cmp     $(0), %r10
+    jne     843b
+
+/* Return success. */
+844:
+    mov     $(0), %rax
+
+/* Report capacity failure without modifying state. */
+845:
+    UNWIND_BEGIN_EPILOGUE
+    add     $(648), %rsp
+    UNWIND_FREE 648
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_rpc_msg
 .endm
 .p2align 4

@@ -56,7 +56,6 @@ CALLERS = {
     "x86_64": {
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", ((83, 0),)),
         "libp2p_rpc_handle": (120, 32, "4883ec78", ((60, 0),)),
-        "libp2p_rpc_msg": (632, 80, "4881ec78020000", ((1202, 2),)),
         "libp2p_rpc_control": (104, 32, "4883ec68", ((347, 0), (592, 0))),
         "libp2p_ctl_graft": (408, 32, "4881ec98010000", ((393, 0), (536, 0))),
         "libp2p_ctl_ihave": (440, 48, "4881ecb8010000", ((55, 4),)),
@@ -71,7 +70,6 @@ CALLERS = {
     "arm64": {
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", ((88, 0),)),
         "libp2p_rpc_handle": (176, 96, "a9b57bfd", ((68, 0),)),
-        "libp2p_rpc_msg": (784, 144, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", ((944, 2),)),
         "libp2p_rpc_control": (160, 96, "a9b67bfd", ((308, 0), (472, 0))),
         "libp2p_ctl_graft": (464, 96, "a9a37bfd", ((348, 0), (452, 0))),
         "libp2p_ctl_ihave": (496, 112, "a9a17bfd", ((64, 4),)),
@@ -86,7 +84,6 @@ CALLERS = {
     "riscv64": {
         "libp2p_gossip_in_ready": (144, 112, "7175", ((62, 0),)),
         "libp2p_rpc_handle": (192, 112, "7131", ((50, 0),)),
-        "libp2p_rpc_msg": (704, 160, "d4010113", ((670, 2),)),
         "libp2p_rpc_control": (176, 112, "7171", ((238, 0), (358, 0))),
         "libp2p_ctl_graft": (480, 112, "7105", ((260, 0), (342, 0))),
         "libp2p_ctl_ihave": (512, 128, "7101", ((48, 4),)),

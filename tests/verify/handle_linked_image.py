@@ -51,10 +51,6 @@ CALLS = {
          "4889d2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("gossip_timers", 158, 72, "4883ec48", 32,
          "4889da 4c29fa 4889542420 498b8790050000 4889442428 48b8abaaaaaa00000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
-        ("rpc_msg", 1152, 632, "4881ec78020000", 48,
-         "488b542408 4c29fa 4889542430 498b8790050000 4889442438 48b8abaaaaaa00000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
-        ("rpc_msg", 1281, 632, "4881ec78020000", 48,
-         "4889c2 4c29fa 4889542430 498b8730050000 4889442438 48b89cdef4a603000000 4889442440 4c89ff 488d742430 488d542448", "488b442448"),
         ("on_partial_peers", 843, 584, "4881ec48020000", 32,
          "4889c2 4c29fa 4889542420 498b8730050000 4889442428 48b89cdef4a603000000 4889442430 4c89ff 488d742420 488d542438", "488b442438"),
         ("emit_gossip", 1426, 296, "4881ec28010000", 32,
@@ -71,10 +67,6 @@ CALLS = {
          "cb1b0043 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("gossip_timers", 144, 128, "a9b87bfd", 96,
          "cb1b0263 f90033e3 f942cb63 f90037e3 d2955563 f2b55543 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
-        ("rpc_msg", 908, 784, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", 112,
-         "cb1b0303 f9003be3 f942cb63 f9003fe3 d2955563 f2b55543 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
-        ("rpc_msg", 1004, 784, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff", 112,
-         "cb1b0003 f9003be3 f9429b63 f9003fe3 d29bd383 f2b4de83 f2c00063 f90043e3 aa1b03e0 9101c3e1 910223e2", "f94047e0"),
         ("on_partial_peers", 664, 608, "a9ba7bfd", 96,
          "cb1b0003 f90033e3 f9429b63 f90037e3 d29bd383 f2b4de83 f2c00063 f9003be3 aa1b03e0 910183e1 9101e3e2", "f9403fe0"),
         ("emit_gossip", 1100, 352, "a9aa7bfd", 96,
@@ -91,10 +83,6 @@ CALLS = {
          "419602b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
         ("gossip_timers", 124, 144, "7175", 112,
          "419482b3 f896 590cb283 fc96 000ab2b7 aab28293 02b2 aab28293 e116 8566 188c 0130", "652a"),
-        ("rpc_msg", 648, 704, "d4010113", 128,
-         "419b02b3 e116 590cb283 e516 000ab2b7 aab28293 02b2 aab28293 e916 8566 010c 0930", "656a"),
-        ("rpc_msg", 714, 704, "d4010113", 128,
-         "419502b3 e116 530cb283 e516 001d32b7 7a728293 02b6 e9c28293 e916 8566 010c 0930", "656a"),
         ("on_partial_peers", 480, 656, "d7010113", 112,
          "419502b3 f896 530cb283 fc96 001d32b7 7a728293 02b6 e9c28293 e116 8566 188c 0130", "652a"),
         ("emit_gossip", 820, 368, "7149", 112,
@@ -211,8 +199,6 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         call = positions[symbol + offset]
         save = SAVED[isa].split()
         prologue = save + [allocation] if isa == "x86_64" else [allocation] + save
-        if isa == "arm64" and owner == "libp2p_rpc_msg":
-            prologue = allocation.split()
         if slot % 8 != 0 or slot + 32 > frame:
             raise ValueError(f"{owner}: descriptor and output are outside the aligned frame")
         if [row[1] for row in listing[start:start + len(prologue)]] != prologue:

@@ -22,17 +22,6 @@
     call    libp2p_mesh_remove
 .endm
 
-/* Pack the peer, topic and unit increment in the caller's scratch frame. */
-.macro COUNT_INVALID
-    sd      a0, FL(sp)
-    sd      a1, (FL + 8)(sp)
-    li      t0, 1
-    sd      t0, (FL + 16)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    call    libp2p_score_invalid
-.endm
-
 /*
  * gossipsub input of the RISC-V core: the RPC reader of a peer's stream,
  * subscriptions, messages, control messages, the gossipsub events of the
@@ -532,6 +521,14 @@ LOCAL_FUNCTION libp2p_rpc_handle
     j       1b
 2:  li      t0, 2
     bne     t1, t0, 3f
+    sub     a1, a1, s9
+    sd      a0, 144(sp)
+    sd      a1, 152(sp)
+    sd      a2, 160(sp)
+    mv      a0, s9
+    addi    a1, sp, 144
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_rpc_msg
     j       1b
 3:  li      t0, 3
@@ -923,117 +920,321 @@ LOCAL_FUNCTION libp2p_rpc_sub
 END_FUNCTION libp2p_rpc_sub
 .endm
 
-/*
- * libp2p_rpc_msg(peer index, p, n): one published Message. Only data (2) and
- * topic (4) may be there (StrictNoSign); from, seqno, signature or key, or
- * data above max_data, count as an invalid message of the peer. A message
- * of a topic we do not subscribe to is dropped. Otherwise it waits in a
- * pending slot, with MESSAGE, for its ID.
- * s1 peer index, s2 p, s3 end, s4 data, s5 data length, s6 topic name,
- * s7 its length, s8 1 when a signing field is there.
- */
 .macro EMIT_RPC_MSG
+/* libp2p_rpc_msg(state, request, actions, now) -> status.
+ * The request holds the peer index, state-relative RPC offset and length. */
 LOCAL_FUNCTION libp2p_rpc_msg
-    ENTER   592
-    mv      s1, a0
-    mv      s2, a1
-    add     s3, a1, a2
-    li      s4, 0
-    li      s5, 0
-    li      s6, 0
-    li      s8, 0
-1:  mv      a0, s2
-    mv      a1, s3
-    PB_NEXT 656, s2
+    .option push
+    .option norvc
+    addi    sp, sp, -640
+    UNWIND_ALLOC 640
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a1, 24(sp)
+    sd      a2, 32(sp)
+    sd      a3, 40(sp)
+    ld      a5, 0(a1)
+    ld      a4, 1328(a0)
+    add     a4, a4, a0
+    mv      a6, a5
+    li      a7, 184
+    mul     a6, a6, a7
+    add     a4, a4, a6
+    ld      a6, 0(a4)
+    slli    a6, a6, 32
+    or      a6, a6, a5
+    sd      a6, 48(sp)
+    ld      a4, 8(a1)
+    sd      a4, 56(sp)
+    ld      a5, 16(a1)
+    sd      a5, 64(sp)
+    li      a6, 0
+    sd      a6, 72(sp)
+    sd      a6, 80(sp)
+    sd      a6, 88(sp)
+    sd      a6, 120(sp)
+    sd      a6, 128(sp)
+
+/* Read the next protobuf field. */
+830:
+    ld      a0, 16(sp)
+    ld      a4, 56(sp)
+    add     a0, a0, a4
+    andi    a0, a0, -8
+    andi    a4, a4, 7
+    sd      a4, 144(sp)
+    ld      a5, 64(sp)
+    sd      a5, 152(sp)
+    addi    a1, sp, 144
+    call    libp2p_pb_next
+    ld      a4, 144(sp)
+    beq     a4, zero, 833f
     li      t0, 1
-    bne     a0, t0, 2f
-    mv      s2, a5
+    bne     a4, t0, 844f
+    ld      a4, 56(sp)
+    ld      a5, 64(sp)
+    ld      a6, 184(sp)
+    sub     a5, a5, a6
+    sd      a5, 64(sp)
+    add     a6, a6, a4
+    sd      a6, 56(sp)
+    ld      a5, 152(sp)
+    ld      a6, 160(sp)
+    ld      a7, 168(sp)
+    li      t0, 4
+    bne     a5, t0, 831f
     li      t0, 2
-    bne     a1, t0, 11f
-    mv      s4, a3
-    mv      s5, a4
-    j       1b
-11: li      t0, 4
-    bne     a1, t0, 12f
-    mv      s6, a3
-    mv      s7, a4
-    j       1b
-12: li      t0, 6
-    bltu    t0, a1, 1b
-    li      s8, 1                           # from, seqno, signature or key
-    j       1b
-2:  li      t0, NONE
-    beq     a0, t0, 9f
-    beqz    s6, 9f
-    mv      a0, s6
-    mv      a1, s7
-    FIND_TOPIC 368
-    beqz    a0, 9f
-    ld      t0, T_FLAGS(a0)
-    andi    t0, t0, TF_SUBSCRIBED
-    beqz    t0, 9f
-    mv      s2, a0
-    TOPIC_IDX (FL + 80)
-    mv      s3, a0
-    CFG     t0, LIBP2P_CFG_MAX_DATA
-    sltu    t0, t0, s5
-    or      s8, s8, t0
-    beqz    s8, 3f
-    j       70f
-    nop
-    nop
-    nop
-    nop
-3:  ALLOC_SLOT ST_PEND_OFF, ST_PEND_COUNT, PD_SIZE
-    beqz    a0, 9f
-    mv      s6, a0
-    mv      a0, s5
-    HEAP_ALLOC
-    beqz    a0, 8f
-    sd      a0, PD_DATA(s6)
-    add     a0, s9, a0
-    mv      a1, s4
-    mv      a2, s5
-    COPY_PACKED (FL + 96)
-    sd      s1, PD_PEER(s6)
-    sd      s3, PD_TOPIC(s6)
-    sd      s5, PD_DATA_LEN(s6)
-    ld      t0, SC_NOW(s10)
-    sd      t0, PD_TIME(s6)
-    li      t0, PDS_WAIT_ID
-    sw      t0, PD_STATE(s6)
-    ld      t0, T_LEN(s2)                   # MESSAGE
-    addi    a1, t0, (LIBP2P_ACT_MSG_TOPIC + 7)
-    andi    a1, a1, -8
-    li      a0, LIBP2P_ACTION_MESSAGE
-    APPEND_ACTION 112
-    beqz    a0, 8f
-    mv      s7, a0
-    HANDLE_LOOKUP ST_PEND_OFF, HANDLE_PEND_SCALE, s6, 128
-    sd      a0, LIBP2P_ACT_HANDLE(s7)
-    mv      a0, s1
-    PEER_AT (FL + 48)
-    HANDLE_LOOKUP ST_PEER_OFF, HANDLE_PEER_SCALE, a0, 128
-    sd      a0, LIBP2P_ACT_MSG_PEER(s7)
-    ld      t0, PD_DATA(s6)
-    sd      t0, LIBP2P_ACT_MSG_DATA_OFF(s7)
-    sd      s5, LIBP2P_ACT_MSG_DATA_LEN(s7)
-    ld      a2, T_LEN(s2)
-    sd      a2, LIBP2P_ACT_MSG_TOPIC_LEN(s7)
-    addi    a0, s7, LIBP2P_ACT_MSG_TOPIC
-    addi    a1, s2, T_NAME
-    COPY_PACKED (FL + 96)
-    j       9f
-8:  sub     t1, s6, s9
-    sd      t1, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    call    libp2p_pend_free
-    j       9f
-70: mv      a0, s1                          # invalid
-    mv      a1, s3
-    COUNT_INVALID
-9:  LEAVE   592
+    bne     a6, t0, 830b
+    add     a4, a4, a7
+    sd      a4, 120(sp)
+    ld      a7, 176(sp)
+    sd      a7, 128(sp)
+    j       830b
+
+/* Remember the last data field. */
+831:
+    li      t0, 2
+    bne     a5, t0, 832f
+    li      t0, 2
+    bne     a6, t0, 830b
+    add     a4, a4, a7
+    sd      a4, 72(sp)
+    ld      a7, 176(sp)
+    sd      a7, 80(sp)
+    j       830b
+
+/* Reject signing fields under StrictNoSign. */
+832:
+    li      t0, 7
+    bgeu    a5, t0, 830b
+    li      a7, 1
+    sd      a7, 88(sp)
+    j       830b
+
+/* Require a topic of 1 to 256 bytes. */
+833:
+    ld      a6, 128(sp)
+    beq     a6, zero, 844f
+    li      t0, 257
+    bgeu    a6, t0, 844f
+    ld      a4, 16(sp)
+    ld      a5, 120(sp)
+    add     a4, a4, a5
+    addi    a5, sp, 208
+    sd      a6, 192(sp)
+
+/* Stage the topic for hashing and lookup. */
+834:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 834b
+    addi    a0, sp, 208
+    addi    a1, sp, 192
+    addi    a2, sp, 200
+    call    libp2p_hash
+    ld      a0, 16(sp)
+    addi    a1, sp, 192
+    addi    a2, sp, 464
+    call    libp2p_topic_find
+    ld      a4, 464(sp)
+    li      t0, -1
+    beq     a4, t0, 844f
+    ld      a0, 16(sp)
+    ld      a6, 1344(a0)
+    add     a6, a6, a0
+    li      a7, 456
+    mul     a4, a4, a7
+    add     a6, a6, a4
+    ld      a7, 8(a6)
+    andi    a7, a7, 1
+    beq     a7, zero, 844f
+    ld      a4, 88(sp)
+    bne     a4, zero, 835f
+    ld      a4, 80(sp)
+    ld      a5, 696(a0)
+    bgeu    a5, a4, 836f
+
+/* Count invalid messages for subscribed topics. */
+835:
+    ld      a1, 24(sp)
+    ld      a4, 0(a1)
+    sd      a4, 96(sp)
+    ld      a4, 464(sp)
+    sd      a4, 104(sp)
+    li      a4, 1
+    sd      a4, 112(sp)
+    addi    a1, sp, 96
+    /* Initialize the scratch registers required by the scoring ABI. */
+    li      t0, 0
+    li      t1, 0
+    li      t2, 0
+    li      a2, 0
+    li      a3, 0
+    li      a4, 0
+    li      a5, 0
+    li      a6, 0
+    li      a7, 0
+    li      t3, 0
+    li      t4, 0
+    li      t5, 0
+    li      t6, 0
+    call    libp2p_score_invalid
+    j       844f
+
+/* Find a pending slot without modifying it. */
+836:
+    ld      a5, 1424(a0)
+    add     a5, a5, a0
+    ld      a6, 1432(a0)
+    li      a4, 0
+
+/* Check the high half of the pending header. */
+837:
+    beq     a6, zero, 844f
+    ld      a7, 0(a5)
+    mv      a3, a7
+    srli    a3, a3, 32
+    beq     a3, zero, 838f
+    addi    a5, a5, 96
+    addi    a4, a4, 1
+    addi    a6, a6, -1
+    j       837b
+
+/* Check action capacity before allocating. */
+838:
+    sd      a5, 96(sp)
+    addi    a7, a7, 1
+    slli    a7, a7, 32
+    or      a7, a7, a4
+    sd      a7, 104(sp)
+    ld      a1, 32(sp)
+    ld      a4, 0(a1)
+    ld      a5, 8(a1)
+    ld      a6, 16(a1)
+    add     a5, a5, a6
+    sub     a4, a4, a5
+    ld      a7, 128(sp)
+    addi    a7, a7, 63
+    andi    a7, a7, -8
+    li      a0, 1
+    bgeu    a4, a7, 839f
+    j       845f
+
+/* Save the action geometry and reserve heap space. */
+839:
+    add     a5, a5, a1
+    sd      a5, 480(sp)
+    sd      a7, 488(sp)
+    add     a6, a6, a7
+    sd      a6, 496(sp)
+    ld      a0, 16(sp)
+    addi    a1, sp, 80
+    addi    a2, sp, 472
+    call    libp2p_heap_alloc
+    ld      a5, 472(sp)
+    beq     a5, zero, 844f
+    ld      a4, 16(sp)
+    add     a5, a5, a4
+    ld      a6, 80(sp)
+    beq     a6, zero, 841f
+    ld      a7, 72(sp)
+    add     a4, a4, a7
+
+/* Copy packet data to the allocation. */
+840:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 840b
+
+/* Initialize the pending request and generation. */
+841:
+    ld      a4, 96(sp)
+    ld      a5, 104(sp)
+    srli    a5, a5, 32
+    li      a6, 1
+    slli    a6, a6, 32
+    or      a5, a5, a6
+    sd      a5, 0(a4)
+    ld      a1, 24(sp)
+    ld      a5, 0(a1)
+    sd      a5, 8(a4)
+    ld      a5, 464(sp)
+    sd      a5, 16(a4)
+    ld      a5, 472(sp)
+    sd      a5, 24(a4)
+    ld      a5, 80(sp)
+    sd      a5, 32(a4)
+    ld      a1, 40(sp)
+    ld      a5, 0(a1)
+    sd      a5, 40(a4)
+    li      a5, 0
+    sd      a5, 48(a4)
+    sd      a5, 56(a4)
+    sd      a5, 64(a4)
+    sd      a5, 72(a4)
+    sd      a5, 80(a4)
+    sd      a5, 88(a4)
+
+/* Write MESSAGE and zero the final word before copying. */
+842:
+    ld      a1, 32(sp)
+    ld      a5, 496(sp)
+    sd      a5, 16(a1)
+    ld      a4, 480(sp)
+    ld      a6, 488(sp)
+    sd      a6, 0(a4)
+    li      a5, 16
+    sd      a5, 8(a4)
+    ld      a5, 104(sp)
+    sd      a5, 16(a4)
+    ld      a5, 48(sp)
+    sd      a5, 24(a4)
+    ld      a5, 472(sp)
+    sd      a5, 32(a4)
+    ld      a5, 80(sp)
+    sd      a5, 40(a4)
+    ld      a5, 128(sp)
+    sd      a5, 48(a4)
+    add     a6, a6, a4
+    li      a5, 0
+    addi    a6, a6, -8
+    sd      a5, 0(a6)
+    mv      a5, a4
+    addi    a5, a5, 56
+    addi    a4, sp, 208
+    ld      a6, 128(sp)
+
+/* Copy the topic into the action. */
+843:
+    lbu     a7, 0(a4)
+    sb      a7, 0(a5)
+    addi    a4, a4, 1
+    addi    a5, a5, 1
+    addi    a6, a6, -1
+    bne     a6, zero, 843b
+
+/* Return success. */
+844:
+    li      a0, 0
+
+/* Report capacity failure without modifying state. */
+845:
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 640
+    UNWIND_FREE 640
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_rpc_msg
 .endm
 .p2align 4

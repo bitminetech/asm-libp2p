@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the reviewed leaf and the 23 incoming calls to the linked images."""
+"""Bind the reviewed leaf and the incoming calls to the linked images."""
 
 import argparse
 import hashlib
@@ -70,7 +70,6 @@ CALLS = {
         ("libp2p_on_publish", 608, 96, 1600, "a9ba7bfd"),
         ("libp2p_peer_bind", 288, 96, 1056, "a9ae7bfd"),
         ("libp2p_peer_down", 96, 48, 48, "a9ba7bfd"),
-        ("libp2p_rpc_msg", 784, 96, 820, "a9b77bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb d10a03ff"),
         ('libp2p_rpc_partial', 496, 472, 644, 'a9a17bfd 910003fd f9000be0 f9000fe1 f90013e2 f90017e3'),
         ("libp2p_step", 112, 96, 472, "a9b97bfd"),
         ("libp2p_stream_data", 256, 96, 180, "a9b07bfd"),
@@ -86,7 +85,6 @@ CALLS = {
         ("libp2p_on_publish", 584, 32, 1958, "4881ec48020000"),
         ("libp2p_peer_bind", 232, 32, 1381, "4881ece8000000"),
         ("libp2p_peer_down", 88, 0, 61, "4883ec58"),
-        ("libp2p_rpc_msg", 632, 32, 1053, "4881ec78020000"),
         ('libp2p_rpc_partial', 504, 472, 815, '4881ecf8010000 48897c2410 4889742418 4889542420 48894c2428'),
         ("libp2p_step", 56, 32, 466, "4883ec38"),
         ("libp2p_stream_data", 200, 32, 206, "4881ecc8000000"),
@@ -102,7 +100,6 @@ CALLS = {
         ("libp2p_on_publish", 656, 112, 1110, "d7010113"),
         ("libp2p_peer_bind", 304, 112, 770, "7169"),
         ("libp2p_peer_down", 96, 0, 60, "fa010113"),
-        ("libp2p_rpc_msg", 704, 112, 580, "d4010113"),
         ('libp2p_rpc_partial', 496, 472, 612, 'e1010113 00113423 00a13823 00b13c23 02c13023 02d13423'),
         ("libp2p_step", 128, 112, 352, "7119"),
         ("libp2p_stream_data", 272, 112, 154, "716d"),
