@@ -1468,10 +1468,10 @@ REGISTRATIONS = (
          "verification/mux-error/vectors.sh", "verification/mux-error/vectors.c"), (),
     ),
     (
-        "OnDisconnect", "a83cf024a28704436efddfbff42b267b99cf4fdf", "49e8a471e13c522ad808c00c75508fd3764c8a21", None,
-        ("verification/on-disconnect/ExportImage.lean", "verification/on-disconnect/ReferenceVectors.lean",
-         "verification/on-disconnect/check.py", "verification/on-disconnect/check-linked.py",
-         "tests/runner/on-disconnect-vectors.sh", "tests/runner/on-disconnect.c"), (),
+        "MplexFrame", "20e19910c1b727950e598b59220b947023950a2c", "5b2f644df9d998abab68da415296bff3bb82914a", None,
+        ("verification/mplex-frame/ExportImage.lean", "verification/mplex-frame/ReferenceVectors.lean",
+         "verification/mplex-frame/check.py", "verification/mplex-frame/check-linked.py",
+         "tests/runner/mplex-frame-vectors.sh", "tests/runner/mplex-frame.c"), (),
     ),
     (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
@@ -2340,6 +2340,18 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_mplex_frame = (repo / "lean/Reference/MplexFrame.lean").is_file()
+    mplex_frame_tools = "5b2f644df9d998abab68da415296bff3bb82914a"
+    mplex_frame_changes = {
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
+        "StreamIndex": "tests/verify/stream_index_linked_image.py",
+        "StreamNew": "verification/stream-new/check-linked.py",
+        "MuxError": "verification/mux-error/check-linked.py",
+        "MuxFind": "verification/mux-find/check-linked.py",
+        "MuxEndFrame": "verification/mux-end-frame/check-linked.py",
+        "MuxRst": "verification/mux-rst/check-linked.py",
     }
     has_on_disconnect = (repo / "lean/Reference/OnDisconnect.lean").is_file()
     on_disconnect_tools = "49e8a471e13c522ad808c00c75508fd3764c8a21"
@@ -3507,7 +3519,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3523,7 +3535,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_on_disconnect and leaf in on_disconnect_changes:
+        if has_mplex_frame and leaf in mplex_frame_changes:
+            relocated = mplex_frame_changes[leaf]
+            unchanged(repo, mplex_frame_tools, revision, [relocated])
+        elif has_on_disconnect and leaf in on_disconnect_changes:
             relocated = on_disconnect_changes[leaf]
             unchanged(repo, on_disconnect_tools, revision, [relocated])
         elif has_mux_error and leaf == "WakeAt":
@@ -4795,7 +4810,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_on_disconnect:
+            if has_mplex_frame:
+                guard_pin = mplex_frame_tools
+            elif has_on_disconnect:
                 guard_pin = on_disconnect_tools
             elif has_mux_error:
                 guard_pin = mux_error_tools
