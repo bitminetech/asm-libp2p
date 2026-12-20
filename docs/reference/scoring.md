@@ -75,28 +75,36 @@ libp2p_params(state, topic_index, result) -> status
 
 ## Function `libp2p_score`
 
-Computes the gossipsub v1.1 score of a peer.
+Computes the GossipSub v1.1 score of a peer.
 
 ### Signature
 
 ```
-libp2p_score(peer) -> score
+libp2p_score(state, peer, now, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `peer` | input | [`Peer`](connections.md#type-peer) slot |
+| `state` | input | State with the complete configured peer, topic and peer-topic tables |
+| `peer` | input | [`Peer`](connections.md#type-peer) slot borrowed from `state` |
+| `now` | input | Aligned 64-bit clock word |
+| `result` | output | Aligned binary64 word separate from the inputs and private stack |
+
+### Caller must
+
+- Supply a valid state and an in-range peer slot. Keep the tables and clock stable throughout the call.
+- Give the function exclusive access to the result and private stack. Supply the floating-point environment described in the [model assumptions](../models/score.md).
 
 ### Function does
 
-- Adds, for each topic with parameters, the topic weight times w1 P1 + w2 P2 + w3 P3 + w3b P3b + w4 P4.
-- P1: whole time quanta in the mesh, at most the cap. P3: the square of the deficit below the threshold, once the mesh activation time passed. P4: the square of the counter.
-- Caps the topic part at `topic_cap` when that is above 0.
-- Adds w5 P5 (the application score), w6 P6 (the square of the peers on the same IP above `ip_threshold`) and w7 P7 (the square of the counter above `behaviour_threshold`).
-- Gives 0 when scoring is off.
-- Rounds each product, then each sum, on its own, and takes `min` as ARM64 `fmin` does: every ISA gives the same score.
+- Writes positive zero when scoring is off. Otherwise visits the configured topics in index order and skips unused topics and topics without parameters.
+- For a peer in the mesh, computes P1 from whole elapsed time quanta, capped at the configured maximum. Elapsed time uses unsigned 64-bit subtraction. A zero quantum means one. If elapsed time exceeds activation and deliveries fall below the threshold, adds the weighted squared deficit P3.
+- Adds the weighted first deliveries P2, mesh failure P3b and squared invalid deliveries P4 in that order. Multiplies the subtotal by the topic weight and adds it to the running score.
+- Applies a positive topic cap before adding the weighted application score P5. Adds the weighted square of the excess IP count P6 and the weighted square of excess behaviour P7 only above the respective thresholds.
+- Rounds each binary64 operation separately to nearest with ties to even. The minima propagate NaNs and prefer negative zero over positive zero. NaN payloads follow the ISA profile.
+- Writes the final score to `result` and returns status zero. Preserves all inputs.
 
 ### Function never
 
@@ -104,14 +112,24 @@ libp2p_score(peer) -> score
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V. A nested x86-64 call uses another 8 bytes for its return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_score`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V). It returns the f64 score in d0, xmm0 or fa0.
-- Argument order: `peer`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). All four arguments are buffer pointers.
+- Argument order: `state`, `peer`, `now`, `result`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/score.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.PeerScore.ARM64.equal`](../../lean/Proofs/PeerScoreARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerScoreARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerScore.X86_64.equal`](../../lean/Proofs/PeerScoreX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerScoreX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.PeerScore.RISCV64.equal`](../../lean/Proofs/PeerScoreRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/PeerScoreRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_ip_count`
 

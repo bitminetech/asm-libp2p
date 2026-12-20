@@ -61,7 +61,7 @@ END_FUNCTION libp2p_params
 .endm
 
 /*
- * libp2p_score(peer) -> xmm0 the score of gossipsub v1.1:
+ * libp2p_score(state, peer, now, result) -> status. GossipSub v1.1:
  * TopicCap(sum of topic weight x (w1 P1 + w2 P2 + w3 P3 + w3b P3b + w4 P4))
  * + w5 P5 + w6 P6 + w7 P7. 0 when scoring is off.
  * rbx peer, rbp peer index, r12 topic index, r13 topics, X23 now, X24
@@ -70,15 +70,18 @@ END_FUNCTION libp2p_params
  */
 LOCAL_FUNCTION libp2p_score
     ENTER   64
-    mov     %rdi, %rbx
+    mov     %rdi, %r15
+    mov     %rsi, %rbx
+    mov     %rcx, %r14
+    mov     (%rdx), %rax
+    mov     %rax, X23(%rsp)
+    mov     %rsi, %rdi
     xorpd   %xmm0, %xmm0
     movsd   %xmm0, 32(%rsp)
     cmpq    $0, (ST_CONFIG + LIBP2P_CFG_SCORING)(%r15)
     je      90f
     PEER_IDX 48
     mov     %rax, %rbp
-    mov     SC_NOW(%r14), %rax
-    mov     %rax, X23(%rsp)
     xor     %r12d, %r12d
     mov     ST_TOPIC_COUNT(%r15), %r13
 1:  cmp     %r13, %r12
@@ -104,9 +107,21 @@ LOCAL_FUNCTION libp2p_score
 11: mov     %r8, %rax
     xor     %edx, %edx
     div     %r9
+    test    %rax, %rax
+    jns     12f
+    /* Preserve the sticky bit when converting a full-width unsigned time. */
+    mov     %rax, %rcx
+    and     $1, %ecx
+    shr     $1, %rax
+    or      %rcx, %rax
     cvtsi2sdq %rax, %xmm0
+    addsd   %xmm0, %xmm0
+    jmp     13f
+12: cvtsi2sdq %rax, %xmm0
+13:
     FMIN    LIBP2P_TP_TIME_CAP(%r11), %xmm0, %xmm1
-    mulsd   LIBP2P_TP_TIME_WEIGHT(%r11), %xmm0
+    movsd   LIBP2P_TP_TIME_WEIGHT(%r11), %xmm4
+    mulsd   %xmm4, %xmm0
     addsd   %xmm0, %xmm2
     cmp     LIBP2P_TP_MESH_ACTIVATION_MS(%r11), %r8     /* P3: delivery deficit, once active */
     jbe     2f
@@ -116,19 +131,24 @@ LOCAL_FUNCTION libp2p_score
     jbe     2f
     subsd   %xmm0, %xmm1
     mulsd   %xmm1, %xmm1
-    mulsd   LIBP2P_TP_MESH_WEIGHT(%r11), %xmm1
+    movsd   LIBP2P_TP_MESH_WEIGHT(%r11), %xmm4
+    mulsd   %xmm4, %xmm1
     addsd   %xmm1, %xmm2
 2:  movsd   PT_FIRST(%r10), %xmm0           /* P2 */
-    mulsd   LIBP2P_TP_FIRST_WEIGHT(%r11), %xmm0
+    movsd   LIBP2P_TP_FIRST_WEIGHT(%r11), %xmm4
+    mulsd   %xmm4, %xmm0
     addsd   %xmm0, %xmm2
     movsd   PT_MESH_FAIL(%r10), %xmm0       /* P3b */
-    mulsd   LIBP2P_TP_FAIL_WEIGHT(%r11), %xmm0
+    movsd   LIBP2P_TP_FAIL_WEIGHT(%r11), %xmm4
+    mulsd   %xmm4, %xmm0
     addsd   %xmm0, %xmm2
     movsd   PT_INVALID(%r10), %xmm0         /* P4: squared */
     mulsd   %xmm0, %xmm0
-    mulsd   LIBP2P_TP_INVALID_WEIGHT(%r11), %xmm0
+    movsd   LIBP2P_TP_INVALID_WEIGHT(%r11), %xmm4
+    mulsd   %xmm4, %xmm0
     addsd   %xmm0, %xmm2
-    mulsd   LIBP2P_TP_WEIGHT(%r11), %xmm2
+    movsd   LIBP2P_TP_WEIGHT(%r11), %xmm4
+    mulsd   %xmm4, %xmm2
     movsd   32(%rsp), %xmm0
     addsd   %xmm2, %xmm0
     movsd   %xmm0, 32(%rsp)
@@ -139,9 +159,10 @@ LOCAL_FUNCTION libp2p_score
     xorpd   %xmm2, %xmm2
     ucomisd %xmm2, %xmm1
     jbe     6f
-    FMIN    %xmm1, %xmm0, %xmm3
+    FMIN    (ST_CONFIG + LIBP2P_CFG_TOPIC_CAP)(%r15), %xmm0, %xmm3
 6:  movsd   P_APP_SCORE(%rbx), %xmm1        /* P5 */
-    mulsd   (ST_CONFIG + LIBP2P_CFG_APP_WEIGHT)(%r15), %xmm1
+    movsd   (ST_CONFIG + LIBP2P_CFG_APP_WEIGHT)(%r15), %xmm4
+    mulsd   %xmm4, %xmm1
     addsd   %xmm1, %xmm0
     movsd   %xmm0, 32(%rsp)
     mov     %r15, %rdi                      /* P6: connected peers with the same IP */
@@ -156,7 +177,8 @@ LOCAL_FUNCTION libp2p_score
     sub     %rcx, %rax
     cvtsi2sdq %rax, %xmm1
     mulsd   %xmm1, %xmm1
-    mulsd   (ST_CONFIG + LIBP2P_CFG_IP_WEIGHT)(%r15), %xmm1
+    movsd   (ST_CONFIG + LIBP2P_CFG_IP_WEIGHT)(%r15), %xmm4
+    mulsd   %xmm4, %xmm1
     addsd   %xmm1, %xmm0
 7:  movsd   P_BEHAVIOUR(%rbx), %xmm1        /* P7: above the threshold, squared */
     movsd   (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_THRESHOLD)(%r15), %xmm2
@@ -164,11 +186,14 @@ LOCAL_FUNCTION libp2p_score
     jbe     91f
     subsd   %xmm2, %xmm1
     mulsd   %xmm1, %xmm1
-    mulsd   (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_WEIGHT)(%r15), %xmm1
+    movsd   (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_WEIGHT)(%r15), %xmm4
+    mulsd   %xmm4, %xmm1
     addsd   %xmm1, %xmm0
     jmp     91f
 90: xorpd   %xmm0, %xmm0
-91: LEAVE   64
+91: movsd   %xmm0, (%r14)
+    xor     %eax, %eax
+    LEAVE   64
 END_FUNCTION libp2p_score
 
 /* libp2p_ip_count(state, address, count) -> status. Compare both address words and the family. */
@@ -202,7 +227,7 @@ END_FUNCTION libp2p_ip_count
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. rbx peer, rbp left. */
 .macro EMIT_SCORE_ALL
 LOCAL_FUNCTION libp2p_score_all
-    ENTER   0
+    ENTER   16
     TABLE   %rbx, ST_PEER_OFF
     mov     ST_PEER_COUNT(%r15), %rbp
 1:  test    %rbp, %rbp
@@ -210,12 +235,17 @@ LOCAL_FUNCTION libp2p_score_all
     cmpl    $PS_CONNECTED, P_STATE(%rbx)
     jne     2f
     mov     %rbx, %rdi
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    lea     SC_NOW(%r14), %rdx
+    lea     32(%rsp), %rcx
     call    libp2p_score
+    movsd   32(%rsp), %xmm0
     movsd   %xmm0, P_SCORE(%rbx)
 2:  add     $P_SIZE, %rbx
     dec     %rbp
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_score_all
 .endm
 .p2align 4

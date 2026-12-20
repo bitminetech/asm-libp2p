@@ -31,14 +31,13 @@ X86 = ((0, 7, 'imul rax, qword ptr [rsi], 0x1c8'),
 
 # Exact argument producers and guarded result consumers for the original call sites.
 FRAMES = {'arm64': {'libp2p_score': ('f90043e0 aa1b03e0 910203e1 910223e2', 'f94047e0 b40007a0 8b000360')},
- 'riscv64': {'libp2p_score': ('e92a 8566 090c 0930', '656a c565 9566')},
- 'x86_64': {'libp2p_score': ('48897c2440 4889742450 4889542458 4c89ff 488d742440 488d542448',
-                             '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f8421010000 4c01f8')}}
+ 'riscv64': {'libp2p_score': ('08a13823 000c8513 09010593 09810613', '09813503 10050663 00ac8533')},
+ 'x86_64': {'libp2p_score': ('48897c2440 4889742450 4889542458 4c89ff 488d742440 488d542448', '488b442448 488b7c2440 488b742450 488b542458 4885c0 0f8459010000 4c01f8')}}
 
 # Frame allocation, aligned input slot, prologue encoding and resolved call offsets.
-CALLERS = {'arm64': {'libp2p_score': (160, 128, 'a9b67bfd', (116,))},
- 'riscv64': {'libp2p_score': (176, 144, '7171', (86,))},
- 'x86_64': {'libp2p_score': (104, 64, '4883ec68', (133,))}}
+CALLERS = {'arm64': {'libp2p_score': (160, 128, 'a9b67bfd', (128,))},
+ 'riscv64': {'libp2p_score': (176, 144, 'f5010113', (152,))},
+ 'x86_64': {'libp2p_score': (104, 64, '4883ec68', (141,))}}
 
 
 def check_callers(runner, target, isa, leaf, nm, listing):

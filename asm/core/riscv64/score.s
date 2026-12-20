@@ -5,6 +5,56 @@
  * then fadd), so every ISA gets the same scores. Included by gossip.s.
  */
 
+/* Resolve a topic index to a portable scoring-parameter offset or zero. */
+LOCAL_FUNCTION libp2p_params
+    UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
+    ld      a3, ST_TOPIC_OFF(a0)
+    li      a4, T_SIZE
+    mul     a1, a1, a4
+    add     a1, a1, a3
+    add     a4, a0, a1
+    ld      a3, T_USED(a4)
+    sltu    a3, zero, a3
+    ld      a4, T_FLAGS(a4)
+    andi    a4, a4, TF_PARAMS
+    srli    a4, a4, 1
+    and     a3, a3, a4
+    ld      a4, (ST_CONFIG + LIBP2P_CFG_SCORING)(a0)
+    sltu    a4, zero, a4
+    and     a3, a3, a4
+    addi    a1, a1, T_PARAMS
+    mul     a1, a1, a3
+    sd      a1, 0(a2)
+    li      a0, 0
+    ret
+END_FUNCTION libp2p_params
+
+/* libp2p_score_all(): every connected peer's score, kept in its slot for this step. */
+LOCAL_FUNCTION libp2p_score_all
+    ENTER   16
+    TABLE   s1, ST_PEER_OFF
+    ld      s2, ST_PEER_COUNT(s9)
+1:  beqz    s2, 9f
+    lwu     t0, P_STATE(s1)
+    li      t1, PS_CONNECTED
+    bne     t0, t1, 2f
+    mv      a0, s1
+    mv      a1, a0
+    mv      a0, s9
+    addi    a2, s10, SC_NOW
+    addi    a3, sp, 112
+    call    libp2p_score
+    fld     fa0, 112(sp)
+    fsd     fa0, P_SCORE(s1)
+2:  addi    s1, s1, P_SIZE
+    addi    s2, s2, -1
+    j       1b
+9:  LEAVE   16
+END_FUNCTION libp2p_score_all
+
+.p2align 4
+
 .option push
 .option norvc
 /* libp2p_score_decay(state) -> status.
@@ -128,31 +178,6 @@ END_FUNCTION libp2p_score_decay
 1001:
 .endm
 
-/* Resolve a topic index to a portable scoring-parameter offset or zero. */
-LOCAL_FUNCTION libp2p_params
-    UNWIND_END_PROLOGUE
-    ld      a1, 0(a1)
-    ld      a3, ST_TOPIC_OFF(a0)
-    li      a4, T_SIZE
-    mul     a1, a1, a4
-    add     a1, a1, a3
-    add     a4, a0, a1
-    ld      a3, T_USED(a4)
-    sltu    a3, zero, a3
-    ld      a4, T_FLAGS(a4)
-    andi    a4, a4, TF_PARAMS
-    srli    a4, a4, 1
-    and     a3, a3, a4
-    ld      a4, (ST_CONFIG + LIBP2P_CFG_SCORING)(a0)
-    sltu    a4, zero, a4
-    and     a3, a3, a4
-    addi    a1, a1, T_PARAMS
-    mul     a1, a1, a3
-    sd      a1, 0(a2)
-    li      a0, 0
-    ret
-END_FUNCTION libp2p_params
-
 /* Use the caller’s frame, then reconstruct a native address only if present. */
 .macro TOPIC_PARAMS slot, absent
     sd      a0, \slot(sp)
@@ -166,21 +191,26 @@ END_FUNCTION libp2p_params
 .endm
 
 /*
- * libp2p_score(peer) -> fa0 the score of gossipsub v1.1:
+ * libp2p_score(state, peer, now, result) -> status. GossipSub v1.1:
  * TopicCap(sum of topic weight x (w1 P1 + w2 P2 + w3 P3 + w3b P3b + w4 P4))
  * + w5 P5 + w6 P6 + w7 P7. 0 when scoring is off.
  * s1 peer, s2 peer index, s3 topic index, s4 topics, s5 now, s6 params,
  * s7 entry. ft0 total, ft1 topic score; the total at sp + FL across calls.
  */
+.option push
+.option norvc
 LOCAL_FUNCTION libp2p_score
     ENTER   64
-    mv      s1, a0
+    mv      s9, a0
+    mv      s1, a1
+    ld      s5, 0(a2)
+    mv      s8, a3
+    mv      a0, a1
     fmv.d.x ft0, zero
     CFG     t0, LIBP2P_CFG_SCORING
     beqz    t0, 90f
     PEER_IDX (FL + 16)
     mv      s2, a0
-    ld      s5, SC_NOW(s10)
     li      s3, 0
     ld      s4, ST_TOPIC_COUNT(s9)
 1:  bgeu    s3, s4, 5f
@@ -269,9 +299,11 @@ LOCAL_FUNCTION libp2p_score
     fld     fa1, (ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_WEIGHT)(s9)
     fmul.d  fa7, fa0, fa1
     fadd.d  ft0, ft0, fa7
-90: fmv.d   fa0, ft0
+90: fsd     ft0, 0(s8)
+    li      a0, 0
     LEAVE   64
 END_FUNCTION libp2p_score
+.option pop
 
 /* libp2p_ip_count(state, address, count) -> status. Compare both address words and the family. */
 LOCAL_FUNCTION libp2p_ip_count
@@ -304,25 +336,7 @@ END_FUNCTION libp2p_ip_count
 
 /* Retain the reviewed QEvDrop displacement to Copy. */
 .p2align 4
-.space 16
-
-/* libp2p_score_all(): every connected peer's score, kept in its slot for this step. */
-LOCAL_FUNCTION libp2p_score_all
-    ENTER   0
-    TABLE   s1, ST_PEER_OFF
-    ld      s2, ST_PEER_COUNT(s9)
-1:  beqz    s2, 9f
-    lwu     t0, P_STATE(s1)
-    li      t1, PS_CONNECTED
-    bne     t0, t1, 2f
-    mv      a0, s1
-    call    libp2p_score
-    fsd     fa0, P_SCORE(s1)
-2:  addi    s1, s1, P_SIZE
-    addi    s2, s2, -1
-    j       1b
-9:  LEAVE   0
-END_FUNCTION libp2p_score_all
+.space 24
 
 /* The four scoring sites pass this aligned u64 input by address. */
 .p2align 3

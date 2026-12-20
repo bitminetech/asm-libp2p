@@ -246,3 +246,4 @@ yamux-frame YamuxFrame verification/yamux-frame/check-linked.py vectors-runner t
 rpc-partial RpcPartial verification/rpc-partial/check-linked.py vectors-runner tests/runner/rpc-partial-vectors.sh tests/runner/rpc-partial.c
 rpc-sub RpcSub verification/rpc-sub/check-linked.py vectors-runner tests/runner/rpc-sub-vectors.sh tests/runner/rpc-sub.c
 rpc-msg RpcMsg verification/rpc-msg/check-linked.py vectors-runner tests/runner/rpc-msg-vectors.sh tests/runner/rpc-msg.c
+score PeerScore verification/score/check-linked.py vectors-runner tests/runner/score-vectors.sh tests/runner/score.c

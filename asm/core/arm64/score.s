@@ -41,7 +41,7 @@ END_FUNCTION libp2p_params
 .endm
 
 /*
- * libp2p_score(peer) -> d0 the score of gossipsub v1.1:
+ * libp2p_score(state, peer, now, result) -> status. GossipSub v1.1:
  * TopicCap(sum of topic weight x (w1 P1 + w2 P2 + w3 P3 + w3b P3b + w4 P4))
  * + w5 P5 + w6 P6 + w7 P7. 0 when scoring is off.
  * x19 peer, x20 peer index, x21 topic index, x22 topics, x23 now.
@@ -49,13 +49,16 @@ END_FUNCTION libp2p_params
  */
 LOCAL_FUNCTION libp2p_score
     ENTER   64
-    mov     x19, x0
+    mov     x27, x0
+    mov     x19, x1
+    ldr     x23, [x2]
+    mov     x26, x3
+    mov     x0, x1
     fmov    d16, xzr
     CFG     x9, LIBP2P_CFG_SCORING
     cbz     x9, 90f
     PEER_IDX 112
     mov     x20, x0
-    ldr     x23, [x28, #SC_NOW]
     mov     x21, #0
     ldr     x22, [x27, #ST_TOPIC_COUNT]
 1:  cmp     x21, x22
@@ -146,7 +149,8 @@ LOCAL_FUNCTION libp2p_score
     ldr     d1, [x27, #(ST_CONFIG + LIBP2P_CFG_BEHAVIOUR_WEIGHT)]
     fmul    d7, d0, d1
     fadd    d16, d16, d7
-90: fmov    d0, d16
+90: str     d16, [x26]
+    mov     x0, #0
     LEAVE   64
 END_FUNCTION libp2p_score
 
@@ -187,7 +191,7 @@ END_FUNCTION libp2p_ip_count
 
 /* libp2p_score_all(): every connected peer's score, kept in its slot for this step. */
 LOCAL_FUNCTION libp2p_score_all
-    ENTER   0
+    ENTER   16
     TABLE   x19, ST_PEER_OFF
     ldr     x20, [x27, #ST_PEER_COUNT]
 1:  cbz     x20, 9f
@@ -195,12 +199,17 @@ LOCAL_FUNCTION libp2p_score_all
     cmp     w9, #PS_CONNECTED
     b.ne    2f
     mov     x0, x19
+    mov     x1, x0
+    mov     x0, x27
+    add     x2, x28, #SC_NOW
+    add     x3, sp, #96
     bl      libp2p_score
+    ldr     d0, [sp, #96]
     str     d0, [x19, #P_SCORE]
 2:  add     x19, x19, #P_SIZE
     sub     x20, x20, #1
     b       1b
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION libp2p_score_all
 
 /* The four scoring sites pass this aligned u64 input by address. */

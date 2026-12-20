@@ -45,17 +45,17 @@ FRAMES = {'arm64': {128: ('f90043e0 f90047e1 f9004fe4 aa1b03e0 910203e1 910243e2
 CALLERS = {'arm64': {'libp2p_ctl_graft': (464, 144, 'a9a37bfd', (272,)),
            'libp2p_subscribe': (608, 112, 'a9ba7bfd', (468,)),
            'libp2p_fanout_clear_topic': (128, 96, 'a9b87bfd', (76,)),
-           'libp2p_score': (160, 128, 'a9b67bfd', (168,)),
+           'libp2p_score': (160, 128, 'a9b67bfd', (180,)),
            'libp2p_mesh_maintain': (160, 128, 'a9b67bfd', (140,))},
  'x86_64': {'libp2p_ctl_graft': (408, 80, '4881ec98010000', (299,)),
             'libp2p_subscribe': (584, 48, '4881ec48020000', (485,)),
             'libp2p_fanout_clear_topic': (72, 32, '4883ec48', (60,)),
-            'libp2p_score': (104, 64, '4883ec68', (209,)),
+            'libp2p_score': (104, 64, '4883ec68', (217,)),
             'libp2p_mesh_maintain': (104, 64, '4883ec68', (142,))},
  'riscv64': {'libp2p_ctl_graft': (480, 160, '7105', (210,)),
              'libp2p_subscribe': (656, 128, 'd7010113', (366,)),
              'libp2p_fanout_clear_topic': (144, 112, '7175', (54,)),
-             'libp2p_score': (176, 144, '7171', (114,)),
+             'libp2p_score': (176, 144, 'f5010113', (204,)),
              'libp2p_mesh_maintain': (176, 144, '7171', (88,))}}
 
 
@@ -84,7 +84,10 @@ def check_callers(runner, target, isa, leaf, nm, listing):
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 32 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         for offset in edges:
-            expected[base + offset] = (owner, offset, extent, slot, FRAMES[isa][slot])
+            pins = FRAMES[isa][slot]
+            if owner == "libp2p_score" and isa == "riscv64":
+                pins = ('08a13823 08b13c23 0ae13423 000c8513 09010593 0a010613', '0a013503 09813583 0a813703 00ac8533')
+            expected[base + offset] = (owner, offset, extent, slot, pins)
     calls = []
     for index, (address, _, operation) in enumerate(listing):
         branch = re.match(r"^(?:callq?|bl|jal) (?:ra, )?(0x[0-9a-f]+)(?: |$)", operation)

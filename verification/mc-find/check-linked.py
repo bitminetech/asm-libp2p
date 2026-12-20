@@ -25,7 +25,7 @@ LENGTHS = {"arm64": 14, "x86_64": 15, "riscv64": 19}
 # contiguous instruction runs around the three relocated calls.
 PATHS = {
     "arm64": {
-        "libp2p_ctl_iwant": (240, 96, 196,
+        "libp2p_ctl_iwant": (240, 96, 216,
             "a9b17bfd 910003fd a90153f3 a9025bf5 a90363f7 a9046bf9 a90573fb",
             "aa0303e0 aa0403e1 f100803f 54000428 f90047e1 910243e2 d2800009 eb01013f 540000a2 3869680a 3829684a 91000529 17fffffb aa1b03e0 910183e1 9101a3e2 9101c3e3 9101e3e4",
             "910243e0 910223e1 910203e2",
@@ -34,7 +34,7 @@ PATHS = {
         ),
     },
     "x86_64": {
-        "libp2p_ctl_iwant": (184, 32, 264,
+        "libp2p_ctl_iwant": (184, 32, 285,
             "53 55 4154 4155 4156 4157 4881ecb8000000",
             "4889f8 4889f7 4889c6 4883fe20 777e 4889742448 488d542450 31c9 4839f1 730b 8a040f 88040a 48ffc1 ebf0 4c89ff 488d742420 488d542428 488d4c2430 4c8d442438",
             "488d7c2450 488d742448 488d542440",
@@ -43,7 +43,7 @@ PATHS = {
         ),
     },
     "riscv64": {
-        "libp2p_ctl_iwant": (256, 112, 148,
+        "libp2p_ctl_iwant": (256, 112, 160,
             "7111 e006 e422 e826 ec4a f04e f452 f856 fc5a e0de e4e2 e8e6 ecea f0ee",
             "8536 85ba 02000293 04b2eb63 ed2e 1110 4281 00b2fc63 00550333 00034303 005603b3 00638023 0285 b7ed 8566 188c 18b0 0114 0138",
             "1108 092c 0910",

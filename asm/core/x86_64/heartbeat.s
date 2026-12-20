@@ -969,4 +969,4 @@ LOCAL_FUNCTION libp2p_emit_gossip
 END_FUNCTION libp2p_emit_gossip
 .endm
 .p2align 4
-.space 1552
+.space 1456
