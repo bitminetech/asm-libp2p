@@ -249,6 +249,7 @@ def validate(args):
         ("GSSendSub", "103a8237635186224d4ab9f72e8a8c56c937bdc9", "957281adf06145381205b22bf0cfc1417e621afc"),
         ("GSSendMsg", "30d8d2a86890547ecff3f7531eb1a177132a3a09", "2f995ea84c9e839128666d1be7a312d594b307d4"),
         ("Dontwant", "6afc4d96aecdf5d83b9a10233d3a1d1f1b78f276", "a95a8091c711e32c4aafdb84723def48b6b9fe7d"),
+        ("RpcPartial", "22762f945a6ddcc6f9f414d09056c4b4812e286a", "daa6fa3a7913ca99c2a5611144e07a27754713b7"),
         ("YamuxFrame", "3105c48b79b032af7c98c404d935974ad913e378", "4d1030f78cd8cc080a03888cf209f8f71d0d6729"),
         ("MplexFrame", "bd5ff28c64873a0c75577fe52be568610c34d4a4", "9d50fad57ced15e06b2e8b63c13a0be2476a2366"),
         ("OnDisconnect", "e540c48fd33f826efea32e38c60a4153de9dcaf3", "8509d8248fe6abcfbd6f2e503b4c737e461ce1fb"),
