@@ -972,10 +972,10 @@ EMIT_CTL_IWANT
 .include "ctl-idontwant.s"
 
 /* Emit the expanded frame callers outside the pinned relative-call spans. */
-EMIT_MUX_DATA
-.purgem EMIT_MUX_DATA
+EMIT_YAMUX_FRAME
+.purgem EMIT_YAMUX_FRAME
 .p2align 4
-.space 816
+.space 192
 EMIT_MPLEX_FRAME
 .purgem EMIT_MPLEX_FRAME
 
@@ -1008,11 +1008,13 @@ EMIT_RPC_CONTROL
 EMIT_CTL_PRUNE
 .purgem EMIT_CTL_PRUNE
 
-/* These callers reserve private connection close requests. */
+/* Keep late callers outside the pinned relative-call spans. */
 EMIT_PEER_BIND
 .purgem EMIT_PEER_BIND
-EMIT_YAMUX_FRAME
-.purgem EMIT_YAMUX_FRAME
+EMIT_MUX_DATA
+.purgem EMIT_MUX_DATA
+.p2align 4
+.space 272
 .purgem CALL_MUX_ERROR
 .purgem END_MUX_FRAME
 .purgem PACK_KILL

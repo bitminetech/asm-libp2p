@@ -423,27 +423,39 @@ libp2p_yamux_feed(conn, p, n) -> taken
 
 ## Function `libp2p_yamux_frame`
 
-Handles one 12-byte yamux header.
+Handles a 12-byte Yamux header held in the selected connection.
 
 ### Signature
 
 ```
-libp2p_yamux_frame(conn)
+libp2p_yamux_frame(state, request, actions, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | state | [`Connection`](connections.md#type-connection) slot |
+| `state` | state | Writable node state with connection and stream tables |
+| `request` | input | One little-endian u64 holding the connection offset within state |
+| `actions` | state | Writable action list with initialized header |
+| `now` | input | One little-endian u64 clock reading |
+
+### Return value
+
+Returns zero. Protocol errors trigger the connection error transition.
+
+### Caller must
+
+- Supply four disjoint, eight-byte-aligned buffers with valid extents and no address wraparound. Keep the request and clock stable and give the function exclusive access to writable state, actions and private stack.
+- Select an initialized [connection](connections.md#type-connection) with a finite, consistent stream chain. Meet the entry conditions for each reached lookup, allocation, reset, index, end-of-frame or error operation. The live stream fields, links, heap allocations, peer and action capacity must agree with their snapshots.
 
 ### Function does
 
-- Reads version, type, flags, stream ID and length, big endian.
-- Ping with SYN: keeps the opaque value for a pong, up to 4 at a time.
-- Go Away: closes the connection with CLOSED.
-- Data and Window Update: finds or opens the stream with `libp2p_yamux_stream`; a Window Update adds its length to the send window; Data gives the bytes that follow to the stream.
-- Ends the connection with `libp2p_mux_error` for version other than 0, an unknown type, stream ID 0, a protocol error of the stream, or Data past the receive window.
+- Reads the version, type, flags, stream ID and length in network order. The four bytes after the header do not affect the result.
+- Queues a ping value for a pong when SYN is set and fewer than four values are pending.
+- Closes the connection with CLOSED for GO_AWAY or an invalid version, unknown type or zero stream ID on a stream frame.
+- Selects or opens a stream for Data and Window Update. A selection error or a Data length beyond the receive window closes the connection.
+- Adds Window Update credit to the send window. Records the Data payload length, including for unmatched streams. A matched stream with no pending payload processes RST or FIN immediately.
 
 ### Function never
 
@@ -451,14 +463,24 @@ libp2p_yamux_frame(conn)
 
 ### Limits
 
-- Uses 288 bytes of stack on x86-64 including the return address, 288 bytes on ARM64 and 304 bytes on RISC-V.
+- Uses 272 bytes of stack on x86-64 including the return address and 256 bytes on ARM64 and RISC-V, plus 4,096 bytes reserved for nested calls.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `libp2p_yamux_frame`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6), with the state in x27, r15 or s9 and, inside `libp2p_step`, the scratch in x28, r14 or s10 (ARM64, x86-64, RISC-V).
-- Argument order: `conn`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `request`, `actions`, `now`.
+
+### Proofs
+
+- `equal` covers the reference result, state and resource safety, calling convention, concurrency, termination, public trace and effects under the [model assumptions](../models/yamux-frame.md).
+
+| Registered theorem | Expected statement | Targets |
+|---|---|---|
+| [`Libp2p.YamuxFrame.ARM64.equal`](../../lean/Proofs/YamuxFrameARM64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxFrameARM64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.YamuxFrame.X86_64.equal`](../../lean/Proofs/YamuxFrameX86_64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxFrameX86_64Equal.lean) | Linux, Windows, macOS |
+| [`Libp2p.YamuxFrame.RISCV64.equal`](../../lean/Proofs/YamuxFrameRISCV64Equal.lean) | [`Equal requirements`](../../lean/Requirements/YamuxFrameRISCV64Equal.lean) | Linux |
 
 ## Function `libp2p_yamux_stream`
 

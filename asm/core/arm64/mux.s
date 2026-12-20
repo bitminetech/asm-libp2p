@@ -260,95 +260,336 @@ LOCAL_FUNCTION libp2p_yamux_feed
     cmp     x22, #12
     b.lo    8f
     str     xzr, [x19, #C_MX_HLEN]
-    mov     x0, x19
+    sub     x9, x19, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_yamux_frame
 8:  mov     x0, x23
 9:  LEAVE   160
 END_FUNCTION libp2p_yamux_feed
 
-/*
- * libp2p_yamux_frame(conn): one 12-byte header: version 0, type, flags, stream
- * ID and length, big endian.
- * x19 conn, x20 type, x21 flags, x22 ID, x23 length, x24 stream.
- */
 .macro EMIT_YAMUX_FRAME
+/* libp2p_yamux_frame(state, request, actions, now) -> status.
+ * The selection holds the connection offset. Read 12 big-endian header bytes. */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   192
-    mov     x19, x0
-    add     x9, x19, #C_MX_HDR
-    ldrb    w10, [x9]
-    cbnz    w10, 80f
-    ldrb    w20, [x9, #1]
-    ldrh    w21, [x9, #2]
-    rev16   w21, w21
-    ldr     w22, [x9, #4]
-    rev     w22, w22
-    ldr     w23, [x9, #8]
-    rev     w23, w23
-    cmp     x20, #YT_PING
-    b.ne    1f
-    tst     x21, #YF_SYN                    /* a ping: answer it */
-    b.eq    99f
-    ldr     x9, [x19, #C_PING_COUNT]
-    cmp     x9, #4
-    b.hs    99f
-    add     x10, x19, #C_PINGS
-    str     w23, [x10, x9, lsl #2]
-    add     x9, x9, #1
-    str     x9, [x19, #C_PING_COUNT]
-    b       99f
-1:  cmp     x20, #YT_GOAWAY
-    b.ne    2f
-    mov     x0, x19
-    mov     x1, #LIBP2P_REASON_CLOSED
-    CALL_CONN_CLOSE 96
-    b       99f
-2:  cmp     x20, #YT_WINDOW
-    b.hi    80f
-    cbz     x22, 80f
-    sub     x9, x19, x27
-    stp     x9, x22, [sp, #96]
-    and     x9, x21, #YF_SYN
-    eor     x9, x9, #1
-    str     x9, [sp, #112]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #120
+    stp     x29, x30, [sp, #-256]!
+    UNWIND_SAVE_FPLR_X 256
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    str     x1, [sp, #56]
+    ldr     x4, [x1, #0]
+    str     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x7, [x4, #1432]
+    mov     x5, x7
+    and     x5, x5, #255
+    cmp     x5, #0
+    b.ne    842f
+    mov     x5, x7
+    lsr     x5, x5, #8
+    and     x5, x5, #255
+    str     x5, [sp, #104]
+    mov     x5, x7
+    lsr     x5, x5, #16
+    and     x5, x5, #255
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #24
+    and     x6, x6, #255
+    orr     x5, x5, x6
+    str     x5, [sp, #112]
+    mov     x5, x7
+    lsr     x5, x5, #32
+    and     x5, x5, #255
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #40
+    and     x6, x6, #255
+    orr     x5, x5, x6
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #48
+    and     x6, x6, #255
+    orr     x5, x5, x6
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #56
+    orr     x5, x5, x6
+    str     x5, [sp, #72]
+    ldr     x7, [x4, #1440]
+    mov     x5, x7
+    and     x5, x5, #255
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #8
+    and     x6, x6, #255
+    orr     x5, x5, x6
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #16
+    and     x6, x6, #255
+    orr     x5, x5, x6
+    lsl     x5, x5, #8
+    mov     x6, x7
+    lsr     x6, x6, #24
+    and     x6, x6, #255
+    orr     x5, x5, x6
+    str     x5, [sp, #40]
+    ldr     x6, [sp, #104]
+    cmp     x6, #2
+    b.eq    837f
+    cmp     x6, #2
+    b.hs    842f
+    ldr     x5, [sp, #72]
+    cmp     x5, #0
+    b.eq    842f
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #64]
+    ldr     x5, [sp, #112]
+    and     x5, x5, #1
+    mov     x6, #1
+    sub     x6, x6, x5
+    str     x6, [sp, #80]
+    add     x1, sp, #64
+    add     x2, sp, #88
     bl      libp2p_yamux_stream
-    ldr     x24, [sp, #120]
-    cmn     x24, #1
-    b.eq    80f
-    cbz     x24, 21f
-    add     x24, x27, x24
-21:
-    str     x21, [x19, #C_MX_FLAGS]
-    mov     x9, #NONE
-    cbz     x24, 3f
-    mov     x0, x24
-    STREAM_INDEX 96
-    mov     x9, x0
-3:  str     x9, [x19, #C_MX_STREAM]
-    cmp     x20, #YT_DATA
-    b.ne    4f
-    cbz     x24, 31f                        /* data: within the window */
-    ldr     x9, [x24, #S_RECV_WIN]
-    cmp     x23, x9
-    b.hi    80f
-31: str     x23, [x19, #C_MX_REMAIN]
-    cbnz    x23, 99f
-    b       41f
-4:  cbz     x24, 41f                        /* a window update */
-    ldr     x9, [x24, #S_SEND_WIN]
-    add     x9, x9, x23
-    str     x9, [x24, #S_SEND_WIN]
-41: END_MUX_FRAME
-    b       99f
-80: CALL_MUX_ERROR
-99: LEAVE   192
+    ldr     x5, [sp, #88]
+    cmn     x5, #1
+    b.eq    842f
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x6, [sp, #112]
+    str     x6, [x4, #1480]
+    cmp     x5, #0
+    b.eq    836f
+    add     x1, sp, #88
+    add     x2, sp, #96
+    bl      libp2p_stream_index
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x3, [sp, #96]
+    str     x3, [x4, #1464]
+    ldr     x5, [sp, #88]
+    add     x5, x5, x0
+    ldr     x6, [sp, #40]
+    ldr     x7, [sp, #104]
+    cmp     x7, #0
+    b.ne    831f
+    ldr     x7, [x5, #72]
+    cmp     x7, x6
+    b.hs    830f
+    b       842f
+
+/* Accept data inside the receive window. */
+830:
+    str     x6, [x4, #1472]
+    cmp     x6, #0
+    b.ne    843f
+    b       832f
+
+/* Add credit to the send window. */
+831:
+    ldr     x7, [x5, #64]
+    add     x7, x7, x6
+    str     x7, [x5, #64]
+
+/* Handle FIN or RST when no payload remains. */
+832:
+    ldr     x5, [sp, #88]
+    str     x5, [sp, #64]
+    add     x5, x5, x0
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #240]
+    mov     x6, #1
+    str     x6, [sp, #248]
+    ldr     x6, [x5, #0]
+    lsl     x6, x6, #32
+    orr     x6, x6, x3
+    str     x6, [sp, #224]
+    mov     x6, #7
+    str     x6, [sp, #232]
+    ldr     x6, [x4, #1480]
+    and     x6, x6, #8
+    cmp     x6, #0
+    b.eq    835f
+    str     x3, [sp, #88]
+    mov     x3, x5
+    ldr     x6, [x3, #312]
+    str     x6, [sp, #72]
+    ldr     x6, [x3, #288]
+    str     x6, [sp, #80]
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #96]
+    add     x6, x6, #1520
+    str     x6, [sp, #104]
+    ldr     x6, [x4, #1528]
+    str     x6, [sp, #176]
+    ldr     x6, [x4, #1544]
+    str     x6, [sp, #184]
+    ldr     x6, [x3, #24]
+    str     x6, [sp, #128]
+    ldr     x6, [x3, #96]
+    str     x6, [sp, #136]
+    ldr     x6, [x3, #104]
+    str     x6, [sp, #144]
+    ldr     x6, [x3, #0]
+    lsl     x6, x6, #32
+    lsr     x6, x6, #32
+    str     x6, [sp, #152]
+    mov     x6, #-1
+    str     x6, [sp, #192]
+    ldr     x7, [x3, #120]
+    str     x7, [sp, #168]
+    ldr     x5, [x0, #1312]
+    cmn     x7, #1
+    b.eq    833f
+    mov     x6, #368
+    mul     x7, x7, x6
+    add     x7, x7, x5
+    add     x7, x7, #112
+    str     x7, [sp, #104]
+
+/* The next link points back through this slot. */
+833:
+    ldr     x7, [x3, #112]
+    str     x7, [sp, #160]
+    mov     x6, #0
+    str     x6, [sp, #112]
+    cmn     x7, #1
+    b.eq    834f
+    mov     x6, #368
+    mul     x7, x7, x6
+    add     x7, x7, x5
+    add     x7, x7, #120
+    str     x7, [sp, #112]
+
+/* Only GossipSub streams carry peer links. */
+834:
+    mov     x6, #0
+    str     x6, [sp, #120]
+    ldr     x6, [x3, #32]
+    sub     x6, x6, #1
+    cmp     x6, #2
+    b.hs    835f
+    ldr     x6, [x3, #56]
+    cmn     x6, #1
+    b.eq    835f
+    mov     x7, #184
+    mul     x6, x6, x7
+    ldr     x7, [x0, #1328]
+    add     x6, x6, x7
+    str     x6, [sp, #120]
+    add     x6, x6, x0
+    ldr     x7, [x6, #80]
+    str     x7, [sp, #200]
+    ldr     x7, [x6, #88]
+    str     x7, [sp, #208]
+    ldr     x7, [x6, #72]
+    str     x7, [sp, #216]
+
+/* Detach the slot and apply the frame flags. */
+835:
+    add     x1, sp, #64
+    ldr     x2, [sp, #24]
+    bl      libp2p_mux_end_frame
+    b       843f
+
+/* Discard unclaimed data and clear the current index. */
+836:
+    mov     x5, #-1
+    str     x5, [x4, #1464]
+    ldr     x6, [sp, #104]
+    cmp     x6, #0
+    b.ne    843f
+    ldr     x6, [sp, #40]
+    str     x6, [x4, #1472]
+    b       843f
+
+/* Queue the opaque ping value only for SYN with capacity. */
+837:
+    ldr     x6, [sp, #112]
+    and     x6, x6, #1
+    cmp     x6, #0
+    b.eq    843f
+    ldr     x6, [x4, #1496]
+    cmp     x6, #4
+    b.hs    843f
+    cmp     x6, #2
+    b.hs    839f
+    cmp     x6, #0
+    b.ne    838f
+    ldr     x7, [x4, #1504]
+    lsr     x7, x7, #32
+    lsl     x7, x7, #32
+    orr     x7, x7, x5
+    str     x7, [x4, #1504]
+    b       841f
+
+/* Write ping 1 and preserve ping 0. */
+838:
+    ldr     x7, [x4, #1504]
+    lsl     x7, x7, #32
+    lsr     x7, x7, #32
+    lsl     x5, x5, #32
+    orr     x7, x7, x5
+    str     x7, [x4, #1504]
+    b       841f
+
+/* Use the second pair of ping slots. */
+839:
+    cmp     x6, #2
+    b.ne    840f
+    ldr     x7, [x4, #1512]
+    lsr     x7, x7, #32
+    lsl     x7, x7, #32
+    orr     x7, x7, x5
+    str     x7, [x4, #1512]
+    b       841f
+
+/* Write ping 3 and preserve ping 2. */
+840:
+    ldr     x7, [x4, #1512]
+    lsl     x7, x7, #32
+    lsr     x7, x7, #32
+    lsl     x5, x5, #32
+    orr     x7, x7, x5
+    str     x7, [x4, #1512]
+
+/* Publish the new count. */
+841:
+    add     x6, x6, #1
+    str     x6, [x4, #1496]
+    b       843f
+
+/* End the connection for GO_AWAY or protocol error. */
+842:
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #56]
+    ldr     x2, [sp, #24]
+    ldr     x3, [sp, #32]
+    bl      libp2p_mux_error
+
+/* Return success after recording any required action. */
+843:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #256
+    UNWIND_RESTORE_FPLR_X 256
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_yamux_frame
 .endm
 .p2align 4
-.space 368
+.space 352
 
 /*
  * libp2p_yamux_stream(state, request, out) returns status zero.

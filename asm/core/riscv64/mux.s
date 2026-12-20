@@ -276,7 +276,12 @@ LOCAL_FUNCTION libp2p_yamux_feed
     li      t0, 12
     bltu    s4, t0, 8f
     sd      zero, C_MX_HLEN(s1)
-    mv      a0, s1
+    sub     t0, s1, s9
+    sd      t0, 112(sp)
+    mv      a0, s9
+    addi    a1, sp, 112
+    ld      a2, SC_ACTIONS(s10)
+    addi    a3, s10, SC_NOW
     call    libp2p_yamux_frame
 8:  mv      a0, s5
 9:  LEAVE   160
@@ -294,88 +299,320 @@ END_FUNCTION libp2p_yamux_feed
     .endr
 .endm
 
-/*
- * libp2p_yamux_frame(conn): one 12-byte header: version 0, type, flags, stream
- * ID and length, big endian.
- * s1 conn, s2 type, s3 flags, s4 ID, s5 length, s6 stream.
- */
 .macro EMIT_YAMUX_FRAME
+/* libp2p_yamux_frame(state, request, actions, now) -> status.
+ * The selection holds the connection offset. Read 12 big-endian header bytes. */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   192
-    mv      s1, a0
-    addi    t0, s1, C_MX_HDR
-    lbu     t1, 0(t0)
-    bnez    t1, 80f
-    lbu     s2, 1(t0)
-    BEN     s3, t0, 2, 2, t1
-    BEN     s4, t0, 4, 4, t1
-    BEN     s5, t0, 8, 4, t1
-    li      t1, YT_PING
-    bne     s2, t1, 1f
-    andi    t1, s3, YF_SYN                  # a ping: answer it
-    beqz    t1, 99f
-    ld      t0, C_PING_COUNT(s1)
-    li      t1, 4
-    bgeu    t0, t1, 99f
-    addi    t1, s1, C_PINGS
-    slli    t2, t0, 2
-    add     t1, t1, t2
-    sw      s5, 0(t1)
-    addi    t0, t0, 1
-    sd      t0, C_PING_COUNT(s1)
-    j       99f
-1:  li      t1, YT_GOAWAY
-    bne     s2, t1, 2f
-    mv      a0, s1
-    li      a1, LIBP2P_REASON_CLOSED
-    CALL_CONN_CLOSE 112
-    j       99f
-2:  li      t1, YT_WINDOW
-    bltu    t1, s2, 80f
-    beqz    s4, 80f
-    sub     t0, s1, s9
-    sd      t0, FL(sp)
-    sd      s4, (FL + 8)(sp)
-    andi    t0, s3, YF_SYN
-    xori    t0, t0, 1
-    sd      t0, (FL + 16)(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 24)
+    .option push
+    .option norvc
+    addi    sp, sp, -256
+    UNWIND_ALLOC 256
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    sd      a2, 24(sp)
+    sd      a3, 32(sp)
+    sd      a1, 56(sp)
+    ld      a4, 0(a1)
+    sd      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a7, 1432(a4)
+    mv      a5, a7
+    andi    a5, a5, 255
+    bne     a5, zero, 842f
+    mv      a5, a7
+    srli    a5, a5, 8
+    andi    a5, a5, 255
+    sd      a5, 104(sp)
+    mv      a5, a7
+    srli    a5, a5, 16
+    andi    a5, a5, 255
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 24
+    andi    a6, a6, 255
+    or      a5, a5, a6
+    sd      a5, 112(sp)
+    mv      a5, a7
+    srli    a5, a5, 32
+    andi    a5, a5, 255
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 40
+    andi    a6, a6, 255
+    or      a5, a5, a6
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 48
+    andi    a6, a6, 255
+    or      a5, a5, a6
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 56
+    or      a5, a5, a6
+    sd      a5, 72(sp)
+    ld      a7, 1440(a4)
+    mv      a5, a7
+    andi    a5, a5, 255
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 8
+    andi    a6, a6, 255
+    or      a5, a5, a6
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 16
+    andi    a6, a6, 255
+    or      a5, a5, a6
+    slli    a5, a5, 8
+    mv      a6, a7
+    srli    a6, a6, 24
+    andi    a6, a6, 255
+    or      a5, a5, a6
+    sd      a5, 40(sp)
+    ld      a6, 104(sp)
+    li      t0, 2
+    beq     a6, t0, 837f
+    li      t0, 2
+    bgeu    a6, t0, 842f
+    ld      a5, 72(sp)
+    beq     a5, zero, 842f
+    ld      a6, 48(sp)
+    sd      a6, 64(sp)
+    ld      a5, 112(sp)
+    andi    a5, a5, 1
+    li      a6, 1
+    sub     a6, a6, a5
+    sd      a6, 80(sp)
+    addi    a1, sp, 64
+    addi    a2, sp, 88
     call    libp2p_yamux_stream
-    ld      s6, (FL + 24)(sp)
-    li      t0, NONE
-    beq     s6, t0, 80f
-    beqz    s6, 21f
-    add     s6, s9, s6
-21:
-    sd      s3, C_MX_FLAGS(s1)
-    li      t0, NONE
-    beqz    s6, 3f
-    mv      a0, s6
-    STREAM_INDEX FL
-    mv      t0, a0
-3:  sd      t0, C_MX_STREAM(s1)
-    li      t1, YT_DATA
-    bne     s2, t1, 4f
-    beqz    s6, 31f                         # data: within the window
-    ld      t0, S_RECV_WIN(s6)
-    bltu    t0, s5, 80f
-31: sd      s5, C_MX_REMAIN(s1)
-    bnez    s5, 99f
-    j       41f
-4:  beqz    s6, 41f                         # a window update
-    ld      t0, S_SEND_WIN(s6)
-    add     t0, t0, s5
-    sd      t0, S_SEND_WIN(s6)
-41: END_MUX_FRAME
-    j       99f
-80: CALL_MUX_ERROR
-99: LEAVE   192
+    ld      a5, 88(sp)
+    li      t0, -1
+    beq     a5, t0, 842f
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a6, 112(sp)
+    sd      a6, 1480(a4)
+    beq     a5, zero, 836f
+    addi    a1, sp, 88
+    addi    a2, sp, 96
+    call    libp2p_stream_index
+    ld      a0, 16(sp)
+    ld      a4, 48(sp)
+    add     a4, a4, a0
+    ld      a3, 96(sp)
+    sd      a3, 1464(a4)
+    ld      a5, 88(sp)
+    add     a5, a5, a0
+    ld      a6, 40(sp)
+    ld      a7, 104(sp)
+    bne     a7, zero, 831f
+    ld      a7, 72(a5)
+    bgeu    a7, a6, 830f
+    j       842f
+
+/* Accept data inside the receive window. */
+830:
+    sd      a6, 1472(a4)
+    bne     a6, zero, 843f
+    j       832f
+
+/* Add credit to the send window. */
+831:
+    ld      a7, 64(a5)
+    add     a7, a7, a6
+    sd      a7, 64(a5)
+
+/* Handle FIN or RST when no payload remains. */
+832:
+    ld      a5, 88(sp)
+    sd      a5, 64(sp)
+    add     a5, a5, a0
+    ld      a6, 48(sp)
+    sd      a6, 240(sp)
+    li      a6, 1
+    sd      a6, 248(sp)
+    ld      a6, 0(a5)
+    slli    a6, a6, 32
+    or      a6, a6, a3
+    sd      a6, 224(sp)
+    li      a6, 7
+    sd      a6, 232(sp)
+    ld      a6, 1480(a4)
+    andi    a6, a6, 8
+    beq     a6, zero, 835f
+    sd      a3, 88(sp)
+    mv      a3, a5
+    ld      a6, 312(a3)
+    sd      a6, 72(sp)
+    ld      a6, 288(a3)
+    sd      a6, 80(sp)
+    ld      a6, 48(sp)
+    sd      a6, 96(sp)
+    addi    a6, a6, 1520
+    sd      a6, 104(sp)
+    ld      a6, 1528(a4)
+    sd      a6, 176(sp)
+    ld      a6, 1544(a4)
+    sd      a6, 184(sp)
+    ld      a6, 24(a3)
+    sd      a6, 128(sp)
+    ld      a6, 96(a3)
+    sd      a6, 136(sp)
+    ld      a6, 104(a3)
+    sd      a6, 144(sp)
+    ld      a6, 0(a3)
+    slli    a6, a6, 32
+    srli    a6, a6, 32
+    sd      a6, 152(sp)
+    li      a6, -1
+    sd      a6, 192(sp)
+    ld      a7, 120(a3)
+    sd      a7, 168(sp)
+    ld      a5, 1312(a0)
+    li      t0, -1
+    beq     a7, t0, 833f
+    li      a6, 368
+    mul     a7, a7, a6
+    add     a7, a7, a5
+    addi    a7, a7, 112
+    sd      a7, 104(sp)
+
+/* The next link points back through this slot. */
+833:
+    ld      a7, 112(a3)
+    sd      a7, 160(sp)
+    li      a6, 0
+    sd      a6, 112(sp)
+    li      t0, -1
+    beq     a7, t0, 834f
+    li      a6, 368
+    mul     a7, a7, a6
+    add     a7, a7, a5
+    addi    a7, a7, 120
+    sd      a7, 112(sp)
+
+/* Only GossipSub streams carry peer links. */
+834:
+    li      a6, 0
+    sd      a6, 120(sp)
+    ld      a6, 32(a3)
+    addi    a6, a6, -1
+    li      t0, 2
+    bgeu    a6, t0, 835f
+    ld      a6, 56(a3)
+    li      t0, -1
+    beq     a6, t0, 835f
+    li      a7, 184
+    mul     a6, a6, a7
+    ld      a7, 1328(a0)
+    add     a6, a6, a7
+    sd      a6, 120(sp)
+    add     a6, a6, a0
+    ld      a7, 80(a6)
+    sd      a7, 200(sp)
+    ld      a7, 88(a6)
+    sd      a7, 208(sp)
+    ld      a7, 72(a6)
+    sd      a7, 216(sp)
+
+/* Detach the slot and apply the frame flags. */
+835:
+    addi    a1, sp, 64
+    ld      a2, 24(sp)
+    call    libp2p_mux_end_frame
+    j       843f
+
+/* Discard unclaimed data and clear the current index. */
+836:
+    li      a5, -1
+    sd      a5, 1464(a4)
+    ld      a6, 104(sp)
+    bne     a6, zero, 843f
+    ld      a6, 40(sp)
+    sd      a6, 1472(a4)
+    j       843f
+
+/* Queue the opaque ping value only for SYN with capacity. */
+837:
+    ld      a6, 112(sp)
+    andi    a6, a6, 1
+    beq     a6, zero, 843f
+    ld      a6, 1496(a4)
+    li      t0, 4
+    bgeu    a6, t0, 843f
+    li      t0, 2
+    bgeu    a6, t0, 839f
+    bne     a6, zero, 838f
+    ld      a7, 1504(a4)
+    srli    a7, a7, 32
+    slli    a7, a7, 32
+    or      a7, a7, a5
+    sd      a7, 1504(a4)
+    j       841f
+
+/* Write ping 1 and preserve ping 0. */
+838:
+    ld      a7, 1504(a4)
+    slli    a7, a7, 32
+    srli    a7, a7, 32
+    slli    a5, a5, 32
+    or      a7, a7, a5
+    sd      a7, 1504(a4)
+    j       841f
+
+/* Use the second pair of ping slots. */
+839:
+    li      t0, 2
+    bne     a6, t0, 840f
+    ld      a7, 1512(a4)
+    srli    a7, a7, 32
+    slli    a7, a7, 32
+    or      a7, a7, a5
+    sd      a7, 1512(a4)
+    j       841f
+
+/* Write ping 3 and preserve ping 2. */
+840:
+    ld      a7, 1512(a4)
+    slli    a7, a7, 32
+    srli    a7, a7, 32
+    slli    a5, a5, 32
+    or      a7, a7, a5
+    sd      a7, 1512(a4)
+
+/* Publish the new count. */
+841:
+    addi    a6, a6, 1
+    sd      a6, 1496(a4)
+    j       843f
+
+/* End the connection for GO_AWAY or protocol error. */
+842:
+    ld      a0, 16(sp)
+    ld      a1, 56(sp)
+    ld      a2, 24(sp)
+    ld      a3, 32(sp)
+    call    libp2p_mux_error
+
+/* Return success after recording any required action. */
+843:
+    li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 256
+    UNWIND_FREE 256
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION libp2p_yamux_frame
 .endm
 .p2align 4
-.space 368
+.space 352
 
 /*
  * libp2p_yamux_stream(state, request, out) returns status zero.
