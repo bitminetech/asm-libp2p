@@ -33,37 +33,40 @@ FRAMES = {
         ("48893c24 4889742408 488d542410", "488b3c24 488b442408 488b00"),
         ("488b7c2420 488d742468 488d542470", "488b7c2420 4c8b442430 4901f8 488b4c2470 49894850"),
         ('e97f020000 4983f800 0f8475020000 488b7c2410 488d742458 488d542460', '488b7c2410 4c8b442430 4901f8 488b4c2460 498988b8050000 488b742438'),
+        ('4c8b4c2458 4983f9ff 0f8449030000 488b7c2410 4c8b442430 4901f8 4c8b542470 4d8990c8050000 4983f900 0f8443020000 488d742458 488d542460', '488b7c2410 4c8b442430 4901f8 488b4c2460 498988b8050000 4c8b4c2458'),
     ),
     "arm64": (
         ("cb1b0000 f90033e0 aa1b03e0 910183e1 9101a3e2", "f94037e0"),
         ("a90107e0 910083e2", "a94107e0 f9400029"),
         ("f9400be0 910163e1 910183e2", "f9400be0 f94013e4 8b000084 f94033e3 f9002883"),
         ('1400007d f100009f 54000f60 f9400be0 910163e1 910183e2', 'f9400be0 f9401be4 8b000084 f94033e3 f902dc83 f9401fe1'),
+        ('f9402fe5 b10004bf 54001560 f9400be0 f9401be4 8b000084 f9403be6 f902e486 f10000bf 54000e60 910163e1 910183e2', 'f9400be0 f9401be4 8b000084 f94033e3 f902dc83 f9402fe5'),
     ),
     "riscv64": (
         ("41950533 f8aa 8566 188c 18b0", "7566"),
         ("e42a e82e 0830", "6522 65c2 0005b283"),
         ("01013503 05810593 06010613", "01013503 02013703 00a70733 06013683 04d73823"),
         ('1e80006f 1e070263 01013503 05810593 06010613', '01013503 03013703 00a70733 06013683 5ad73c23 03813583'),
+        ('05813783 fff00293 28578663 01013503 03013703 00a70733 07013803 5d073423 1a078e63 05810593 06010613', '01013503 03013703 00a70733 06013683 5ad73c23 05813783'),
     ),
 }
 
 # Owner frame extent, input slot, allocation encoding and resolved call edge.
 CALLERS = {
     "x86_64": {
-        "libp2p_yamux_frame": (232, 32, "4881ece8000000", (327, 0)),
+        "libp2p_yamux_frame": (264, 88, '4881ec08010000', (433, 4)),
         "libp2p_mplex_frame": (264, 88, '4881ec08010000', (353, 3)),
         "libp2p_gossip_peer_up": (136, 104, "4881ec88000000", (287, 2)),
         "libp2p_gossip_in_ready": (72, 32, "4883ec48", (38, 0)),
     },
     "arm64": {
-        "libp2p_yamux_frame": (288, 96, "a9ae7bfd", (272, 0)),
+        "libp2p_yamux_frame": (256, 88, 'a9b07bfd', (376, 4)),
         "libp2p_mplex_frame": (256, 88, 'a9b07bfd', (292, 3)),
         "libp2p_gossip_peer_up": (112, 88, "a9b97bfd", (224, 2)),
         "libp2p_gossip_in_ready": (128, 96, "a9b87bfd", (52, 0)),
     },
     "riscv64": {
-        "libp2p_yamux_frame": (304, 112, "7169", (286, 0)),
+        "libp2p_yamux_frame": (256, 88, 'f0010113', (364, 4)),
         "libp2p_mplex_frame": (256, 88, 'f0010113', (268, 3)),
         "libp2p_gossip_peer_up": (112, 88, "f9010113", (224, 2)),
         "libp2p_gossip_in_ready": (144, 112, "7175", (42, 0)),
@@ -87,7 +90,7 @@ def check_callers(runner, target, isa, leaf, nm, listing):
                           and listing[positions[base]][1] == GOSSIP_IN_READY[isa][2])
         if portable_ready:
             extent, slot, allocation, edge = GOSSIP_IN_READY[isa]
-        alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready and owner not in ("libp2p_gossip_peer_up", "libp2p_mplex_frame") else 0)
+        alloc_index = positions[base] + (6 if isa == "x86_64" and not portable_ready and owner not in ("libp2p_gossip_peer_up", "libp2p_mplex_frame", "libp2p_yamux_frame") else 0)
         if listing[alloc_index][1] != allocation or slot % 8 or slot + 16 > extent:
             raise ValueError(f"{runner}: {owner} has a different stack allocation")
         offset, frame = edge

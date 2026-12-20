@@ -259,107 +259,335 @@ LOCAL_FUNCTION libp2p_yamux_feed
     cmp     $12, %r13
     jb      8f
     movq    $0, C_MX_HLEN(%rbx)
-    mov     %rbx, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     40(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_yamux_frame
 8:  mov     X23(%rsp), %rax
 9:  LEAVE   160
 END_FUNCTION libp2p_yamux_feed
 
-/*
- * libp2p_yamux_frame(conn): one 12-byte header: version 0, type, flags, stream
- * ID and length, big endian.
- * rbx conn, rbp type, r12 flags, r13 ID, X23 length, X24 stream.
- */
 .macro EMIT_YAMUX_FRAME
+/* libp2p_yamux_frame(state, request, actions, now) -> status.
+ * The selection holds the connection offset. Read 12 big-endian header bytes. */
 LOCAL_FUNCTION libp2p_yamux_frame
-    ENTER   192
-    mov     %rdi, %rbx
-    lea     C_MX_HDR(%rbx), %rax
-    cmpb    $(0), (%rax)
-    jne     80f
-    movzbl  1(%rax), %ebp
-    movzbl  2(%rax), %r12d
-    shl     $(8), %r12d
-    movzbl  3(%rax), %ecx
-    or      %ecx, %r12d
-    movl    4(%rax), %r13d
-    bswap   %r13d
-    movl    8(%rax), %ecx
-    bswap   %ecx
-    mov     %rcx, X23(%rsp)
-    cmp     $YT_PING, %rbp
-    jne     1f
-    test    $YF_SYN, %r12                   /* a ping: answer it */
-    jz      99f
-    mov     C_PING_COUNT(%rbx), %rdx
-    cmp     $(4), %rdx
-    jae     99f
-    movl    %ecx, C_PINGS(%rbx,%rdx,4)
-    inc     %rdx
-    mov     %rdx, C_PING_COUNT(%rbx)
-    jmp     99f
-1:  cmp     $YT_GOAWAY, %rbp
-    jne     2f
-    mov     %rbx, %rdi
-    mov     $LIBP2P_REASON_CLOSED, %esi
-    CALL_CONN_CLOSE 32
-    jmp     99f
-2:  cmp     $YT_WINDOW, %rbp
-    ja      80f
-    test    %r13, %r13
-    jz      80f
-    mov     %rbx, %rax
-    sub     %r15, %rax
-    mov     %rax, 32(%rsp)
-    mov     %r13, 40(%rsp)
-    mov     %r12, %rax
-    and     $YF_SYN, %rax
-    xor     $(1), %rax
-    mov     %rax, 48(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     56(%rsp), %rdx
+    sub     $(264), %rsp
+    UNWIND_ALLOC 264
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    mov     %rsi, 56(%rsp)
+    mov     0(%rsi), %r8
+    mov     %r8, 48(%rsp)
+    add     %rdi, %r8
+    mov     1432(%r8), %r11
+    mov     %r11, %r9
+    and     $(255), %r9
+    cmp     $(0), %r9
+    jne     842f
+    mov     %r11, %r9
+    shr     $(8), %r9
+    and     $(255), %r9
+    mov     %r9, 104(%rsp)
+    mov     %r11, %r9
+    shr     $(16), %r9
+    and     $(255), %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(24), %r10
+    and     $(255), %r10
+    or      %r10, %r9
+    mov     %r9, 112(%rsp)
+    mov     %r11, %r9
+    shr     $(32), %r9
+    and     $(255), %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(40), %r10
+    and     $(255), %r10
+    or      %r10, %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(48), %r10
+    and     $(255), %r10
+    or      %r10, %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(56), %r10
+    or      %r10, %r9
+    mov     %r9, 72(%rsp)
+    mov     1440(%r8), %r11
+    mov     %r11, %r9
+    and     $(255), %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(8), %r10
+    and     $(255), %r10
+    or      %r10, %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(16), %r10
+    and     $(255), %r10
+    or      %r10, %r9
+    shl     $(8), %r9
+    mov     %r11, %r10
+    shr     $(24), %r10
+    and     $(255), %r10
+    or      %r10, %r9
+    mov     %r9, 40(%rsp)
+    mov     104(%rsp), %r10
+    cmp     $(2), %r10
+    je      837f
+    cmp     $(2), %r10
+    jae     842f
+    mov     72(%rsp), %r9
+    cmp     $(0), %r9
+    je      842f
+    mov     48(%rsp), %r10
+    mov     %r10, 64(%rsp)
+    mov     112(%rsp), %r9
+    and     $(1), %r9
+    mov     $(1), %r10
+    sub     %r9, %r10
+    mov     %r10, 80(%rsp)
+    lea     64(%rsp), %rsi
+    lea     88(%rsp), %rdx
     call    libp2p_yamux_stream
-    mov     56(%rsp), %rax
-    cmp     $NONE, %rax
-    je      80f
-    test    %rax, %rax
-    jz      21f
-    add     %r15, %rax
-21: mov     %rax, X24(%rsp)
-    mov     %r12, C_MX_FLAGS(%rbx)
-    movq    $NONE, C_MX_STREAM(%rbx)
-    test    %rax, %rax
-    jz      3f
-    mov     %rax, %rdi
-    STREAM_INDEX 32
-    mov     %rax, C_MX_STREAM(%rbx)
-3:  cmp     $YT_DATA, %rbp
-    jne     4f
-    mov     X24(%rsp), %rax                 /* data: within the window */
-    test    %rax, %rax
-    jz      31f
-    mov     X23(%rsp), %rcx
-    cmp     S_RECV_WIN(%rax), %rcx
-    ja      80f
-31: mov     X23(%rsp), %rcx
-    mov     %rcx, C_MX_REMAIN(%rbx)
-    test    %rcx, %rcx
-    jnz     99f
-    jmp     41f
-4:  mov     X24(%rsp), %rax                 /* a window update */
-    test    %rax, %rax
-    jz      41f
-    mov     X23(%rsp), %rcx
-    add     %rcx, S_SEND_WIN(%rax)
-41: END_MUX_FRAME
-    jmp     99f
-80: CALL_MUX_ERROR
-99: LEAVE   192
+    mov     88(%rsp), %r9
+    cmp     $(-1), %r9
+    je      842f
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     112(%rsp), %r10
+    mov     %r10, 1480(%r8)
+    cmp     $(0), %r9
+    je      836f
+    lea     88(%rsp), %rsi
+    lea     96(%rsp), %rdx
+    call    libp2p_stream_index
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     96(%rsp), %rcx
+    mov     %rcx, 1464(%r8)
+    mov     88(%rsp), %r9
+    add     %rdi, %r9
+    mov     40(%rsp), %r10
+    mov     104(%rsp), %r11
+    cmp     $(0), %r11
+    jne     831f
+    mov     72(%r9), %r11
+    cmp     %r10, %r11
+    jae     830f
+    jmp     842f
+
+/* Accept data inside the receive window. */
+830:
+    mov     %r10, 1472(%r8)
+    cmp     $(0), %r10
+    jne     843f
+    jmp     832f
+
+/* Add credit to the send window. */
+831:
+    mov     64(%r9), %r11
+    add     %r10, %r11
+    mov     %r11, 64(%r9)
+
+/* Handle FIN or RST when no payload remains. */
+832:
+    mov     88(%rsp), %r9
+    mov     %r9, 64(%rsp)
+    add     %rdi, %r9
+    mov     48(%rsp), %r10
+    mov     %r10, 240(%rsp)
+    mov     $(1), %r10
+    mov     %r10, 248(%rsp)
+    mov     0(%r9), %r10
+    shl     $(32), %r10
+    or      %rcx, %r10
+    mov     %r10, 224(%rsp)
+    mov     $(7), %r10
+    mov     %r10, 232(%rsp)
+    mov     1480(%r8), %r10
+    and     $(8), %r10
+    cmp     $(0), %r10
+    je      835f
+    mov     %rcx, 88(%rsp)
+    mov     %r9, %rcx
+    mov     312(%rcx), %r10
+    mov     %r10, 72(%rsp)
+    mov     288(%rcx), %r10
+    mov     %r10, 80(%rsp)
+    mov     48(%rsp), %r10
+    mov     %r10, 96(%rsp)
+    add     $(1520), %r10
+    mov     %r10, 104(%rsp)
+    mov     1528(%r8), %r10
+    mov     %r10, 176(%rsp)
+    mov     1544(%r8), %r10
+    mov     %r10, 184(%rsp)
+    mov     24(%rcx), %r10
+    mov     %r10, 128(%rsp)
+    mov     96(%rcx), %r10
+    mov     %r10, 136(%rsp)
+    mov     104(%rcx), %r10
+    mov     %r10, 144(%rsp)
+    mov     0(%rcx), %r10
+    shl     $(32), %r10
+    shr     $(32), %r10
+    mov     %r10, 152(%rsp)
+    mov     $(-1), %r10
+    mov     %r10, 192(%rsp)
+    mov     120(%rcx), %r11
+    mov     %r11, 168(%rsp)
+    mov     1312(%rdi), %r9
+    cmp     $(-1), %r11
+    je      833f
+    mov     $(368), %r10
+    imul    %r10, %r11
+    add     %r9, %r11
+    add     $(112), %r11
+    mov     %r11, 104(%rsp)
+
+/* The next link points back through this slot. */
+833:
+    mov     112(%rcx), %r11
+    mov     %r11, 160(%rsp)
+    mov     $(0), %r10
+    mov     %r10, 112(%rsp)
+    cmp     $(-1), %r11
+    je      834f
+    mov     $(368), %r10
+    imul    %r10, %r11
+    add     %r9, %r11
+    add     $(120), %r11
+    mov     %r11, 112(%rsp)
+
+/* Only GossipSub streams carry peer links. */
+834:
+    mov     $(0), %r10
+    mov     %r10, 120(%rsp)
+    mov     32(%rcx), %r10
+    sub     $(1), %r10
+    cmp     $(2), %r10
+    jae     835f
+    mov     56(%rcx), %r10
+    cmp     $(-1), %r10
+    je      835f
+    mov     $(184), %r11
+    imul    %r11, %r10
+    mov     1328(%rdi), %r11
+    add     %r11, %r10
+    mov     %r10, 120(%rsp)
+    add     %rdi, %r10
+    mov     80(%r10), %r11
+    mov     %r11, 200(%rsp)
+    mov     88(%r10), %r11
+    mov     %r11, 208(%rsp)
+    mov     72(%r10), %r11
+    mov     %r11, 216(%rsp)
+
+/* Detach the slot and apply the frame flags. */
+835:
+    lea     64(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    call    libp2p_mux_end_frame
+    jmp     843f
+
+/* Discard unclaimed data and clear the current index. */
+836:
+    mov     $(-1), %r9
+    mov     %r9, 1464(%r8)
+    mov     104(%rsp), %r10
+    cmp     $(0), %r10
+    jne     843f
+    mov     40(%rsp), %r10
+    mov     %r10, 1472(%r8)
+    jmp     843f
+
+/* Queue the opaque ping value only for SYN with capacity. */
+837:
+    mov     112(%rsp), %r10
+    and     $(1), %r10
+    cmp     $(0), %r10
+    je      843f
+    mov     1496(%r8), %r10
+    cmp     $(4), %r10
+    jae     843f
+    cmp     $(2), %r10
+    jae     839f
+    cmp     $(0), %r10
+    jne     838f
+    mov     1504(%r8), %r11
+    shr     $(32), %r11
+    shl     $(32), %r11
+    or      %r9, %r11
+    mov     %r11, 1504(%r8)
+    jmp     841f
+
+/* Write ping 1 and preserve ping 0. */
+838:
+    mov     1504(%r8), %r11
+    shl     $(32), %r11
+    shr     $(32), %r11
+    shl     $(32), %r9
+    or      %r9, %r11
+    mov     %r11, 1504(%r8)
+    jmp     841f
+
+/* Use the second pair of ping slots. */
+839:
+    cmp     $(2), %r10
+    jne     840f
+    mov     1512(%r8), %r11
+    shr     $(32), %r11
+    shl     $(32), %r11
+    or      %r9, %r11
+    mov     %r11, 1512(%r8)
+    jmp     841f
+
+/* Write ping 3 and preserve ping 2. */
+840:
+    mov     1512(%r8), %r11
+    shl     $(32), %r11
+    shr     $(32), %r11
+    shl     $(32), %r9
+    or      %r9, %r11
+    mov     %r11, 1512(%r8)
+
+/* Publish the new count. */
+841:
+    add     $(1), %r10
+    mov     %r10, 1496(%r8)
+    jmp     843f
+
+/* End the connection for GO_AWAY or protocol error. */
+842:
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    mov     32(%rsp), %rcx
+    call    libp2p_mux_error
+
+/* Return success after recording any required action. */
+843:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(264), %rsp
+    UNWIND_FREE 264
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_yamux_frame
 .endm
 .p2align 4
-.space 368
+.space 352
 
 /*
  * libp2p_yamux_stream(state, request, out) returns status zero.
