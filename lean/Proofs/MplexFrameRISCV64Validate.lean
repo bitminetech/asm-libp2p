@@ -50,7 +50,7 @@ theorem validate (e : Boundary c p s) :
   · obtain ⟨u,ru,hu,mu⟩ := tooLongYes e ha a5 a6 (by simp [BitVec.le_def]; omega)
     refine ⟨u,?_,by rw [mu]; exact ua,by rw [mu]; exact saved,?_⟩
     · simpa only [validateEvents,long,↓reduceIte] using (rt.append ra).append ru
-    · simpa [malformed,long] using hu
+    · simpa [malformed_fields,long] using hu
   obtain ⟨b,rb,hb,mb,b0,b1,b4,b5⟩ := tooLongNo e ha a5 a6 (by simp [BitVec.lt_def]; omega)
   have header : (view p b).read64 (c.a.input+8) = c.a.q.header := by
     rw [mb]
@@ -67,17 +67,17 @@ theorem validate (e : Boundary c p s) :
     · obtain ⟨u,ru,hu,mu⟩ := reservedYes e hw w6 bad
       refine ⟨u,?_,by rw [mu,mw,mg,m1,mb]; exact ua,by rw [mu,mw,mg,m1,mb]; exact saved,?_⟩
       · simpa [validateEvents,long,large] using prefix2.append ru
-      · simpa [malformed,bad] using hu
+      · simpa [malformed_fields,bad] using hu
     obtain ⟨u,ru,hu,mu,u0,u1,u4,u5,u6⟩ := reservedNo e hw w6 bad
     refine ⟨u,?_,by rw [mu,mw,mg,m1,mb]; exact ua,by rw [mu,mw,mg,m1,mb]; exact saved,?_⟩
     · simpa [validateEvents,long,large] using prefix2.append ru
-    · have valid : malformed c.a.q = false := by simp [malformed,long,large,bad]
+    · have valid : malformed c.a.q = false := by simp [malformed_fields,long,large,bad]
       rw [valid, if_neg (by decide)]
       exact ⟨hu,u0.trans w0,u1.trans w1,u4.trans w4,u5.trans w5,u6.trans w6⟩
   obtain ⟨u,ru,hu,mu⟩ := badIDYes e h1 v6 large
   refine ⟨u,?_,by rw [mu,m1,mb]; exact ua,by rw [mu,m1,mb]; exact saved,?_⟩
   · simpa [validateEvents,long,large] using prefix1.append ru
-  · simpa [malformed,large] using hu
+  · simpa [malformed_fields,large] using hu
 
 
 end Libp2p.MplexFrame.RISCV64

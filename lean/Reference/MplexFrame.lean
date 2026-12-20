@@ -1,3 +1,4 @@
+import EthLib.Networking.Libp2p.Mplex
 import Reference.MuxFind
 import Reference.MuxRst
 import Reference.StreamNew
@@ -29,8 +30,15 @@ def query (q : Request) : MuxFind.Request :=
   ⟨q.extent,q.stream.streams.offset,q.stream.streams.heads.length,wire q,side q,q.chain⟩
 def lookup (q : Request) := MuxFind.reference (query q)
 def index (q : Request) := word (StreamIndex.slotIndex q.stream.streams.offset (lookup q).toNat)
+/-- EthLib supplies the payload limit and the last defined flag. The node
+    restricts IDs to 28 bits so that a reset fits a queue entry. -/
 def malformed (q : Request) : Bool :=
-  1048576 < q.length.toNat || q.header >>> 31 != 0 || flag q == 7
+  decide (EthLib.Networking.Libp2p.Mplex.maxData < q.length.toNat) ||
+    q.header >>> 31 != 0 ||
+    flag q == word (EthLib.Networking.Libp2p.Mplex.Flag.resetInitiator.toNat + 1)
+
+theorem malformed_fields (q : Request) :
+    malformed q = (decide (1048576 < q.length.toNat) || q.header >>> 31 != 0 || flag q == 7#64) := rfl
 def signal (q : Request) : Word := if (flag q).toNat < 5 then 4 else 8
 
 structure Effects (M : Type) where
