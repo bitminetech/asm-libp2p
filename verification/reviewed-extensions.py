@@ -1504,6 +1504,12 @@ REGISTRATIONS = (
          "tests/runner/rpc-msg-vectors.sh", "tests/runner/rpc-msg.c"), (),
     ),
     (
+        "PeerScore", "61214c2124cee914d90095bec3ea203c849d5167", "0b083ef135f683bd1622e223815f56549afbefc6", None,
+        ("verification/score/ExportImage.lean", "verification/score/ReferenceVectors.lean",
+         "verification/score/check.py", "verification/score/check-linked.py",
+         "tests/runner/score-vectors.sh", "tests/runner/score.c"), (),
+    ),
+    (
         "OnAppScore", "42b0dda3af2445dfb8461b43ac3bc3423abfaa0a", "9d94710bf3e9445eae31ed8aa3fef6f049bf38d4", None,
         ("tests/runner/on-app-score-vectors.sh", "tests/runner/on-app-score.c",
          "verification/on-app-score/ExportImage.lean", "verification/on-app-score/check.py",
@@ -2370,6 +2376,34 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         "SeenDelivered": "verification/seen-delivered/check-linked.py",
         "PendFree": "verification/pend-free/check-linked.py",
         "PeerAt": "tests/verify/peer_at_linked_image.py",
+    }
+    has_score = (repo / "lean/Reference/PeerScore.lean").is_file()
+    score_tools = "0b083ef135f683bd1622e223815f56549afbefc6"
+    score_changes = {
+        "Params": "tests/verify/params_linked_image.py",
+        "PeerIdx": "tests/verify/peer_idx_linked_image.py",
+        "PeerTopicAt": "tests/verify/pt_linked_image.py",
+        "TopicAt": "tests/verify/topic_at_linked_image.py",
+        "Dontwant": "verification/dontwant/check-linked.py",
+        "FieldBytes": "verification/field-bytes/check-linked.py",
+        "GSSendIds": "verification/gs-send-ids/check-linked.py",
+        "GSSendMsg": "verification/gs-send-msg/check-linked.py",
+        "Hash": "verification/hash/check-linked.py",
+        "IpCount": "verification/ip-count/check-linked.py",
+        "McFind": "verification/mc-find/check-linked.py",
+        "McSent": "verification/mc-sent/check-linked.py",
+        "MeshAdd": "verification/mesh-add/check-linked.py",
+        "PbNext": "verification/pb-next/check-linked.py",
+        "PromiseAdd": "verification/promise-add/check-linked.py",
+        "PruneTo": "verification/prune-to/check-linked.py",
+        "RandomBelow": "verification/random-below/check-linked.py",
+        "RpcMsg": "verification/rpc-msg/check-linked.py",
+        "RpcPartial": "verification/rpc-partial/check-linked.py",
+        "RpcSub": "verification/rpc-sub/check-linked.py",
+        "SeenFind": "verification/seen-find/check-linked.py",
+        "TopicFind": "verification/topic-find/check-linked.py",
+        "Zero": "verification/zero/check.py",
+        "ByteEquality": "verification/byte-equality/check.py",
     }
     has_rpc_msg = (repo / "lean/Reference/RpcMsg.lean").is_file()
     rpc_msg_tools = "455b543a1b0c05d8452168f7bff09d6a238296fc"
@@ -3610,7 +3644,7 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
                 and not (leaf in ("Decay", "BehaviourPenalty") and path == "lean/Models/RISCV64FFlags.lean")
                 for path in modules):
             raise SystemExit(f"unexpected module in the reviewed {leaf} registration")
-        if leaf in ("RpcMsg", "RpcSub", "RpcPartial", "YamuxFrame", "MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
+        if leaf in ("PeerScore", "RpcMsg", "RpcSub", "RpcPartial", "YamuxFrame", "MplexFrame", "OnDisconnect", "MuxError", "ConnClose", "QDialFailed", "OnDialFailed", "OnClosed", "QClosed", "ConnTeardown", "CheckEvent", "OnUnsubscribe", "CtlPrune", "FanoutMaintain", "FanoutList", "PeerDown", "GossipPeerDown", "MeshRemove", "ScoreMeshLeave", "Shuffle", "RandomBelow", "PeerIdProto", "RandomBlock", "NsMixHash", "Reseed"):
             dependency = git(repo, "ls-tree", "-r", "--name-only", checkpoint, "--",
                              "verification/sha256").splitlines()
             if not dependency or "verification/sha256/sources.json" not in dependency:
@@ -3626,7 +3660,10 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             # Confirm every old source path was removed by the pinned relocation.
             tools += tuple(f"verification/noise-nonce/{path}" for path in modules)
         relocated = None
-        if has_rpc_msg and leaf in rpc_msg_changes:
+        if has_score and leaf in score_changes:
+            relocated = score_changes[leaf]
+            unchanged(repo, score_tools, revision, [relocated])
+        elif has_rpc_msg and leaf in rpc_msg_changes:
             relocated = rpc_msg_changes[leaf]
             unchanged(repo, rpc_msg_tools, revision, [relocated])
         elif has_rpc_sub and leaf in rpc_sub_changes:
@@ -4898,6 +4935,11 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
             unchanged(repo, wants_partial_link_pin, revision, relocated_models)
             modules = [path for path in modules if path not in relocated_models]
             paths.extend(relocated_models)
+        if leaf == "Params" and has_score:
+            strengthened = "lean/Proofs/ParamsRISCV64.lean"
+            modules.remove(strengthened)
+            unchanged(repo, "61214c2124cee914d90095bec3ea203c849d5167", revision, [strengthened])
+            paths.append(strengthened)
         unchanged(repo, checkpoint, revision, [*modules, *tools_at_checkpoint])
         for path in build_scripts:
             if path in reviewed_builds:
@@ -4913,7 +4955,9 @@ def exclusions(repo: Path, revision: str, registered_lake: str) -> list[str]:
         paths.extend((*modules, *tools, *build_scripts))
         if leaf == "PeerOther":
             guard = "tests/verification/check-yamux-pinned.py"
-            if has_rpc_msg:
+            if has_score:
+                guard_pin = score_tools
+            elif has_rpc_msg:
                 guard_pin = rpc_msg_tools
             elif has_rpc_sub:
                 guard_pin = rpc_sub_tools
