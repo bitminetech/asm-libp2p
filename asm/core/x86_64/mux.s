@@ -489,9 +489,16 @@ LOCAL_FUNCTION libp2p_mplex_feed
     test    %rdx, %rdx
     jz      2b
     movq    $0, C_MX_HLEN(%rbx)
-    mov     %rax, %rdx
-    mov     %rbx, %rdi
-    mov     X24(%rsp), %rsi
+    mov     %rax, 48(%rsp)
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     X24(%rsp), %rax
+    mov     %rax, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     SC_ACTIONS(%r14), %rdx
+    lea     SC_NOW(%r14), %rcx
     call    libp2p_mplex_frame
     jmp     8f
 80: CALL_MUX_ERROR
@@ -499,75 +506,240 @@ LOCAL_FUNCTION libp2p_mplex_feed
 9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
 
-/*
- * libp2p_mplex_frame(conn, header, length): one mplex header: the stream ID and
- * flag in the first varint, the data length in the second.
- * rbx conn, rbp ID, r12 flag, r13 length.
- */
 .macro EMIT_MPLEX_FRAME
+/* libp2p_mplex_frame(state, request, actions, now) -> status.
+ * The request holds the connection offset, header and payload length. */
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   192
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    shr     $(3), %rbp
-    mov     %rsi, %r12
-    and     $(7), %r12
-    mov     %rdx, %r13
-    cmp     $LIBP2P_MPLEX_MAX, %r13
-    ja      80f
-    cmp     $MP_RESET_INITIATOR, %r12
-    ja      80f
-    mov     %rbp, %rax                      /* IDs below 2^28 */
-    shr     $(28), %rax
-    jnz     80f
-    mov     %r13, C_MX_REMAIN(%rbx)
-    movq    $NONE, C_MX_STREAM(%rbx)
-    movq    $(0), C_MX_FLAGS(%rbx)
-    test    %r12, %r12
-    jnz     1f
-    xor     %edx, %edx
-    MUX_FIND
-    test    %rax, %rax
-    jnz     80f
-    mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    xor     %edx, %edx
-    STREAM_NEW
-    test    %rax, %rax
-    jnz     9f
-    lea     MP_RESET_RECEIVER(,%rbp,8), %rsi
-    mov     %rsi, 32(%rsp)
-    lea     C_RSTS(%rbx), %rdi
-    lea     32(%rsp), %rsi
+    sub     $(264), %rsp
+    UNWIND_ALLOC 264
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 16(%rsp)
+    mov     %rdx, 24(%rsp)
+    mov     %rcx, 32(%rsp)
+    mov     %rsi, 56(%rsp)
+    mov     0(%rsi), %r8
+    mov     %r8, 48(%rsp)
+    mov     16(%rsi), %r9
+    mov     $(1), %r10
+    shl     $(20), %r10
+    add     $(1), %r10
+    cmp     %r10, %r9
+    jae     837f
+    mov     8(%rsi), %r10
+    shr     $(31), %r10
+    cmp     $(0), %r10
+    jne     837f
+    mov     8(%rsi), %r10
+    and     $(7), %r10
+    cmp     $(7), %r10
+    je      837f
+    add     %rdi, %r8
+    mov     %r9, 1472(%r8)
+    mov     $(-1), %r11
+    mov     %r11, 1464(%r8)
+    mov     $(0), %r11
+    mov     %r11, 1480(%r8)
+    mov     1520(%r8), %r9
+    mov     %r9, 64(%rsp)
+    mov     8(%rsi), %r9
+    shr     $(3), %r9
+    mov     %r9, 72(%rsp)
+    and     $(1), %r10
+    mov     %r10, 80(%rsp)
+    lea     64(%rsp), %rsi
+    lea     88(%rsp), %rdx
+    call    libp2p_mux_find
+    mov     56(%rsp), %rsi
+    mov     8(%rsi), %r9
+    and     $(7), %r9
+    mov     88(%rsp), %r8
+    cmp     $(0), %r9
+    jne     830f
+    cmp     $(0), %r8
+    jne     837f
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    mov     %r8, 64(%rsp)
+    lea     64(%rsp), %rsi
+    lea     88(%rsp), %rdx
+    call    libp2p_stream_new
+    mov     88(%rsp), %r8
+    cmp     $(0), %r8
+    jne     838f
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     56(%rsp), %rsi
+    mov     8(%rsi), %r9
+    add     $(5), %r9
+    mov     %r9, 64(%rsp)
+    add     $(1632), %r8
+    mov     %r8, 72(%rsp)
+    mov     72(%rsp), %rdi
+    lea     64(%rsp), %rsi
     call    libp2p_mux_rst
-    jmp     9f
-1:  xor     %edx, %edx                      /* odd flags: from the receiver, so the stream is ours */
-    mov     $SF_LOCAL, %ecx
-    test    $(1), %r12
-    cmovnz  %rcx, %rdx
-    MUX_FIND
-    test    %rax, %rax
-    jz      9f                              /* no such stream: drop the data */
-    mov     %rax, %rdi
-    STREAM_INDEX 32
-    mov     %rax, C_MX_STREAM(%rbx)
-    cmp     $MP_MSG_INITIATOR, %r12
-    jbe     9f
-    mov     $YF_FIN, %eax                   /* close, or reset */
-    mov     $YF_RST, %ecx
-    cmp     $MP_CLOSE_INITIATOR, %r12
-    cmova   %rcx, %rax
-    mov     %rax, C_MX_FLAGS(%rbx)
-9:  cmpq    $(0), C_MX_REMAIN(%rbx)
-    jne     99f
-    END_MUX_FRAME
-    jmp     99f
-80: CALL_MUX_ERROR
-99: LEAVE   192
+    jmp     838f
+
+/* Message, close or reset. Ignore a missing stream. */
+830:
+    cmp     $(0), %r8
+    je      838f
+    mov     16(%rsp), %rdi
+    lea     88(%rsp), %rsi
+    lea     96(%rsp), %rdx
+    call    libp2p_stream_index
+    mov     16(%rsp), %rdi
+    mov     48(%rsp), %r8
+    add     %rdi, %r8
+    mov     96(%rsp), %rcx
+    mov     %rcx, 1464(%r8)
+    mov     56(%rsp), %rsi
+    mov     8(%rsi), %r9
+    and     $(7), %r9
+    cmp     $(3), %r9
+    jae     831f
+    mov     16(%rsi), %r10
+    cmp     $(0), %r10
+    jne     838f
+    mov     $(-1), %r10
+    mov     %r10, 1464(%r8)
+    jmp     838f
+
+/* Store FIN for Close or RST for Reset. Defer until the data is consumed. */
+831:
+    cmp     $(5), %r9
+    jae     832f
+    mov     $(4), %r10
+    jmp     833f
+
+/* Reset on either side. */
+832:
+    mov     $(8), %r10
+
+/* For an empty signal, finish the stream now. */
+833:
+    mov     %r10, 1480(%r8)
+    mov     16(%rsi), %r10
+    cmp     $(0), %r10
+    jne     838f
+    mov     88(%rsp), %r9
+    mov     %r9, 64(%rsp)
+    add     %rdi, %r9
+    mov     48(%rsp), %r10
+    mov     %r10, 240(%rsp)
+    mov     $(1), %r10
+    mov     %r10, 248(%rsp)
+    mov     0(%r9), %r10
+    shl     $(32), %r10
+    or      %rcx, %r10
+    mov     %r10, 224(%rsp)
+    mov     $(7), %r10
+    mov     %r10, 232(%rsp)
+    mov     1480(%r8), %r10
+    cmp     $(4), %r10
+    je      836f
+    mov     %rcx, 88(%rsp)
+    mov     %r9, %rcx
+    mov     312(%rcx), %r10
+    mov     %r10, 72(%rsp)
+    mov     288(%rcx), %r10
+    mov     %r10, 80(%rsp)
+    mov     48(%rsp), %r10
+    mov     %r10, 96(%rsp)
+    add     $(1520), %r10
+    mov     %r10, 104(%rsp)
+    mov     1528(%r8), %r10
+    mov     %r10, 176(%rsp)
+    mov     1544(%r8), %r10
+    mov     %r10, 184(%rsp)
+    mov     24(%rcx), %r10
+    mov     %r10, 128(%rsp)
+    mov     96(%rcx), %r10
+    mov     %r10, 136(%rsp)
+    mov     104(%rcx), %r10
+    mov     %r10, 144(%rsp)
+    mov     0(%rcx), %r10
+    shl     $(32), %r10
+    shr     $(32), %r10
+    mov     %r10, 152(%rsp)
+    mov     $(-1), %r10
+    mov     %r10, 192(%rsp)
+    mov     120(%rcx), %r11
+    mov     %r11, 168(%rsp)
+    mov     1312(%rdi), %r9
+    cmp     $(-1), %r11
+    je      834f
+    mov     $(368), %r10
+    imul    %r10, %r11
+    add     %r9, %r11
+    add     $(112), %r11
+    mov     %r11, 104(%rsp)
+
+/* The next link points back through this slot. */
+834:
+    mov     112(%rcx), %r11
+    mov     %r11, 160(%rsp)
+    mov     $(0), %r10
+    mov     %r10, 112(%rsp)
+    cmp     $(-1), %r11
+    je      835f
+    mov     $(368), %r10
+    imul    %r10, %r11
+    add     %r9, %r11
+    add     $(120), %r11
+    mov     %r11, 112(%rsp)
+
+/* Only GossipSub streams carry peer links. */
+835:
+    mov     $(0), %r10
+    mov     %r10, 120(%rsp)
+    mov     32(%rcx), %r10
+    sub     $(1), %r10
+    cmp     $(2), %r10
+    jae     836f
+    mov     56(%rcx), %r10
+    cmp     $(-1), %r10
+    je      836f
+    mov     $(184), %r11
+    imul    %r11, %r10
+    mov     1328(%rdi), %r11
+    add     %r11, %r10
+    mov     %r10, 120(%rsp)
+    add     %rdi, %r10
+    mov     80(%r10), %r11
+    mov     %r11, 200(%rsp)
+    mov     88(%r10), %r11
+    mov     %r11, 208(%rsp)
+    mov     72(%r10), %r11
+    mov     %r11, 216(%rsp)
+
+/* Consume FIN or RST after detaching the current slot. */
+836:
+    lea     64(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    call    libp2p_mux_end_frame
+    jmp     838f
+
+/* End the connection on malformed input or a duplicate NewStream. */
+837:
+    mov     16(%rsp), %rdi
+    mov     56(%rsp), %rsi
+    mov     24(%rsp), %rdx
+    mov     32(%rsp), %rcx
+    call    libp2p_mux_error
+
+/* Return success after recording any required protocol action. */
+838:
+    mov     $(0), %rax
+    UNWIND_BEGIN_EPILOGUE
+    add     $(264), %rsp
+    UNWIND_FREE 264
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
-.space 352
+.space 320
 
 /* ---------------------------------------------------------------- Frame output */
 

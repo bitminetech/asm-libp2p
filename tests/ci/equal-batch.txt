@@ -241,3 +241,4 @@ q-dial-failed QDialFailed verification/q-dial-failed/check-linked.py vectors-run
 conn-close ConnClose verification/conn-close/check-linked.py vectors-runner verification/conn-close/vectors.sh verification/conn-close/vectors.c
 mux-error MuxError verification/mux-error/check-linked.py vectors-runner verification/mux-error/vectors.sh verification/mux-error/vectors.c
 on-disconnect OnDisconnect verification/on-disconnect/check-linked.py vectors-runner tests/runner/on-disconnect-vectors.sh tests/runner/on-disconnect.c
+mplex-frame MplexFrame verification/mplex-frame/check-linked.py vectors-runner tests/runner/mplex-frame-vectors.sh tests/runner/mplex-frame.c

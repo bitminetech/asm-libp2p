@@ -475,9 +475,13 @@ LOCAL_FUNCTION libp2p_mplex_feed
     b.eq    80f
     cbz     x1, 2b
     str     xzr, [x19, #C_MX_HLEN]
-    mov     x2, x0
-    mov     x0, x19
-    mov     x1, x24
+    sub     x9, x19, x27
+    stp     x9, x24, [sp, #96]
+    str     x0, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
+    ldr     x2, [x28, #SC_ACTIONS]
+    add     x3, x28, #SC_NOW
     bl      libp2p_mplex_frame
     b       8f
 80: CALL_MUX_ERROR
@@ -485,72 +489,242 @@ LOCAL_FUNCTION libp2p_mplex_feed
 9:  LEAVE   48
 END_FUNCTION libp2p_mplex_feed
 
-/*
- * libp2p_mplex_frame(conn, header, length): one mplex header: the stream ID and
- * flag in the first varint, the data length in the second.
- * x19 conn, x20 ID, x21 flag, x22 length, x23 stream.
- */
 .macro EMIT_MPLEX_FRAME
+/* libp2p_mplex_frame(state, request, actions, now) -> status.
+ * The request holds the connection offset, header and payload length. */
 LOCAL_FUNCTION libp2p_mplex_frame
-    ENTER   192
-    mov     x19, x0
-    lsr     x20, x1, #3
-    and     x21, x1, #7
-    mov     x22, x2
-    MOV64   x9, LIBP2P_MPLEX_MAX
-    cmp     x22, x9
-    b.hi    80f
-    cmp     x21, #MP_RESET_INITIATOR
-    b.hi    80f
-    lsr     x9, x20, #28                    /* IDs below 2^28 */
-    cbnz    x9, 80f
-    str     x22, [x19, #C_MX_REMAIN]
-    mov     x9, #NONE
-    str     x9, [x19, #C_MX_STREAM]
-    str     xzr, [x19, #C_MX_FLAGS]
-    cbnz    x21, 1f
-    mov     x2, #0
-    MUX_FIND
-    cbnz    x0, 80f
-    mov     x0, x19
-    mov     x1, x20
-    mov     x2, #0
-    STREAM_NEW
-    cbnz    x0, 9f
-    lsl     x1, x20, #3
-    add     x1, x1, #MP_RESET_RECEIVER
-    str     x1, [sp, #96]
-    add     x0, x19, #C_RSTS
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-256]!
+    UNWIND_SAVE_FPLR_X 256
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    str     x2, [sp, #24]
+    str     x3, [sp, #32]
+    str     x1, [sp, #56]
+    ldr     x4, [x1, #0]
+    str     x4, [sp, #48]
+    ldr     x5, [x1, #16]
+    mov     x6, #1
+    lsl     x6, x6, #20
+    add     x6, x6, #1
+    cmp     x5, x6
+    b.hs    837f
+    ldr     x6, [x1, #8]
+    lsr     x6, x6, #31
+    cmp     x6, #0
+    b.ne    837f
+    ldr     x6, [x1, #8]
+    and     x6, x6, #7
+    cmp     x6, #7
+    b.eq    837f
+    add     x4, x4, x0
+    str     x5, [x4, #1472]
+    mov     x7, #-1
+    str     x7, [x4, #1464]
+    mov     x7, #0
+    str     x7, [x4, #1480]
+    ldr     x5, [x4, #1520]
+    str     x5, [sp, #64]
+    ldr     x5, [x1, #8]
+    lsr     x5, x5, #3
+    str     x5, [sp, #72]
+    and     x6, x6, #1
+    str     x6, [sp, #80]
+    add     x1, sp, #64
+    add     x2, sp, #88
+    bl      libp2p_mux_find
+    ldr     x1, [sp, #56]
+    ldr     x5, [x1, #8]
+    and     x5, x5, #7
+    ldr     x4, [sp, #88]
+    cmp     x5, #0
+    b.ne    830f
+    cmp     x4, #0
+    b.ne    837f
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    str     x4, [sp, #64]
+    add     x1, sp, #64
+    add     x2, sp, #88
+    bl      libp2p_stream_new
+    ldr     x4, [sp, #88]
+    cmp     x4, #0
+    b.ne    838f
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x1, [sp, #56]
+    ldr     x5, [x1, #8]
+    add     x5, x5, #5
+    str     x5, [sp, #64]
+    add     x4, x4, #1632
+    str     x4, [sp, #72]
+    ldr     x0, [sp, #72]
+    add     x1, sp, #64
     bl      libp2p_mux_rst
-    b       9f
-1:  and     x9, x21, #1                     /* odd flags: from the receiver, so the stream is ours */
-    mov     x2, #SF_LOCAL
-    cmp     x9, #0
-    csel    x2, x2, xzr, ne
-    MUX_FIND
-    mov     x23, x0
-    cbz     x23, 9f                         /* no such stream: drop the data */
-    mov     x0, x23
-    STREAM_INDEX 96
-    str     x0, [x19, #C_MX_STREAM]
-    cmp     x21, #MP_MSG_INITIATOR
-    b.ls    9f
-    mov     x9, #YF_FIN                     /* close, or reset */
-    mov     x10, #YF_RST
-    cmp     x21, #MP_CLOSE_INITIATOR
-    csel    x9, x9, x10, ls
-    str     x9, [x19, #C_MX_FLAGS]
-9:  ldr     x9, [x19, #C_MX_REMAIN]
-    cbnz    x9, 99f
-    END_MUX_FRAME
-    b       99f
-80: CALL_MUX_ERROR
-99: LEAVE   192
+    b       838f
+
+/* Message, close or reset. Ignore a missing stream. */
+830:
+    cmp     x4, #0
+    b.eq    838f
+    ldr     x0, [sp, #16]
+    add     x1, sp, #88
+    add     x2, sp, #96
+    bl      libp2p_stream_index
+    ldr     x0, [sp, #16]
+    ldr     x4, [sp, #48]
+    add     x4, x4, x0
+    ldr     x3, [sp, #96]
+    str     x3, [x4, #1464]
+    ldr     x1, [sp, #56]
+    ldr     x5, [x1, #8]
+    and     x5, x5, #7
+    cmp     x5, #3
+    b.hs    831f
+    ldr     x6, [x1, #16]
+    cmp     x6, #0
+    b.ne    838f
+    mov     x6, #-1
+    str     x6, [x4, #1464]
+    b       838f
+
+/* Store FIN for Close or RST for Reset. Defer until the data is consumed. */
+831:
+    cmp     x5, #5
+    b.hs    832f
+    mov     x6, #4
+    b       833f
+
+/* Reset on either side. */
+832:
+    mov     x6, #8
+
+/* For an empty signal, finish the stream now. */
+833:
+    str     x6, [x4, #1480]
+    ldr     x6, [x1, #16]
+    cmp     x6, #0
+    b.ne    838f
+    ldr     x5, [sp, #88]
+    str     x5, [sp, #64]
+    add     x5, x5, x0
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #240]
+    mov     x6, #1
+    str     x6, [sp, #248]
+    ldr     x6, [x5, #0]
+    lsl     x6, x6, #32
+    orr     x6, x6, x3
+    str     x6, [sp, #224]
+    mov     x6, #7
+    str     x6, [sp, #232]
+    ldr     x6, [x4, #1480]
+    cmp     x6, #4
+    b.eq    836f
+    str     x3, [sp, #88]
+    mov     x3, x5
+    ldr     x6, [x3, #312]
+    str     x6, [sp, #72]
+    ldr     x6, [x3, #288]
+    str     x6, [sp, #80]
+    ldr     x6, [sp, #48]
+    str     x6, [sp, #96]
+    add     x6, x6, #1520
+    str     x6, [sp, #104]
+    ldr     x6, [x4, #1528]
+    str     x6, [sp, #176]
+    ldr     x6, [x4, #1544]
+    str     x6, [sp, #184]
+    ldr     x6, [x3, #24]
+    str     x6, [sp, #128]
+    ldr     x6, [x3, #96]
+    str     x6, [sp, #136]
+    ldr     x6, [x3, #104]
+    str     x6, [sp, #144]
+    ldr     x6, [x3, #0]
+    lsl     x6, x6, #32
+    lsr     x6, x6, #32
+    str     x6, [sp, #152]
+    mov     x6, #-1
+    str     x6, [sp, #192]
+    ldr     x7, [x3, #120]
+    str     x7, [sp, #168]
+    ldr     x5, [x0, #1312]
+    cmn     x7, #1
+    b.eq    834f
+    mov     x6, #368
+    mul     x7, x7, x6
+    add     x7, x7, x5
+    add     x7, x7, #112
+    str     x7, [sp, #104]
+
+/* The next link points back through this slot. */
+834:
+    ldr     x7, [x3, #112]
+    str     x7, [sp, #160]
+    mov     x6, #0
+    str     x6, [sp, #112]
+    cmn     x7, #1
+    b.eq    835f
+    mov     x6, #368
+    mul     x7, x7, x6
+    add     x7, x7, x5
+    add     x7, x7, #120
+    str     x7, [sp, #112]
+
+/* Only GossipSub streams carry peer links. */
+835:
+    mov     x6, #0
+    str     x6, [sp, #120]
+    ldr     x6, [x3, #32]
+    sub     x6, x6, #1
+    cmp     x6, #2
+    b.hs    836f
+    ldr     x6, [x3, #56]
+    cmn     x6, #1
+    b.eq    836f
+    mov     x7, #184
+    mul     x6, x6, x7
+    ldr     x7, [x0, #1328]
+    add     x6, x6, x7
+    str     x6, [sp, #120]
+    add     x6, x6, x0
+    ldr     x7, [x6, #80]
+    str     x7, [sp, #200]
+    ldr     x7, [x6, #88]
+    str     x7, [sp, #208]
+    ldr     x7, [x6, #72]
+    str     x7, [sp, #216]
+
+/* Consume FIN or RST after detaching the current slot. */
+836:
+    add     x1, sp, #64
+    ldr     x2, [sp, #24]
+    bl      libp2p_mux_end_frame
+    b       838f
+
+/* End the connection on malformed input or a duplicate NewStream. */
+837:
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp, #56]
+    ldr     x2, [sp, #24]
+    ldr     x3, [sp, #32]
+    bl      libp2p_mux_error
+
+/* Return success after recording any required protocol action. */
+838:
+    mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #256
+    UNWIND_RESTORE_FPLR_X 256
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION libp2p_mplex_frame
 .endm
 .p2align 4
-.space 336
+.space 320
 
 /* ---------------------------------------------------------------- Frame output */
 
